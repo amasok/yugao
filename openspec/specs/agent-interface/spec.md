@@ -566,7 +566,7 @@ yugao は、`finish_request` の申告 (`note`、4 KiB まで) を termsafe を�
 - **THEN** 承認待ちと送る前の確認に「agent の申告: テスト通った」と出て、yugao はテストを動かさない
 
 ### Requirement: 新しい道具は渡していない他者の文を出さない
-`list_messages`・`list_drafts`・`get_openspec` (と同じ CLI) は、利用者が渡していない他者の文を出さない (MUST)。`list_messages` は設定のコマンドの答え (`agent:ask`) を出さず、`list_drafts` は渡したスレッドと会話のスレッドのものだけを出し (ほかは数だけ)、`get_openspec` の見つけた所は PR の説明と渡したスレッドのコメントだけを出す。
+`list_messages`・`list_drafts`・`get_openspec` (と同じ CLI) は、利用者が渡していない他者の文を出さない (MUST)。`list_messages` は設定のコマンドの答え (`agent:ask`) を出さず、`list_drafts` は渡したスレッドと会話のスレッドのものだけを出し (ほかは数だけ)、`get_openspec` の見つけた所は PR の説明・PR の差分・渡したスレッドのコメントだけを出す。
 根拠: 実装で書く (tui-redesign の design.md 6 章)
 
 #### Scenario: 渡していないコメントの文

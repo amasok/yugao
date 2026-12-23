@@ -181,9 +181,9 @@ func TestFindOpenspec(t *testing.T) {
 	if f := specFile(t, x, "tasks.md"); f.Tasks == nil || f.Tasks.Done != 2 || f.Tasks.Total != 3 {
 		t.Errorf("tasks.md's boxes = %+v", f.Tasks)
 	}
-	// Where: the description's line 1, and bob's comment; the user sees eve's too.
-	if len(x.Places) != 2 || x.Places[0].Kind != readmodel.SpecPlaceDescription || x.Places[0].Line != 1 ||
-		x.Places[1].Author.String() != "bob" {
+	// Where: the description's line 1, bob's comment and the diff; the user sees eve's too.
+	if len(x.Places) != 3 || x.Places[0].Kind != readmodel.SpecPlaceDescription || x.Places[0].Line != 1 ||
+		x.Places[1].Author.String() != "bob" || x.Places[2] != (readmodel.OpenspecPlace{Kind: readmodel.SpecPlaceDiff}) {
 		t.Errorf("add-x's places = %+v", x.Places)
 	}
 	if h := specEntry(t, o, "add-h"); len(h.Places) != 1 || h.Places[0].Line != 2 || h.Hidden != 0 {
@@ -342,7 +342,7 @@ func TestFindOpenspecDefaultFromRemote(t *testing.T) {
 	}
 }
 
-// A name not in any tree is named, not found; nothing else is looked for.
+// A name not in any tree is named, not found; besides it only the diff's change is there.
 func TestFindOpenspecNameNotInTree(t *testing.T) {
 	t.Parallel()
 	s := newSpecRepo(t, "main", "see openspec/changes/add-gone/\n")
@@ -350,12 +350,12 @@ func TestFindOpenspecNameNotInTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o.Changes) != 1 || o.Changes[0].Found || len(o.Changes[0].Files) != 0 {
+	if !slices.Equal(specDirs(o), []string{"add-gone", "add-x"}) || o.Changes[0].Found || len(o.Changes[0].Files) != 0 {
 		t.Errorf("changes = %+v", o.Changes)
 	}
 }
 
-// At most 8 changes; the rest are counted.
+// At most 8 changes, the texts' before the diff's; the rest are counted.
 func TestFindOpenspecLimit(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
@@ -367,7 +367,170 @@ func TestFindOpenspecLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o.Changes) != 8 || o.More != 2 {
-		t.Errorf("%d changes, more %d", len(o.Changes), o.More)
+	if len(o.Changes) != 8 || o.More != 3 || slices.Contains(specDirs(o), "add-x") {
+		t.Errorf("%v, more %d", specDirs(o), o.More)
+	}
+}
+
+// specDirs are the changes found, under openspec/changes/.
+func specDirs(o readmodel.Openspec) []string {
+	out := []string{}
+	for _, e := range o.Changes {
+		out = append(out, strings.TrimPrefix(e.Dir, "openspec/changes/"))
+	}
+	return out
+}
+
+// A path names its change with or without a / after it (#300).
+func TestSpecPaths(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		line string
+		want []string
+	}{
+		{"see openspec/changes/add-x", []string{"add-x"}},
+		{"openspec/changes/add-x の実装", []string{"add-x"}},
+		{"openspec/changes/add-x\u3000の実装", []string{"add-x"}},
+		{"openspec/changes/add-x\r", []string{"add-x"}},
+		{"`openspec/changes/add-x`", []string{"add-x"}},
+		{"(openspec/changes/add-x) [openspec/changes/add-y](u)", []string{"add-x", "add-y"}},
+		{"「openspec/changes/add-x」（openspec/changes/add-y）", []string{"add-x", "add-y"}},
+		{"openspec/changes/add-x. openspec/changes/v1.2.", []string{"add-x", "v1.2"}},
+		{"openspec/changes/add-x...", []string{"add-x"}},
+		{"openspec/changes/a, openspec/changes/b: openspec/changes/c; openspec/changes/d!", []string{"a", "b", "c", "d"}},
+		{"openspec/changes/a、openspec/changes/b。openspec/changes/c/", []string{"a", "b", "c"}},
+		{"**openspec/changes/add-x** openspec/changes/add-y<br>", []string{"add-x", "add-y"}},
+		{"openspec/changes/archive/2026-01-01-old.", []string{"archive/2026-01-01-old"}},
+		// As before: with a /, whatever the name ends in.
+		{"openspec/changes/a-/ openspec/changes/b./x openspec/changes/c.md/", []string{"a-", "b.", "c.md"}},
+		// Not names.
+		{"openspec/changes openspec/changes/ openspec/changes/<name> openspec/changes/...", nil},
+		{"openspec/changes/archive openspec/changes/archive. openspec/changes/archive/ `openspec/changes/archive`", nil},
+		{"openspec/changes/add-X openspec/changes/addあ openspec/changes/add\x1b[31m openspec/changes/add%2f openspec/changes/a\\b", nil},
+		{"openspec/changes/add-* openspec/changes/add-{a,b} openspec/changes/notes.md", nil},
+		{"openspec/changes/a..b openspec/changes/.. openspec/changes/../x openspec/changes/" + strings.Repeat("a", 101), nil},
+	} {
+		var got []string
+		for _, k := range specPaths(c.line) {
+			got = append(got, strings.TrimPrefix(k.dir(), "openspec/changes/"))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q; want %q", c.line, got, c.want)
+		}
+	}
+}
+
+// The changes the diff has files of are found with nothing written (#300), after the
+// texts' paths and before the words in backquotes; one named too is there once.
+func TestFindOpenspecFromDiff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	setup := func(r *gitfixture.Repo) {
+		for _, n := range []string{"in-text", "in-tick", "both", "untouched"} {
+			r.Write("openspec/changes/"+n+"/proposal.md", n+"\n")
+		}
+		r.Write("openspec/changes/archive/2026-01-01-old/tasks.md", "- [ ] a\n")
+	}
+	work := func(r *gitfixture.Repo) {
+		r.Write("openspec/changes/new-one/design.md", "design\n")
+		r.Write("openspec/changes/both/proposal.md", "both v2\n")
+		r.Write("openspec/changes/archive/2026-01-01-old/tasks.md", "- [x] a\n")
+		// Not changes: files of no change's folder, and names a change may not have.
+		r.Write("openspec/changes/README.md", "x\n")
+		r.Write("openspec/changes/archive/notes.md", "x\n")
+		r.Write("openspec/changes/Bad/a.md", "x\n")
+		r.Write("openspec/changes/a..b/a.md", "x\n")
+		r.Write("openspec/changes/e\x1b[31m/a.md", "x\n")
+		r.Write("docs/openspec/changes/nested/a.md", "x\n")
+	}
+	s := atkRepo(t, "", setup, work)
+	o, err := s.q.FindOpenspec(ctx, actor.AgentCLI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"archive/2026-01-01-old", "both", "new-one"}; !slices.Equal(specDirs(o), want) {
+		t.Fatalf("changes = %v; want %v", specDirs(o), want)
+	}
+	for _, e := range o.Changes {
+		if !e.Found || len(e.Files) != 1 || !slices.Equal(e.Places, []readmodel.OpenspecPlace{{Kind: readmodel.SpecPlaceDiff}}) {
+			t.Errorf("%s = %+v", e.Name, e)
+		}
+	}
+	if c, err := s.q.OpenspecFile(ctx, actor.AgentCLI, string(s.change.ID), "new-one", "design.md"); err != nil || c.Text.String() != "design\n" {
+		t.Errorf("design.md = %q, %v", c.Text, err)
+	}
+
+	s = atkRepo(t, "`in-tick` `both` then `openspec/changes/in-text`.\n", setup, work)
+	s.comment(t, 0, "eve", "openspec/changes/new-one", false, time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC))
+	if o, err = s.q.FindOpenspec(ctx, actor.AgentCLI, string(s.change.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"in-text", "new-one", "both", "archive/2026-01-01-old", "in-tick"}; !slices.Equal(specDirs(o), want) {
+		t.Fatalf("changes = %v; want %v", specDirs(o), want)
+	}
+	if e := specEntry(t, o, "both"); len(e.Places) != 2 || e.Places[0].Kind != readmodel.SpecPlaceDescription || e.Places[1].Kind != readmodel.SpecPlaceDiff {
+		t.Errorf("both's places = %+v", e.Places)
+	}
+	// The comment not handed over is only counted, also for a change the diff has.
+	if e := specEntry(t, o, "new-one"); e.Hidden != 1 || !slices.Equal(e.Places, []readmodel.OpenspecPlace{{Kind: readmodel.SpecPlaceDiff}}) {
+		t.Errorf("new-one = %+v", e)
+	}
+}
+
+// Changes deleted or moved by the diff: one all deleted is read from the merge-base, one
+// with nothing to list is not there, and one moved to archive/ is only the archived one,
+// also when a file of it was deleted on the way.
+func TestFindOpenspecDiffDeletedAndMoved(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a line of the proposal\n", 20)
+	s := atkRepo(t, "", func(r *gitfixture.Repo) {
+		r.Write("openspec/changes/moved/proposal.md", long)
+		r.Write("openspec/changes/moved/scratch.md", "scratch\n")
+		r.Write("openspec/changes/same/proposal.md", "same "+long)
+		r.Write("openspec/changes/same/scratch.md", "other scratch\n")
+		r.Write("openspec/changes/gone/proposal.md", "gone\n")
+		r.Write("openspec/changes/only-txt/notes.txt", "txt\n")
+	}, func(r *gitfixture.Repo) {
+		r.Git("rm", "-q", "-r", "openspec/changes/gone", "openspec/changes/only-txt",
+			"openspec/changes/moved/scratch.md", "openspec/changes/same/scratch.md")
+		r.Write("openspec/changes/archive/README.md", "x\n")
+		r.Git("mv", "openspec/changes/moved", "openspec/changes/archive/2026-12-20-moved")
+		r.Git("mv", "openspec/changes/same", "openspec/changes/archive/same")
+	})
+	o, err := s.q.FindOpenspec(context.Background(), actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"archive/2026-12-20-moved", "archive/same", "gone"}
+	if got := specDirs(o); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Fatalf("changes = %v; want %v", got, want)
+	}
+	if f := specFile(t, specEntry(t, o, "gone"), "proposal.md"); f.From != readmodel.SpecFromBase || f.Diff != "deleted" {
+		t.Errorf("gone's proposal.md = %+v", f)
+	}
+	for _, e := range o.Changes {
+		if !e.Found || len(e.Files) == 0 {
+			t.Errorf("%s = %+v", e.Name, e)
+		}
+	}
+}
+
+// With nothing in the texts, the trees or the diff there is no change, and at most 8 of
+// the diff's are shown.
+func TestFindOpenspecDiffNoneAndLimit(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{0, 10} {
+		s := atkRepo(t, "nothing", nil, func(r *gitfixture.Repo) {
+			for i := range n {
+				r.Write("openspec/changes/c"+string(rune('0'+i))+"/a.md", "x\n")
+			}
+		})
+		o, err := s.q.FindOpenspec(context.Background(), actor.UserTUI, string(s.change.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(o.Changes) != min(n, 8) || o.More != max(n-8, 0) {
+			t.Errorf("%d in the diff: %v, more %d", n, specDirs(o), o.More)
+		}
 	}
 }

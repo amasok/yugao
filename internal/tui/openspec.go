@@ -217,7 +217,11 @@ func (t *openspecTab) lines(m *Model, w, room int) []string {
 	case m.specFound() < 0:
 		return []string{" " + tFixLoading.In(m.lang)}
 	case len(m.spec.res.Changes) == 0:
-		return wrap(tSpecNone.In(m.lang), " ", w-1)
+		out := wrap(tSpecNone.In(m.lang), " ", w-1)
+		if m.spec.res.HeadMissing { // the diff was not looked at
+			out = append(out, stDim.Render(cut(" "+tSpecHeadGone.In(m.lang), w)))
+		}
+		return out
 	}
 	if w < navWide {
 		if t.focus {
@@ -320,9 +324,12 @@ func (t *openspecTab) placeLines(m *Model, e readmodel.OpenspecEntry, w int) []s
 	out := []string{"", stDim.Render(cut(" "+tSpecPlaces.In(m.lang), w))}
 	for _, p := range e.Places {
 		var s string
-		if p.Kind == readmodel.SpecPlaceDescription {
+		switch p.Kind {
+		case readmodel.SpecPlaceDescription:
 			s = tSpecPlaceDesc.F(m.lang, p.Line)
-		} else {
+		case readmodel.SpecPlaceDiff:
+			s = tSpecPlaceDiff.In(m.lang)
+		default:
 			at, _ := time.Parse(time.RFC3339, p.At)
 			s = tSpecPlaceComment.F(m.lang, oneLine(p.Author), p.Line, ago(m.lang, m.opt.Now(), at))
 		}

@@ -23,11 +23,12 @@ const (
 const (
 	SpecPlaceDescription = "description" // the pull request's description
 	SpecPlaceComment     = "comment"     // a GitHub comment
+	SpecPlaceDiff        = "diff"        // the pull request's diff has files of it
 )
 
 // Openspec is the openspec changes of a review: those its description and its GitHub
-// comments name (8 at most; More counts the rest), with the oids their files were read
-// from.
+// comments name or its diff has files of (8 at most; More counts the rest), with the oids
+// their files were read from.
 type Openspec struct {
 	ChangeID      string          `json:"change_id"`
 	HeadOID       string          `json:"head_oid"`
@@ -77,11 +78,11 @@ type OpenspecTasks struct {
 	Ticked []termsafe.Text `json:"ticked_here,omitempty"`
 }
 
-// OpenspecPlace is where a change was named: the description's line, or a GitHub
-// comment's (its writer, when, its thread).
+// OpenspecPlace is where a change was found: the description's line, a GitHub comment's
+// (its writer, when, its thread), or the diff (its kind alone).
 type OpenspecPlace struct {
 	Kind   string        `json:"kind"`
-	Line   int           `json:"line"`
+	Line   int           `json:"line,omitempty"`
 	Author termsafe.Text `json:"author,omitempty"`
 	At     string        `json:"at,omitempty"`
 	Thread string        `json:"thread,omitempty"`

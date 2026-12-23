@@ -135,13 +135,13 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## openspec (読むだけ)
 
-`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>/` (`archive/` の下を含む) と、バッククォートの中の変更名 (リポジトリにあるものだけ) から見つけた openspec の変更を出します。何も書きません。
+`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>` (`archive/` の下を含む。末尾の `/` は無くてもよい) と、バッククォートの中の変更名 (リポジトリにあるものだけ) と、PR の差分のファイルのパスから見つけた openspec の変更を出します。何も書きません。
 
 - `list` は見つけた変更 (8 件まで) と、それぞれのファイル (`.md` だけ、深さ 4・64 ファイルまで) です。ファイルごとに、どのコミットから読むか (`from`: 差分にあれば `head`、差分で消したものは `base`、ほかは既定のブランチ `default`)・差分の状態・種類 (`file`・`symlink`・`submodule`)・`tasks.md` のチェックの数を出します。
 - `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
 - 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
-- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
+- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、変更ごとに 3 つまでです。
 
 ## status (読むだけ)
 

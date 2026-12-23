@@ -9,8 +9,8 @@ var (
 	tSpecKeys      = i18n.New("enter 開く  tab 木・中身  m 原文  d 差分へ", "enter open  tab tree/file  m raw  d to the diff")
 	tSpecHelp      = i18n.New(" openspec   j/k ファイルを選ぶ (中身では送る)  enter 開く  tab 木と中身  m 原文・整えた表示  d 差分のタブのそのファイルへ (差分にあるものだけ)  space 中身を送る",
 		" openspec   j/k pick a file (scroll in the file)  enter open  tab tree and file  m raw/drawn  d that file on the diff tab (files in the diff only)  space page the file")
-	tSpecNone = i18n.New("openspec の変更は見つかりません (PR の説明とコメントに openspec/changes/<名前>/ がありません)",
-		"no openspec change found (the PR's description and comments have no openspec/changes/<name>/)")
+	tSpecNone = i18n.New("openspec の変更は見つかりません (説明・コメント・差分に openspec/changes/<名前> がありません)",
+		"no openspec change found (no openspec/changes/<name> in the PR's description, comments or diff)")
 	tSpecNotInTree    = i18n.New("見つかりません", "not found")
 	tSpecTruncated    = i18n.New("(64 ファイルまで)", "(up to 64 files)")
 	tSpecMore         = i18n.New("ほかに %d 件 (8 件まで)", "%d more (up to 8)")
@@ -24,6 +24,7 @@ var (
 	tSpecPlaces       = i18n.New("見つけた所", "Found in")
 	tSpecPlaceDesc    = i18n.New("PR の説明 の %d 行目", "the PR's description, line %d")
 	tSpecPlaceComment = i18n.New("%s のコメントの %d 行目 (%s)", "%s's comment, line %d (%s)")
+	tSpecPlaceDiff    = i18n.New("PR の差分", "the PR's diff")
 	tSpecHiddenPlaces = i18n.New("ほか %d か所", "%d more places")
 	tSpecPick         = i18n.New("ファイルを選んで enter で開きます", "pick a file and open it with enter")
 	tSpecOpenHint     = i18n.New("enter で開きます", "enter opens it")

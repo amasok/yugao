@@ -206,7 +206,7 @@ TUI は、変更のレビューの画面を `1 概要`・`2 コメント`・`3 �
 - **THEN** 差分のタブになり、`H` を押すと前のタブに戻る
 
 #### Scenario: openspec が無い PR
-- **WHEN** PR の説明にもコメントにも `openspec/changes/` が無い PR を開く
+- **WHEN** PR の説明・コメント・差分のどこにも `openspec/changes/<名前>` が無い PR を開く
 - **THEN** openspec のタブは灰色で、開くと「openspec の変更は見つかりません」とだけ出る
 
 ### Requirement: スレッドの状態をあなたから見て出す
@@ -226,12 +226,24 @@ TUI は、スレッドごとに、新しい返事 (最後に見たあとに他�
 - **THEN** そのスレッドの `●` が消え、ダッシュボードの数も 1 減る
 
 ### Requirement: openspec のタブ
-TUI は、PR の説明と GitHub のコメントに書かれた `openspec/changes/<名前>/` (と `archive/<名前>/`) と、バッククォートの中の変更名から openspec の変更を見つけ、変更のファイルを、PR の差分にあれば PR の head から、無ければ既定のブランチのリモートの追跡から、git のオブジェクトとして読んで出す (MUST)。名前は `^[a-z0-9][a-z0-9._-]{0,99}$` に合い `..` を含まないものだけ、読むのは `openspec/changes/` の下の `.md` の通常のファイル (モード `100644`・`100755`) だけで、1 ファイル 256 KiB・1 変更 64 ファイル・1 PR 8 変更まで。作業ツリーのファイルを開かず、読む oid を PR の文から選ばない。見つけた所 (PR の説明の何行目・誰のコメント) を出す。
-根拠: 実装で書く (design-review.md 7 章、design.md 7.2)
+TUI は、PR の説明と GitHub のコメントに書かれた `openspec/changes/<名前>` (と `archive/<名前>`) ・差分のパス・バッククォートの中の変更名から、この順に openspec の変更を見つけ、そのファイルを、差分にあれば PR の head から、無ければ既定のブランチのリモートの追跡から、git のオブジェクトとして読んで出す (MUST)。名前は `^[a-z0-9][a-z0-9._-]{0,99}$` に合い `..` を含まないものだけ、読むのは `openspec/changes/` の下の `.md` の通常のファイル (モード `100644`・`100755`) だけで、1 ファイル 256 KiB・1 変更 64 ファイル・1 PR 8 変更まで。作業ツリーのファイルを開かず、読む oid を PR の文から選ばない。見つけた所 (PR の説明の何行目・誰のコメント・PR の差分) を出す。
+根拠: 実装で書く (design-review.md 7 章、design.md 7.2)、Issue #300
 
 #### Scenario: 差分に無い design.md を読む
 - **WHEN** PR の説明に `openspec/changes/add-login-rate-limit/` と書かれ、PR の差分には `tasks.md` だけが入っている
 - **THEN** openspec のタブに proposal.md・design.md・tasks.md が並び、design.md は既定のブランチから、tasks.md は PR の head から読んだと出る
+
+#### Scenario: 末尾の / が無いパス
+- **WHEN** PR の説明に「`openspec/changes/add-x` を実装。See openspec/changes/add-y.」と書かれている
+- **THEN** `add-x` と `add-y` を変更として拾い、文の終わりの `.` は名前に含めない
+
+#### Scenario: 差分だけにある変更
+- **WHEN** PR の説明にもコメントにも書かれていない `openspec/changes/add-x/design.md` が、PR の差分にある
+- **THEN** openspec のタブに `add-x` が出て、見つけた所に「PR の差分」と出る
+
+#### Scenario: 差分で archive に移した変更
+- **WHEN** 説明にもコメントにも書かれていない変更 `add-x` を、PR の差分が `openspec/changes/archive/2026-12-20-add-x/` に移している
+- **THEN** 移した先の `archive/2026-12-20-add-x` だけが出る
 
 #### Scenario: リポジトリの外を指す名前
 - **WHEN** PR の説明に `openspec/changes/../../etc/` と書かれている
