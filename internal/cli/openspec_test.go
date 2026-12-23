@@ -22,7 +22,8 @@ func TestWriteSpecsPlaces(t *testing.T) {
 		{i18n.Ja, found, "openspec/changes/add-x/\n  @ PR の説明の 2 行目\n  @ PR の差分\n"},
 		{i18n.En, found, "openspec/changes/add-x/\n  @ line 2 of the PR's description\n  @ the PR's diff\n"},
 		{i18n.Ja, readmodel.Openspec{}, "openspec の変更は見つかりません (PR の説明・コメント・差分のどこにも openspec/changes/<名前> がありません)\n"},
-		{i18n.En, readmodel.Openspec{HeadMissing: true}, "# the head's commit is not here\n" +
+		{i18n.En, readmodel.Openspec{HeadMissing: true, DiffUnread: true}, "# the head's commit is not here\n" +
+			"# the diff cannot be read: only the description and the comments were looked at\n" +
 			"no openspec change found (no openspec/changes/<name> in the PR's description, comments or diff)\n"},
 	} {
 		var b strings.Builder

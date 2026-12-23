@@ -19,6 +19,7 @@ var (
 	tSpecMore      = i18n.New("ほかに %d 件 (8 件まで出します)", "%d more (up to 8 are shown)")
 	tSpecNoDefault = i18n.New("既定のブランチが手元にないので、差分にあるファイルだけを読みます", "the default branch is not here: only the files in the diff are read")
 	tSpecHeadGone  = i18n.New("head のコミットが手元にありません", "the head's commit is not here")
+	tSpecNoDiff    = i18n.New("差分を読めないので、説明とコメントだけから探しました", "the diff cannot be read: only the description and the comments were looked at")
 	tSpecHidden    = i18n.New("渡していないコメントでも %d か所", "%d more places in comments not handed over")
 	tSpecLine      = i18n.New("PR の説明の %d 行目", "line %d of the PR's description")
 	tSpecComment   = i18n.New("%s のコメントの %d 行目 (%s)", "%s's comment, line %d (%s)")
@@ -102,6 +103,9 @@ func (c *commands) openspecShow() *cobra.Command {
 func writeSpecs(w io.Writer, l i18n.Lang, o readmodel.Openspec) {
 	if o.HeadMissing {
 		fmt.Fprintln(w, "# "+tSpecHeadGone.In(l))
+	}
+	if o.DiffUnread {
+		fmt.Fprintln(w, "# "+tSpecNoDiff.In(l))
 	}
 	if len(o.Changes) == 0 {
 		fmt.Fprintln(w, tSpecNone.In(l))

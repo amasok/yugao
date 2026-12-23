@@ -141,7 +141,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
 - 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
-- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、変更ごとに 3 つまでです。
+- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、書かれた所は変更ごとに 3 つまで、差分はそれとは別に付きます。差分が大きすぎるなどで読めないときは `diff_unread: true` が付き、書かれたものだけから探します。
 
 ## status (読むだけ)
 

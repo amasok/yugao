@@ -221,6 +221,9 @@ func (t *openspecTab) lines(m *Model, w, room int) []string {
 		if m.spec.res.HeadMissing { // the diff was not looked at
 			out = append(out, stDim.Render(cut(" "+tSpecHeadGone.In(m.lang), w)))
 		}
+		if m.spec.res.DiffUnread {
+			out = append(out, stDim.Render(cut(" "+tSpecNoDiff.In(m.lang), w)))
+		}
 		return out
 	}
 	if w < navWide {
@@ -242,6 +245,9 @@ func (t *openspecTab) treeLines(m *Model, w, room int) []string {
 	var notes []string
 	if o.HeadMissing {
 		notes = append(notes, stDim.Render(cut(" "+tSpecHeadGone.In(m.lang), w)))
+	}
+	if o.DiffUnread {
+		notes = append(notes, stDim.Render(cut(" "+tSpecNoDiff.In(m.lang), w)))
 	}
 	if o.NoDefault {
 		notes = append(notes, stDim.Render(cut(" "+tSpecNoDefault.In(m.lang), w)))

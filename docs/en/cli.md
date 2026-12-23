@@ -141,7 +141,7 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 - `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
 - A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
-- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`), with up to 3 places a change.
+- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`); up to 3 places in the texts a change, and the diff besides. When the diff cannot be read (too large, for example), `diff_unread: true` is set and only what is written is looked at.
 
 ## status (read-only)
 

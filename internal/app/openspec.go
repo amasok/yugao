@@ -126,13 +126,14 @@ func specPaths(line string) []specKey {
 }
 
 // specNameEnds reports whether a name with rest after it has ended there: a letter, or a
-// sign that joins words, means that what was read is only the head of something else.
+// sign that joins words or stands for some (add*, add{a,b}), means that what was read is
+// only the head of something else. ** ends one in bold.
 func specNameEnds(rest string) bool {
-	if rest == "" {
+	if rest == "" || strings.HasPrefix(rest, "**") {
 		return true
 	}
 	r, _ := utf8.DecodeRuneInString(rest)
-	return unicode.IsSpace(r) || strings.ContainsRune("`<>|", r) || unicode.IsPunct(r) && !strings.ContainsRune(`\%@&`, r)
+	return unicode.IsSpace(r) || strings.ContainsRune("`<>|", r) || unicode.IsPunct(r) && !strings.ContainsRune(`\%@&*{`, r)
 }
 
 // specCands are the names texts give, in the order found, by their paths and by words in
@@ -287,7 +288,7 @@ func (q *Query) defaultOID(ctx context.Context, m review.RepoMeta) (branch, oid 
 // FindOpenspec is the openspec changes change changeRef's description and GitHub comments
 // name or its diff has files of (design-review.md 7.1, #300), as viewer may see them: an
 // agent is not told where in a comment not handed to it a change was named (only that it
-// was, Hidden). A diff too large to read finds none.
+// was, Hidden). A diff that cannot be read finds none (DiffUnread).
 func (q *Query) FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error) {
 	f, err := q.findSpecs(ctx, viewer, changeRef)
 	return f.out, err
@@ -313,8 +314,14 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 	// Without the head there is no diff: every file is read from the default branch. A
 	// repository with no change's folder on either side is spared the diff when the texts
 	// name nothing.
-	if !head.missing && (len(cands) > 0 || len(head.names) > 0 || len(q.listSpecs(ctx, c.BaseOID).names) > 0) {
-		diff, _ = q.git.Diff(ctx, c.BaseOID, c.HeadOID)
+	need := len(cands) > 0 || len(head.names) > 0
+	if !need && !head.missing {
+		base := q.listSpecs(ctx, c.BaseOID)
+		need = base.missing || len(base.names) > 0
+	}
+	if need && !head.missing {
+		diff, err = q.git.Diff(ctx, c.BaseOID, c.HeadOID)
+		out.DiffUnread = err != nil // too large, or an object not here: the texts still count
 	}
 	fromDiff := specDiffKeys(diff, head)
 	if len(cands) == 0 && len(fromDiff) == 0 {
@@ -365,7 +372,7 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 			switch {
 			case !p.shown:
 				e.Hidden++
-			case len(e.Places) < maxSpecPlaces:
+			case p.Kind == readmodel.SpecPlaceDiff || len(e.Places) < maxSpecPlaces: // the diff is told besides
 				e.Places = append(e.Places, p.OpenspecPlace)
 			}
 		}
@@ -396,7 +403,7 @@ func specDiffPath(p string) (k specKey, rel string, ok bool) {
 func specDiffKeys(diff []anchor.File, head specTree) []specKey {
 	archived := map[string]bool{}
 	for _, f := range diff {
-		if k, _, ok := specDiffPath(f.Path); ok && k.archived && f.Status != anchor.Deleted {
+		if k, _, ok := specDiffPath(f.Path); ok && k.archived && (f.Status == anchor.Added || f.Status == anchor.Renamed) {
 			archived[k.name] = true
 			archived[specDateForm.ReplaceAllString(k.name, "")] = true
 		}

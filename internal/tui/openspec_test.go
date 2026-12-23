@@ -209,11 +209,12 @@ func TestOpenspecTabDiffPlace(t *testing.T) {
 		checkWidth(t, m.render(), sz[0])
 
 		q, c = specFixture()
-		c.spec.Changes, c.spec.HeadMissing = nil, true
+		c.spec.Changes, c.spec.HeadMissing, c.spec.DiffUnread = nil, true, true
 		m, _ = navModel(t, q)
 		m.width, m.height = sz[0], sz[1]
 		typ(m, "enter", "4")
-		if s := comScreen(m); !strings.Contains(s, "openspec の変更は見つかりません") || !strings.Contains(s, "head のコミットが手元にありません") {
+		if s := comScreen(m); !strings.Contains(s, "openspec の変更は見つかりません") || !strings.Contains(s, "head のコミットが手元にありません") ||
+			!strings.Contains(s, "差分を読めません") {
 			t.Errorf("%v: head missing, nothing found:\n%s", sz, s)
 		}
 	}

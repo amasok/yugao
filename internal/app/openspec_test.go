@@ -408,6 +408,7 @@ func TestSpecPaths(t *testing.T) {
 		{"openspec/changes/archive openspec/changes/archive. openspec/changes/archive/ `openspec/changes/archive`", nil},
 		{"openspec/changes/add-X openspec/changes/addあ openspec/changes/add\x1b[31m openspec/changes/add%2f openspec/changes/a\\b", nil},
 		{"openspec/changes/add-* openspec/changes/add-{a,b} openspec/changes/notes.md", nil},
+		{"openspec/changes/add* openspec/changes/a{b,c}", nil},
 		{"openspec/changes/a..b openspec/changes/.. openspec/changes/../x openspec/changes/" + strings.Repeat("a", 101), nil},
 	} {
 		var got []string
@@ -512,6 +513,56 @@ func TestFindOpenspecDiffDeletedAndMoved(t *testing.T) {
 		if !e.Found || len(e.Files) == 0 {
 			t.Errorf("%s = %+v", e.Name, e)
 		}
+	}
+}
+
+// The diff is told as a place besides the 3 of the texts.
+func TestFindOpenspecDiffPlaceBesidesTexts(t *testing.T) {
+	t.Parallel()
+	s := atkRepo(t, strings.Repeat("openspec/changes/n/design.md\n", 4), nil, func(r *gitfixture.Repo) {
+		r.Write("openspec/changes/n/design.md", "d\n")
+	})
+	o, err := s.q.FindOpenspec(context.Background(), actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := specEntry(t, o, "n").Places; len(p) != 4 || p[2].Line != 3 || p[3].Kind != readmodel.SpecPlaceDiff {
+		t.Errorf("places = %+v", p)
+	}
+}
+
+// A change all deleted is found also when the diff edits an old archived one of its name.
+func TestFindOpenspecDeletedWithOldArchive(t *testing.T) {
+	t.Parallel()
+	s := atkRepo(t, "", func(r *gitfixture.Repo) {
+		r.Write("openspec/changes/foo/proposal.md", "foo\n")
+		r.Write("openspec/changes/archive/2025-01-01-foo/proposal.md", "old\n")
+	}, func(r *gitfixture.Repo) {
+		r.Git("rm", "-q", "-r", "openspec/changes/foo")
+		r.Write("openspec/changes/archive/2025-01-01-foo/proposal.md", "old, a typo mended\n")
+	})
+	o, err := s.q.FindOpenspec(context.Background(), actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"archive/2025-01-01-foo", "foo"}; !slices.Equal(specDirs(o), want) {
+		t.Errorf("changes = %v; want %v", specDirs(o), want)
+	}
+}
+
+// A diff that cannot be read (over 16 MiB) is said so, never taken for one without a change.
+func TestFindOpenspecDiffUnread(t *testing.T) {
+	t.Parallel()
+	s := atkRepo(t, "", nil, func(r *gitfixture.Repo) {
+		r.Write("openspec/changes/n/design.md", "d\n")
+		r.Write("big.txt", strings.Repeat(strings.Repeat("x", 1023)+"\n", 17<<10))
+	})
+	o, err := s.q.FindOpenspec(context.Background(), actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.DiffUnread || o.HeadMissing || len(o.Changes) != 0 {
+		t.Errorf("diff unread %v, head missing %v, changes %v", o.DiffUnread, o.HeadMissing, specDirs(o))
 	}
 }
 

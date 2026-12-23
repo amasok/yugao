@@ -16,6 +16,7 @@ var (
 	tSpecMore         = i18n.New("ほかに %d 件 (8 件まで)", "%d more (up to 8)")
 	tSpecNoDefault    = i18n.New("既定のブランチが手元にないので、差分にあるファイルだけ", "no default branch here: only the files in the diff")
 	tSpecHeadGone     = i18n.New("head のコミットが手元にありません", "the head's commit is not here")
+	tSpecNoDiff       = i18n.New("差分を読めません (説明とコメントだけ)", "the diff cannot be read (texts only)")
 	tSpecSymlink      = i18n.New("リンク", "link")
 	tSpecSubmodule    = i18n.New("submodule", "submodule")
 	tSpecDeleted      = i18n.New("この PR で消した", "deleted here")
