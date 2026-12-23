@@ -1086,15 +1086,38 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 		}
 		return "w:" + r.who.ID + ":" + r.who.Login
 	}
-	was := map[string]bool{}
+	was := map[string]sendRow{}
 	for _, r := range old.rows() {
-		was[key(r)] = r.selected()
+		was[key(r)] = r
 	}
 	for _, r := range nv.rows() {
-		if on, ok := was[key(r)]; ok && (!on || nv.blocked(l, r) == "") {
-			r.set(on)
+		o, ok := was[key(r)]
+		switch {
+		case !ok:
+		case r.proposal() && r.sends() != o.sends():
+			r.set(false) // an agent's text the user has not seen: not what was put in
+		case !o.selected() || nv.blocked(l, r) == "":
+			r.set(o.selected())
 		}
 	}
+}
+
+// sentText is what a row's draft sends, where and by whom.
+type sentText struct {
+	label, path, side string
+	start, line       int
+	by, body          string
+}
+
+func (r sendRow) sends() sentText {
+	switch {
+	case r.item != nil:
+		x := r.item
+		return sentText{label: x.Label, path: x.Path, side: x.Side, start: x.StartLine, line: x.Line, by: x.WrittenBy, body: x.Body}
+	case r.resp != nil:
+		return sentText{label: r.resp.Label, by: r.resp.WrittenBy, body: r.resp.Body}
+	}
+	return sentText{}
 }
 
 // jump goes to row r's line on the diff (R6-2): the screen is kept (Model.sendKept) and the
