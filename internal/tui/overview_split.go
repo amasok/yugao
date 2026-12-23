@@ -86,6 +86,29 @@ func (m *Model) overviewWidth(o *overviewView) int {
 	return panelInner(w)
 }
 
+// splitKept is the place the overview was at when its split moved: the scroll, and whether
+// the selected row was on the screen.
+type splitKept struct {
+	off int
+	row bool
+}
+
+// keepPlace puts the overview, just laid out, back at the place its split moved from. The
+// Markdown is raw at a new width until it is drawn, and longer or shorter then: every layout
+// until that one starts from the same place.
+func (o *overviewView) keepPlace(m *Model) {
+	if o.kept == nil {
+		return
+	}
+	o.off = o.kept.off
+	if o.kept.row {
+		o.selMoved, o.selOn = true, true // the row selected stays in sight
+	}
+	if len(m.md.want) == 0 && !m.md.busy {
+		o.kept = nil
+	}
+}
+
 // layoutMsg is the end of a write of the layout that failed.
 type layoutMsg struct{ err error }
 
@@ -124,8 +147,8 @@ func (o *overviewView) splitKey(m *Model, s string) tea.Cmd {
 	if to == layout.OverviewLeft() {
 		return nil
 	}
-	if m.ov != nil && o.onScreen(o.sel) && (o.selOn || !isTheirs(m.ov.BoardItem)) {
-		o.selMoved = true // the row selected stays in sight
+	if o.kept == nil {
+		o.kept = &splitKept{off: o.off, row: m.ov != nil && o.onScreen(o.sel) && (o.selOn || !isTheirs(m.ov.BoardItem))}
 	}
 	layout.SetOverviewLeft(to)
 	return func() tea.Msg {

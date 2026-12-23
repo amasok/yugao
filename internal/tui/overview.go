@@ -50,7 +50,8 @@ type overviewView struct {
 	from  int   // the lines on the screen: [from, to)
 	to    int
 
-	side ovSide // the columns shown (z, overview_split.go)
+	side ovSide     // the columns shown (z, overview_split.go)
+	kept *splitKept // the place to keep while the split moved is drawn (nil: none)
 }
 
 // listsThreads reports whether the overview of ov lists its threads over the whole width,
@@ -715,6 +716,7 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 		return nil
 	}
 	lines := m.overviewLines(o, w)
+	o.keepPlace(m)
 	// The selected thread stays on the screen.
 	if l := o.selLine; listsThreads(m.ov) && l >= 0 && o.selMoved {
 		o.selMoved = false
@@ -739,6 +741,11 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 }
 
 func (o *overviewView) key(m *Model, s string) tea.Cmd {
+	switch s {
+	case "<", ">", "=": // (pressed again before the drawing: the place is still the first one's)
+	default:
+		o.kept = nil
+	}
 	switch s {
 	case "q", "esc":
 		m.pop()

@@ -60,7 +60,7 @@ var (
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
 			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
 			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
-			"            < > move the split in steps  = reset  z both / left / right\n"+
+			"            < > split by 5 points  = reset  z both / description / right\n"+
 			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
 			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
 			"            o open the PR  X close the change (PR closed)\n"+

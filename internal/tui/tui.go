@@ -507,7 +507,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
-		m.oview.off, m.oview.sel, m.oview.side = 0, 0, ovBoth
+		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept = 0, 0, ovBoth, nil
 		m.pview.clear()
 		m.spec = specState{}
 	}

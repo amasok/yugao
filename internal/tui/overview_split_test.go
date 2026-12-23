@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
@@ -308,32 +309,100 @@ func TestAloneNotKept(t *testing.T) {
 	}
 }
 
-// The scroll stays when the split moves, and so does the selected row on the screen.
+// updateAll hands msg to m and runs what comes of it to the end, the Markdown's drawing too.
+func updateAll(m *Model, msg tea.Msg) {
+	_, cmd := m.Update(msg)
+	m.render() // (the screen as it is before the commands end)
+	runToEnd(m, cmd)
+	m.render()
+}
+
+func runToEnd(m *Model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case nil:
+	case tea.BatchMsg:
+		for _, c := range msg {
+			runToEnd(m, c)
+		}
+	default:
+		_, next := m.Update(msg)
+		runToEnd(m, next)
+	}
+}
+
+// splitDescs are descriptions whose lines change in number when drawn: more and fewer.
+var splitDescs = map[string]string{
+	"longer drawn":  strings.Repeat("## 見出し\n文がここにあります\n", 15),
+	"shorter drawn": strings.Repeat("短い行\n", 60),
+	"paragraphs":    strings.Repeat("とても長い説明の行がここにあって、幅を変えると折り返しの数が変わります。\n次の行です。\n\n", 15),
+	"tables":        strings.Repeat("| a | b |\n|---|---|\n| とても長いセルの中身がここにあります | とても長いセルの中身がここにあります |\n\n", 10),
+}
+
+// The selected row on the screen stays there when the split moves, once the description is
+// drawn at its new width too.
 func TestSplitKeepsRow(t *testing.T) {
 	t.Parallel()
-	m := theirsModel(120, 24, strings.Repeat("とても長い説明の行がここにあって、幅を変えると折り返しの数が変わります。", 60), sentThreads()...)
-	o := m.oview
-	m.render()
-	for n := 0; !o.selOn && n < 400; n++ {
-		press(m, "j")
-		m.render()
-	}
-	if !o.selOn {
-		t.Fatal("no row selected")
-	}
-	for _, k := range []string{"<", "<", ">", ">", ">", ">", "="} {
-		press(m, k)
-		m.render()
-		if !o.onScreen(o.sel) || !o.selOn {
-			t.Fatalf("%s: the row went off the screen (%d in [%d, %d))", k, o.selLine, o.from, o.to)
+	for name, desc := range splitDescs {
+		for _, h := range []int{24, 40} {
+			m := theirsModel(120, h, desc, sentThreads()...)
+			for i := range 9 {
+				c := m.commits[0]
+				c.OID = strings.Repeat(string(rune('a'+i)), 11)
+				m.commits = append(m.commits, c)
+			}
+			for i := range 6 {
+				m.ov.Threads = append(m.ov.Threads, viewerThread("th_X"+string(rune('a'+i)), "x.go", 10+i, "指摘", "waiting"))
+			}
+			o := m.oview
+			updateAll(m, tea.WindowSizeMsg{Width: 120, Height: h})
+			for n := 0; !o.selOn && n < 400; n++ {
+				updateAll(m, keyMsg("j"))
+			}
+			if !o.selOn {
+				t.Fatalf("%s, %d lines: no row selected", name, h)
+			}
+			for _, k := range []string{"<", ">", ">", ">", ">", "=", "<", "<", "="} {
+				updateAll(m, keyMsg(k))
+				if !o.onScreen(o.sel) || !o.selOn {
+					t.Fatalf("%s, %d lines, %s: the row went off the screen (%d in [%d, %d))", name, h, k, o.selLine, o.from, o.to)
+				}
+				if o.kept != nil {
+					t.Fatalf("%s, %d lines, %s: the place is still held", name, h, k)
+				}
+			}
 		}
 	}
-	o.off, o.selOn = 5, false
+}
+
+// The scroll stays when the split moves with no row selected, though the raw description of
+// the moment between is too short for it; a key pressed in that moment has the scroll.
+func TestSplitKeepsScroll(t *testing.T) {
+	t.Parallel()
+	m := theirsModel(120, 24, splitDescs["longer drawn"])
+	o := m.oview
+	updateAll(m, tea.WindowSizeMsg{Width: 120, Height: 24})
+	updateAll(m, keyMsg("G"))
+	updateAll(m, keyMsg("k"))
+	at := o.off
+	_, cmd := m.Update(keyMsg(">"))
 	m.render()
-	press(m, ">")
+	if o.off >= at {
+		t.Fatalf("the raw description is not shorter (%d, was %d): the test shows nothing", o.off, at)
+	}
+	runToEnd(m, cmd)
 	m.render()
-	if o.off != 5 {
-		t.Errorf("the scroll went to %d", o.off)
+	if o.off != at {
+		t.Errorf("the scroll went from %d to %d", at, o.off)
+	}
+	_, cmd = m.Update(keyMsg(">"))
+	press(m, "home")
+	runToEnd(m, cmd)
+	m.render()
+	if o.off != 0 {
+		t.Errorf("home while the description is drawn: the scroll is %d", o.off)
 	}
 }
 
