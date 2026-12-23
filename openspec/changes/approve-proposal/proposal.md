@@ -24,4 +24,4 @@
 
 - `internal/settings`・`internal/config`・`internal/wire`・`internal/app` (`review_send.go`・`webpicks.go`・`approval_show.go`)・`internal/readmodel`・`internal/tui`・`internal/webui`
 - 道具と CLI の説明の文 (`propose_review`・`yugao review propose`)
-- 文書 `docs/tui.md`・`docs/web.md`・`docs/mcp.md`・`docs/cli.md`・`docs/agents.md` と英語版、新しい ADR (ADR 0116 の「`APPROVE` はならない」を改める)
+- 文書 `docs/tui.md`・`docs/web.md`・`docs/mcp.md`・`docs/cli.md`・`docs/agents.md`・`docs/workflow.md` と英語版、新しい ADR (ADR 0116 の「`APPROVE` はならない」を改める)
