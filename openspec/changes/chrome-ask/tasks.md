@@ -4,23 +4,23 @@
 
 ## 0. 先に確かめる (コードは main に入れない)
 
-- [ ] 0.1 design.md 5 章の 1〜5 を、試作を直した拡張と本物のページで読むだけで確かめ、結果を design-page.md に書き足す。1 はログインした人のブラウザで行う。設計が変わるなら承認を取り直す
+- [ ] 0.1 design.md 5 章の 1〜6 を、試作を直した拡張と本物のページで読むだけで確かめ、結果を design-page.md に書き足す。1 はログインした人のブラウザで行う。設計が変わるなら承認を取り直す
 
 ## 1. 質問だけのスレッドと `user:chrome` (design.md 3 章)
 
 - [ ] 1.1 `internal/domain/actor`: `UserChrome`・`chromeOps`・`Can` の表。`internal/archtest`: 使ってよいパッケージ
 - [ ] 1.2 `internal/store`: マイグレーション 33 (`threads.question`)、読み書き
-- [ ] 1.3 `internal/domain/review`・`internal/app`: `question` の印、`IsLineDraftThread`・`IsTalkThread`・`draftReachable`、`StartThread` を `theirs` の行に広げる、`ErrQuestionThread` の断り、送り出しで飛ばす、`Show` の断り、PR の番号から変更を引く (3.3)
-- [ ] 1.4 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `question: true` と説明の 1 文、`cmd/yugao` の parity の行
+- [ ] 1.3 `internal/domain/review`・`internal/app`: `question` の印、`IsLineDraftThread`・`IsTalkThread`・`draftReachable`、`StartThread` を `theirs` の行に広げる、`ErrQuestionThread` の断り、送り出しで飛ばす、`Show` の断り、PR の番号から変更を引く (3.3)、送信の印から発言の id を決める (2.5)
+- [ ] 1.4 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `question: true`・`side: "LEFT"` と説明の文、`cmd/yugao` の parity の行
 - [ ] 1.5 `internal/tui`: 見出し「質問だけ (送りません)」・「あなた (Chrome)」、質問だけのスレッドの上の `r`・`i`、4 つの状態
 - [ ] 1.6 文書: `docs/tui.md`・`docs/mcp.md`・`docs/agents.md`
 - [ ] 1.7 テスト: design.md 6 章の domain・app・store
 
 ## 2. 受け口と `yugao chrome install` (design-bridge.md 2〜4 章)
 
-- [ ] 2.1 `internal/chromehost`: 長さを付けた JSON、7 つの命令、上限、照らし合わせ (design-page.md 2.3)、`changed`
+- [ ] 2.1 `internal/chromehost`: 長さを付けた JSON、8 つの命令、上限、照らし合わせ (design-page.md 2.3)、`changed`
 - [ ] 2.2 `internal/wire`: 登録から 1 つ開く (今の `[mcp] repos` と同じ確かめを共に使う。承認の鍵と GitHub のクライアントなし)
-- [ ] 2.3 `internal/chromeinstall`: 置く・外す、id と `key`、`manifest.json`
+- [ ] 2.3 `internal/chromeinstall`: 置く・外す、場所の確かめ、端末での確認、id と `key`、`manifest.json`
 - [ ] 2.4 `cmd/yugao`: `chrome install`・`chrome uninstall`・隠した `chrome host`。parity の行
 - [ ] 2.5 ADR 0120 を採用に。`internal/archtest` の表、`CLAUDE.md` のパッケージの表
 - [ ] 2.6 テスト: design-bridge.md 6 章と、通しの試験 (design.md 6 章)

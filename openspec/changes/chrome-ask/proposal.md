@@ -28,7 +28,7 @@ github.com で PR を読んでいて分からない行があっても、手元�
 ## 影響
 
 - 新しいパッケージ: `internal/chromehost` (受け口)、`internal/chromeinstall` (置く・外す。拡張のファイルを埋め込む)。`internal/archtest` の表に足す。
-- `internal/domain/actor` (`UserChrome`)・`internal/domain/review` (質問だけのスレッド)・`internal/app` (`StartThread`・`Say`・下書きと送り出しの断り)・`internal/store` (マイグレーション)・`internal/wire`・`cmd/yugao` (`chrome`)・`internal/tui` (質問だけのスレッドの操作)・`internal/mcpserver` (`list_threads` の印と説明)。
+- `internal/domain/actor` (`UserChrome`)・`internal/domain/review` (質問だけのスレッド)・`internal/app` (`StartThread`・`Say`・下書きと送り出しの断り)・`internal/store` (マイグレーション)・`internal/wire`・`cmd/yugao` (`chrome`)・`internal/tui` (質問だけのスレッドの操作)・`internal/mcpserver` (`list_threads` の印・`list_messages` の `side` と説明)。
 - `.github/workflows/` に毎日の確認を 1 つ。開発の依存に `playwright-core`。
 - 文書: `docs/chrome.md` (新)・`docs/cli.md`・`docs/mcp.md`・`docs/agents.md`・`docs/tui.md`・`docs/install.md`・`docs/troubleshooting.md` と `docs/en/`。
 - ADR 0120 (案)。ADR 0101 の入り口に 1 つ足す。

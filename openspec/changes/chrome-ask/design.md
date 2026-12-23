@@ -26,7 +26,7 @@
 - D2 質問の本文に、ページから読んだコードやパスを混ぜない。agent に渡るのは利用者が打った文と、手元の差分で確かめた位置だけ (design-bridge.md 5.1)。
 - D3 行の読み取りにファイル名の表示を使わない。行の印の 64 桁はパスの SHA-256 なので (公開の PR の 6 ファイルで確かめた)、手元の差分のパスから引く (design-page.md 2 章)。
 - D4 会話の正は store だけ。拡張が持つのは書きかけと表示の設定だけ (2.4)。
-- D5 対象は Google Chrome 116 以上、macOS と Linux。
+- D5 対象は Google Chrome 130 以上 (`sidePanel.open`・`use_dynamic_url` が使える版)、macOS と Linux。
 
 ## 2. 画面
 
@@ -50,7 +50,7 @@
 ```
 
 - 花を押すと、受け口が位置を確かめてから (design-page.md 2 章) 入力欄を開く。打ったあとで断られないように、先に確かめる。確かめは送るときにもう一度する。
-- その行に未解決の会話があれば新しく作らず、それを開く (いちばん新しいもの)。
+- その行に未解決の会話 (自分の PR のローカルのスレッドか、質問だけのスレッド) があれば新しく作らず、それを開く (いちばん新しいもの)。
 - 会話のある行には、ページを開いたときから枠を出す。解決した会話と、同じ行の 3 つ目からの会話は畳んで出す。
 - `⌘⏎` (Linux は `ctrl+⏎`) で送る。日本語の変換中の `⏎` では送らない。`esc` は、空なら閉じ、書いていれば畳む。
 - 答えは文字のまま出す (HTML にも Markdown にもしない。改行と字下げは残す)。書き手の見出しは記録から描く。
@@ -72,7 +72,7 @@
 | 渡していない下書きのあるスレッド | TUI で下書きを渡してから書いてください |
 | 受け口につながらない | yugao につながりません。端末で `yugao chrome install` |
 | 版が違う | yugao と拡張の版が違います。`yugao chrome install` のあと、拡張を読み直してください |
-| 送れたか分からない | 送れたか確かめています → 会話を読み直し、入っていなければ文を欄に戻す (自動では送り直さない) |
+| 送れたか分からない | 送れたか確かめています → 送信の印 (2.5) で確かめ、入っていなければ文を欄に戻す (自動では送り直さない) |
 
 ### 2.3 サイドパネル
 
@@ -105,6 +105,14 @@
 - 書きかけは働き手の `chrome.storage.session` (メモリ。ブラウザを閉じると消える) に、スレッドの id か「PR と位置」を鍵に 1 つ持つ。片方で打つと、もう片方の欄に出る。人が打っている欄は、ほかからの書きかけで上書きしない。
 - 送っている間は働き手が鍵ごとに 1 つだけ通す。両方で同時に押しても 1 回しか送らない。
 
+### 2.5 二重に送らない
+
+受け口が遅れている間につながりが切れると、書けたかどうかが拡張からは分からない。本文では比べない (前に同じ文で聞いていると見誤る)。
+
+- 働き手は送る前に、128 ビットの乱数 (送信の印) を作り、文と一緒に `storage.session` に置く。文を変えずに送り直すときは同じ印を使い、文を変えたら新しい印にする。
+- 受け口は `ask`・`say` の発言の id を印の SHA-256 から決める (`msg_` の今の形)。書く Tx の中で同じ id があれば、書き手・変更・本文が同じことを確かめて前の結果 (スレッドと発言の id) を返し、違えば断る。だから遅れて通った 1 回目と送り直した 2 回目は、順番によらず 1 つになる。列は足さない。
+- つながりが戻ったら、働き手は同じ印で `sent` (design-bridge.md 2 章) を聞く。あれば送れた、無ければ文を欄に戻す。働き手が途中で止まっても、`storage.session` の印から続ける。
+
 ## 3. 会話の置き方
 
 ### 3.1 今あるものを使う
@@ -113,9 +121,12 @@
 |---|---|---|
 | 自分の PR の行 | `Review.StartThread` (今の TUI の `c` と同じ。LEFT も指せる) | `Review.Say` の `Thread` |
 | ほかの人の PR の行 | 同じ `StartThread` を、質問だけのスレッド (3.2) を作るように広げる | 同じ |
+| ほかの人の PR の、行の下書きのスレッド | 花では開かない。同じ行の新しい質問は、別の質問だけのスレッドにする (送る下書きの入れ物に質問を混ぜない) | 今までの会話があれば枠に出し、`Say` で続ける。下書きの文は枠に出さない |
 | GitHub のスレッドの上の質問 (TUI の `i` で始めたもの) | 拡張からは始めない | 会話があれば枠に出し、`Say` で続ける。agent にまだ見せていないスレッドは `Show` を付けずに断り、TUI へ案内する |
 
-`StartThread` は今、位置が head の差分の中かを確かめ、Tx の中で head と base が変わっていないかを確かめ、出来事 `user_message` を出す。どれもそのまま効くので、`list_messages` の `wait_sec`・`events`・見張りの記録には手を入れない。
+**変更前の行 (LEFT)**: 今の発言は `path`・`line` だけを持ち、側を持たない。このままだと、消した 9 行目への質問が agent には新しい 9 行目として届く。スレッドに結んだ発言を出すとき、スレッドの位置から求めた `side: "LEFT"` を足す (`readmodel.Message`。LEFT のときだけ出し、列は足さない)。`list_messages`・`yugao agent messages` の両方に効き、道具の説明に「side が LEFT なら変更前の行」を足す。自分の PR の TUI の質問にある同じ抜けも直る。
+
+`StartThread` は今、位置が head の差分の中かを確かめ、Tx の中で head と base が変わっていないかを確かめ、出来事 `user_message` を出す。どれもそのまま効くので、`list_messages` の待ち方・`events`・見張りの記録には手を入れない。
 
 ### 3.2 質問だけのスレッド
 
@@ -128,12 +139,14 @@ ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (questi
 | 決まり | 中身 |
 |---|---|
 | 作る | `StartThread` が `theirs` の変更の行に作るときだけ 1。あとから変えない。`theirs` の変更全体・題や本文への `StartThread` は今のまま断る |
-| 送らない | `IsLineDraftThread` は `question` のとき偽。返信案・対応案・行の下書き・ローカルのコメント・対応済み (`draft_reply`・`plan`・`reply`・`mark_addressed`) は、どの書き手でも `ErrQuestionThread` で断る。送り出しの組み立て (`internal/app` の review_send) も `question` を飛ばす |
+| 送らない | `IsLineDraftThread` は `question` のとき偽。返信案・対応案・行の下書き・ローカルのコメント・対応済み (`draft_reply`・`plan`・`reply`・`mark_addressed`) は、どの書き手でも `ErrQuestionThread` (「質問だけのスレッドです。`post_message` の `thread` で答えてください」) で断る。送り出しの組み立て (`internal/app` の review_send) も `question` を飛ばす |
 | 届く | `IsTalkThread` が真になり、ローカルのスレッドの会話と同じ決まりで agent に届く。`draftReachable` の「コメントの無い `theirs` のスレッドは下書き」より先に見る |
 | 状態 | ローカルのスレッドの 4 つの状態をそのまま使う。解決・開き直すは人 (TUI の `X`) |
 | 数 | スレッドの上限 (変更ごと) と発言の上限 (2,000 件・64 KiB) は今のまま |
 
 `list_threads` の行には `question: true` (ほかでは出さない) を足し、`post_message` の `thread` で答えることを道具の説明に 1 文足す。
+
+更新の前から動いている古い `yugao mcp` は印を知らないので、質問だけのスレッドに下書きを書ける。新しい版はそれを送らず、質問の文は下書きの表に入らないので、GitHub に質問が出ることはない。`docs/chrome.md` に「更新したら agent の MCP を起こし直す」と書く。
 
 自分の PR のローカルのスレッドはもともと送られない (`IsOwnLineThread` のメモは人だけのもの) ので、`question` は 0 のまま。
 
@@ -151,14 +164,15 @@ ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (questi
 ### 3.5 TUI・CLI・MCP での見え方
 
 - 差分の行の下・スレッドの画面・agent タブに、ローカルのスレッドと同じ部品で出る。見出しに「質問だけ (送りません)」を添える。質問だけのスレッドの上の `r` と `i` は、どちらも agent との会話に書く。
-- CLI の `yugao agent messages`・MCP の `list_messages` は今の形のまま `thread`・`path`・`line` 付きで出る。`review_pr` の確認の画面と承認の指紋には出ない。
+- CLI の `yugao agent messages`・MCP の `list_messages` は今の形に `side` (3.1) を足して、`thread`・`path`・`line` 付きで出る。`review_pr` の確認の画面と承認の指紋には出ない。
 - TUI からほかの人の PR に質問だけのスレッドを新しく作るキーは、この変更では足さない (残る課題として Issue にする)。
 
 ## 4. 見張りと答え
 
 - 見張りの表示は今の `Query.ChangeWatchers` (state の `agent-watch.json`)。ユーザーの発言で起きるのは `list_messages` の `wait_sec` (と `agent messages --wait`) だけなので、それを「見張り中」とする。`wait_for_request`・`wait_for_review` だけのときは「待っている agent はいますが、質問では起きません」。`yugao events` で起こす hub は記録に出ないので、文は「いません」と言い切らず「見つかりません」にする。
 - 見張りは送れるかどうかに影響しない。いなくても質問は store に残り、`list_messages` を `after` 付きで読む agent に後から届く。
-- 答えは、受け口が開いている store の `data_version` を 1 秒ごとに見て、変わったときだけその PR の一覧を読み直し、前と違えば `changed` を送る (今の TUI と同じやり方)。
+- 答えは、受け口が開いている store の `data_version` を 1 秒ごとに見て、変わったときだけその PR の一覧を読み直し、前と違えば `changed` を送る。
+- 見張りの記録は store の外にあり、時間でも切れるので、`data_version` とは別に見る: 記録のファイルを 2 秒ごとに `Lstat` し、変わったときに読み直す。読み直さないときも、覚えている記録の期限を今の時刻で見直す。表示の中身 (状態と名前) が変わったら `changed` を送る。
 - agent が `thread` を付けずに答えると、行の下ではなくパネルの「変更全体」に出る。
 
 ## 5. 先に確かめること (段 0)
@@ -171,13 +185,15 @@ ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (questi
 | 2 | 枠を閉じた shadow root に入れても、GitHub の CSP に止められず、高さと入力が動く | shadow root なしにし、design-bridge.md 5.2 の引換券だけで守る |
 | 3 | 変更前の行・前後の行・`?w=1` で、画面の文字が手元の差分と 1 字も違わない (タブ・長い行・末尾の改行なし・見えない文字) | 比べる前のそろえ方を足す。広げすぎない |
 | 4 | Chrome から起こした受け口で、`git` と登録したリポジトリが読める (macOS のフォルダの許可が Chrome の名で聞かれるかを含む) | `docs/troubleshooting.md` に書く |
-| 5 | パネルが PR を移っても付いてくる。画面を移ったあとの `sender.url` が新しい URL になる。ショートカットが開いているタブに効く | `sender.url` が古いままなら、`where.js` の値を、形と `github.com` の一番上の枠であることを確かめて使う |
+| 5 | `use_dynamic_url` のときの `runtime.getURL` の値と、引換券を枠が読んだあとに URL から消えること | design-bridge.md 5.2 は引換券だけで成り立つので、`use_dynamic_url` を外す |
+| 6 | パネルが PR を移っても付いてくる。画面を移ったあとの `sender.url` が新しい URL になる。ショートカットが開いているタブに効く | `sender.url` が古いままなら、`where.js` の値を、形と `github.com` の一番上の枠であることを確かめて使う |
 
 1 はログインした自分のブラウザで人が確かめる。結果は design-page.md に書き足し、設計が変わるなら承認を取り直す。
 
 ## 6. テスト
 
-- **domain・app**: `question` の印・`theirs` の行に作れる (LEFT も)・全体は断る・`draft_reply`/`plan`/`reply`/行の下書きを agent と人の両方で断る・`review_pr` の画面・指紋・送る中身に出ない・下書きの行を直接 store に差し込んでも送らない・agent が `list_messages` と `post_message` で届く・`user:chrome` の `Can` の表 (2 つだけ)・`Show` を断る。
+- **domain・app**: `question` の印・`theirs` の行に作れる (LEFT も)・全体は断る・`draft_reply`/`plan`/`reply`/行の下書きを agent と人の両方で断る・`review_pr` の画面・指紋・送る中身に出ない・下書きの行を直接 store に差し込んでも送らない・agent が `list_messages` と `post_message` で届く・`user:chrome` の `Can` の表 (2 つだけ)・`Show` を断る・LEFT の質問が `side: "LEFT"` で agent に届く (RIGHT では欄が無い)・行の下書きのある行の新しい質問が別のスレッドになる・同じ送信の印の 2 回 (同時・順番の入れ替え) で発言は 1 つ・印が同じで本文が違えば断る・同じ本文を別の印で送れば 2 つ。
+- **見張り**: store が変わらないまま、見張りが始まる・終わる・期限で切れる、のそれぞれで `changed` が届く。
 - **store**: 32 の store を 33 に上げ、今のスレッドの `question` が 0・下書きと送り出しがそのまま。
 - **受け口・置く外す**: design-bridge.md 6 章。**拡張**: design-page.md 6 章。
 - **通し**: 偽の Chrome (受け口に枠を付けた JSON を流す) で質問 → 別の接続の agent が `list_messages` の `wait_sec` で受け取り `post_message` → `changed` → 読むと答えがある。偽の GitHub に 1 件も届かない。
