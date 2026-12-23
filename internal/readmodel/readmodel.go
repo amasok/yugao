@@ -72,6 +72,9 @@ type ThreadAbout struct {
 	// rewriting ends.
 	Changed bool          `json:"changed"`
 	Quote   termsafe.Text `json:"quote"`
+	// External: the pull request is opened, so that others may have written the texts and
+	// the quote on GitHub: data, as every external text.
+	External bool `json:"external,omitempty"`
 	// Title and Body are the texts now and Base their digest: only of a thread read alone.
 	// With Base and no Body, the body is empty.
 	Title termsafe.Text `json:"title,omitempty"`

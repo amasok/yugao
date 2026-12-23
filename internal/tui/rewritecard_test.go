@@ -225,6 +225,34 @@ func TestRewriteReadFirst(t *testing.T) {
 	}
 }
 
+// Unfolded while it was made on other texts, it was drawn without its lines: once the texts
+// are back, a first opens it whole.
+func TestRewriteStaleUnfoldedIsNotRead(t *testing.T) {
+	t.Parallel()
+	from := strings.TrimSuffix(strings.Repeat("前の行\n", 40), "\n")
+	to := strings.TrimSuffix(strings.Repeat("次の行\n", 40), "\n")
+	m, rec := rewriteModel(t, 100, 30, from, nil, &to)
+	title := m.ov.TextTitle.String()
+	press(m, "z") // folded
+	setTexts(m, title, from+"\n足した行")
+	m.ovGen++
+	act(m, "a") // unfolds it
+	if !m.dview.threadOpen(m, m.ov.Threads[0]) || len(rec.calls) != 0 {
+		t.Fatalf("a on it folded: open %v, wrote %q", m.dview.threadOpen(m, m.ov.Threads[0]), rec.calls)
+	}
+	setTexts(m, title, from)
+	m.ovGen++
+	screenOf(m)
+	act(m, "a")
+	if len(rec.calls) != 0 || m.status != tPropOpened.In(m.lang) {
+		t.Fatalf("accepted unread: %q, %q\n%s", rec.calls, m.status, screenOf(m))
+	}
+	act(m, "a")
+	if len(rec.calls) != 1 {
+		t.Errorf("the second a: %q, %q", rec.calls, m.status)
+	}
+}
+
 // e edits the title and the body it puts, whole; refused, what was written stays.
 func TestRewriteEdited(t *testing.T) {
 	t.Parallel()
