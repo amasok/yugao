@@ -920,7 +920,7 @@ UPDATE threads SET proposed_at = (SELECT max(t) FROM (
 
 	// 32: the threads about the title or the body (about, the text it was made on) with the
 	// texts their lines are of, and the proposals of rewriting them (#253,
-	// openspec/changes/body-threads design.md 3.2). Every row before has NULL, and means what
+	// openspec/changes/archive/2026-12-23-body-threads design.md 3.2). Every row before has NULL, and means what
 	// it did.
 	`ALTER TABLE threads ADD COLUMN about TEXT CHECK (about IS NULL OR about IN ('title','body'));
 ALTER TABLE threads ADD COLUMN about_quote TEXT

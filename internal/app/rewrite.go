@@ -12,7 +12,7 @@ import (
 )
 
 // The rewrites of a pull request's title and body proposed on the threads about them (#253,
-// openspec/changes/body-threads design.md 4 章). An agent puts one (DraftRewrite); only the
+// openspec/changes/archive/2026-12-23-body-threads design.md 4 章). An agent puts one (DraftRewrite); only the
 // user accepts it, as it is or edited, and only as it was shown and on the very texts it was
 // made on. Accepting rewrites the texts, records it and resolves the thread in one
 // transaction; after the pull request is opened it only makes the proposal of rewriting it

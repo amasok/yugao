@@ -56,7 +56,7 @@ type PublishPreview struct {
 	// screens' only.
 	Local int `json:"-"`
 	// BodyThreads is how many threads about the title or the body are not resolved (#253,
-	// openspec/changes/body-threads design-screens.md 4 章): only told on the screens, never
+	// openspec/changes/archive/2026-12-23-body-threads design-screens.md 4 章): only told on the screens, never
 	// in what is approved.
 	BodyThreads  int             `json:"-"`
 	Unreviewed   int             `json:"unreviewed"`

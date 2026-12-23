@@ -1,6 +1,6 @@
 package tui
 
-// The rewrites of the title and body the agents propose (#253, openspec/changes/body-threads
+// The rewrites of the title and body the agents propose (#253, openspec/changes/archive/2026-12-23-body-threads
 // design-screens.md 1・6 章): a plan's frame with what it tells and, made by yugao from the
 // texts of now, the lines it changes. Every line changed is drawn, and raw: accepting it
 // writes them at once.

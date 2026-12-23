@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The rewrites of the title and body an agent proposes (#253, openspec/changes/body-threads
+// The rewrites of the title and body an agent proposes (#253, openspec/changes/archive/2026-12-23-body-threads
 // design-screens.md 1・2・6・7 章), on the design's own example.
 
 const bodyShorter = "## 背景\n\n期限のないタスクが一覧の先頭に来るのを直します。\n\n" +

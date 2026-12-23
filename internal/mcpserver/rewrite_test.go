@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// A rewrite of the title and body through the tools (#253, openspec/changes/body-threads
+// A rewrite of the title and body through the tools (#253, openspec/changes/archive/2026-12-23-body-threads
 // design.md 5 章): read alone with its texts and base, put with draft_reply, refused with a
 // body or a place, listed without the texts, and update_description refused meanwhile.
 func TestDraftReplyRewrite(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 )
 
 // The title and body's screen opened from the confirmation screens that send them (P's
-// pubView and E's editView; #253, openspec/changes/body-threads design-screens.md 4・5 章):
+// pubView and E's editView; #253, openspec/changes/archive/2026-12-23-body-threads design-screens.md 4・5 章):
 // c opens it, back from it the screen is read again whatever was done there, and while a
 // thread about them is not resolved y asks once more.
 
