@@ -302,6 +302,58 @@ func TestAttackSendMarkRacedWithOtherInputs(t *testing.T) {
 	}
 }
 
+// onceClock runs then, once, at the first reading of the time: between a sending's first look
+// for its mark and its write.
+type onceClock struct {
+	Clock
+	once sync.Once
+	then func()
+}
+
+func (c *onceClock) Now() time.Time {
+	c.once.Do(c.then)
+	return c.Clock.Now()
+}
+
+// The same sending written whole between another's look and its write: the late one finds it
+// and answers the same, or is refused as the mark used when it says something else.
+func TestAttackSendMarkWrittenInBetween(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, say := range []bool{false, true} {
+		for _, body := range []string{"同じ文", "違う文"} {
+			w := newTheirsFix(t, changedLine("b.go"))
+			id := w.start(t)
+			send := func(r *Review, body string) (string, error) {
+				if say {
+					m, err := r.Say(ctx, actor.UserChrome, SayInput{Change: id, Path: "b.go", Line: 2, Body: body, Mark: markA})
+					return m.ID, err
+				}
+				_, m, err := r.StartThread(ctx, actor.UserChrome, CommentInput{Change: id, Path: "b.go", Line: 2, Body: body, Mark: markA})
+				return m.ID, err
+			}
+			late := *w.review
+			var first string
+			late.clock = &onceClock{Clock: w.review.clock, then: func() {
+				var err error
+				if first, err = send(w.review, "同じ文"); err != nil {
+					t.Error(err)
+				}
+			}}
+			got, err := send(&late, body)
+			if body == "同じ文" && (err != nil || got != first) {
+				t.Errorf("say %v: %q, %v; want %q", say, got, err, first)
+			}
+			if body != "同じ文" && !errors.Is(err, ErrSendMarkUsed) {
+				t.Errorf("say %v, another text: %v", say, err)
+			}
+			if n := w.query1(t, `SELECT (SELECT count(*) FROM agent_messages) || '/' || (SELECT count(*) FROM threads WHERE question = 1)`); n != map[bool]string{false: "1/1", true: "1/0"}[say] {
+				t.Errorf("say %v: messages/threads = %s", say, n)
+			}
+		}
+	}
+}
+
 // Nothing of the user's but asking and talking is user:chrome's, however the use case is
 // reached.
 func TestAttackChromeDoesNothingElse(t *testing.T) {
