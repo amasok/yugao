@@ -46,9 +46,7 @@ var (
 )
 
 func (s *Server) addEvents(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "list_events", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(true)},
-		Description: dListEvents.F(s.Lang)},
-		false, s.listEvents)
+	addTool(s, srv, &mcp.Tool{Name: "list_events", Description: dListEvents.F(s.Lang)}, readsGitHub, s.listEvents)
 }
 
 // listEvents reads the events after in.Since. The input is checked before any store is

@@ -252,19 +252,27 @@ func (s *Server) home() Face {
 
 // face is the face of the repository repo names, or the server's own when repo is ""
 // (design-mcp.md 1 章): ErrRepoRequired without one, ErrRepoArg when the tools take no
-// repo. write opens a store to write (made when there is none). t is the branch the
-// tool's input names (for a repository registered in bare form).
+// repo. t is the branch the tool's input names (for a repository registered in bare form).
+// write opens its store to write (made when there is none); without it the face has the
+// reads only (no Review and no Sync), so that a tool that writes under a kind that reads
+// does not work at all. Called by addRepoTool, whose tools' kinds say write, and the prompt.
 func (s *Server) face(ctx context.Context, repo string, t Target, write bool) (Face, func(), error) {
-	if repo == "" {
-		if s.reposOn() && !s.hasHome() {
-			return Face{}, nil, ErrRepoRequired
-		}
-		return s.home(), func() {}, nil
-	}
-	if !s.reposOn() {
+	f, release := s.home(), func() {}
+	switch {
+	case repo == "" && s.reposOn() && !s.hasHome():
+		return Face{}, nil, ErrRepoRequired
+	case repo != "" && !s.reposOn():
 		return Face{}, nil, ErrRepoArg
+	case repo != "":
+		var err error
+		if f, release, err = s.Repos.Lookup(ctx, repo, t, write); err != nil {
+			return Face{}, nil, err
+		}
 	}
-	return s.Repos.Lookup(ctx, repo, t, write)
+	if !write {
+		f.Agent.Review, f.Agent.Sync = nil, nil
+	}
+	return f, release, nil
 }
 
 // readFace is face for get_status and list_approvals: another repository's is read
@@ -503,17 +511,23 @@ func by(req *mcp.CallToolRequest) actor.Actor {
 type handler[In, Out any] func(ctx context.Context, by actor.Actor, in In) (Out, error)
 
 // inputSchemaFixer is an input whose schema needs a bound the Go type cannot say (a map's
-// most keys, say). addTool calls it on the schema it made.
+// most keys, say). registerTool calls it on the schema it made.
 type inputSchemaFixer interface {
 	fixInputSchema(s *jsonschema.Schema)
 }
 
-// addTool adds a tool whose result is Out. The result is written by the server itself:
-// through termsafe.JSON, compact, at most maxOutput bytes, as both the structured content
-// and its text. A write tool takes one of the hour's writes first. tools/list shows no
-// output schema (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 3.1): the result's shape
-// is in docs/mcp.md and the CLI's --json.
-func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h handler[In, Out]) {
+// registerTool registers a tool whose result is Out (called by addTool and addRepoTool
+// only). The result is written by the server itself: through termsafe.JSON, compact, at
+// most maxOutput bytes, as both the structured content and its text. The annotations are
+// kind's, and a tool of a kind that is counted takes one of the hour's writes first.
+// tools/list shows no output schema (openspec/changes/archive/2026-12-21-mcp-tool-groups
+// design-text.md 3.1): the result's shape is in docs/mcp.md and the CLI's --json.
+func registerTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, kind toolKind, h handler[In, Out]) {
+	rule := kind.rule()
+	if t.Annotations != nil {
+		panic("mcpserver: the annotations of " + t.Name + " are its kind's")
+	}
+	t.Annotations = &rule.annotations
 	t.OutputSchema = nil
 	if reflect.TypeFor[Out]().Kind() != reflect.Struct {
 		panic("mcpserver: the result of " + t.Name + " is not an object")
@@ -548,7 +562,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 			return nil, nil, toolError(s.Lang, ErrRepoRequired)
 		}
 		s.markSeen()
-		if write && !s.writes.take(s.Now(), writesPerHour) {
+		if rule.counted && !s.writes.take(s.Now(), writesPerHour) {
 			return nil, nil, toolError(s.Lang, errTooManyWrites)
 		}
 		out, err := h(ctx, by(req), in)
