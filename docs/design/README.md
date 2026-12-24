@@ -37,6 +37,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0113](adr/0113-global-registry-and-bare-worktrees.md) | 横断の画面を全体の登録 (`repos.toml`) に広げ、bare の形と worktree を扱う |
 | [0120](adr/0120-chrome-extension-entry.md) | Chrome の拡張を、聞くだけの入り口 (`user:chrome`) として Native Messaging でつなぐ |
 | [0121](adr/0121-agent-withdraws-stale-line-drafts.md) | 見直しの中でだけ、エージェントが自分の古い行の案を取り下げられる |
+| [0123](adr/0123-no-sleep-in-tests.md) | テストは固定の時間を待たない (`sleep` を使ってよい所) |
 
 ## 仕様 (OpenSpec)
 

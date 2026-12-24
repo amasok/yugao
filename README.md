@@ -6,6 +6,8 @@
 
 [日本語](README.ja.md)
 
+**User guide site** (search, guides, key cheat sheet): https://amasok.github.io/yugao/en/
+
 ![yugao's TUI: opening the overview of a change the agent handed back, writing a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/en/demo.gif)
 
 <sub>The repository, branches and comments in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
@@ -58,7 +60,7 @@ A single Go binary that runs on macOS and Linux (amd64, arm64).
 
 ```sh
 brew install --cask amasok/tap/yugao                  # Homebrew (macOS, Linux)
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 or later
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 or later
 ```
 
 If Homebrew refuses because it does not trust the tap, run `brew trust --cask amasok/tap/yugao` and install again. Release binaries and how to verify them are in [Install](docs/en/install.md). To open PRs and pull in reviews, log in with [`gh`](https://cli.github.com/) (yugao borrows the token from `gh auth token`).

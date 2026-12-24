@@ -48,6 +48,20 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 
+## 使い方のサイト
+
+`site/` (VitePress) が、`docs/guide/` (手引き。日本語が原本、英語は `docs/en/guide/`) と `docs/*.md` (くわしい説明) を https://amasok.github.io/yugao/ にする。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る** (`.github/workflows/site.yml`。PR では作って確かめるだけ)。サイトだけの写しは作らない。`docs/design/`・`docs/requirements.md`・`openspec/` は載せない。
+
+```sh
+cd site && npm ci --ignore-scripts && npm run build && npm test   # 作る・リンク切れと検索の試験。見るのは npm run dev
+npm run test:page   # 同じく、ブラウザの中の動き (site/.vitepress/theme を変えたとき。npx playwright-core install chromium か YUGAO_CHROME_PATH)
+go run -C scripts/helpkeys .   # キーの早見表 (docs/guide/keys.md) を `?` の一覧から書き直す。TUI のキーを変えたとき (-check でずれだけを見る)
+```
+
+サイトを初めて出す前に 1 回だけ、リポジトリの設定が要る: (1) Pages の公開元 (Source) を GitHub Actions にする。(2) environment `github-pages` の Deployment branches and tags に、タグ `v*` の許可を足す (初めは既定のブランチだけなので、タグからの公開が断られる)。リリースを待たずに出すのは `gh workflow run site`。
+
+検索の言い換えと重みは `site/lib/words.mjs`・`search.mjs`、試験の言葉は `site/test/search.test.mjs`。新しい手引きは `site/.vitepress/config.mjs` の目次にも足す。
+
 ## 確認コマンド
 
 ```sh
@@ -83,6 +97,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test -race` (全体のテス
 - **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
 - **作業ツリーやブランチを扱う git は、確かめた設定の写しで動かす** ([ADR 0118](docs/design/adr/0118-checked-settings-git-dir.md))。
 - **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。人に見せる文を持つパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない (新しく作ったパッケージも足す)。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは `i18n.SetDefaultForTests` を使う (プロセスで 1 つの既定を変えるので、並列のパッケージでは `archtest` の `serialTests` に入れる)。エラーの文だけを見るなら、既定を変えずに `i18n.Message(i18n.En, err)` で比べる。
+- **テストで `sleep` を使わない** ([ADR 0123](docs/design/adr/0123-no-sleep-in-tests.md))。出来事を待つ・時計を進める・目印の操作を流す。使ってよいのは、知らせる手段が無いものを共通の道具で見直すときと、本物の時計でしか確かめられない代表だけで、わけを書く。
 - **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
 - **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**
