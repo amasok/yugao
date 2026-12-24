@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Attacks on the preview as a view (#153 h): the stack with two previews, reads that come
@@ -94,7 +95,7 @@ func TestPreviewViewReadsWhenNotOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A message with an empty path and seq 0 matches a view that was never opened.
-	m.Update(previewMsg{seq: 0, path: "", doc: doc})
+	m.Update(late.Of(previewTicket{seq: 0, path: ""}, previewRead{doc: doc}))
 	if p.doc != nil {
 		t.Error("a read was kept by a view that is not open")
 	}
@@ -111,7 +112,7 @@ func TestPreviewViewReadsWhenNotOpen(t *testing.T) {
 	if p.path != "" || p.seq != seq {
 		t.Fatalf("after open: %+v", *p)
 	}
-	m.Update(previewMsg{seq: seq, path: path, doc: doc})
+	m.Update(late.Of(previewTicket{seq: seq, path: path}, previewRead{doc: doc}))
 	if p.doc != nil || p.path != "" {
 		t.Errorf("late read kept: %+v", *p)
 	}
@@ -255,9 +256,10 @@ func TestPreviewViewBackKeys(t *testing.T) {
 	// Failed read: the screen is the error, and q still goes back.
 	m := twoFilePreview(t)
 	cmd := m.openPreview()
-	msg := cmd().(previewMsg)
-	msg.doc, msg.err = nil, errTest("boom")
-	m.Update(msg)
+	if _, ok := cmd().(previewMsg); !ok {
+		t.Fatal("no read of the file")
+	}
+	m.Update(late.Of(m.pview.ticket(), previewRead{err: errTest("boom")}))
 	if m.pview.err == "" {
 		t.Fatal("no error kept")
 	}

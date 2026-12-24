@@ -1,0 +1,210 @@
+package tui
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"strings"
+	"testing"
+)
+
+// lateBy is how a message is held against the place it was asked for.
+type lateBy string
+
+const (
+	// byReply: its contents are a late.Reply, read only through the slot of the place.
+	byReply lateBy = "reply"
+	// byHand: compared where it is received (nothing but a test keeps the comparison).
+	byHand lateBy = "hand"
+	// byAny: taken wherever the user is now, however late it is: the end of a write or of a
+	// sending, a reading of what all screens share.
+	byAny lateBy = "any"
+	// byNone: not the answer of a reading (a timer, a message around another, a request).
+	byNone lateBy = "none"
+)
+
+// lateMsgs344 are all the messages of the package: by what each is held against the place it
+// was asked for, and when it is taken. A new one is to be put here, as a late.Reply unless
+// it is right to take it late (Issue #344).
+var lateMsgs344 = map[string]struct {
+	by   lateBy
+	when string
+}{
+	// The repository's screen: readings.
+	"previewMsg":    {byReply, "the file open and the number of its last read"},
+	"boardMsg":      {byHand, "read after the list shown (readSpan); overlapping it, read again"},
+	"overviewMsg":   {byHand, "the change open, and read after the overview shown (readSpan)"},
+	"gitMsg":        {byHand, "the base and head of the overview shown, else read again"},
+	"versionsMsg":   {byHand, "the change open; the diffs of its thread's versions are read either way"},
+	"verDiffMsg":    {byHand, "the response screens of its thread waiting for its key"},
+	"specMsg":       {byHand, "the key of the openspec shown, else read again"},
+	"specFileMsg":   {byHand, "the key of the file chosen"},
+	"headMsg":       {byAny, "kept with its key: another key's is read again by loadHead"},
+	"rangeMsg":      {byHand, "the key of the range shown, else read again"},
+	"fixDiffMsg":    {byHand, "the response screens waiting for its key"},
+	"originMsg":     {byHand, "the response screens of its thread"},
+	"touchedMsg":    {byHand, "the response screens waiting for its key"},
+	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
+	"convMsg":       {byHand, "the key of the conversation shown, else read again"},
+	"watchMsg":      {byHand, "the change open, else what was shown is taken away"},
+	"revLookupMsg":  {byHand, "the change open, and its confirmation screen's input of a name"},
+	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
+	"dvMsg":         {byAny, "the store's version: every reading"},
+
+	// The repository's screen: what opens a screen or a question.
+	"prepMsg":           {byHand, "the change open and openLate's place (at); read again, the screen still there"},
+	"respPrepMsg":       {byHand, "gotSendPrep: the change open and openLate's place (at); read again, the screen still there"},
+	"reviewPrepMsg":     {byHand, "gotSendPrep: the change open and openLate's place (at); read again, the screen still there"},
+	"mergePrepMsg":      {byHand, "the change open and openLate's place (at)"},
+	"editPrepMsg":       {byHand, "the change open and openLate's place (at); read again, the screen still there"},
+	"linkPrepMsg":       {byHand, "the change open and openLate's place (at)"},
+	"ffPrepMsg":         {byHand, "the change open and openLate's place (at); read again, the screen still there"},
+	"findLinkMsg":       {byHand, "askLate's place (at); an error anywhere"},
+	"candidatesMsg":     {byHand, "askLate's place (at); an error anywhere"},
+	"othersReadMsg":     {byHand, "askLate's place (at); an error anywhere"},
+	"theirsSettingsMsg": {byHand, "askLate's place (at); an error anywhere"},
+	"pubDiffMsg":        {byHand, "the confirmation screen of what it is the diff of (diffOf)"},
+	"respDiffMsg":       {byHand, "the confirmation screen of what it is the diff of (diffOf)"},
+
+	// The repository's screen: the end of a write, a sending or a sync.
+	"doneMsg":           {byAny, "a write's end is said anywhere"},
+	"approvedMsg":       {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"respApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"reviewApprovedMsg": {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"mergeApprovedMsg":  {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"editApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"linkApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"sendMsg":           {byAny, "what was sent is said anywhere"},
+	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},
+	"startedMsg":        {byAny, "the review started is opened from anywhere"},
+	"plannedStartedMsg": {byAny, "the review started is opened from anywhere"},
+	"mineStartedMsg":    {byAny, "the review started is opened from anywhere"},
+	"refreshedMsg":      {byAny, "ctrl+r's end is said anywhere"},
+	"readMsg":           {byAny, "a failure is said anywhere; the mark moved on the overview of its change"},
+	"cleanedMsg":        {byAny, "what was cleaned up is said anywhere"},
+	"ffDoneMsg":         {byHand, "the fast-forward's screen of its change"},
+	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
+	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
+	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
+
+	// The key screen: wkMsg's owner is compared for all of them.
+	"wkMsg":            {byHand, "the key screen open (owner)"},
+	"wkLoadedMsg":      {byHand, "the key screen open (owner)"},
+	"wkStartedMsg":     {byHand, "the key screen open (owner)"},
+	"wkReceivedMsg":    {byHand, "the key screen open (owner)"},
+	"wkInterruptedMsg": {byHand, "the key screen open (owner)"},
+	"wkDoneMsg":        {byHand, "the key screen open (owner)"},
+
+	// The view over the repositories: readings. gen changes when a repository is gone into or
+	// left; "outside" is no repository's screen on show.
+	"regMsg":        {byHand, "gen, outside"},
+	"peekMsg":       {byHand, "gen, outside; no longer being read either way"},
+	"othersMsg":     {byHand, "gen, outside; no longer being read either way"},
+	"crossSyncMsg":  {byHand, "gen, outside; no longer syncing either way"},
+	"plannedMsg":    {byHand, "gen, outside; no longer being read either way"},
+	"pickMsg":       {byHand, "gen, the folder tab there"},
+	"ghOwnerMsg":    {byHand, "gen, the GitHub tab there with nothing typed or read"},
+	"ghSearchMsg":   {byHand, "gen, the GitHub tab there, its last search (seq)"},
+	"regLookMsg":    {byHand, "gen, the GitHub tab there"},
+	"regPlanMsg":    {byHand, "gen, the GitHub tab there"},
+	"dashResMsg":    {byHand, "the reading the results wait for (mark), then gen"},
+	"crossWatchMsg": {byAny, "every reading of the watches"},
+	"peekTickMsg":   {byHand, "the last wait of the cursor (seq), still on the row"},
+	"peekOpenedMsg": {byHand, "the preview's gen, none open; else its store is closed"},
+
+	// The view: what opens a screen or a question.
+	"placeCheckedMsg": {byHand, "gen, the entry of the same repository with the same text"},
+	"rowLookMsg":      {byHand, "askLate's place (at), then gen, outside"},
+	"migPeekMsg":      {byHand, "askLate's place (at), then gen, outside; no longer being read either way"},
+	"wtListMsg":       {byHand, "askLate's place (at), then gen, outside"},
+	"fetchPeekMsg":    {byHand, "askLate's place (at), then outside"},
+	"leftAskMsg":      {byHand, "the last asked (seq), outside, on the dashboard with nothing typed"},
+	"enteredMsg":      {byHand, "gen, outside; else its store is closed"},
+
+	// The view: the end of a write or a fetch.
+	"crossWriteMsg":   {byHand, "gen, outside; the registration's screen is closed either way"},
+	"regWrittenMsg":   {byHand, "gen"},
+	"getRanMsg":       {byHand, "a fetch goes on (fetchQ)"},
+	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},
+	"dashCanceledMsg": {byAny, "a request's cancelling is said anywhere"},
+	"leftDoneMsg":     {byAny, "a cleaning up is said anywhere"},
+	"movedMsg":        {byAny, "a cleaning up is said anywhere"},
+
+	// Messages around another: what is inside is held against its own place too.
+	"innerMsg":        {byHand, "gen, a repository's screen on show"},
+	"prevMsg":         {byHand, "the preview's gen, one open; else the editor's folder is removed"},
+	"hereMsg":         {byAny, "the screen of the repository started in is always there"},
+	"trackedMsg":      {byNone, "a write's message, counted"},
+	"crossTrackedMsg": {byNone, "a write's message, counted"},
+	"editorClosedMsg": {byNone, "the editor's message, noted"},
+
+	// Not answers of a reading.
+	"motionExpiredMsg": {byHand, "the last key of two begun (seq)"},
+	"dashGMsg":         {byHand, "the last g begun (seq)"},
+	"tickMsg":          {byNone, "a timer"},
+	"syncTickMsg":      {byNone, "a timer"},
+	"cleanTickMsg":     {byNone, "a timer"},
+	"crossTickMsg":     {byNone, "a timer"},
+	"crossAutoMsg":     {byNone, "a timer"},
+	"plannedTickMsg":   {byNone, "a timer"},
+	"glyphAskMsg":      {byNone, "a timer"},
+	"glyphTimeoutMsg":  {byNone, "a timer"},
+	"mdRetryMsg":       {byNone, "a timer"},
+	"mdDoneMsg":        {byNone, "the drawer's end: what is drawn is kept by its text"},
+	"groupMsg":         {byNone, "a function that checks for itself"},
+	"navOutMsg":        {byNone, "the screen gone into asks to go back"},
+	"quitMsg":          {byNone, "a request from outside"},
+	"remoteMsg":        {byNone, "a request from outside"},
+	"remoteNoteMsg":    {byNone, "news of the lane"},
+}
+
+// Every message says in lateMsgs344 how it is held against the place it was asked for, and
+// is a late.Reply exactly when it says so.
+func TestLateMsgsAreListed(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(i fs.FileInfo) bool { return !strings.HasSuffix(i.Name(), "_test.go") }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, f := range pkgs["tui"].Files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok || !strings.HasSuffix(ts.Name.Name, "Msg") {
+				return true
+			}
+			name := ts.Name.Name
+			seen[name] = true
+			rule, ok := lateMsgs344[name]
+			switch reply := holdsReply(ts.Type); {
+			case !ok:
+				t.Errorf("%s: %s is not in lateMsgs344: say when it is taken, and make it a late.Reply unless it is right to take it late", fset.Position(ts.Pos()), name)
+			case reply != (rule.by == byReply):
+				t.Errorf("%s: %s: a late.Reply %v, listed as %q", fset.Position(ts.Pos()), name, reply, rule.by)
+			}
+			return true
+		})
+	}
+	for name := range lateMsgs344 {
+		if !seen[name] {
+			t.Errorf("%s is listed and is no more", name)
+		}
+	}
+}
+
+// holdsReply reports whether the type x is a late.Reply or has one in it.
+func holdsReply(x ast.Expr) bool {
+	found := false
+	ast.Inspect(x, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SelectorExpr); ok {
+			if p, ok := s.X.(*ast.Ident); ok && p.Name == "late" && s.Sel.Name == "Reply" {
+				found = true
+			}
+		}
+		return true
+	})
+	return found
+}

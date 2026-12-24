@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The Markdown preview (design.md 3.10, ADR 0107): the head's side of a Markdown file under
@@ -118,12 +119,25 @@ type leftPlace struct {
 	newLine int
 }
 
-type previewMsg struct {
-	seq  int
-	path termsafe.Text
-	head string
-	doc  *mdrender.Doc
-	err  error
+type (
+	previewMsg = late.Reply[previewTicket, previewRead]
+	// previewTicket is the read of the file path numbered seq.
+	previewTicket struct {
+		seq  int
+		path termsafe.Text
+	}
+	previewRead struct {
+		head string
+		doc  *mdrender.Doc
+		err  error
+	}
+)
+
+func (p *previewView) ticket() previewTicket { return previewTicket{seq: p.seq, path: p.path} }
+
+// slot takes the last read of the file open (none: shut).
+func (p *previewView) slot() late.Slot[previewTicket] {
+	return late.At(p.ticket()).If(p.path != "")
 }
 
 // isMarkdown reports whether p is a Markdown file by its name.
@@ -189,17 +203,17 @@ func (m *Model) loadPreview() tea.Cmd {
 	if m.diff != nil {
 		p.loadedFor = m.diff.HeadOID
 	}
-	seq, file, id, q, ctx := p.seq, p.path, m.changeID, m.opt.Query, m.ctx
+	at, id, q, ctx := p.ticket(), m.changeID, m.opt.Query, m.ctx
 	return func() tea.Msg {
-		fc, err := q.File(ctx, id, file.String(), mdrender.MaxFileBytes)
+		fc, err := q.File(ctx, id, at.path.String(), mdrender.MaxFileBytes)
 		if err != nil {
-			return previewMsg{seq: seq, path: file, err: err}
+			return late.Of(at, previewRead{err: err})
 		}
 		doc, err := mdrender.NewDoc(fc.Data)
 		if err != nil {
-			return previewMsg{seq: seq, path: file, err: err}
+			return late.Of(at, previewRead{err: err})
 		}
-		return previewMsg{seq: seq, path: file, head: fc.HeadOID, doc: doc}
+		return late.Of(at, previewRead{head: fc.HeadOID, doc: doc})
 	}
 }
 
@@ -216,26 +230,27 @@ func previewErr(l i18n.Lang, err error) string {
 // gotPreview keeps a read file.
 func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
 	p := m.pview
-	if p.path == "" || msg.path != p.path || msg.seq != p.seq {
+	read, ok := msg.Take(p.slot())
+	if !ok {
 		return nil
 	}
 	p.loading, p.built = false, ""
-	if msg.err != nil {
-		p.doc, p.headOID, p.err = nil, "", previewErr(m.lang, msg.err)
+	if read.err != nil {
+		p.doc, p.headOID, p.err = nil, "", previewErr(m.lang, read.err)
 		return nil
 	}
 	// Read again (the head moved): stay on the block at the same line, not the same number.
 	if p.doc != nil && p.wantLine == 0 && p.block < len(p.doc.Blocks) {
 		p.wantLine = p.doc.Blocks[p.block].StartLine
 	}
-	p.err, p.doc, p.headOID = "", msg.doc, msg.head
+	p.err, p.doc, p.headOID = "", read.doc, read.head
 	p.src, p.text, p.textKey = nil, nil, ""
 	if p.wantLine > 0 {
 		p.block, p.thread, p.wantLine = blockAt(p.doc.Blocks, p.wantLine), "", 0
 	}
 	p.block = max(min(p.block, len(p.doc.Blocks)-1), 0)
 	// The head moved while the file was read: read the new one.
-	if m.diff != nil && msg.head != m.diff.HeadOID && p.retries < 2 {
+	if m.diff != nil && read.head != m.diff.HeadOID && p.retries < 2 {
 		p.retries++
 		return m.loadPreview()
 	}

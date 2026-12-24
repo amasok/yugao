@@ -104,6 +104,9 @@ var layers = map[string]layer{
 	"internal/chromehost": layerEntry,
 
 	"internal/mdrender": layerEntryCommon,
+	// The replies of the TUI's readings, read only at the place they were asked for (Issue
+	// #344): the standard library only.
+	"internal/tui/late": layerEntryCommon,
 
 	"internal/wire":    layerWire,
 	"cmd/yugao":        layerWire,
