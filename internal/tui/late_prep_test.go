@@ -176,7 +176,7 @@ func TestLatePrepKept(t *testing.T) {
 			}
 			m.setStatus("before")
 			hand(m, got)
-			if k.on(m) || m.status != "before" {
+			if said := m.status != "before"; k.on(m) || said != (name == "failed") {
 				t.Errorf("%s, %s: opened %v, said %q", k.name, name, k.on(m), m.status)
 			}
 			if want := name == "asked"; m.sendKept == nil || (m.sendKept != ss) != want {

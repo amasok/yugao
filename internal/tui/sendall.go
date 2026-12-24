@@ -1268,7 +1268,15 @@ func (m *Model) gotSendPrep(a prepAsk, nv *sendAllView, err error) tea.Cmd {
 		// A read that comes in while the screen is left for the diff (R6-2): it stays left,
 		// as read now, with the choices made on it; H brings it back.
 		if err != nil {
-			kept.loading, kept.reads = false, 0
+			// Told, as nothing of it shows on the diff (#347). What it holds is of before:
+			// H reads it again, and y waits for that.
+			kept.reads = max(kept.reads-1, 0)
+			kept.loading = kept.reads > 0
+			said := tSendUnread.F(m.lang, readmodel.MessageText(m.lang, err).String())
+			if kept.told != "" {
+				said, kept.told = tPubNoteJoin.F(m.lang, kept.told, said), ""
+			}
+			m.status, m.isErr = said, true
 			return nil
 		}
 		nv.reads = max(kept.reads-1, 0)

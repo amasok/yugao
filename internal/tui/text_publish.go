@@ -127,6 +127,7 @@ var (
 	tNoPRYet       = i18n.New("まだ PR がありません", "no pull request yet")
 	tBadPRURL      = i18n.New("PR の URL が思った形ではないので開きません: %s", "not opened: the pull request's URL is not of the expected form: %s")
 	tOpenedBrowser = i18n.New("ブラウザで開きました", "opened in the browser")
+	tSendUnread    = i18n.New("送る画面を読み直せませんでした: %s", "could not read the screen to send again: %s")
 	tReadingAgain  = i18n.New("読み直しています。新しい内容が出てから y で承認してください", "reading again; approve with y once the new content shows")
 	tPullingGitHub = i18n.New("GitHub から取り込んでいます…", "pulling in from GitHub…")
 	tEventApprove  = i18n.New("承認 (Approve)", "Approve")
