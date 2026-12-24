@@ -303,7 +303,7 @@ func (m *Model) renderInput() string {
 	}
 	var text []string
 	if in.preview {
-		text = mdLines(m, in.body(), " ", panelInner(w), false)
+		text = mdLinesWhole(m, in.body(), " ", panelInner(w), false)
 		if len(text) > in.ta.Height() {
 			text = append(text[:in.ta.Height()-1], own(" …"))
 		}

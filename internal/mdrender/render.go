@@ -10,6 +10,8 @@
 //     movement reach the terminal;
 //   - a link is shown as "text ⟨URL⟩" (the URL is always visible and never a terminal
 //     hyperlink), an image as "[画像: alt] ⟨URL⟩" (nothing is fetched), raw HTML as text;
+//   - closed HTML comments are left out and counted (Result.Hidden), and a long URL is cut in
+//     its middle, never in its host, unless the theme is WithWhole;
 //   - the style is fixed (no environment variables, no style files) and code is not colored;
 //   - a body over 65,536 bytes, nested deeper than 20 lists or quotes, with a table of more
 //     than 64 columns or 10,000 cells, with more to draw than about a second's work at its
@@ -23,9 +25,12 @@ package mdrender
 import (
 	"context"
 	"crypto/sha256"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -89,13 +94,46 @@ func (t Theme) WithASCII(on bool) Theme {
 	return t &^ asciiTheme
 }
 
-// normal is t as one of the four themes: Dark or Light, with ASCII marks or not.
-func (t Theme) normal() Theme {
-	base := t &^ asciiTheme
-	if base != Light {
-		base = Dark
+// plainTheme marks a theme for a screen with no colors (NO_COLOR): the headings, told apart
+// by their colors otherwise, have their # (#313).
+const plainTheme Theme = 4
+
+// WithNoColor is t for a screen with no colors (on) or with them (off).
+func (t Theme) WithNoColor(on bool) Theme {
+	if on {
+		return t | plainTheme
 	}
-	return base | t&asciiTheme
+	return t &^ plainTheme
+}
+
+// wholeTheme marks a theme that draws all of a body: its HTML comments as text and its URLs
+// at their length, for where something is decided on the body, or the raw text is not at hand
+// (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 3). It is in the cache's key as every
+// mark is, so that the two drawings of a body are kept apart.
+const wholeTheme Theme = 8
+
+// WithWhole is t drawing all of a body (on), or without its closed HTML comments
+// (Result.Hidden counts them) and with its long URLs shortened (off).
+func (t Theme) WithWhole(on bool) Theme {
+	if on {
+		return t | wholeTheme
+	}
+	return t &^ wholeTheme
+}
+
+// themeMarks are the marks a theme may have beside Dark or Light.
+const themeMarks = asciiTheme | plainTheme | wholeTheme
+
+// Light reports whether t is for a light background, whatever its marks.
+func (t Theme) Light() bool { return t&^themeMarks == Light }
+
+// normal is t as one of the themes there are: Dark or Light, with each mark or not.
+func (t Theme) normal() Theme {
+	base := Dark
+	if t.Light() {
+		base = Light
+	}
+	return base | t&themeMarks
 }
 
 // Reason says why a Result is raw (Rendered when it is not).
@@ -109,6 +147,7 @@ const (
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
 	TooMuch                // too many table columns or cells, or too much to draw (#53)
+	Dropped                // an HTML comment where the drawing leaves the text out untold (#313)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only
@@ -116,6 +155,9 @@ const (
 type Result struct {
 	Text   string
 	Reason Reason
+	// Hidden is how many HTML comments of the body Text leaves out: whoever prints Text tells
+	// it (0 for a raw Text and for a theme WithWhole).
+	Hidden int
 }
 
 // Raw reports whether Text is the raw Markdown rather than the drawn one.
@@ -311,6 +353,44 @@ func clampWidth(w int) int {
 		return maxWidth
 	}
 	return w
+}
+
+const (
+	maxURLCells = 60 // a longer URL is shortened (shortURL)
+	// minPathCells is the least of a URL kept after its host when it is shortened: with less
+	// room only that there is more is told.
+	minPathCells = 8
+)
+
+// plainURL is an http(s) URL whose host is only the letters a host has, to the end of its
+// host and port: with a user before an "@", an escape or a letter of another script in it, it
+// does not match, and is shown whole. The last byte begins what is after the host.
+var plainURL = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?[/?#]`)
+
+// shortURL is u, a URL clipURL made, in limit cells: what is after its host cut in the middle,
+// with dots there (openspec/changes/archive/2026-12-24-overview-reading design.md 7). The scheme, the host and
+// the port are always whole, whatever the limit, and never touch the dots: where a link goes
+// to is what tells a forged one.
+func shortURL(u string, limit int, dots string) string {
+	width := ansi.StringWidth(u)
+	host := len(plainURL.FindString(u)) - 1
+	if width <= limit || host < 0 || strings.Contains(u, `\`) {
+		return u
+	}
+	path := u[host:]
+	short := u[:host+1] + dots
+	if room := limit - host; room >= minPathCells {
+		tail := room / 3
+		end := ansi.TruncateLeft(path, width-host-tail, "")
+		if ansi.StringWidth(end) > tail { // (a glyph of two cells is across the place cut)
+			end = ansi.TruncateLeft(path, width-host-tail+1, "")
+		}
+		short = u[:host] + ansi.Truncate(path, room-tail-ansi.StringWidth(dots), "") + dots + end
+	}
+	if ansi.StringWidth(short) >= width {
+		return u
+	}
+	return short
 }
 
 // clipURL is u through termsafe, on one line and at most MaxURLRunes long.

@@ -205,6 +205,9 @@ type Model struct {
 	// confirmation's own (a confirmation keeps its own choice).
 	raw    bool
 	pubRaw bool
+	// peeking: this is the screen of the dashboard's preview (peekStart), which takes no m, so
+	// that it draws all of a text (hides).
+	peeking bool
 
 	gh      ghState           // the pull requests (github.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)

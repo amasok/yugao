@@ -379,7 +379,7 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 			}
 		}
 		text, cutOff := c.Text.CutBytes(maxCommentDraw)
-		body = mdLines(m, text, " ", w, m.raw)
+		body = mdLinesWhole(m, text, " ", w, m.raw)
 		if cutOff {
 			body = append(body, stDim.Render(cut(" "+tSpecCut.In(m.lang), w)))
 		}

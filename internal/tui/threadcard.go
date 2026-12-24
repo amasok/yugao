@@ -223,11 +223,12 @@ func (m *Model) planItemOf(th readmodel.Thread, whole bool) flowItem {
 	// What the drawing leaves out is told, as on a reply (m shows it raw). Such a frame is not
 	// kept: a comment of the same text has the same key, and no warning.
 	hid := review.HiddenParts(body.String())
+	waiting := p.State == "waiting" // (read to be accepted: nothing of it is left out)
 	return flowItem{id: "plan", keep: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
 		notes: m.planNotes(th),
-		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0 && p.Rewrite == nil,
+		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0 && p.Rewrite == nil, mdWhole: waiting,
 			body: func(indent string, width int) []string {
-				lines := mdLines(m, body, indent, width, m.raw)
+				lines := mdLinesOf(m, body, indent, width, m.raw, waiting || !m.hides())
 				if len(hid) > 0 {
 					lines = append([]string{stWarn.Render(cut(indent+hiddenPartsWarn(l, hid), width))}, lines...)
 				}

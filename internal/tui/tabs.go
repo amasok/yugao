@@ -143,6 +143,12 @@ func (t *tabsView) showsMD(m *Model) bool {
 	return false
 }
 
+// hidesMD: as the tab's view says (the agent's tab takes no m, the openspec's shows files).
+func (t *tabsView) hidesMD(m *Model) bool {
+	v, ok := t.inner().(hidesView)
+	return ok && v.hidesMD(m)
+}
+
 func (t *tabsView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "1", "2", "3", "4", "5":

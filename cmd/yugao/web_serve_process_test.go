@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testguard"
 )
 
 // The real start of a web (design-open.md 4 章): this test binary is started as the web
@@ -46,10 +47,15 @@ func TestHelperWebServe(t *testing.T) {
 
 func TestStartServeProcess(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "state")
+	// With testguard's directory (found in os.TempDir, so TMPDIR too) the started test binary
+	// does not run `go env`, whose telemetry goes on writing under HOME after it ended, while
+	// the test removes that folder.
 	e := env.Map(map[string]string{
 		"PATH":           "/usr/bin:/bin",
 		"HOME":           t.TempDir(),
+		"TMPDIR":         os.TempDir(),
 		"XDG_STATE_HOME": state,
+		testguard.EnvDir: testguard.Dir(),
 		helperVar:        "1",
 	})
 	start := time.Now()

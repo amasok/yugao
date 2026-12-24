@@ -489,7 +489,8 @@ func (ps *pubView) all(m *Model, w int) []string {
 			hint = tOvRawHint
 		}
 		out = append(out, rule(tPubBodyRule.In(l)+hint.In(l), w))
-		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
+		// (all of it: what it hides would be approved unseen)
+		out = append(out, mdLinesWhole(m, body, "   ", w, m.pubRaw)...)
 	}
 	return append(out, ps.sendSection(l, w)...)
 }

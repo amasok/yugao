@@ -152,6 +152,8 @@ func (*responseView) asksAgent() {}
 
 func (*responseView) showsMD(*Model) bool { return true }
 
+func (*responseView) hidesMD(*Model) bool { return true }
+
 func (rv *responseView) keys(m *Model) string { return rv.footer(m, m.findThread(rv.thread)) }
 
 func (*responseView) help(m *Model) []string { return helpOf(m, tResponseHelp) }
@@ -729,11 +731,11 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int) []strin
 	} else if stacked != nil {
 		// Stacked on the pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 		out = append(out, stDim.Render(cut(tRespStacked.In(l), w-1)))
-		out = append(out, mdLines(m, stacked.Body, "   ", w-1, raw)...)
+		out = append(out, mdLinesWhole(m, stacked.Body, "   ", w-1, raw)...)
 	} else if lost := th.Lost(); lost != nil {
 		// The pending review it was stacked on is gone: it never reached (design-pending.md 5 章).
 		out = append(out, stWarn.Render(cut(tRespLost.In(l), w-1)))
-		out = append(out, mdLines(m, lost.Body, "   ", w-1, raw)...)
+		out = append(out, mdLinesWhole(m, lost.Body, "   ", w-1, raw)...)
 	} else {
 		out = append(out, stDim.Render(tRespNoReply.In(l)))
 	}
