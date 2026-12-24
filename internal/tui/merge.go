@@ -20,9 +20,8 @@ import (
 
 // mergeView is the screen to merge (a view, view.go).
 type mergeView struct {
-	pv   readmodel.MergePreview
-	busy bool // approving
-	off  int
+	confirmBase
+	pv readmodel.MergePreview
 	// The cleanup's part (merge_cleanup.go): why pv has none, the row under the cursor (-1
 	// none), and whether to scroll to it.
 	cleanErr error

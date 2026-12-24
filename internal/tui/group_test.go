@@ -327,7 +327,7 @@ func TestGroupRefusalDropsChoices(t *testing.T) {
 	t.Parallel()
 	m, _, pub, clk := groupModel(t, "")
 	g := m.top().(*groupView)
-	g.picks[1] = readmodel.RespondPreview{ChangeID: "chg_a", Number: 41, Replies: []readmodel.RespondItem{{Body: "古い選び", Selected: true}}}
+	g.picks[1] = choice{screen: readmodel.RespondPreview{ChangeID: "chg_a", Number: 41, Replies: []readmodel.RespondItem{{Body: "古い選び", Selected: true}}}}
 	pub.err = review.ErrGroupChanged
 	mpress(m, "y")
 	clk.add(2 * time.Second)

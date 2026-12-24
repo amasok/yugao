@@ -179,7 +179,7 @@ func TestGroupKeepsTheLinkLeftOut(t *testing.T) {
 func TestGroupRewriteClosedWhileRead(t *testing.T) {
 	t.Parallel()
 	m, pub, clk := groupConfirm(t, readmodel.ScreenEdit)
-	m.stack[len(m.stack)-2].(*groupView).picks[1] = pub.edit // of a screen closed before
+	m.stack[len(m.stack)-2].(*groupView).picks[1] = choice{screen: pub.edit} // of a screen closed before
 	pressing(m, "c")
 	pub.edit.AfterBody = termsafe.TextOf("書き直した本文")
 	pressing(m, "esc", "esc")
