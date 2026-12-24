@@ -34,6 +34,10 @@ var (
 	tSyncLimit    = i18n.NewN("取り込みの上限です。%d 分後に", "the limit of syncs; try in %d minute", "the limit of syncs; try in %d minutes")
 	tFileUnread   = i18n.New("%s を読めません: %w", "cannot read %s: %w")
 	tSyncFileBusy = i18n.New("取り込みの回数のファイルを、ほかのプロセスが使っています", "another process is using the file of the sync counts")
+
+	// chromewrites.go
+	tChromeWriteLimit = i18n.New("Chrome からの書き込みの上限です。少し待ってから送ってください", "the limit of writes from Chrome; wait a little and send again")
+
 	tWebCredsBusy = i18n.New("本人確認の鍵のファイルを、ほかのプロセスが使っています", "another process is using the file of the identity check keys")
 	tOthersBusy   = i18n.New("読んだ時刻のファイルを、ほかのプロセスが使っています", "another process is using the file of the reading times")
 	tOthersInRepo = i18n.New("%s がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", "%s is inside the repository, so it is not used; set XDG_STATE_HOME outside the repository")

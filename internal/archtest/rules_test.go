@@ -68,6 +68,9 @@ var layers = map[string]layer{
 	// The running TUI's socket and its callers (openspec/changes/archive/2026-12-18-tui-open design.md 2〜5
 	// 章): only the wiring (cmd/yugao) imports it.
 	"internal/tuiopen": layerAdapter,
+	// What `yugao chrome install` puts and takes away (openspec/changes/chrome-ask
+	// design-bridge.md 4 章): only cmd/yugao imports it.
+	"internal/chromeinstall": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -97,6 +100,8 @@ var layers = map[string]layer{
 	"internal/webui":     layerEntry, // yugao web (openspec/changes/archive/2026-12-07-web-approval design.md 7 章)
 	"internal/cli":       layerEntry,
 	"internal/mcpserver": layerEntry,
+	// The Chrome extension's host (openspec/changes/chrome-ask, ADR 0120).
+	"internal/chromehost": layerEntry,
 
 	"internal/mdrender": layerEntryCommon,
 

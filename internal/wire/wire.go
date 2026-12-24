@@ -159,6 +159,10 @@ type options struct {
 
 	// watchLane is the MCP server's lane written with its waits (WithWatchLane).
 	watchLane review.Lane
+
+	// chrome: the services of `yugao chrome host` (ChromeRepos), Review and Query only, with
+	// no key at all: not even the link key is read.
+	chrome bool
 }
 
 // hooked gives s the test's hook f (beforeApply), when there is one.
@@ -396,7 +400,10 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// again every time the store changes, not approval.key each time.
 	agentVerify := linkVerifier{approvalkey.NewLinkVerifier(ak)}
 	var verify app.LinkVerifier = agentVerify
-	if !o.agent {
+	switch {
+	case o.chrome:
+		verify = app.NoLinkKey{}
+	case !o.agent:
 		verify = &verifiedLinks{v: keyAdapter{ak}, seen: map[string]bool{}}
 	}
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
@@ -418,8 +425,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			s.localBase = remote
 		}
 	}
-	if o.peek {
-		// The dashboard's preview: no sync, no publishing, no fast-forward.
+	if o.peek || o.chrome {
+		// The dashboard's preview and Chrome's host: no sync, no publishing, no fast-forward.
 		return s, nil
 	}
 	if o.agent {
