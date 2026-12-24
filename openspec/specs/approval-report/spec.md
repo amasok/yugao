@@ -43,7 +43,7 @@ yugao は `yugao approval show [<change>] [--json]` と MCP の道具 `get_appro
 - **THEN** どれも書き込みの回数の上限に当たらずに返り、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身は変わらない
 
 ### Requirement: 承認の中身は TUI の確認の画面と同じ組み立てから作る
-yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPreview`・`MergePreview`・`ReviewPreview`) を、store と git の読みだけで作る手元の段と、GitHub で確かめて足す段に分けて作り、TUI は両方、`approval show` と `get_approval` は手元の段だけを使い、出力は画面のデータから 1 つの写し方 (`readmodel.ApprovalOf`) で作る (MUST)。画面のデータの型の欄は、出力に出すか出さないかを表で決め、表にない欄があればテストで落とす。GitHub の段で確かめるものは `left_to_tui` に、最後に取り込んだときの値から作った画面は `as_of` に、出力が GitHub で確かめていないことは `checked_on_github: false` で示す。手元の段は、読む関数だけのポートと読むだけの git と設定だけを受け取る。
+yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPreview`・`MergePreview`・`ReviewPreview`) を、store と git の読みだけで作る手元の段と、GitHub で確かめて足す段に分けて作り、TUI は両方、`approval show` と `get_approval` は手元の段だけを使い、出力は画面のデータから 1 つの写し方 (`readmodel.ApprovalOfLinked`) で作る (MUST)。画面のデータの型の欄は、出力に出すか出さないかを表で決め、表にない欄があればテストで落とす。GitHub の段で確かめるものは `left_to_tui` に、最後に取り込んだときの値から作った画面は `as_of` に、出力が GitHub で確かめていないことは `checked_on_github: false` で示す。手元の段は、読む関数だけのポートと読むだけの git と設定だけを受け取る。
 根拠: 実装で書く (design.md 3 章)
 
 #### Scenario: 画面と出力が同じ中身

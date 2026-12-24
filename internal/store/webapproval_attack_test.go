@@ -63,10 +63,11 @@ func indexSQL(t *testing.T, s *Store) map[string]string {
 // two changes and a UNIQUE'd approval of several ops, moves to 11 with every value, the
 // indexes (the partial one too) and the foreign key to changes kept.
 func TestMigration11KeepsEveryKindAndState(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:10])
+	o := under(all[:10])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +116,8 @@ func TestMigration11KeepsEveryKindAndState(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

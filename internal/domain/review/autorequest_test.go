@@ -40,16 +40,13 @@ func TestAutoRequestDomain(t *testing.T) {
 	}
 
 	m, err := NewMessage("msg_x", mine.ID, actor.UserAuto, MessageRequest, "@reply", now)
-	if err != nil || m.Removable() {
-		t.Errorf("message = %+v, %v (removable %v)", m, err, m.Removable())
+	if err != nil || m.Kind != MessageRequest || m.Author != actor.UserAuto {
+		t.Errorf("message = %+v, %v", m, err)
 	}
 	for _, k := range []MessageKind{MessageSay, MessageAccepted, MessageEdited, MessageDiscarded} {
 		if _, err := NewMessage("msg_x", mine.ID, actor.UserAuto, k, "x", now); !errors.Is(err, actor.ErrUnknownActor) {
 			t.Errorf("%s by user:auto: %v", k, err)
 		}
-	}
-	if (Message{Kind: MessageSay, Author: actor.UserAuto}).Removable() {
-		t.Error("user:auto's goes as an agent's")
 	}
 	if by, ok := EventByOf(actor.UserAuto); !ok || by != EventByUser {
 		t.Errorf("event by %q, %v", by, ok)

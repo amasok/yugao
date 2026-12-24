@@ -15,10 +15,11 @@ import (
 // its signed message (v1) is what it was: an approval made before is still sent, and one
 // held stays held.
 func TestMigration5KeepsTheFirstStageApprovals(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:4])
+	o := under(all[:4])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +63,8 @@ func TestMigration5KeepsTheFirstStageApprovals(t *testing.T) {
 		}
 	}
 	s.Close()
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

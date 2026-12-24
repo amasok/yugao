@@ -456,7 +456,7 @@ func TestStatusReadWithReviews(t *testing.T) {
 	if err != nil || plain.Reviews != nil || r.calls != 0 {
 		t.Fatalf("Read asked for the reviews: %+v %v", plain.Reviews, err)
 	}
-	got, err := st.ReadWithReviews(context.Background())
+	got, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true})
 	if err != nil || got.Reviews == nil || got.Reviews.State != readmodel.ReviewsOK {
 		t.Fatalf("%+v %v", got.Reviews, err)
 	}
@@ -464,7 +464,7 @@ func TestStatusReadWithReviews(t *testing.T) {
 		t.Fatalf("row %+v", p)
 	}
 
-	none, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).ReadWithReviews(context.Background())
+	none, err := NewStatus(readmodel.StatusFolder, folders, peeker, clock).ReadWith(context.Background(), StatusAsk{Reviews: true})
 	if err != nil || none.Reviews.State != readmodel.ReviewsUnavailable {
 		t.Fatalf("no reader: %+v", none.Reviews)
 	}
@@ -479,7 +479,7 @@ func TestStatusReviewsTimeOut(t *testing.T) {
 	defer close(r.wait)
 	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
 	st.reviewsMax = 50 * time.Millisecond
-	got, err := st.ReadWithReviews(context.Background())
+	got, err := st.ReadWith(context.Background(), StatusAsk{Reviews: true})
 	if err != nil || got.Reviews.State != readmodel.ReviewsFailed || len(got.Repos) != 1 {
 		t.Fatalf("%+v %v", got.Reviews, err)
 	}

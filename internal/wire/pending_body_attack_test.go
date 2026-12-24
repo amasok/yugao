@@ -148,7 +148,7 @@ func TestAttackTheirsBodyBlockedOnPendingWithBody(t *testing.T) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
-	if !pv.BodyBlocked() || pv.BodyWhy() != readmodel.MsgPendingHasBody {
+	if !pv.BodyBlocked() || pv.BodyWhy() != readmodel.PendingBodyWhy(&readmodel.RespondPending{HasBody: true}) {
 		t.Fatalf("why %q", pv.BodyWhy())
 	}
 	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); !errors.Is(err, app.ErrPendingHasBody) {

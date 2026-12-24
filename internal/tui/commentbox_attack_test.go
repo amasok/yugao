@@ -305,7 +305,7 @@ func TestAttackBoxWidths(t *testing.T) {
 		m.raw = raw
 		for w := 17; w <= 60; w++ {
 			for sel := -1; sel <= 2; sel++ {
-				out, spans := m.boxLines(th, w, sel)
+				out, spans := m.boxLinesUpTo(th, w, sel, commentCount(th))
 				if len(spans) != 2 {
 					t.Fatalf("w=%d spans %v", w, spans)
 				}
@@ -346,7 +346,8 @@ func TestAttackSpoofedWriter(t *testing.T) {
 		m, _, _ := comModel(t, w, 40, th)
 		m.raw = true
 		for _, sel := range []int{-1, 0} {
-			out, _ := m.boxLines(*m.findThread(th.ID), w-3, sel)
+			th := *m.findThread(th.ID)
+			out, _ := m.boxLinesUpTo(th, w-3, sel, commentCount(th))
 			s := ansi.Strip(strings.Join(out, "\n"))
 			if w-3 >= boxMin {
 				head := ansi.Strip(out[0])

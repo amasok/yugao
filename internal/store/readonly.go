@@ -163,8 +163,8 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 	if err := noViewsOrTriggers(ctx, tx); err != nil {
 		return openErr(err)
 	}
-	if v != len(migrations) {
-		return &VersionError{Have: v, Want: len(migrations)}
+	if want := len(r.o.migrations()); v != want {
+		return &VersionError{Have: v, Want: want}
 	}
 	return openErr(fn(&ReadTx{ctx: ctx, tx: tx}))
 }
@@ -247,9 +247,9 @@ func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.Cro
 			return out, err
 		}
 	}
-	if v != len(migrations) {
+	if want := len(r.o.migrations()); v != want {
 		// An older store lacks the columns read below: only its version is said.
-		return out, &VersionError{Have: v, Want: len(migrations)}
+		return out, &VersionError{Have: v, Want: want}
 	}
 	if !known {
 		for table, cols := range crossColumns {

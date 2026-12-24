@@ -156,7 +156,7 @@ func TestSendPendingEmptyBodyBlocked(t *testing.T) {
 		t.Errorf("why = %q", pv.BodyWhy())
 	}
 	pv.PendingReview.HasBody = true
-	if pv.BodyWhy() != readmodel.MsgPendingHasBody {
+	if pv.BodyWhy() != readmodel.PendingBodyWhy(&readmodel.RespondPending{HasBody: true}) {
 		t.Errorf("why = %q", pv.BodyWhy())
 	}
 }

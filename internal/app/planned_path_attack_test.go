@@ -21,8 +21,8 @@ func TestPlannedAttackAbsoluteWorktreeIsNotPrinted(t *testing.T) {
 		wts: map[string]Worktrees{"api": {List: []Worktree{{Dir: abs, Branch: "plan-x"}, {Dir: ".w/a", Branch: "a"}}}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData}}
 	for name, p := range map[string]readmodel.StatusPlanned{
-		"ReadPlanned": ReadPlanned(context.Background(), f, h),
-		"PlannedOf":   PlannedOf(context.Background(), f, h, "api"),
+		"Read": new(PlannedReads).Read(context.Background(), f, h),
+		"Of":   new(PlannedReads).Of(context.Background(), f, h, "api"),
 	} {
 		b, err := json.Marshal(p)
 		if err != nil {

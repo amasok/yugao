@@ -147,7 +147,7 @@ type WebPending struct {
 	HasBody   bool   `json:"has_body"`
 }
 
-// WebScreenOf writes one screen for the browser: as ApprovalOf writes it, showing only the
+// WebScreenOf writes one screen for the browser: as ApprovalOfLinked writes it, showing only the
 // threads visible lists, and with its GitHub values. A screen that does not open has
 // none.
 func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {

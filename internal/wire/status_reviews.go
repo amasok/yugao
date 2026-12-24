@@ -27,7 +27,7 @@ import (
 // write. No store and no approval key.
 
 // WithStatusReviews makes OpenStatus give its status the reader of the reviews
-// (app.Status.ReadWithReviews). Without it, no GitHub client and no gap's file are made.
+// (app.StatusAsk.Reviews). Without it, no GitHub client and no gap's file are made.
 func WithStatusReviews() Option {
 	return func(o *options) { o.reviews = true }
 }
@@ -43,11 +43,6 @@ func stateDirOf(o options) (string, error) {
 		return "", config.ErrNoHome
 	}
 	return d, nil
-}
-
-// importerOf is the GitHub reader of o.
-func importerOf(o options) *ghsync.Importer {
-	return ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 }
 
 // othersGateOf is the gap's file of o, which may not be inside any of the repositories

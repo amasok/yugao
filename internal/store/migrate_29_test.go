@@ -13,13 +13,14 @@ import (
 // with delete_branch, events with merged, and merge_cleanups. Every row and column stays,
 // the marks of the revocations and the indexes too, and a cursor kept before reads on.
 func TestMigration29KeepsOutboxAndEvents(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 29 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:28])
+	o := under(all[:28])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +60,8 @@ func TestMigration29KeepsOutboxAndEvents(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all[:29]
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all[:29]
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

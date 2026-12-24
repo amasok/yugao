@@ -40,7 +40,7 @@ func TestAttackStatusReviewsSymlinkAndBrokenGateStopGitHub(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer s.Close()
-		st, err := s.Status.ReadWithReviews(ctx)
+		st, err := s.Status.ReadWith(ctx, askReviews)
 		if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 			t.Fatalf("MCP reviews = %+v, err = %v", st.Reviews, err)
 		}

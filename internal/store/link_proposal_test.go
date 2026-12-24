@@ -16,13 +16,14 @@ import (
 // web_approvals' kind and fingerprint.
 
 func TestMigration14KeepsTheWebApprovals(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 14 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:13])
+	o := under(all[:13])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,8 +36,8 @@ func TestMigration14KeepsTheWebApprovals(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

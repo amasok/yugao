@@ -56,14 +56,14 @@ func (x *reviewsFx) state(t *testing.T) string {
 	return filepath.Join(t.TempDir(), "yugao")
 }
 
-// read is ReadWithReviews of dir with the reviews' reader.
+// read is ReadWith(askReviews) of dir with the reviews' reader.
 func (x *reviewsFx) read(t *testing.T, dir, state string) readmodel.StatusReviews {
 	t.Helper()
 	s, err := OpenStatus(ctx, dir, append([]Option{WithEnv(tenv(t))}, x.opts(state, WithStatusReviews())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := s.ReadWithReviews(ctx)
+	st, err := s.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,21 +139,21 @@ func TestAttackStatusReviewsNotAskedWithoutAsking(t *testing.T) {
 	if err != nil || st.Reviews != nil {
 		t.Fatalf("Read = %+v, %v", st.Reviews, err)
 	}
-	// ReadWithReviews, without the option.
+	// The reviews asked, without the option.
 	s, err = OpenStatus(ctx, x.folder, append([]Option{WithEnv(tenv(t))}, x.opts(state)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err = s.ReadWithReviews(ctx)
+	st, err = s.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
-		t.Fatalf("ReadWithReviews without the option = %+v, %v", st.Reviews, err)
+		t.Fatalf("the reviews without the option = %+v, %v", st.Reviews, err)
 	}
 	// And in the repository.
 	s, err = OpenStatus(ctx, x.f.repo.Dir, append([]Option{WithEnv(tenv(t))}, x.opts(state)...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st, err = s.ReadWithReviews(ctx); err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
+	if st, err = s.ReadWith(ctx, askReviews); err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 		t.Fatalf("repo without the option = %+v, %v", st.Reviews, err)
 	}
 	if x.asked() != n0 {
@@ -233,7 +233,7 @@ func TestAttackStatusReviewsMCPNotRegistered(t *testing.T) {
 	f.fake.ServeOthers("me").Repo("octo", "hello", fakegithub.OtherPR{Number: 7, Author: "alice", Users: []string{"me"}})
 	s := f.openMCP(t)
 	n0 := len(f.fake.Queries())
-	st, err := s.Status.ReadWithReviews(ctx)
+	st, err := s.Status.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 		t.Fatalf("reviews = %+v, %v", st.Reviews, err)
 	}
@@ -282,7 +282,7 @@ func TestAttackStatusReviewsMCPAgentLimit(t *testing.T) {
 	fi0, _ := os.Stat(gate)
 	s := f.openMCP(t)
 	n0 := len(f.fake.Queries())
-	st, err := s.Status.ReadWithReviews(ctx)
+	st, err := s.Status.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews == nil {
 		t.Fatalf("%+v %v", st.Reviews, err)
 	}
@@ -310,7 +310,7 @@ func TestAttackStatusReviewsMCPCountsOnlyAReading(t *testing.T) {
 	f := x.f
 	writeAgentSyncs(t, f.stateDir, approvalkey.AgentSyncsPerHour-1, time.Minute)
 	s := f.openMCP(t)
-	st, err := s.Status.ReadWithReviews(ctx)
+	st, err := s.Status.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews.State != readmodel.ReviewsOK {
 		t.Fatalf("%+v %v", st.Reviews, err)
 	}
@@ -324,7 +324,7 @@ func TestAttackStatusReviewsMCPCountsOnlyAReading(t *testing.T) {
 		t.Fatalf("count = %d", count())
 	}
 	// The gap now (a minute) comes before the count: wait, and the count stays.
-	st, _ = s.Status.ReadWithReviews(ctx)
+	st, _ = s.Status.ReadWith(ctx, askReviews)
 	if st.Reviews.State != readmodel.ReviewsWait || count() != approvalkey.AgentSyncsPerHour {
 		t.Errorf("again = %+v, count %d", st.Reviews, count())
 	}
@@ -468,7 +468,7 @@ func TestAttackStatusReviewsConcurrentReadingsAskOnce(t *testing.T) {
 				states[i] = err.Error()
 				return
 			}
-			st, err := s.ReadWithReviews(ctx)
+			st, err := s.ReadWith(ctx, askReviews)
 			if err != nil || st.Reviews == nil {
 				states[i] = fmt.Sprint(err)
 				return

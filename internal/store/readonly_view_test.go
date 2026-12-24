@@ -66,6 +66,7 @@ func TestReadOnlyViewReads(t *testing.T) {
 
 // A store of another version is not read (nor migrated).
 func TestReadOnlyViewOtherVersion(t *testing.T) {
+	t.Parallel()
 	for _, v := range []int{4, len(migrations) + 1} {
 		c := gitDirAt(t, v)
 		r, err := OpenReadOnly(bg, foundAt(c))

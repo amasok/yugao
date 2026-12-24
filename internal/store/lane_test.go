@@ -19,14 +19,15 @@ import (
 
 // The migration keeps every change and group, their lane ” (design.md 9 章 の 5).
 func TestMigration24AddsTheLanes(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 24 {
 		t.Fatalf("%d migrations: this test knows 24", len(all))
 	}
 	all = all[:24]
-	withMigrations(t, all[:23])
+	o := under(all[:23])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +38,8 @@ func TestMigration24AddsTheLanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

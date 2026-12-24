@@ -99,13 +99,8 @@ func (s *Sender) LookupReviewers(ctx context.Context, owner string, names []revi
 	return out
 }
 
-// whyMissing is why a name GitHub gave nothing of its form for cannot be asked.
-func whyMissing(errType string, team bool) string {
-	why, _ := whyMissingKind(errType, team)
-	return why
-}
-
-// whyMissingKind is whyMissing with its kind.
+// whyMissingKind is why a name GitHub gave nothing of its form for cannot be asked, and its
+// kind.
 func whyMissingKind(errType string, team bool) (string, review.FoundKind) {
 	l := i18n.Default()
 	switch {

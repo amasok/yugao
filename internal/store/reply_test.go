@@ -13,10 +13,11 @@ import (
 // keeps its rows, its GitHub threads get hold auto and no resolve on sending, its changes
 // no closer.
 func TestMigration4KeepsTheRows(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:3])
+	o := under(all[:3])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +35,8 @@ func TestMigration4KeepsTheRows(t *testing.T) {
 		}
 	}
 	s.Close()
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -244,7 +244,7 @@ func TestWriteReviewsTeamSubheadings(t *testing.T) {
 
 func TestWriteStatusMinePRs(t *testing.T) {
 	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.Local)
-	r := readmodel.ReviewsOf(readmodel.Others{
+	r := reviewsOf(readmodel.Others{
 		ReadAt:   at,
 		MineFork: map[string]int{"api": 1},
 		Mine: []readmodel.MinePR{
@@ -288,7 +288,7 @@ func TestWriteStatusMinePRs(t *testing.T) {
 	// Empty Mine and MineNotes omits the section.
 	b.Reset()
 	SetLang(cmd, i18n.Ja)
-	empty := readmodel.ReviewsOf(readmodel.Others{ReadAt: at}, nil)
+	empty := reviewsOf(readmodel.Others{ReadAt: at}, nil)
 	writeStatus(cmd, readmodel.Status{Mode: readmodel.StatusRepo, Reviews: &empty})
 	if strings.Contains(b.String(), "自分の PR") {
 		t.Errorf("unexpected mine section:\n%s", b.String())

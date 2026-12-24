@@ -66,14 +66,15 @@ func rawRefs(t *testing.T, s *Store, stmts ...string) {
 }
 
 func TestMigration22AddsChangeRefsAndKeepsTheChanges(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 22 {
 		t.Fatalf("%d migrations: this test knows 22", len(all))
 	}
 	all = all[:22]
-	withMigrations(t, all[:21])
+	o := under(all[:21])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +86,8 @@ func TestMigration22AddsChangeRefsAndKeepsTheChanges(t *testing.T) {
 	before := rowsDump(t, s, `SELECT * FROM changes`)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

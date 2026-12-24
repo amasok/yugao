@@ -44,7 +44,7 @@ type Status struct {
 
 // StatusAsk is what a status reads besides the stores.
 type StatusAsk struct {
-	Reviews bool // the other people's pull requests, from GitHub (ReadWithReviews)
+	Reviews bool // the other people's pull requests, from GitHub (WithReviews)
 	Planned bool // the planned branches (WithPlanned), never from GitHub
 	// Watchers: the agents waiting on the repositories read (WithWatchers), from the state
 	// folder's file only.
@@ -177,21 +177,16 @@ func NewStatus(mode string, repos StatusRepos, peeker Peeker, clock Clock) *Stat
 
 // Read reads every repository (CrossPeekers at once), in their order. A repository that
 // cannot be read is a status row; the others are still read.
-// It never asks GitHub: the reviews are ReadWithReviews's.
+// It never asks GitHub: the reviews are read only when asked (ReadWith).
 func (s *Status) Read(ctx context.Context) (readmodel.Status, error) {
 	return s.ReadWith(ctx, StatusAsk{})
 }
 
-// ReadWithReviews is Read with the reviews (Status.Reviews), read alongside the stores
-// with the reader given by WithReviews: without one, they are unavailable
-// (ErrNoReviewRepo) and GitHub is not asked.
-func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) {
-	return s.ReadWith(ctx, StatusAsk{Reviews: true})
-}
-
-// ReadWith is Read with what ask asks for besides: the reviews as ReadWithReviews reads
-// them, and the planned branches (Status.Planned) read with the reader given by
-// WithPlanned (without one, they are unavailable: ErrNoPlannedPlace).
+// ReadWith is Read with what ask asks for besides: the reviews (Status.Reviews), read
+// alongside the stores with the reader given by WithReviews (without one, they are
+// unavailable, ErrNoReviewRepo, and GitHub is not asked), and the planned branches
+// (Status.Planned) read with the reader given by WithPlanned (without one, they are
+// unavailable: ErrNoPlannedPlace).
 //
 // Its filters (ask.Repo, ask.Author) are checked before anything is read, and applied to
 // what was read before it is cut to its bounds: Filter says them.

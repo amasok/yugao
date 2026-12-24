@@ -42,7 +42,7 @@ func (*slowFolders) Add(context.Context, []RegisteredRepo) error { return nil }
 func (*slowFolders) Remove(context.Context, string) error        { return nil }
 func (*slowFolders) SetWorktrees(context.Context, string) error  { return nil }
 
-// ReadPlanned reads many repositories at once but gives them in the registration's order,
+// PlannedReads.Read reads many repositories at once but gives them in the registration's order,
 // whichever comes back first.
 func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
 	t.Parallel()
@@ -74,7 +74,7 @@ func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
 		h.status[r.Name] = readmodel.CrossNoData
 	}
 	read := make(chan readmodel.StatusPlanned, 1)
-	go func() { read <- ReadPlanned(context.Background(), f, h) }()
+	go func() { read <- new(PlannedReads).Read(context.Background(), f, h) }()
 	var now []held
 	for came, went := 0, 0; went < n; went++ {
 		for came < n && len(now) < CrossPeekers {
@@ -110,7 +110,7 @@ func TestReadPlannedAttackStoreStates(t *testing.T) {
 		f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 			wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}}}
 		h := &headsPeeker{status: map[string]string{"api": status}}
-		p := ReadPlanned(context.Background(), f, h)
+		p := new(PlannedReads).Read(context.Background(), f, h)
 		if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text.String() != wantText {
 			t.Errorf("status %q: rows %d notes %+v", status, len(p.Rows), p.Notes)
 		}
@@ -124,11 +124,11 @@ func TestReadPlannedAttackMineHeads(t *testing.T) {
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}, {".w/b", "b"}}}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossOK}}
-	if p := ReadPlanned(context.Background(), f, h); len(p.Rows) != 2 {
+	if p := new(PlannedReads).Read(context.Background(), f, h); len(p.Rows) != 2 {
 		t.Errorf("rows = %v", rowsJSON(p))
 	}
 	h.mine = map[string]map[string]bool{"api": {"a": true, "b": true, "zzz": true}}
-	if p := ReadPlanned(context.Background(), f, h); len(p.Rows) != 0 || len(p.Notes) != 0 {
+	if p := new(PlannedReads).Read(context.Background(), f, h); len(p.Rows) != 0 || len(p.Notes) != 0 {
 		t.Errorf("planned = %+v", p)
 	}
 	// Only the worktrees' own branches are asked, in order.
@@ -143,7 +143,7 @@ func TestReadPlannedAttackNoWorktreesNoStore(t *testing.T) {
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		wts: map[string]Worktrees{"api": {Excluded: 3}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossOK}}
-	p := ReadPlanned(context.Background(), f, h)
+	p := new(PlannedReads).Read(context.Background(), f, h)
 	if len(h.asked) != 0 || len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Excluded != 3 {
 		t.Errorf("asked %v planned %+v", h.asked, p)
 	}
@@ -154,7 +154,7 @@ func TestReadPlannedAttackErrorText(t *testing.T) {
 	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
 		err: map[string]error{"api": errors.New("bad\x1b[2J\n" + strings.Repeat("x", 1000))}}
-	p := ReadPlanned(context.Background(), f, &headsPeeker{})
+	p := new(PlannedReads).Read(context.Background(), f, &headsPeeker{})
 	if len(p.Notes) != 1 || strings.ContainsAny(p.Notes[0].Text.String(), "\x1b\n") || len(p.Notes[0].Text.String()) > 1000 {
 		t.Errorf("notes = %+v", p.Notes)
 	}
@@ -164,7 +164,7 @@ func TestReadPlannedAttackErrorText(t *testing.T) {
 func TestReadPlannedAttackEmpty(t *testing.T) {
 	t.Parallel()
 	f := &plannedFolders{reg: Registration{Worktrees: ".w"}}
-	p := ReadPlanned(context.Background(), f, &headsPeeker{})
+	p := new(PlannedReads).Read(context.Background(), f, &headsPeeker{})
 	if p.State != readmodel.PlannedOK || p.Rows == nil || p.Notes == nil || len(p.Rows) != 0 {
 		t.Errorf("planned = %+v", p)
 	}
@@ -182,7 +182,7 @@ func TestReadPlannedAttackHungWorktrees(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	p := ReadPlanned(ctx, f, h)
+	p := new(PlannedReads).Read(ctx, f, h)
 	if time.Since(start) > 2*time.Second {
 		t.Errorf("took %v", time.Since(start))
 	}
@@ -204,7 +204,7 @@ func (b *blockingNamed) Worktrees(ctx context.Context, name string, dir []string
 	return b.plannedFolders.Worktrees(ctx, name, dir)
 }
 
-// PlannedOf: a name that is not in the registration, one that looks like a path, and one
+// PlannedReads.Of: a name that is not in the registration, one that looks like a path, and one
 // that differs by case: unavailable, and nothing is looked at.
 func TestPlannedOfAttackNames(t *testing.T) {
 	t.Parallel()
@@ -212,7 +212,7 @@ func TestPlannedOfAttackNames(t *testing.T) {
 		wts: func(string) (Worktrees, error) { return Worktrees{List: []Worktree{{".w/a", "a"}}}, nil }}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData}}
 	for _, name := range []string{"API", "../api", "api/", "", "api\x00", "api ", "./api"} {
-		if p := PlannedOf(context.Background(), f, h, name); p.State != readmodel.PlannedUnavailable {
+		if p := new(PlannedReads).Of(context.Background(), f, h, name); p.State != readmodel.PlannedUnavailable {
 			t.Errorf("%q: %+v", name, p)
 		}
 	}
@@ -221,17 +221,17 @@ func TestPlannedOfAttackNames(t *testing.T) {
 	}
 }
 
-// A refused registration or a missing place for PlannedOf: no reading.
+// A refused registration or a missing place for PlannedReads.Of: no reading.
 func TestPlannedOfAttackNoPlace(t *testing.T) {
 	t.Parallel()
 	f := &slowFolders{reg: Registration{Repos: []RegisteredRepo{{Name: "api"}}, Skipped: 2},
 		wts: func(string) (Worktrees, error) { return Worktrees{}, nil }}
-	p := PlannedOf(context.Background(), f, &headsPeeker{}, "api")
+	p := new(PlannedReads).Of(context.Background(), f, &headsPeeker{}, "api")
 	if p.State != readmodel.PlannedUnavailable || p.Reason.String() != ErrNoPlannedPlace.Error() || f.calls.Load() != 0 {
 		t.Errorf("planned = %+v", p)
 	}
 	f.reg = Registration{Worktrees: ".w", Refused: "だめ", Repos: f.reg.Repos}
-	if p := PlannedOf(context.Background(), f, &headsPeeker{}, "api"); p.State != readmodel.PlannedUnavailable || p.Reason != "だめ" {
+	if p := new(PlannedReads).Of(context.Background(), f, &headsPeeker{}, "api"); p.State != readmodel.PlannedUnavailable || p.Reason != "だめ" {
 		t.Errorf("planned = %+v", p)
 	}
 }
@@ -364,7 +364,8 @@ func TestStatusAttackHungPlannedReader(t *testing.T) {
 	}
 }
 
-// Read and ReadWithReviews never read the planned branches, even with a reader.
+// A status not asked for the planned branches (nothing, or the reviews) never reads them,
+// even with a reader.
 func TestStatusAttackPlannedOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
 	s := NewStatus(readmodel.StatusRepo, &fakeFolders{}, &fakePeeker{}, SystemClock{})

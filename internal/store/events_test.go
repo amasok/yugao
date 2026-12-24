@@ -340,13 +340,14 @@ func TestAddEventTrimsWhatASandboxAdded(t *testing.T) {
 // Migration 21 keeps the rows before it, makes one epoch of 12 hexadecimal digits, and
 // leaves no foreign key broken.
 func TestMigration21AddsEvents(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 21 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:20])
+	o := under(all[:20])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,8 +358,8 @@ func TestMigration21AddsEvents(t *testing.T) {
 	s.Close()
 
 	// Up to 21 only: the migrations after it are not this test's.
-	migrations = all[:21]
-	s, err = Open(ctx, path)
+	o.migs = all[:21]
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

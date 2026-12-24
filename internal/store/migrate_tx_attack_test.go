@@ -73,11 +73,11 @@ func fkMigs(last string) []string {
 }
 
 func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
+	t.Parallel()
 	all := fkMigs("CREATE TABLE broken (")
 	good := fkMigs("CREATE TABLE ok (id INTEGER PRIMARY KEY);")
-	withMigrations(t, good[:2])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(bg, foundAt(c))
+	s, err := under(good[:2]).openRepoStore(bg, foundAt(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +85,7 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 	os.RemoveAll(filepath.Join(c, DirName, BackupDir))
 	before := schemaDump(t, c)
 
-	migrations = all
-	_, err = OpenMigrateFrom(bg, foundAt(c), 2)
+	_, err = under(all).openMigrateFrom(bg, foundAt(c), 2)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 2 || me.Step != 4 || !strings.HasPrefix(me.Backup, "yugao-v2-") {
 		t.Fatalf("err = %#v, want MigrateError{Reached 2, Step 4, Backup yugao-v2-*}", err)
@@ -98,8 +97,7 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 		t.Errorf("backups = %v, want [%s]", got, me.Backup)
 	}
 	// The data is still there, and the foreign keys work for a fresh open.
-	migrations = good[:2]
-	s, err = OpenExisting(bg, foundAt(c))
+	s, err = under(good[:2]).openExisting(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +112,10 @@ func TestAttackMigrateFromFailureAfterFKOffRestoresEverything(t *testing.T) {
 }
 
 func TestAttackMigrateFromFKViolationRollsBack(t *testing.T) {
+	t.Parallel()
 	good := fkMigs("CREATE TABLE ok (id INTEGER PRIMARY KEY);")
-	withMigrations(t, good[:2])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(bg, foundAt(c))
+	s, err := under(good[:2]).openRepoStore(bg, foundAt(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +126,7 @@ func TestAttackMigrateFromFKViolationRollsBack(t *testing.T) {
 	rawExec(t, c, "INSERT INTO child VALUES (7, 4242)")
 	before := schemaDump(t, c)
 
-	migrations = good
-	_, err = OpenMigrateFrom(bg, foundAt(c), 2)
+	_, err = under(good).openMigrateFrom(bg, foundAt(c), 2)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 2 || me.Step != 3 {
 		t.Fatalf("err = %#v, want MigrateError{Reached 2, Step 3}", err)
@@ -142,6 +139,7 @@ func TestAttackMigrateFromFKViolationRollsBack(t *testing.T) {
 // A step that fails at each position leaves the store at the version it was, and the
 // copy is the only change.
 func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
+	t.Parallel()
 	const n = 5
 	base := make([]string, n)
 	for i := range base {
@@ -149,9 +147,8 @@ func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
 	}
 	for fail := 2; fail <= n; fail++ {
 		t.Run(itoa(fail), func(t *testing.T) {
-			withMigrations(t, base[:1])
 			c := gitDir(t, false)
-			s, err := OpenInRepo(bg, foundAt(c))
+			s, err := under(base[:1]).openRepoStore(bg, foundAt(c), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,8 +157,7 @@ func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
 			before := schemaDump(t, c)
 			migs := append([]string{}, base...)
 			migs[fail-1] = "CREATE TABLE broken ("
-			migrations = migs
-			_, err = OpenMigrateFrom(bg, foundAt(c), 1)
+			_, err = under(migs).openMigrateFrom(bg, foundAt(c), 1)
 			var me *MigrateError
 			if !errors.As(err, &me) || me.Reached != 1 || me.Step != fail {
 				t.Fatalf("err = %#v", err)
@@ -175,6 +171,7 @@ func TestAttackMigrateFromFailureAtEveryStep(t *testing.T) {
 
 // A copy that cannot be made leaves the store as it was: backups/ is a file.
 func TestAttackMigrateFromBackupFailureChangesNothing(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 3)
 	if err := os.WriteFile(filepath.Join(c, DirName, BackupDir), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
@@ -197,6 +194,7 @@ func TestAttackMigrateFromBackupFailureChangesNothing(t *testing.T) {
 
 // The context cancelled in the middle puts the store back, whichever step it is at.
 func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
+	t.Parallel()
 	if len(migrations) < 5 {
 		t.Skip("needs two migrations after version 3")
 	}
@@ -238,6 +236,7 @@ func TestAttackMigrateFromCancelPutsTheStoreBack(t *testing.T) {
 // Many processes opening the store the usual way while the cross view migrates it: every
 // one sees version 3 (before) or the last, and the only copy in backups/ is of version 3.
 func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
+	t.Parallel()
 	if len(migrations) < 5 {
 		t.Skip("needs two migrations after version 3")
 	}
@@ -245,6 +244,8 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 	var wg sync.WaitGroup
 	versions := make(chan int, 16)
 	started := make(chan struct{})
+	// The other opens wait for the migration as long as the test runs, whatever the load.
+	held := heldBusy(t)
 	o := osOpening()
 	o.migrateStep = func(v int) {
 		if v != 4 {
@@ -265,8 +266,10 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 				if err := db.QueryRow("PRAGMA user_version").Scan(&uv); err == nil {
 					versions <- uv
 				}
-				s, err := OpenInRepo(bg, foundAt(c))
-				if err == nil {
+				s, err := held.openRepoStore(bg, foundAt(c), false)
+				if err != nil {
+					t.Errorf("open: %v", err)
+				} else {
 					versions <- userVersion(t, s)
 					s.Close()
 				}
@@ -296,6 +299,7 @@ func TestAttackMigrateFromConcurrentOpensSeeNoMiddleVersion(t *testing.T) {
 // Two cross views migrating the same store at once: one wins, the other is told the
 // version changed (or busy), and the store is at the last version with one copy of 3.
 func TestAttackMigrateFromTwiceAtOnce(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 3)
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
@@ -337,6 +341,7 @@ func TestAttackMigrateFromTwiceAtOnce(t *testing.T) {
 // A view or a trigger put in by a sandbox before the migration begins is refused with
 // nothing copied or migrated, and one put in while it waits for the lock too.
 func TestAttackMigrateFromRefusesTriggerAddedBeforeTheLock(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 3)
 	rawExec(t, c, "CREATE VIEW sneaky AS SELECT 1")
 	before := schemaDump(t, c)

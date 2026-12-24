@@ -10,6 +10,7 @@ import (
 // again with user_message, plan_accepted and message. The rows, their seq, the next one and
 // the epoch stay (a cursor kept before reads on), and a message not of its form is refused.
 func TestMigration28KeepsEvents(t *testing.T) {
+	t.Parallel()
 	const cols = `seq, at, kind, change_id, approval, reason, request, request_kind, count, by`
 	for name, c := range map[string]struct {
 		del       string // what of the 5 rows was deleted before
@@ -24,9 +25,8 @@ func TestMigration28KeepsEvents(t *testing.T) {
 			if len(all) < 28 {
 				t.Fatalf("%d migrations", len(all))
 			}
-			withMigrations(t, all[:27])
 			path := filepath.Join(t.TempDir(), "s.db")
-			s, err := Open(ctx, path)
+			s, err := under(all[:27]).openPath(ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -47,8 +47,7 @@ func TestMigration28KeepsEvents(t *testing.T) {
 			evs, meta := rowsDump(t, s, evQ), rowsDump(t, s, metaQ)
 			s.Close()
 
-			migrations = all[:28]
-			if s, err = Open(ctx, path); err != nil {
+			if s, err = under(all[:28]).openPath(ctx, path); err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close()

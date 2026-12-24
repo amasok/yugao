@@ -671,7 +671,7 @@ func shownTo(viewer, author actor.Actor) bool {
 	return viewer.IsUser() || author.IsUser() || author.IsAgent() || author == actor.UserAuto
 }
 
-// MaxMessageWait is the longest WaitMessages waits (list_messages' wait_sec).
+// MaxMessageWait is the longest WaitThreadMessages waits (list_messages' wait_sec).
 const MaxMessageWait = 600 * time.Second
 
 var (
@@ -679,8 +679,8 @@ var (
 	errMessageWaitRange = i18n.Errorf(tMessageWaitRange)
 )
 
-// WaitMessages waits, at most timeout (1 second to 10 minutes), until the user says or asks
-// something (a user's say or request) after the message after, and returns the messages
+// WaitThreadMessages waits, at most timeout (1 second to 10 minutes), until the user says or
+// asks something (a user's say or request) after the message after, and returns the messages
 // after it as Messages does, with Status said and Cursor the last one's id; Status timeout,
 // no messages and Cursor the after used when none came (design-wait.md 2.3). after "" is
 // the last message when called (from now), MessagesFromStart the conversation's start. An
@@ -688,13 +688,10 @@ var (
 // from the position after had when it started, so a message removed meanwhile does not stop
 // it; it holds no transaction while it waits and stops when ctx is done. A user's word on a
 // thread an agent does not reach does not end the agent's wait (it is not shown to it).
-func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error) {
-	return q.WaitThreadMessages(ctx, viewer, changeRef, "", after, timeout)
-}
-
-// WaitThreadMessages is WaitMessages, of thread threadRef only when it is not "": it ends on
-// the user's word on that thread, and returns what was said on it (design-thread.md 5 章).
-// Which threads an agent reaches is read again at each look.
+//
+// With threadRef not "", it waits on that thread only: it ends on the user's word on it, and
+// returns what was said on it (design-thread.md 5 章). Which threads an agent reaches is
+// read again at each look.
 func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (res readmodel.Messages, err error) {
 	if timeout < MinWait || timeout > MaxMessageWait {
 		return readmodel.Messages{}, inputErr("timeout", errMessageWaitRange)

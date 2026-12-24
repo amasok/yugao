@@ -13,13 +13,14 @@ import (
 // changes.seen_head_oid and comments.imported_at. The rows before it stay as they were;
 // a thread with no unseen comment is taken as seen at the migration; the foreign keys hold.
 func TestMigration16MarksAndKeepsTheRows(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 16 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:15])
+	o := under(all[:15])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,9 +54,9 @@ func TestMigration16MarksAndKeepsTheRows(t *testing.T) {
 	before := rowsOf(s)
 	s.Close()
 
-	migrations = all
+	o.migs = all
 	start := time.Now().UTC().Add(-time.Second)
-	s, err = Open(ctx, path)
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,17 +28,18 @@ func schemaNames(t *testing.T, s *Store) []string {
 // Migration 8 makes changes again: no index, trigger or view of the older store is lost, and
 // every table the foreign keys name still names changes (not a leftover changes_old).
 func TestAttackMigration8KeepsIndexesAndTargets(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:7])
+	o := under(all[:7])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := schemaNames(t, s)
 	s.Close()
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +69,11 @@ func TestAttackMigration8KeepsIndexesAndTargets(t *testing.T) {
 // A migration 8 that fails halfway (a later statement is wrong) leaves the store at 7 with
 // its rows, and the foreign keys are on when it is opened again.
 func TestAttackMigration8FailureRollsBack(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:7])
+	o := under(all[:7])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,13 +87,13 @@ func TestAttackMigration8FailureRollsBack(t *testing.T) {
 	s.Close()
 	// The real migration 8 followed by a statement that fails, in one migration.
 	broken := all[7] + "\nINSERT INTO no_such_table VALUES (1);"
-	migrations = append(append([]string{}, all[:7]...), broken)
-	if s, err := Open(ctx, path); err == nil {
+	o.migs = append(append([]string{}, all[:7]...), broken)
+	if s, err := o.openPath(ctx, path); err == nil {
 		s.Close()
 		t.Fatal("a failing migration was committed")
 	}
-	migrations = all[:7]
-	s, err = Open(ctx, path)
+	o.migs = all[:7]
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

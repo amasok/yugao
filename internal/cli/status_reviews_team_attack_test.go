@@ -45,7 +45,7 @@ func TestAttackStatusTeamSubheadingsBoundsAndHostileNames(t *testing.T) {
 	// 2. Hostile team strings ("?", spaces, controls, newlines, missing slash) never become
 	// subheadings and never emit control characters.
 	b.Reset()
-	hostile := readmodel.ReviewsOf(readmodel.Others{
+	hostile := reviewsOf(readmodel.Others{
 		ReadAt: at,
 		PRs: []readmodel.OtherPR{
 			{

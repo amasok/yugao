@@ -120,16 +120,9 @@ func FilterPlanned(p StatusPlanned, m CrossMatch) StatusPlanned {
 	return out
 }
 
-// ReviewsFiltered is ReviewsOf of the rows of others m passes, those of the repositories
-// m passes noted, and the rows of others counted by their ask (and mine) before they were
-// filtered.
-func ReviewsFiltered(others Others, repos []CrossRepo, m CrossMatch) (StatusReviews, ReviewCounts) {
-	mine, mineNotes := UnlinkedMine(others, repos)
-	return ReviewsFilteredWithMine(others, repos, mine, mineNotes, m)
-}
-
-// ReviewsFilteredWithMine is ReviewsFiltered using the already computed unlinked mine PRs
-// and notes.
+// ReviewsFilteredWithMine is ReviewsWithMine of the rows of others m passes, those of the
+// repositories m passes noted, and the rows of others counted by their ask (and mine)
+// before they were filtered.
 func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes []RepoNote, m CrossMatch) (StatusReviews, ReviewCounts) {
 	var before ReviewCounts
 	before.Mine = len(mine)

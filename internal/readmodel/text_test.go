@@ -103,7 +103,7 @@ func TestTextsInJapanese(t *testing.T) {
 	if got := GuideFor(outbox.FFDirty, "", "main", "").Text.String(); !strings.HasPrefix(got, "ブランチ main をチェックアウトした作業ツリー に commit") {
 		t.Errorf("guide = %q", got)
 	}
-	if PendingBodyWhy(&RespondPending{HasBody: true}) != MsgPendingHasBody {
-		t.Error("PendingBodyWhy is not MsgPendingHasBody in Japanese")
+	if got := PendingBodyWhy(&RespondPending{HasBody: true}); got != tPendingHasBody.In(i18n.Ja) || got == PendingBodyWhy(&RespondPending{}) {
+		t.Errorf("why with a body = %q", got)
 	}
 }

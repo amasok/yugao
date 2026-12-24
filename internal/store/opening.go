@@ -37,6 +37,19 @@ type opening struct {
 	// checkSchema, when set (by a test), runs when CrossSummary checks the schema (and not
 	// when it skips the checks of a schema it checked: checkedSchemas, #157).
 	checkSchema func()
+	// migs, when set (by a test), are the migrations the store is opened with, in place of
+	// the package's: a store of an older version, or a migration that fails. Nothing of
+	// the program sets it (TestOnlyTheTestsSetMigrations).
+	migs []string
+}
+
+// migrations are the migrations a store is opened with: the package's (schema.go), unless
+// a test set o.migs.
+func (o *opening) migrations() []string {
+	if o != nil && o.migs != nil {
+		return o.migs
+	}
+	return migrations
 }
 
 // busyWait is how long a Store waits for the write lock: busyTimeout (slowed), unless a
