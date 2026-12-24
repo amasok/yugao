@@ -25,7 +25,8 @@ func (p *fixDiffs) FixDiff(_ context.Context, id string) (readmodel.Diff, error)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.asked = append(p.asked, id)
-	return readmodel.Diff{Files: []readmodel.DiffFile{sampleFile()}}, nil
+	return readmodel.Diff{BaseOID: strings.Repeat("1", 40), HeadOID: strings.Repeat("2", 40),
+		Files: []readmodel.DiffFile{sampleFile()}}, nil
 }
 
 func TestSendAllShowsTheFix(t *testing.T) {
@@ -66,7 +67,7 @@ func TestSendAllFixDiffRead(t *testing.T) {
 	m.Update(winSize(120, 40))
 	p := &fixDiffs{}
 	m.opt.Publish = p
-	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true, Fix: &readmodel.RespondFix{Request: "req_1", HeadOID: strings.Repeat("1", 40)}}
+	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true, Fix: &readmodel.RespondFix{Request: "req_1", HeadOID: strings.Repeat("1", 40), OID: strings.Repeat("2", 40)}}
 	ss := respSend(pv)
 	m.pushView(ss)
 	cmd := ss.key(m, "d")

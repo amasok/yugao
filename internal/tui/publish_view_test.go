@@ -48,7 +48,8 @@ func (f *fakePublisher) UnreviewedDiff(context.Context, string, string) (readmod
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.diffs++
-	return readmodel.Diff{Files: []readmodel.DiffFile{{Path: "new.go", Status: "added"}}}, nil
+	return readmodel.Diff{BaseOID: "3333333333", HeadOID: "1111111111", // (pubPV's)
+		Files: []readmodel.DiffFile{{Path: "new.go", Status: "added"}}}, nil
 }
 
 func (f *fakePublisher) approvals() []app.ApproveInput {

@@ -834,14 +834,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
-		if ps := viewOf[*pubView](m); ps != nil {
-			if msg.err != nil {
-				ps.diffErr = termsafe.ErrorText(msg.err).String()
-			} else {
-				d := msg.d
-				ps.diff = &d
-			}
-		}
+		m.gotPubDiff(msg)
 		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)

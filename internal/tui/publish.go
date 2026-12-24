@@ -67,10 +67,28 @@ type (
 		err error
 	}
 	pubDiffMsg struct {
+		of  diffOf // the screen's it was asked for (pubView.diffOf)
 		d   readmodel.Diff
 		err error
 	}
 )
+
+// diffOf is what the screen's diff (d) is of.
+func (ps *pubView) diffOf() diffOf {
+	return diffOf{ps.pv.ChangeID, ps.pv.UnreviewedOf, ps.pv.HeadOID}
+}
+
+// gotPubDiff is gotRespDiff for the screen to make the pull request.
+func (m *Model) gotPubDiff(msg pubDiffMsg) {
+	ps := confirmOn[*pubView](m, msg.of.change)
+	if ps == nil || ps.diffOf() != msg.of {
+		return
+	}
+	if ps.diffErr = msg.of.refused(msg.d, msg.err); ps.diffErr == "" {
+		d := msg.d
+		ps.diff = &d
+	}
+}
 
 // taskLink is the Asana task's link the user leaves in ("" none, or left out).
 func (ps *pubView) taskLink() string {
@@ -793,10 +811,10 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		}
 		ps.showDiff, ps.off = !ps.showDiff, 0
 		if ps.showDiff && ps.diff == nil {
-			id, from, p := ps.pv.ChangeID, ps.pv.UnreviewedOf, m.opt.Publish
+			of, p := ps.diffOf(), m.opt.Publish
 			return func() tea.Msg {
-				d, err := p.UnreviewedDiff(m.ctx, id, from)
-				return pubDiffMsg{d: d, err: err}
+				d, err := p.UnreviewedDiff(m.ctx, of.change, of.base)
+				return pubDiffMsg{of: of, d: d, err: err}
 			}
 		}
 	case "r":

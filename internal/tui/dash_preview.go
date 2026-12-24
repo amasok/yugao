@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"reflect"
 	"strings"
 	"time"
 
@@ -45,7 +46,10 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	if c.enterThen == nil {
 		in.afterOvID = ""
 	}
-	out := c.enterThen != nil && c.enterBand != ""
+	band := ""
+	if c.enterThen != nil {
+		band = c.enterBand
+	}
 	c.enterThen, c.enterBand = nil, ""
 	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
 		cmd = tea.Batch(cmd, t.switchTo(in, k))
@@ -53,7 +57,9 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	in.afterAt = in.askedHere()
 	in.afterAt.typed = c.pressed != c.enterPressed
 	in.outside = nil
-	if out {
+	if band != "" {
+		// (dashSendFrom: the confirmation to send)
+		in.afterAt.due, in.afterAt.kind = band, reflect.TypeFor[*sendAllView]()
 		in.outside = in.afterAt
 	}
 	if ask {

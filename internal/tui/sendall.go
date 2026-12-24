@@ -1032,10 +1032,10 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			// The accepted fix's diff (what the push sends over the head it was asked on).
 			ss.showDiff, ss.off = !ss.showDiff, 0
 			if ss.showDiff && ss.diff == nil {
-				id, p := ss.resp.ChangeID, m.opt.Publish
+				of, p := ss.diffOf(), m.opt.Publish
 				return func() tea.Msg {
-					d, err := p.FixDiff(m.ctx, id)
-					return respDiffMsg{d: d, err: err}
+					d, err := p.FixDiff(m.ctx, of.change)
+					return respDiffMsg{of: of, d: d, err: err}
 				}
 			}
 			return nil
@@ -1046,10 +1046,10 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 		ss.showDiff, ss.off = !ss.showDiff, 0
 		if ss.showDiff && ss.diff == nil {
-			id, from, p := ss.resp.ChangeID, ss.resp.UnreviewedOf, m.opt.Publish
+			of, p := ss.diffOf(), m.opt.Publish
 			return func() tea.Msg {
-				d, err := p.UnreviewedDiff(m.ctx, id, from)
-				return respDiffMsg{d: d, err: err}
+				d, err := p.UnreviewedDiff(m.ctx, of.change, of.base)
+				return respDiffMsg{of: of, d: d, err: err}
 			}
 		}
 	case "e":
