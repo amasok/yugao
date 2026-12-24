@@ -155,6 +155,10 @@ type TUIInfo struct {
 	StartedAt   string `json:"started_at"`
 	Folder      string `json:"folder"`
 	LastInputAt string `json:"last_input_at"`
+	// Version and Activity (idle, writing, busy) are in --list --json only, and left out of
+	// a TUI that did not say them (#309, openspec/changes/tui-quit design.md 1.2).
+	Version  string `json:"version,omitempty"`
+	Activity string `json:"activity,omitempty"`
 }
 
 // TUIOpened is what `yugao tui open --json` (and MCP's open_in_tui) answers (tui-open

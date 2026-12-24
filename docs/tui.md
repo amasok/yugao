@@ -42,6 +42,7 @@ yugao tui open --lane prj-security acme/api#42        # レーンで TUI を選�
 yugao tui open --tab agent acme/api:add-limiter       # agent タブで開かせる
 yugao tui open --approvals-lane prj-security          # 4 承認待ちを lane:prj-security で絞って開かせる
 yugao tui open --list                                 # 動いている TUI を並べるだけ
+yugao tui open --list --json                          # 版 (version) と様子 (activity) も出す
 ```
 
 - TUI は起動するときに、`$XDG_STATE_HOME/yugao/tui/` (ふつうは `~/.local/state/yugao/tui/`、0700) に自分だけがつなげる口 (UNIX ソケット、0600) を作る。つないだ相手が自分のユーザーかを確かめ、1 回に 1 行・1 KiB までの要求だけを受ける。ほかの設定のフォルダ (`XDG_CONFIG_HOME` など) で動く yugao からの要求は断る。

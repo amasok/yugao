@@ -15,6 +15,10 @@ import (
 // Running is a TUI that answered info, its answer checked (design.md 3.3).
 type Running struct {
 	Info
+	// Version and Activity are its answer to status, checked (Statuses; "" not asked or not
+	// known).
+	Version, Activity string
+
 	started, last time.Time
 	dir, path     string
 	home          string // the caller's HomeMark, sent with open
@@ -23,7 +27,7 @@ type Running struct {
 // View is r as --json and --list show it.
 func (r Running) View() readmodel.TUIInfo {
 	return readmodel.TUIInfo{PID: r.PID, PPID: r.PPID, Lane: r.Lane, Scope: r.Scope, StartedAt: r.StartedAt,
-		Folder: r.Folder, LastInputAt: r.LastInputAt}
+		Folder: r.Folder, LastInputAt: r.LastInputAt, Version: r.Version, Activity: r.Activity}
 }
 
 // checkInfo checks a TUI's answer to info as one that another process may have made

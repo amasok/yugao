@@ -322,6 +322,11 @@ type CrossModel struct {
 	leftBusy bool
 	leftRun  sync.Mutex
 
+	// writes counts the view's own writes running (track, remote_activity.go); closed:
+	// Close was called.
+	writes int
+	closed bool
+
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek
 
@@ -460,6 +465,8 @@ func (c *CrossModel) Close() {
 	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.closed = true
+	c.noteActivity()
 	c.peekCloseNow()
 	if c.inner != nil && c.inner != c.here {
 		c.innerCancel()
@@ -720,6 +727,7 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.ErrorText(
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	defer c.noteActivity() // on every way out (before the unlock)
 	if _, key := msg.(tea.KeyPressMsg); key {
 		// Also one dropped or taken before the screen gone into sees it.
 		c.pressed++
@@ -755,6 +763,9 @@ func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
 
 func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case crossTrackedMsg:
+		c.writes-- // (before its gen is looked at)
+		return c.updateMsg(msg.msg)
 	case tea.WindowSizeMsg:
 		c.width, c.height = msg.Width, msg.Height
 		var behind tea.Cmd

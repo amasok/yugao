@@ -628,7 +628,10 @@ yugao tui open --list [--json]
 
     移り方: TUI の下の行に「…へ移りますか (y/N)」が出て、名前が渡した先なら `y`。名前が違えば `n` のあと `ctrl+o`。問いが出なければ `ctrl+o` です (問いが出ている間の `ctrl+o` は「移らない」の答えになります)。
   - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`・`bad_tab` (TUI が知らないタブ)・`old_tui` (`--tab` を知らない前の版の TUI)、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
-  - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
+  - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。`tuis[]` のそれぞれには、ほかに次の 2 つの欄が出ます (上の `tui` には出ません)。読むだけなので `open` の 1 分 10 回に数えず、`[ui] remote_open = false` の TUI も答えます。書いている中身・画面の名前・リポジトリは出ません。
+    - `version`: その TUI の版 (`yugao version` と同じ。例: `0.21.0`)。
+    - `activity`: `idle` (今閉じても失うものが無い)・`writing` (書きかけ・問い・選びかけ・確認画面がある)・`busy` (送信・取り込み・書き込み・画面の移動の途中。裏で動いているものと、始まりと終わりの途中も)。両方なら `writing`。
+    - 欄が無いときは「分からない」です (`idle` とみなさないでください)。この 2 つを知らない前の版の TUI と、1 秒のうちに答えなかった TUI では、欄が出ません (一覧には残ります)。
   - 前の版の `name`・`chosen_by: "name"`・`name_mismatch` は、`lane`・`chosen_by: "lane"`・`lane_mismatch` になりました (`v` は 1 のまま)。外のツールで使っていれば直してください。
 - TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
 

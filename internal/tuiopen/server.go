@@ -290,6 +290,10 @@ func (s *Server) handle(conn *net.UnixConn) {
 		s.reply(conn, s.where())
 		return
 	}
+	if req.Op == "status" { // (read only, as info: not counted, answered with remote_open off)
+		s.reply(conn, answer{Status: &status{Version: s.self.Version, Activity: knownActivity(s.desk.Activity())}})
+		return
+	}
 	now := s.t.now()
 	if !s.count(fromKind(req.From), now) {
 		s.reply(conn, answer{Error: RefTooMany})
@@ -347,8 +351,8 @@ func placeOf(req request) (Place, string) {
 	return Place{Target: req.Target, Approval: req.Approval, Tab: req.Tab}, ""
 }
 
-// decodeRequest reads one request: no key not known, nothing after it, v 1, op info, where
-// or open, and open's from cli or mcp:<name>.
+// decodeRequest reads one request: no key not known, nothing after it, v 1, op info, where,
+// status (with home alone) or open, and open's from cli or mcp:<name>.
 func decodeRequest(line []byte) (request, bool) {
 	var req request
 	dec := json.NewDecoder(bytes.NewReader(line))
@@ -363,6 +367,8 @@ func decodeRequest(line []byte) (request, bool) {
 	case req.V != 1:
 		return request{}, false
 	case req.Op == "info", req.Op == "where":
+		return req, true
+	case req == request{V: 1, Op: "status", Home: req.Home}:
 		return req, true
 	case req.Op == "open" && fromKind(req.From) != "":
 		return req, true

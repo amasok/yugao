@@ -171,10 +171,10 @@ func (c *CrossModel) askUnregister(key string) tea.Cmd {
 	done := tCrossUnregistered.F(c.lang, n)
 	c.confirm = &confirmState{text: tCrossAskUnregister.F(c.lang, n), yes: func() tea.Cmd {
 		ctx := c.ctx
-		return func() tea.Msg {
+		return c.track(func() tea.Msg {
 			err := cross.Unregister(ctx, me, key)
 			return crossWriteMsg{gen: gen, status: done, err: err, gone: key}
-		}
+		})
 	}}
 	return nil
 }

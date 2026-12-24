@@ -114,7 +114,7 @@ func drive(c *CrossModel, cmd tea.Cmd) {
 		for _, x := range m {
 			drive(c, x)
 		}
-	case ghOwnerMsg, ghSearchMsg, regLookMsg, regPlanMsg, regWrittenMsg, rowLookMsg, getRanMsg, fetchedMsg:
+	case crossTrackedMsg, ghOwnerMsg, ghSearchMsg, regLookMsg, regPlanMsg, regWrittenMsg, rowLookMsg, getRanMsg, fetchedMsg:
 		_, next := c.Update(m)
 		drive(c, next)
 	}

@@ -189,10 +189,10 @@ func (c *CrossModel) registerHere() tea.Cmd {
 	add := app.RegisteredRepo{Key: repo.Path, Name: repo.Name, GitHub: repo.GitHub, Path: repo.Path}
 	status := tHereRegistered.F(c.lang, c.repoLabel(key, ""))
 	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		err := cross.Register(ctx, me, []app.RegisteredRepo{add})
 		return crossWriteMsg{gen: gen, status: status, err: err}
-	}
+	})
 }
 
 // hereLines are the lines on top of screen 2 of the repository started in: what its

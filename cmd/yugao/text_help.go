@@ -147,7 +147,9 @@ TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。
 --approval は変更の確認の画面を開きます (yugao tui --approvals とも、ここの --approvals
 とも違う)。--tab agent は場所の変更を agent タブで開きます (--approval・--approvals とは
 使えない。--tab を知らない古い TUI は断り、detail は old_tui)。--list は動いている TUI を
-一覧にし、何も渡しません。
+一覧にし、何も渡しません。--list --json は、それぞれの版 (version) と様子 (activity:
+idle 閉じても失うものが無い・writing 書きかけ・busy 処理中) も出します (答えない TUI と
+古い TUI では出ません)。
 
 標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (held_reason の
 ほかは MCP の open_in_tui と同じ): v、delivered、state、held_reason、reason、detail、pid、
@@ -174,7 +176,9 @@ repository, else the last used. --lane chooses the TUI, --approvals-lane narrows
 section 4: they are not the same. --approval opens the change's confirmation screen (not
 the same as yugao tui --approvals, nor --approvals here). --tab agent opens the place's
 change on its agent tab (not with --approval or --approvals; a TUI too old to know --tab
-refuses, detail old_tui). --list lists the running TUIs and gives nothing.
+refuses, detail old_tui). --list lists the running TUIs and gives nothing;
+with --json also each one's version and activity (idle: closing it loses nothing,
+writing, busy), left out for a TUI that does not answer or is too old.
 
 One line goes to the standard error; with --json one line of JSON to the standard
 output (but for held_reason, the same as MCP's open_in_tui): v, delivered, state,

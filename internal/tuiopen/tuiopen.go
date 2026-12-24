@@ -87,6 +87,34 @@ func knownWhy(why string) string {
 	return ""
 }
 
+// What a TUI is doing, answered to status (#309, openspec/changes/tui-quit design.md 1.2):
+// these words only, never what is written nor where.
+const (
+	ActivityIdle    = "idle"    // closing it now loses nothing
+	ActivityWriting = "writing" // something is being written, asked or chosen
+	ActivityBusy    = "busy"    // something is being sent, synced, written or gone to
+)
+
+// knownActivity is a when it is one of the Activity words, else "".
+func knownActivity(a string) string {
+	switch a {
+	case ActivityIdle, ActivityWriting, ActivityBusy:
+		return a
+	}
+	return ""
+}
+
+// versionRE is a version as a build has it: no control character, no space, at most 64.
+var versionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
+
+// knownVersion is v when it is of a version's form, else "".
+func knownVersion(v string) string {
+	if versionRE.MatchString(v) {
+		return v
+	}
+	return ""
+}
+
 // Place is what a caller asks the TUI to open (approval-lane design-ui.md 2.1): a target
 // (with Approval, its approval's screen), or section 4 (Approvals), narrowed to
 // ApprovalsLane when it is not "". Exactly one of Target and Approvals. Tab is the tab the
@@ -113,6 +141,9 @@ type Desk interface {
 	// Where are the real paths of the work trees the TUI has open (its repositories'
 	// screens and the folder it runs in). Only their marks (WorktreeMark) are answered.
 	Where() []string
+	// Activity is what the TUI is doing, one of the Activity words, as its view last noted
+	// it: read at once, without waiting for the view.
+	Activity() string
 	// Remade says once that the lane's socket was replaced and made again; GaveUp that it
 	// could not be, and the lane was let go.
 	Remade(lane string)
@@ -127,6 +158,7 @@ type Self struct {
 	Home      string // localsock.HomeMark
 	Folder    string // the real path of the folder it started in
 	Started   time.Time
+	Version   string // as `yugao version` says it, answered to status
 }
 
 // request is one line a caller sends (design.md 3 章).
@@ -149,7 +181,13 @@ type request struct {
 	Why bool `json:"why,omitempty"`
 }
 
-// Info is what a TUI answers to info (design.md 3.2).
+// newerOK reports whether a key not known in the answer to r is passed over: for the op
+// added with it (tui-quit design.md 2 章), so that a key added later needs no op of its own.
+// The answers to the ops of before are refused whole, as they always were.
+func (r request) newerOK() bool { return r.Op == "status" }
+
+// Info is what a TUI answers to info (design.md 3.2). No key is added: a caller of a former
+// version refuses an answer with one it does not know (a new op says more: status).
 type Info struct {
 	PID         int    `json:"pid"`
 	PPID        int    `json:"ppid"`
@@ -167,7 +205,9 @@ type Info struct {
 type answer struct {
 	Info  *Info  `json:"info,omitempty"`
 	Where *where `json:"where,omitempty"`
-	State string `json:"state,omitempty"`
+	// Status is written to status only.
+	Status *status `json:"status,omitempty"`
+	State  string  `json:"state,omitempty"`
 	// Why is written only to a caller that asked: one of a former version refuses an answer
 	// with a key it does not know.
 	Why   string `json:"why,omitempty"`
@@ -178,6 +218,12 @@ type answer struct {
 // openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.8), never their paths.
 type where struct {
 	Marks []string `json:"marks"`
+}
+
+// status is a TUI's answer to status (#309): its version and what it is doing.
+type status struct {
+	Version  string `json:"version"`
+	Activity string `json:"activity"`
 }
 
 // maxMarks bounds the marks one TUI answers.

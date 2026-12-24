@@ -628,7 +628,10 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 
     Going there: when the TUI's bottom line asks "…? (y/N)" and names the place given, `y`. When it names another, `n` and then `ctrl+o`. When it asks nothing, `ctrl+o` (while it asks, `ctrl+o` answers "do not go").
   - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, `bad_tab` (a tab the TUI does not know), `old_tui` (a TUI of a former version that does not know `--tab`), and `bad_request`, `other_home` (a TUI of another version or settings).
-  - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
+  - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none). Each of `tuis[]` also has these two fields (the `tui` above has not). They are only read: not counted among the 10 `open` a minute, and answered by a TUI with `[ui] remote_open = false` too. What is being written, the screen's name and the repository are not shown.
+    - `version`: the TUI's version (as `yugao version` says it, such as `0.21.0`).
+    - `activity`: `idle` (closing it now loses nothing), `writing` (something is being written, asked or chosen, or a confirmation screen is open) or `busy` (something is being sent, synced or written, or a screen is being opened; also behind the screen, and while the TUI starts or ends). `writing` when both.
+    - A field left out means "not known" (do not take it for `idle`): a TUI of a former version, which does not know them, or one that did not answer within a second. It stays in the list.
   - The `name`, `chosen_by: "name"` and `name_mismatch` of before are now `lane`, `chosen_by: "lane"` and `lane_mismatch` (`v` stays 1). An outside tool that uses them changes them.
 - A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
 

@@ -506,14 +506,14 @@ func (c *CrossModel) writeRegister(p *getPlan, fetch bool) tea.Cmd {
 	}
 	gen, ctx, repos := c.gen, c.bg, c.opt.Repos
 	status := tGhRegisteredN.N(c.lang, len(p.adds), len(p.adds))
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		err := repos.RegisterRepos(ctx, p.adds, p.leave)
 		var q *getPlan
 		if fetch && err == nil {
 			q = p
 		}
 		return regWrittenMsg{gen: gen, plan: q, status: status, err: err}
-	}
+	})
 }
 
 func (c *CrossModel) gotRegWritten(msg regWrittenMsg) tea.Cmd {
@@ -795,10 +795,10 @@ func (c *CrossModel) gotRowLook(msg rowLookMsg) tea.Cmd {
 func (c *CrossModel) setFound(gh string, p app.RepoPlace, leave bool) tea.Cmd {
 	gen, ctx, repos := c.gen, c.ctx, c.opt.Repos
 	status := tRowPlaced.F(c.lang, termsafe.Visible(gh))
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		err := repos.SetFound(ctx, gh, p.Path, leave)
 		return crossWriteMsg{gen: gen, status: status, err: err}
-	}
+	})
 }
 
 // placeKey is a key on the choice of a place.

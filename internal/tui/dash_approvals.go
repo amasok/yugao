@@ -350,7 +350,7 @@ func (c *CrossModel) dashCancel(r readmodel.DashRow) tea.Cmd {
 		return nil
 	}
 	c.setStatus(tDashCanceling.In(c.lang))
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		if rv == nil {
 			opt, closeFn, err := peek(ctx, key)
 			if err != nil {
@@ -365,7 +365,7 @@ func (c *CrossModel) dashCancel(r readmodel.DashRow) tea.Cmd {
 		}
 		_, err := rv.Cancel(ctx, me, id)
 		return dashCanceledMsg{id: id, err: err}
-	}
+	})
 }
 
 // dashCanceled tells how c went, and reads the stores again. A request ended before c

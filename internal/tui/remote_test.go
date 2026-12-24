@@ -326,6 +326,14 @@ func TestRemoteTypingFields(t *testing.T) {
 		if want == "" {
 			t.Errorf("%s: no word", name)
 		}
+		// Nor may it be closed from outside (tui-quit design.md 3.1).
+		doing := activityWriting
+		if want == bz {
+			doing = activityBusy
+		}
+		if got := c.activity(); got != doing {
+			t.Errorf("%s: activity %s, want %s", name, got, doing)
+		}
 		if got := give(c, remoteChange, "cli", true, time.Time{}); got.state != remoteHeld || got.why != want || c.arrived == nil {
 			t.Errorf("%s: %+v (kept %v), want held %s", name, got, c.arrived != nil, want)
 		}
