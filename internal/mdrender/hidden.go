@@ -1,6 +1,12 @@
 package mdrender
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+
+	"github.com/yuin/goldmark/ast"
+	gtext "github.com/yuin/goldmark/text"
+)
 
 // The HTML comments left out of the drawing, and counted (#313, openspec/changes/overview-reading
 // design.md 6). Only what GitHub's page hides too is left out: where its reading and this
@@ -39,4 +45,58 @@ func closedComments(s string) int {
 // shows one whose text ends in "-" there ("<!-- a --->"), and hides it in a block.
 func inlineComment(s string) bool {
 	return closedComments(s) == 1 && !strings.HasSuffix(s, "-"+commentClose)
+}
+
+// dropsComment reports whether src has a "<!--" in none of what is drawn of doc, its tree as
+// parsed: in a link's title, after the language of a block of code, in a cell past a table's
+// columns, in a reference's definition. It would be neither shown nor counted, on the screens
+// that show all of a text too. What is drawn is listed, not what is dropped: a place not
+// thought of makes the body raw, and does not hide it.
+func dropsComment(doc ast.Node, src []byte) bool {
+	left := map[int]bool{} // where each begins
+	each := func(start, stop int, f func(at int)) {
+		stop = min(stop+len(commentOpen)-1, len(src)) // (one that begins in the segment)
+		for start < stop {
+			i := bytes.Index(src[start:stop], []byte(commentOpen))
+			if i < 0 {
+				return
+			}
+			f(start + i)
+			start += i + 1
+		}
+	}
+	each(0, len(src), func(at int) { left[at] = true })
+	if len(left) == 0 {
+		return false
+	}
+	drawn := func(seg gtext.Segment) {
+		each(seg.Start, seg.Stop, func(at int) { delete(left, at) })
+	}
+	all := func(segs *gtext.Segments) {
+		for i := range segs.Len() {
+			drawn(segs.At(i))
+		}
+	}
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch v := n.(type) {
+		case *ast.Text:
+			drawn(v.Segment)
+		case *ast.RawHTML:
+			all(v.Segments)
+		case *ast.CodeBlock:
+			all(v.Lines())
+		case *ast.FencedCodeBlock:
+			all(v.Lines())
+		case *ast.HTMLBlock:
+			all(v.Lines())
+			if v.HasClosure() {
+				drawn(v.ClosureLine)
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	return len(left) > 0
 }

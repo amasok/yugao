@@ -135,6 +135,9 @@ func draw(text string, width int, theme Theme) Result {
 	if tooMuch(doc, clampWidth(width)) {
 		return Result{Text: text, Reason: TooMuch}
 	}
+	if dropsComment(doc, src) {
+		return Result{Text: text, Reason: Dropped}
+	}
 	hidden, ext := makeSafe(doc, src, theme, clampWidth(width))
 	ext = colorDiffs(doc, src, ext, theme)
 	r := renderer.NewRenderer(renderer.WithNodeRenderers(

@@ -147,6 +147,7 @@ const (
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
 	TooMuch                // too many table columns or cells, or too much to draw (#53)
+	Dropped                // an HTML comment where the drawing leaves the text out untold (#313)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only

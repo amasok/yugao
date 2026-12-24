@@ -172,6 +172,32 @@ func TestHiddenComments(t *testing.T) {
 	}
 }
 
+// A comment where the drawing leaves the text out is neither hidden nor told: the body is raw,
+// on every screen.
+func TestDroppedComments(t *testing.T) {
+	t.Parallel()
+	const s = "<!-- s -->"
+	for name, body := range map[string]string{
+		"link's title":        `[x](https://a.example/ "` + s + `")`,
+		"image's title":       `![x](https://a.example/ "` + s + `")`,
+		"reference's title":   "[x]\n\n[x]: https://a.example/ \"" + s + `"`,
+		"definition not used": "a\n\n[x]: https://a.example/ \"" + s + `"`,
+		"after the language":  "```go " + s + "\nx\n```",
+		"a cell too many":     "| a |\n|---|\n| b | " + s + " |",
+		"with one told":       s + "\n\n[x](https://a.example/ \"" + s + `")`,
+	} {
+		for _, th := range []Theme{Dark, Dark.WithWhole(true)} {
+			if res := renderAs(t, body, 80, th); res.Reason != Dropped || res.Hidden != 0 || res.Text != body {
+				t.Errorf("%s (%d): reason %v, %d hidden, %q", name, th, res.Reason, res.Hidden, res.Text)
+			}
+		}
+	}
+	// Without one, they are drawn as they were.
+	if got, _ := oneLineOf(t, `[x](https://a.example/ "s")`, 80, Dark); got != "x ⟨https://a.example/⟩" {
+		t.Errorf("a title: %q", got)
+	}
+}
+
 // What an image's alt holds is shown when it is not hidden: HTML and URLs were dropped with
 // nothing told.
 func TestHiddenCommentsAlt(t *testing.T) {
