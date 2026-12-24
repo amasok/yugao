@@ -39,7 +39,7 @@ func (c *CrossModel) writing() bool {
 // its items), the screen to send left for the diff (H brings it back), and a question or a
 // confirmation screen waiting till the typing ends.
 func (m *Model) unsaved() bool {
-	return m.asking() || m.approvalOpen(true) || m.sendKept != nil || m.late != nil || m.lateScr != nil
+	return m.stopped(stopsQuit) || m.approvalOpen(true) || m.sendKept != nil || m.late != nil || m.lateScr != nil
 }
 
 // underway reports whether something runs that ends halfway with the TUI: a sending, a sync,

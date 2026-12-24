@@ -402,13 +402,17 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 		c.place = nil
 		return c.writePlace(dir, tPlaceSet.F(c.lang, termsafe.Visible(dir)))
 	default:
-		in := placeEntry
-		if p.form != placeNormal {
-			in = absPlaceEntry
-		}
-		in.key(&p.text, k)
+		p.entry().key(&p.text, k)
 	}
 	return nil
+}
+
+// entry is how the place's text is typed.
+func (p *placeInput) entry() lineInput {
+	if p.form != placeNormal {
+		return absPlaceEntry
+	}
+	return placeEntry
 }
 
 // renderPlace draws p's entry.

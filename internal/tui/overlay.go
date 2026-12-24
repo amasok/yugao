@@ -33,9 +33,15 @@ const (
 	stopsLetters                   // a late question: a letter would answer it (lettersTaken)
 	stopsLate                      // a late screen (covered)
 	stopsOutside                   // a place given from outside (asking)
+	stopsQuit                      // closing from outside: it would lose what is there (unsaved)
 	stopsHelp                      // ? (helpReachable)
 	stopsSeen                      // marking the thread under the cursor seen (seeCard)
-	stopsPaste                     // a paste into the word after /
+	stopsRead                      // marking the conversation on show read (readConv)
+	stopsPaste                     // a paste into what the screen has typed in (pasted)
+	stopsInput                     // a paste into the textarea: what takes its keys (pasted)
+
+	// stopsUnder is what is stopped of the screen under all that is over it, the textarea aside.
+	stopsUnder = stopsScreen | stopsLate | stopsOutside | stopsHelp | stopsSeen | stopsRead | stopsPaste
 )
 
 // overlays tells of each kind when it is there and what it stops.
@@ -44,25 +50,25 @@ var overlays = [overlayKinds]struct {
 	stops stops
 }{
 	overInput: {func(m *Model) bool { return m.input != nil },
-		stopsScreen | stopsLetters | stopsLate | stopsOutside | stopsHelp | stopsSeen | stopsPaste},
+		stopsUnder&^stopsRead | stopsLetters | stopsQuit}, // (the conversation is in sight over it)
 	overQuestion: {func(m *Model) bool { return m.confirm != nil && !m.confirm.late },
-		stopsScreen | stopsLetters | stopsLate | stopsOutside | stopsHelp | stopsSeen | stopsPaste},
+		stopsUnder | stopsLetters | stopsQuit | stopsInput},
 	overLateQuestion: {func(m *Model) bool { return m.confirm != nil && m.confirm.late },
-		stopsScreen | stopsLate | stopsOutside | stopsHelp | stopsSeen | stopsPaste},
+		stopsUnder | stopsQuit | stopsInput},
 	overWebKeys: {func(m *Model) bool { return m.wk != nil },
-		stopsScreen | stopsLetters | stopsLate | stopsOutside | stopsHelp | stopsPaste},
+		stopsUnder | stopsLetters | stopsQuit | stopsInput},
 	overKeyList: {func(m *Model) bool { return m.help },
-		stopsScreen | stopsLetters | stopsLate | stopsHelp | stopsSeen},
+		stopsUnder | stopsLetters}, // (closed from outside, nothing is lost)
 	overPick: {func(m *Model) bool { return m.gh.pick != nil },
-		stopsScreen | stopsLate | stopsOutside | stopsHelp},
+		stopsUnder | stopsLetters | stopsQuit},
 	overOthers: {func(m *Model) bool { return m.others != nil },
-		stopsScreen | stopsLate | stopsOutside | stopsHelp},
+		stopsUnder | stopsLetters | stopsQuit},
 	overLine: {func(m *Model) bool { return m.mo.colon },
-		stopsLetters | stopsLate | stopsOutside},
+		stopsLetters | stopsLate | stopsOutside | stopsQuit | stopsHelp},
 	overSearch: {func(m *Model) bool { return m.mo.slash },
-		stopsLetters | stopsLate | stopsOutside | stopsHelp},
-	overViewAsk: {func(m *Model) bool { return m.outAsk },
-		stopsLate},
+		stopsLetters | stopsLate | stopsOutside | stopsQuit | stopsHelp},
+	overViewAsk: {func(m *Model) bool { return m.outAsk }, // (the view takes the keys itself)
+		stopsLetters | stopsLate | stopsSeen | stopsRead | stopsPaste | stopsInput},
 	overTyped: {func(m *Model) bool { return len(m.stack) > 0 && takesKeys(m.top()) },
 		stopsLetters | stopsLate | stopsHelp},
 	overTypedUnder: {func(m *Model) bool {
@@ -72,9 +78,9 @@ var overlays = [overlayKinds]struct {
 			}
 		}
 		return false
-	}, stopsOutside},
+	}, stopsOutside | stopsQuit},
 	overApproval: {func(m *Model) bool { return m.approvalOpen(false) },
-		stopsOutside},
+		stopsOutside | stopsQuit},
 }
 
 // takesKeys reports whether v takes the keys itself now.
