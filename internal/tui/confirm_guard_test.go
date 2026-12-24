@@ -123,7 +123,7 @@ func TestGuardBusy(t *testing.T) {
 			t.Fatalf("y did nothing: %q", m.status)
 		}
 		was, id := m.top(), m.changeID
-		for _, s := range []string{"y", "esc", "H", "L", "q", "y"} {
+		for _, s := range []string{"y", "esc", "H", "L", "g", "h", "q", "y"} {
 			_, cmd := m.Update(keyMsg(s))
 			hand(m, msgsOf(cmd))
 			if p.n != 0 {
@@ -142,21 +142,79 @@ func TestGuardBusy(t *testing.T) {
 // The group's screen may be left meanwhile, but it approves once.
 func TestGuardBusyGroup(t *testing.T) {
 	t.Parallel()
-	m, _, pub, clk := groupModel(t, "")
-	mpress(m, "y")
-	clk.add(groupWaitY)
-	_, first := m.Update(keyMsg("y"))
+	m, gs, pub, clk := groupModel(t, "")
 	was := m.top()
-	for _, s := range []string{"y", "x", "d", "enter", "y"} {
-		_, cmd := m.Update(keyMsg(s))
-		mrun(m, cmd)
-		clk.add(groupWaitY)
+	busy := func(step string, keys ...string) {
+		t.Helper()
+		for _, s := range keys {
+			_, cmd := m.Update(keyMsg(s))
+			mrun(m, cmd)
+			clk.add(groupWaitY)
+			if len(pub.approved) != 0 || len(pub.preps) != 0 || len(gs.got()) != 0 || m.confirm != nil || m.top() != was {
+				t.Fatalf("%s, %s: approved %d, prepared %v, wrote %v, on %T", step, s, len(pub.approved), pub.preps, gs.got(), m.top())
+			}
+		}
 	}
-	if len(pub.approved) != 0 || m.top() != was {
-		t.Fatalf("while it runs: approved %d, on %T", len(pub.approved), m.top())
+	_, first := m.Update(keyMsg("y"))
+	busy("while the screens are made", "y", "x", "d", "enter", "y")
+	mrun(m, first)
+	if len(pub.preps) != 2 {
+		t.Fatalf("prepared %v", pub.preps)
 	}
-	if mrun(m, first); len(pub.approved) != 1 {
+	pub.preps = nil
+	clk.add(groupWaitY)
+	_, second := m.Update(keyMsg("y"))
+	busy("while it approves", "y", "x", "d", "enter", "y")
+	if mrun(m, second); len(pub.approved) != 1 {
 		t.Errorf("approved %d, want 1", len(pub.approved))
+	}
+}
+
+// A screen being read again is not what is there now: y waits for the reading.
+func TestGuardRereading(t *testing.T) {
+	t.Parallel()
+	eachLate(t, func(t *testing.T, k lateKind) {
+		m, p := guardModel(t, k)
+		reading := func(on bool) bool {
+			switch v := m.top().(type) {
+			case *pubView:
+				v.stale = on
+			case *sendAllView:
+				v.loading = on
+			case *editView:
+				v.stale = on
+			case *ffView:
+				v.reading = on
+			default:
+				return false // M and B are never read again in place
+			}
+			return true
+		}
+		if !reading(true) {
+			return
+		}
+		if cmd := m.top().key(m, "y"); cmd != nil || m.top().(busyView).approving() {
+			t.Fatalf("y approved what is read again (%d)", p.n)
+		}
+		if !strings.Contains(m.status, "読み直しています") {
+			t.Errorf("status = %q", m.status)
+		}
+		reading(false)
+		if yes(m); p.n != 1 {
+			t.Errorf("y once read approved %d (%q)", p.n, m.status)
+		}
+	})
+}
+
+// A rewrite that changes nothing is not approved: there is nothing to send.
+func TestGuardEditUnchanged(t *testing.T) {
+	t.Parallel()
+	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
+	m, p := guardModel(t, k)
+	ev := m.top().(*editView)
+	ev.pv.Unchanged = true
+	if yes(m); p.n != 0 || ev.busy || !m.isErr {
+		t.Errorf("approved %d, busy %v, said %q", p.n, ev.busy, m.status)
 	}
 }
 

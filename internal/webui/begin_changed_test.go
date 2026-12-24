@@ -23,10 +23,21 @@ type changedLater struct {
 
 func (p changedLater) WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks app.WebPicks) (app.WebScreenIn, error) {
 	in, err := p.Publisher.WebScreenAgain(ctx, by, change, kind, picks)
+	in.Screen.Reapprove = new(true)
 	if fn := p.change.Load(); err == nil && fn != nil {
 		(*fn)(&in)
 	}
 	return in, err
+}
+
+// WebScreens are shown as ones approved again, as WebScreenAgain's are: what holds one of
+// those from the browser is not in what is drawn (WebScreenIn.SignatureHeld).
+func (p changedLater) WebScreens(ctx context.Context, by actor.Actor) (app.WebScreenSet, error) {
+	set, err := p.Publisher.WebScreens(ctx, by)
+	for i := range set.Screens {
+		set.Screens[i].Screen.Reapprove = new(true)
+	}
+	return set, err
 }
 
 func (p changedLater) ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error) {
@@ -38,8 +49,8 @@ func (p changedLater) ApprovalDigests(ctx context.Context, by actor.Actor, previ
 }
 
 // Begin leaves out a screen that is not the one the page drew, though its approval would sign
-// the very same (openspec/changes/approval-flow design.md 3 章の 7): only a warning is another, or
-// only the change's last approval.
+// the very same (openspec/changes/approval-flow design.md 3 章の 7): only a warning is another, only
+// the change's last approval, or only whether the browser may approve it.
 func TestBeginChangedWithTheSameFingerprint(t *testing.T) {
 	t.Parallel()
 	p := changedLater{change: &atomic.Pointer[func(*app.WebScreenIn)]{}, prints: &atomic.Pointer[[]string]{}}
@@ -54,6 +65,7 @@ func TestBeginChangedWithTheSameFingerprint(t *testing.T) {
 			in.Screen.Warnings = append(slices.Clone(in.Screen.Warnings), termsafe.TextOf("not shown yet"))
 		}},
 		{"another last approval", func(in *app.WebScreenIn) { in.LastApproval += "ap_other" }},
+		{"the browser may not approve it any more", func(in *app.WebScreenIn) { in.SignatureHeld = true }},
 	} {
 		p.change.Store(&tc.change)
 		code, b := f.begin(id)
