@@ -36,23 +36,9 @@ var (
 	tConvWaiting    = i18n.New("受け入れ待ち", "waiting")
 	tConvWhole      = i18n.New("レビュー全体のコメント", "the review's body")
 	tConvReply      = i18n.New("スレッドへの返事", "a reply to a thread")
-	tConvKeyWrite   = i18n.New("i 書く", "i write")
-	tAgentKeyDiff   = i18n.New("enter 差分へ", "enter to the diff")
 	tAgentNotInDiff = i18n.New("このスレッドは差分の中にありません (PR 全体へのコメント)", "this thread is not in the diff (a comment on the whole pull request)")
 	tAgentXLocal    = i18n.New("X はローカルのスレッドで効きます", "X works on a local thread")
-	// The items of the keys' line (openspec key-hints design-screens.md 1.8, after
-	// review-layout's stage 5).
-	tConvHelp = i18n.New(" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事\n"+
-		"           a 案を受け入れる  e 直して受け入れる  x 案を捨てる (文は会話に残る)  tab 案を替える  X ローカルのスレッドを解決 / 開き直す\n"+
-		"           w 取り下げの提案を全部取り下げる  取り下げの提案の行の x はこの 1 件を取り下げる・u は残す (提案を消す)・e は直す (あなたの文になる)\n"+
-		"           u agent が取り下げた案を受け入れ待ちに戻す  z 取り下げた案を畳む・開く\n"+
-		"           ctrl+d/ctrl+u・ctrl+f/ctrl+b 右の流れを送る (gg で最初へ、G で最後へ)",
-		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
-			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
-			"           w withdraw all the drafts suggested for withdrawal  on the row of one of them, x withdraws it, u keeps it (the suggestion goes), e edits it (it becomes your text)\n"+
-			"           u restore a draft the agent withdrew, to wait for you  z fold / open the withdrawn drafts\n"+
-			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
-	tConvNoneHere = i18n.New("選んだ提案はありません", "no proposal is picked")
+	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
 	// tConvNotShown: a, e or x on the pane's proposal, whose thread the diff on show has not.
 	tConvNotShown = i18n.New("この差分には提案のスレッドが出ていません。agent タブで読んでから押してください",
 		"the proposal's thread is not in this diff: read it on the agent tab first")
@@ -258,69 +244,6 @@ func (t *agentTab) picked(m *Model) (readmodel.DraftItem, int, bool) {
 }
 
 func (*agentTab) title(m *Model) string { return tConvTitle.In(m.lang) }
-
-// keys: design-screens.md 1.8 (after review-layout's stage 5), by the row picked.
-func (t *agentTab) keys(m *Model) string {
-	es, at := t.current(m)
-	if at < 0 || es[at].stage == stageWhole {
-		return hintJoin(m.lang, tConvKeyWrite)
-	}
-	e := es[at]
-	if e.stage == stageWithdrawn {
-		return t.withdrawnKeys(m, e)
-	}
-	if e.sug != nil {
-		return t.suggestedKeys(m, e)
-	}
-	var items []i18n.Text
-	waiting := e.prop != nil && e.prop.Proposal == "waiting"
-	if waiting && m.staleProposal(*e.prop) {
-		items = append(items, tKeyDropProposal)
-	} else if waiting {
-		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
-	} else if e.prop != nil && isPlan(*e.prop) && e.prop.Rewrite == nil {
-		items = append(items, tKeyDropProposal) // (an accepted plan: x throws it away)
-	}
-	if len(e.props) > 1 {
-		items = append(items, tKeySwitchProp)
-	}
-	if e.th == nil {
-		items = append(items, tConvKeyWrite)
-		if e.prop != nil && e.prop.Path != "" && e.prop.Line > 0 {
-			items = append(items, tAgentKeyDiff)
-		}
-		return hintJoin(m.lang, items...)
-	}
-	th := *e.th
-	local := th.Talk != nil
-	switch {
-	case local:
-		items = append(items, tKeyTalk)
-		if !waiting && canResolve(th) {
-			x := tKeyResolveX
-			if th.State == "resolved" {
-				x = tKeyReopenX
-			}
-			items = append(items, x)
-		}
-	case waiting:
-		items = append(items, tKeyAsk)
-	default:
-		items = append(items, tKeyAsk)
-		if canReply(th) {
-			items = append(items, tKeyReplyIt)
-		}
-	}
-	switch {
-	case entryThreadPath(th) != "":
-		items = append(items, tAgentKeyDiff)
-	case th.About != nil:
-		items = append(items, tBodyKeyOpen)
-	}
-	return hintJoin(m.lang, items...)
-}
-
-func (*agentTab) help(m *Model) []string { return strings.Split(tConvHelp.In(m.lang), "\n") }
 
 func (t *agentTab) lines(m *Model, w, room int) []string {
 	t.flow = flowDrawn{}
