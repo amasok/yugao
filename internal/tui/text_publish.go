@@ -27,6 +27,7 @@ var (
 	tPubReviewed     = i18n.New("レビューを送りました", "sent the review")
 	tPubReviewedOf   = i18n.New("レビューを送りました: %s", "sent the review: %s")
 	tPubStackedOpen  = i18n.New("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)", "stacked on the pending review on GitHub; submit it on GitHub (o opens it)")
+	tPubPushed       = i18n.New("push しました", "pushed the commits")
 	tPubResponded    = i18n.New("返信を送りました", "sent the replies")
 	tPubRevokeFailed = i18n.NewN("済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"could not record the revocation of %d approval done; it is recorded again at the next send",

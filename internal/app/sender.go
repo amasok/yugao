@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -628,9 +629,17 @@ func finishRespond(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _
 	if err != nil || !through {
 		return nil, err
 	}
+	ops, err := tx.OpsOfApproval(cur.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	pushOnly := !slices.ContainsFunc(ops, func(o outbox.Op) bool { return o.Kind != outbox.KindPush })
 	return func(res *readmodel.SendResult) {
 		p.revoke(res, cur.ApprovalID)
 		res.Responded = append(res.Responded, cur.ChangeID)
+		if pushOnly {
+			res.PushOnly = append(res.PushOnly, cur.ChangeID)
+		}
 		res.Stacked = res.Stacked || (cur.Respond != nil && cur.Respond.IsPending())
 	}, nil
 }
