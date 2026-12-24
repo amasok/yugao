@@ -947,7 +947,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		}
 		if rp != nil {
 			it := draftItemOf(th, v.change, *rp, reqs[rp.ID])
-			it.WithdrawSuggested = v.suggested[th.ID]
+			it.WithdrawSuggested = v.drafts[th.ID].suggestion != nil
 			add(it, rp.Body)
 		}
 		if hasPlan {
