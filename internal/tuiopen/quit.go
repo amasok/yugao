@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The caller's side of quit (`yugao tui quit`, Issue #308, openspec/changes/tui-quit
+// The caller's side of quit (`yugao tui quit`, Issue #308, openspec/changes/archive/2026-12-24-tui-quit
 // design.md 4・5 章).
 
 // quitWaits are the waits of Quit (design.md 4.3; the tests make them short).

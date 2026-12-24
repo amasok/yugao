@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The TUI closed from outside (#308, openspec/changes/tui-quit design.md 3.3・3.4 章).
+// The TUI closed from outside (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 3.3・3.4 章).
 
 // askQuit gives the view a request to close till until, as the socket does, and returns its
 // answer (nil: none) and the command it left.

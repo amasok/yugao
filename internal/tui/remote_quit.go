@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The TUI closed from outside (`yugao tui quit`, Issue #308, openspec/changes/tui-quit
+// The TUI closed from outside (`yugao tui quit`, Issue #308, openspec/changes/archive/2026-12-24-tui-quit
 // design.md 3.3・3.4 章): only while nothing would be lost. Whether it closes is decided,
 // and the ending begun, in one Update of the view; a request not taken in time is withdrawn
 // and closes nothing later.

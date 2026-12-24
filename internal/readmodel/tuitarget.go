@@ -156,7 +156,7 @@ type TUIInfo struct {
 	Folder      string `json:"folder"`
 	LastInputAt string `json:"last_input_at"`
 	// Version and Activity (idle, writing, busy) are in --list --json only, and left out of
-	// a TUI that did not say them (#309, openspec/changes/tui-quit design.md 1.2).
+	// a TUI that did not say them (#309, openspec/changes/archive/2026-12-24-tui-quit design.md 1.2).
 	Version  string `json:"version,omitempty"`
 	Activity string `json:"activity,omitempty"`
 }
@@ -188,7 +188,7 @@ type TUIOpened struct {
 	Via string `json:"via,omitempty"`
 }
 
-// TUIQuit is what `yugao tui quit --json` answers (#308, openspec/changes/tui-quit design.md
+// TUIQuit is what `yugao tui quit --json` answers (#308, openspec/changes/archive/2026-12-24-tui-quit design.md
 // 1.1): whether the TUI closed, and why not.
 type TUIQuit struct {
 	V     int    `json:"v"`

@@ -2,7 +2,7 @@ package tui
 
 import tea "charm.land/bubbletea/v2"
 
-// What the TUI is doing, told to a caller of its socket (Issue #309, openspec/changes/tui-quit
+// What the TUI is doing, told to a caller of its socket (Issue #309, openspec/changes/archive/2026-12-24-tui-quit
 // design.md 3.1・3.2 章): whether closing it now would lose something. It looks at more than
 // typing() does (which only decides whether to go to a place given), and changes nothing of
 // it.

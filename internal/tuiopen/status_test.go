@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// The version and the activity of a running TUI (#309, openspec/changes/tui-quit design.md
+// The version and the activity of a running TUI (#309, openspec/changes/archive/2026-12-24-tui-quit design.md
 // 1.2・2・6 章).
 
 const statusLine = `{"v":1,"op":"status","home":"` + testHome + `"}`

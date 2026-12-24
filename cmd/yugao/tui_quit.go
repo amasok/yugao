@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/tuiopen"
 )
 
-// `yugao tui quit` (Issue #308, openspec/changes/tui-quit design.md 1 章): a running TUI
+// `yugao tui quit` (Issue #308, openspec/changes/archive/2026-12-24-tui-quit design.md 1 章): a running TUI
 // closed from outside, as its q does, only when nothing would be lost.
 
 // quitTexts are the lines of a TUI that stayed, by why.

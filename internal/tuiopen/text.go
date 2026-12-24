@@ -40,7 +40,7 @@ var (
 		"--approvals-lane is not of the form: %s (a letter or digit first, then letters, digits and - _ . up to 64 characters)")
 	TextBadTo  = i18n.New("--to は pid (正の数) です", "--to is a pid (a positive number)")
 	TextFailed = i18n.New("yugao tui とやりとりできませんでした: %s", "could not talk with yugao tui: %s")
-	// `yugao tui quit` (openspec/changes/tui-quit design.md 1.3).
+	// `yugao tui quit` (openspec/changes/archive/2026-12-24-tui-quit design.md 1.3).
 	TextQuitClosed  = i18n.New("yugao tui (%s) を閉じました", "closed yugao tui (%s)")
 	TextQuitWriting = i18n.New("yugao tui (%s) は、書きかけか確認の途中のものがあるので閉じませんでした",
 		"did not close yugao tui (%s): something is being written or confirmed in it")

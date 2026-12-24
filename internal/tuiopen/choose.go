@@ -144,7 +144,7 @@ func Choose(list []Running, scope string, to int) (r Running, chosenBy string, c
 	return latest(cands), ChosenRecent, len(cands), nil
 }
 
-// ChooseQuit chooses the TUI to close (openspec/changes/tui-quit design.md 5 章): the one of
+// ChooseQuit chooses the TUI to close (openspec/changes/archive/2026-12-24-tui-quit design.md 5 章): the one of
 // pid or ppid to (to > 0), else the only one with no lane that takes requests. The last used
 // is not guessed at: with more than one it may be, none is chosen (ambiguous). silent are
 // the pids of the TUIs that do not answer (Silent): counted, so that the one left is not

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What the TUI is doing, told to its socket (#309, openspec/changes/tui-quit design.md
+// What the TUI is doing, told to its socket (#309, openspec/changes/archive/2026-12-24-tui-quit design.md
 // 3.1・3.2 章). The fields typing() looks at are in TestRemoteTypingFields.
 
 func bareModel() *Model {

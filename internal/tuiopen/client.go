@@ -148,7 +148,7 @@ func peerOf(conn *net.UnixConn) int {
 }
 
 // Statuses asks each TUI of list for its version and what it is doing (#309,
-// openspec/changes/tui-quit design.md 1.2・2 章), and puts them in list: listAtOnce at a
+// openspec/changes/archive/2026-12-24-tui-quit design.md 1.2・2 章), and puts them in list: listAtOnce at a
 // time, for listWait in all. A TUI too old to know status, one that does not answer in time
 // and a value not of its form leave the field "": not known.
 func Statuses(ctx context.Context, list []Running) {

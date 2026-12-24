@@ -26,7 +26,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao tui quit` (#308, openspec/changes/tui-quit design.md 1 章): its exit codes, its
+// `yugao tui quit` (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 1 章): its exit codes, its
 // --json and its lines.
 
 // quitDesk is a running TUI that stays for why.

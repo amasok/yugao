@@ -87,7 +87,7 @@ func knownWhy(why string) string {
 	return ""
 }
 
-// What a TUI is doing, answered to status (#309, openspec/changes/tui-quit design.md 1.2):
+// What a TUI is doing, answered to status (#309, openspec/changes/archive/2026-12-24-tui-quit design.md 1.2):
 // these words only, never what is written nor where.
 const (
 	ActivityIdle    = "idle"    // closing it now loses nothing
@@ -104,7 +104,7 @@ func knownActivity(a string) string {
 	return ""
 }
 
-// What a TUI answers to quit (#308, openspec/changes/tui-quit design.md 1.1・2 章), and what
+// What a TUI answers to quit (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 1.1・2 章), and what
 // `yugao tui quit` says besides: a caller may start a TUI again on closed only.
 const (
 	QuitClosing    = "closing"     // it ends (its process may still be there)

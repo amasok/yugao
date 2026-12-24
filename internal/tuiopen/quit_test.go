@@ -22,7 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// `yugao tui quit`'s way (#308, openspec/changes/tui-quit design.md 2・4・5 章).
+// `yugao tui quit`'s way (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 2・4・5 章).
 
 func quitLine(more string) string {
 	return fmt.Sprintf(`{"v":1,"op":"quit","home":%q,"until":%d%s}`, testHome, time.Now().Add(time.Second).UnixMilli(), more)

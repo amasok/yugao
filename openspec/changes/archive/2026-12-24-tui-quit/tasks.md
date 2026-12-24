@@ -27,4 +27,4 @@
   - `internal/tuiopen` `-run TestQuit`: 要求の形 (`until` なし・5 秒より先・`target` 付き)、`off`、知らない `why`、答えの形の誤り、答えないとき、答えの前に切れたとき、答えない `<pid>.sock` を数えること、入れ替わった相手には送らない。テストのバイナリを子のプロセスで動かし、`closing` のあと終わるまで返らない・レーンのロックが空いている・すぐ同じレーンで `Serve` できる・終わらなければ `closing`
   - `cmd/yugao` `-run TestTUIQuit`: 1.1 の表の `state`・`reason`・終了コード・JSON、1.3 の文 (日英)、`old_tui` (知らない `op` を `bad request` で断る偽の TUI)、`ambiguous`、`--to`、`--lane` と `--to` の両方、`YUGAO_LANE` を読まない
 - [x] 2.6 文書: `docs/cli.md` (`tui quit` の章、`--lane` の表、終了コードの表、前の版の CLI の注意)、`docs/tui.md` (外から閉じる・打ち始めた字がシェルに入りうること・送り待ちは起こし直すまで送られないこと・`quit` という名前の変更・`remote_open`)、`docs/mcp.md` (道具は無い)、`docs/en/` の同じ所、`CLAUDE.md` の `internal/cli`・`internal/tuiopen` の行
-- [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
+- [x] 2.7 仕上げ: archive と `npm run -s spec:validate`
