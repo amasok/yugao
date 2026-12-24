@@ -507,15 +507,6 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 	return cm, err
 }
 
-func anyVisible(comments []review.Comment, viewer actor.Actor) bool {
-	for i := range comments {
-		if comments[i].VisibleTo(viewer) {
-			return true
-		}
-	}
-	return false
-}
-
 // commentID finds the comment ref names.
 func commentID(tx ReadTx, ref string) (review.CommentID, error) {
 	id, err := resolveID(tx, review.PrefixComment, ref, ErrCommentNotFound, review.ParseCommentID)
