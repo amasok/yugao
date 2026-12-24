@@ -124,7 +124,7 @@ func TestHiddenComments(t *testing.T) {
 		{"only one in an item", "- " + s + "\n- b", 1, "• • b"},
 		{"quote", "> a\n>\n> " + s, 1, "│ a"},
 		{"alt", "![x " + s + " z](https://a.example/i)", 1, "[画像: x z] ⟨https://a.example/i⟩"},
-		{"alt in alt", "![x ![y " + s + "](u) z](https://a.example/i)", 1, "[画像: x y z] ⟨https://a.example/i⟩"},
+		{"alt in alt", "![x ![y " + s + "]() z](https://a.example/i)", 1, "[画像: x y z] ⟨https://a.example/i⟩"},
 		{"link's text", "[x " + s + "](https://a.example/)", 1, "x ⟨https://a.example/⟩"},
 		{"alone", s, 1, ""},
 		{"yugao's mark", "a\n\n<!-- yugao:op=AAAAAAAAAAAAAAAAAAAAAA -->", 1, "a"},

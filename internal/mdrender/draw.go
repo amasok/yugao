@@ -37,7 +37,7 @@ func newParser() parser.Parser {
 
 var (
 	stylesOnce sync.Once
-	styles     [8]ansi.StyleConfig // by Theme.normal() without wholeTheme: Dark and Light, with each of the other marks or not
+	styles     [8]ansi.StyleConfig // by Theme.normal() without wholeTheme and blockTheme: Dark and Light, with each of the other marks or not
 )
 
 // styleFor is the fixed style of theme: glamour's own dark or light style with no margin,
@@ -60,7 +60,7 @@ func styleFor(theme Theme) ansi.StyleConfig {
 			styles[i] = s
 		}
 	})
-	return styles[theme.normal()&^wholeTheme] // (what is drawn whole looks the same)
+	return styles[theme.normal()&^(wholeTheme|blockTheme)] // (what is drawn whole looks the same)
 }
 
 // headColors are the colors of the headings: the TUI's Accent and Muted (its palette, which
@@ -135,7 +135,7 @@ func draw(text string, width int, theme Theme) Result {
 	if tooMuch(doc, clampWidth(width)) {
 		return Result{Text: text, Reason: TooMuch}
 	}
-	if dropsComment(doc, src) {
+	if dropsComment(doc, src) || theme&wholeTheme != 0 && dropsText(doc, src, theme.ownBytes()) {
 		return Result{Text: text, Reason: Dropped}
 	}
 	tables := tablesOf(doc, src, theme&wholeTheme != 0) // (before makeSafe takes the links out)
