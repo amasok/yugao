@@ -137,5 +137,5 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	}
 	// A live change of the head that is not linked to this pull request is an ExistsError
 	// (the caller opens it).
-	return s.startFromPR(ctx, by, *pr, expect)
+	return s.startFromPR(ctx, by, *pr, onlyRepo(expect))
 }

@@ -134,9 +134,16 @@ type TheirsConfirm struct {
 
 // StartTheirsOf is StartTheirs of a pull request the user picked from a list of expect's
 // (owner/name, the cross-repo view's registration, which the sandbox cannot write): the
-// repository this one is recorded as must be it, or nothing is read nor fetched.
+// repository this one is recorded as must be it, or nothing is read nor fetched. "" when
+// it was picked in this repository.
 func (s *Sync) StartTheirsOf(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
-	return s.startTheirs(ctx, by, lane, number, expect, confirm)
+	// Any: the TUI gives "" for a number picked in the repository it has open, which is the
+	// one read; there is no registration to compare it with.
+	repo := anyRepo()
+	if expect != "" {
+		repo = onlyRepo(expect)
+	}
+	return s.startTheirs(ctx, by, lane, number, repo, confirm)
 }
 
 // TheirsSettings are the settings of the repository's a fetch would give git with -c
@@ -165,10 +172,12 @@ func (s *Sync) TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, 
 // lane (#221; "" for none) is put on the change made, or on the change of an agent's
 // proposal of linking one's own pull request.
 func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
-	return s.startTheirs(ctx, by, lane, number, "", confirm)
+	// Any: a user names a pull request of the repository they have open; an agent's start is
+	// narrowed to the registered repository in startTheirs.
+	return s.startTheirs(ctx, by, lane, number, anyRepo(), confirm)
 }
 
-func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect expectRepo, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
 	if err := actor.Check(by, actor.OpStartReview); err != nil {
 		return review.Change{}, res, err
@@ -176,7 +185,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane
 	if err := checkLane(lane); err != nil {
 		return review.Change{}, res, err
 	}
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return review.Change{}, res, err
 	}
 	if by.IsAgent() && s.agents == nil {
@@ -206,10 +215,10 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane
 		if reg == "" {
 			return review.Change{}, res, ErrTheirsUnregistered
 		}
-		if expect != "" && !strings.EqualFold(expect, reg) {
+		if !expect.allows(reg) {
 			return review.Change{}, res, ErrTheirsRepoMismatch
 		}
-		expect = reg
+		expect = onlyRepo(reg)
 	}
 	var m review.RepoMeta
 	var hasMeta bool
@@ -384,7 +393,9 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane
 	s.mu.Lock()
 	s.last[c.ID] = now
 	s.mu.Unlock()
-	res, err = s.write(ctx, by, c, link, read, syncRun{})
+	// Any: the transaction above checked expect, and link, which the write compares, has
+	// that repository's owner and name.
+	res, err = s.write(ctx, by, c, link, read, syncRun{expect: anyRepo()})
 	if err != nil {
 		return c, res, err
 	}
@@ -620,14 +631,11 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 // head with the settings the user confirmed (design-theirs.md 2 の 3), then follow it.
 func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string, confirm *TheirsConfirm) (readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return res, err
 	}
 	if !by.IsUser() {
 		return res, actor.ErrUserOnly
-	}
-	if err := tuiOnly(by); err != nil {
-		return res, err
 	}
 	if s.theirs == nil {
 		return res, ErrNoTheirs
@@ -664,7 +672,9 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	if read.Snapshot.NodeID != c.PRNodeID {
 		return res, &review.BranchChangedError{Reason: review.ErrOtherPR}
 	}
-	var run syncRun
+	// Any: the user's F inside the repository the TUI has open, on a change whose signed
+	// link (checked above) has the repository's owner and name.
+	run := syncRun{expect: anyRepo()}
 	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID {
 		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm, c.ID); err != nil {
 			return res, err

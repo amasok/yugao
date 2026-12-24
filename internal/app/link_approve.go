@@ -74,7 +74,7 @@ type linkOpened struct {
 // registered one (or the browser's scope), then GitHub read again and its stage. Every
 // reason it does not open is given (a *LinkBlockedError). Nothing is written.
 func (s *Sync) PrepareLink(ctx context.Context, by actor.Actor, changeRef string) (readmodel.LinkPreview, error) {
-	if err := s.linkMay(by); err != nil {
+	if err := s.linkMay(by, actor.OpPrepare); err != nil {
 		return readmodel.LinkPreview{}, err
 	}
 	id, err := s.changeID(ctx, changeRef)
@@ -85,9 +85,9 @@ func (s *Sync) PrepareLink(ctx context.Context, by actor.Actor, changeRef string
 	return o.pv, err
 }
 
-// linkMay is nil when by may open, approve and discard a link proposal here.
-func (s *Sync) linkMay(by actor.Actor) error {
-	if err := actor.Check(by, actor.OpApproveLink); err != nil {
+// linkMay is nil when by may do op (open or approve) with a link proposal here.
+func (s *Sync) linkMay(by actor.Actor, op actor.Op) error {
+	if err := actor.Check(by, op); err != nil {
 		return err
 	}
 	if s.signer == nil {
@@ -139,7 +139,7 @@ func (s *Sync) linkLocal(ctx context.Context, id review.ChangeID) (review.Change
 // may approve it, its change's proposal is live and the store's stage passes. pv's
 // fingerprint is what the challenge binds; the approval reads GitHub again and compares it.
 func (s *Sync) linkStillOpens(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) error {
-	if err := s.linkMay(by); err != nil {
+	if err := s.linkMay(by, actor.OpApproveLink); err != nil {
 		return err
 	}
 	id, err := review.ParseChangeID(pv.ChangeID)
@@ -179,7 +179,7 @@ func (s *Sync) syncLinked(ctx context.Context, by actor.Actor, id review.ChangeI
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: target})
+	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: onlyRepo(target)})
 	if err != nil {
 		return res, &LinkedSyncError{Err: err}
 	}
@@ -328,7 +328,7 @@ type linkApproval struct {
 // planLink is the first half of approveLink: GitHub read again and its fingerprint
 // compared with want (ErrChanged when they differ), nothing written.
 func (s *Sync) planLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview, want string) (*linkApproval, error) {
-	if err := s.linkMay(by); err != nil {
+	if err := s.linkMay(by, actor.OpApproveLink); err != nil {
 		return nil, err
 	}
 	id, err := review.ParseChangeID(pv.ChangeID)
@@ -407,11 +407,9 @@ func (l *linkApproval) done() {
 // when the pull request read again is the one pv shows, then the change is synced at once
 // (as L's). A sync's error comes after the link was made.
 func (s *Sync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error) {
-	if err := actor.Check(by, actor.OpApproveLink); err != nil {
+	// The browser approves with its passkey's proof only.
+	if err := actor.Check(by, actor.OpApproveLinkInTUI); err != nil {
 		return readmodel.SyncResult{}, err
-	}
-	if by != actor.UserTUI { // the browser approves with its passkey's proof only
-		return readmodel.SyncResult{}, actor.ErrTUIOnly
 	}
 	if err := s.approveLink(ctx, by, pv, pv.Fingerprint, nil); err != nil {
 		return readmodel.SyncResult{}, err
@@ -442,11 +440,8 @@ func (e *LinkedSyncError) Unwrap() error { return e.Err }
 // DiscardLinkProposal takes away the live link proposal of the change changeRef names (the
 // TUI's d on link_pr, ADR 0112 の 2: discarding is the TUI's). The change stays open.
 func (s *Sync) DiscardLinkProposal(ctx context.Context, by actor.Actor, changeRef string) error {
-	if err := actor.Check(by, actor.OpApproveLink); err != nil {
+	if err := actor.Check(by, actor.OpDiscardLink); err != nil {
 		return err
-	}
-	if by != actor.UserTUI {
-		return actor.ErrTUIOnly
 	}
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {

@@ -97,7 +97,7 @@ func draftBody(r review.GHReply) string { return outbox.ReplyBody(i18n.En, r.Bod
 // open.
 func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.ReviewPreview, error) {
 	var out readmodel.ReviewPreview
-	if err := actor.Check(by, actor.OpApproveReview); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	if p.sync == nil {
@@ -475,10 +475,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 // head, each draft's thread, place and body — and ErrChanged is returned when one differs.
 // Only the TUI's user approves (archtest), and only the user picks the kind.
 func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveReview); err != nil {
-		return nil, err
-	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
 	pl, err := p.planReview(ctx, pv)

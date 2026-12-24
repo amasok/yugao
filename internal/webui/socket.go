@@ -35,11 +35,19 @@ func (ss *Sockets) Paths() []string { return ss.paths }
 // Close stops listening and removes the sockets (before the lock is let go).
 func (ss *Sockets) Close() { ss.ss.Close() }
 
+// errNoHomeMark: ServeSockets of a server made without Options.HomeMark (a mistake of the
+// caller's, not of the user's).
+var errNoHomeMark = errors.New("webui: the sockets need Options.HomeMark")
+
 // ServeSockets listens on SocketFile in each of dirs (the folders whose lock the server
 // holds) until ctx is done or Close: a folder that does not check, a path too long and a
 // socket left that still answers or is not a socket of the user's own are skipped (logged).
-// It is an error only when no socket listens.
+// It is an error only when no socket listens, or when s has no HomeMark to check the openers
+// with (nothing is listened on then).
 func ServeSockets(ctx context.Context, dirs []string, s *Server) (*Sockets, error) {
+	if s.opt.HomeMark == "" {
+		return nil, errNoHomeMark
+	}
 	var lns []*localsock.Listener
 	var paths []string
 	code := CodeNoSocket
@@ -93,7 +101,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 		s.answer(conn, socketAnswer{V: 1, Error: CodeBadRequest, Message: codeMessage(s.opt.Lang, CodeBadRequest)})
 		return
 	}
-	if s.opt.HomeMark != "" && req.Home != s.opt.HomeMark {
+	if req.Home != s.opt.HomeMark {
 		// An opener of other folders (or an older one, without the mark): nothing opened,
 		// no token made.
 		code := CodeOtherHome

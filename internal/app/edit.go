@@ -225,7 +225,7 @@ func editGate(c review.Change, s opsState, pr prSeen) error {
 // before (Unchanged).
 func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error) {
 	var out readmodel.EditPreview
-	if err := actor.Check(by, actor.OpApproveEdit); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	if p.sync == nil {
@@ -381,10 +381,7 @@ func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PR
 // differs. An earlier rewrite held or failed is discarded. Only the TUI's user approves
 // here (the browser through ApproveVerified).
 func (p *Publish) ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveEdit); err != nil {
-		return nil, err
-	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
 	pl, err := p.planEdit(ctx, pv)

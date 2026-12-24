@@ -59,6 +59,19 @@ func newSockEnv(t *testing.T) *sockEnv {
 	return se
 }
 
+// mark gives a server the mark of se's folders, which its openers send.
+func (se *sockEnv) mark(opt *Options) { opt.HomeMark = HomeMark(se.rtEnv) }
+
+// raw is the request req with the mark of se's folders put in its JSON object, so that it is
+// not refused for lacking it; a line with no object, or one without a version, is as it is.
+func (se *sockEnv) raw(req string) string {
+	end := strings.LastIndex(req, "}")
+	if end < 0 || !strings.Contains(req, `"v"`) {
+		return req
+	}
+	return req[:end] + `,"home":"` + HomeMark(se.rtEnv) + `"` + req[end:]
+}
+
 // opened is the URLs the web's process opened (no real browser).
 type opened struct {
 	mu   sync.Mutex
@@ -112,7 +125,7 @@ func serveSockets(t *testing.T, c *crossFixture, dirs []string) *Sockets {
 func TestSocketURLFromAnotherEnvironment(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs)
 	if len(ss.Paths()) != 2 {
 		t.Fatalf("paths %q", ss.Paths())
@@ -152,7 +165,7 @@ func TestSocketOpenByTheWeb(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
 	o := &opened{}
-	c := newCross(t, func(opt *Options) { opt.OpenURL = o.open })
+	c := newCross(t, se.mark, func(opt *Options) { opt.OpenURL = o.open })
 	serveSockets(t, c, se.dirs)
 	if err := RequestOpen(context.Background(), se.rtEnv, tokenTestPath); err != nil {
 		t.Fatal(err)
@@ -165,8 +178,8 @@ func TestSocketOpenByTheWeb(t *testing.T) {
 	if err := RequestOpen(context.Background(), se.rtEnv, tokenTestPath); ErrorCode(err) != CodeNoBrowser {
 		t.Errorf("no browser: %v", err)
 	}
-	c2 := newCross(t) // no OpenURL
 	se2 := newSockEnv(t)
+	c2 := newCross(t, se2.mark) // no OpenURL
 	serveSockets(t, c2, se2.dirs)
 	if err := RequestOpen(context.Background(), se2.rtEnv, tokenTestPath); ErrorCode(err) != CodeNoBrowser {
 		t.Errorf("no opener: %v", err)
@@ -177,7 +190,7 @@ func TestSocketOpenByTheWeb(t *testing.T) {
 func TestSocketRefusals(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	c.src.list.Sections = append(c.src.list.Sections, SectionIn{Scope: "acme/held", Status: readmodel.CrossOK, Approvals: 1},
 		SectionIn{Scope: "acme/old", Status: readmodel.CrossOlder})
 	c.src.openErr["acme/held"] = &app.StoreStateError{Status: readmodel.WebHeld, Reason: termsafe.TextOf("ほかの yugao web")}
@@ -207,7 +220,7 @@ func TestSocketRefusals(t *testing.T) {
 func TestSocketRate(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	serveSockets(t, c, se.dirs)
 	for i := range socketCallsPerMinute {
 		if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil {
@@ -227,7 +240,7 @@ func TestSocketRate(t *testing.T) {
 func TestSocketRefusesAnotherUID(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t, func(o *Options) {
+	c := newCross(t, se.mark, func(o *Options) {
 		o.peerUID = func(*net.UnixConn) (int, error) { return os.Getuid() + 1, nil }
 	})
 	ss := serveSockets(t, c, se.dirs)
@@ -236,7 +249,7 @@ func TestSocketRefusesAnotherUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	_, _ = conn.Write([]byte(`{"v":1,"op":"url","path":"/"}` + "\n"))
+	_, _ = conn.Write([]byte(se.raw(`{"v":1,"op":"url","path":"/"}`) + "\n"))
 	if line, err := bufio.NewReader(conn).ReadString('\n'); err == nil || line != "" {
 		t.Errorf("answered %q", line)
 	}
@@ -252,7 +265,7 @@ func TestSocketRefusesAnotherUID(t *testing.T) {
 func TestSocketRequestForm(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs)
 	for _, req := range []string{
 		`{"v":2,"op":"url","path":"/"}`, `{"v":1,"op":"approve","path":"/"}`, `{"v":1,"op":"url","path":"/","x":1}`,
@@ -262,7 +275,7 @@ func TestSocketRequestForm(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _ = conn.Write([]byte(req + "\n"))
+		_, _ = conn.Write([]byte(se.raw(req) + "\n"))
 		line, _ := bufio.NewReader(conn).ReadString('\n')
 		conn.Close()
 		var a socketAnswer
@@ -277,7 +290,7 @@ func TestSocketRequestForm(t *testing.T) {
 func TestSocketConnectionsBounded(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[:1])
 	var held []net.Conn
 	t.Cleanup(func() {
@@ -300,7 +313,7 @@ func TestSocketConnectionsBounded(t *testing.T) {
 	defer extra.Close()
 	start := time.Now()
 	_ = extra.SetReadDeadline(time.Now().Add(socketReadWait + time.Second))
-	_, _ = extra.Write([]byte(`{"v":1,"op":"url","path":"/"}` + "\n"))
+	_, _ = extra.Write([]byte(se.raw(`{"v":1,"op":"url","path":"/"}`) + "\n"))
 	line, _ := bufio.NewReader(extra).ReadString('\n')
 	if line != "" || time.Since(start) > socketReadWait/2 {
 		t.Errorf("one past the bound was served: %q after %v", line, time.Since(start))
@@ -312,7 +325,7 @@ func TestSocketConnectionsBounded(t *testing.T) {
 func TestSocketFolderChecks(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	open := filepath.Join(se.base, "open")
 	if err := os.Mkdir(open, 0o755); err != nil {
 		t.Fatal(err)
@@ -356,7 +369,7 @@ func TestSocketStaleAndLive(t *testing.T) {
 	}
 	// Live: not removed.
 	var log syncBuffer
-	c := newCross(t, func(o *Options) { o.Log = &log })
+	c := newCross(t, se.mark, func(o *Options) { o.Log = &log })
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("log:\n%s", log.String())
@@ -508,7 +521,7 @@ func TestSocketPathTooLong(t *testing.T) {
 	if err := os.Mkdir(long, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	_, err := ServeSockets(context.Background(), []string{long}, c.srv)
 	if ErrorCode(err) != CodeSocketTooLong {
 		t.Errorf("err %v", err)
@@ -524,13 +537,29 @@ func TestSocketPathTooLong(t *testing.T) {
 func TestSocketRemovedOnStop(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs)
 	c.srv.Close()
 	ss.Close()
 	for _, p := range ss.Paths() {
 		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s left: %v", p, err)
+		}
+	}
+}
+
+// A server made without the mark serves no socket: every opener would be taken otherwise
+// (#340).
+func TestSocketsNeedHomeMark(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	if ss, err := ServeSockets(context.Background(), se.dirs, c.srv); !errors.Is(err, errNoHomeMark) || ss != nil {
+		t.Errorf("served without a mark: %v, %v", ss, err)
+	}
+	for _, d := range se.dirs {
+		if _, err := os.Lstat(filepath.Join(d, SocketFile)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: a socket was made: %v", d, err)
 		}
 	}
 }

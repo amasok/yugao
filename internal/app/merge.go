@@ -211,7 +211,7 @@ func mergeMethods(allowed []string) ([]string, string) {
 // *MergeBlockedError with what is not (or why nothing could be read).
 func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef string) (readmodel.MergePreview, error) {
 	var out readmodel.MergePreview
-	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	if p.sync == nil {
@@ -420,10 +420,7 @@ func (p approvalLocal) localThreads(ctx context.Context, id review.ChangeID) (n,
 // ErrChanged is returned when one differs. An earlier merge held or failed is discarded.
 // Only the TUI's user approves (archtest).
 func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
-		return nil, err
-	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
 	pl, err := p.planMerge(ctx, pv)

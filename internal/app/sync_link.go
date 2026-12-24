@@ -250,13 +250,14 @@ func (s *Sync) identity(ctx context.Context) (string, string, error) {
 // StartFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in one
 // transaction, then syncs (N, design.md 2.5).
 func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR) (review.Change, readmodel.SyncResult, error) {
-	return s.startFromPR(ctx, by, pr, "")
+	// Any: pr is of the list N read of this very repository, not of a registration's.
+	return s.startFromPR(ctx, by, pr, anyRepo())
 }
 
 // startFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in
-// one transaction, then syncs; when expect is not "", the repository (both as prepared
-// and inside the write transaction) must match it (case-insensitively).
-func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect string) (review.Change, readmodel.SyncResult, error) {
+// one transaction, then syncs; expect must allow the repository, both as prepared and
+// inside the write transaction.
+func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect expectRepo) (review.Change, readmodel.SyncResult, error) {
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}

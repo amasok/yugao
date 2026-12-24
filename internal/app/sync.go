@@ -17,7 +17,7 @@ import (
 
 // The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
 // request on GitHub and copying it to the store. It only reads GitHub. The TUI and the MCP
-// server's sync_reviews run it; the CLI may not (actor.OpSync). Whoever runs it, the link
+// server's sync_reviews run it; the CLI may not (actor.OpSyncPR). Whoever runs it, the link
 // to the pull request is checked first, and what GitHub gives is checked by the reader
 // (ghsync.Importer) before it is written.
 
@@ -178,7 +178,8 @@ type SyncOptions struct {
 	// and mark stored (a new one gets none, marked as changed locally).
 	NoPlace bool
 	// ExpectRepo: the repository (owner/name) the change must be of, compared, ignoring
-	// case, before GitHub is read and again in the write transaction.
+	// case, before GitHub is read and again in the write transaction. "": not compared
+	// (SyncPR says who leaves it so).
 	ExpectRepo string
 }
 
@@ -186,7 +187,9 @@ type SyncOptions struct {
 type syncRun struct {
 	force   bool
 	noPlace bool
-	expect  string
+	// expect is the repository the change must be of: always given (the zero value is
+	// refused, ErrRepoMismatch).
+	expect expectRepo
 	// fetched is the head and base the TUI's F has just fetched with the user's
 	// confirmation (#138): the follow does not fetch them again.
 	fetched *fetchedPR
@@ -194,29 +197,29 @@ type syncRun struct {
 	keepHold bool
 }
 
-// repoOK reports whether m is the repository expect names ("" expects none).
-func repoOK(m review.RepoMeta, expect string) bool {
-	return expect == "" || strings.EqualFold(m.Owner+"/"+m.Name, expect)
-}
-
 // SyncPR reads the pull request of the change changeRef names and copies it (design.md
 // 2.4). by is the TUI or an agent of the MCP server.
 func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt SyncOptions) (readmodel.SyncResult, error) {
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	// user:web syncs only before sending (ReadForSend, design.md 2 章 of web-approval).
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return readmodel.SyncResult{}, err
 	}
 	if by.IsAgent() && s.agents == nil {
 		return readmodel.SyncResult{}, actor.ErrNoSyncFromCLI
 	}
-	// user:web syncs only before sending (ReadForSend, design.md 2 章 of web-approval).
-	if err := tuiOnly(by); err != nil {
-		return readmodel.SyncResult{}, err
-	}
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: opt.ExpectRepo})
+	// Any: "" is a caller that has opened the repository and gives no name to compare: the
+	// TUI's own screens, and the MCP server (also for a repository it opened by its `repo`
+	// argument). The change's signed link is checked all the same. The cross-repo view names
+	// its registration.
+	expect := anyRepo()
+	if opt.ExpectRepo != "" {
+		expect = onlyRepo(opt.ExpectRepo)
+	}
+	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: expect})
 	return res, err
 }
 
@@ -246,8 +249,11 @@ func (s *Sync) LinkedPR(ctx context.Context, changeID review.ChangeID) (PRLink, 
 	return PRLink{Owner: m.Owner, Name: m.Name, Number: c.PRNumber}, nil
 }
 
+// syncPR syncs change id right after the user's approval linked it (LinkPR, ApproveLink).
 func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, error) {
-	res, _, err := s.syncRead(ctx, by, id, syncRun{})
+	// Any: the link was signed just before, in a transaction that compared the repository
+	// with the one the user was shown.
+	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: anyRepo()})
 	return res, err
 }
 
@@ -255,10 +261,13 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id review.ChangeID) (
 // always reads, however soon after another sync) and gives what was read, which the screen
 // keeps in memory: GitHub's values are taken from it, not from the store's copy (6.2).
 func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, review.PRRead, error) {
-	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return readmodel.SyncResult{}, review.PRRead{}, err
 	}
-	res, read, err := s.syncRead(ctx, by, id, syncRun{force: true})
+	// Any: the screen is of the repository already open (the cross-repo `yugao web` compares
+	// it with the registration when it opens the section), and shows its owner and name,
+	// which the approval signs.
+	res, read, err := s.syncRead(ctx, by, id, syncRun{force: true, expect: anyRepo()})
 	if err != nil {
 		return res, review.PRRead{}, err
 	}

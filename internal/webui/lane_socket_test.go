@@ -17,7 +17,7 @@ import (
 func TestLaneSocket(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	serveSockets(t, c, se.dirs)
 	u, err := RequestURL(context.Background(), se.rtEnv, "/l/prj-a")
 	if err != nil {

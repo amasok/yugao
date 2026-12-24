@@ -53,8 +53,7 @@ var (
 	tHeadNoFile     = i18n.New("head からファイルを読めませんでした", "could not read the file from the head")
 	tHeadNoLine     = i18n.New("今の head にこの位置の行がありません", "the head has no line at this place")
 
-	// webactor.go, webapprove.go, webregister.go
-	tWebApproveNeedsProof  = i18n.New("ブラウザの承認は本人確認を通してだけできます", "the browser approves only through the passkey check")
+	// webapprove.go, webregister.go
 	tWebOnly               = i18n.New("本人確認つきの承認は、ブラウザの承認だけです", "only the browser approves with the passkey check")
 	tWebProof              = i18n.New("本人確認の結果が正しくありません", "the passkey check's result is not valid")
 	tNotInChallenge        = i18n.New("本人確認した画面に入っていません", "not one of the screens the passkey check covered")

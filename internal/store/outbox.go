@@ -19,6 +19,16 @@ import (
 const opCols = `id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
   viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at`
 
+// readApprovalKind is the approval kind of a row: one of the first stage, which had none,
+// is publish_pr's. Only here is "" read so. SignedMessage gives the same bytes for both, so
+// the signatures of those rows still check.
+func readApprovalKind(s string) outbox.ApprovalKind {
+	if s == "" {
+		return outbox.ApprovalPublish
+	}
+	return outbox.ApprovalKind(s)
+}
+
 func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	var o outbox.Op
 	var akind, kind, payload, by, approvedAt, state, createdAt, updatedAt string
@@ -29,7 +39,7 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	if err != nil {
 		return o, notFound(err)
 	}
-	o.ApprovalKind, o.Target = outbox.ApprovalKind(akind), target.String
+	o.ApprovalKind, o.Target = readApprovalKind(akind), target.String
 	o.Kind, o.ApprovedBy, o.State, o.Verify, o.Marker = outbox.Kind(kind), actor.Actor(by), outbox.State(state), verify != 0, marker.String
 	o.ApprovedAt, o.CreatedAt, o.UpdatedAt = parseTime(approvedAt), parseTime(createdAt), parseTime(updatedAt)
 	if firstSent.Valid {
@@ -76,7 +86,7 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 func opPayload(o outbox.Op) (string, error) {
 	var v any
 	switch {
-	case !outbox.KindOf(o.ApprovalKind, o.Kind):
+	case o.ApprovalKind == "" || !outbox.KindOf(o.ApprovalKind, o.Kind):
 		return "", fmt.Errorf("store: an operation of kind %q in an approval of kind %q", o.Kind, o.ApprovalKind)
 	case o.ApprovalKind == outbox.ApprovalRespond && o.Respond != nil:
 		v = o.Respond
@@ -132,12 +142,8 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 	if err != nil {
 		return err
 	}
-	akind := o.ApprovalKind
-	if akind == "" {
-		akind = outbox.ApprovalPublish
-	}
 	_, err = t.tx.ExecContext(t.ctx, `INSERT INTO outbox (`+opCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		o.ID, o.ChangeID, o.ApprovalID, string(akind), o.Seq, string(o.Kind), nullStr(o.Target), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
+		o.ID, o.ChangeID, o.ApprovalID, string(o.ApprovalKind), o.Seq, string(o.Kind), nullStr(o.Target), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
 		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
 		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
 	return err
@@ -235,7 +241,7 @@ func (t *ReadTx) OpStatesOfDone() ([]outbox.Op, error) {
 		if err := rows.Scan(&o.ID, &o.ApprovalID, &akind, &o.Seq, &kind, &state); err != nil {
 			return nil, err
 		}
-		o.ApprovalKind, o.Kind, o.State = outbox.ApprovalKind(akind), outbox.Kind(kind), outbox.State(state)
+		o.ApprovalKind, o.Kind, o.State = readApprovalKind(akind), outbox.Kind(kind), outbox.State(state)
 		out = append(out, o)
 	}
 	return out, rows.Err()
