@@ -187,6 +187,41 @@ func TestMDPlaces(t *testing.T) {
 	}
 }
 
+// A table that does not fit is raw with all of its text on the screens that draw it whole;
+// where the comments are hidden, one with a comment or a link is.
+func TestMDPlacesTableCut(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("title ", 30)
+	row := func(cell string, n int) string { return "|" + strings.Repeat(" "+cell+" |", n) + "\n" }
+	for _, tt := range []struct {
+		name, body, want string
+		reading          bool
+	}{
+		{"a header and a comment", "| " + long + "<!-- secret --> | b |\n|---|---|\n| c | d |", "secret", true}, // (the comment may be folded)
+		{"a header's link", "| [" + long + "](https://a.example/) | b |\n|---|---|\n| c | d |", "https://a.example/", true},
+		{"30 columns", "|" + strings.Repeat(" h |", 29) + " LAST |\n" + row("---", 30) + row("c", 30), "LAST", false},
+		{"cells of one or two columns", row("a", 40) + row("---", 40) + strings.TrimSpace(strings.Repeat("| 漢字 ", 39)) + " | 最後 |", "最後", false},
+	} {
+		for _, w := range []int{120, 80} {
+			places := placesWhole(t, w, tt.body)
+			if tt.reading {
+				for name, m := range placesHiding(t, w, tt.body) {
+					if name != "the agent's summary" { // (its first lines)
+						places[name] = m
+					}
+				}
+			}
+			for name, m := range places {
+				drawMD(m)
+				if s := screenOf(m); !strings.Contains(s, tt.want) {
+					t.Errorf("%s, %s (%d): no %q:\n%s", tt.name, name, w, tt.want, s)
+				}
+				checkWidth(t, m.render(), w)
+			}
+		}
+	}
+}
+
 // Text that looks like the line that tells is under the real one, whose count it does not
 // change; the first lines, which a cut frame and the summary keep, have it; the line is cut
 // to a narrow screen.

@@ -16,7 +16,9 @@
 //   - a body over 65,536 bytes, nested deeper than 20 lists or quotes, with a table of more
 //     than 64 columns or 10,000 cells, with more to draw than about a second's work at its
 //     width (lines of blocks × nesting × width, #53), or that once took more than 2 seconds
-//     to draw is shown raw. One body is drawn at a time.
+//     to draw is shown raw. One body is drawn at a time;
+//   - a body with a table that is cut to fit the width is shown raw too: any table when the
+//     theme is WithWhole, one with a comment, a link, an image or a URL otherwise.
 //
 // It is shared by the entry points (the TUI) and imports neither the use cases nor the
 // adapters.
@@ -147,7 +149,7 @@ const (
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
 	TooMuch                // too many table columns or cells, or too much to draw (#53)
-	Dropped                // an HTML comment where the drawing leaves the text out untold (#313)
+	Dropped                // the drawing leaves text out untold: an HTML comment, or a table cut (#313)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only
