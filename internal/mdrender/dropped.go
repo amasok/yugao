@@ -3,6 +3,8 @@ package mdrender
 import (
 	"bytes"
 	"html"
+	"regexp"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -10,6 +12,8 @@ import (
 	east "github.com/yuin/goldmark/extension/ast"
 	gtext "github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // maxNameBytes is the longest name not drawn that a body may have and still be drawn whole:
@@ -18,15 +22,17 @@ import (
 const maxNameBytes = 20
 
 // dropsText reports whether the drawing of doc, its tree as parsed, leaves out text of src with
-// nothing told: a link's title, what is after the language of a block of code, a cell past a
-// table's columns, a reference's definition, a link in an image's alt (#315). It is for the
-// screens that show all of a text.
+// nothing told, or draws it as other text: a link's title, what is after the language of a
+// block of code, a cell past a table's columns, a reference's definition, a link in an image's
+// alt, the end of a URL too long, an entity that is not drawn as GitHub does (#315). It is for
+// the screens that show all of a text. In a block of a file (Doc.Source) the definitions at
+// the top are those added to it, not its text.
 //
 // Those are looked for one by one, and then every letter of src has to be in what is drawn or
 // in what Markdown takes for itself: a place not thought of makes the body raw, and does not
 // hide what is there.
-func dropsText(doc ast.Node, src []byte) bool {
-	c := dropCheck{src: src, drawn: make([]bool, len(src)), left: map[rune]int{}, used: map[string]bool{}}
+func dropsText(doc ast.Node, src []byte, block bool) bool {
+	c := dropCheck{src: src, block: block, drawn: make([]bool, len(src)), left: map[rune]int{}, used: map[string]bool{}}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if _, ok := n.(*ast.Image); ok {
 			if entering {
@@ -64,6 +70,7 @@ func dropsText(doc ast.Node, src []byte) bool {
 // dropCheck is what dropsText knows of a body.
 type dropCheck struct {
 	src   []byte
+	block bool         // src is a block of a file, with definitions added
 	drawn []bool       // by byte of src
 	left  map[rune]int // letters not drawn, less those that are accounted for
 	alt   int          // how many images' alts the node visited is in
@@ -105,6 +112,8 @@ func (c *dropCheck) visit(n ast.Node) {
 	switch v := n.(type) {
 	case *ast.Text:
 		c.draws(v.Segment)
+		_, code := v.Parent().(*ast.CodeSpan)
+		c.lost = c.lost || misreads(string(v.Segment.Value(c.src)), code)
 	case *ast.RawHTML:
 		c.drawsAll(v.Segments)
 	case *ast.CodeBlock:
@@ -117,14 +126,20 @@ func (c *dropCheck) visit(n ast.Node) {
 	case *ast.FencedCodeBlock:
 		c.drawsAll(v.Lines())
 		if v.Info != nil {
-			c.name(bytes.TrimSpace(v.Info.Segment.Value(c.src)))
+			info := bytes.TrimSpace(v.Info.Segment.Value(c.src))
+			c.name(info)
+			// (of a block with nothing in it, nothing at all is drawn)
+			if len(info) > 0 && strings.TrimSpace(segmentsText(v.Lines(), c.src)) == "" {
+				c.lost = true
+			}
 		}
 	case *ast.Link:
-		c.link(v.Destination, v.Title, v.Reference)
+		c.link(v, v.Destination, v.Title, v.Reference)
 	case *ast.Image:
-		c.link(v.Destination, v.Title, v.Reference)
+		c.link(v, v.Destination, v.Title, v.Reference)
 	case *ast.AutoLink:
 		c.known(v.Label(c.src))
+		c.lost = c.lost || cutsURL(string(v.Label(c.src)))
 	case *emojiNode:
 		c.known([]byte(v.raw()))
 	case *ast.ListItem:
@@ -143,9 +158,64 @@ func (c *dropCheck) visit(n ast.Node) {
 	case *east.TableRow:
 		c.lost = c.lost || c.moreCells(v)
 	case *ast.LinkReferenceDefinition:
+		if _, top := v.Parent().(*ast.Document); top && c.block {
+			c.drawsAll(v.Lines()) // (it has a block of its own)
+			return
+		}
 		c.defs = append(c.defs, v)
 	}
 }
+
+// entity is a reference to a character as CommonMark has it: with its ";".
+var entity = regexp.MustCompile(`^&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|([A-Za-z][A-Za-z0-9]*));`)
+
+// misreads reports whether s, text of the body, is not drawn as what it says. The drawing
+// reads entities as HTML does ("&region" is "®ion"), also after a "\" and in code, and leaves
+// out the character of an entity that is not safe for the terminal.
+func misreads(s string, code bool) bool {
+	if !strings.Contains(s, "&") {
+		return false
+	}
+	read := html.UnescapeString(s)
+	if read == s {
+		return false
+	}
+	if code || termsafe.String(read) != read {
+		return true
+	}
+	escaped := false // by a "\"
+	for i := 0; i < len(s); i++ {
+		if s[i] != '&' {
+			escaped = s[i] == '\\' && !escaped
+			continue
+		}
+		one := s[i:]
+		if j := strings.IndexByte(one[1:], '&'); j >= 0 {
+			one = one[:1+j]
+		}
+		if html.UnescapeString(one) != one && (escaped || !isEntity(one)) {
+			return true
+		}
+		escaped = false
+	}
+	return false
+}
+
+// isEntity reports whether s starts with an entity of CommonMark.
+func isEntity(s string) bool {
+	m := entity.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	if m[1] == "" {
+		return true
+	}
+	_, ok := util.LookUpHTML5EntityByName(m[1])
+	return ok
+}
+
+// cutsURL reports whether clipURL leaves out any of u but the kind of its blanks.
+func cutsURL(u string) bool { return clipURL(u) != strings.Join(strings.Fields(u), "%20") }
 
 // name is a name that is not drawn.
 func (c *dropCheck) name(s []byte) {
@@ -158,20 +228,32 @@ func (c *dropCheck) name(s []byte) {
 	c.known(s)
 }
 
-// link is a link or an image. Its URL is drawn after it, but for one in an image's alt.
-func (c *dropCheck) link(url, title []byte, ref *ast.ReferenceLink) {
-	if len(bytes.TrimSpace(title)) > 0 || c.alt > 0 && len(url) > 0 {
+// link is n, a link or an image. Its URL is drawn after it, but for one in an image's alt. The
+// title of one by a reference is its definition's (dropsDefinition).
+func (c *dropCheck) link(n ast.Node, url, title []byte, ref *ast.ReferenceLink) {
+	if ref == nil && len(bytes.TrimSpace(title)) > 0 || c.alt > 0 && len(url) > 0 {
 		c.lost = true
 		return
+	}
+	label := ""
+	if ref != nil {
+		label = util.ToLinkReference(ref.Value)
+		if ref.Type == ast.ReferenceLinkFull { // (the others' label is their text)
+			if util.ToLinkReference([]byte(plainText(n, c.src, true))) == label {
+				c.known(ref.Value) // (so is this one's)
+			} else {
+				c.name(ref.Value)
+			}
+		}
+	}
+	if ref == nil || !c.used[label] { // (once for all the links of a definition)
+		c.lost = c.lost || misreads(string(url), false) || cutsURL(html.UnescapeString(string(url)))
 	}
 	if ref == nil {
 		c.known(url)
 		return
 	}
-	if ref.Type == ast.ReferenceLinkFull { // (the others' label is their text)
-		c.name(ref.Value)
-	}
-	c.used[util.ToLinkReference(ref.Value)] = true
+	c.used[label] = true
 }
 
 // moreCells reports whether the line of row goes on after its last column.
@@ -188,8 +270,8 @@ func (c *dropCheck) moreCells(row *east.TableRow) bool {
 }
 
 // dropsDefinition reports whether a definition says what is not drawn: one no link drawn has,
-// a second one of the same label with another URL, one with a title, one whose URL is cut. The
-// label and the URL of the others are drawn with the links.
+// a second one of the same label with another URL, one with a title. The label and the URL of
+// the others are drawn with the links (link looks at whether all of the URL is).
 func (c *dropCheck) dropsDefinition() bool {
 	first := map[string][]byte{} // the URL of a label's links: its first definition's
 	for _, d := range c.defs {
@@ -197,8 +279,7 @@ func (c *dropCheck) dropsDefinition() bool {
 		if _, ok := first[label]; !ok {
 			first[label] = d.Destination
 		}
-		if !c.used[label] || !bytes.Equal(first[label], d.Destination) || len(bytes.TrimSpace(d.Title)) > 0 ||
-			utf8.RuneCountInString(html.UnescapeString(string(d.Destination))) > MaxURLRunes {
+		if !c.used[label] || !bytes.Equal(first[label], d.Destination) || len(bytes.TrimSpace(d.Title)) > 0 {
 			return true
 		}
 		c.known(d.Label)

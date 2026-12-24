@@ -404,11 +404,11 @@ func (p *previewView) refresh(m *Model, i int) bool {
 	if ok && t.done {
 		return false
 	}
-	src := p.srcOf(i)
 	// All of it: the file is what is reviewed (overview-reading design.md 3).
-	res, drawn := m.mdr.Cached(src, p.bw, m.mdTheme(true))
+	j := mdJob{body: p.srcOf(i), width: p.bw, whole: true, block: true}
+	res, drawn := m.mdr.Cached(j.body, j.width, j.theme(m.mdTheme(true)))
 	if !drawn {
-		m.mdWant(src, p.bw, true)
+		m.mdWant(j)
 		return false
 	}
 	if res.Raw() {

@@ -3,6 +3,8 @@ package mdrender
 import (
 	"strings"
 	"testing"
+
+	gtext "github.com/yuin/goldmark/text"
 )
 
 // Text the drawing leaves out makes the body raw where all of it is shown (#315). Elsewhere it
@@ -10,6 +12,7 @@ import (
 func TestDroppedText(t *testing.T) {
 	t.Parallel()
 	const u = "https://a.example/"
+	long := u + strings.Repeat("a", MaxURLRunes)
 	for name, body := range map[string]string{
 		"link's title":               `[x](` + u + ` "secret")`,
 		"title of punctuation":       `[x](` + u + ` "!!!")`,
@@ -47,6 +50,24 @@ func TestDroppedText(t *testing.T) {
 		"link to a mark in an alt":   "![a [x](#) b](" + u + ")",
 		"image in an alt":            "![a ![x](https://b.example/secret) b](" + u + ")",
 		"title in an alt":            `![a [x](<> "secret") b](` + u + ")",
+		"long URL":                   "[x](" + long + ")",
+		"long URL of an image":       "![x](" + long + ")",
+		"long URL alone":             "<" + long + ">",
+		"language of an empty block": "```secret\n```",
+		"language of a blank block":  "```secret\n\n  \n```",
+		"entity not drawn":           "a&#x202e;b",
+		"entity of a control":        "a&#31;b",
+		"entity of a tag":            "a&#xE0041;b",
+		"entity not drawn, in a URL": "[x](" + u + "a&#x202e;b)",
+		"entity with no end":         "a?b=1&region=us",
+		"... in a URL":               "[x](" + u + "?a=1&region=us)",
+		"... in an image's URL":      "![x](" + u + "?a=1&region=us)",
+		"... in a definition's URL":  "[x]\n\n[x]: " + u + "?a=1&region=us",
+		"... in an alt":              "![a&region](" + u + ")",
+		"... a number":               "a &#35x",
+		"... of a longer name":       "a &notit; b",
+		"entity escaped":             `a \&lt; b`,
+		"entity in code":             "a `&lt;` b",
 	} {
 		for _, th := range []Theme{Dark, Light.WithASCII(true).WithNoColor(true)} {
 			if res := renderAs(t, body, 80, th.WithWhole(true)); res.Reason != Dropped || res.Text != body || res.Hidden != 0 {
@@ -63,6 +84,7 @@ func TestDroppedText(t *testing.T) {
 // with the links' URLs, and what the file has beside them is in the definitions' own block.
 func TestDroppedTextOfBlocks(t *testing.T) {
 	t.Parallel()
+	block := Dark.WithWhole(true).WithFileBlock(true)
 	const defs = "[a]: https://a.example/ \"title\"\n[b]: <https://b.example/x y>\n  'title\n  more'\n[c]: https://c.example/(c) (title)\n"
 	d, err := NewDoc([]byte("[a] [b] [c]\n\n- [a]\n\n> [d]\n>\n> [d]: https://d.example/\n\n> [e]\n>\n> [e]: https://e.example/ \"secret\"\n\n" + defs))
 	if err != nil {
@@ -73,13 +95,58 @@ func TestDroppedTextOfBlocks(t *testing.T) {
 		"", strings.Join(strings.Fields(defs), " "),
 	} {
 		if want == "" {
-			if res := renderAs(t, d.Source(i), 200, Dark.WithWhole(true)); res.Reason != Dropped {
+			if res := renderAs(t, d.Source(i), 200, block); res.Reason != Dropped {
 				t.Errorf("block %d: %v", i, res.Reason)
 			}
 			continue
 		}
-		if got, _ := oneLineOf(t, d.Source(i), 200, Dark.WithWhole(true)); got != want {
+		if got, _ := oneLineOf(t, d.Source(i), 200, block); got != want {
 			t.Errorf("block %d: %q, want %q", i, got, want)
+		}
+	}
+	// One that a block only seems to use is added too.
+	for _, s := range []string{
+		"Use `[a]` here **b**", "See [a](https://o.example/) **b**", "- [a] done **b**", "- [x] done **b**",
+		`a \[a] **b**`, "[a][other] **b**", "![a](https://o.example/i.png) **b**",
+	} {
+		d, err := NewDoc([]byte(s + "\n\n[x]: https://x.example/\n" + defs))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := renderAs(t, d.Source(0), 200, block); res.Raw() || !strings.Contains(d.Source(0), "]: https://") {
+			t.Errorf("%q: %v", d.Source(0), res.Reason)
+		}
+		if res := renderAs(t, d.Source(0), 200, Dark.WithWhole(true)); res.Reason != Dropped {
+			t.Errorf("%q as a text of its own: %v", d.Source(0), res.Reason)
+		}
+	}
+	// The file's own definitions are seen, whatever is next to them.
+	for _, s := range []string{
+		"[a]: https://a.example/ \"UNSEEN\"\ntext", "# h\n[a]: https://a.example/ \"UNSEEN\"\n# [a]", "- a\n\n[a]: https://a.example/ \"UNSEEN\"",
+		"- a\n\n  [a]: https://a.example/ \"UNSEEN\"", "> a\n\n[b]: /b\n[a]: https://a.example/ \"UNSEEN\"\n\n[a]",
+	} {
+		d, err := NewDoc([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := false
+		for i := range d.Blocks {
+			seen = seen || strings.Contains(renderAs(t, d.Source(i), 200, block).Text, "UNSEEN")
+		}
+		if !seen {
+			t.Errorf("%q: the title is not seen", s)
+		}
+	}
+}
+
+// Text that no check of its own finds is found by the count of the letters: here the tree is
+// of the start of src only.
+func TestDroppedTextNotThoughtOf(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]bool{"a": false, "a\n---!": false, "a b": true, "a 秘": true, "aa": true} {
+		doc := newParser().Parse(gtext.NewReader([]byte("a")))
+		if got := dropsText(doc, []byte(src), false); got != want {
+			t.Errorf("%q: %v", src, got)
 		}
 	}
 }
@@ -94,6 +161,10 @@ func TestNothingDropped(t *testing.T) {
 		"used twice":                "[x] [X] [t][x]\n\n[x]: " + u,
 		"the same definition again": "[x]\n\n[x]: " + u + "\n[x]: " + u,
 		"label of words, its text":  "see [Getting  Started]\n\n[getting started]: " + u,
+		"a long name, its text":     "[The Getting Started guide][the getting started  guide]\n\n[the getting started guide]: " + u,
+		"no text in code":           "```\n```\n\na",
+		"entities in URLs":          "[x](" + u + "?a=1&amp;b=2) [y](" + u + "?a=1&b=2) <" + u + "?a=1&region=us>",
+		"an & alone":                "a & b &nosuch; &nosuch `a && b & c`",
 		"marks in a label":          "[*x*][]\n\n[*x*]: " + u,
 		"definition before its use": "[x]: " + u + "\n\n> [x]",
 		"image by a definition":     "![x]\n\n[x]: " + u + "i.png",

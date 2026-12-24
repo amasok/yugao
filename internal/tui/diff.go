@@ -153,7 +153,7 @@ func (*diffView) hidesMD(*Model) bool { return true }
 // drawing command collects what a drawing of the screen asks for).
 func (d *rowList) askMD(m *Model) {
 	for _, j := range d.mdJobs {
-		m.mdWant(j.body, j.width, j.whole)
+		m.mdWant(j)
 	}
 }
 

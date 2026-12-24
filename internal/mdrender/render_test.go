@@ -156,8 +156,8 @@ func TestRenderURLEntitiesAndAutolinkClip(t *testing.T) {
 	t.Parallel()
 	got := plain(render(t, "[q](https://a.example/?x=1&amp;y=2) ![i](https://b.example/?a&amp;b)").Text)
 	mustContain(t, got, "⟨https://a.example/?x=1&y=2⟩", "⟨https://b.example/?a&b⟩")
-	long := "https://auto.example/" + strings.Repeat("a", 3000)
-	got = strings.ReplaceAll(plain(renderAs(t, "<"+long+">", 80, Dark.WithWhole(true)).Text), "\n", "")
+	long := "https://a@auto.example/" + strings.Repeat("a", 3000) // (with an "@" it is not shortened)
+	got = strings.ReplaceAll(plain(render(t, "<"+long+">").Text), "\n", "")
 	if !strings.Contains(got, long[:MaxURLRunes]+"…") || strings.Contains(got, long[:MaxURLRunes+1]) {
 		t.Errorf("autolink not cut at %d", MaxURLRunes)
 	}
@@ -224,8 +224,8 @@ func TestRenderLimits(t *testing.T) {
 
 func TestRenderClipsURL(t *testing.T) {
 	t.Parallel()
-	long := "https://long.example/" + strings.Repeat("a", 3000)
-	got := plain(renderAs(t, "[x]("+long+")", 80, Dark.WithWhole(true)).Text)
+	long := "https://a@long.example/" + strings.Repeat("a", 3000) // (with an "@" it is not shortened)
+	got := plain(render(t, "[x]("+long+")").Text)
 	got = strings.ReplaceAll(got, "\n", "")
 	if !strings.Contains(got, long[:MaxURLRunes]+"…⟩") || strings.Contains(got, long[:MaxURLRunes+1]) {
 		t.Errorf("URL not cut at %d", MaxURLRunes)

@@ -263,6 +263,21 @@ func TestMDPlacesDroppedText(t *testing.T) {
 	}
 }
 
+// In a file's preview a block is raw for its own text only, not for the definitions added to
+// draw it, of which one has a title and one is not used (#315).
+func TestPreviewDroppedText(t *testing.T) {
+	t.Parallel()
+	const src = "**one** `m[a]` [b]\n\n**two** [x](https://x.example/ \"UNSEEN\")\n\n[a]: https://a.example/\n[b]: https://b.example/ \"title\"\n"
+	m, _ := previewOf(t, src, readmodel.DiffFile{Path: "a.md", Status: "modified"})
+	drawMD(m)
+	s := screenOf(m)
+	for _, want := range []string{" one \u00a0m[a]\u00a0 b ⟨https://b.example/⟩", `**two** [x](https://x.example/ "UNSEEN")`, `[b]: https://b.example/ "title"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q:\n%s", want, s)
+		}
+	}
+}
+
 // Text that looks like the line that tells is under the real one, whose count it does not
 // change; the first lines, which a cut frame and the summary keep, have it; the line is cut
 // to a narrow screen.

@@ -124,8 +124,21 @@ func (t Theme) WithWhole(on bool) Theme {
 	return t &^ wholeTheme
 }
 
+// blockTheme marks a theme for a block of a file (Doc.Source): the definitions Source adds are
+// not text of the block, so that none of them makes it raw (#315). Without wholeTheme it says
+// nothing. It must not be used for any other text: what a definition says would not be told.
+const blockTheme Theme = 16
+
+// WithFileBlock is t for what Doc.Source returns (on), or for any other text (off).
+func (t Theme) WithFileBlock(on bool) Theme {
+	if on {
+		return t | blockTheme
+	}
+	return t &^ blockTheme
+}
+
 // themeMarks are the marks a theme may have beside Dark or Light.
-const themeMarks = asciiTheme | plainTheme | wholeTheme
+const themeMarks = asciiTheme | plainTheme | wholeTheme | blockTheme
 
 // Light reports whether t is for a light background, whatever its marks.
 func (t Theme) Light() bool { return t&^themeMarks == Light }
