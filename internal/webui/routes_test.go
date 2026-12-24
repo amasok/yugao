@@ -98,6 +98,9 @@ func TestRoutesAreGuarded(t *testing.T) {
 func TestRegistrationRoutesAreGuarded(t *testing.T) {
 	t.Parallel()
 	c := startReg(t, RegisterOptions{})
+	// Without the CSRF token: 404 and 405 come before the checks of a POST, which would
+	// call the registration off.
+	noCSRF := func(r *http.Request) { r.Header.Del("X-Yugao-CSRF") }
 	paths := map[string]bool{}
 	for _, rt := range c.reg.routes() {
 		paths[rt.path] = true
@@ -105,7 +108,7 @@ func TestRegistrationRoutesAreGuarded(t *testing.T) {
 		if rt.method == http.MethodPost {
 			other = http.MethodGet
 		}
-		if code, _ := c.do(other, rt.path, nil); code != http.StatusMethodNotAllowed {
+		if code, _ := c.do(other, rt.path, nil, noCSRF); code != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s = %d", other, rt.path, code)
 		}
 	}
@@ -117,7 +120,7 @@ func TestRegistrationRoutesAreGuarded(t *testing.T) {
 	}
 	for _, path := range unknown {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			if code, _ := c.do(method, path, nil); code != http.StatusNotFound {
+			if code, _ := c.do(method, path, nil, noCSRF); code != http.StatusNotFound {
 				t.Errorf("%s %s = %d", method, path, code)
 			}
 		}
@@ -133,7 +136,7 @@ func TestRegistrationRoutesAreGuarded(t *testing.T) {
 		t.Run(rt.path, func(t *testing.T) {
 			t.Parallel()
 			c := startReg(t, RegisterOptions{})
-			code, _ := c.do(rt.method, rt.path, map[string]any{}, func(r *http.Request) { r.Header.Del("X-Yugao-CSRF") })
+			code, _ := c.do(rt.method, rt.path, map[string]any{}, noCSRF)
 			if code != http.StatusForbidden {
 				t.Errorf("without the CSRF token = %d", code)
 			}
