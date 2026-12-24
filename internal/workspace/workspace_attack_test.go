@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the registration and the looking under the folder (cross-repo-view design.md 3-4).
@@ -74,11 +76,12 @@ func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- x.f.Add([]Repo{{Name: "a"}}) }()
-	select {
-	case err := <-done:
+	held := await.Poll(func() bool {
+		return len(done) > 0 || await.Blocked("filelock.", "workspace.TestAttackLiveLockIsNotTakenOverByAge")
+	})
+	if len(done) > 0 || !held {
 		unlock()
-		t.Fatalf("Add went on while the lock was held (err = %v)", err)
-	case <-time.After(300 * time.Millisecond):
+		t.Fatalf("Add went on while the lock was held (err = %v)", <-done)
 	}
 	unlock()
 	if err := <-done; err != nil {

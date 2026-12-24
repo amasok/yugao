@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // A worktree is removed whole or not at all, as far as yugao can (#258).
@@ -29,9 +29,9 @@ func TestRemoveNotStoppedInTheMiddle(t *testing.T) {
 	defer stop()
 	f.repo.beforeRemove = func() {
 		go func() {
-			for there(filepath.Join(f.tree, "many", "0", "0")) && there(filepath.Join(f.tree, "b.txt")) {
-				time.Sleep(100 * time.Microsecond)
-			}
+			await.Poll(func() bool {
+				return !there(filepath.Join(f.tree, "many", "0", "0")) || !there(filepath.Join(f.tree, "b.txt"))
+			})
 			stop()
 		}()
 	}

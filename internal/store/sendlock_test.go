@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"testing"
-	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The send lock is held until its holder lets go of it, not until the holder is told to
@@ -21,15 +23,18 @@ func TestSendLockHeldWhenStopped(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		told := make(chan struct{})
+		context.AfterFunc(sctx, func() { close(told) })
 		stop()
-		for range 20 { // another process, for a while after the stop
+		await.Closed(t, "what follows the stop", told)
+		for range 20 { // another process, again and again after the stop
 			if free, err := lockFile(ctx, file); !errors.Is(err, ErrSendLocked) {
 				if err == nil {
 					free()
 				}
 				t.Fatalf("another process got the lock of a sender told to stop: %v", err)
 			}
-			time.Sleep(5 * time.Millisecond)
+			runtime.Gosched()
 		}
 		unlock()
 		again, err := s.LockSend(ctx)

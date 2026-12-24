@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 func me(*net.UnixConn) (int, error) { return os.Getuid(), nil }
@@ -118,8 +120,7 @@ func TestReadLineAttackClosedAndZeroWait(t *testing.T) {
 	})
 	t.Run("a wait already over", func(t *testing.T) {
 		s, c := pair(t, ln, p)
-		_, _ = c.Write([]byte("x\n"))
-		time.Sleep(20 * time.Millisecond)
+		_, _ = c.Write([]byte("x\n")) // there to be read once Write returns
 		if _, err := ReadLine(s, 1024, 0, me); !errors.Is(err, ErrBadLine) {
 			t.Errorf("%v", err)
 		}
@@ -484,7 +485,8 @@ func serveWith(t *testing.T, ctx context.Context, max int, handle func(*net.Unix
 // back (a long run of connections one after another is all served).
 func TestServeAttackPeakAndSlotsReturn(t *testing.T) {
 	ln, p := listen(t, shortDir(t))
-	var cur, peak, served atomic.Int32
+	var cur, peak, served, refused atomic.Int32
+	// The places are held until all the connections past the bound were closed.
 	serveWith(t, context.Background(), 3, func(c *net.UnixConn) {
 		defer c.Close()
 		n := cur.Add(1)
@@ -494,9 +496,10 @@ func TestServeAttackPeakAndSlotsReturn(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(20 * time.Millisecond)
+		await.Poll(func() bool { return refused.Load() >= 30-3 && peak.Load() >= 3 })
 		served.Add(1)
 		cur.Add(-1)
+		_, _ = c.Write([]byte("s"))
 	}, ln)
 	var wg sync.WaitGroup
 	for range 30 {
@@ -505,16 +508,19 @@ func TestServeAttackPeakAndSlotsReturn(t *testing.T) {
 			defer wg.Done()
 			c, err := net.Dial("unix", p)
 			if err != nil {
+				refused.Add(1)
 				return
 			}
-			_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
-			_, _ = c.Read(make([]byte, 1))
+			_ = c.SetReadDeadline(time.Now().Add(await.Max))
+			if n, _ := c.Read(make([]byte, 1)); n == 0 {
+				refused.Add(1)
+			}
 			c.Close()
 		}()
 	}
 	wg.Wait()
-	if peak.Load() > 3 {
-		t.Errorf("peak %d over the bound 3", peak.Load())
+	if peak.Load() != 3 {
+		t.Errorf("peak %d, want the bound 3", peak.Load())
 	}
 	if served.Load() == 0 {
 		t.Error("none served")
@@ -553,7 +559,7 @@ func TestServeAttackBoundIsShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c1.Close()
-	waitFor(t, func() bool { return in.Load() == 1 })
+	await.Until(t, "a connection being handled", func() bool { return in.Load() == 1 })
 	c2, err := net.Dial("unix", p2)
 	if err != nil {
 		t.Fatal(err)
@@ -584,15 +590,19 @@ func TestServeAttackCloseWaitsForHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	waitFor(t, func() bool { return in.Load() == 1 })
+	await.Until(t, "a connection being handled", func() bool { return in.Load() == 1 })
 	closed := make(chan struct{})
 	go func() { ss.Close(); close(closed) }()
-	waitFor(t, func() bool { return !exists(p) })
-	select {
-	case <-closed:
-		t.Fatal("Close returned while a handler was running")
-	case <-time.After(100 * time.Millisecond):
-	}
+	await.Until(t, "the socket's removal", func() bool { return !exists(p) })
+	await.Until(t, "Close waits for the handler", func() bool {
+		select {
+		case <-closed:
+			t.Fatal("Close returned while a handler was running")
+			return true
+		default:
+			return await.Blocked("sync.(*WaitGroup).Wait(", "localsock.(*Sockets).Close(", "localsock.TestServeAttackCloseWaitsForHandlers")
+		}
+	})
 	if c2, err := net.Dial("unix", p); err == nil {
 		c2.Close()
 		t.Error("a new connection was accepted while closing")
@@ -653,9 +663,9 @@ func TestServeAttackContextStops(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer c.Close()
-		waitFor(t, func() bool { return in.Load() == 1 })
+		await.Until(t, "a connection being handled", func() bool { return in.Load() == 1 })
 		cancel()
-		waitFor(t, func() bool { return !exists(p) })
+		await.Until(t, "the socket's removal", func() bool { return !exists(p) })
 		close(release)
 		ss.Close() // returns: the handler is done
 	})
@@ -664,7 +674,7 @@ func TestServeAttackContextStops(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
-		waitFor(t, func() bool { return !exists(p) })
+		await.Until(t, "the socket's removal", func() bool { return !exists(p) })
 	})
 	t.Run("Close then the context", func(t *testing.T) {
 		ln, p := listen(t, shortDir(t))
@@ -672,7 +682,7 @@ func TestServeAttackContextStops(t *testing.T) {
 		ss := Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
 		ss.Close()
 		cancel()
-		time.Sleep(20 * time.Millisecond)
+		ss.Close()
 		if exists(p) {
 			t.Error("left")
 		}

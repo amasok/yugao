@@ -306,11 +306,11 @@ func TestAttackConcurrentReplyBodyAndWithTaskLink(t *testing.T) {
 	wantJaTask := WithTaskLink(i18n.Ja, "body", link)
 
 	defer i18n.SetDefault(i18n.Ja)
-	var wg sync.WaitGroup
+	var wg, flip sync.WaitGroup
 	stop := make(chan struct{})
-	wg.Add(1)
+	flip.Add(1)
 	go func() {
-		defer wg.Done()
+		defer flip.Done()
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -346,7 +346,7 @@ func TestAttackConcurrentReplyBodyAndWithTaskLink(t *testing.T) {
 		}()
 	}
 
-	time.Sleep(5 * time.Millisecond)
+	wg.Wait() // the default changes all along
 	close(stop)
-	wg.Wait()
+	flip.Wait()
 }

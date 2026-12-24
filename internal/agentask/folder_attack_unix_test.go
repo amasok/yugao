@@ -15,22 +15,19 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/privfile"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // onQuestion runs fn(answerPath, questionPath) once the question is in dir.
 func onQuestion(dir string, fn func(answer, question string)) {
 	go func() {
-		for range 1000 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				fn(strings.TrimSuffix(qs[0], ".question.md")+".answer.md", qs[0])
-				return
-			}
-			time.Sleep(2 * time.Millisecond)
+		if q := questionIn(dir); q != "" {
+			fn(strings.TrimSuffix(q, ".question.md")+".answer.md", q)
 		}
 	}()
 }
@@ -108,11 +105,14 @@ func TestFolderAttackFifoAndDirAnswers(t *testing.T) {
 	}
 }
 
+// The clock is a bubble's (the files' own times are the machine's, and only compared with
+// each other): the writer pauses less than settle, however loaded the machine is.
 func TestFolderAttackGrowingAnswerNotReadEarly(t *testing.T) {
+	synctest.Test(t, growingAnswerNotReadEarly)
+}
+
+func growingAnswerNotReadEarly(t *testing.T) {
 	f, dir := fastFolder(t, 10*time.Second)
-	// The writer pauses 15 ms between writes; a settle well above any pause a loaded
-	// machine puts on it keeps the half-written answer from looking settled.
-	f.settle = time.Second
 	const n = 30
 	onQuestion(dir, func(a, _ string) {
 		w, err := os.OpenFile(a, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -122,7 +122,7 @@ func TestFolderAttackGrowingAnswerNotReadEarly(t *testing.T) {
 		defer w.Close()
 		for range n {
 			_, _ = w.WriteString("x")
-			time.Sleep(15 * time.Millisecond)
+			synctest.Sleep(f.settle - f.poll) // the reader looks some times meanwhile
 		}
 	})
 	ans, err := askWithin(t, f, context.Background())
@@ -299,19 +299,19 @@ func TestFolderAttackFileLimit(t *testing.T) {
 func onQuestionFor(dir string, fn func(answer string)) {
 	go func() {
 		start := time.Now().Add(-time.Second)
-		for range 1000 {
+		await.Poll(func() bool {
 			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
 			for _, q := range qs {
 				if fi, err := os.Lstat(q); err == nil && fi.ModTime().After(start) && fi.Mode().Perm() == 0o600 {
 					b, _ := os.ReadFile(q)
 					if string(b) == "q" {
 						fn(strings.TrimSuffix(q, ".question.md") + ".answer.md")
-						return
+						return true
 					}
 				}
 			}
-			time.Sleep(2 * time.Millisecond)
-		}
+			return false
+		})
 	}()
 }
 

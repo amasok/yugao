@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
@@ -292,7 +293,10 @@ func TestOthersNoRetryOn401RateLimitOrTimeout(t *testing.T) {
 		fake.Wrap(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if len(fake.Queries()) > 1 {
-					time.Sleep(150 * time.Millisecond)
+					// Never answered: the caller goes away (seen once its request is read).
+					_, _ = io.Copy(io.Discard, r.Body)
+					<-r.Context().Done()
+					return
 				}
 				next.ServeHTTP(w, r)
 			})

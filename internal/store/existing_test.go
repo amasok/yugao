@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/repopath"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The stores the cross-repo view opens without making them
@@ -109,7 +110,10 @@ func TestRawExecWaitsWhenBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(200*time.Millisecond, func() { tx.Rollback() })
+	go func() {
+		await.Poll(func() bool { return await.Blocked("[sleep", "store.rawExec(", "store.TestRawExecWaitsWhenBusy(") })
+		tx.Rollback()
+	}()
 	rawExec(t, c, `CREATE TABLE waited (x)`)
 	rawExecOne(t, c, `INSERT INTO waited VALUES (1)`)
 }
@@ -722,7 +726,10 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 			s, err := OpenInRepo(bg, foundAt(c))
 			other <- opened{s, err}
 		}()
-		time.Sleep(200 * time.Millisecond) // the other open waits for the write lock
+		// The other open waits for the write lock (or was told that it is busy).
+		await.Until(t, "the other open waiting", func() bool {
+			return len(other) > 0 || await.Blocked("[sleep", "store.OpenInRepo(", "store.TestOpenMigrateFromIsOneTransaction")
+		})
 	}
 	s, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	if err != nil {

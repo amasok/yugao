@@ -148,11 +148,10 @@ func TestAttackEventsFollowReviewsMixedLinesStayWhole(t *testing.T) {
 		// Events of the stores all along the watch's second reading (at 12 minutes).
 		const events = 900
 		for i := 0; i < events; i++ {
-			time.Sleep(time.Second)
+			synctest.Sleep(time.Second)
 			store.add()
 		}
-		time.Sleep(3 * time.Second)
-		synctest.Wait()
+		synctest.Sleep(3 * time.Second)
 		cancel()
 		<-done
 

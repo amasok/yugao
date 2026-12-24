@@ -84,7 +84,9 @@ func TestLockExclusive(t *testing.T) {
 				if in.Add(1) != 1 {
 					overlaps.Add(1)
 				}
-				time.Sleep(time.Millisecond)
+				for range 200 {
+					runtime.Gosched() // the others run while this one holds it
+				}
 				in.Add(-1)
 				u()
 			}

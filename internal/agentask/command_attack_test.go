@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The attack tests of Issue #35 stage 1 (design-command.md), ported from asagao's
@@ -45,18 +46,16 @@ func readPid(t *testing.T, file string) int {
 // is still there when the wait ends, so the wait only covers the reaping.
 func mustBeGone(t *testing.T, pid int) {
 	t.Helper()
-	const reapWait = 10 * time.Second
-	deadline := time.Now().Add(reapWait)
-	for {
-		err := syscall.Kill(pid, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			return
-		}
-		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
-			t.Fatalf("process %d is left behind after %v: %v", pid, reapWait, err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	const reapWait = 10 * time.Second // well under the sleep 60
+	var err error
+	start := time.Now()
+	await.Poll(func() bool {
+		err = syscall.Kill(pid, 0)
+		return errors.Is(err, syscall.ESRCH) || time.Since(start) > reapWait
+	})
+	if !errors.Is(err, syscall.ESRCH) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		t.Fatalf("process %d is left behind after %v: %v", pid, reapWait, err)
 	}
 }
 
@@ -81,11 +80,10 @@ func TestAttackCancelKillsTermIgnoringGroup(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := attackCmd([]string{script(t, body)}, time.Minute)
 	go func() {
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) != "" {
-				break
-			}
-		}
+		await.Poll(func() bool {
+			b, err := os.ReadFile(pidFile)
+			return err == nil && strings.TrimSpace(string(b)) != ""
+		})
 		cancel()
 	}()
 	_, err := c.Ask(ctx, "")
@@ -99,13 +97,18 @@ func TestAttackCancelledBeforeStartRunsNothing(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "ran")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := attackCmd([]string{script(t, "touch "+marker+"; echo hi")}, time.Minute).Ask(ctx, "q")
-	if !errors.Is(err, context.Canceled) {
+	c := attackCmd([]string{script(t, "touch "+marker+"; echo hi")}, time.Minute)
+	if _, err := c.Ask(ctx, "q"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	// Ask returns once the command's group is stopped: nothing makes the marker after it.
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("the command was run")
+	}
+	// Nor was it begun and stopped at once: it does not come to make its folder.
+	t.Setenv("TMPDIR", filepath.Join(filepath.Dir(marker), "none"))
+	if _, err := c.Ask(ctx, "q"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("begun: err = %v", err)
 	}
 }
 
