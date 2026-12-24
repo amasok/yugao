@@ -532,6 +532,10 @@ func fill(t *testing.T, v reflect.Value, path string) {
 			fill(t, v.Index(i), fmt.Sprintf("%s[%d]", path, i))
 		}
 	case reflect.Struct:
+		if v.Type() == reflect.TypeFor[time.Time]() { // of an Op; no payload has one
+			v.Set(reflect.ValueOf(time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC)))
+			return
+		}
 		for i := range v.NumField() {
 			f := v.Type().Field(i)
 			if !f.IsExported() {
