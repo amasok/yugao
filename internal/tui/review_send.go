@@ -5,6 +5,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Sending the review of another person's pull request (openspec/changes/archive/
@@ -14,13 +15,8 @@ import (
 
 type (
 	reviewPrepMsg struct {
-		id   string
-		pv   readmodel.ReviewPreview
-		err  error
-		note string
-		// As respPrepMsg's.
-		reread bool
-		at     *asked
+		prepAsk
+		late.Reply[changeTicket, prepRead[readmodel.ReviewPreview]]
 	}
 	reviewApprovedMsg struct {
 		id  string
@@ -36,15 +32,19 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 	id, p := m.ov.ID, m.opt.Publish
 	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
-	at := askedFor[*sendAllView](m)
+	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*sendAllView](m)}
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
-		return reviewPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
+		return reviewPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.ReviewPreview]{pv, err})}
 	}
 }
 
 func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
-	pv := msg.pv
+	got, ok := msg.Take(m.sendSlot(msg.prepAsk))
+	if !ok {
+		return m.sendNotTaken(msg.prepAsk)
+	}
+	pv := got.pv
 	back := false
 	// The mode and the kind chosen hold while the screen is open (also when it is made again).
 	if old := m.sendShown(msg.id); old != nil && old.rev != nil {
@@ -57,7 +57,7 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		back = carryEvent(&pv, old.rev) || old.kindBack
 	}
 	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv, kindBack: back}, msg.err, msg.note, msg.reread, msg.at)
+	return m.gotSendPrep(msg.prepAsk, &sendAllView{rev: &pv, kindBack: back}, got.err)
 }
 
 // carryEvent keeps on pv, the screen made again, the kind old had

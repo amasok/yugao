@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
@@ -183,7 +184,7 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		t.Parallel()
 		h, _ := goneTo(t)
 		p := readOf(h.kept[0].(innerMsg)).(respPrepMsg)
-		p.err = errors.New("offline")
+		p.Reply = respPrep(p.id, readmodel.RespondPreview{}, errors.New("offline")).Reply
 		h.give(late.Of(h.c.ticket(), tea.Msg(p)))
 		h.press("S")
 		h.give(h.kept[1])
@@ -197,7 +198,9 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		h, _ := goneTo(t)
 		m := h.c.inner
 		at := askedFor[*mergeView](m)
-		m.gotMergePrep(mergePrepMsg{id: m.changeID, pv: mergePreview(m.changeID), at: at})
+		msg := mergePrep(m.changeID, mergePreview(m.changeID), nil)
+		msg.at = at
+		m.gotMergePrep(msg)
 		if !onTop[*mergeView](m) {
 			t.Fatal("not opened")
 		}

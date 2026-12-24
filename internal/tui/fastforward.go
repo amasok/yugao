@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The fast-forward (design.md 5.7, 5.2): GitHub's branch has commits the local one has
@@ -26,14 +27,9 @@ type ffView struct {
 
 type (
 	ffPrepMsg struct {
-		id   string
-		pv   readmodel.FFPreview
-		err  error
-		note string // what to say once it opened ("設定が変わりました")
-		// again is the screen that asked to be read again; nil, at is where it was asked for
-		// (late_screen.go).
-		again *ffView
-		at    *asked
+		prepAsk
+		again *ffView // the screen that asked to be read again (nil exactly when not reread)
+		late.Reply[changeTicket, prepRead[readmodel.FFPreview]]
 	}
 	ffDoneMsg struct {
 		id  string
@@ -53,10 +49,10 @@ func (m *Model) openFastForward(again *ffView, note string) tea.Cmd {
 		again.reading = true
 	}
 	m.setStatus(tPubAsking.In(m.lang))
-	at := askedFor[*ffView](m)
+	ask := prepAsk{id: id, note: note, reread: again != nil, at: askedFor[*ffView](m)}
 	return func() tea.Msg {
 		pv, err := f.PrepareFastForward(m.ctx, me, id)
-		return ffPrepMsg{id: id, pv: pv, err: err, note: note, again: again, at: at}
+		return ffPrepMsg{prepAsk: ask, again: again, Reply: late.Of(ask.ticket(), prepRead[readmodel.FFPreview]{pv, err})}
 	}
 }
 
@@ -73,26 +69,24 @@ func (m *Model) ffOverviewKey(s string) (tea.Cmd, bool) {
 }
 
 func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
-	fs := &ffView{pv: msg.pv}
-	if msg.again != nil {
-		if !containsView(m.stack, msg.again) {
-			return nil // closed meanwhile
-		}
-		if msg.err != nil {
-			m.drop(msg.again)
-			m.setErr(msg.err)
-			return nil
-		}
-		m.swap(msg.again, fs, false) // (what runs changed)
-		m.noteStatus(msg.note)
-		return nil
-	}
-	if msg.id != m.changeID {
+	reread := msg.again != nil
+	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, reread && containsView(m.stack, msg.again)))
+	fs := &ffView{pv: got.pv}
+	switch {
+	case !ok && !reread:
 		m.notOpened(msg.at)
 		return nil
-	}
-	if msg.err != nil {
-		m.setErr(msg.err)
+	case !ok:
+		return nil // closed meanwhile
+	case got.err != nil:
+		if reread {
+			m.drop(msg.again)
+		}
+		m.setErr(got.err)
+		return nil
+	case reread:
+		m.swap(msg.again, fs, false) // (what runs changed)
+		m.noteStatus(msg.note)
 		return nil
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {

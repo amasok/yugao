@@ -48,24 +48,27 @@ var lateMsgs344 = map[string]struct {
 	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
 	"convMsg":       {byHand, "the key of the conversation shown, else read again"},
 	"watchMsg":      {byHand, "the change open, else what was shown is taken away"},
-	"revLookupMsg":  {byHand, "the change open, and its confirmation screen's input of a name"},
+	"revLookupMsg":  {byReply, "the change open, and its confirmation screen's input of a name"},
 	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
 	"dvMsg":         {byAny, "the store's version: every reading"},
 
 	// The repository's screen: what opens a screen or a question.
-	"prepMsg":           {byHand, "the change open and openLate's place (at); read again, the screen still there"},
-	"respPrepMsg":       {byHand, "gotSendPrep: the change open and openLate's place (at); read again, the screen still there"},
-	"reviewPrepMsg":     {byHand, "gotSendPrep: the change open and openLate's place (at); read again, the screen still there"},
-	"mergePrepMsg":      {byHand, "the change open and openLate's place (at)"},
-	"editPrepMsg":       {byHand, "the change open and openLate's place (at); read again, the screen still there"},
-	"linkPrepMsg":       {byHand, "the change open and openLate's place (at)"},
-	"ffPrepMsg":         {byHand, "the change open and openLate's place (at); read again, the screen still there"},
+	// A confirmation screen's reading is taken for its change (a failure is said wherever the
+	// user is in it), and what it opens is held against its place by openLate (at), which may
+	// wait there.
+	"prepMsg":           {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
+	"respPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
+	"reviewPrepMsg":     {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
+	"mergePrepMsg":      {byReply, "the change open, then openLate's place (at)"},
+	"editPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
+	"linkPrepMsg":       {byReply, "the change open, then openLate's place (at)"},
+	"ffPrepMsg":         {byReply, "the change open, then openLate's place (at); read again, the screen still there"},
 	"findLinkMsg":       {byHand, "askLate's place (at); an error anywhere"},
 	"candidatesMsg":     {byHand, "askLate's place (at); an error anywhere"},
 	"othersReadMsg":     {byHand, "askLate's place (at); an error anywhere"},
 	"theirsSettingsMsg": {byHand, "askLate's place (at); an error anywhere"},
-	"pubDiffMsg":        {byHand, "the confirmation screen of what it is the diff of (diffOf)"},
-	"respDiffMsg":       {byHand, "the confirmation screen of what it is the diff of (diffOf)"},
+	"pubDiffMsg":        {byReply, "the confirmation screen of what it is the diff of (diffOf)"},
+	"respDiffMsg":       {byReply, "the confirmation screen of what it is the diff of (diffOf), left for the diff too"},
 
 	// The repository's screen: the end of a write, a sending or a sync.
 	"doneMsg":           {byAny, "a write's end is said anywhere"},
@@ -153,7 +156,7 @@ var lateMsgs344 = map[string]struct {
 	"glyphTimeoutMsg":  {byNone, "a timer"},
 	"mdRetryMsg":       {byNone, "a timer"},
 	"mdDoneMsg":        {byNone, "the drawer's end: what is drawn is kept by its text"},
-	"groupMsg":         {byNone, "a function that checks for itself"},
+	"groupMsg":         {byNone, "a function that checks for itself (what a group's first y read: openLate's place, then the group's reading, seq)"},
 	"navOutMsg":        {byNone, "the screen gone into asks to go back"},
 	"quitMsg":          {byNone, "a request from outside"},
 	"remoteMsg":        {byNone, "a request from outside"},

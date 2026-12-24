@@ -22,9 +22,9 @@ func TestCopyAttackSendAllViewYApproves(t *testing.T) {
 			m, c := viewModel(t, func(o *Options) { o.Publish, o.Scope = p, "acme/api" })
 			m.ov.PRNumber = 12
 			if name == "resp" {
-				m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+				m.update(respPrep(c.ov.ID, respPV(c.ov.ID), nil))
 			} else {
-				m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+				m.update(reviewPrep(c.ov.ID, reviewPV(), nil))
 			}
 			if !onTop[*sendAllView](m) {
 				t.Fatalf("%s: no screen to send", name)

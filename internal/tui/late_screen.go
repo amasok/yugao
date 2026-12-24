@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // A confirmation screen opens once its read ended, not by the key just pressed (#299), so
@@ -52,6 +53,46 @@ func askedFor[T view](m *Model) *asked {
 	at := m.askedHere()
 	at.kind = reflect.TypeFor[T]()
 	return at
+}
+
+// changeTicket is the change something was asked for on.
+type changeTicket string
+
+// changeSlot takes what was asked for on the change open.
+func (m *Model) changeSlot() late.Slot[changeTicket] { return late.At(changeTicket(m.changeID)) }
+
+// prepAsk is what the reading of a confirmation screen was asked for with, known also when
+// its answer is not taken.
+type prepAsk struct {
+	id   string // the change
+	note string // what to say once it opened ("画面を開いたあとに内容が変わりました")
+	// reread: asked for by a screen open then. Closed meanwhile, it does not open again.
+	// Else at is where it was asked for (nil: here).
+	reread bool
+	at     *asked
+}
+
+func (a prepAsk) ticket() changeTicket { return changeTicket(a.id) }
+
+// replaces reports whether the reading is for the screen there (there: its change has one)
+// to be put in its place, not to be opened.
+func (a prepAsk) replaces(there bool) bool { return a.reread || a.at == nil && there }
+
+// prepSlot takes the reading asked for with a: to be opened, on its change (openLate then
+// holds it against its place too); to replace a screen (again), wherever the user is, as
+// long as that waits for it (the screen was looked for by the change of a: waits is what
+// guards it, not the ticket).
+func (m *Model) prepSlot(a prepAsk, again, waits bool) late.Slot[changeTicket] {
+	if again {
+		return late.At(a.ticket()).If(waits)
+	}
+	return m.changeSlot()
+}
+
+// prepRead is a confirmation screen read.
+type prepRead[T any] struct {
+	pv  T
+	err error
 }
 
 // lateScreen is what opens the screen asked for at at, waiting.

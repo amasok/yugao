@@ -28,7 +28,7 @@ func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
 	if !strings.Contains(m.status, "読み直しています") {
 		t.Errorf("status = %q", m.status)
 	}
-	m.gotReviewPrep(reviewPrepMsg{id: "c1", pv: reviewPV()})
+	m.gotReviewPrep(reviewPrep("c1", reviewPV(), nil))
 	if cmd := reviewSendOf(m).key(m, "y"); cmd == nil {
 		t.Errorf("y after the screen was read again: status %q", m.status)
 	}
@@ -66,11 +66,11 @@ func TestPublishYWaitsWhileReadAgain(t *testing.T) {
 	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved while the screen was read again")
 	}
-	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
+	m.gotPrep(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
 	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved after the first of two reads")
 	}
-	m.gotPrep(prepMsg{id: "c1", pv: readmodel.PublishPreview{ChangeID: "c1"}})
+	m.gotPrep(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
 	if pubOf(m).reads != 0 {
 		t.Errorf("reads = %d after both answers", pubOf(m).reads)
 	}

@@ -350,7 +350,7 @@ func TestAttackEditDiscardDeclined(t *testing.T) {
 func TestAttackEditPrepForOtherChange(t *testing.T) {
 	t.Parallel()
 	m := editModel(&fakeRewriter{pv: editPV()}, &fakeProposals{})
-	m.gotEditPrep(editPrepMsg{id: "other", pv: editPV()})
+	m.gotEditPrep(editPrep("other", editPV(), nil))
 	if editOf(m) != nil {
 		t.Error("a screen of another change opened")
 	}

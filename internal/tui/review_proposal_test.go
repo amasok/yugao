@@ -28,7 +28,7 @@ func TestReviewProposalDoesNotUnpickTheUsersPicks(t *testing.T) {
 	if fresh.Lines[0].Selected || fresh.Body.Selected {
 		t.Fatalf("the first choice kept the blocked: %+v", fresh)
 	}
-	m.gotReviewPrep(reviewPrepMsg{id: "c1", pv: fresh})
+	m.gotReviewPrep(reviewPrep("c1", fresh, nil))
 	got := *reviewSendOf(m).rev
 	if got.IsPending() || !got.Lines[0].Selected || !got.Body.Selected {
 		t.Errorf("the user's picks changed: mode %q, line %v, body %v", got.SendMode, got.Lines[0].Selected, got.Body.Selected)
@@ -41,7 +41,7 @@ func TestReviewProposalDoesNotUnpickTheUsersPicks(t *testing.T) {
 	fresh2.Lines = []readmodel.ReviewItem{{ThreadID: "t1", Label: "b.go:1 (RIGHT)", Body: "x", CanSend: true, Selected: true}}
 	fresh2.Body = &readmodel.ReviewItem{ThreadID: "t0", Label: "本文", Body: "b", CanSend: true, Selected: true}
 	fresh2.UnpickBlocked()
-	m.gotReviewPrep(reviewPrepMsg{id: "c1", pv: fresh2})
+	m.gotReviewPrep(reviewPrep("c1", fresh2, nil))
 	got = *reviewSendOf(m).rev
 	if !got.IsPending() || got.Lines[0].Selected || got.Body.Selected {
 		t.Errorf("pending chosen by the user: mode %q, line %v, body %v", got.SendMode, got.Lines[0].Selected, got.Body.Selected)

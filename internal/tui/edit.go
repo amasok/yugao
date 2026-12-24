@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to rewrite a published pull request's title and body (#166,
@@ -36,15 +37,8 @@ type editView struct {
 
 type (
 	editPrepMsg struct {
-		id  string
-		pv  readmodel.EditPreview
-		err error
-		// note is what to say once it opened; reread: asked for by a screen open then, which
-		// does not open again when it was closed meanwhile. Else at is where it was asked for
-		// (late_screen.go).
-		note   string
-		reread bool
-		at     *asked
+		prepAsk
+		late.Reply[changeTicket, prepRead[readmodel.EditPreview]]
 	}
 	editApprovedMsg struct {
 		id  string
@@ -75,39 +69,39 @@ func (m *Model) prepareEdit(note string) tea.Cmd {
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	m.setStatus(tEditReading.In(m.lang))
-	at := askedFor[*editView](m)
+	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*editView](m)}
 	return func() tea.Msg {
 		pv, err := p.PrepareEdit(m.ctx, me, id)
-		return editPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
+		return editPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.EditPreview]{pv, err})}
 	}
 }
 
 func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
 	old := confirmOn[*editView](m, msg.id)
-	reread := msg.reread || msg.at == nil && old != nil
+	reread := msg.replaces(old != nil)
+	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, old != nil && !old.stale && (!msg.reread || old.reads > 0)))
 	switch {
-	case !reread && msg.id != m.changeID:
+	case !ok && !reread:
 		m.notOpened(msg.at)
 		return nil
-	case reread && old == nil:
-		return m.reload() // closed meanwhile
-	case reread && (old.stale || msg.reread && old.reads == 0):
-		// Under the title and body's screen (c), and read again once back from it.
-		if msg.reread {
+	case !ok:
+		// Closed meanwhile, or under the title and body's screen (c), and read again once
+		// back from it.
+		if old != nil && msg.reread {
 			old.reads = max(old.reads-1, 0)
 		}
 		return m.reload()
 	}
-	ev := &editView{pv: msg.pv}
+	ev := &editView{pv: got.pv}
 	var eb *app.EditBlockedError
 	switch {
-	case errors.As(msg.err, &eb):
+	case errors.As(got.err, &eb):
 		ev = &editView{blocked: eb}
-	case msg.err != nil:
+	case got.err != nil:
 		if reread {
 			m.drop(old)
 		}
-		m.setErr(msg.err)
+		m.setErr(got.err)
 		return m.reload()
 	}
 	if reread {

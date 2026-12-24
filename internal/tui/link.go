@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The confirmation screen of an agent's proposal of linking the change to the user's own
@@ -27,10 +28,8 @@ type linkView struct {
 
 type (
 	linkPrepMsg struct {
-		id  string
-		pv  readmodel.LinkPreview
-		err error
-		at  *asked // where it was asked for (late_screen.go)
+		prepAsk
+		late.Reply[changeTicket, prepRead[readmodel.LinkPreview]]
 	}
 	linkApprovedMsg struct {
 		id  string
@@ -62,32 +61,33 @@ func (m *Model) prepareLink() tea.Cmd {
 	}
 	id, sy := m.ov.ID, m.opt.Sync
 	m.setStatus(tLinkReading.In(m.lang))
-	at := askedFor[*linkView](m)
+	ask := prepAsk{id: id, at: askedFor[*linkView](m)}
 	return func() tea.Msg {
 		pv, err := sy.PrepareLink(m.ctx, me, id)
-		return linkPrepMsg{id: id, pv: pv, err: err, at: at}
+		return linkPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.LinkPreview]{pv, err})}
 	}
 }
 
 func (m *Model) gotLinkPrep(msg linkPrepMsg) tea.Cmd {
-	if msg.id != m.changeID {
+	got, ok := msg.Take(m.changeSlot())
+	if !ok {
 		m.notOpened(msg.at)
 		return nil
 	}
-	lv := &linkView{pv: msg.pv}
+	lv := &linkView{pv: got.pv}
 	var lb *app.LinkBlockedError
 	switch {
-	case errors.As(msg.err, &lb):
+	case errors.As(got.err, &lb):
 		lv = &linkView{reasons: lb.Reasons}
-	case errors.Is(msg.err, app.ErrLinkUnregistered):
+	case errors.Is(got.err, app.ErrLinkUnregistered):
 		// Not to be fixed by waiting: the screen says why, and d discards.
-		lv = &linkView{reasons: []string{termsafe.ErrorText(msg.err).String()}}
-	case errors.Is(msg.err, context.Canceled):
+		lv = &linkView{reasons: []string{termsafe.ErrorText(got.err).String()}}
+	case errors.Is(got.err, context.Canceled):
 		m.status = ""
 		return nil
-	case msg.err != nil:
+	case got.err != nil:
 		// Offline, GitHub's limit, a proposal gone: said only, not a reason to discard.
-		m.setErr(msg.err)
+		m.setErr(got.err)
 		return m.reload()
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {

@@ -180,7 +180,7 @@ func TestMergeCleanupKeys(t *testing.T) {
 	open := func(edit func(tree, branch, fix *readmodel.CleanupItem)) *readmodel.CleanupPlan {
 		pv := mergePreview(c.ov.ID)
 		pv.Cleanup = cleanPlan(edit)
-		m.update(mergePrepMsg{id: c.ov.ID, pv: pv})
+		m.update(mergePrep(c.ov.ID, pv, nil))
 		return viewOf[*mergeView](m).pv.Cleanup
 	}
 	plan := open(nil)
