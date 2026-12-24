@@ -5,8 +5,7 @@
 // another repository or settings, with bounds on time and output.
 //
 // Roots is used when a repository is registered, by the CLI's `yugao repos add` / `repos
-// get` / `repos search` (internal/wire/repos.go) and, later, the TUI's registration
-// screen. Get (get.go) makes `ghq get` as a command for the caller to run on the user's
+// get` / `repos search` and the TUI's registration screen (internal/wire/repos.go). Get (get.go) makes `ghq get` as a command for the caller to run on the user's
 // terminal.
 package ghq
 

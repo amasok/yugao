@@ -1,64 +1,66 @@
 # yugao (Claude 向けメモ)
 
-GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio) の 3 つの入り口を持つ。兄弟のリポジトリ asagao (Asana をローカルにキャッシュするツール) の開発スタイルにならう。
+GitHub の PR レビューを、エージェント (Claude Code など) とユーザーがまず「ローカルで」行い、ユーザーが承認したものだけを GitHub に反映する Go 製ツール。主な入り口は TUI (Bubble Tea v2)・CLI (cobra)・MCP サーバー (stdio)。兄弟のリポジトリ asagao の開発スタイルにならう。
 
-機能の設計は `openspec/` と `docs/design/` にある。今の振る舞いの基準は `openspec/specs/`、済んだ変更の設計は `openspec/changes/archive/` にある。
+設計は `openspec/` と `docs/design/`。今の振る舞いの基準は `openspec/specs/`、済んだ変更の設計は `openspec/changes/archive/`。
 
 ## パッケージ
 
-| パッケージ | 役割 |
-|---|---|
-| `cmd/yugao` | エントリポイント。cobra のルートと `version`、CLI (`internal/cli`) を `internal/wire` でつなぐ |
-| `internal/domain/actor`・`review`・`anchor` | 書き手と `Can` の表 (ADR 0101)、変更・スレッド・コメント・ラウンドの決まりと上限、差分の位置の検証と、新しい head への写し (`anchor.Map`・`Follow`、ADR 0105)、修正コミットの trailer の読み方。ファイル・プロセス・乱数に触れない |
-| `internal/domain/outbox` | GitHub に送る操作 (`push_branch`・`create_pr`・PR の題と本文の書き換え `update_pr` (承認の種類 `edit_pr`、`edit.go`) など) の状態の移り方・承認の指紋 (`Fingerprint.Digest`)・送り直してよいか・PR の本文の印 (design.md 7 章、ADR 0100)。署名と取り消しを確かめた操作 `Verified` (作れるのは `Verify` だけ。`app.RemoteSender` の GitHub に読み書きするメソッドはこれを受ける。`Verify` を本番で呼んでよいのは `internal/app/approval_core.go` だけ (`archtest/verified_test.go`)、#141。持つ操作と `Op()` が返す操作は payload の中まで写す (`clone.go`、#338))。payload の欄は指紋と違いの言葉 (`*Changes`) に入れるか、わけを書いて外す (`digest_fields_test.go`、#326) |
-| `internal/app` | ユースケース (`Review`・PR を出す `Publish`) と読み取り (`Query`)。store・git・時計はここで定義したポート (ADR 0005)。承認の核 (`approval_core.go`: 承認の操作を署名して入れる `queue` と、送る前に `Verified` にする `verify`)。送る側 (`sender.go` の `sender`: drain・sendOne・begin・finish。(承認の種類, 操作の種類) ごとの処理は表 `opHandlers` の 1 か所に置き、表にない種類は送らずに断る。#142)。同期の反映は、純粋な `planSync` (`sync_plan.go`: 今の行 + 読んだもの → 書く操作) と、それを Tx に書く `writeOps` (`sync.go`) に分ける。PR とのつなぎは `sync_link.go`、休みは `sync_pause.go` (#145)。エージェントの面 (`agent.go`: `AgentReview`・`AgentQuery`・`AgentSync` と、まとめた `Agent`)。cli・mcpserver が持てるのはこの面 (と `Status`・`ApprovalShow`・`ApprovalList`・出来事の読み `Events` (`events.go`)) だけで、wire は `Services.Agent()` で渡す (`archtest/agentface_test.go` が型で確かめ、面のメソッドを固定する。#143)。Web の承認の challenge v2 (`webapprove.go`: リポジトリごとの部分と全体、`ApproveVerified` は自分の部分と `repo_meta` を確かめる) と、サーバーに 1 つの `WebProver` (`webprover.go`: challenge を作り、sign count を確認ごとに 1 回上げる。ADR 0114) |
-| `internal/readmodel` | CLI の `--json` (と、のちの MCP・TUI) が出す型。文字列はすべて termsafe を通す (コードとパスは `termsafe.Visible`)。外から来た端末に出す文と、それが混ざる文 (理由・注記・警告) は `termsafe.Text` で持つ (#155、`docs/design/termsafe-text.md`)。言語を選んで見せるエラーの出口は `MessageText(l, err)` |
-| `internal/cli` | エージェント向けの CLI (`review`・`thread`・`diff`・`wait`・`openspec`・登録の `repos`・会話と頼みごとの `agent`・下書きと提案の `draft list`)。書き手は常に `agent:cli`。ルートの `--lane` は印を付けたコマンド (承認を頼むもの・`approval list`・`mcp`・`yugao`・`tui`・`tui open`・`tui quit`・`web open`) だけが受け、ほかは 2 で断る (`lane.go`、`YUGAO_LANE`、#221)。読むだけの `status` (`StatusCommand`、書き手なし、`wire.OpenStatus` で store を読むだけで開く。`--reviews` のときだけ `wire.WithStatusReviews()` で、登録した `owner/name` のレビューを頼まれた PR を GitHub から読む。60 秒の間隔は `approvalkey.OthersGate`。`openspec/changes/archive/2026-12-08-status-reviews/`。`--planned` のときだけ `wire.WithStatusPlanned()` で PR 予定の worktree を読む)と `approval show` (承認の確認の画面の中身と記録。書き手なし、`wire.OpenApproval` で store と git と登録 (`owner/name`。記録の `ops[].url` を組み直すため) を読むだけ。GitHub・承認の鍵に触れない) と `approval list` (承認待ちの一覧。書き手なし、`wire.OpenApprovalList` で store を読むだけで開く。リポジトリの外は全体の登録のすべて、中はそのリポジトリだけ。登録したリポジトリで git を動かさず、GitHub・承認の鍵に触れない。手元のパスを出さない。`openspec/changes/archive/2026-12-14-approval-list/`) と `events` (store の出来事を JSONL で出す。書き手なし、`wire.OpenEvents` で `approval list` と同じ範囲の store を読むだけで開く。カーソルは store ごとの `scope` の鍵・epoch・seq、`--follow` は `data_version` を 1 秒ごと。`openspec/changes/archive/2026-12-17-external-tools/`) |
-| `internal/tui` | ユーザーの TUI (`yugao` / `yugao tui`、Bubble Tea v2)。一覧・概要・差分・スレッド・入力欄。書き手は常に `user:tui` で、書くのはユースケースを通してだけ。`data_version` を 1 秒ごとに見て、他のプロセスの書き込みを出す。`$EDITOR` は `cmd/yugao` が `tea.ExecProcess` で動かす (入り口は `os/exec` を使わない)。初めの画面はダッシュボード (`dash*.go`。リポジトリの外は登録したすべて、中はそのリポジトリだけ) で、`R` でリポジトリの管理 (`cross_repos.go`) を開く。どちらも横断の画面 `CrossModel` (`cross*.go`、`app.Cross`。描画は `cross_render.go`・キーは `cross_keys.go`・リポジトリの管理の絞り込みは `cross_filter.go`) のページで、行からリポジトリの画面に入る・`esc` で戻る (まとめの画面と 1 つのリポジトリの画面は tui-redesign 段階 12 で消した)。キーの一覧 (`?`) は、どこでも効くキー・vim の動き・画面ごとのキーと印の順に出す。移し終えた画面 (今は agent のタブ `agent_keys.go`) のキーは表 `keyTable` (`key_table.go`、#351) に 1 回だけ書き、一覧・下の案内・早見表をそこから作る。`ports.go` は画面ごとの interface (`*app.X` を入れるときは nil を確かめる)。画面は `view.go` の interface (`view`) を満たす値で、積み上げ (`Model.stack`) に積む。上の画面は型で比べる (`onTop[*diffView](m)`・`viewOf`。#153、`docs/design/tui-views.md`)。変更のレビューの画面はタブを持つ 1 つの画面 `tabsView` (`tabs.go`。概要は `Model.oview`、差分は `Model.dview` を包む) で、`onTop`・`viewOf` はタブの中の画面も見る。Markdown の整形 / 原文 (`m`) はプロセスで 1 つ (`Model.raw`。確認の画面は自分の選び)。描画とキーのテストは偽 (`fake_test.go`。本物とのずれは `fake_wire_test.go` が確かめる) で、wire を通すのは store と git の結び付きを見る代表だけ |
-| `internal/tui/late` | 裏で読んだ結果を、頼んだ場所とつき合わせてから渡す型 (#344)。`Reply[P, T]` (切符 P = 頼んだときの場所、T = 中身) は、今の場所 `Slot` を渡す `Take` でしか中身を読めない。合わなかった結果の後始末は `TakeOr`。TUI のメッセージ (`…Msg`) を足したら、いつ受け取るかを `tui/late_msgs_test.go` の表に書く。標準ライブラリだけ (入り口の共通の層) |
-| `internal/webui` | `yugao web` (ブラウザの承認、`openspec/changes/archive/2026-12-07-web-approval/`) と、TUI の `W` の鍵の登録のサーバー (`register.go`、`app.WebRegistrar` の実装)。`127.0.0.1`・`::1` だけで待ち、守り (`guard.go` の `gate`: `Host`・1 回きりのトークンから cookie・`POST` の CSRF・`Origin`・`Content-Type`) は両方で同じ。登録は守りに断られた要求・2 つ目の登録で取り消す (`Interrupted`)。書き手は `user:web` で、承認は `ApproveVerified` からだけ (承認の種類は outbox の操作と、エージェントの取り込みの案を結ぶ `link_pr` (`web_approvals.kind`、結んだ後に `Publish.SyncLinked` で取り込む。#169))。ページは `go:embed` で `textContent` だけで描く。確認の画面の選び (`POST /api/screens/pick`、`picks.go`) はサーバーのメモリだけで store に書かず、画面ごとの `rev` に結ぶ (`begin` と `finish` で比べ、変えると challenge を捨てる。ADR 0116、#168)。store の版が変わると止まる。リポジトリの外では横断の web (`repos.go` の `RepoSource`・`Repo` のポート、段ごとの画面と版、`POST /api/repos/open`、`/c/<scope>/<change>` は `readmodel.ParseWebPath`、レーンで絞った一覧 `/l/<レーン>` は `readmodel.ParseLanePath` (ページが絞る。#221)。`openspec/changes/archive/2026-12-15-web-anywhere/`、ADR 0114)。承認は段ごとに部分を作り、1 回の本人確認でまとめる。merge のあとの片付け (#258) は、画面で選んだものを承認に入れ、送ったあとにこのプロセスが行う (`cleanup.go` の `Cleaner`、残りは 1 分ごと)。`yugao web open` のための 1 回・60 秒・1 パスのトークンの表 (`guard.go`、使うと 200 の meta refresh で移る) と、UNIX ソケット (`socket.go`・`sockdir.go`・`sockproto.go`・`dial.go`: `web.sock` 0600・0700 のフォルダ・相手の uid・1 行の JSON・1 分 10 回。候補のフォルダは `xdg.WebRunDirs`。ブラウザを開くのは web のプロセス)。`workspace`・`store` を import しない (`archtest/webcross_test.go`) |
-| `internal/webauthn` | WebAuthn の確かめ (`VerifyAssertion`・`VerifyRegistration`、ES256・RS256、標準ライブラリだけ・CBOR を読まない)。challenge の新しさと sign count の保存は呼ぶ側 |
-| `internal/mcpserver` | `yugao mcp` (stdio の MCP サーバー、go-sdk)。道具 28 個で、組に分ける (`groups.go` の `toolGroups`: core・review・approval・request・conversation が既定、watch (`list_events`・`get_status`)・openspec (`get_openspec`) は `--tools`・`[mcp] tools` で足す。`ParseToolSet`、`Server.Tools` (nil はすべて)。出していない道具も登録し、`New` が `RemoveTools` で一覧から外して、middleware `refuseNotListed` (`listed.go`、`safeErrors` と `publicNames` の間) が組を添えた道具のエラーで断る。消した道具 (`open_approval_page`) は `retiredTools` で案内。instructions は出している組の段落だけ。組は守りではない。`openspec/changes/archive/2026-12-21-mcp-tool-groups/`、#240) (`[mcp] repos` があれば `list_repos` を足して 29 個。そのときだけ全部の道具とプロンプトに引数 `repo` が付き、`Server.face` が `RepoBook` (cmd/yugao が `wire.MCPRepos` を合わせる) から許したリポジトリの面 `Face` を引く。書き込みの回数と同時の数はサーバーで 1 つ。リポジトリの外では `repo` が要る (`get_status` は許したもの全部)。`repos` が空のときの道具の入力は `testdata/repos_off.golden.json` と同じ。ADR 0115) (`open_in_tui` の `web: true` は動いている横断の web にソケットで承認の画面を開かせるだけで、URL を受け取らない (答えは `via: "web"`、動いていなければ `not_running`。ポートは `Server.OpenPage`、`ErrWebNotRunning`)。1 分に 1 回。`get_status` は `repo` を省けばサーバーのリポジトリだけを読む。`reviews: true` のときだけ、登録した `owner/name` のレビューを頼まれた PR を GitHub から読む (`app.Sync.AgentOthers`。60 秒の間隔と、エージェントの GitHub の読み 1 時間 30 回)。`planned: true` のときだけ PR 予定の worktree を読む (GitHub に問い合わせない)。会話の `list_messages` (設定のコマンドの答え `agent:ask` を出さない)・`post_message`、下書きと提案の `list_drafts` (渡したスレッドだけ、ほかは数) は `yugao agent messages|say`・`yugao draft list` と同じ形 (受け入れる・捨てるはユーザーだけ。tui-redesign 段階 9)。頼みごとの `wait_for_request` (書き込みに数えない)・`take_request` (条件付きの更新で 1 つの agent だけ)・`finish_request` (受け取った書き手だけ、取り消しのあとは断る) は `yugao agent wait|take|finish` と同じ形で、`draft_reply`・`propose_review` の `request` で下書きを頼みごとに結ぶ (頼む・取り消すはユーザーだけ。tui-redesign 段階 10、`app/requests.go`)。道具を受けるたびに state のフォルダの `agent-seen.json` に時刻を書く (1 分に 1 回、`Server.Seen`)。`get_approval` は `approval show --json` と同じものを読むだけで、書き込みの回数に数えない。`list_approvals` は引数が `schema_version` (1 か 2)・`repo`・絞りの `lane` だけで、サーバーのリポジトリ (か `repo` のリポジトリ) の承認待ちを、リポジトリの中の `approval list --json` と同じ形で読むだけ (書き込みの回数に数えない)。`list_events` は `yugao events` と同じ行とカーソルで store の出来事を読むだけ (`wait_sec` で待つ。書き込みに数えず、待つ数は `wait_for_review` と一緒。`repo` を省くとサーバーのリポジトリ、外では許したもの全部)。`list_events` の `reviews: true` は、始めに 1 度 `get_status` の `reviews: true` と同じ読みで GitHub を読み、カーソルの GitHub の部分 `_gh.<id>` が指す前回の一覧 (`Server.Feed` の `app.ReviewsFeed`、メモリだけ、範囲ごと 4 つまで) と比べた新着を store の行より先に返す (GitHub の行は `limit`・512 KiB で切らない)。`get_approval`・`list_approvals` は既定で版 2 (PR の題と本文の書き換え `edit_pr` を含む) で、版 1 では出さずに数える。`update_description` は PR を出したあとは書き換えの案を置くだけで、送らない (承認は TUI の `E` と Web)。`propose_reviewers` はレビュアーの案を置くだけで送らない。`propose_review` はほかの人の PR のレビューの種類と送り方の案を置くだけで送らない (確認の画面の初めの値になるだけ。`APPROVE` は利用者が `config.toml` の `[review] approve_proposal` で許したときだけ、#168・#303、ADR 0119)。`start_review` の `pr` が自分の PR なら、取り込みの案を置くだけで結ばない (結ぶのは TUI の `B` と Web の `link_pr` の承認、#169)。`set_change_refs` は変更に外の参照 (キーと値) を付けるだけで、`yugao review refs` と同じ形 (人の値は変えられない、git を読まない、#216)。`open_in_tui` は動いている `yugao tui` に開く先を `yugao tui open --json` と同じ形で知らせるだけ (`from: mcp:<クライアント>`、TUI は移らず印を出す。store に書かず、書き込みに数えない。ポートは `Server.OpenInTUI`、#217)。`group_approvals` は承認待ちの画面を 1〜10 件の組にして承認してほしい理由を付けるだけで、`yugao approval group --file` と同じ形 (承認・外す・捨てるは人だけ。`items[0].change` の面で開き、ほかの件もその store で引く。答えの `web_path` は `Groups.WithWebScope`、#213))、書き手は `agent:mcp:<クライアントの名前>`。承認を頼む道具の `lane` と起動の `--lane` (`Server.Lane`) は承認待ちに付ける確かめていない目印で、承認に効かない (#221)。結果は readmodel の型を termsafe の JSON で 512 KiB まで、`get_diff` は 256 KiB ずつ `cursor` で。書き込みは 1 時間に 600 回まで。`--tool-prefix` (#189) を付けると、一番外の middleware `publicNames` (`toolnames.go`) が `tools/list`・`prompts/list` の名前に接頭辞を付け、`tools/call`・`prompts/get` の名前から外す (付けない名前は `unknown tool`)。中 (表・回数・同時の数・上限・書き手) は中の名前のまま。説明・instructions・エラー・結果の案内の欄 (`guides.go` の `guideFields`) の道具名は `ToolPrefix.Text` で替える |
-| `internal/chromehost` | `yugao chrome host` (Chrome の拡張の受け口。Chrome が子プロセスとして動かす Native Messaging、`openspec/changes/archive/2026-12-24-chrome-ask/`、ADR 0120)。書き手は `user:chrome` で、会話を始める (`StartThread`) と発言する (`Say`) だけ。origin が決めた拡張 1 つ (`ExtensionID`) のときだけ標準入力を読む。命令は 8 つ (`request.go` の `fieldsOf`)、1 通 128 KiB まで (返すのは 900 KiB まで)、知らない欄は断る。断りは種類 (`kinds.go` の `Kind`) だけで、エラーの文と手元のフォルダを返さない。ページの行は手元の差分と比べる (`match.go`) ためだけに使い、store・本文・パス・git の引数・ログに入れない。`changed` は `watch.go` (store の版を 1 秒ごと、見張りを 2 秒ごと)。リポジトリはポート `Repos` から (`wire.ChromeRepos`)。`github`・`approvalkey`・`store`・`workspace` を import しない (`archtest/chromehost_test.go`) |
-| `internal/chromeinstall` | `yugao chrome install`・`uninstall` が置く・消す 3 つ (埋め込んだ拡張 `ext/`・環境を決めて yugao を動かす sh `host`・Chrome のつなぎの JSON)。動かす yugao と git、置く先は、シンボリックリンクの途中も含めて確かめる (`place.go`: 持ち主・だれでも書ける・登録したリポジトリの中)。`Plan` を `cmd/yugao/chrome.go` が見せ、端末で `y` のあとに作り直して同じ (`Same`) ときだけ書く。省くフラグは作らない。import してよいのは `cmd/yugao` だけ。テストは一時の `HOME` だけで行い、本物の Chrome の設定に触らない。拡張 (`ext/`) は `where.js` (URL の PR だけを働き手に知らせる)・`github.js` (GitHub の HTML を読み書きするただ 1 つのファイル。行の読み・花・枠の置き直し。会話の中身を持たない)・`frame.*` (行の下の枠。拡張の origin の iframe で、`worker.js` の 1 回・10 秒の引換券が無いと何も出さない)・`worker.js` (受け口とのつなぎ・引換券・書きかけ・送信の確かめ・表示の切り替え・アイコンの印)・`panel.*`・`talk.*` (`textContent` だけで描く)・`words.js` (文は全部ここに日英の組で)。静的な決まりは `ext_test.go`、ブラウザの試験は `testdata/browser/` (偽の受け口の `cases.mjs`・`cases_attack.mjs`・GitHub のページの略図 `github.mjs` を使う `cases_page.mjs`、本物の受け口は `wire` の `TestChromeBrowser`、本物の GitHub のページは `github_live.mjs` (`wire` の `TestChromeGitHub`。`scripts/chrome_github.sh` で動かし、`chrome-github.yml` が毎日回す。ログイン中の画面はリリースの前に人が `docs/design/chrome-release-check.md` で確かめる)、画像は `shots.mjs`) |
-| `internal/ghsync` | `app.Publish` の読むポート `RemoteReader` と、`app` の `sender` だけが持つ送るポート `RemoteSender` の実装 (`archtest/remote_test.go`、#338)。viewer・リポジトリの問い合わせ、push (`gitrepo`)、PR の作成と照合 (`github`)、GitHub の時計。adapter で `github` と `gitrepo` を import してよいのはここだけ |
-| `internal/workspace` | 横断の画面の登録 (`$XDG_CONFIG_HOME/yugao/folders.toml` の読み書きとロック。フォルダごとの PR 予定の場所 `worktrees` を含む) と、フォルダの直下のリポジトリの探し方 (`Lstat` と `.git/config` の読みだけ。git を動かさない)、登録したリポジトリの worktree の探し方 (`Folder.Worktrees`、`worktrees.go`。`Lstat` と `.git`・`commondir`・`gitdir`・`HEAD` の小さな読みだけで、worktree はブランチを読む先としてだけ使う。#65、`openspec/changes/archive/2026-12-09-cross-planned/`)。全体の登録 `repos.toml` (`registry.go`。worktree の置き場所 `worktrees` は 8 か所までの並び (`Places`)。無い間は `folders.toml` を読むだけで使い、初めて書くときにロックの中で移す)、形の見つけ方 (`forms.go` の `FindRepo`、ふつうと bare の形 1・2・3)、ghq の root の下の場所の引き方 (`Locate`) は `openspec/changes/archive/2026-12-14-ghq-anywhere/`。import してよいのは `internal/wire` だけ (ADR 0111)。登録の読み書きは `book.go` の `Book`・`CachedBook` (Lstat の印で使い回す。#146)。外に出すリポジトリの鍵 `scope` (登録の `github` の `owner/name` だけから作り、重なりは使わない) の決まりは `scope.go` の `Entries.Scopes`・`ScopeKey` の 1 か所 (`openspec/changes/archive/2026-12-14-approval-list/`) |
-| `internal/ghq` | `ghq root --all` を一時のフォルダで、環境を外して 5 秒・64 KiB・16 行まで動かす (`Roots`)。`ghq get --no-recursive [--bare] <yugao が組んだ URL>` を一時のフォルダで動かすコマンドとして作る (`Get`、`gitrepo.GhqGet` の環境。利用者の端末で `yugao repos get` が動かす)。ghq がないときは `GHQ_ROOT` → `git config --global ghq.root` → `~/ghq`。import してよいのは `internal/wire` だけ |
-| `internal/approvalkey` | 承認に署名する鍵 (`$XDG_CONFIG_HOME/yugao/approval.key`、0600、リポジトリの外)。sbx の sandbox は `.git` を書けるので、DB に書き足された承認を送らないため (ADR 0100 の 7、design.md 7.5)。Web の承認の鍵の一覧 `web-credentials.json` (承認の鍵の HMAC つき、`app.WebCredentials`)。state のフォルダの、エージェントの GitHub の読みの回数 `agent-sync.json` (`AgentSyncs`) と、`status --reviews`・`get_status` の 60 秒の間隔と GitHub の上限の時刻 `others-read.json` (`OthersGate`。時刻だけで、PR・題・login は書かない)、TUI の概要の左右の割合 `tui-layout.json` (`TUILayout`。`wire.TUILayout` で 1 つ作り、`tui.Options.Layout` で全部の画面に渡す)、Chrome の受け口の書き込みの回数 `chrome-writes.json` (`ChromeWrites`。1 分 10 回・1 時間 120 回、受け口をまたいで数える) |
-| `internal/filelock` | yugao のフォルダのファイルの、プロセスのあいだのロック (flock、Windows は LockFileEx)。ファイルの古さで奪わない (#39・#83)。`workspace`・`approvalkey`・`tuiopen` が使う |
-| `internal/localsock` | この計算機の UNIX ソケットの土台 (`openspec/changes/archive/2026-12-18-tui-open/` design.md 1 章): 0700 で自分のフォルダの確かめ (`CheckDir`)、待ち受け (`Listen`、0600、`dev`/`ino` の `Same`)・古いソケットの片付け (`RemoveStale`)、相手の uid と pid (`PeerUID`・`PeerPID`)、uid を確かめて 1 行を読む (`ReadLine`)、同時の数の決まった受け付け (`Serve`)、確かめてつなぐ (`Dial`)、設定のフォルダの印 (`HomeMark`)。`webui` (web のソケット) と `tuiopen` が使う。Windows は `ErrUnsupported` |
-| `internal/tuiopen` | 動いている `yugao tui` に外から開く先を渡す口 (#217、`openspec/changes/archive/2026-12-18-tui-open/`)。TUI の側 (`Serve`: `$XDG_STATE_HOME/yugao/tui/` の `<pid>.sock` かレーンの `l-<鍵>.sock` と `l-<鍵>.lock`、レーンのロック・ソケットの見張りと作り直し・1 行 1 KiB・`from` の種類ごとの 1 分 10 回・同時 4 本) と、呼ぶ側 (`List` (片付け・128 個・32 個・1 秒)・`Choose`・`ByLane`・`Send`、答えの検査)。開く先は `Place` (変更か PR の `Target`、か 4 承認待ちの `Approvals`・`ApprovalsLane`、#221)。版と様子を読む `status` (`Statuses`、#309) と、書きかけが無ければ閉じる `quit` (`Quit`・`QuitLane`・`ChooseQuit`・`Silent`、`quit.go`。締め切り `until` を過ぎたら閉じない。`closing` と答えたつなぎは TUI のプロセスが終わるまで持ち続け、呼ぶ側は切れたことで終わりを知る。#308、`openspec/changes/archive/2026-12-24-tui-quit/`)。TUI の動きは `Desk` (`internal/tui` の `Remote`) で、`tui` と互いに import しない (`cmd/yugao` がつなぐ、`archtest/webcross_test.go`)。Linux と macOS だけ (`tuiopen_other.go`) |
-| `internal/wire` | gitrepo・store・ghsync・approvalkey・時計からユースケースを組み立てる。リポジトリの外の `yugao web` (`web_cross.go` の `OpenCrossWeb`: 横断の web のロック、承認の鍵が登録の外か、段を開くときは store を作らない・移さない・`web.lock` を取る・`repo_meta` を比べる、20 まで。呼んでよいのは `cmd/yugao` だけ)。MCP が扱う許したリポジトリ (`mcp_repos.go` の `MCPRepos`: 呼び出しのたびに `config.toml` と登録を読み直して守り (設定の道筋が登録の中にないか) を確かめ、`scope` と worktree ごとに開いて使い回す (bare の形の登録は、道具の `head`・`change`・`thread` が名指す枝の worktree を、登録の置き場所から探して開く。1 つの `scope` で 4 つまで。`openspec/changes/archive/2026-12-15-mcp-repos-bare/`)。書く道具は store を作り、読む道具は作らず、`ReadOnly` は git なし。開けないわけは `WithMCPLog` のログにだけ出す。ADR 0115)。Chrome の受け口のリポジトリ (`chrome.go` の `ChromeRepos`: `[mcp] repos` と関係なく登録の全部。読みは `store.OpenReadOnly` で git なし・8 つまで開いておく、書きは `Open` を毎回開いて閉じる。store を作らず移さず、鍵も GitHub のクライアントも持たない) |
-| `internal/store` | ローカルの SQLite。置き場所はリポジトリごとの `<git の共通ディレクトリ>/yugao/yugao.db` で、開く前に種類・持ち主・権限を確かめる (`location.go`、ADR 0106)。マイグレーションの仕組み (`schema.go` の `migrations`、末尾に足すだけ)。読んだ TEXT はすべて termsafe を通る (`termsafe_driver.go`)。移行の前に `backups/` へ写しを作る。送り出しのロック (`send.lock`) |
-| `internal/github` | GitHub の GraphQL クライアントの土台。トークンは api.github.com だけに送り、リダイレクトに従わない。`gh auth token` を借りる (`gh.go`)。入り口は import しない |
-| `internal/gitrepo` | git のコマンドを動かす (共通ディレクトリを `--git-dir` で、`GIT_DIR` などの環境変数を外して、30 秒と出力の上限つき)。git の環境は `Environ` (`environ.go`、`Read`・`Net`・`Ghq`・`GhqGet` の `Policy`) の 1 か所で決め、git を作るのは `gitCmd` だけ (`ghq` も `Environ(e, Ghq)` を使う。`archtest/env_test.go`)。読むための git は `GIT_NO_LAZY_FETCH=1` と `GIT_ALLOW_PROTOCOL=none` で動かし、部分クローンの欠けたオブジェクトを取りにいかない (#49。要るときは `ErrNotFetched`)。差分の解析・ブランチと oid・merge-base・コミットの trailer (`Log`)。早送りとほかの人の PR の取り込み (`FetchPR`、`pullfetch.go`) は、リポジトリの外の一時の bare リポジトリでフックと中の設定を使わずに fetch し、pack だけを手元に移す (ADR 0110)。入り口は `os/exec` で git を直接動かさない (`archtest`)。作業ツリーが自分のものかの確かめは `OwnTree` (`owntree.go`。#146)。差分・プレビュー・承認の送る範囲は、読んだオブジェクトのハッシュを Go で計算し直して oid と比べる (`objcheck.go`、上限つき、ADR 0100) |
-| `internal/browser` | URL (https だけ) をブラウザで開く。`OpenLoopback` は `http://localhost:<port>/` と `/c/<scope>/<change>` (`readmodel.ParseWebPath`) と `/l/<レーン>` (`readmodel.ParseLanePath`、#221) だけ、クエリは `t` 1 つだけ (`yugao web` と鍵の登録) |
-| `internal/config` / `internal/settings` | 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の読み込みと、設定の型 |
-| `internal/mdrender` | Markdown を glamour で描く (描く前後の termsafe と SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、`:car:` を絵文字に、閉じた HTML のコメントを隠して数え (`Result.Hidden`)、長い URL をホストを残して縮める。`Theme.WithWhole` では隠さず縮めない (TUI は `m` の効く画面 `hidesView` だけで隠す。#313)、上限、同時に 1 つ) と、ファイルのプレビューのブロック (`Blocks`)。入り口の共通の層 |
-| `internal/termsafe` | 端末の制御文字・向きを変える文字・タグ文字を取り除く。`Clip` は取り除いたうえで 1 行に畳んで n 文字までに切る (エラーの短い文)。通した文の型 `Text` (作れるのは `text.go` の `TextOf`・`VisibleText`・`PathText`・`TextsOf`・`ErrorText`・`Clip`・`CutBytes` だけ。エラーの文は `ErrorText(err)` で通す。`archtest/termsafe_text_test.go` が確かめる、#155) |
-| `internal/textfit` | 安全にした後の文を 1 行にする (`OneLine`: 改行とタブを空白に) と、n 文字までに切る (`Clip`)。termsafe は通さない。標準ライブラリだけ (共通の層) |
-| `internal/ratewindow` / `internal/strictjson` | 入り口に共通の 2 つの部品 (#354)。回数の上限 (`Window.Take`・`Recent`・`Room`。時計が戻っても前の回数を数え続ける。数と断りの文は入り口が持つ) と、JSON を 1 つだけ読む (`Decode`・`Bytes`、知らないキーと続きを断る。大きさは呼ぶ側が抑える。`json.NewDecoder` を使ってよいファイルは `archtest/strictjson_test.go` の表だけ)。標準ライブラリだけ (共通の層と、ドメインの層) |
-| `internal/safefile` | ほかの人が書き換えうる小さなファイルの読み方を 1 つにしたもの (#131): `Lstat` → `O_NOFOLLOW\|O_NONBLOCK` で開く → 同じ通常のファイルかを確かめ、上限まで読む (`Read`・`ReadSeen`・`ReadIn`)。持ち主・書き込みの権限・NUL・入れ替えのやり直し・断るときのエラーは、呼ぶ側が `Policy` で選ぶ。持ち主 (`OwnedBy`・`OwnedByMe`)、名前で中にあるか (`Within`)、ファイルとして中にあるか (`Under`) も置く。`os.Open`・`os.ReadFile` を使ってよいファイルは `archtest/open_test.go` の表だけ。標準ライブラリだけ (共通の層) |
-| `internal/repopath` | 確かめたリポジトリのパスの型 (#154 段 c): 共通ディレクトリ `Common` と作業ツリーの root `Top`。素の string ではないので、確かめていないパスを store・`gitrepo.OwnTree` に渡せず、2 つを取り違えられない。`Common` を作れるのは、リンクをすべて解く `ResolveCommon` (本番では `gitrepo` だけ) と、Lstat で確かめたままを持つ `FoundCommon` (本番では `workspace` だけ) で、`archtest/repopath_test.go` が確かめる。解いた `Common` は store が開く前に解き直さない。標準ライブラリだけ (共通の層) |
-| `internal/i18n` | 表示の言語 (日本語・英語) と文言の組 (`New`・`NewN`、パッケージの変数で書く)、組から作るエラー (`Errorf`・`ErrorfN`、表示する入り口が `Message(l, err)` で文にする)、言語の決め方 (`Detect`: `YUGAO_LANG` → `[ui] language` → ロケール。`auto` はロケールが ja なら日本語、ほかと無いときは英語)。標準ライブラリだけで、ドメインの層 (どの層からも使う)。言語を決めて `SetDefault` を呼ぶのは `cmd/yugao/main.go` の `decideLang` だけで、TUI・MCP・Web・CLI には `Options.Lang`・`Server.Lang`・`cli.SetLang` で渡す。asagao から写した (`openspec/changes/archive/2026-12-20-i18n/`) |
-| `internal/env` | プロセスの環境 (環境変数・`PATH`・ホーム) の読み口 `Env` (`OS()`・`Map`)。`LookPath`・`Command` は渡した `Env` の `PATH` で探し、その変数で動かす。`os.Getenv`・`exec.Command` などを呼んでよいのはここだけで、`env.OS()` を作るのは `cmd/yugao` の `main`・`wire` の `newOptions`・`xdg` だけ (`archtest/env_test.go`、`openspec/changes/archive/2026-12-14-test-env/`) |
-| `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。環境は `Env` から。テストの中では本物のフォルダを返さない |
-| `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証。app の書くユースケースが書く前に `actor.Check` を通ること (`writers_test.go`)、app の `Approve*`・`Prepare*` が呼んでよい所の表にあること (`publish_test.go`) も見る (#326) |
-| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`・`await`) | テスト専用の偽のサービスと、出来事を待つ `await` (`time.Sleep` を使ってよいのはこの中だけ。`archtest/sleep_test.go`、ADR 0123)、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture` (使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ。呼ばないと `Env` が止める)、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
+詳しいことは、パッケージコメント (`go doc ./internal/<pkg>`)・各ファイルの先頭のコメント・右の欄の文書にある。細かい説明は、ここに足さずそちらに書く。
 
-層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
+| パッケージ | 役割 | ほかに見る所 |
+|---|---|---|
+| `cmd/yugao` | エントリポイント。入り口と `internal/wire` をつなぐ | |
+| `internal/domain/actor`・`review`・`anchor` | 書き手と権限の表 `Can`、レビューの決まりと上限、差分の位置。ファイル・プロセス・乱数に触れない | ADR 0101・0105、`docs/design/aggregates.md` |
+| `internal/domain/outbox` | GitHub に送る操作の状態・承認の指紋・確かめた操作 `Verified`。payload の欄は指紋と違いの言葉に入れるか、わけを書いて外す | ADR 0100 |
+| `internal/app` | ユースケースと、store・git・GitHub・時計のポート。cli・mcpserver に渡すのはエージェントの面 (`agent.go`) と読むだけのもの | ADR 0005 |
+| `internal/readmodel` | 入り口が出す型 (`--json`・MCP・TUI)。文字列はすべて termsafe を通す | `docs/design/termsafe-text.md` |
+| `internal/cli` | エージェント向けの CLI。書き手は常に `agent:cli` | `docs/cli.md` |
+| `internal/tui` | ユーザーの TUI。書き手は常に `user:tui`。描画とキーのテストは偽 (`fake_test.go`) で書く | `docs/design/tui-views.md` |
+| `internal/tui/late` | 裏で読んだ結果を、頼んだ場所と合うときだけ渡す型。TUI のメッセージ (`…Msg`) を足したら `late_msgs_test.go` の表に書く | |
+| `internal/webui` | `yugao web` (ブラウザの承認) と鍵の登録のサーバー。書き手は `user:web`。`workspace`・`store` を import しない | ADR 0112・0114・0116、`docs/web.md` |
+| `internal/webauthn` | WebAuthn の確かめ。challenge の新しさと sign count の保存は呼ぶ側 | ADR 0112 |
+| `internal/mcpserver` | `yugao mcp`。書き手は `agent:mcp:<クライアントの名前>`。承認・送信の道具は持たない | ADR 0115、`docs/mcp.md` |
+| `internal/chromehost` | `yugao chrome host` (Chrome の拡張の受け口)。書き手は `user:chrome` で、会話だけ。ページの中身を信用せず、残さない | ADR 0120 |
+| `internal/chromeinstall` | `yugao chrome install`・`uninstall` と拡張 `ext/`。テストは一時の `HOME` だけで行う。import は `cmd/yugao` だけ | `docs/design/chrome-release-check.md` |
+| `internal/ghsync` | GitHub と push の読み書きのポートの実装。adapter で `github` と `gitrepo` の両方を使うのはここだけ | |
+| `internal/workspace` | リポジトリの登録 (`repos.toml`)・形と worktree の探し方。git を動かさない。import は `internal/wire` だけ | ADR 0111・0113 |
+| `internal/ghq` | `ghq` を動かす。import は `internal/wire` だけ | |
+| `internal/approvalkey` | 承認に署名する鍵と、リポジトリの外に置く小さな記録 | ADR 0100 の 7 |
+| `internal/filelock` | プロセスのあいだのファイルのロック | |
+| `internal/localsock` | UNIX ソケットの土台 (`webui`・`tuiopen` が使う) | |
+| `internal/tuiopen` | 動いている `yugao tui` に開く先・終了を頼む口。`tui` と互いに import しない | `openspec/changes/archive/2026-12-18-tui-open/` |
+| `internal/wire` | adapter からユースケースを組み立てる | ADR 0003 |
+| `internal/store` | リポジトリごとの SQLite | ADR 0106 |
+| `internal/github` | GraphQL クライアント。入り口は import しない | ADR 0103 |
+| `internal/gitrepo` | git を動かす。環境は `Environ` の 1 か所で決め、git を作るのは `gitCmd` だけ | ADR 0100・0106・0110・0118 |
+| `internal/browser` | URL をブラウザで開く | |
+| `internal/config` / `internal/settings` | `config.toml` の読み込みと、設定の型 | |
+| `internal/mdrender` | Markdown を端末に描く | ADR 0107 |
+| `internal/termsafe` | 端末の制御文字などを取り除く。通した文の型 `Text` | `docs/design/termsafe-text.md` |
+| `internal/textfit` | 安全にした後の文を 1 行に・n 文字までにする | |
+| `internal/ratewindow` / `internal/strictjson` | 回数の上限 / JSON を厳しく読む (`json.NewDecoder` の代わり) | |
+| `internal/safefile` | ほかの人が書き換えうる小さなファイルを読む (`os.Open`・`os.ReadFile` の代わり) | |
+| `internal/repopath` | 確かめたリポジトリのパスの型 `Common`・`Top` | |
+| `internal/i18n` | 日本語と英語の文言の組と、言語の決め方 | `openspec/changes/archive/2026-12-20-i18n/` |
+| `internal/env` | 環境変数・`PATH`・ホームの読み口。`os.Getenv`・`exec.Command` を呼んでよいのはここだけ | |
+| `internal/xdg` | 設定・データの置き場所 | |
+| `internal/archtest` / `internal/testguard` | 層・依存・書き方の決まりの自動検証 / テストを本物のホームから隔てる | `docs/design/dependency-rules.md` |
+| `internal/testsupport/*` | テスト専用の偽のサービスと道具 (`await`・`storefile`・`gitfixture`・`testenv` など)。`gitfixture` を使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ | ADR 0123 |
+
+層と依存の向きは ADR 0003 (`docs/design/adr/`)、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 
 ## 使い方のサイト
 
-`site/` (VitePress) が、`docs/guide/` (手引き。日本語が原本、英語は `docs/en/guide/`) と `docs/*.md` (くわしい説明) を https://amasok.github.io/yugao/ にする。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る** (`.github/workflows/site.yml`。PR では作って確かめるだけ)。サイトだけの写しは作らない。`docs/design/`・`docs/requirements.md`・`openspec/` は載せない。
+`site/` (VitePress) が、`docs/guide/` (手引き。日本語が原本、英語は `docs/en/guide/`) と `docs/*.md` を https://amasok.github.io/yugao/ にする。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る** (`.github/workflows/site.yml`。PR では作って確かめるだけ。待たずに出すのは `gh workflow run site`)。サイトだけの写しは作らない。`docs/design/`・`docs/requirements.md`・`openspec/` は載せない。
 
 ```sh
 cd site && npm ci --ignore-scripts && npm run build && npm test   # 作る・リンク切れと検索の試験。見るのは npm run dev
-npm run test:page   # 同じく、ブラウザの中の動き (site/.vitepress/theme を変えたとき。npx playwright-core install chromium か YUGAO_CHROME_PATH)
+npm run test:page   # ブラウザの中の動き (site/.vitepress/theme を変えたとき。npx playwright-core install chromium か YUGAO_CHROME_PATH)
 go run -C scripts/helpkeys .   # キーの早見表 (docs/guide/keys.md) を `?` の一覧から書き直す。TUI のキーを変えたとき (-check でずれだけを見る)
 ```
 
-サイトを初めて出す前に 1 回だけ、リポジトリの設定が要る: (1) Pages の公開元 (Source) を GitHub Actions にする。(2) environment `github-pages` の Deployment branches and tags に、タグ `v*` の許可を足す (初めは既定のブランチだけなので、タグからの公開が断られる)。リリースを待たずに出すのは `gh workflow run site`。
+初めて出す前に 1 回だけ、リポジトリの設定が要る: (1) Pages の Source を GitHub Actions にする。(2) environment `github-pages` の Deployment branches and tags に、タグ `v*` の許可を足す (無いとタグからの公開が断られる)。
 
 検索の言い換えと重みは `site/lib/words.mjs`・`search.mjs`、試験の言葉は `site/test/search.test.mjs`。新しい手引きは `site/.vitepress/config.mjs` の目次にも足す。
 
@@ -73,54 +75,54 @@ npm run -s chrome:test && npm run -s chrome:attack && npm run -s chrome:page   #
 YUGAO_CHROME_TEST=1 go test ./internal/wire -run '^TestChromeBrowser$'   # 同じく、本物の受け口で
 ```
 
-`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 40 分 (`GOFLAGS=-timeout=40m`。CI の `-timeout` と同じ値) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
-
-CI は PR のときだけ ubuntu で `go vet`・`go test -race` (全体のテスト。組に分けて並べて回す。組は `scripts/test_shard.sh`、書いていないパッケージは `rest`。PR では SQLite 本体 (`modernc.org/sqlite/lib`・`modernc.org/libc`) を `-race` の検査から外し、週 1 回と手動の回は全部を検査する)・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。main への push では、PR の CI が使う Go のビルドキャッシュだけを作る (`ci-cache.yml`。テストは回さない)。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
-
-- **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しない。`gofmt -l ./cmd ./internal` が空になってからコミットする。
+- **コミットの前に `gofmt -w` をかけ、`gofmt -l ./cmd ./internal` を空にする。** CI は gofmt を検査しない。
+- `-timeout` や Bash の `timeout` は付けなくてよい。`.claude/settings.json` の `env` で、Bash の既定を 10 分、`go test` を 40 分 (CI と同じ) にしてある。
+- 出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+- CI は PR のときだけ ubuntu で回る (文書だけの変更では回らない): `go vet`、全体の `go test -race` (組は `scripts/test_shard.sh`、書いていないパッケージは `rest`。SQLite 本体の `-race` は週 1 回と手動の回だけ)、govulncheck、仕様の検証、`scripts/land_test.sh`、フックのテスト。macOS は週 1 回と手動 (`gh workflow run CI`)。main への push は、ビルドキャッシュを作るだけ (`ci-cache.yml`)。
 
 ## 守ること
 
 - **機能は、設計を承認してから実装する。** 使い勝手が変わる機能の Issue は、いきなりコードを書かない。
-  1. `openspec/changes/<変更>/` に proposal・design (画面のモック付き)・tasks・specs を書き、`openspec validate <変更> --strict` を通す。design.md は 25KB まで。超えるなら段階ごとのファイル (`design-<段階>.md`) に分ける (`npm run spec:validate` の `scripts/check_design_size.sh` が確かめる)。
-  2. 名前を付けないレビューのサブエージェント 1 人に、観点 (使い勝手・データの安全性など) を並べて渡して見てもらい、high/medium を直す。
+  1. `openspec/changes/<変更>/` に proposal・design (画面のモック付き)・tasks・specs を書き、`openspec validate <変更> --strict` を通す。design.md は 25KB まで (`npm run spec:validate` が確かめる)。超えるなら `design-<段階>.md` に分ける。
+  2. 名前を付けないレビューのサブエージェント 1 人に、観点 (使い勝手・データの安全性など) を並べて渡して見てもらい、high/medium を直す。レビューは 1 回で、直したあとの確認は high と medium の箇所だけを 1 人に見てもらう。
   3. リーダーが要点と「決めること」をユーザーに見せる。ユーザーが確かめたら、リーダーが `openspec/changes/<変更>/APPROVED` (日付と「ユーザー承認」) を置く。実装担当は自分で置かない。
   4. 実装・テスト・レビュー。
-  - `scripts/hooks/openspec-guard.sh` (`.claude/settings.json` の PreToolUse フック) が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。設計を main に取り込み済みなら、ブランチ名を `<変更>-…` (例: `local-self-review-1-1`) にすれば止まらない。不具合の修正はブランチ名を `fix-<Issue 番号>` にすれば止まらない。`/mutation` の一時の worktree (ブランチ `mut-<branch>`) とマージの途中 (ぶつかったところの解決) も止まらない。
-  - `cmd/`・`internal/` の `.go` は Edit / Write で書き換える。sed -i・リダイレクト・tee・python の書き込みなど、シェルでの書き換えは `scripts/hooks/no-shell-go-edit.sh` (Bash の PreToolUse フック) が止める。新しいファイルは Write、名前の変更は `git mv`、たくさんの箇所を同じように直すときは Edit の `replace_all` を使う。`gofmt -w`・`git mv`・リポジトリの外 (スクラッチパッドなど) への書き込みは通る。
-  - 設計のレビューは 1 回にする。直したあとの確認は、high と medium の箇所だけを 1 人に見てもらう。
-- **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名) を扱う変更が対象。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。
+  - `scripts/hooks/openspec-guard.sh` が、APPROVED を足していないブランチでの `cmd/`・`internal/` の `.go` の書き換えを止める。止まらないのは、設計を main に取り込み済みの `<変更>-…` (例: `local-self-review-1-1`)、不具合の修正の `fix-<Issue 番号>`、`/mutation` の一時の `mut-<branch>` のブランチと、マージの途中。
+- **`cmd/`・`internal/` の `.go` は Edit / Write で書き換える。** sed -i・リダイレクト・tee・python などシェルでの書き換えは、`scripts/hooks/no-shell-go-edit.sh` が止める。新しいファイルは Write、名前の変更は `git mv`、同じ直しがたくさんあるときは Edit の `replace_all`。`gofmt -w`・`git mv`・リポジトリの外への書き込みは通る。
+- **信用できない入力を扱う変更は、レビューにセキュリティの観点を入れる。** 対象は、agent (MCP・CLI) からの入力、ファイル・パス、外の URL、GitHub から来た文字列 (PR の本文・コメント・差分・ファイル名)。大きさの上限、書き手の詐称、シンボリックリンク、端末の制御文字、GitHub (api.github.com) 以外へトークンを送らないことを見る。
 - **リリースの前に、全体のセキュリティレビューを 1 回する** (名前を付けないサブエージェント)。
-- **本物の GitHub に書き込まない。** テストは `httptest` の偽サーバー (`internal/testsupport/fakegithub`) を使う。ふだんのトークン (`gh auth token`)・`~/.config/yugao` には、テストから触らない。本物で確かめる必要があるときは、リーダーがユーザーに確かめてから、確認用のリポジトリだけで行う。
-- **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`、ふつうは `.git/yugao/yugao.db`) を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。yugao のリポジトリの中で `yugao review …` を動かしても、このリポジトリの `.git/yugao/` ができる。動かして確かめるときは、一時ディレクトリに作ったリポジトリ (テストは `internal/testsupport/gitfixture`) の中で動かし、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
+- **本物の GitHub に書き込まない。** テストは偽サーバー (`internal/testsupport/fakegithub`) を使い、ふだんのトークン (`gh auth token`)・`~/.config/yugao` に触らない。本物で確かめる必要があるときは、リーダーがユーザーに確かめてから、確認用のリポジトリだけで行う。
+- **利用者のリポジトリの store (`<git の共通ディレクトリ>/yugao/yugao.db`、ふつうは `.git/yugao/yugao.db`) を、作業中のブランチのビルドで開かない。** スキーマが進んで、元に戻せなくなる。yugao のリポジトリの中で `yugao review …` を動かしても、ここの `.git/yugao/` ができる。動かして確かめるときは、一時ディレクトリに作ったリポジトリ (テストは `gitfixture`) の中で、`XDG_CONFIG_HOME` も一時ディレクトリに向ける。
 - **マイグレーション** は `internal/store/schema.go` の末尾に足す。既にある項目は書き換えない。並行するブランチで番号がぶつかるので、取り込む順番はリーダーが決める。
-- **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
+- **GitHub から来た文字列は termsafe を通す。** 新しく表示やエラーメッセージに出すときも通す。主な通り道: store の driver (`termsafe_driver.go`)、JSON 列のデコード (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。
 - **作業ツリーやブランチを扱う git は、確かめた設定の写しで動かす** ([ADR 0118](docs/design/adr/0118-checked-settings-git-dir.md))。
-- **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。人に見せる文を持つパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない (新しく作ったパッケージも足す)。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは `i18n.SetDefaultForTests` を使う (プロセスで 1 つの既定を変えるので、並列のパッケージでは `archtest` の `serialTests` に入れる)。エラーの文だけを見るなら、既定を変えずに `i18n.Message(i18n.En, err)` で比べる。
-- **テストで `sleep` を使わない** ([ADR 0123](docs/design/adr/0123-no-sleep-in-tests.md))。出来事を待つ・時計を進める・目印の操作を流す。使ってよいのは、知らせる手段が無いものを共通の道具で見直すときと、本物の時計でしか確かめられない代表だけで、わけを書く。
-- **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
+- **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`)。
+  - 組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`、件数を持つ文は `NewN`・`ErrorfN`) で書き、文を足し合わせて作らない。GitHub から来た文字列は termsafe を通してから組に渡す。
+  - 表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で作り、表示する入り口が `i18n.Message(l, err)` で文にする。
+  - 組の外に日本語を書かない。人に見せる文を持つパッケージを新しく作ったら、`internal/archtest/texts_test.go` の `noJapanesePackages` に足す。
+  - 言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。
+  - テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは `i18n.SetDefaultForTests` を使い、並列のパッケージでは `archtest` の `serialTests` に入れる (プロセスの既定を変えるため)。エラーの文だけなら、既定を変えずに `i18n.Message(i18n.En, err)` で比べる。
+- **テストで `sleep` を使わない** ([ADR 0123](docs/design/adr/0123-no-sleep-in-tests.md))。出来事を待つ・時計を進める・目印の操作を流す。使ってよいのは、知らせる手段が無いものを共通の道具 (`await`) で見直すときと、本物の時計でしか確かめられない代表だけで、わけを書く。
+- **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`)。
 - **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**
   - commit や push は、頼まれたときだけ。
-  - `git add -A` は使わない。ほかの人の未コミットのファイルを巻き込むので、ファイルを指定する。
+  - `git add -A` は使わず、ファイルを指定する (ほかの人の未コミットのファイルを巻き込むため)。
   - 並行して作業するときは `.worktrees/<branch>` に worktree を切る。
-  - worktree に `node_modules` のリンクを置かない。openspec は PATH に入っているので、worktree の中でもそのまま `npm run -s spec:validate` が動く。未追跡のリンクが残ると、`scripts/land.sh merge` が「未コミットの変更がある」として止まる。
+  - worktree に `node_modules` のリンクを置かない (`scripts/land.sh merge` が「未コミットの変更がある」として止まる)。openspec は PATH にあるので、`npm run -s spec:validate` はそのまま動く。
   - `git checkout -- .` や `reset --hard` は、自分専用の worktree の中でだけ使う。
 - 依存を足すときは、理由をコミットメッセージに書く。
-- **エージェントの署名**: `git log`・PR・Issue (コメント含む) で書き込み元が分かるよう、Claude Code は system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` 含む) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)` を必ず付ける (Gemini 側は `Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)` を使う)。セッション URL は載せない。
-  - PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
+- **エージェントの署名**: コミット・PR・Issue (コメント含む) に必ず付ける。Claude Code は、system-reminder 指定の `Co-Authored-By` (`LAND_TRAILERS` にも) と `🤖 Generated with [Claude Code](https://claude.com/claude-code)`。Gemini は、`Co-Authored-By: Gemini (Antigravity) <noreply@google.com>` と `🤖 Generated with Gemini (Antigravity)`。セッション URL は載せない。
+- PR の本文と Issue (コメント含む) は日本語で書く。コミットのメッセージと PR のタイトルは英語でよい。
 - 個人の情報 (名前・メールアドレス) をファイル・Issue・PR に書かない。
 - 使う人向けの文書は、日本語版 (README.ja.md・docs/*.md) が原本で、英語版 (README.md・docs/en/) はその翻訳。日本語版を変えたら、同じブランチで英語版も直す。設計の文書 (docs/requirements.md・docs/design/・openspec/) は日本語だけ。
 
 ## チームで作業するとき
 
-進め方の決まり (名前付きのチームメイトは 1 Issue につき実装担当だけ、テストとレビューはサブエージェント、など) は `~/.claude/CLAUDE.md` にある。ここには yugao に固有のことだけを書く。
+進め方の決まりは `~/.claude/CLAUDE.md`。ここは yugao に固有のことだけ。
 
-- 役割ごとの決まりは `.claude/agents/` にある (`yugao-coder` / `yugao-tester` / `yugao-reviewer`)。汎用の `coder` などより、こちらを使う。
+- 役割は `.claude/agents/` の `yugao-coder` / `yugao-tester` / `yugao-reviewer`。汎用の `coder` などより、こちらを使う。
 - テストとレビューの両方を呼ぶのは、`store` / マイグレーション / GitHub への書き込み / セキュリティ / 複数層の変更に絞る。
-- 全パッケージの `go test -race ./...` は手元で回さず、PR の CI に任せる (`scripts/land.sh` は `merge` も `pr` も build と vet だけ)。PR に入れるブランチは先にすべて `merge` してから、`pr` を 1 回流す。実装担当とテスト担当は、変えたパッケージだけを回し、重い `internal/tui` と `internal/wire` は関係するテストに `-run` で絞る。
+- 全パッケージの `go test -race ./...` は手元で回さず、PR の CI に任せる (`scripts/land.sh` は `merge` も `pr` も build と vet だけ)。PR に入れるブランチは先にすべて `merge` してから、`pr` を 1 回流す。実装担当とテスト担当は、変えたパッケージだけを回し、重い `internal/tui` と `internal/wire` は `-run` で絞る。
 - 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる。
-
-- `/land`: ブランチを取り込み、確認して PR を作る。`scripts/land.sh status` で worktree・origin との差・開いている PR と CI を 1 回で見る
-- `/issue`: Issue を作る
-- `/mutation`: テストの強さを確かめる
+- スキル: `/land` (取り込み・確認・PR。様子は `scripts/land.sh status`)、`/issue` (Issue を作る)、`/mutation` (テストの強さを確かめる)。
