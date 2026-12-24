@@ -3,8 +3,8 @@ package tui
 // The screens as values (#153). A screen is a view: it holds its own state, draws its
 // lines, handles its keys and says its help. The Model keeps the stack of views and the
 // state the screens share (the change open, the terminal's size, the options and the
-// ports). Which screen is on show is the view's type (onTop, viewOf). The plan of the
-// moves is docs/design/tui-views.md.
+// ports). Which screen is on show is the view's type (onTop, viewOf). The form, and which
+// screen is which of the interfaces below, is in docs/design/tui-views.md.
 
 import (
 	"slices"
@@ -82,8 +82,9 @@ type grabView interface {
 	grabbing() bool
 }
 
-// agentView is a screen where A asks the agent (agent.go): the overview, the diff, a
-// thread and a response. The help shows the line of 相談 on it.
+// agentView is a screen where A opens the talk with the agent (the agent's tab; beside the
+// diff, its column): the overview, the diff, a thread and a response, alone or in the review
+// screen's tabs. The help shows A's line (tHelpAsk) on it.
 type agentView interface {
 	view
 	asksAgent()

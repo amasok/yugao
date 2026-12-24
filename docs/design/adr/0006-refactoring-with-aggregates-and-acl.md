@@ -2,6 +2,7 @@
 
 - 状態: 採用 (2026-12-11。6・7 は利用者が決めた)
 - 日付: 2026-12-11
+- その後の変更 (2026-12-25): 6 の `VerifyApproval` は、操作 1 つを確かめる `outbox.Verify(op, checker)` になった。承認の行すべての署名は app の承認の核 (`internal/app/approval_core.go` の `verify`) が見て、`Verify` を呼んでよいのもそこだけ (`archtest/verified_test.go`)。`Remote` は、読む `RemoteReader` と送る `RemoteSender` に分かれた。7 の純粋な関数は domain ではなく app にある (`internal/app/sync_plan.go` の `planSync`)
 
 ## 背景
 

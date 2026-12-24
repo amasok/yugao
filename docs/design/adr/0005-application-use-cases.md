@@ -2,6 +2,7 @@
 
 - 状態: 採用
 - 日付: 2026-12-04
+- その後の変更 (2026-12-25): 7 の「偽のポート」に store は入らない。ユースケースの単体テストは、store だけ本物 (`internal/testsupport/storefile`) を使い、GitHub・git・鍵・登録・時計を偽にする ([ADR 0006](0006-refactoring-with-aggregates-and-acl.md) の 3)
 
 ## 背景
 
