@@ -692,8 +692,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case syncTickMsg:
 		return m, tea.Batch(m.dueSyncs(), m.syncTick())
 	case headMsg:
-		m.gotHead(msg)
-		return m, nil
+		return m, m.gotHead(msg)
 	case findLinkMsg:
 		return m, askRead(m, msg.err, msg.Reply, m.gotFindLink)
 	case candidatesMsg:

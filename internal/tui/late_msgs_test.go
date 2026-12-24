@@ -41,7 +41,7 @@ var lateMsgs344 = map[string]struct {
 	"verDiffMsg":  {byReply, "the response screens of its thread waiting for its key"},
 	"specMsg":     {byReply, "the key of the openspec shown, else read again"},
 	"specFileMsg": {byReply, "the key of the file chosen"},
-	"headMsg":     {byAny, "kept with its key: another key's is read again by loadHead"},
+	"headMsg":     {byReply, "the change and the heads of the overview shown, else read again"},
 	"rangeMsg":    {byReply, "the key of the range shown, else read again"},
 	"fixDiffMsg":  {byReply, "the response screens waiting for its key"},
 	"originMsg":   {byReply, "the response screens of its thread"},

@@ -68,8 +68,8 @@ type (
 		manual bool
 	}
 	syncTickMsg struct{}
-	headMsg     struct {
-		key string
+	headMsg     = late.Reply[keyTicket, headRead]
+	headRead    struct {
 		h   app.HeadRelation
 		err error
 	}
@@ -273,37 +273,46 @@ func (m *Model) noticeNew(items []readmodel.BoardItem) {
 	m.gh.seen = true
 }
 
+// headWant is the key of the heads of the overview shown ("": none are read).
+func (m *Model) headWant() string {
+	ov := m.ov
+	if m.opt.Sync == nil || ov == nil || ov.PR == nil {
+		return ""
+	}
+	return ov.ID + ".." + ov.PR.GitHubHeadOID + ".." + ov.HeadOID
+}
+
 // loadHead works out the open change's heads (design.md 5.2 の head) when the heads read
 // changed.
 func (m *Model) loadHead(force bool) tea.Cmd {
 	m.gh.init()
-	ov := m.ov
-	if m.opt.Sync == nil || ov == nil || ov.PR == nil {
-		return nil
-	}
-	key := ov.ID + ".." + ov.PR.GitHubHeadOID + ".." + ov.HeadOID
-	if (!force && key == m.gh.headKey) || key == m.gh.headBusy {
+	key := m.headWant()
+	if key == "" || (!force && key == m.gh.headKey) || key == m.gh.headBusy {
 		return nil
 	}
 	m.gh.headBusy = key
-	id, s := ov.ID, m.opt.Sync
+	id, s := m.ov.ID, m.opt.Sync
 	return func() tea.Msg {
 		h, err := s.HeadRelation(m.ctx, id)
-		return headMsg{key: key, h: h, err: err}
+		return late.Of(keyTicket(key), headRead{h: h, err: err})
 	}
 }
 
-func (m *Model) gotHead(msg headMsg) {
-	if m.gh.headBusy == msg.key {
-		m.gh.headBusy = ""
+// gotHead shows the heads read for the overview shown; those of another are read again.
+func (m *Model) gotHead(msg headMsg) tea.Cmd {
+	readEnded(&m.gh.headBusy, msg)
+	key := m.headWant()
+	read, ok := msg.Take(keySlot(key))
+	if !ok {
+		return m.loadHead(false)
 	}
-	m.gh.headKey = msg.key
-	if msg.err != nil {
-		m.gh.head, m.gh.headErr = nil, termsafe.ErrorText(msg.err).String()
-		return
+	m.gh.headKey = key
+	if read.err != nil {
+		m.gh.head, m.gh.headErr = nil, termsafe.ErrorText(read.err).String()
+		return nil
 	}
-	h := msg.h
-	m.gh.head, m.gh.headErr = &h, ""
+	m.gh.head, m.gh.headErr = &read.h, ""
+	return nil
 }
 
 // prClosed reports whether the open change's pull request is closed on GitHub (not merged:
