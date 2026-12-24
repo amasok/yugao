@@ -73,18 +73,6 @@ func postedOf(rps []review.GHReply) map[review.ThreadID]*review.GHReply {
 	return out
 }
 
-// draftOnly reports whether th is a local thread with no comment: a line draft's
-// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章), which every viewer reads (its
-// draft is shown as a GitHub thread's is), or the conversation with nothing in it yet,
-// made on another person's pull request for the review's body (#41).
-// A question only thread is neither: it is read by what was said on it (agentReaches).
-func draftOnly(th review.Thread, comments []review.Comment) bool {
-	if len(comments) != 0 || th.Question {
-		return false
-	}
-	return !th.IsGitHub() && th.Anchor != nil || th.IsGitHub() && th.GH.Subject == review.SubjectConversation
-}
-
 // stackedOf is, by thread, the latest reply sent when it is stacked on the viewer's pending
 // review and not submitted, and lost: when it was stacked and the pending review is gone
 // (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
@@ -190,16 +178,21 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	return out
 }
 
-// visible are the threads viewer reaches (agentReaches), and those every viewer reads
-// (draftOnly). The user's are without the line drafts' sent and copied back (sentLine); an
-// agent, which does not see GitHub's copy until it is handed, keeps them.
+// shows reports whether thread th is shown to viewer (review.Thread.VisibleTo).
+func (v *changeView) shows(th review.Thread, viewer review.Viewer) bool {
+	return th.VisibleTo(viewer, v.comments[th.ID], v.talks[th.ID])
+}
+
+// visible are the threads shown to viewer. The user's are without the line drafts' sent and
+// copied back (sentLine); an agent, which does not see GitHub's copy until it is handed,
+// keeps them.
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	var out []review.Thread
 	for _, th := range v.threads {
 		if viewer.IsUser() && v.sentLine(th) {
 			continue
 		}
-		if agentReaches(th, v.comments[th.ID], v.talks[th.ID], viewer) || draftOnly(th, v.comments[th.ID]) {
+		if v.shows(th, review.ViewerOf(viewer)) {
 			out = append(out, th)
 		}
 	}
@@ -210,26 +203,12 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 // (openspec/changes/archive/2026-12-07-approval-show design.md 4.1): a thread with a comment sent, or an
 // agent's draft (a GitHub comment only once the user handed its thread off), and the
 // threads every viewer reads (a line draft's, the empty conversation). A user's draft not
-// handed off makes none visible; a say of the user's on a local talk thread does
-// (agentReaches). Who reads (approval show) has no writer, so it is not visible's: no
-// agent's own drafts are told apart.
+// handed off makes none visible; a say of the user's on a local talk thread does. Who reads
+// (approval show) has no writer, so it is not visible's (review.EveryAgent).
 func (v *changeView) visibleToAnyAgent() map[string]bool {
 	out := map[string]bool{}
 	for _, th := range v.threads {
-		cms := v.comments[th.ID]
-		talk := v.talks[th.ID]
-		ok := draftOnly(th, cms) || talk.Local && !th.IsGitHub() && talk.UserSays > 0
-		for i := range cms {
-			c := &cms[i]
-			if c.IsGitHub() && !c.AgentVisible {
-				continue
-			}
-			if c.State == review.SentLocal || c.Author.IsAgent() {
-				ok = true
-				break
-			}
-		}
-		if ok {
+		if v.shows(th, review.EveryAgent()) {
 			out[string(th.ID)] = true // by the id as text: the screens' targets are text
 		}
 	}
@@ -828,7 +807,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if err != nil {
 			return err
 		}
-		if !agentReaches(th, cms, side.Talk, viewer) && !draftOnly(th, cms) {
+		if !th.VisibleTo(review.ViewerOf(viewer), cms, side.Talk) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		body, err := followBody(tx, c, th)
