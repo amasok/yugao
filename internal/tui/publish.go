@@ -1110,6 +1110,11 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 				m.setErr(app.ErrPRNotOpen)
 				return nil, true
 			}
+			if m.stuckFor(true) {
+				// The screen would be refused after the turn was taken back.
+				m.setErr(app.ErrEditUnfinished)
+				return nil, true
+			}
 			return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
 				func(m *Model) tea.Cmd { return m.prepareRespond(m.stuckFor(false), "") }), true
 		}

@@ -216,7 +216,8 @@ func TestTurnReturnsNot(t *testing.T) {
 	f.answer(t, ids[0])
 	f.wantTurn(t, "a thread added", "agent", 1, false)
 	f.later(time.Second)
-	if _, err := f.review.Say(ctx, pubUser, SayInput{Thread: ids[0], Body: "もう一つ"}); err != nil {
+	word := SayInput{Thread: ids[0], Body: "もう一つ", Mark: markA}
+	if _, err := f.review.Say(ctx, pubUser, word); err != nil {
 		t.Fatal(err)
 	}
 	f.answer(t, added)
@@ -228,6 +229,10 @@ func TestTurnReturnsNot(t *testing.T) {
 		t.Fatalf("%d threads await the agent after the fix", ov.NeedsAgent)
 	}
 	f.wantTurn(t, "only linked", "agent", 1, false)
+	if _, err := f.review.Say(ctx, pubUser, word); err != nil {
+		t.Fatal(err)
+	}
+	f.wantTurn(t, "the same word sent again", "agent", 1, false)
 	if _, err := f.review.AddComment(ctx, pubMCP, CommentInput{Change: f.change, Body: "気づき", Path: "a.go", Line: 2}); err != nil {
 		t.Fatal(err)
 	}
@@ -554,6 +559,40 @@ func TestHandOffAgain(t *testing.T) {
 	g.wantTurn(t, "refused", "agent", 1, false)
 	if got := closed(g, t); got != "open" {
 		t.Errorf("rounds %s", got)
+	}
+}
+
+// After the pull request, handing over again hands GitHub's threads that wait for the agent,
+// and does not move the reviewed head past a commit the user has not seen.
+func TestHandOffAgainPublished(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSendFix(t)
+	f.published(t)
+	f.startTalk(t, "ここは?")
+	f.handOff(t)
+	seen := f.query1(t, `SELECT reviewed_oid FROM changes`)
+	f.reviewed()
+	f.syncPR(t)
+	f.commitOnHead("the agent's")
+	f.refreshed(t)
+	handed := func() bool {
+		id := f.lineThread(t).ID
+		return slices.ContainsFunc(f.agentThreads(t, pubAgent, ThreadFilter{State: "all", Origin: "github"}),
+			func(th readmodel.Thread) bool { return th.ID == id })
+	}
+	if handed() {
+		t.Fatal("GitHub's thread is the agent's before it is handed")
+	}
+	if r, err := f.review.HandOffAgain(ctx, pubUser, f.change, 1); err != nil || r.Number != 2 {
+		t.Fatalf("again = %+v, %v", r, err)
+	}
+	f.wantTurn(t, "again", "agent", 2, false)
+	if !handed() {
+		t.Error("GitHub's thread was not handed")
+	}
+	if got := f.query1(t, `SELECT reviewed_oid FROM changes`); got != seen {
+		t.Errorf("the reviewed head moved from %s to %s", seen, got)
 	}
 }
 

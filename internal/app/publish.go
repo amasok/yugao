@@ -101,6 +101,8 @@ var (
 	ErrSendBusy = i18n.Errorf(tSendBusy)
 	// ErrUnfinished is a change with an operation not finished: no new approval.
 	ErrUnfinished = i18n.Errorf(tUnfinished)
+	// ErrEditUnfinished is ErrUnfinished for a rewrite held or failed, in the way of replies.
+	ErrEditUnfinished error = &keyedError{ErrUnfinished, i18n.Errorf(tEditStuckResp)}
 	// ErrChanged is an approval of values that are no longer what is there.
 	ErrChanged = i18n.Errorf(tChanged)
 	// ErrAgentTurnPublish is the confirmation screen refused while it is the agent's turn.

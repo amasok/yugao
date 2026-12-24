@@ -3,13 +3,17 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -153,6 +157,56 @@ func TestAskTakeBack(t *testing.T) {
 	}
 }
 
+// The whole question shows, folded where the screen is narrower than it, with the keys and
+// the screen's height kept; a low screen keeps its end.
+func TestAskTakeBackFolded(t *testing.T) {
+	t.Parallel()
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		for _, key := range []string{"P", "s", "S"} {
+			for _, size := range [][2]int{{60, 24}, {80, 24}, {100, 30}, {200, 30}, {40, 9}, {40, 6}} {
+				for _, mark := range []string{"", "g 別の変更"} {
+					var edit func(*fakeChange)
+					if key == "S" {
+						edit = asState("mine", "published")
+					}
+					f := newTurnFix(t, l, edit)
+					f.m.width, f.m.height = size[0], size[1]
+					pumpKeys(f.m, key)
+					f.m.remote.mark = mark
+					f.m.confirmNote = tConfirmWait.In(l)
+					want := oneLine(f.m.confirmNote + "  " + f.question())
+					lines := strings.Split(ansi.Strip(f.m.render()), "\n")
+					name := fmt.Sprint(l, " ", key, " ", size, " ", mark)
+					if len(lines) != size[1] {
+						t.Errorf("%s: %d lines", name, len(lines))
+					}
+					for _, line := range lines {
+						if cellWidth(line) > size[0] {
+							t.Errorf("%s: wider than the screen: %q", name, line)
+						}
+					}
+					if !strings.HasPrefix(lines[len(lines)-1], " T ") {
+						t.Errorf("%s: no keys: %q", name, lines[len(lines)-1])
+					}
+					if size[1] == 6 {
+						continue // (one line only)
+					}
+					asked := f.m.questionLines()
+					first := len(lines) - 1 - len(asked)
+					shown := strings.Join(lines[first:len(lines)-1], "")
+					if !strings.Contains(lines[len(lines)-2], "(y/N)") {
+						t.Errorf("%s: no answers:\n%s", name, strings.Join(lines, "\n"))
+					}
+					squeeze := func(s string) string { return strings.ReplaceAll(s, " ", "") }
+					if size[1] > 9 && !strings.HasPrefix(squeeze(shown), squeeze(want)) {
+						t.Errorf("%s: %q, want %q", name, shown, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 // What stands in the way besides the turn is said without asking, the turn kept.
 func TestAskTakeBackNotAsked(t *testing.T) {
 	t.Parallel()
@@ -175,7 +229,16 @@ func TestAskTakeBackNotAsked(t *testing.T) {
 			asState("mine", "published")(c)
 			c.ov.GH = &readmodel.GHBoard{State: "CLOSED"}
 		}},
+		{"a rewrite held", "S", app.ErrEditUnfinished.Error(), func(c *fakeChange) {
+			asState("mine", "published")(c)
+			c.ov.Outbox = []readmodel.PublishOp{{Approval: string(outbox.ApprovalEdit), Kind: string(outbox.KindUpdatePR), State: "held"}}
+		}},
 		{"nothing to hand", "s", tOvHandNothing.In(i18n.Ja), func(c *fakeChange) { c.dom = nil }},
+		{"hand, PR closed", "s", app.ErrPRNotOpen.Error(), func(c *fakeChange) {
+			asState("mine", "published")(c)
+			c.ov.GH = &readmodel.GHBoard{State: "CLOSED"}
+		}},
+		{"hand, closed", "s", tNotOpen.In(i18n.Ja), func(c *fakeChange) { c.ov.State, c.change().State = "closed", "closed" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

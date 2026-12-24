@@ -76,9 +76,8 @@ var (
 	tOvTookBack     = i18n.New("取り戻しました。あなたの番です", "taken back; it is your turn")
 	tOvAskClose     = i18n.New("この変更を閉じます。スレッドは残りますが、編集できなくなります (y/N)",
 		"close this change? The threads stay, but cannot be edited (y/N)")
-	tOvClosed       = i18n.New("閉じました", "closed")
-	tOvHandYourTurn = i18n.New("あなたの番のときだけ渡せます", "it can be handed over only on your turn")
-	tOvHandNothing  = i18n.New("渡すものがありません (下書きか、エージェントの返事を待つスレッドが要ります)",
+	tOvClosed      = i18n.New("閉じました", "closed")
+	tOvHandNothing = i18n.New("渡すものがありません (下書きか、エージェントの返事を待つスレッドが要ります)",
 		"nothing to hand over (it takes a draft or a thread awaiting the agent)")
 	tPasteLine = i18n.New("yugao の変更 %s (%s) の指摘を `wait_for_review` (`change: \"%s\"`) で受け取って対応して",
 		"take the comments on the yugao change %s (%s) with `wait_for_review` (`change: \"%s\"`) and address them")

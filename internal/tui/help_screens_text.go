@@ -50,7 +50,7 @@ var (
 		"            c 題と本文を行の番号つきで開き、その行について agent と話す (PR を出す前)\n"+
 		"            < > 左右の幅 (5％ ずつ)  = 元の幅  z 両方 / 説明だけ / 右だけ\n"+
 		"            P・s・S agent の番なら、確かめて取り戻してから進む (PR を出したあと・ほかの人の PR も)\n"+
-		" PR を出した変更 enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
+		" PR を出した変更  enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
 		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)\n"+
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
@@ -62,7 +62,7 @@ var (
 			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
 			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
 			"            < > split by 5 points  = reset  z both / description / right\n"+
-			"            P, s, S on the agent's turn: asks, takes it back, goes on (with a PR and others' PRs too)\n"+
+			"            P, s, S on the agent's turn: ask, take it back, go on (with a PR, others' PRs too)\n"+
 			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
 			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
 			"            o open the PR  X close the change (PR closed)\n"+

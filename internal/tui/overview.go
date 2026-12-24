@@ -997,6 +997,7 @@ func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*M
 	m.ask(text, func() tea.Cmd {
 		// The turn coming back is not the agent's request; marked before the write, as T does,
 		// for the list may be read again first.
+		marked := !m.tookBack[id] // (not by a y before this one, still being written)
 		m.tookBack[id] = true
 		at := m.askedHere()
 		return m.track(func() tea.Msg {
@@ -1012,7 +1013,7 @@ func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*M
 			}}
 			if took {
 				done.status = taken
-			} else {
+			} else if marked {
 				// It had come back already: the next request is told of again.
 				done.after = func(m *Model) { delete(m.tookBack, id) }
 			}
@@ -1028,7 +1029,11 @@ func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*M
 func (m *Model) askHandOff() tea.Cmd {
 	ov := m.ov
 	if !m.localWritable() {
-		m.setStatus(tOvHandYourTurn.In(m.lang))
+		if ov != nil && ov.State == "published" {
+			m.setErr(app.ErrPRNotOpen)
+		} else {
+			m.setStatus(tNotOpen.In(m.lang))
+		}
 		return nil
 	}
 	ghNeeds, outsiders, bots, own := 0, 0, 0, 0
