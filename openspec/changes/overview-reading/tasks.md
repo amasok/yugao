@@ -4,16 +4,16 @@
 
 ## 1. 基本の情報と見出し (design.md 1・2・4・8 章)
 
-- [ ] 1.1 `internal/tui/theme.go` の `setStyles`: `stTitle`・`stAuthor`。`ColorsFor` は `mdrender` の `Theme.Light()` で見る
-- [ ] 1.2 `internal/tui/overview.go`: `headLine` (新)・`overviewHead` (折ってから塗る、項目ごとの色、最後の空の行)。書き手の色は `render.go` の `whoMade` の隣の `whoStyle` (新)
-- [ ] 1.3 `internal/mdrender/render.go`: `plainTheme`・`WithNoColor`・`Theme.Light`・`normal`。`draw.go`: `fixStyle` (見出しの 6 段)、`plainHeadings` (新、`NO_COLOR` の形)、`styles`・`styleFor`、`colorDiffs` の明るい・暗いの見方
-- [ ] 1.4 `internal/tui/markdown.go` の `mdTheme`: `WithNoColor(th().noColor)`
-- [ ] 1.5 テスト (どれも今のコードで落ちる)
+- [x] 1.1 `internal/tui/theme.go` の `setStyles`: `stTitle`・`stAuthor`。`ColorsFor` は `mdrender` の `Theme.Light()` で見る
+- [x] 1.2 `internal/tui/overview.go`: `headLine` (新)・`overviewHead` (折ってから塗る、項目ごとの色、最後の空の行)。書き手の色は `render.go` の `whoMade` の隣の `whoStyle` (新)
+- [x] 1.3 `internal/mdrender/render.go`: `plainTheme`・`WithNoColor`・`Theme.Light`・`normal`。`draw.go`: `fixStyle` (見出しの 6 段)、`plainHeadings` (新、`NO_COLOR` の形)、`styles`・`styleFor`、`colorDiffs` の明るい・暗いの見方
+- [x] 1.4 `internal/tui/markdown.go` の `mdTheme`: `WithNoColor(th().noColor)`
+- [x] 1.5 テスト (どれも今のコードで落ちる)
   - `internal/tui` `-run TestOverviewHead`: 題・書き手・枝・行の数の色、折り返した 2 行目の色、空の行、幅 40・80・120、項目より狭い幅でもはみ出さない、`NO_COLOR` と明るい背景 (`useColors` を呼ぶので `archtest` の `serialTests` に足す)、PR の前・出したあと・ほかの人の PR
   - `internal/tui` `-run TestHeadingColors`: `mdrender` の見出しの色が `palette` の `Accent`・`Muted` と同じ
   - `internal/mdrender` `-run TestHeadings`: 6 段の SGR、`#` が無い、`NO_COLOR` では 1 段目も `#` がある、暗い・明るい・ASCII、リストと引用の中の見出しの行が離れない、本文の `\#` はそのまま、`NO_COLOR` を付けても diff のコードの色の明るい・暗いが変わらない、控えが `NO_COLOR` で分かれる
   - 今のテストで `##` や行の番号を見ているものを直す
-- [ ] 1.6 文書: `docs/tui.md` の「Markdown の整形」(見出しと `NO_COLOR`) と概要の説明、`docs/en/tui.md` の同じ所
+- [x] 1.6 文書: `docs/tui.md` の「Markdown の整形」(見出しと `NO_COLOR`) と概要の説明、`docs/en/tui.md` の同じ所
 
 ## 2. 絵文字・隠れたコメント・長い URL (design.md 3・5・6・7・8 章)
 

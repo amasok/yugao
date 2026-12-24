@@ -89,13 +89,31 @@ func (t Theme) WithASCII(on bool) Theme {
 	return t &^ asciiTheme
 }
 
-// normal is t as one of the four themes: Dark or Light, with ASCII marks or not.
-func (t Theme) normal() Theme {
-	base := t &^ asciiTheme
-	if base != Light {
-		base = Dark
+// plainTheme marks a theme for a screen with no colors (NO_COLOR): the headings, told apart
+// by their colors otherwise, have their # (#313).
+const plainTheme Theme = 4
+
+// WithNoColor is t for a screen with no colors (on) or with them (off).
+func (t Theme) WithNoColor(on bool) Theme {
+	if on {
+		return t | plainTheme
 	}
-	return base | t&asciiTheme
+	return t &^ plainTheme
+}
+
+// themeMarks are the marks a theme may have beside Dark or Light.
+const themeMarks = asciiTheme | plainTheme
+
+// Light reports whether t is for a light background, whatever its marks.
+func (t Theme) Light() bool { return t&^themeMarks == Light }
+
+// normal is t as one of the themes there are: Dark or Light, with each mark or not.
+func (t Theme) normal() Theme {
+	base := Dark
+	if t.Light() {
+		base = Light
+	}
+	return base | t&themeMarks
 }
 
 // Reason says why a Result is raw (Rendered when it is not).

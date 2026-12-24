@@ -543,6 +543,9 @@ var serialTests = map[string]map[string]string{
 		"TestKeysAttackLineFits":               "useColors and useASCIIGlyphs: the process's theme and glyphs (#209)",
 		"TestKeysAttackWrappedPieceKeepsStyle": "useColors: the process's theme (#209)",
 		"TestKeysAttackDashKeysFit":            "useASCIIGlyphs: the process's set of glyphs (#209)",
+		// overview_head_test.go (#313): the colours in use are the process's.
+		"TestOverviewHeadColors": "useColors: the process's theme (#313)",
+		"TestHeadingColors":      "useColors: the process's theme (#313)",
 		// panel_screens_attack_test.go (#209 段 2): the glyphs and the colours in use are the process's.
 		"TestScreensAttackEverySize":           "useASCIIGlyphs and useColors: the process's glyphs and theme (#209)",
 		"TestDiffAttackFallsBackBesideTheTree": "useASCIIGlyphs: the process's set of glyphs (#209)",

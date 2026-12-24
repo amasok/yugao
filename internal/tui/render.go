@@ -20,6 +20,10 @@ import (
 var (
 	stHeader = lipgloss.NewStyle().Bold(true)
 	stDim    = lipgloss.NewStyle().Faint(true)
+	// stTitle is the overview's title, stAuthor who started the change when not an agent
+	// (#313).
+	stTitle  = lipgloss.NewStyle().Foreground(darkPalette.Accent).Bold(true)
+	stAuthor = lipgloss.NewStyle().Foreground(darkPalette.Author)
 	stAdd    = lipgloss.NewStyle().Foreground(darkPalette.Add)
 	stDel    = lipgloss.NewStyle().Foreground(darkPalette.Del)
 	stHunk   = lipgloss.NewStyle().Foreground(darkPalette.Hunk)
@@ -212,6 +216,14 @@ func whoMade(l i18n.Lang, it readmodel.BoardItem) string {
 		return gl().Agent + " " + tStartedBy.F(l, oneLine(it.CreatedBy))
 	}
 	return "? " + tStartedBy.F(l, oneLine(it.CreatedBy))
+}
+
+// whoStyle is the color of whoMade on the overview: an agent's apart from a person's.
+func whoStyle(it readmodel.BoardItem) lipgloss.Style {
+	if it.CreatedByKind == "agent" {
+		return stProposal
+	}
+	return stAuthor
 }
 
 // stateWord is a thread's state in words.

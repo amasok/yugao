@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,20 +37,53 @@ func newParser() parser.Parser {
 
 var (
 	stylesOnce sync.Once
-	styles     [4]ansi.StyleConfig // by Theme.normal(): Dark, Light, and both with ASCII marks
+	styles     [8]ansi.StyleConfig // by Theme.normal(): Dark and Light, with each of themeMarks or not
 )
 
-// styleFor is the fixed style of theme: glamour's own dark or light style with no margin
-// and no code coloring, its marks and rules in ASCII when theme says so. Nothing is read
-// from the environment or from files.
+// styleFor is the fixed style of theme: glamour's own dark or light style with no margin,
+// no code coloring and yugao's headings, its marks and rules in ASCII and its headings with
+// their # when theme says so. Nothing is read from the environment or from files.
 func styleFor(theme Theme) ansi.StyleConfig {
 	stylesOnce.Do(func() {
-		styles[Dark] = fixStyle(glamourstyles.DarkStyleConfig)
-		styles[Light] = fixStyle(glamourstyles.LightStyleConfig)
-		styles[Dark|asciiTheme] = asciiMarks(fixStyle(glamourstyles.DarkStyleConfig))
-		styles[Light|asciiTheme] = asciiMarks(fixStyle(glamourstyles.LightStyleConfig))
+		for i := range styles {
+			t := Theme(i)
+			s := fixStyle(glamourstyles.DarkStyleConfig, darkHeads)
+			if t.Light() {
+				s = fixStyle(glamourstyles.LightStyleConfig, lightHeads)
+			}
+			if t&asciiTheme != 0 {
+				s = asciiMarks(s)
+			}
+			if t&plainTheme != 0 {
+				s = plainHeadings(s)
+			}
+			styles[i] = s
+		}
 	})
 	return styles[theme.normal()]
+}
+
+// headColors are the colors of the headings: the TUI's Accent and Muted (its palette, which
+// this package cannot import; a test of the TUI holds the two the same).
+type headColors struct{ accent, muted string }
+
+var (
+	darkHeads  = headColors{accent: "#A48FFF", muted: "#8D88A0"}
+	lightHeads = headColors{accent: "#6A4FD6", muted: "#6E6880"}
+)
+
+// plainHeadings is s with headings for a screen with no colors: bold, each level by its #
+// (#313).
+func plainHeadings(s ansi.StyleConfig) ansi.StyleConfig {
+	for i, h := range []*ansi.StyleBlock{&s.H1, &s.H2, &s.H3, &s.H4, &s.H5, &s.H6} {
+		*h = heading(strings.Repeat("#", i+1)+" ", *s.Document.Color, true, false)
+	}
+	return s
+}
+
+// heading is the style of a level of heading.
+func heading(prefix, color string, bold, underline bool) ansi.StyleBlock {
+	return ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Prefix: prefix, Color: &color, Bold: &bold, Underline: &underline}}
 }
 
 // asciiMarks is s with the marks and rules glamour draws (not the text) in ASCII: the
@@ -64,12 +98,20 @@ func asciiMarks(s ansi.StyleConfig) ansi.StyleConfig {
 	return s
 }
 
-func fixStyle(s ansi.StyleConfig) ansi.StyleConfig {
+// fixStyle is glamour's style s as the screens draw it. The levels of heading under the
+// first, which keeps glamour's ground, are told apart by color, weight and the line under
+// them, not by # (#313, openspec/changes/overview-reading design.md 4).
+func fixStyle(s ansi.StyleConfig, c headColors) ansi.StyleConfig {
 	zero := uint(0)
 	s.Document.Margin = &zero // the screens draw their own frame
 	s.Document.BlockPrefix, s.Document.BlockSuffix = "", ""
 	s.CodeBlock.Chroma = nil // no chroma: code is drawn as plain text
 	s.CodeBlock.Theme = ""
+	s.H2 = heading("", c.accent, true, true)
+	s.H3 = heading("", c.accent, true, false)
+	s.H4 = heading("", *s.Document.Color, true, false)
+	s.H5 = heading("", c.muted, true, false)
+	s.H6 = heading("", c.muted, false, false)
 	return s
 }
 
@@ -98,7 +140,28 @@ func draw(text string, width int, theme Theme) Result {
 	if err := r.Render(&buf, ext, doc); err != nil {
 		return Result{Text: text, Reason: Failed}
 	}
-	return Result{Text: sgrOnly(strings.Trim(buf.String(), "\n")), Reason: Rendered}
+	return Result{Text: plainPadding(sgrOnly(strings.Trim(buf.String(), "\n")), theme), Reason: Rendered}
+}
+
+// lineEnd is what is after the last glyph of a line: spaces and sequences.
+var lineEnd = regexp.MustCompile("(?:\x1b\\[[0-9;:]*m| )*$")
+
+// plainPadding is text, drawn with theme, without the line under the cells glamour pads a
+// folded heading of the second level with: it draws them in the heading's own style, and the
+// line would go on to the width.
+func plainPadding(text string, theme Theme) string {
+	pad := strings.TrimSuffix(sgrOf(styleFor(theme).H2.Color), "m") + ";4;1m \x1b[m"
+	if !strings.Contains(text, pad) {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if strings.Contains(l, pad) {
+			end := lineEnd.FindStringIndex(l)[0]
+			lines[i] = l[:end] + strings.ReplaceAll(l[end:], pad, " ")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // tooDeep reports whether lists and quotes nest deeper than MaxNesting, or the tree is deeper
@@ -302,7 +365,7 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 // makeSafe returned, with the colored lines after it.
 func colorDiffs(doc ast.Node, src, ext []byte, theme Theme) []byte {
 	full := glamourstyles.DarkStyleConfig
-	if theme.normal()&^asciiTheme == Light {
+	if theme.Light() {
 		full = glamourstyles.LightStyleConfig
 	}
 	if full.CodeBlock.Chroma == nil {
