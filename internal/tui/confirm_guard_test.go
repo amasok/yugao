@@ -208,6 +208,40 @@ func TestGuardRereading(t *testing.T) {
 	})
 }
 
+// Only the approval of a link counts as a write running (it writes the change; the others'
+// is told by the outbox), until what came of it is there.
+func TestGuardInflight(t *testing.T) {
+	t.Parallel()
+	eachLate(t, func(t *testing.T, k lateKind) {
+		m, _ := guardModel(t, k)
+		want := 0
+		if k.name == "B" {
+			want = 1
+		}
+		_, cmd := m.Update(keyMsg("y"))
+		if m.inflight != want {
+			t.Errorf("while it runs: %d writes, want %d", m.inflight, want)
+		}
+		if hand(m, msgsOf(cmd)); m.inflight != 0 {
+			t.Errorf("after it: %d writes", m.inflight)
+		}
+	})
+}
+
+// The screen that says why the rewrite does not open takes no y.
+func TestGuardEditBlocked(t *testing.T) {
+	t.Parallel()
+	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
+	for _, moved := range []bool{false, true} {
+		m, p := guardModel(t, k)
+		ev := m.top().(*editView)
+		ev.blocked = &app.EditBlockedError{Reasons: []string{"why"}, Moved: moved}
+		if yes(m); p.n != 0 || ev.busy || m.top() != view(ev) {
+			t.Errorf("moved %v: approved %d, busy %v", moved, p.n, ev.busy)
+		}
+	}
+}
+
 // A rewrite that changes nothing is not approved: there is nothing to send.
 func TestGuardEditUnchanged(t *testing.T) {
 	t.Parallel()
@@ -393,7 +427,7 @@ func TestGuardEndsGroup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			m, _, pub, clk := groupModel(t, "")
+			m, gs, pub, clk := groupModel(t, "")
 			sends := &groupSends{groupPublisher: pub}
 			m.opt.Publish = sends
 			g := m.top().(*groupView)
@@ -404,9 +438,10 @@ func TestGuardEndsGroup(t *testing.T) {
 			pub.err = tc.err
 			_, cmd := m.Update(keyMsg("y"))
 			came := msgsOf(cmd)
-			if len(pub.approved) != 1 {
-				t.Fatalf("approved %d", len(pub.approved))
+			if len(pub.approved) != 1 || m.inflight != 1 {
+				t.Fatalf("approved %d, %d writes", len(pub.approved), m.inflight)
 			}
+			gs.scr.Rev = 99 // what is there now
 			for _, msg := range came {
 				_, next := m.Update(msg)
 				if !strings.Contains(m.status, tc.said) || m.isErr != tc.isErr {
@@ -416,6 +451,9 @@ func TestGuardEndsGroup(t *testing.T) {
 			}
 			if m.top() != view(g) || g.busy || len(g.picks) != tc.picks || len(g.prepared) != 0 {
 				t.Errorf("on %T, busy %v, picks %v, prepared %d", m.top(), g.busy, g.picks, len(g.prepared))
+			}
+			if g.scr.Rev != 99 || m.inflight != 0 {
+				t.Errorf("not read again (rev %d), or %d writes running", g.scr.Rev, m.inflight)
 			}
 			if sends.sent != tc.sent {
 				t.Errorf("sent %d, want %d", sends.sent, tc.sent)

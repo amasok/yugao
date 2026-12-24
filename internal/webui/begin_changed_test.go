@@ -65,6 +65,7 @@ func TestBeginChangedWithTheSameFingerprint(t *testing.T) {
 			in.Screen.Warnings = append(slices.Clone(in.Screen.Warnings), termsafe.TextOf("not shown yet"))
 		}},
 		{"another last approval", func(in *app.WebScreenIn) { in.LastApproval += "ap_other" }},
+		// (nothing is asked for its fingerprint, then: it has none)
 		{"the browser may not approve it any more", func(in *app.WebScreenIn) { in.SignatureHeld = true }},
 	} {
 		p.change.Store(&tc.change)

@@ -99,8 +99,9 @@ type movedRows struct {
 	reply    func(r *review.GHReply)
 	edit     func(e *review.PREdit)
 	link     func(p *review.LinkProposal)
-	noReply  string               // the draft with this id is gone
-	noEdit   bool                 // the rewrite proposed is gone
+	noReply  string // the draft with this id is gone
+	noEdit   bool   // the rewrite proposed is gone
+	snap     func(s *review.PRSnapshot)
 	op       *outbox.Op           // one more operation of the change
 	newLink  *review.LinkProposal // a link proposed
 }
@@ -168,6 +169,14 @@ func (tx movedTx) LinkProposal(id review.ChangeID) (review.LinkProposal, bool, e
 		return *tx.moved.newLink, true, err
 	}
 	return p, ok, err
+}
+
+func (tx movedTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error) {
+	s, ok, err := tx.Tx.PRSnapshot(id)
+	if tx.moved.snap != nil {
+		tx.moved.snap(&s)
+	}
+	return s, ok, err
 }
 
 func (tx movedTx) OpsOfChange(id review.ChangeID) ([]outbox.Op, error) {
@@ -276,6 +285,14 @@ func (a approving[P]) refusesNow(t *testing.T, pv P, want error) {
 	t.Helper()
 	if got := a.try(t, pv); !errors.Is(got.err, want) {
 		t.Errorf("%s, want refused (%v)", handlingOf(trial{}, got), want)
+	}
+}
+
+// takes fails unless the screen now goes through as pv does, the very same approved.
+func (a approving[P]) takes(t *testing.T, name string, pv, now P) {
+	t.Helper()
+	if got := handlingOf(a.try(t, pv), a.try(t, now)); got.how != "told" {
+		t.Errorf("%s: %s, want as the screen itself", name, got)
 	}
 }
 

@@ -242,7 +242,15 @@ func TestScreenFieldsRespond(t *testing.T) {
 		"Replies[0] twice":   sent, // a screen has a thread once: nothing here looks at it
 		"Reviewers[0] twice": refusedAny,
 		"SendMode:pending":   sent,
+		// The kinds there are, of the other sort of thread.
+		"Replies[1].Kind:reply_thread": checked,
+		"Replies[0].Kind:comment_pr":   checked,
 	}, map[string]func(*readmodel.RespondPreview){
+		"Replies[1].Kind:reply_thread": func(pv *readmodel.RespondPreview) { pv.Replies[1].Kind = string(outbox.KindReply) },
+		"Replies[0].Kind:comment_pr": func(pv *readmodel.RespondPreview) { // (alone: there is one comment at most)
+			pv.Replies = pv.Replies[:1]
+			pv.Replies[0].Kind = string(outbox.KindComment)
+		},
 		"Replies[0] twice":   func(pv *readmodel.RespondPreview) { pv.Replies = append(pv.Replies, pv.Replies[0]) },
 		"Reviewers[0] twice": func(pv *readmodel.RespondPreview) { pv.Reviewers = append(pv.Reviewers, pv.Reviewers[0]) },
 		"SendMode:pending":   func(pv *readmodel.RespondPreview) { pv.SendMode = readmodel.SendPending },
@@ -375,7 +383,7 @@ func TestScreenFieldsEdit(t *testing.T) {
 	ft := newFieldTrials[readmodel.EditPreview](rowsOf(prRows(),
 		rows(checked, "SetTitle BeforeTitle AfterTitle SetBody BeforeBody AfterBody ProposedBy"),
 		rows(refusedWith(outbox.ErrEditUnchanged), "HasProposal"),
-		rows(told("nothing is held or failed: approving again is approving"), "Reapprove"),
+		rows(told("a rewrite held is discarded whatever it says (TestScreenGatesEdit)"), "Reapprove"),
 		rows(told("when GitHub was read: what it read is compared (the befores)"), "ReadAt"),
 		rows(told("how the proposal's writer and time are shown: ProposedBy is compared"), "ProposerKind ProposedAt"),
 		rows(told("made of the before and the after, which are compared"),

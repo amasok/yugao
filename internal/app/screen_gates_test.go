@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // What stops the approval of a screen that shows what is there: an operation of the change
@@ -57,6 +60,9 @@ func TestScreenGatesRespond(t *testing.T) {
 		opNow("again, a rewrite held", outbox.ApprovalEdit, outbox.Held, ErrEditUnfinished),
 		opNow("again, a rewrite being sent", outbox.ApprovalEdit, outbox.Sending, ErrUnfinished),
 	})
+	now := pv
+	now.Owner, now.Name = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name)
+	a.takes(t, "the repository in capitals", pv, now)
 	// Whose a thread to resolve is, is what this process read of GitHub: not what the screen
 	// handed back says (Mine), nor the store.
 	f.publish.mineMu.Lock()
@@ -69,10 +75,14 @@ func TestScreenGatesMerge(t *testing.T) {
 	t.Parallel()
 	f := mergeable(t)
 	a := tryOn(f.pubFix, f.publish, f.change, approver((*Publish).ApproveMerge))
-	a.refuses(t, f.prepareMerge(t), []movedCase{
+	pv := f.prepareMerge(t)
+	a.refuses(t, pv, []movedCase{
 		opNow("one being sent", outbox.ApprovalMerge, outbox.Sending, nil),
 		opNow("another kind's held", outbox.ApprovalRespond, outbox.Held, nil),
 	})
+	now := pv
+	now.Owner, now.Name, now.BaseRepo = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name), strings.ToUpper(pv.BaseRepo)
+	a.takes(t, "the repository in capitals", pv, now)
 }
 
 func TestScreenGatesEdit(t *testing.T) {
@@ -80,10 +90,32 @@ func TestScreenGatesEdit(t *testing.T) {
 	f := editable(t)
 	f.propose(t, pubAgent, ptr("new title"), ptr("new body"))
 	a := tryOn(f.pubFix, f.publish, f.change, approver((*Publish).ApproveEdit))
-	a.refuses(t, f.prepareEdit(t), []movedCase{
+	pv := f.prepareEdit(t)
+	state := func(s string) movedRows {
+		return movedRows{snap: func(snap *review.PRSnapshot) { snap.State = s }}
+	}
+	a.refuses(t, pv, []movedCase{
 		opNow("one to be sent", outbox.ApprovalEdit, outbox.Pending, review.ErrEditSending),
 		opNow("another kind's held", outbox.ApprovalRespond, outbox.Held, whyEditOthers),
+		{"the pull request closed", state(review.PRClosed), ErrPRNotOpen},
+		{"the pull request merged", state(review.PRMerged), ErrPRNotOpen},
 	})
+	now := pv
+	now.Owner, now.Name = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name)
+	a.takes(t, "the repository in capitals", pv, now)
+	// A rewrite held does not stop the new one, said to be again or not (what is checked
+	// alone: the one held here is in no store to be discarded).
+	again := pv
+	again.Reapprove = true
+	was := a.try(t, pv).fingerprint
+	for _, st := range []outbox.State{outbox.Held, outbox.Failed} {
+		a.st.moved = opNow("", outbox.ApprovalEdit, st, nil).rows
+		for _, pv := range []readmodel.EditPreview{pv, again} {
+			if item, err := a.digest(context.Background(), pv); err != nil || item.Fingerprint != was {
+				t.Errorf("a rewrite %s, again %v: %q, %v", st, pv.Reapprove, item.Fingerprint, err)
+			}
+		}
+	}
 }
 
 func TestScreenGatesReview(t *testing.T) {
@@ -91,6 +123,9 @@ func TestScreenGatesReview(t *testing.T) {
 	w, pv := reviewScreen(t)
 	a := tryOn(w.pubFix, w.publish, w.id, approver((*Publish).ApproveReview))
 	a.refuses(t, pv, []movedCase{opNow("one held", outbox.ApprovalReview, outbox.Held, ErrUnfinished)})
+	now := pv
+	now.Owner, now.Name = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name)
+	a.takes(t, "the repository in capitals", pv, now)
 	again := pv
 	again.Reapprove = true
 	a.refuses(t, again, []movedCase{opNow("again, one being sent", outbox.ApprovalReview, outbox.Sending, ErrUnfinished)})
