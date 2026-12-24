@@ -164,11 +164,10 @@ func (m *Model) laneTitle(v view, title string) string {
 	if m.ov == nil || m.ov.Lane == "" {
 		return title
 	}
-	switch v.(type) {
-	case *pubView, *linkView, *mergeView, *editView, *sendAllView:
-		return title + "   " + tLaneHead.F(m.lang, m.ov.Lane)
+	if _, ok := v.(confirmScreen); !ok {
+		return title
 	}
-	return title
+	return title + "   " + tLaneHead.F(m.lang, m.ov.Lane)
 }
 
 // bodyOf are v's lines in room lines of w cells: in a panel (#209), but for the screens

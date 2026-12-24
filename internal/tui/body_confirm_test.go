@@ -191,7 +191,7 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 			t.Fatalf("%s was taken while the screen is read again (on %T)", k, m.top())
 		}
 	}
-	if _, ok := pubOf(m).screenPreview().(pickAgain); !ok {
+	if c, ok := pubOf(m).chosen(); !ok || c.screen != nil || c.again.keep == nil {
 		t.Error("a group would take the screen that is read again")
 	}
 	hand(m, got)

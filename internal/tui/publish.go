@@ -24,15 +24,11 @@ import (
 // pubView is the confirmation screen (a view and an mdView, view.go): its state goes
 // with it when it closes.
 type pubView struct {
+	confirmBase
 	pv       readmodel.PublishPreview
 	draft    bool
 	taskOff  bool // t: the Asana task's link left out of the body
-	off      int  // the scroll
 	pin      int  // the lines kept at the foot as last drawn (what is sent)
-	busy     bool // approving
-	reads    int  // reads again on their way (after e and c): y waits for the last (#43)
-	stale    bool // the title and body's screen was opened from it (c): read again once back
-	unread   bool // reading it again failed: a group keeps its choices only (screenPreview)
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string

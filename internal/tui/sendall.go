@@ -27,17 +27,15 @@ import (
 
 // sendAllView is the screen to send (a view, an mdView, a draftView and a busyView).
 type sendAllView struct {
-	rev  *readmodel.ReviewPreview  // another person's pull request
-	resp *readmodel.RespondPreview // one's own
-	sel  int                       // the list's row under the cursor (rows)
-	off  int                       // the list's scroll
-	toff int                       // the whole text's scroll
+	confirmBase                           // (off: the list's scroll)
+	rev         *readmodel.ReviewPreview  // another person's pull request
+	resp        *readmodel.RespondPreview // one's own
+	sel         int                       // the list's row under the cursor (rows)
+	toff        int                       // the whole text's scroll
 	// text: under a width of 100 the whole text is on show in place of the list (tab).
 	text    bool
 	drawn   bool // m: the texts drawn as GitHub shows them (raw at first)
-	busy    bool // approving
 	loading bool // read again (after e): y waits for the new values (#43)
-	reads   int  // the reads again on their way
 	// kindBack: the kind went back to Comment as the agent's proposal changed (carryEvent);
 	// said until v. yOnly: only y waits (holdAsIs), not the keys that change what is sent.
 	kindBack, yOnly bool
@@ -263,8 +261,6 @@ func (s *sendAllView) pending() bool {
 	}
 	return s.resp.IsPending()
 }
-
-func (ss *sendAllView) approving() bool { return ss.busy }
 
 // showsMD: the texts drawn, and not the unreviewed diff in their place.
 func (ss *sendAllView) showsMD(*Model) bool { return ss.drawn && !ss.showDiff }

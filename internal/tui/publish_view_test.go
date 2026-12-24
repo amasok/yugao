@@ -122,7 +122,7 @@ func TestPubViewLines(t *testing.T) {
 	}
 
 	// The scroll is kept within the lines.
-	v = &pubView{pv: pubPV("c1"), off: 1000}
+	v = &pubView{pv: pubPV("c1"), confirmBase: confirmBase{off: 1000}}
 	n := len(v.all(m, 100)) - len(v.sendSection(m.lang, 100)) // (what is sent is kept at the foot)
 	if got := v.lines(m, 100, 5); len(got) != 5 || v.off != n-4 {
 		t.Errorf("scrolled past the end: %d lines, off %d of %d", len(got), v.off, n)

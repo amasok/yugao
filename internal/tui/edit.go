@@ -26,13 +26,10 @@ import (
 
 // editView is the screen of a rewrite (a view, view.go).
 type editView struct {
+	confirmBase
 	pv      readmodel.EditPreview
 	blocked *app.EditBlockedError // the screen did not open: why
 	full    bool                  // d: the after's body whole, not the diff
-	busy    bool                  // approving
-	reads   int                   // the reads again on their way: y waits until the last is in
-	stale   bool                  // the title and body's screen was opened from it (c): read again once back
-	off     int
 }
 
 type (

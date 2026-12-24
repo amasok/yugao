@@ -253,22 +253,40 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 		got  func(m *Model, id string, err error)
 		busy func(v view) bool
 	}{
-		"publish": {func() view { return &pubView{busy: true, pv: readmodel.PublishPreview{ChangeID: "chg_x"}} },
+		"publish": {func() view {
+			return &pubView{confirmBase: confirmBase{busy: true}, pv: readmodel.PublishPreview{ChangeID: "chg_x"}}
+		},
 			func(m *Model, id string, err error) { m.gotApproved(approvedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*pubView).busy }},
-		"review": {func() view { return &sendAllView{busy: true, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}} },
+		"review": {func() view {
+			return &sendAllView{confirmBase: confirmBase{busy: true}, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
+		},
 			func(m *Model, id string, err error) { m.gotReviewApproved(reviewApprovedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*sendAllView).busy }},
-		"respond": {func() view { return &sendAllView{busy: true, resp: &readmodel.RespondPreview{ChangeID: "chg_x"}} },
+		"respond": {func() view {
+			return &sendAllView{confirmBase: confirmBase{busy: true}, resp: &readmodel.RespondPreview{ChangeID: "chg_x"}}
+		},
 			func(m *Model, id string, err error) { m.gotRespApproved(respApprovedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*sendAllView).busy }},
-		"edit": {func() view { ev := &editView{busy: true}; ev.pv.ChangeID = "chg_x"; return ev },
+		"edit": {func() view {
+			ev := &editView{confirmBase: confirmBase{busy: true}}
+			ev.pv.ChangeID = "chg_x"
+			return ev
+		},
 			func(m *Model, id string, err error) { m.gotEditApproved(editApprovedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*editView).busy }},
-		"merge": {func() view { ms := &mergeView{busy: true}; ms.pv.ChangeID = "chg_x"; return ms },
+		"merge": {func() view {
+			ms := &mergeView{confirmBase: confirmBase{busy: true}}
+			ms.pv.ChangeID = "chg_x"
+			return ms
+		},
 			func(m *Model, id string, err error) { m.gotMergeApproved(mergeApprovedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*mergeView).busy }},
-		"link": {func() view { lv := &linkView{busy: true}; lv.pv.ChangeID = "chg_x"; return lv },
+		"link": {func() view {
+			lv := &linkView{confirmBase: confirmBase{busy: true}}
+			lv.pv.ChangeID = "chg_x"
+			return lv
+		},
 			func(m *Model, id string, err error) { m.gotLinkApproved(linkApprovedMsg{id: id, err: err}) },
 			func(v view) bool { return v.(*linkView).busy }},
 	}

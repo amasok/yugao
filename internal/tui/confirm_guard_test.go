@@ -433,7 +433,7 @@ func TestGuardEndsGroup(t *testing.T) {
 			g := m.top().(*groupView)
 			mpress(m, "y")
 			// (as one that was opened with enter and gave its choices back)
-			g.picks[3] = g.prepared[1].pv
+			g.picks[3] = choice{screen: g.prepared[1].pv}
 			clk.add(groupWaitY)
 			pub.err = tc.err
 			_, cmd := m.Update(keyMsg("y"))

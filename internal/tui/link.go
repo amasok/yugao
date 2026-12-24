@@ -18,12 +18,13 @@ import (
 // d discards the proposal, esc goes back. When it does not open, it says why, and d still
 // discards the proposal (the way out of a proposal that can never be approved).
 
-// linkView is the screen link_pr (a view, view.go).
+// linkView is the screen link_pr (a view, view.go). sendingNow (cross.go) leaves its busy
+// out: its approval is a write waited for as one (m.track), and counting it there too would
+// change what is said, and when, on the way back to the repositories.
 type linkView struct {
+	confirmBase
 	pv      readmodel.LinkPreview
 	reasons []string // the screen did not open: why (none: it opened)
-	busy    bool     // approving
-	off     int
 }
 
 type (

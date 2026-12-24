@@ -28,11 +28,6 @@ var (
 
 var errGroupLostTyped = i18n.Errorf(tGroupLostTyped)
 
-// rereading reports whether what the screen shows is about to be replaced: it is read again,
-// or will be as the title and body's screen was opened from it, or could not be (unread).
-func (ps *pubView) rereading() bool  { return ps.stale || ps.reads > 0 || ps.unread }
-func (ev *editView) rereading() bool { return ev.stale || ev.reads > 0 }
-
 // rereadCmd reads the confirmation screen on show again once it is back from the title and
 // body's screen (after every message: that one closes in many ways). It waits for the writes
 // still running, so that what they wrote is in what is read; an error of theirs is kept.
@@ -40,27 +35,26 @@ func (m *Model) rereadCmd() tea.Cmd {
 	if len(m.stack) == 0 || m.inflight > 0 {
 		return nil
 	}
+	v, ok := m.top().(rereader)
+	if !ok || !v.base().stale {
+		return nil
+	}
 	note := ""
 	if m.isErr {
 		note = m.status
 	}
-	var cmd tea.Cmd
-	switch v := m.top().(type) {
-	case *pubView:
-		if v.stale {
-			if cmd = m.prepare(v.pv.Reapprove, m.keepPub(), note); cmd != nil {
-				v.stale = false // (reads holds it from here)
-			}
-		}
-	case *editView:
-		if v.stale {
-			if cmd = m.prepareEdit(note); cmd != nil {
-				v.stale = false
-			}
-		}
+	cmd := v.reread(m, note)
+	if cmd != nil {
+		v.base().stale = false // (reads holds it from here)
 	}
 	return cmd
 }
+
+func (ps *pubView) reread(m *Model, note string) tea.Cmd {
+	return m.prepare(ps.pv.Reapprove, m.keepPub(), note)
+}
+
+func (ev *editView) reread(m *Model, note string) tea.Cmd { return m.prepareEdit(note) }
 
 // askUnresolved runs yes, asking first when n threads about the title or the body are not
 // resolved: only for v, the screen the question was asked on.
