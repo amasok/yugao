@@ -254,8 +254,8 @@ func (rv *responseView) replyFrame(m *Model, th readmodel.Thread, r *readmodel.R
 		tone = toneAgent
 	}
 	body := r.Body
-	return flowItem{id: "draft", proposal: r.Proposal == "waiting", block: commentBlock{head: head, tone: tone, src: body, keep: true,
-		body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
+	return flowItem{id: "draft", proposal: r.Proposal == "waiting", block: commentBlock{head: head, tone: tone, src: body, keep: true, mdWhole: true,
+		body: func(indent string, width int) []string { return mdLinesWhole(m, body, indent, width, m.raw) }}}
 }
 
 // planRows are the plan's section under its heading, in w cells: its frame, the fixes

@@ -101,6 +101,8 @@ func (*overviewView) asksAgent() {}
 // showsMD: the overview draws the change's description and the agent's summary.
 func (*overviewView) showsMD(*Model) bool { return true }
 
+func (*overviewView) hidesMD(*Model) bool { return true }
+
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
 func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
@@ -366,7 +368,7 @@ func (m *Model) overviewLeft(w int) []string {
 
 // overviewHead is the change's title, its branches and size, who started it and its
 // references, each in its color, and a blank line that sets them apart from what comes
-// after (#313, openspec/changes/overview-reading design.md 2). The lines are folded first
+// after (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 2). The lines are folded first
 // and styled one by one, so that a line folded keeps its color.
 func (m *Model) overviewHead(w int) []string {
 	ov := m.ov

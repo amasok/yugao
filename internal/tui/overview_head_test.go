@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The overview's head set apart from the description (#313, openspec/changes/overview-reading
+// The overview's head set apart from the description (#313, openspec/changes/archive/2026-12-24-overview-reading
 // design.md 2).
 
 // headModels are the overviews by how their head is laid out.
@@ -222,7 +222,7 @@ func TestHeadingColors(t *testing.T) {
 		if c.Light {
 			m.opt.Theme = mdrender.Light
 		}
-		got := mdrender.New().Render(context.Background(), "## two\n\n### three\n\n##### five\n\n###### six", 40, m.mdTheme()).Text
+		got := mdrender.New().Render(context.Background(), "## two\n\n### three\n\n##### five\n\n###### six", 40, m.mdTheme(false)).Text
 		if c.NoColor {
 			if s := ansi.Strip(got); !strings.Contains(s, "## two") || !strings.Contains(s, "###### six") {
 				t.Errorf("NO_COLOR: %q", s)

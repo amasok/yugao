@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The headings of drawn Markdown (#313, openspec/changes/overview-reading design.md 4).
+// The headings of drawn Markdown (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 4).
 
 const sixHeads = "# one\n\n## two\n\n### three\n\n#### four\n\n##### five\n\n###### six\n\nbody"
 

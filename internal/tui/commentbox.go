@@ -42,15 +42,19 @@ type commentBlock struct {
 	// comment drawn with its notes) leaves it unset.
 	src  termsafe.Text
 	keep bool
+	// mdWhole: body draws all of the text on every screen (mdLinesWhole).
+	mdWhole bool
 }
 
-// boxKey is a framed body kept: the text, the inner width, raw or drawn.
+// boxKey is a framed body kept: the text, the inner width, raw or drawn, and whether all of
+// it is (a comment left out on a screen is not on another, nor in a draft of the same text).
 type boxKey struct {
-	src   termsafe.Text
-	inner int
-	raw   bool
-	ascii bool   // drawn in the ASCII set (#208)
-	theme *theme // on the ground of the theme in use (#209)
+	src     termsafe.Text
+	inner   int
+	raw     bool
+	mdWhole bool
+	ascii   bool   // drawn in the ASCII set (#208)
+	theme   *theme // on the ground of the theme in use (#209)
 }
 
 // boxCache keeps the framed bodies of the comments drawn lately.
@@ -67,9 +71,10 @@ const boxCacheLines = 200_000
 // drawn yet is not kept).
 func (m *Model) framedBody(b commentBlock, w int) []string {
 	inner := boxInner(w)
+	whole := b.mdWhole || !m.hides()
 	var key boxKey
 	if b.keep {
-		key = boxKey{src: b.src, inner: inner, raw: m.raw, ascii: gl().ascii, theme: th()}
+		key = boxKey{src: b.src, inner: inner, raw: m.raw, mdWhole: whole, ascii: gl().ascii, theme: th()}
 		if ls, ok := m.boxes.lines[key]; ok {
 			return ls
 		}
@@ -84,7 +89,7 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 	}
 	if !m.raw {
 		head, _ := b.src.CutBytes(maxCommentDraw)
-		if _, drawn := mdText(m, head, max(inner, 10), false); !drawn {
+		if _, drawn := mdDrawn(m, head, max(inner, 10), whole); !drawn {
 			return out
 		}
 	}
@@ -100,19 +105,22 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 	out := make([]commentBlock, 0, len(th.Comments)+1)
 	for _, c := range th.Comments {
-		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
-			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }})
+		// (the user's draft, not handed over yet: all of it)
+		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true, mdWhole: c.Draft,
+			body: func(indent string, width int) []string {
+				return commentLinesOf(m, c.Body, indent, width, c.Draft || !m.hides())
+			}})
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
 	if head := ghDraftHead(m.lang, th); head != "" {
 		r := ghDraft(th)
-		out = append(out, commentBlock{head: head, tone: toneDraft, body: func(indent string, width int) []string {
+		out = append(out, commentBlock{head: head, tone: toneDraft, mdWhole: true, body: func(indent string, width int) []string {
 			var b []string
 			if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(m.lang, parts), width)))
 			}
-			b = append(b, mdLines(m, r.Body, indent, width, m.raw)...)
+			b = append(b, mdLinesWhole(m, r.Body, indent, width, m.raw)...)
 			if th.Draft() != nil {
 				b = append(b, stDim.Render(cut(indent+tBoxSendWithS.In(m.lang), width)))
 			}

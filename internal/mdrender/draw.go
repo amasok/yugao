@@ -37,7 +37,7 @@ func newParser() parser.Parser {
 
 var (
 	stylesOnce sync.Once
-	styles     [8]ansi.StyleConfig // by Theme.normal(): Dark and Light, with each of themeMarks or not
+	styles     [8]ansi.StyleConfig // by Theme.normal() without wholeTheme: Dark and Light, with each of the other marks or not
 )
 
 // styleFor is the fixed style of theme: glamour's own dark or light style with no margin,
@@ -60,7 +60,7 @@ func styleFor(theme Theme) ansi.StyleConfig {
 			styles[i] = s
 		}
 	})
-	return styles[theme.normal()]
+	return styles[theme.normal()&^wholeTheme] // (what is drawn whole looks the same)
 }
 
 // headColors are the colors of the headings: the TUI's Accent and Muted (its palette, which
@@ -100,7 +100,7 @@ func asciiMarks(s ansi.StyleConfig) ansi.StyleConfig {
 
 // fixStyle is glamour's style s as the screens draw it. The levels of heading under the
 // first, which keeps glamour's ground, are told apart by color, weight and the line under
-// them, not by # (#313, openspec/changes/overview-reading design.md 4).
+// them, not by # (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 4).
 func fixStyle(s ansi.StyleConfig, c headColors) ansi.StyleConfig {
 	zero := uint(0)
 	s.Document.Margin = &zero // the screens draw their own frame
@@ -125,14 +125,21 @@ func draw(text string, width int, theme Theme) Result {
 		return Result{Text: text, Reason: TooMuch}
 	}
 	src := []byte(strings.TrimPrefix(text, "\xef\xbb\xbf")) // a byte order mark would hide a heading
-	doc := newParser().Parse(gtext.NewReader(src))
+	p := newParser()
+	// (only here: Blocks does not look inside the lines)
+	p.AddOptions(parser.WithInlineParsers(util.Prioritized(emojiParser{}, 999)))
+	doc := p.Parse(gtext.NewReader(src))
 	if tooDeep(doc) {
 		return Result{Text: text, Reason: TooDeep}
 	}
 	if tooMuch(doc, clampWidth(width)) {
 		return Result{Text: text, Reason: TooMuch}
 	}
-	ext := colorDiffs(doc, src, makeSafe(doc, src), theme)
+	if dropsComment(doc, src) {
+		return Result{Text: text, Reason: Dropped}
+	}
+	hidden, ext := makeSafe(doc, src, theme, clampWidth(width))
+	ext = colorDiffs(doc, src, ext, theme)
 	r := renderer.NewRenderer(renderer.WithNodeRenderers(
 		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: styleFor(theme)}), 1000),
 	))
@@ -140,7 +147,7 @@ func draw(text string, width int, theme Theme) Result {
 	if err := r.Render(&buf, ext, doc); err != nil {
 		return Result{Text: text, Reason: Failed}
 	}
-	return Result{Text: plainPadding(sgrOnly(strings.Trim(buf.String(), "\n")), theme), Reason: Rendered}
+	return Result{Text: plainPadding(sgrOnly(strings.Trim(buf.String(), "\n")), theme), Reason: Rendered, Hidden: hidden}
 }
 
 // lineEnd is what is after the last glyph of a line: spaces and sequences.
@@ -281,9 +288,22 @@ func (e *extSource) text(s string) *ast.Text {
 
 // makeSafe rewrites the tree so that glamour shows every link's URL, fetches and links
 // nothing, shows raw HTML as text, and cannot be made to write a control character through
-// an HTML entity (&#27; is ESC). It returns the source to draw the tree with.
-func makeSafe(doc ast.Node, src []byte) []byte {
+// an HTML entity (&#27; is ESC). Unless theme is WithWhole it takes out the closed comments,
+// and hidden is how many, and shortens the long URLs for a drawing width cells wide. It
+// returns the source to draw the tree with.
+func makeSafe(doc ast.Node, src []byte, theme Theme, width int) (hidden int, source []byte) {
 	ext := &extSource{buf: src[:len(src):len(src)]}
+	whole, ascii := theme&wholeTheme != 0, theme&asciiTheme != 0
+	dots := "…"
+	if ascii {
+		dots = "..."
+	}
+	urlOf := func(u string) string {
+		if u = clipURL(u); whole {
+			return u
+		}
+		return shortURL(u, min(maxURLCells, width-2), dots) // (2: the brackets around it)
+	}
 	var nodes []ast.Node
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
@@ -305,7 +325,7 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 			if parent == nil {
 				continue
 			}
-			label := "⟨" + clipURL(html.UnescapeString(string(v.Destination))) + "⟩"
+			label := "⟨" + urlOf(html.UnescapeString(string(v.Destination))) + "⟩"
 			if v.HasChildren() {
 				label = " " + label
 			}
@@ -319,26 +339,47 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 			if parent == nil {
 				continue
 			}
-			alt := strings.Join(strings.Fields(plainText(v, src)), " ")
-			parent.ReplaceChild(parent, v, ext.text(tImage.F(i18n.Default(), alt, clipURL(html.UnescapeString(string(v.Destination))))))
+			alt := strings.Join(strings.Fields(plainText(v, src, whole)), " ")
+			parent.ReplaceChild(parent, v, ext.text(tImage.F(i18n.Default(), alt, urlOf(html.UnescapeString(string(v.Destination))))))
 		case *ast.AutoLink:
 			if parent == nil {
 				continue
 			}
-			parent.ReplaceChild(parent, v, ext.text(clipURL(string(v.Label(src)))))
+			parent.ReplaceChild(parent, v, ext.text(urlOf(string(v.Label(src)))))
+		case *emojiNode:
+			if parent == nil {
+				continue
+			}
+			text := v.text
+			if ascii {
+				text = v.raw()
+			}
+			parent.ReplaceChild(parent, v, ext.text(text))
 		case *ast.RawHTML:
 			if parent == nil {
 				continue
 			}
-			var b strings.Builder
-			for i := 0; i < v.Segments.Len(); i++ {
-				seg := v.Segments.At(i)
-				b.Write(seg.Value(src))
+			s := segmentsText(v.Segments, src)
+			if !whole && inlineComment(s) {
+				hidden++ // (one in an image's alt too: its nodes are visited after the image)
+				parent.RemoveChild(parent, v)
+				continue
 			}
-			parent.ReplaceChild(parent, v, ext.text(b.String()))
+			parent.ReplaceChild(parent, v, ext.text(s))
 		case *ast.HTMLBlock:
 			if parent == nil {
 				continue
+			}
+			if !whole {
+				s := segmentsText(v.Lines(), src)
+				if v.HasClosure() {
+					s += string(v.ClosureLine.Value(src))
+				}
+				if n := closedComments(s); n > 0 {
+					hidden += n
+					parent.RemoveChild(parent, v)
+					continue
+				}
 			}
 			code := ast.NewCodeBlock()
 			lines := v.Lines()
@@ -355,7 +396,17 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 			}
 		}
 	}
-	return ext.buf
+	return hidden, ext.buf
+}
+
+// segmentsText is the text of segs in src.
+func segmentsText(segs *gtext.Segments, src []byte) string {
+	var b strings.Builder
+	for i := range segs.Len() {
+		seg := segs.At(i)
+		b.Write(seg.Value(src))
+	}
+	return b.String()
 }
 
 // colorDiffs colors the lines added and removed in the ```diff blocks of doc
@@ -417,8 +468,10 @@ func sgrOf(c *string) string {
 	return "\x1b[39m"
 }
 
-// plainText is the text of n's children, unescaped and through termsafe.
-func plainText(n ast.Node, src []byte) string {
+// plainText is the text of n's children, unescaped and through termsafe. Raw HTML and URLs
+// are in it as they are written, but for the comments makeSafe takes out and counts (not
+// whole).
+func plainText(n ast.Node, src []byte, whole bool) string {
 	var b strings.Builder
 	var visit func(ast.Node)
 	visit = func(n ast.Node) {
@@ -431,6 +484,14 @@ func plainText(n ast.Node, src []byte) string {
 				}
 			case *ast.String:
 				b.Write(v.Value)
+			case *emojiNode:
+				b.WriteString(v.raw())
+			case *ast.AutoLink:
+				b.Write(v.Label(src))
+			case *ast.RawHTML:
+				if s := segmentsText(v.Segments, src); whole || !inlineComment(s) {
+					b.WriteString(s)
+				}
 			default:
 				visit(c)
 			}

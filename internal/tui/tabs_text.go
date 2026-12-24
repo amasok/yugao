@@ -54,6 +54,9 @@ var (
 	tRoleBot       = i18n.New("bot", "bot")
 	tRoleAgent     = i18n.New("agent", "agent")
 
+	// The first line of a Markdown drawn without its HTML comments (mdLines).
+	tMDHidden = i18n.NewN("隠れたコメント %d 件。m で原文", "%d hidden comment; m: raw text", "%d hidden comments; m: raw text")
+
 	tRawOn  = i18n.New("原文で出します (m で整えた表示に戻る)", "the raw Markdown is shown (m draws it again)")
 	tRawOff = i18n.New("Markdown を整えて出します (m で原文に戻る)", "the Markdown is drawn (m shows the raw text)")
 )
