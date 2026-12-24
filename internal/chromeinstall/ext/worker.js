@@ -669,10 +669,12 @@ const fromPage = {
 
 const openTalkAt = (t, spot) => lineTalks(prs.get(prKey(t.repo, t.pr))).findLast(x => x.local && x.state !== 'resolved' && spotOf(x) === spot)?.thread;
 
-// foldsItself: a talk is folded when it is resolved, or when two on its line come before it.
-function foldsItself({ repo, pr }, thread) {
-  const on = lineTalks(prs.get(prKey(repo, pr))), talk = on.find(t => t.thread === thread);
-  return !!talk && (talk.state === 'resolved' || on.filter(t => spotOf(t) === spotOf(talk)).indexOf(talk) >= 2);
+// foldsItself: a talk is folded when it is resolved, or when two on its line come before it
+// (undefined: it is not known now). The field of a new question is not.
+function foldsItself({ repo, pr }, id) {
+  const on = lineTalks(prs.get(prKey(repo, pr))), talk = on.find(t => t.thread === id);
+  if (!talk) return SPOT.test(id) ? false : undefined;
+  return (talk.state === 'resolved' || on.filter(t => spotOf(t) === spotOf(talk)).indexOf(talk) >= 2);
 }
 
 // fold is the user's. Only what is not so by itself is kept: a talk opened by hand is folded
@@ -742,6 +744,8 @@ const fromFrame = {
     const spot = SPOT.test(t.id);
     kept.frames[s.documentId] = { tab: t.tab, id: t.id, repo: t.repo, pr: t.pr, ...(spot ? { spot: t.id, at: placeOf(t.id) } : { thread: t.id }) };
     save('frames');
+    // Not by its height: a tab that is not in sight draws nothing, and tells none.
+    toPage(t.tab, { type: 'opened', id: t.id });
     return { focus: t.focus };
   },
   view: inFrame((m, f) => {
@@ -749,7 +753,7 @@ const fromFrame = {
     const { path, side, line } = talk || f.at || {};
     return { repo: f.repo, pr: f.pr, thread: f.thread, spot: f.spot, at: { path, side, line }, link: linkState(), error: p?.view?.error,
       talks: talks && { theirs: talks.theirs, read_only: talks.read_only, watch: talks.watch }, talk: talk || undefined,
-      folded: kept.folded[talkKey(f)] ?? (f.thread && !talk ? undefined : foldsItself(f, f.id)), fresh: !!talk && isNew(p, talk) };
+      folded: kept.folded[talkKey(f)] ?? foldsItself(f, f.id), fresh: !!talk && isNew(p, talk) };
   }),
   // check compares the line a question is to be on, before anything is written and again.
   check: inFrame(async (m, f) => {

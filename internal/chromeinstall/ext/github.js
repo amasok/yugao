@@ -516,11 +516,13 @@
       takeAway(s);
       slots.delete(m.id);
     },
+    opened(m) {
+      const s = slots.get(m.id);
+      if (s?.frame) Object.assign(s, { open: true, tries: 0 });
+    },
     height(m) {
       const s = slots.get(m.id);
       if (!s?.frame) return;
-      s.open = true;
-      s.tries = 0;
       s.height = Math.min(1600, Math.max(40, m.height));
       s.frame.style.height = `${s.height}px`;
     },
@@ -568,7 +570,10 @@
       wake(0);
     };
     addEventListener('load', () => wake(0));
-    document.addEventListener('visibilitychange', again); // what was missed meanwhile
+    document.addEventListener('visibilitychange', guard(() => { // what was missed meanwhile
+      for (const s of slots.values()) if (s.tries > 3) Object.assign(reset(s), { tries: 0 });
+      again();
+    }));
     addEventListener('pageshow', guard(e => {
       if (!e.persisted) return;
       clear(); // the frames of before are no one's

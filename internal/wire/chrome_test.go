@@ -269,6 +269,37 @@ func TestChromeAskAnswered(t *testing.T) {
 	}
 }
 
+// A new head taken in is told, though the talks stay on their lines: the lines of GitHub's page
+// are to be compared with the diff here again.
+func TestChromeTellsNewHead(t *testing.T) {
+	t.Parallel()
+	f := newChromeFix(t)
+	if _, _, err := f.s.Review.StartThread(ctx, user, app.CommentInput{Change: string(f.change.ID), Path: "b.go", Side: "RIGHT", Line: 1, Body: "q"}); err != nil {
+		t.Fatal(err)
+	}
+	c := startChrome(t, f.repos)
+	c.ok("hello", map[string]any{"version": "1.2.3"})
+	c.ok("watch", map[string]any{"prs": []any{map[string]any{"repo": "octo/hello", "pr": 2}}})
+	before := c.ok("talks", pr2(nil))
+	time.Sleep(3 * time.Second) // the watch has seen what is there
+	for len(c.events) > 0 {
+		<-c.events
+	}
+	head := f.commit(t, "b.go", "parser\nmore\n", "x")
+	f.answer(t, head)
+	if _, err := f.s.Sync.SyncPR(ctx, user, "pr:2", app.SyncOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	c.changed("octo/hello", 2)
+	after := c.ok("talks", pr2(nil))
+	if after["head_oid"] != head || before["head_oid"] == head || after["base_oid"] != f.repo.OID("main") {
+		t.Errorf("before %v, after %v", before, after)
+	}
+	if b, a := fmt.Sprint(before["talks"]), fmt.Sprint(after["talks"]); a != b {
+		t.Errorf("the talks changed too: %s, %s", b, a)
+	}
+}
+
 // What does not hold is refused by kind, and nothing is written.
 func TestChromeRefusals(t *testing.T) {
 	t.Parallel()

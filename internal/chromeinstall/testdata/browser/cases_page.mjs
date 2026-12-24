@@ -354,6 +354,57 @@ const cases = {
     assert.equal(await knob(), 'true');
   } },
 
+  'the switch pressed before the panel knows of the tab hides': { async f({ browser, page }) {
+    await browser.frame(page, '日本語でも');
+    const panel = await browser.openPanel(page);
+    // As soon as it is drawn, before any answer of the worker.
+    await panel.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('DOMContentLoaded', () => document.querySelector('[role=switch]').click());` });
+    await panel.send('Page.reload');
+    assert.ok(await until(() => browser.frames(page).length === 0));
+    assert.ok(await panel.has('隠しています'));
+  } },
+
+  // ---- A tab not in sight ------------------------------------------------------------------------
+
+  // Playwright has every tab in sight: what a tab that is not does not do is taken away here.
+  'opened in a tab not in sight: the frames stay, with no height told': { async f({ browser, page, host }) {
+    await browser.context.addInitScript(() => { if (location.protocol === 'chrome-extension:') globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
+    const other = await browser.openPage(`${URL42}?ui=new`);
+    await browser.frame(other, '日本語でも');
+    await browser.frame(other, 'このテストで');
+    const reads = host.of('read').length, rows = await other.evaluate(() => { globalThis.first = document.querySelector('tr.yugao-row'); return document.querySelectorAll('tr.yugao-row').length; });
+    assert.equal(rows, 2);
+    await sleep(26000); // over the tries of a frame that does not open
+    assert.equal(browser.frames(other).length, 2);
+    assert.ok(await other.evaluate(() => first.isConnected));
+    assert.equal(host.of('read').length, reads);
+    assert.equal(browser.frames(page).length, 2);
+  } },
+
+  'frames that could not open are tried again when the tab is looked at': { async f({ browser }) {
+    await browser.worker.evaluate(() => { globalThis.redeem = fromFrame.redeem; fromFrame.redeem = () => null; });
+    const other = await browser.openPage(`${URL42}?ui=new`);
+    assert.ok(await until(() => browser.frames(other).length === 2));
+    await sleep(26000);
+    for (let i = 0; i < 12; i++, await sleep(500)) assert.equal(browser.frames(other).length, 0); // given up
+    await browser.worker.evaluate(() => { fromFrame.redeem = redeem; });
+    await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await browser.frame(other, '日本語でも');
+  } },
+
+  'a folded talk is opened while the talks cannot be read': { async f({ browser, page, host }) {
+    const frame = await browser.frame(page, '日本語でも');
+    await frame.click('button.q', '畳む');
+    assert.ok(await until(() => frame.eval(`!document.querySelector('button.bar').hidden`)));
+    // As after the worker began again: what was read is not known any more.
+    host.prs['acme/tasknote#42'] = 'failed';
+    await browser.worker.evaluate(() => { for (const p of prs.values()) { p.view = undefined; p.last = undefined; } });
+    host.changed('acme/tasknote', 42);
+    await sleep(500);
+    await frame.click('button.bar');
+    assert.ok(await until(() => frame.eval(`document.querySelector('button.bar').hidden`), 5000));
+  } },
+
   // ---- GitHub changed its screen -----------------------------------------------------------------
 
   'no line can be read: the mark, and the panel goes on': { query: '?marks=none', async f({ browser, page, host }) {

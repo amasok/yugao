@@ -101,7 +101,7 @@ function focusRow(thread) {
 }
 
 // The switch of what is put in GitHub's pages, all of them.
-const knob = button('switch', '', () => ask({ type: 'show', on: !view.visible }));
+const knob = button('switch', '', () => ask({ type: 'show', on: view.visible === false })); // as it is drawn, before the first look too
 knob.setAttribute('role', 'switch');
 knob.setAttribute('aria-labelledby', 'show');
 const under = el('p', 's mu'), kbd = el('kbd');

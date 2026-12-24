@@ -20,12 +20,16 @@ import (
 
 // talksResult is talks' answer.
 type talksResult struct {
-	Theirs   bool   `json:"theirs"`    // another person's pull request
-	ReadOnly bool   `json:"read_only"` // closed: nothing is said on it any more
-	Watch    watch  `json:"watch"`
-	Talks    []talk `json:"talks"`
-	Whole    *talk  `json:"whole,omitempty"` // what was said on no thread
-	More     bool   `json:"more,omitempty"`  // some talks were left out to fit in one message
+	Theirs   bool `json:"theirs"`    // another person's pull request
+	ReadOnly bool `json:"read_only"` // closed: nothing is said on it any more
+	// Base and Head are of the diff here: when they change, changed is told, and the page has
+	// the lines that did not match compared again.
+	Base  string `json:"base_oid"`
+	Head  string `json:"head_oid"`
+	Watch watch  `json:"watch"`
+	Talks []talk `json:"talks"`
+	Whole *talk  `json:"whole,omitempty"` // what was said on no thread
+	More  bool   `json:"more,omitempty"`  // some talks were left out to fit in one message
 }
 
 // watch is who watches the change (design.md 4 章).
@@ -198,6 +202,11 @@ func loadTalks(ctx context.Context, r Reader, id string) ([]readmodel.Thread, ma
 // talksOf is talks' answer for the change c, but for who watches it.
 func talksOf(ctx context.Context, r Reader, c app.PRChange) (talksResult, error) {
 	out := talksResult{Theirs: c.Theirs, ReadOnly: c.ReadOnly, Talks: []talk{}}
+	s, err := r.Summary(ctx, actor.UserChrome, string(c.ID))
+	if err != nil {
+		return out, err
+	}
+	out.Base, out.Head = s.BaseOID, s.HeadOID
 	ths, its, err := loadTalks(ctx, r, string(c.ID))
 	if err != nil {
 		return out, err
