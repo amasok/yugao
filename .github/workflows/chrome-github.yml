@@ -1,0 +1,80 @@
+name: Chrome on GitHub
+
+# Chrome の拡張が、本物の GitHub の画面をまだ読めるかを毎日確かめる
+# (openspec/changes/archive/2026-12-24-chrome-ask design-page.md 5.2)。閉じた公開の PR 1 つを、
+# ログインせずに読むだけ。秘密の値を使わない。ログイン中の画面は、リリースの前に人が確かめる
+# (docs/design/chrome-release-check.md)。
+#
+# 失敗したら 10 分後にもう一度確かめ、続けて失敗したときだけ workflow を失敗にする。GitHub の
+# ページを開けなかったときは、失敗にせず警告を残す。
+on:
+  schedule:
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-github
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the pull request's commits are in main's history
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-ci-${{ runner.os }}-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright-core install --with-deps --no-shell chromium
+      - run: node -p "'YUGAO_CHROME_PATH=' + require('playwright-core').chromium.executablePath()" >> "$GITHUB_ENV"
+      # The log has words of GitHub's page in it: the runner is to take no command from them.
+      - name: Look at GitHub's page
+        id: first
+        timeout-minutes: 15
+        run: &look |
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          code=0
+          bash scripts/chrome_github.sh || code=$?
+          echo "::$token::"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Wait ten minutes
+        if: steps.first.outputs.code != '0'
+        run: sleep 600
+      - name: Look again
+        id: second
+        if: steps.first.outputs.code != '0'
+        timeout-minutes: 15
+        run: *look
+      - name: Tell
+        if: steps.first.outputs.code != '0'
+        env:
+          FIRST: ${{ steps.first.outputs.code }}
+          SECOND: ${{ steps.second.outputs.code }}
+        run: |
+          case "$FIRST $SECOND" in
+            *" 0") echo "読めました (1 回目は $FIRST)" ;;
+            "1 1") echo "::error::拡張が GitHub の画面を読めません。合わないものは「Look again」のログの NOT ok の下にあります"; exit 1 ;;
+            *" 75" | "75 1") echo "::warning::確かめられませんでした (1 回目 $FIRST、2 回目 $SECOND。75 は GitHub のページを開けなかった)" ;;
+            *) echo "::error::思わない結果です: $FIRST $SECOND"; exit 1 ;;
+          esac

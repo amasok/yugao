@@ -11,7 +11,8 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 5. [依存の向きを守らせる方法](dependency-rules.md) — go list を使うテスト (`internal/archtest`)
 6. [TUI の画面を view にする](tui-views.md) — 画面ごとの値 (`internal/tui/view.go`) へ移す形と順番 (#153)
 7. [端末に出す文字列の型](termsafe-text.md) — `termsafe.Text` の決まり、Text にする所の分け方と段 (#155)
-8. [ADR](adr/) — 判断ごとの記録。0001〜 は開発の道具と構成の決まり、0100〜 は機能の設計の決まり
+8. [Chrome の拡張: リリースの前に人が確かめる一覧](chrome-release-check.md) — 毎日の確認では見られないログイン中の画面
+9. [ADR](adr/) — 判断ごとの記録。0001〜 は開発の道具と構成の決まり、0100〜 は機能の設計の決まり
 
 | ADR | 判断 |
 |---|---|
