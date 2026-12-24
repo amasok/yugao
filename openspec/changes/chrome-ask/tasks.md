@@ -29,10 +29,10 @@
 
 GitHub の HTML に頼らない側を先に作る。この段だけで、TUI で始めた会話をブラウザで読んで続けられる。
 
-- [ ] 3.1 `where.js`・`worker.js` (つなぎ・`storage`・送るのを 1 つにする)・`talk.js`・`panel.html`
-- [ ] 3.2 アイコンの数の印と説明文
-- [ ] 3.3 `playwright-core` と CI の試験の組 (変えたファイルが拡張か受け口のときだけ回す)
-- [ ] 3.4 文書: `docs/chrome.md` (新)・`docs/install.md`・`docs/cli.md`・`docs/troubleshooting.md`
+- [x] 3.1 `where.js`・`worker.js` (つなぎ・`storage`・送るのを 1 つにする)・`talk.js`・`panel.html`
+- [x] 3.2 アイコンの数の印と説明文
+- [x] 3.3 `playwright-core` と CI の試験の組 (変えたファイルが拡張か受け口のときだけ回す)
+- [x] 3.4 文書: `docs/chrome.md` (新)・`docs/install.md`・`docs/cli.md`・`docs/troubleshooting.md`
 
 ## 4. 行の下の枠と表示の切り替え (design.md 2.1、design-page.md 2〜5.1)
 
