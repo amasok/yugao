@@ -82,7 +82,17 @@ func (r *Review) WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawI
 		if err := tx.KeepVersion(review.ReplyVersionOf(*w.Reply)); err != nil {
 			return err
 		}
-		if err := tx.PutWithdrawn(review.NewWithdrawn(w, in.Reason, r.now())); err != nil {
+		ops, err := tx.OpsOfChange(c.ID)
+		if err != nil {
+			return err
+		}
+		// The agent's clock may be behind the user's: withdrawn after an approval, it is
+		// never written as before it, or it would not be told.
+		at := r.now()
+		if approved := reviewApprovedAt(ops); at.Before(approved) {
+			at = approved
+		}
+		if err := tx.PutWithdrawn(review.NewWithdrawn(w, in.Reason, at)); err != nil {
 			return err
 		}
 		if err := tx.DeleteReply(w.Reply.ID); err != nil {
@@ -203,12 +213,7 @@ func withdrawnTold(tx ReadTx, c review.Change, ops []outbox.Op) ([]string, error
 	if err != nil {
 		return nil, err
 	}
-	var approved time.Time
-	for _, o := range ops {
-		if o.ApprovalKind == outbox.ApprovalReview && o.ApprovedAt.After(approved) {
-			approved = o.ApprovedAt
-		}
-	}
+	approved := reviewApprovedAt(ops)
 	var out []string
 	for _, w := range ws {
 		if w.ToldAfter(approved) {
@@ -216,6 +221,17 @@ func withdrawnTold(tx ReadTx, c review.Change, ops []outbox.Op) ([]string, error
 		}
 	}
 	return out, nil
+}
+
+// reviewApprovedAt is when the user last approved sending a review among ops (zero: never).
+func reviewApprovedAt(ops []outbox.Op) time.Time {
+	var at time.Time
+	for _, o := range ops {
+		if o.ApprovalKind == outbox.ApprovalReview && o.ApprovedAt.After(at) {
+			at = o.ApprovedAt
+		}
+	}
+	return at
 }
 
 // WithdrawnDrafts are the drafts of the change an agent withdrew and the user did not put
