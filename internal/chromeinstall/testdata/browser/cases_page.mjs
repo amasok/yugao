@@ -91,7 +91,8 @@ const cases = {
     assert.match(await b.text('.status'), /^見張り中: claude-code ・ 返事待ち 2 分$/);
     assert.equal(await a.eval(`document.querySelectorAll('.talk img').length`), 0);
     // The frame is as high as what is in it.
-    assert.ok(await browser.changing(page, async () => {
+    await browser.placed(page);
+    assert.ok(await until(async () => { // the height is in a closed root, which tells of no change
       const inside = await a.eval(`document.getElementById('main').getBoundingClientRect().height`);
       const row = await page.evaluate(() => document.querySelector('tr.yugao-row > td > div').getBoundingClientRect().height);
       return Math.abs(inside - row) <= 1;
@@ -327,7 +328,7 @@ const cases = {
     await browser.frame(page, '日本語でも');
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42'));
     assert.ok(await browser.changing(page, () => browser.frames(page).length === 0));
-    assert.equal(await browser.point(page, cell('', F, 'R', 12)).catch(() => undefined), undefined);
+    assert.ok(await browser.bare(page, cell('', F, 'R', 12)));
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/7/changes'));
     await browser.frame(page, '7 の質問');
     assert.equal(browser.frames(page).length, 1);
@@ -359,7 +360,7 @@ const cases = {
     for (const p of [page, other]) assert.ok(await browser.changing(p, async () => (await under(p)).length === 0 && browser.frames(p).length === 0));
     assert.equal(await theirs(page), before);
     assert.equal(await page.evaluate(() => document.querySelectorAll('[class*=yugao], [id*=yugao]').length), 0);
-    assert.equal(await browser.point(page, cell('', F, 'R', 12)).catch(() => undefined), undefined);
+    assert.ok(await browser.bare(page, cell('', F, 'R', 12)));
     assert.ok(await badgeIs(browser, page, 'off'));
     host.say('acme/tasknote', 42, 'th_b', 'agent:cli', '隠している間の答え');
     host.changed('acme/tasknote', 42);
@@ -439,7 +440,12 @@ const cases = {
     const before = await theirs(page), panel = await browser.openPanel(page);
     assert.ok(await panel.has('filter_test.go'));
     // Ten seconds after github.js began to look: not a second before, whatever the machine takes.
-    const left = await browser.inPage(page, 'clock.waiting(2001).then(() => { clock.stop(); return clock.waiting(2001); })');
+    const [left, at] = await browser.inPage(page, `clock.waiting(2001).then(async () => {
+      clock.stop();
+      const left = await clock.waiting(2001);
+      return [left, Date.now() + left - performance.timeOrigin];
+    })`);
+    assert.ok(at >= 10000 && left <= 10010, `${left} ${at}`);
     await browser.settle(page, left - 1000);
     assert.equal((await browser.badge(page))[0], '');
     await browser.settle(page, 1000);

@@ -83,9 +83,9 @@ const says = (sel, words) => `(document.querySelector(${JSON.stringify(sel)})?.i
 const valued = text => `document.querySelector('textarea')?.value === ${JSON.stringify(text)}`;
 // looked is when a page of the extension's has drawn what the worker knows now.
 const LOOKED = '(async () => { let n; do { const done = look(); n = looking; await done; } while (n !== looking); })()';
-// STILL: the frame is as high as what is in it. Until the worker and github.js have passed its
+// STILL: the frame is as high as what is in it, the words of the talk too. Until the worker and github.js have passed its
 // height on, its lower part is cut off, and the lines under it are still to move.
-const STILL = `innerHeight === Math.min(1600, Math.max(40, Math.ceil(document.getElementById('main').getBoundingClientRect().height)))`;
+const STILL = `!talk?.reading && innerHeight === Math.min(1600, Math.max(40, Math.ceil(document.getElementById('main').getBoundingClientRect().height)))`;
 // PAINTED: the browser drew what is in the page now.
 const PAINTED = 'document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))))';
 // heard: what the page asked the worker before this has come to it.
@@ -324,7 +324,20 @@ export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 
         const r = document.getElementById('yugao-ask')?.getBoundingClientRect();
         return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
       });
-    }, 3000);
+    });
+  };
+  // bare is whether the pointer on the line's code brings no flower: looked at once github.js,
+  // which listened first, has heard of the pointer there.
+  const bare = async (p, sel) => {
+    if (!await inPage(p, seen(`typeof say === 'function'`, 15000))) throw new Error('github.js did not come');
+    const cell = p.locator(sel).first();
+    await cell.scrollIntoViewIfNeeded();
+    const b = await cell.boundingBox();
+    await p.mouse.move(5, 5);
+    await cell.evaluate(e => document.addEventListener('mouseover', o => { e.overSeen ||= e.contains(o.target); }, { capture: true }));
+    await p.mouse.move(b.x + b.width / 2, b.y + 5);
+    if (!await cell.evaluate(e => e.overSeen)) throw new Error(`the pointer is not on ${sel}`);
+    return p.evaluate(() => !document.getElementById('yugao-ask'));
   };
   const flower = async (p, sel) => {
     await reach(p, p.locator(sel).first()); // a line that moves away from under the pointer loses it
@@ -337,7 +350,7 @@ export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     if (clock) fs.rmSync(ext, { recursive: true, force: true });
   };
-  return { context, worker, cdp, said, go, openPage, openPanel, badge, frames, texts, frame, changing, inPage, settle, placed, drawn, working, stopWorker, point, flower, close, dir, ext };
+  return { context, worker, cdp, said, go, openPage, openPanel, badge, frames, texts, frame, changing, inPage, settle, placed, drawn, working, stopWorker, point, bare, flower, close, dir, ext };
 }
 
 // Frame is a frame under a line, read and used as the panel is.

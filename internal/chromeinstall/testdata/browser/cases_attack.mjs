@@ -16,7 +16,7 @@ const sample = () => ({
 });
 const seven = () => ({ places: { th_a: { path: 'seven.go', line: 1, side: 'R' } }, items: { th_a: [word('user:tui', '7 の質問', 1)] } });
 
-const badgeIs = (page, text) => until(async () => (await page.badge())?.[0] === text, 5000);
+const badgeIs = (page, text) => until(async () => (await page.badge())?.[0] === text);
 
 const cases = {
   async 'the worker stopped after the host wrote: asked once, not sent again'({ browser, panel, host }) {

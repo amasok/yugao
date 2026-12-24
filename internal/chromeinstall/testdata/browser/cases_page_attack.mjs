@@ -198,9 +198,12 @@ export default ({ F, G, MOD, URL42, FIELD, cell, under, rows, empty, sample }) =
       assert.ok(await frame.when('seen.length'));
       await frame.eval('clock.ahead(999)');
       assert.equal(await frame.eval(off), true);
+      await frame.press(MOD); // nor by the keys, which do not ask the button
       assert.deepEqual(await frame.eval('seen.filter(off => !off)'), []);
       await frame.eval('clock.ahead(51)'); // it is drawn again a little after the second
       assert.equal(await frame.eval(off), false);
+      await frame.heard();
+      assert.equal(host.of('say').length, 0);
       // Opened anew, too.
       await browser.context.addInitScript(() => { if (location.protocol === 'chrome-extension:') clock.stop(); });
       await page.reload();

@@ -11,8 +11,9 @@ import (
 )
 
 // waits are the ways to let time go by. within is lib.mjs's limit of a wait, which is one too
-// when what it is given never comes.
-var waits = regexp.MustCompile(`\bsleep\b|setTimeout|setInterval|waitForTimeout|timers/promises|Atomics\.wait\b|\bwithin\(`)
+// when what it is given never comes; so is a short limit given to until and the like.
+var waits = regexp.MustCompile(`\bsleep\b|setTimeout|setInterval|waitForTimeout|timers/promises|Atomics\.wait\b|scheduler\.wait|AbortSignal\.timeout|\bwithin\(` +
+	`|\b(?:until|when|working|changing|frame)\((?:[^()]|\([^()]*\))*, *\d{1,4}\)|^\}, *\d{1,4}\)`)
 
 // waitsKept are the lines of the browser's tests that may have one, and why (ADR 0123).
 var waitsKept = map[string]map[string]string{
@@ -40,7 +41,8 @@ var waitsKept = map[string]map[string]string{
 		"assert.ok(await within(120000, f({ host, browser, page }).then(() => true)), 'the case does not end');": "the limit of a case",
 	},
 	"cases_page_attack.mjs": {
-		"setInterval(() => {": "a page that never stops changing: what is tested, not a wait",
+		"setInterval(() => {": "a page that never stops changing. How much of the time it is busy is of the real clock: some seconds of it, once",
+		"}, 5);":              "how often that page changes",
 	},
 }
 
