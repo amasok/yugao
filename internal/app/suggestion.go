@@ -89,12 +89,13 @@ func standingSuggestions(tx ReadTx, c review.Change) ([]suggestedDraft, error) {
 	return out, nil
 }
 
-// suggestedToSend is how many of ss are of drafts not set aside as memos: what the overview
-// and the screen to send tell the number of.
-func suggestedToSend(ss []suggestedDraft) int {
+// suggestedToSend is how many of the drafts live (loadDrafts, with their marks) not set aside
+// as memos have a suggestion that stands: what the overview and the screen to send tell the
+// number of.
+func suggestedToSend(live map[review.ThreadID]*review.GHReply, marks map[review.ThreadID]draftMarks) int {
 	n := 0
-	for _, s := range ss {
-		if !s.reply.Memo {
+	for id, r := range live {
+		if marks[id].suggestion != nil && !r.Memo {
 			n++
 		}
 	}

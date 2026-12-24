@@ -248,11 +248,11 @@ func TestDraftMarksQueries(t *testing.T) {
 		{"Changes", 8, func() error { _, err := w.query.Changes(ctx, pubUser); return err }},
 		{"Threads", 7, func() error { _, err := w.query.Threads(ctx, pubUser, id, ThreadFilter{}); return err }},
 		{"Drafts", 12, func() error { _, err := w.query.Drafts(ctx, pubAgent, id); return err }},
-		{"Overview", 17, func() error { _, err := w.query.Overview(ctx, pubUser, id); return err }},
+		{"Overview", 8, func() error { _, err := w.query.Overview(ctx, pubUser, id); return err }},
 		{"Overview of an agent", 7, func() error { _, err := w.query.Overview(ctx, pubAgent, id); return err }},
 		{"Thread", 6, func() error { _, err := w.query.Thread(ctx, pubUser, threads["suggested"]); return err }},
 		{"Thread of an agent", 6, func() error { _, err := w.query.Thread(ctx, pubAgent, threads["suggested"]); return err }},
-		{"PrepareReview", 20, func() error { _, err := w.publish.PrepareReview(ctx, pubUser, id, false); return err }},
+		{"PrepareReview", 16, func() error { _, err := w.publish.PrepareReview(ctx, pubUser, id, false); return err }},
 	} {
 		clear(n)
 		if err := tc.do(); err != nil {
