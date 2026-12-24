@@ -20,14 +20,14 @@ func TestCrossRegisteringReadsOthersAgain(t *testing.T) {
 	c.others = &empty
 
 	api := app.Registration{Repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}}
-	c.Update(regMsg{gen: c.gen, reg: api})
+	giveView(c, regRead{reg: api})
 	if !c.othBusy {
 		t.Fatal("registering a repository did not read the others' pull requests")
 	}
 
 	// The same registration read again (ctrl+r) reads nothing.
 	c.othBusy = false
-	c.Update(regMsg{gen: c.gen, reg: api})
+	giveView(c, regRead{reg: api})
 	if c.othBusy {
 		t.Fatal("the same registration read the others' pull requests again")
 	}
@@ -36,12 +36,12 @@ func TestCrossRegisteringReadsOthersAgain(t *testing.T) {
 	c.othBusy = true
 	both := app.Registration{Repos: append(append([]app.RegisteredRepo(nil), api.Repos...),
 		app.RegisteredRepo{Name: "web", GitHub: "acme/web"})}
-	c.Update(regMsg{gen: c.gen, reg: both})
+	giveView(c, regRead{reg: both})
 	if !c.othAgain {
 		t.Fatal("not marked to read again")
 	}
 	read := readmodel.Others{PRs: []readmodel.OtherPR{{Repo: "web", Number: 7}}}
-	c.Update(othersMsg{gen: c.gen, others: read})
+	giveView(c, othersRead{others: read})
 	if !c.othBusy || c.othAgain {
 		t.Fatalf("after the running reading: busy %v, again %v", c.othBusy, c.othAgain)
 	}

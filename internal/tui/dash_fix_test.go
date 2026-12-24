@@ -64,7 +64,7 @@ func hereFix(t *testing.T, accepted bool) (*hereView, *fixWrites) {
 	hv.q.changes = append(hv.q.changes, ch)
 	wr := &fixWrites{resWrites: &resWrites{convWrites: &convWrites{}}}
 	c.opt.Here.Options.Review = wr
-	c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
+	givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
 		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "published", PRNumber: 61,
 			Updated: reposNow, Turn: "user"}},
 		Requests: []readmodel.CrossRequest{{ID: resReqF, ChangeID: "c1", PR: 61, Title: "題", Kind: "fix", State: "done",

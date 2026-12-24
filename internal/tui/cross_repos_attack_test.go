@@ -41,10 +41,10 @@ func TestCrossReposAttackCtrlRSortsAfterFreshReads(t *testing.T) {
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web", "zz"), nil)
 	rpress(c, "ctrl+r")
 	// The reading that ctrl+r started comes back: the registration, then the stores.
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web", "zz")}})
-	c.Update(peekMsg{gen: c.gen, name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web", "zz")}})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
 	for _, n := range []string{"api", "web"} {
-		c.Update(peekMsg{gen: c.gen, name: n, repo: okRepo(n)})
+		givePeek(c, peekOf{name: n, repo: okRepo(n)})
 	}
 	if got := joined(t, c); got != "zz,api,web" {
 		t.Errorf("rows after ctrl+r's reading = %s, want zz,api,web", got)
@@ -55,15 +55,15 @@ func TestCrossReposAttackCtrlRSortsAfterFreshReads(t *testing.T) {
 func TestCrossReposAttackGSortsAfterReading(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web", "zz"), nil)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}})
 	if got := joined(t, c); got != "api,web,zz" {
 		t.Fatalf("setup: %s", got)
 	}
 	rpress(c, "g")
-	c.Update(peekMsg{gen: c.gen, name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
-	c.Update(othersMsg{gen: c.gen, manual: true, others: readmodel.Others{ReadAt: reposNow,
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
+	giveView(c, othersRead{manual: true, others: readmodel.Others{ReadAt: reposNow,
 		PRs: []readmodel.OtherPR{{Repo: "web", Number: 1, Title: "t", Author: "bob", Ask: "direct", UpdatedAt: reposNow}}}})
-	c.Update(crossSyncMsg{gen: c.gen, manual: true})
+	giveView(c, ownSynced{manual: true})
 	if got := joined(t, c); got != "web,zz,api" {
 		t.Errorf("rows after g = %s, want web,zz,api", got)
 	}
@@ -74,14 +74,14 @@ func TestCrossReposAttackGSortsAfterReading(t *testing.T) {
 func TestCrossReposAttackAutoReadingsDoNotMoveRows(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web", "zz"), nil)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}})
 	rpress(c, "j")
 	before := joined(t, c)
 	for i := 0; i < 3; i++ {
-		c.Update(peekMsg{gen: c.gen, name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow,
+		givePeek(c, peekOf{name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow,
 			PRs: []readmodel.OtherPR{{Repo: "web", Number: 1, Title: "t", Author: "bob", Ask: "direct", UpdatedAt: reposNow}}}})
-		c.Update(crossSyncMsg{gen: c.gen})
+		giveView(c, ownSynced{})
 		c.Update(crossAutoMsg{})
 		c.Update(crossTickMsg{})
 	}
@@ -102,7 +102,7 @@ func TestCrossReposAttackBackFromDashboardSorts(t *testing.T) {
 	if c.page != pageDash {
 		t.Fatalf("esc: page %v", c.page)
 	}
-	c.Update(peekMsg{gen: c.gen, name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", userRow("zz", "c1"))})
 	rpress(c, "R")
 	if got := joined(t, c); got != "zz,api,web" {
 		t.Errorf("rows = %s", got)
@@ -175,11 +175,11 @@ func TestCrossReposAttackFoldKeepsCursorRow(t *testing.T) {
 	}
 	rpress(c, "k") // the user has chosen the row
 	// zz's work is done; the cursor stays on it while the rows are sorted again.
-	c.Update(peekMsg{gen: c.gen, name: "zz", repo: okRepo("zz")})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz")})
 	rpress(c, "ctrl+r")
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf(names...)}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf(names...)}})
 	for _, n := range names {
-		c.Update(peekMsg{gen: c.gen, name: n, repo: okRepo(n)})
+		givePeek(c, peekOf{name: n, repo: okRepo(n)})
 	}
 	got := rowOrder(t, c)
 	found := false
@@ -229,7 +229,7 @@ func TestCrossReposAttackControlCharacters(t *testing.T) {
 	evil := "x\x1b]0;pwned\x07\x1b[2Jy\r‮"
 	repos := []app.RegisteredRepo{{Name: "api" + evil, GitHub: "acme/api" + evil}, {Name: "web", GitHub: "acme/web"}}
 	c := reposModel(t, reposOpts(), 100, 30, repos, nil)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{
 		{Repo: repos[1].RepoKey(), Number: 1, Title: termsafe.TextOf("t" + evil), Author: termsafe.TextOf("bob" + evil), Ask: "direct", UpdatedAt: reposNow},
 	}}})
 	check := func(where string) {
@@ -273,7 +273,7 @@ func TestCrossReposAttackRender(t *testing.T) {
 			repos[0].Name: okRepo(repos[0].Name, userRow(repos[0].Name, "c1")),
 		}
 		c := reposModel(t, reposOpts(), tc.w, tc.h, repos, read)
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow}})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}})
 		for _, step := range []string{"", "j", "G", "enter", "?", "x", "esc"} {
 			if step != "" {
 				rpress(c, step)
@@ -364,7 +364,7 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 	}
 	c.width, c.height = 100, 30
 	_ = crossScreen(c) // must render before the registration was read
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
 	if c.page != pageDash || c.wtPick != nil || c.dash.oneRepo() != "api" {
 		t.Fatalf("page %v wtPick %v dash of %q", c.page, c.wtPick != nil, c.dash.oneRepo())
 	}
@@ -373,7 +373,7 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 		t.Fatalf("R: page %v", c.page)
 	}
 	rpress(c, "esc", "ctrl+r")
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
 	if c.page != pageDash || c.dash.oneRepo() != "api" || c.wtPick != nil {
 		t.Errorf("after ctrl+r: page %v dash of %q wtPick %v", c.page, c.dash.oneRepo(), c.wtPick != nil)
 	}
@@ -383,9 +383,9 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 	opt.StartRepo = "/x/infra.git"
 	c = NewCross(context.Background(), opt)
 	c.width, c.height = 100, 30
-	c.Update(regMsg{gen: c.gen, err: errors.New("boom")})
+	giveView(c, regRead{err: errors.New("boom")})
 	_ = crossScreen(c)
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("web")}})
 	if c.page != pageDash || c.dash.oneRepo() != "" {
 		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
@@ -406,7 +406,7 @@ func TestCrossReposAttackConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 50; i++ {
-				c.Update(peekMsg{gen: c.gen, name: "a1", repo: okRepo("a1", userRow("a1", "c"))})
+				givePeek(c, peekOf{name: "a1", repo: okRepo("a1", userRow("a1", "c"))})
 				c.Update(keyMsg("j"))
 				c.Update(keyMsg("R"))
 				c.Update(keyMsg("esc"))

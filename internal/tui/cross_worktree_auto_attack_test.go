@@ -64,7 +64,7 @@ func TestAttackAutoLastAndHeadMissing(t *testing.T) {
 	if c.wtPick != nil {
 		t.Fatal("screen shown")
 	}
-	em, ok := runTheirsCmd(next).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(next))
 	if !ok || em.req.wt != "/w/a" {
 		t.Fatalf("em = %+v ok=%v", em, ok)
 	}

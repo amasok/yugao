@@ -63,7 +63,7 @@ func remoteReadModel(t *testing.T) (c *CrossModel, k *remoteClock, ch *fakeChang
 			return opt, func() error { return nil }, nil
 		}
 	})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", readChange, "user"))})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", readChange, "user"))})
 	return c, k, ch, seen, last
 }
 

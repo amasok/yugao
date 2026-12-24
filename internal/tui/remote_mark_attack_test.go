@@ -371,7 +371,7 @@ func TestRemoteAttackAgentNameSafe(t *testing.T) {
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
 	_ = k
 	if c.arrived != nil {
 		t.Errorf("still kept after ctrl+o")

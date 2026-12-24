@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The preview screen as a view (#153 h).
@@ -118,7 +119,7 @@ func TestPreviewViewClearedByAnotherChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Update(previewMsg{seq: seq, path: path, doc: doc})
+	m.Update(late.Of(previewTicket{seq: seq, path: path}, previewRead{doc: doc}))
 	if p.doc != nil || p.path != "" {
 		t.Errorf("a read for the change before was kept: %+v", *p)
 	}

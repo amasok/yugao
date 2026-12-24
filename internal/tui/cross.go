@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md 8 章): the registered
@@ -490,53 +491,68 @@ func (c *CrossModel) Close() {
 	c.bgCancel()
 }
 
-// Messages of the view. Each carries the number of the view's time it was started on.
+// crossTicket is the view's time (CrossModel.gen) something was asked for at.
+type crossTicket int
+
+func (c *CrossModel) ticket() crossTicket { return crossTicket(c.gen) }
+
+// slot takes what was asked for at the view's time now, while no repository is gone into.
+func (c *CrossModel) slot() late.Slot[crossTicket] { return c.genSlot().If(c.inner == nil) }
+
+// genSlot is slot that does not look at the repository gone into.
+func (c *CrossModel) genSlot() late.Slot[crossTicket] { return late.At(c.ticket()) }
+
+// Messages of the view. Each carries the view's time it was started on (its ticket); what
+// is outside of the Reply is looked at whether it is taken or not.
 type (
-	regMsg struct {
-		gen int
+	regMsg  = late.Reply[crossTicket, regRead]
+	regRead struct {
 		reg app.Registration
 		err error
 		// hereReg: the repository started in is registered (opt.Here.Registered).
 		hereReg bool
 	}
 	peekMsg struct {
-		gen   int
-		name  string
+		name string
+		late.Reply[crossTicket, repoPeek]
+	}
+	repoPeek struct {
 		stamp string
 		repo  readmodel.CrossRepo
 	}
-	othersMsg struct {
-		gen    int
+	othersMsg  = late.Reply[crossTicket, othersRead]
+	othersRead struct {
 		others readmodel.Others
 		err    error
 		manual bool
 	}
-	crossSyncMsg struct {
-		gen    int
+	crossSyncMsg = late.Reply[crossTicket, ownSynced]
+	ownSynced    struct {
 		res    readmodel.CrossSync
 		err    error
 		manual bool
 	}
 	crossWriteMsg struct {
-		gen       int
-		status    string
-		err       error
-		closePick bool   // the registration of the screen to choose
-		gone      string // the key of the repository unregistered ("" none)
+		closePick bool // the registration of the screen to choose
+		late.Reply[crossTicket, crossWritten]
 	}
-	pickMsg struct {
-		gen int
+	crossWritten struct {
+		status string
+		err    error
+		gone   string // the key of the repository unregistered ("" none)
+	}
+	pickMsg  = late.Reply[crossTicket, pickRead]
+	pickRead struct {
 		cs  app.Candidates
 		err error
 	}
 	migPeekMsg struct {
 		at   *crossSpot
-		gen  int
 		name string
-		repo readmodel.CrossRepo
+		late.Reply[crossTicket, readmodel.CrossRepo]
 	}
-	enteredMsg struct {
-		gen   int
+	enteredMsg  = late.Reply[crossTicket, enteredRepo]
+	enteredRepo struct {
 		req   enterReq
 		opt   Options
 		close func() error
@@ -544,11 +560,8 @@ type (
 	}
 	crossTickMsg struct{}
 	crossAutoMsg struct{}
-	// innerMsg is a message of the screen gone into on the view's time gen.
-	innerMsg struct {
-		gen int
-		msg tea.Msg
-	}
+	// innerMsg is a message of the screen gone into on the view's time.
+	innerMsg = late.Reply[crossTicket, tea.Msg]
 )
 
 // Init reads the registration, then the stores, the others' pull requests and syncs.
@@ -588,7 +601,7 @@ func (c *CrossModel) autoTick() tea.Cmd {
 }
 
 func (c *CrossModel) loadReg() tea.Cmd {
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 	var registered func() bool
 	if c.opt.Here != nil {
 		registered = c.opt.Here.Registered
@@ -596,11 +609,11 @@ func (c *CrossModel) loadReg() tea.Cmd {
 	c.regBusy++
 	return func() tea.Msg {
 		reg, err := cross.Registration(ctx)
-		m := regMsg{gen: gen, reg: reg, err: err}
+		r := regRead{reg: reg, err: err}
 		if registered != nil {
-			m.hereReg = registered()
+			r.hereReg = registered()
 		}
-		return m
+		return late.Of(at, r)
 	}
 }
 
@@ -653,9 +666,9 @@ func (c *CrossModel) startPeeks() tea.Cmd {
 		if c.opt.Stamp != nil {
 			stamp = c.opt.Stamp(name)
 		}
-		gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+		at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 		cmds = append(cmds, func() tea.Msg {
-			return peekMsg{gen: gen, name: name, stamp: stamp, repo: cross.Peek(ctx, name)}
+			return peekMsg{name: name, Reply: late.Of(at, repoPeek{stamp: stamp, repo: cross.Peek(ctx, name)})}
 		})
 	}
 	c.queue = rest
@@ -669,7 +682,7 @@ func (c *CrossModel) readOthers(manual bool) tea.Cmd {
 		return nil
 	}
 	c.othBusy = true
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 	return func() tea.Msg {
 		var o readmodel.Others
 		var err error
@@ -678,7 +691,7 @@ func (c *CrossModel) readOthers(manual bool) tea.Cmd {
 		} else {
 			o, err = cross.Others(ctx)
 		}
-		return othersMsg{gen: gen, others: o, err: err, manual: manual}
+		return late.Of(at, othersRead{others: o, err: err, manual: manual})
 	}
 }
 
@@ -713,10 +726,10 @@ func (c *CrossModel) syncOwn(force bool) tea.Cmd {
 		return nil
 	}
 	c.syncBusy = true
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 	return func() tea.Msg {
 		res, err := cross.SyncOwn(ctx, me, force)
-		return crossSyncMsg{gen: gen, res: res, err: err, manual: force}
+		return late.Of(at, ownSynced{res: res, err: err, manual: force})
 	}
 }
 
@@ -834,17 +847,18 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(cmd, c.autoTick())
 	case regMsg:
 		c.regBusy = max(c.regBusy-1, 0)
-		if msg.gen != c.gen || c.inner != nil {
+		read, ok := msg.Take(c.slot())
+		if !ok {
 			return c, nil
 		}
-		if msg.err != nil {
-			c.regErr = termsafe.ErrorText(msg.err).String()
+		if read.err != nil {
+			c.regErr = termsafe.ErrorText(read.err).String()
 			return c, nil
 		}
 		// A repository registered (or removed) since: the others' pull requests are read
 		// again at once (#42), not at the next automatic reading.
 		var again tea.Cmd
-		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(msg.reg) {
+		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(read.reg) {
 			again = c.readOthersAgain()
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
@@ -854,12 +868,12 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				goneDash[k] = c.repoLabel(k, "")
 			}
 		}
-		c.reg, c.regOK, c.regErr = msg.reg, true, ""
-		c.hereReg = msg.hereReg
+		c.reg, c.regOK, c.regErr = read.reg, true, ""
+		c.hereReg = read.hereReg
 		c.labels = c.computeRepoLabels()
 		c.labelsFor = slices.Clone(c.reg.Repos)
 		keys := map[string]bool{}
-		for _, r := range msg.reg.Repos {
+		for _, r := range read.reg.Repos {
 			keys[r.RepoKey()] = true
 		}
 		for k := range c.repos {
@@ -893,13 +907,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		var plan tea.Cmd
-		if msg.gen == c.gen && c.inner == nil {
+		if read, ok := msg.Take(c.slot()); ok {
 			// A store read again because it changed: its planned branches may have too.
-			if prev, ok := c.stamps[msg.name]; ok && prev != msg.stamp {
+			if prev, ok := c.stamps[msg.name]; ok && prev != read.stamp {
 				plan = c.readPlanned()
 			}
-			c.repos[msg.name] = msg.repo
-			c.stamps[msg.name] = msg.stamp
+			c.repos[msg.name] = read.repo
+			c.stamps[msg.name] = read.stamp
 			c.clamp()
 		}
 		return c, tea.Batch(plan, c.next())
@@ -911,56 +925,58 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(c.readPlanned(), c.plannedTick())
 	case othersMsg:
 		c.othBusy = false
-		if c.othAgain && msg.gen == c.gen && c.inner == nil {
+		read, ok := msg.Take(c.slot())
+		if !ok {
+			return c, c.next()
+		}
+		if c.othAgain {
 			// The registration changed while this reading ran: what it read shows (it may have
 			// read the new registration already, and then the next is refused), and read once
 			// more.
 			c.othAgain = false
-			if msg.err == nil {
-				o := msg.others
+			if read.err == nil {
+				o := read.others
 				c.others, c.othErr = &o, ""
 				c.clamp()
 			}
 			return c, tea.Batch(c.readOthers(false), c.next())
 		}
-		if msg.gen != c.gen || c.inner != nil {
-			return c, c.next()
-		}
 		var w *app.WaitError
-		c.othWait = errors.As(msg.err, &w)
+		c.othWait = errors.As(read.err, &w)
 		switch {
-		case errors.As(msg.err, &w) && c.opt.Here != nil:
+		case errors.As(read.err, &w) && c.opt.Here != nil:
 			// Inside a repository it is read on opening and g only: when it may be read
 			// again is said either way (design-inrepo.md 3 章).
 			c.setStatus(hereWait(c.lang, w))
-		case errors.As(msg.err, &w):
-			if msg.manual {
+		case errors.As(read.err, &w):
+			if read.manual {
 				c.setStatus(termsafe.ErrorText(w).String())
 			}
-		case errors.Is(msg.err, context.Canceled):
-		case msg.err != nil:
-			c.othErr = termsafe.ErrorText(msg.err).String()
+		case errors.Is(read.err, context.Canceled):
+		case read.err != nil:
+			c.othErr = termsafe.ErrorText(read.err).String()
 		default:
-			o := msg.others
+			o := read.others
 			c.others, c.othErr = &o, ""
 			c.clamp()
 		}
 		return c, c.next()
 	case crossSyncMsg:
 		c.syncBusy = false
-		if msg.gen != c.gen || c.inner != nil {
+		done, ok := msg.Take(c.slot())
+		if !ok {
 			return c, c.next()
 		}
 		var w *app.WaitError
 		switch {
-		case errors.As(msg.err, &w):
-			if msg.manual {
+		case errors.As(done.err, &w):
+			if done.manual {
 				c.setStatus(termsafe.ErrorText(w).String())
 			}
-		case errors.Is(msg.err, app.ErrCrossSyncRunning), errors.Is(msg.err, context.Canceled):
-		case msg.err != nil:
-			c.setErr(msg.err)
-		case msg.res.Synced > 0:
+		case errors.Is(done.err, app.ErrCrossSyncRunning), errors.Is(done.err, context.Canceled):
+		case done.err != nil:
+			c.setErr(done.err)
+		case done.res.Synced > 0:
 			// What the sync wrote shows (the stamps would show it too, a moment later).
 			for _, r := range c.reg.Repos {
 				c.enqueue(r.RepoKey())
@@ -976,9 +992,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case regLookMsg:
 		return c, c.gotRegLook(msg)
 	case regPlanMsg:
-		if msg.gen == c.gen && c.ghReg != nil {
+		if p, ok := msg.Take(c.genSlot().If(c.ghReg != nil)); ok {
 			c.ghReg.busy = false
-			c.askGet(msg.plan, msg.unmov)
+			c.askGet(p.plan, p.unmov)
 		}
 		return c, nil
 	case regWrittenMsg:
@@ -999,19 +1015,20 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.closePick:
 			c.closeRegister()
 		}
-		if msg.gen != c.gen || c.inner != nil {
+		done, ok := msg.Take(c.slot())
+		if !ok {
 			// Gone into a repository meanwhile: coming back reads the registration again.
 			return c, nil
 		}
-		if msg.err != nil {
-			c.setErr(msg.err)
+		if done.err != nil {
+			c.setErr(done.err)
 		} else {
-			if msg.gone != "" && c.isHere(msg.gone) {
+			if done.gone != "" && c.isHere(done.gone) {
 				// x on R's row of the repository started in: it is read by the temporary
 				// entry alone now, back on its dashboard (a registers it again).
 				c.toPage(pageDash)
 			}
-			c.setStatus(msg.status)
+			c.setStatus(done.status)
 		}
 		return c, c.loadReg()
 	case pickMsg:
@@ -1107,7 +1124,7 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 }
 
 func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
-	gen, ctx, enter := c.gen, c.ctx, c.opt.Enter
+	at, ctx, enter := c.ticket(), c.ctx, c.opt.Enter
 	if req.plan != nil {
 		start := c.opt.StartPlanned
 		if start == nil {
@@ -1119,7 +1136,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		row, create := *req.plan, req.create
 		return func() tea.Msg {
 			opt, closeFn, err := start(ctx, req.name, row.OpenDir().String(), row.Head.String(), create)
-			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+			return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 		}
 	}
 	if req.wt != "" {
@@ -1137,7 +1154,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		return func() tea.Msg {
 			opt, closeFn, err := in(ctx, req.name, req.wt, how)
-			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+			return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 		}
 	}
 	if req.mine > 0 && req.create {
@@ -1150,7 +1167,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		return func() tea.Msg {
 			opt, closeFn, err := start(ctx, req.name, req.mine, req.head, req.base)
-			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+			return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 		}
 	}
 	if req.fresh {
@@ -1163,7 +1180,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		return func() tea.Msg {
 			opt, closeFn, err := create(ctx, req.name)
-			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+			return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 		}
 	}
 	if enter == nil {
@@ -1174,7 +1191,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	}
 	return func() tea.Msg {
 		opt, closeFn, err := enter(ctx, req.name, req.migrate, req.from)
-		return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+		return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 	}
 }
 
@@ -1183,13 +1200,15 @@ func (c *CrossModel) resumeBG() {
 	c.bg, c.bgCancel = context.WithCancel(c.ctx)
 }
 
-// entered opens the repository's screen made for msg, or says why it could not.
-func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
+// entered opens the repository's screen made for got, or says why it could not.
+func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	c.opening, c.migrating = "", false
-	if msg.gen != c.gen || c.inner != nil {
-		if msg.err == nil && msg.close != nil {
-			msg.close()
+	msg, ok := got.TakeOr(c.slot(), func(e enteredRepo) {
+		if e.err == nil && e.close != nil {
+			e.close()
 		}
+	})
+	if !ok {
 		return nil
 	}
 	if msg.err != nil {
@@ -1306,39 +1325,39 @@ func (c *CrossModel) wrap(gen int, cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
 		return nil
 	}
-	return func() tea.Msg { return innerMsg{gen: gen, msg: cmd()} }
+	return func() tea.Msg { return late.Of(crossTicket(gen), cmd()) }
 }
 
 // gotInner handles a message of the screen gone into: one of another time is dropped
 // (design.md 8.4); a batch or a sequence of commands is run with each wrapped; Bubble
 // Tea's own go back to the program.
-func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
-	if m.msg == nil || c.inner == nil || m.gen != c.gen {
+func (c *CrossModel) gotInner(got innerMsg) tea.Cmd {
+	msg, ok := got.Take(c.genSlot().If(c.inner != nil))
+	if !ok || msg == nil {
 		return nil
 	}
-	if _, ok := m.msg.(navOutMsg); ok {
+	if _, ok := msg.(navOutMsg); ok {
 		return c.backOut()
 	}
-	if b, ok := m.msg.(tea.BatchMsg); ok {
+	if b, ok := msg.(tea.BatchMsg); ok {
 		cmds := make([]tea.Cmd, len(b))
 		for i, cmd := range b {
-			cmds[i] = c.wrap(m.gen, cmd)
+			cmds[i] = c.wrap(c.gen, cmd)
 		}
 		return tea.Batch(cmds...)
 	}
-	v := reflect.ValueOf(m.msg)
+	v := reflect.ValueOf(msg)
 	if v.Kind() == reflect.Slice && v.Type().Elem() == cmdType { // tea.Sequence
 		cmds := make([]tea.Cmd, v.Len())
 		for i := range cmds {
-			cmds[i] = c.wrap(m.gen, v.Index(i).Interface().(tea.Cmd))
+			cmds[i] = c.wrap(c.gen, v.Index(i).Interface().(tea.Cmd))
 		}
 		return tea.Sequence(cmds...)
 	}
-	if t := reflect.TypeOf(m.msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
-		msg := m.msg
+	if t := reflect.TypeOf(msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
 		return func() tea.Msg { return msg }
 	}
-	return c.forward(m.msg)
+	return c.forward(msg)
 }
 
 // atTop reports whether the screen is the list with nothing on top of it and no filter:

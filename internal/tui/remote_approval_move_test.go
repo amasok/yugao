@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // --approval while section 4 is only looked at (openspec/changes/archive/2026-12-23-open-approval-move,
@@ -66,7 +67,7 @@ func moveModel(t *testing.T) (*CrossModel, *remoteClock) {
 			return opt, func() error { return nil }, nil
 		}
 	})
-	c.Update(peekMsg{name: "api", repo: repos["api"]})
+	givePeek(c, peekOf{name: "api", repo: repos["api"]})
 	c.dashTo(readmodel.DashApprovals)
 	c.dash.sel[readmodel.DashApprovals] = approvalID(t, c, moveOther)
 	crossScreen(c)
@@ -426,13 +427,14 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 				}
 				return
 			}
-			if in, ok := msg.(innerMsg); ok {
+			if m, ok := msg.(innerMsg); ok {
+				in, at := readOf(m), c.ticket()
 				kind := &overview
-				p, isPrep := in.msg.(respPrepMsg)
+				p, isPrep := in.(respPrepMsg)
 				if isPrep {
 					kind = &prep
 				}
-				if _, isOv := in.msg.(overviewMsg); (isPrep || isOv) && *kind == 0 {
+				if _, isOv := in.(overviewMsg); (isPrep || isOv) && *kind == 0 {
 					*kind++
 					k.add(2 * time.Second)
 					for _, approval := range []bool{true, false} {
@@ -441,13 +443,13 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 							got, _ = giveTab(c, next, "", "cli")
 						}
 						if got.state != remoteHeld || got.why != remoteWhyBusy {
-							t.Errorf("%T, approval %v: %+v, want held busy", in.msg, approval, got)
+							t.Errorf("%T, approval %v: %+v, want held busy", in, approval, got)
 						}
 					}
 				}
 				if isPrep && fails {
 					p.err = errors.New("no answer")
-					msg = innerMsg{gen: in.gen, msg: p}
+					msg = late.Of(at, tea.Msg(p))
 				}
 			}
 			_, more := c.Update(msg)

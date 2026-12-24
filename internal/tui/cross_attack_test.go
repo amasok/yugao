@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/await"
+	"github.com/amasok/yugao/internal/tui/late"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -95,7 +96,7 @@ func pumpWaits(test string) bool {
 func timerMsg(msg tea.Msg) bool {
 	switch msg := msg.(type) {
 	case innerMsg:
-		return timerMsg(msg.msg)
+		return timerMsg(readOf(msg))
 	case crossTickMsg, crossAutoMsg, plannedTickMsg, syncTickMsg, mdRetryMsg, tickMsg:
 		return true
 	}
@@ -157,7 +158,7 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	if c.inner == nil {
 		t.Fatalf("did not go in:\n%s", crossScreen(c))
 	}
-	inGen := c.gen
+	inGen := c.ticket()
 	oldInner := c.inner
 	crossPress(c, "esc")
 	if c.inner != nil {
@@ -167,10 +168,10 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	rows := len(c.repos)
 	// Late messages of the repository's screen and of the view's work before going in.
 	for _, m := range []tea.Msg{
-		innerMsg{gen: inGen, msg: oldInner.loadMsgForTest()},
-		peekMsg{gen: inGen - 1, name: cf.f.repo.Dir, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}},
-		othersMsg{gen: inGen - 1, others: readmodel.Others{}},
-		crossSyncMsg{gen: inGen - 1},
+		late.Of(inGen, oldInner.loadMsgForTest()),
+		peekOf{name: cf.f.repo.Dir, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}}.at(inGen - 1),
+		late.Of(inGen-1, othersRead{others: readmodel.Others{}}),
+		late.Of(inGen-1, ownSynced{}),
 	} {
 		if _, cmd := c.Update(m); cmd != nil {
 			pump(c, cmd, time.Second)
@@ -187,7 +188,7 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	if c.inner == nil || c.inner == oldInner {
 		t.Fatal("did not go in again")
 	}
-	if _, cmd := c.Update(innerMsg{gen: inGen, msg: oldInner.loadMsgForTest()}); cmd != nil {
+	if _, cmd := c.Update(late.Of(inGen, oldInner.loadMsgForTest())); cmd != nil {
 		t.Error("a stale message of the screen was handled")
 	}
 }
@@ -256,7 +257,7 @@ func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
 		t.Fatalf("went in with a reading running (inner=%v waitIn=%v)", c.inner != nil, c.waitIn != nil)
 	}
 	// The reading ends (on the gen it was started on, now old).
-	_, cmd = c.Update(peekMsg{gen: c.gen - 1, name: webKey, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}})
+	_, cmd = c.Update(peekOf{name: webKey, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}}.at(c.ticket() - 1))
 	pump(c, cmd, 5*time.Second)
 	if c.inner == nil {
 		t.Fatalf("did not go in once the reading ended:\n%s", crossScreen(c))

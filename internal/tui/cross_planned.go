@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The cross-repo view's 「PR 予定」 (openspec/changes/cross-planned design.md 4 章): the
@@ -21,8 +22,8 @@ import (
 // repository's screen once the user said yes (4.2); p sets or takes away the place (4.3).
 
 type (
-	plannedMsg struct {
-		gen int
+	plannedMsg  = late.Reply[crossTicket, plannedRead]
+	plannedRead struct {
 		p   readmodel.StatusPlanned
 		err error
 	}
@@ -159,27 +160,41 @@ func (c *CrossModel) placeEnter(p *placeInput) tea.Cmd {
 		c.place = nil
 		return c.writeRepoPlace(p.key, places)
 	}
-	cross, gen, ctx, key, text := c.opt.Cross, c.gen, c.ctx, p.key, p.text
+	cross, at, ctx := c.opt.Cross, c.placeTicket(p), c.ctx
 	return func() tea.Msg {
-		chk, err := cross.CheckRepoWorktrees(ctx, me, key, places)
-		return placeCheckedMsg{gen: gen, key: key, text: text, places: places, check: chk, err: err}
+		chk, err := cross.CheckRepoWorktrees(ctx, me, at.key, places)
+		return late.Of(at, placeChecked{places: places, check: chk, err: err})
 	}
 }
 
-// placeCheckedMsg is places checked before they are written.
-type placeCheckedMsg struct {
-	gen       int
-	key, text string
-	places    []string
-	check     app.PlaceCheck
-	err       error
+type (
+	// placeCheckedMsg is places checked before they are written.
+	placeCheckedMsg = late.Reply[placeTicket, placeChecked]
+	// placeTicket is the entry of the repository key's places, with the text checked.
+	placeTicket struct {
+		view      crossTicket
+		key, text string
+	}
+	placeChecked struct {
+		places []string
+		check  app.PlaceCheck
+		err    error
+	}
+)
+
+func (c *CrossModel) placeTicket(p *placeInput) placeTicket {
+	return placeTicket{view: c.ticket(), key: p.key, text: p.text}
 }
 
 // gotPlaceChecked writes the places checked, unless the entry changed meanwhile; saving
 // them stopping [mcp] repos is said first, for enter again.
-func (c *CrossModel) gotPlaceChecked(msg placeCheckedMsg) tea.Cmd {
+func (c *CrossModel) gotPlaceChecked(got placeCheckedMsg) tea.Cmd {
 	p := c.place
-	if msg.gen != c.gen || p == nil || p.key != msg.key || p.text != msg.text {
+	if p == nil {
+		return nil
+	}
+	msg, ok := got.Take(late.At(c.placeTicket(p)))
+	if !ok {
 		return nil
 	}
 	switch {
@@ -192,13 +207,13 @@ func (c *CrossModel) gotPlaceChecked(msg placeCheckedMsg) tea.Cmd {
 		return nil
 	}
 	c.place = nil
-	return c.writeRepoPlace(msg.key, msg.places)
+	return c.writeRepoPlace(p.key, msg.places)
 }
 
 // writeRepoPlace writes the places of key's worktrees (none: the default) and reads the
 // registration again.
 func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
-	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	name := c.repoLabel(key, "")
 	done := tRepoPlaceReset.F(c.lang, name)
 	if len(places) > 0 {
@@ -206,7 +221,7 @@ func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
 	}
 	return c.track(func() tea.Msg {
 		err := cross.SetRepoWorktrees(ctx, me, key, places)
-		return crossWriteMsg{gen: gen, status: done, err: err}
+		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
 	})
 }
 
@@ -238,18 +253,19 @@ func (c *CrossModel) readPlanned() tea.Cmd {
 		return nil
 	}
 	c.planBusy = true
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 	return func() tea.Msg {
 		p, err := cross.Planned(ctx)
-		return plannedMsg{gen: gen, p: p, err: err}
+		return late.Of(at, plannedRead{p: p, err: err})
 	}
 }
 
 // gotPlanned shows the planned branches read, unless the view went into a repository
 // meanwhile.
-func (c *CrossModel) gotPlanned(msg plannedMsg) tea.Cmd {
+func (c *CrossModel) gotPlanned(got plannedMsg) tea.Cmd {
 	c.planBusy = false
-	if msg.gen != c.gen || c.inner != nil {
+	msg, ok := got.Take(c.slot())
+	if !ok {
 		c.planAgain = false
 		return c.next()
 	}
@@ -360,10 +376,10 @@ func (c *CrossModel) askPlace() tea.Cmd {
 // writePlace writes the folder's worktrees' place (dir, "" none) and reads the
 // registration again.
 func (c *CrossModel) writePlace(dir, done string) tea.Cmd {
-	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	return c.track(func() tea.Msg {
 		err := cross.SetWorktrees(ctx, me, dir)
-		return crossWriteMsg{gen: gen, status: done, err: err}
+		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
 	})
 }
 

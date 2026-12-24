@@ -26,7 +26,7 @@ func dashNotesModel(t *testing.T, w, h int, syncText string) *CrossModel {
 	c.opt.Cross = &notesCross{notes: []readmodel.CrossSyncNote{
 		{Key: "api", Repo: "api", ChangeID: "chg_pub000000000000000000001", Text: termsafe.TextOf(syncText), At: reposNow},
 	}}
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
 		Mine:     []readmodel.MinePR{{Key: "api", Repo: "api", Number: 9, Title: "First import", Head: "import", Base: "main", UpdatedAt: reposNow}},
 		MineFork: map[string]int{"web": 2},
 	}})

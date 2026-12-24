@@ -246,7 +246,7 @@ func dashRowsModel(t *testing.T, w, h, n int, tail string) *CrossModel {
 		prs = append(prs, readmodel.OtherPR{Key: "web", Repo: "web", Number: 100 + i, Title: termsafe.TextOf(fmt.Sprintf("P%03d %s", i, tail)),
 			Author: termsafe.TextOf("作者"), Ask: "direct", UpdatedAt: reposNow.Add(-time.Duration(i) * time.Hour)})
 	}
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 	rpress(c, "d")
 	if c.page != pageDash {
 		t.Fatalf("d did not open the dashboard: page %v", c.page)

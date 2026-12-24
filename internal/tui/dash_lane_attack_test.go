@@ -142,9 +142,9 @@ func TestAttackLaneLongNoOverflow(t *testing.T) {
 				// give it approvals of the long lane
 				api := laneRepo()
 				api.Rows[0].Lane = long
-				c.Update(peekMsg{name: "api", repo: api})
+				givePeek(c, peekOf{name: "api", repo: api})
 			}
-			c.Update(peekMsg{name: "api", repo: laneRepo()})
+			givePeek(c, peekOf{name: "api", repo: laneRepo()})
 			rpress(c, "f")
 			for _, view := range []string{crossScreen(c)} {
 				for _, line := range strings.Split(view, "\n") {

@@ -413,7 +413,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 		}
 
 		before := len(e.fake.Queries())
-		_, next := c.Update(crossSyncMsg{gen: c.gen})
+		_, next := giveView(c, ownSynced{})
 		pump(c, next, 5*time.Second)
 
 		if openCalls.Load() != 1 {
@@ -481,14 +481,14 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 		_, cmd := c.Update(keyMsg("y"))
 		_, inCmd := c.Update(cmd())
 
-		im := inCmd().(innerMsg)
-		batch := im.msg.(tea.BatchMsg)
+		gen := c.gen
+		batch := readOf(inCmd().(innerMsg)).(tea.BatchMsg)
 		startDone := make(chan tea.Msg, len(batch))
 		for _, sc := range batch {
 			sc := sc
 			go func() {
 				if sc != nil {
-					startDone <- c.wrap(im.gen, sc)()
+					startDone <- c.wrap(gen, sc)()
 				} else {
 					startDone <- nil
 				}

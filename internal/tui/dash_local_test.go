@@ -45,7 +45,7 @@ func localModel(t *testing.T, w, h int) *CrossModel {
 	limiter := row("api-gw", localLimiter, "feat/limiter", "ログインの失敗を数える", 2*time.Hour)
 	c := reposModel(t, reposOpts(), w, h, regOf("tasknote", "api-gw"), map[string]readmodel.CrossRepo{
 		"tasknote": okRepo("tasknote", empty, due), "api-gw": okRepo("api-gw", limiter)})
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow.Add(-2 * time.Minute), Viewer: "me"}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow.Add(-2 * time.Minute), Viewer: "me"}})
 	c.watches = []app.Watch{{Scope: "acme/tasknote", Writer: "agent:mcp:claude-code", Lane: "tasknote",
 		Since: reposNow.Add(-12 * time.Second), Until: reposNow.Add(time.Minute)}}
 	rpress(c, "d")
