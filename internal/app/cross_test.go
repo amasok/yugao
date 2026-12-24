@@ -293,17 +293,22 @@ func TestCrossPeekWaitIsBounded(t *testing.T) {
 		peek.block["r00"] = release
 		go c.Peek(context.Background(), "r00")
 		synctest.Wait()
+		// Canceled while it waits: back at once.
+		ctx, cancel := context.WithCancel(context.Background())
+		canceled := make(chan readmodel.CrossRepo, 1)
+		begun := time.Now()
+		go func() { canceled <- c.Peek(ctx, "r00") }()
+		synctest.Wait()
+		cancel()
+		if r := <-canceled; time.Since(begun) != 0 || r.Status != readmodel.CrossUnreadable {
+			t.Errorf("canceled: %v, %+v", time.Since(begun), r)
+		}
 		for i, want := range []time.Duration{crossPeekWait, 0} {
 			start := time.Now()
 			r := c.Peek(context.Background(), "r00")
 			if d := time.Since(start); d != want || r.Status != readmodel.CrossUnreadable {
 				t.Errorf("%d: %v, %+v", i, d, r)
 			}
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		if r := c.Peek(ctx, "r00"); r.Status != readmodel.CrossUnreadable {
-			t.Errorf("canceled: %+v", r)
 		}
 	})
 }

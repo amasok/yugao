@@ -337,7 +337,7 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 }
 
 // Peek reads one registered repository. A reading of it already running is not doubled: it
-// is waited for first (startPeek). A reading that fails as busy or out of time, or does not
+// is waited for first (startPeek), beside this reading's own peekMax. A reading that fails as busy or out of time, or does not
 // come back within peekMax, gives the last one that worked, marked Stale; the reading
 // left behind counts as running until it comes back.
 func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
