@@ -148,7 +148,7 @@ func (m *Model) theirsLines(w int) []string {
 	}
 	if ov.Withdrawn > 0 {
 		// #316: the agent withdrew drafts since the last review approved.
-		for _, s := range wrap("⚠ "+app.WithdrawnNote(l, ov.Withdrawn), "", w) {
+		for _, s := range wrap("⚠ "+app.WithdrawnNote(l, ov.Withdrawn), " ", w) {
 			out = append(out, stWarn.Render(s))
 		}
 	}

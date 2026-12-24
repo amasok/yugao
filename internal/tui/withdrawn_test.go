@@ -172,6 +172,9 @@ func TestWithdrawnFoldOpenRestore(t *testing.T) {
 			wdKeys(m, "enter")
 			out = wdScreen(t, m)
 			wdHas(t, "open", out, []string{"▾ 取り下げた案 2 件", "enter 畳む", "a.go:3", "a.go:1", "「書き出しのエラー", "理由: 取り込んだ版で"}, nil)
+			if row := out[strings.Index(out, "理由: 取り込んだ"):]; !strings.Contains(row[:strings.Index(row, "\n")], "確かめて 返す") && sz[0] != 146 {
+				t.Errorf("the reason's first line alone is listed:\n%s", out)
+			}
 			if strings.Index(out, "a.go:3") > strings.Index(out, "a.go:1 ") {
 				t.Errorf("not the newest first:\n%s", out)
 			}
@@ -272,7 +275,7 @@ func TestWithdrawnKeys(t *testing.T) {
 	wdHas(t, "the diff", wdScreen(t, m), []string{"取り下げた案 (agent タブの u で戻せます)"}, nil)
 	wdKeys(m, "2")
 	wdHas(t, "the comments", wdScreen(t, m), []string{"取り下げた案 (agent タブの u で戻せます)"}, nil)
-	wdHas(t, "the overview", strings.Join(m.theirsLines(140), "\n"), []string{"⚠ エージェントが案を 2 件取り下げています (agent タブで読んで戻せます)"}, nil)
+	wdHas(t, "the overview", ansi.Strip(strings.Join(m.theirsLines(140), "\n")), []string{"\n ⚠ エージェントが案を 2 件取り下げています (agent タブで読んで戻せます)"}, nil)
 	// Narrow, it is folded onto lines, never cut.
 	narrow := ansi.Strip(strings.ReplaceAll(strings.Join(m.theirsLines(40), ""), " ", ""))
 	wdHas(t, "the narrow overview", narrow, []string{"(agentタブで読んで戻せます)"}, nil)

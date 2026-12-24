@@ -114,7 +114,7 @@ func (m *Model) withdrawnRow(e agentEntry, open, tall bool, w int) []string {
 		return out
 	}
 	return append(out, metaLine(indent+" ", w, tCardQuote.F(l, "", firstBodyLine(e.wd.Body.String()))),
-		metaLine(indent+" ", w, tWdWhy.F(l, firstBodyLine(e.wd.Reason.String()))))
+		metaLine(indent+" ", w, tWdWhy.F(l, oneLine(e.wd.Reason))))
 }
 
 // withdrawnFlow are the right of a withdrawn draft: its heading, its thread's lines, its
