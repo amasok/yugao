@@ -185,7 +185,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane
 	if err := checkLane(lane); err != nil {
 		return review.Change{}, res, err
 	}
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return review.Change{}, res, err
 	}
 	if by.IsAgent() && s.agents == nil {
@@ -631,14 +631,11 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 // head with the settings the user confirmed (design-theirs.md 2 の 3), then follow it.
 func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string, confirm *TheirsConfirm) (readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return res, err
 	}
 	if !by.IsUser() {
 		return res, actor.ErrUserOnly
-	}
-	if err := tuiOnly(by); err != nil {
-		return res, err
 	}
 	if s.theirs == nil {
 		return res, ErrNoTheirs

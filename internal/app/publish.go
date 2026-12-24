@@ -560,7 +560,7 @@ func (p approvalLocal) load(ctx context.Context, id review.ChangeID) (review.Cha
 // saying why, when the screen may not open (spec: 確認の画面を開かないとき).
 func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.PublishPreview, error) {
 	var out readmodel.PublishPreview
-	if err := actor.Check(by, actor.OpApprove); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	id, err := p.changeID(ctx, changeRef)
@@ -663,10 +663,7 @@ type ApproveInput struct {
 // values' digest. Only the TUI's user approves (ADR 0101; archtest checks that only the TUI
 // calls it).
 func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApprove); err != nil {
-		return nil, err
-	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
 	pl, err := p.planPublish(ctx, in)
@@ -829,10 +826,7 @@ func (d *deps) token() (string, error) {
 // Retry puts a change's failed operations back to pending (the user's "もう一度"). A create
 // that failed while not known to be made is looked for first when it is sent.
 func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) error {
-	if err := actor.Check(by, actor.OpApprove); err != nil {
-		return err
-	}
-	if err := tuiOnly(by); err != nil {
+	if err := actor.Check(by, actor.OpRetry); err != nil {
 		return err
 	}
 	id, err := p.changeID(ctx, changeRef)
@@ -875,10 +869,7 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 // Discard drops a change's held and failed operations, and those of their approvals still
 // waiting behind them (the user's "捨てる").
 func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string) error {
-	if err := actor.Check(by, actor.OpApprove); err != nil {
-		return err
-	}
-	if err := tuiOnly(by); err != nil {
+	if err := actor.Check(by, actor.OpDiscardApproval); err != nil {
 		return err
 	}
 	id, err := p.changeID(ctx, changeRef)

@@ -174,7 +174,7 @@ func (u *Cleanup) here(path string) bool {
 // checkCleanup is who may see and do the cleanup: the user, at the TUI or on the page of
 // yugao web. Seeing and doing approve nothing: what is done is only what an approval signed.
 func checkCleanup(by actor.Actor) error {
-	return actor.Check(by, actor.OpApproveMerge)
+	return actor.Check(by, actor.OpCleanup)
 }
 
 // Prepare is what may be removed after the merge pv shows, looked at now, with the settings'

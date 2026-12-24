@@ -29,6 +29,9 @@ import (
 // fingerprint made again in the approval's transaction is the one it names.
 
 var (
+	// ErrWebApproveNeedsProof is why the approvals of the TUI (Approve, ApproveRespond, ...)
+	// refuse user:web (actor.OpApproveInTUI).
+	ErrWebApproveNeedsProof = actor.ErrWebApproveNeedsProof
 	// ErrWebOnly: ApproveVerified is the browser's approval (user:web) only.
 	ErrWebOnly = i18n.Errorf(tWebOnly)
 	// ErrWebProof: the passkey's result does not prove this challenge.

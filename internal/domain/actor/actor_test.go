@@ -64,7 +64,9 @@ func TestCan(t *testing.T) {
 		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true, OpMarkHeadSeen: true,
 		OpAcceptProposal: true, OpDiscardProposal: true, OpRequest: true, OpCancelRequest: true,
 		OpExcludeGroupItem: true, OpDiscardGroup: true, OpReadConversation: true, OpStartThread: true,
-		OpAcceptPlan: true, OpDiscardPlan: true, OpRestoreDraft: true, OpDecideWithdraw: true}
+		OpAcceptPlan: true, OpDiscardPlan: true, OpRestoreDraft: true, OpDecideWithdraw: true,
+		OpPrepare: true, OpApproveInTUI: true, OpApproveLinkInTUI: true, OpLookupReviewer: true, OpRetry: true,
+		OpDiscardApproval: true, OpDiscardLink: true, OpCleanup: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
 		OpGroupApprovals: true, OpWithdrawDraft: true}
@@ -76,7 +78,7 @@ func TestCan(t *testing.T) {
 				want = !agentOnly[op] && op != OpAutoRequest
 			case KindAgent:
 				// The CLI runs inside the sandbox without a token: it does not sync.
-				want = !userOnly[op] && !(op == OpSync && a == AgentCLI) && op != OpAutoRequest
+				want = !userOnly[op] && !((op == OpSync || op == OpSyncPR) && a == AgentCLI) && op != OpAutoRequest
 			case KindAuto:
 				want = op == OpAutoRequest // what the user's setting lets yugao do, and nothing else
 			}

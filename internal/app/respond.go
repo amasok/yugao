@@ -193,7 +193,7 @@ func leftWord(s anchor.Side) string {
 // operation. It refuses, saying why, when the screen may not open.
 func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.RespondPreview, error) {
 	var out readmodel.RespondPreview
-	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	if p.sync == nil {
@@ -475,10 +475,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 // signature, the drafts' threads and bodies, the head, the push URL and what runs on push
 // — and ErrChanged is returned when one differs. Only the TUI's user approves (archtest).
 func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
-		return nil, err
-	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
 	pl, err := p.planRespond(ctx, pv)

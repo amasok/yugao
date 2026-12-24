@@ -24,17 +24,23 @@ import (
 // as each approval's are; the changes of link_pr's items are synced after the transaction,
 // and a sync that fails is a *LinkedSyncError (the approval stands).
 func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any) ([]outbox.Op, error) {
-	if err := refuseWebApprove(by); err != nil {
-		return nil, err
+	// The browser is refused before the group is looked at, whatever it holds; any other
+	// writer by groupMay, after the number of its items.
+	may := actor.Check(by, actor.OpApproveInTUI)
+	if errors.Is(may, actor.ErrWebApproveNeedsProof) {
+		return nil, may
 	}
 	if err := groupMay(by, previews); err != nil {
 		return nil, err
 	}
+	if may != nil {
+		return nil, may
+	}
 	plans := make([]groupPlan, len(previews))
 	for i, preview := range previews {
 		if pv, ok := preview.(readmodel.LinkPreview); ok {
-			if by != actor.UserTUI {
-				return nil, actor.ErrTUIOnly
+			if err := actor.Check(by, actor.OpApproveLinkInTUI); err != nil {
+				return nil, err
 			}
 			if p.sync == nil {
 				return nil, ErrLinkNoReader

@@ -14,7 +14,7 @@ func TestWebCan(t *testing.T) {
 	}
 	web := map[Op]bool{OpApprove: true, OpApproveRespond: true, OpApproveMerge: true, OpApproveReview: true,
 		OpApproveEdit: true, OpApproveLink: true, OpRefresh: true, OpSync: true,
-		OpExcludeGroupItem: true, OpDiscardGroup: true}
+		OpExcludeGroupItem: true, OpDiscardGroup: true, OpPrepare: true, OpCleanup: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
 		OpGroupApprovals: true, OpWithdrawDraft: true}
@@ -33,6 +33,10 @@ func TestWebCan(t *testing.T) {
 				t.Errorf("Check(user:web, %s) = %v, want ErrAutoOnly", op, err)
 			}
 			continue // no user's
+		case op == OpApproveInTUI: // the browser may, another way
+			if !errors.Is(err, ErrWebApproveNeedsProof) {
+				t.Errorf("Check(user:web, %s) = %v, want ErrWebApproveNeedsProof", op, err)
+			}
 		case agentOnly[op]:
 			if !errors.Is(err, ErrAgentOnly) {
 				t.Errorf("Check(user:web, %s) = %v, want ErrAgentOnly", op, err)
