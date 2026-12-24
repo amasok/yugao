@@ -317,8 +317,8 @@ func TestCrossNoDataRowAsksBeforeMaking(t *testing.T) {
 				return Options{}, nil, errors.New("stop")
 			}})
 
-		c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "/r/api", Name: "api", Path: "/r/api"}}}})
-		c.Update(peekMsg{gen: c.gen, name: "/r/api", repo: readmodel.CrossRepo{Key: "/r/api", Name: "api", Status: readmodel.CrossNoData}})
+		giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "/r/api", Name: "api", Path: "/r/api"}}}})
+		givePeek(c, peekOf{name: "/r/api", repo: readmodel.CrossRepo{Key: "/r/api", Name: "api", Status: readmodel.CrossNoData}})
 		c.clamp()
 		items, _ := c.layout(80)
 		var cmd tea.Cmd
@@ -386,7 +386,7 @@ func (peekOnly) SyncProgress() (int, int)                           { return 0, 
 func missingModel(f *fakeRepoReg, ran *[]string, after readmodel.CrossRepo) *CrossModel {
 	c := regModel(f, ran, nil)
 	c.opt.Cross = peekOnly{repo: after}
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
+	giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
 	c.repos["acme/web"] = readmodel.CrossRepo{Key: "acme/web", Name: "web", Status: readmodel.CrossMissing}
 	return c
 }
@@ -480,8 +480,8 @@ func TestCrossMissingRowFoundWritesPlace(t *testing.T) {
 		}
 		_, cmd := c.Update(keyMsg(k))
 		if cmd != nil {
-			if m, ok := cmd().(crossWriteMsg); ok && m.err != nil {
-				t.Fatal(m.err)
+			if m, ok := cmd().(crossWriteMsg); ok && readOf(m.Reply).err != nil {
+				t.Fatal(readOf(m.Reply).err)
 			}
 		}
 		if (len(f.found) == 1) != yes || len(ran) != 0 {

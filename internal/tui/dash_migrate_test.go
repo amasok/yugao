@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // enter on a dashboard's row of a store to migrate: once migrated, the view stays on the
@@ -13,7 +14,7 @@ func TestDashMigrateStaysOnDashboard(t *testing.T) {
 	c := stateDash(t, reposOpts())
 	toDashRepo(t, c, "older")
 	c.Update(keyMsg("enter")) // its store's read (Peek) is given below
-	c.Update(migPeekMsg{gen: c.gen, name: "older", repo: readmodel.CrossRepo{Name: "older", Status: readmodel.CrossOlder, ReadAt: reposNow}})
+	c.Update(migPeekMsg{name: "older", Reply: late.Of(c.ticket(), readmodel.CrossRepo{Name: "older", Status: readmodel.CrossOlder, ReadAt: reposNow})})
 	if c.mig == nil {
 		t.Fatalf("no confirmation of the migration (status %q)", c.status)
 	}

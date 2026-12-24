@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The questions that come once work behind the screen ended (#299, late_ask.go).
@@ -307,7 +308,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 			c.Update(keyMsg("/"))
 		}
 		k.add(time.Minute)
-		c.Update(innerMsg{gen: c.gen, msg: lateMsgs()["link"]})
+		giveInner(c, lateMsgs()["link"])
 		if typed {
 			c.Update(keyMsg("y"))
 			k.add(time.Minute)
@@ -331,7 +332,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 	// The user's own, right after a late one was declined.
 	c, _, _, m, _ := innerInput(t, settings.InputPreview)
 	m.input = nil
-	c.Update(innerMsg{gen: c.gen, msg: lateMsgs()["link"]})
+	giveInner(c, lateMsgs()["link"])
 	c.Update(keyMsg("n"))
 	c.Update(keyMsg("X"))
 	if m.confirm == nil {
@@ -349,10 +350,10 @@ func TestLateAskOnTheView(t *testing.T) {
 	t.Parallel()
 	msgs := func(c *CrossModel) map[string]tea.Msg {
 		return map[string]tea.Msg{
-			"row":     rowLookMsg{gen: c.gen, key: "/r/web", gh: "acme/web", look: app.RepoLook{GitHub: "acme/web", Places: []app.RepoPlace{{Path: "/r/web", Shown: "~/r/web"}}}},
-			"get":     rowLookMsg{gen: c.gen, key: "/r/web", gh: "acme/web", plan: &getPlan{row: true}},
+			"row":     rowLookMsg{key: "/r/web", Reply: late.Of(c.ticket(), rowLook{gh: "acme/web", look: app.RepoLook{GitHub: "acme/web", Places: []app.RepoPlace{{Path: "/r/web", Shown: "~/r/web"}}}})},
+			"get":     rowLookMsg{key: "/r/web", Reply: late.Of(c.ticket(), rowLook{gh: "acme/web", plan: &getPlan{row: true}})},
 			"fetched": fetchPeekMsg{key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: &fetchFollow{}},
-			"migrate": migPeekMsg{gen: c.gen, name: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossOlder}},
+			"migrate": migPeekMsg{name: "web", Reply: late.Of(c.ticket(), readmodel.CrossRepo{Name: "web", Status: readmodel.CrossOlder})},
 			"worktree": wtListMsg{gen: c.gen, key: "web", list: readmodel.RepoWorktrees{Name: "web",
 				Store: readmodel.CrossRepo{Status: readmodel.CrossNoData}, Rows: []readmodel.WorktreeRow{{}}}},
 		}

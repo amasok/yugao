@@ -119,7 +119,7 @@ func TestAttackRegistrationChangeKinds(t *testing.T) {
 	} {
 		c := newRegCross(t)
 		c.reg = tc.from
-		c.Update(regMsg{gen: c.gen, reg: tc.to})
+		giveView(c, regRead{reg: tc.to})
 		if c.othBusy != tc.wantRead {
 			t.Errorf("%s: read = %v, want %v", tc.name, c.othBusy, tc.wantRead)
 		}
@@ -132,14 +132,14 @@ func TestAttackRegistrationNoReadWhenOff(t *testing.T) {
 	api := reg(app.RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	c := newRegCross(t)
 	c.regOK = false
-	c.Update(regMsg{gen: c.gen, reg: api})
+	giveView(c, regRead{reg: api})
 	if c.othBusy {
 		t.Error("the first registration read the others")
 	}
 	c = newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: -1})
 	t.Cleanup(c.Close)
 	c.regOK = true
-	c.Update(regMsg{gen: c.gen, reg: api})
+	giveView(c, regRead{reg: api})
 	if c.othBusy {
 		t.Error("a view with no automatic reading read the others")
 	}

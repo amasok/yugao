@@ -194,7 +194,7 @@ func TestGroupAttackGroupVanishes(t *testing.T) {
 		a.State, a.PRNumber, a.Title = "published", 41, "Mine 41"
 		cc := xrow("api", dashGrpC, "user")
 		cc.State, cc.PRNumber, cc.Title, cc.Mark = "published", 43, "Mine 43", readmodel.MarkUser
-		c.Update(peekMsg{name: regOf("api")[0].RepoKey(), repo: okRepo("api", a, cc)})
+		givePeek(c, peekOf{name: regOf("api")[0].RepoKey(), repo: okRepo("api", a, cc)})
 		after := c.dashRows()
 		for _, r := range after {
 			if r.IsGroup() {

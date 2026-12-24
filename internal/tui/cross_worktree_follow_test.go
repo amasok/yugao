@@ -45,7 +45,7 @@ func TestBareWorktreeChoiceKeepsTheRequest(t *testing.T) {
 		if cmd == nil {
 			t.Fatalf("%s: y did not go in", st)
 		}
-		em, ok := cmd().(enteredMsg)
+		em, ok := enteredOf(cmd())
 		if !ok {
 			t.Fatalf("%s: not an enteredMsg", st)
 		}

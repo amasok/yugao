@@ -29,7 +29,7 @@ func dashModel(t *testing.T, w, h int) *CrossModel {
 	api.TheirsOpen = []readmodel.TheirsRow{{Number: 52, ChangeID: "chg_their0000000000000000001", Title: "Add rate limiter",
 		ThreadStates: readmodel.ThreadStateCounts{New: 2}, Proposals: 1}}
 	c := reposModel(t, reposOpts(), w, h, regOf("api", "web"), map[string]readmodel.CrossRepo{"api": api})
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow.Add(-2 * time.Minute), Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow.Add(-2 * time.Minute), Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow.Add(-2 * time.Hour)},
 		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)},
 	}}})
@@ -81,7 +81,7 @@ func TestDashOrderStaysOnReading(t *testing.T) {
 	rpress(c, "j") // the cursor moved: no longer sorted at each reading
 	before := strings.Join(dashOrder(c), ",")
 	// The 2-second reading brings #52 newer than #318: the rows do not move.
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow},
 		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)},
 	}}})
@@ -96,8 +96,8 @@ func TestDashOrderStaysOnReading(t *testing.T) {
 }
 
 // newer52 is GitHub's search read again with #52 now newer than #318.
-func newer52(c *CrossModel) othersMsg {
-	return othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+func newer52() othersRead {
+	return othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow},
 		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)},
 	}}}
@@ -112,7 +112,7 @@ func TestDashOrderStaysOnceSettled(t *testing.T) {
 		t.Fatalf("the model is not settled")
 	}
 	before := strings.Join(dashOrder(c), ",")
-	c.Update(newer52(c))
+	giveView(c, newer52())
 	if got := strings.Join(dashOrder(c), ","); got != before {
 		t.Errorf("order moved on reading after opening: %s, was %s", got, before)
 	}
@@ -122,9 +122,9 @@ func TestDashOrderStaysOnceSettled(t *testing.T) {
 	if c.settled() {
 		t.Fatalf("settled while reading again")
 	}
-	c.Update(regMsg{gen: c.gen, reg: c.reg})
+	giveView(c, regRead{reg: c.reg})
 	for _, r := range c.reg.Repos {
-		c.Update(peekMsg{gen: c.gen, name: r.RepoKey(), repo: c.repos[r.RepoKey()]})
+		givePeek(c, peekOf{name: r.RepoKey(), repo: c.repos[r.RepoKey()]})
 	}
 	if !c.settled() {
 		t.Fatalf("not settled after reading again (queue %d, peeking %d)", len(c.queue), len(c.peeking))
@@ -133,7 +133,7 @@ func TestDashOrderStaysOnceSettled(t *testing.T) {
 	if after != "other:52:Add rate limiter,other:318:Fix header layout" {
 		t.Fatalf("after ctrl+r = %s", after)
 	}
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow.Add(-2 * time.Hour)},
 		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow},
 	}}})
@@ -184,7 +184,7 @@ func TestDashWidth80(t *testing.T) {
 func TestDashEscapesTitles(t *testing.T) {
 	t.Parallel()
 	c := dashModel(t, 120, 30)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{
 		{Key: "web", Repo: "web", Number: 9, Title: termsafe.TextOf("evil\x1b]0;pwn\x07 title"), Author: "bob", UpdatedAt: reposNow},
 	}}})
 	if raw := c.View().Content; strings.Contains(raw, "\x1b]0;") {
@@ -204,7 +204,7 @@ func TestDashEnterOpensTheChange(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("enter did nothing (status %q)", c.status)
 	}
-	msg, ok := cmd().(enteredMsg)
+	msg, ok := enteredOf(cmd())
 	if !ok || msg.req.name != "api" || msg.req.change != "chg_pub000000000000000000001" {
 		t.Errorf("enter = %#v", msg.req)
 	}

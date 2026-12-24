@@ -51,13 +51,13 @@ func readModel(t *testing.T, opt CrossOptions, w, h int, repos []app.RegisteredR
 		c.toPage(pageRepos)
 	}
 	c.width, c.height = w, h
-	c.Update(regMsg{reg: app.Registration{Repos: repos}})
+	giveView(c, regRead{reg: app.Registration{Repos: repos}})
 	for _, r := range repos {
 		cr, ok := read[r.Name]
 		if !ok {
 			cr = readmodel.CrossRepo{Name: r.Name, Status: readmodel.CrossOK, ReadAt: reposNow}
 		}
-		c.Update(peekMsg{name: r.RepoKey(), repo: cr})
+		givePeek(c, peekOf{name: r.RepoKey(), repo: cr})
 	}
 	return c
 }
@@ -144,7 +144,7 @@ func TestCrossReposSortOnlyWhenAsked(t *testing.T) {
 	}
 	u := xrow("zz", "c1", "user")
 	u.Mark = readmodel.MarkUser
-	c.Update(peekMsg{name: "zz", repo: okRepo("zz", u)})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", u)})
 	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
 		t.Errorf("a reading moved the rows: %s", got)
 	}
@@ -155,14 +155,14 @@ func TestCrossReposSortOnlyWhenAsked(t *testing.T) {
 	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
 		t.Errorf("ctrl+r sorted before reading again: %s", got)
 	}
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web", "zz")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web", "zz")}})
 	for _, n := range []string{"api", "web"} {
-		c.Update(peekMsg{name: n, repo: okRepo(n)})
+		givePeek(c, peekOf{name: n, repo: okRepo(n)})
 	}
 	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
 		t.Errorf("sorted before every store was read again: %s", got)
 	}
-	c.Update(peekMsg{name: "zz", repo: okRepo("zz", u)})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", u)})
 	if got := strings.Join(rowOrder(t, c), ","); got != "zz,api,web" {
 		t.Errorf("ctrl+r did not sort: %s", got)
 	}
@@ -221,7 +221,7 @@ func TestCrossReposUnregisterAsks(t *testing.T) {
 func TestCrossReposGitHubUnknown(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), nil)
-	c.Update(othersMsg{err: errors.New("401 Bad credentials")})
+	giveView(c, othersRead{err: errors.New("401 Bad credentials")})
 	s := crossScreen(c)
 	head := strings.SplitN(s, "\n", 2)[0]
 	if !strings.Contains(head, "GitHub から読めません: 401") {
@@ -230,7 +230,7 @@ func TestCrossReposGitHubUnknown(t *testing.T) {
 	if strings.Contains(s, "依頼") {
 		t.Errorf("asks shown without GitHub:\n%s", s)
 	}
-	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow,
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow,
 		PRs:   []readmodel.OtherPR{{Repo: "web", Number: 1, Title: "t", Author: "bob", Ask: "direct", UpdatedAt: reposNow}},
 		Notes: []readmodel.RepoNote{{Repo: "api", Kind: readmodel.NoteUnreadable, Text: "x"}}}})
 	s = crossScreen(c)
@@ -253,15 +253,15 @@ func TestCrossReposGSortsOnceItEnded(t *testing.T) {
 	c.sortPending, c.othBusy, c.syncBusy = true, true, true
 	u := xrow("zz", "c1", "user")
 	u.Mark = readmodel.MarkUser
-	c.Update(peekMsg{name: "zz", repo: okRepo("zz", u)})
+	givePeek(c, peekOf{name: "zz", repo: okRepo("zz", u)})
 	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
 		t.Errorf("a store's reading moved the rows during g: %s", got)
 	}
-	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow}, manual: true})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}, manual: true})
 	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
 		t.Errorf("sorted before the sync ended: %s", got)
 	}
-	c.Update(crossSyncMsg{manual: true})
+	giveView(c, ownSynced{manual: true})
 	if got := strings.Join(rowOrder(t, c), ","); got != "zz,api,web" {
 		t.Errorf("not sorted after g ended: %s", got)
 	}
@@ -271,12 +271,12 @@ func TestCrossReposGSortsOnceItEnded(t *testing.T) {
 func TestCrossReposGitHubFailsAfterRead(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api"), nil)
-	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow,
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow,
 		PRs: []readmodel.OtherPR{{Repo: "api", Number: 1, Title: "t", Author: "bob", Ask: "direct", UpdatedAt: reposNow}}}})
 	if !strings.Contains(crossScreen(c), "依頼 1 (あなた 1)") {
 		t.Fatalf("no asks:\n%s", crossScreen(c))
 	}
-	c.Update(othersMsg{err: errors.New("401 Bad credentials")})
+	giveView(c, othersRead{err: errors.New("401 Bad credentials")})
 	s := crossScreen(c)
 	if head := strings.SplitN(s, "\n", 2)[0]; !strings.Contains(head, "GitHub から読めません: 401") || strings.Contains(head, "依頼") {
 		t.Errorf("heading %q", head)
@@ -376,7 +376,7 @@ func TestCrossReposScreen2Gone(t *testing.T) {
 	if !c.onDashOf("api") {
 		t.Fatal("not on the dashboard of api")
 	}
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("web")}})
 	if c.page != pageDash || c.dash.oneRepo() != "" || !strings.Contains(c.status, "api の登録がなくなった") {
 		t.Errorf("page %v dash of %q status %q", c.page, c.dash.oneRepo(), c.status)
 	}

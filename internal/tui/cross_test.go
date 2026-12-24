@@ -372,7 +372,7 @@ func TestCrossEscWaitsForAWrite(t *testing.T) {
 		t.Errorf("no word about waiting:\n%s", crossScreen(c))
 	}
 	close(release)
-	_, cmd := c.Update(innerMsg{gen: c.gen, msg: write()})
+	_, cmd := giveInner(c, write())
 	if c.inner != nil {
 		t.Error("did not go back once the write ended")
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Attack tests of the back from the overview to the dashboard (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -32,7 +33,7 @@ func goIn(t *testing.T, c *CrossModel, row string, req enterReq) {
 	_ = row
 	req.name = "api"
 	c.gen++
-	c.entered(enteredMsg{gen: c.gen, req: req})
+	c.entered(late.Of(c.ticket(), enteredRepo{req: req}))
 	if c.inner == nil {
 		t.Fatalf("did not go in: %q", c.status)
 	}
@@ -96,7 +97,7 @@ func TestCrossBackFlagNotOffScreen2(t *testing.T) {
 		c := backModel(t)
 		c.page = p
 		c.gen++
-		c.entered(enteredMsg{gen: c.gen, req: enterReq{name: "api", change: "c1"}})
+		c.entered(late.Of(c.ticket(), enteredRepo{req: enterReq{name: "api", change: "c1"}}))
 		if c.inner == nil || c.inner.opt.BackFromOverview {
 			t.Errorf("page %v: inner %v", p, c.inner)
 		}

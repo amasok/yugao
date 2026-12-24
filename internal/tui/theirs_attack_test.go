@@ -109,7 +109,7 @@ func TestAttackEnterOtherYGoesIn(t *testing.T) {
 	if calls.names.Load() != 1 || calls.last.Load() != "repo" {
 		t.Errorf("entered %d times, last %v", calls.names.Load(), calls.last.Load())
 	}
-	em, ok := msg.(enteredMsg)
+	em, ok := enteredOf(msg)
 	if !ok || em.req.pr != 7 || em.req.change != "" || em.req.expect != "octo/hello" {
 		t.Fatalf("msg = %#v", msg)
 	}
@@ -130,7 +130,7 @@ func TestAttackEnterOtherWithAnOpenChangeAsksNothing(t *testing.T) {
 		t.Fatal("did not open")
 	}
 	msg := runTheirsCmd(cmd)
-	if em, ok := msg.(enteredMsg); !ok || em.req.change != "chg_01J0000000000000000000AAAA" || em.req.pr != 0 {
+	if em, ok := enteredOf(msg); !ok || em.req.change != "chg_01J0000000000000000000AAAA" || em.req.pr != 0 {
 		t.Errorf("msg = %#v", msg)
 	} else if em.close != nil {
 		defer em.close()

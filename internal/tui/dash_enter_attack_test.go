@@ -33,7 +33,7 @@ func stateDash(t *testing.T, opt CrossOptions) *CrossModel {
 	for i, n := range []string{"ok", "nodata", "missing", "older", "newer", "broken"} {
 		prs = append(prs, otherPR(n, 10+i, "pr of "+n, "direct"))
 	}
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 	if c.page != pageDash {
 		t.Fatalf("page %v", c.page)
 	}
@@ -155,7 +155,7 @@ func TestDashEnterAttackNoExtraQueries(t *testing.T) {
 	c := startModel(t, opt, 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
 		"api": okRepo("api", xrow("api", "c1", "user"), xrow("api", "c2", "user")),
 	})
-	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{otherPR("api", 41, "Fix parser", "direct")}}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{otherPR("api", 41, "Fix parser", "direct")}}})
 	press2(c, "j", "k", "G", "home", "1", "2", "3", "h", "l", "s", "p", "a", "z", "?", "esc", "]", "u", "R", "j", "k", "esc", "d", "R", "d")
 	if c.page != pageDash {
 		t.Fatalf("page %v", c.page)
@@ -171,7 +171,7 @@ func TestDashHereAttackOnlyItsRows(t *testing.T) {
 	t.Parallel()
 	h := newHere(t, true)
 	c := h.c
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR(hereKeyAPI, 5, "mine here", "direct"),
 		otherPR("elsewhere", 6, "not here", "direct"),
 	}}})
@@ -246,7 +246,7 @@ func TestDashAttackRUnregisterAndBack(t *testing.T) {
 	opt := reposOpts()
 	opt.Cross = u
 	c := startModel(t, opt, 120, 30, regOf("api", "web"), nil)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR("api", 1, "pr of api", "direct"), otherPR("web", 2, "pr of web", "direct"),
 	}}})
 	press2(c, "R")
@@ -263,7 +263,7 @@ func TestDashAttackRUnregisterAndBack(t *testing.T) {
 		t.Fatalf("unregistered %v", u.gone)
 	}
 	// What was read after it: the registration without it.
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api")}})
 	if c.page != pageRepos {
 		t.Errorf("page %v after x on R", c.page)
 	}

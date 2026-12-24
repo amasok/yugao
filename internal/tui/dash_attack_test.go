@@ -57,7 +57,7 @@ func TestDashAttackSizes(t *testing.T) {
 				prs = append(prs, readmodel.OtherPR{Key: "web", Repo: "web", Number: 100000 + i, Title: termsafe.TextOf(long),
 					Author: termsafe.TextOf("あまりにも長い作者の名前をしている人"), Ask: "direct", UpdatedAt: reposNow.Add(-time.Duration(i) * time.Hour)})
 			}
-			c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+			giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 			rpress(c, "d")
 			for _, sec := range []string{"1", "2", "3"} {
 				rpress(c, sec)
@@ -96,13 +96,13 @@ func TestDashAttackControlChars(t *testing.T) {
 	evil := "x\x1b]0;pwn\x07\x1b[2J\u009b31m‮⁦y\r\n\x00z"
 	for _, w := range []int{80, 160} {
 		c := reposModel(t, reposOpts(), w, 30, nil, nil)
-		c.Update(regMsg{reg: app.Registration{Repos: []app.RegisteredRepo{{Name: evil, GitHub: "acme/api"}, {Name: "web", GitHub: "acme/web"}}}})
+		giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{{Name: evil, GitHub: "acme/api"}, {Name: "web", GitHub: "acme/web"}}}})
 		r := xrow(evil, "chg_01J0000000000000000000AAAA", "user")
 		r.Title, r.Head = termsafe.TextOf(evil), termsafe.TextOf(evil)
 		r.State, r.PRNumber = "published", 4
 		cr := okRepo(evil, r)
-		c.Update(peekMsg{name: "acme/api", repo: cr})
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: evil, PRs: []readmodel.OtherPR{
+		givePeek(c, peekOf{name: "acme/api", repo: cr})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: evil, PRs: []readmodel.OtherPR{
 			{Key: "web", Repo: evil, Number: 9, Title: termsafe.TextOf(evil), Author: termsafe.TextOf(evil), UpdatedAt: reposNow}}}})
 		rpress(c, "d")
 		rpress(c, "p")
@@ -137,7 +137,7 @@ func TestDashAttackReadingsKeepCursorAndOrder(t *testing.T) {
 	}
 	c := dashModel(t, 120, 30)
 	read := func(prs ...readmodel.OtherPR) {
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 	}
 	read(mk(1, -1*time.Hour), mk(2, -2*time.Hour), mk(3, -3*time.Hour))
 	rpress(c, "ctrl+r") // sorted: 1, 2, 3 (plus api's #52 under review)
@@ -181,7 +181,7 @@ func TestDashAttackReadingsKeepCursorAndOrder(t *testing.T) {
 	dashFits(t, c, 120, 30, "after the row went")
 	// All the rows go: an empty section, no panic.
 	read()
-	c.Update(peekMsg{name: "acme/api", repo: okRepo("api")})
+	givePeek(c, peekOf{name: "acme/api", repo: okRepo("api")})
 	_ = c.View()
 	dashFits(t, c, 120, 30, "empty after readings")
 	// And they come back.
@@ -203,7 +203,7 @@ func TestDashAttackPeekKeepsOrder(t *testing.T) {
 	sel := c.dash.sel[c.dash.sec]
 	b.Updated = reposNow.Add(time.Hour) // b is the newest and has threads now
 	b.ThreadStates = readmodel.ThreadStateCounts{Unreplied: 3}
-	c.Update(peekMsg{name: "acme/api", repo: okRepo("api", a, b)})
+	givePeek(c, peekOf{name: "acme/api", repo: okRepo("api", a, b)})
 	if got := strings.Join(dashOrder(c), ","); got != before {
 		t.Errorf("order moved on a peek: %s, was %s", got, before)
 	}

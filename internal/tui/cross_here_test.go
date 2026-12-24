@@ -174,7 +174,7 @@ func TestHereDashEnterUsesItsScreen(t *testing.T) {
 	h := newHere(t, true)
 	c := h.c
 	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: "c1", Title: "題"}})
-	c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
+	givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
 		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "draft", Updated: reposNow}}}})
 	press2(c, "3")
 	if len(c.dashRows()) != 1 {
@@ -208,7 +208,7 @@ func TestHereReadsGitHubOnOpeningAndGOnly(t *testing.T) {
 		t.Errorf("g read others %d → %d", before, others)
 	}
 	// Refused within the gap on opening: when it may be read is said all the same.
-	c.Update(othersMsg{gen: c.gen, err: &app.WaitError{RetryAfter: 30 * time.Second}})
+	giveView(c, othersRead{err: &app.WaitError{RetryAfter: 30 * time.Second}})
 	if !strings.Contains(c.status, "30 秒後に g で読めます") {
 		t.Errorf("status %q", c.status)
 	}

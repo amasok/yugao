@@ -40,7 +40,7 @@ func bareTheirsModel(t *testing.T, list readmodel.RepoWorktrees, wt *string) *Cr
 
 // throughWorktrees runs cmd (the worktrees read), hands its message to the model, and runs
 // what follows; it fails when the screen to choose is shown.
-func throughWorktrees(t *testing.T, c *CrossModel, cmd tea.Cmd) enteredMsg {
+func throughWorktrees(t *testing.T, c *CrossModel, cmd tea.Cmd) enteredRepo {
 	t.Helper()
 	msg, ok := runTheirsCmd(cmd).(wtListMsg)
 	if !ok {
@@ -50,7 +50,7 @@ func throughWorktrees(t *testing.T, c *CrossModel, cmd tea.Cmd) enteredMsg {
 	if c.wtPick != nil {
 		t.Fatal("the screen to choose a worktree was shown")
 	}
-	em, ok := runTheirsCmd(next).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(next))
 	if !ok {
 		t.Fatalf("not gone in (status %q)", c.status)
 	}

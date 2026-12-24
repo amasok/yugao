@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The dashboard's preview reads the change of the row picked (openspec/changes/archive/2026-12-17-tui-redesign
@@ -55,20 +56,24 @@ type dashPeek struct {
 }
 
 type (
-	peekTickMsg   struct{ seq int }
-	peekOpenedMsg struct {
-		gen   int
+	// peekTickMsg ends the wait numbered peekWaitTicket (dashPeek.seq).
+	peekTickMsg    = late.Reply[peekWaitTicket, struct{}]
+	peekWaitTicket int
+
+	// peekTicket is the time of the preview's screen (dashPeek.gen).
+	peekTicket    int
+	peekOpenedMsg = late.Reply[peekTicket, peekedRepo]
+	peekedRepo    struct {
 		key   string
 		opt   Options
 		close func() error
 		err   error
 	}
-	// prevMsg is a message of the preview's screen of time gen.
-	prevMsg struct {
-		gen int
-		msg tea.Msg
-	}
+	// prevMsg is a message of the preview's screen of that time.
+	prevMsg = late.Reply[peekTicket, tea.Msg]
 )
+
+func (p *dashPeek) ticket() peekTicket { return peekTicket(p.gen) }
 
 // peekRow is the row whose change the preview reads: the cursor's, when the preview shows
 // a tab other than the overview (or the overview of one's own change before its pull
@@ -118,8 +123,8 @@ func (c *CrossModel) peekSync(tick bool) tea.Cmd {
 	if want != p.want {
 		p.want = want
 		p.seq++
-		seq := p.seq
-		return tea.Tick(peekWait, func(time.Time) tea.Msg { return peekTickMsg{seq: seq} })
+		at := peekWaitTicket(p.seq)
+		return tea.Tick(peekWait, func(time.Time) tea.Msg { return late.Of(at, struct{}{}) })
 	}
 	pm := c.peekShown(r)
 	if pm == nil {
@@ -155,7 +160,7 @@ func peekRowMark(r readmodel.DashRow) string {
 // peekTick reads the row picked when the cursor is still on it.
 func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 	p := &c.peek
-	if msg.seq != p.seq {
+	if _, ok := msg.Take(late.At(peekWaitTicket(p.seq))); !ok {
 		return nil
 	}
 	r, ok := c.peekRow()
@@ -178,10 +183,10 @@ func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 		return tea.Batch(closeCmd, c.peekLoad(r.ChangeID))
 	}
 	p.opening = r.Key
-	gen, key, peek, ctx := p.gen, r.Key, c.opt.Peek, c.ctx
+	at, key, peek, ctx := p.ticket(), r.Key, c.opt.Peek, c.ctx
 	return tea.Batch(closeCmd, func() tea.Msg {
 		opt, closeFn, err := peek(ctx, key)
-		return peekOpenedMsg{gen: gen, key: key, opt: opt, close: closeFn, err: err}
+		return late.Of(at, peekedRepo{key: key, opt: opt, close: closeFn, err: err})
 	})
 }
 
@@ -195,9 +200,9 @@ func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 	if run := opt.RunEditor; run != nil {
 		// The editor's end (e's input, ctrl+e) comes back to this screen: Bubble Tea gives
 		// done's message to the program, not as a message of the preview's screen.
-		gen := p.gen
+		at := p.ticket()
 		opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
-			return run(path, func(err error) tea.Msg { return prevMsg{gen: gen, msg: done(err)} })
+			return run(path, func(err error) tea.Msg { return late.Of(at, done(err)) })
 		}
 	}
 	if opt.InputKeys == nil {
@@ -211,13 +216,16 @@ func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 }
 
 // peekOpened keeps the screen opened, when it is still wanted.
-func (c *CrossModel) peekOpened(msg peekOpenedMsg) tea.Cmd {
+func (c *CrossModel) peekOpened(got peekOpenedMsg) tea.Cmd {
 	p := &c.peek
-	if msg.gen != p.gen || p.m != nil {
-		if msg.err == nil && msg.close != nil {
-			return func() tea.Msg { msg.close(); return nil }
+	var closeCmd tea.Cmd
+	msg, ok := got.TakeOr(late.At(p.ticket()).If(p.m == nil), func(o peekedRepo) {
+		if o.err == nil && o.close != nil {
+			closeCmd = func() tea.Msg { o.close(); return nil }
 		}
-		return nil
+	})
+	if !ok {
+		return closeCmd
 	}
 	p.opening = ""
 	if msg.err != nil {
@@ -284,30 +292,32 @@ func (c *CrossModel) peekWrap(cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
 		return nil
 	}
-	gen := c.peek.gen
-	return func() tea.Msg { return prevMsg{gen: gen, msg: cmd()} }
+	at := c.peek.ticket()
+	return func() tea.Msg { return late.Of(at, cmd()) }
 }
 
 // gotPeek hands a message to the preview's screen, as gotInner does.
-func (c *CrossModel) gotPeek(msg prevMsg) tea.Cmd {
+func (c *CrossModel) gotPeek(got prevMsg) tea.Cmd {
 	p := &c.peek
-	if msg.msg == nil || p.m == nil || msg.gen != p.gen {
-		if d, ok := msg.msg.(editorDoneMsg); ok {
+	msg, ok := got.TakeOr(late.At(p.ticket()).If(p.m != nil), func(msg tea.Msg) {
+		if d, ok := msg.(editorDoneMsg); ok {
 			os.RemoveAll(d.dir) // the editor's folder of a screen closed since
 		}
+	})
+	if !ok || msg == nil {
 		return nil
 	}
-	if in, ok := msg.msg.(prevMsg); ok { // (the editor's end, wrapped by peekStart)
+	if in, ok := msg.(prevMsg); ok { // (the editor's end, wrapped by peekStart)
 		return c.gotPeek(in)
 	}
-	if b, ok := msg.msg.(tea.BatchMsg); ok {
+	if b, ok := msg.(tea.BatchMsg); ok {
 		cmds := make([]tea.Cmd, len(b))
 		for i, cmd := range b {
 			cmds[i] = c.peekWrap(cmd)
 		}
 		return tea.Batch(cmds...)
 	}
-	v := reflect.ValueOf(msg.msg)
+	v := reflect.ValueOf(msg)
 	if v.Kind() == reflect.Slice && v.Type().Elem() == cmdType {
 		cmds := make([]tea.Cmd, v.Len())
 		for i := range cmds {
@@ -315,11 +325,10 @@ func (c *CrossModel) gotPeek(msg prevMsg) tea.Cmd {
 		}
 		return tea.Sequence(cmds...)
 	}
-	if t := reflect.TypeOf(msg.msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
-		m := msg.msg
-		return func() tea.Msg { return m }
+	if t := reflect.TypeOf(msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
+		return func() tea.Msg { return msg }
 	}
-	return c.peekForward(msg.msg)
+	return c.peekForward(msg)
 }
 
 // peekForward runs msg on the preview's screen; what it says goes to the dashboard's line.

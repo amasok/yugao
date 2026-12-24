@@ -146,7 +146,7 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	runBounded(c, cmd)
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
-	c.Update(regMsg{gen: c.gen, reg: c.reg, hereReg: true})
+	giveView(c, regRead{reg: c.reg, hereReg: true})
 	c.toPage(pageRepos)
 	toRow(t, c, "R\x00")
 	for _, k := range []string{"enter", "esc"} {

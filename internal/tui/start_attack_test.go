@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Attacks on `yugao tui <where>` (external-tools tasks.md 4.5): what was pointed at is
@@ -94,9 +95,9 @@ func startRepos(t *testing.T, s StartAt, api, web readmodel.CrossRepo) (*CrossMo
 	pending := c.start
 	c.start = nil
 	c.width, c.height = 120, 30
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: api})
-	c.Update(peekMsg{name: "web", repo: web})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: api})
+	givePeek(c, peekOf{name: "web", repo: web})
 	c.start = pending
 	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	runAll(c, cmd)
@@ -124,7 +125,7 @@ func TestStartAttackRepoStates(t *testing.T) {
 		}
 		// A pull request of it, once GitHub's list was read.
 		c, log = startRepos(t, StartAt{Scope: "acme/web", Number: 4, Typed: "acme/web#4"}, okRepo("api"), bad)
-		_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
+		_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
 		runAll(c, cmd)
 		if len(log.got()) != 0 || !c.isErr || !strings.Contains(c.status, "REASON-"+st.status) {
 			t.Errorf("%s: pr: status %q, went into %v", st.status, c.status, log.got())
@@ -159,7 +160,7 @@ func TestStartAttackTypedSafeAndCut(t *testing.T) {
 	c, _ = startRepos(t, StartAt{Scope: "acme/" + evil, Change: "x", Typed: "x"}, okRepo("api"), okRepo("web"))
 	check("not registered evil", c)
 	c, _ = startRepos(t, StartAt{Scope: "acme/api", Number: 77, Typed: "acme/api#77" + evil}, okRepo("api"), okRepo("web"))
-	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
+	_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
 	runAll(c, cmd)
 	check("no pr", c)
 	// 80 exactly: kept; 81: cut.
@@ -179,14 +180,14 @@ func TestStartAttackTheirsAsksUntilY(t *testing.T) {
 	t.Parallel()
 	for _, k := range []string{"esc", "n"} {
 		c, log := startRepos(t, StartAt{Scope: "acme/web", Number: 318, Typed: "acme/web#318"}, okRepo("api"), okRepo("web"))
-		_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 			otherPR("web", 318, "Fix", "direct")}}})
 		runAll(c, cmd)
 		if c.confirm == nil || len(log.got()) != 0 {
 			t.Fatalf("confirm %v, went into %v", c.confirm, log.got())
 		}
 		// Time and readings do not answer for the user.
-		_, cmd = c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		_, cmd = giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 			otherPR("web", 318, "Fix", "direct")}}})
 		runAll(c, cmd)
 		if len(log.got()) != 0 {
@@ -197,7 +198,7 @@ func TestStartAttackTheirsAsksUntilY(t *testing.T) {
 			t.Errorf("%s: entered %v, confirm %v", k, log.got(), c.confirm)
 		}
 		// And it is not asked again by later readings.
-		_, cmd = c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		_, cmd = giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 			otherPR("web", 318, "Fix", "direct")}}})
 		runAll(c, cmd)
 		if c.confirm != nil || len(log.got()) != 0 {
@@ -205,7 +206,7 @@ func TestStartAttackTheirsAsksUntilY(t *testing.T) {
 		}
 	}
 	c, log := startRepos(t, StartAt{Scope: "acme/web", Number: 318, Typed: "acme/web#318"}, okRepo("api"), okRepo("web"))
-	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR("web", 318, "Fix", "direct")}}})
 	runAll(c, cmd)
 	secondPassed(c)
@@ -220,14 +221,14 @@ func TestStartAttackTheirsAsksUntilY(t *testing.T) {
 func TestStartAttackPRFoundAfterErrorReading(t *testing.T) {
 	t.Parallel()
 	c, log := startRepos(t, StartAt{Scope: "acme/web", Number: 5, Typed: "acme/web#5"}, okRepo("api"), okRepo("web"))
-	_, cmd := c.Update(othersMsg{gen: c.gen, err: &app.WaitError{RetryAfter: time.Minute}})
+	_, cmd := giveView(c, othersRead{err: &app.WaitError{RetryAfter: time.Minute}})
 	runAll(c, cmd)
 	if c.start != nil || len(log.got()) != 0 || !strings.Contains(c.status, "GitHub の読みの上限") {
 		t.Fatalf("start %v entered %v status %q", c.start, log.got(), c.status)
 	}
 	// An ordinary error is not the wait's message.
 	c, _ = startRepos(t, StartAt{Scope: "acme/web", Number: 5, Typed: "acme/web#5"}, okRepo("api"), okRepo("web"))
-	_, cmd = c.Update(othersMsg{gen: c.gen, err: errors.New("boom\x1b[31m")})
+	_, cmd = giveView(c, othersRead{err: errors.New("boom\x1b[31m")})
 	runAll(c, cmd)
 	if !strings.Contains(c.status, "GitHub を読めませんでした") || strings.Contains(c.status, "\x1b") || strings.Contains(c.status, "上限") {
 		t.Errorf("status %q", c.status)
@@ -243,9 +244,9 @@ func TestStartAttackOpensOnceAfterLeaving(t *testing.T) {
 	}
 	for i := 0; i < 3; i++ {
 		for _, m := range []tea.Msg{
-			peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))},
-			peekMsg{name: "web", repo: okRepo("web")},
-			othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}},
+			peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))}.at(c.ticket()),
+			peekOf{name: "web", repo: okRepo("web")}.at(c.ticket()),
+			late.Of(c.ticket(), othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}}),
 		} {
 			_, cmd := c.Update(m)
 			runAll(c, cmd)
@@ -396,7 +397,7 @@ func TestStartAttackHereOtherRepoPR(t *testing.T) {
 	if len(sh.log.got()) != 0 {
 		t.Fatalf("went into %v before GitHub was read", sh.log.got())
 	}
-	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR("/r/web", 318, "Fix", "direct")}}})
 	runAll(c, cmd)
 	if len(sh.log.got()) != 0 {
@@ -441,7 +442,7 @@ func TestStartAttackQueryCountsMatchNoArgument(t *testing.T) {
 		}
 		// The readings after do not read more because of the argument.
 		for i := 0; i < 2; i++ {
-			_, cmd := sh.c.Update(peekMsg{name: "/r/web", repo: okRepo("web")})
+			_, cmd := givePeek(sh.c, peekOf{name: "/r/web", repo: okRepo("web")})
 			runAll(sh.c, cmd)
 		}
 		if a, b := sh.cross.peeks.Load(), base.cross.peeks.Load(); a != b {

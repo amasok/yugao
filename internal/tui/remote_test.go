@@ -42,9 +42,9 @@ func remoteModel(t *testing.T, edit func(*CrossOptions)) (*CrossModel, *enterLog
 	}
 	c := NewCross(context.Background(), opt)
 	c.width, c.height = 120, 30
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
-	c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
+	givePeek(c, peekOf{name: "web", repo: okRepo("web")})
 	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	runAll(c, cmd)
 	return c, log, clock
@@ -297,9 +297,9 @@ func TestRemoteBeforeFirstReading(t *testing.T) {
 	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteOpened || len(log.got()) != 0 {
 		t.Fatalf("%+v %v", got, log.got())
 	}
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
-	_, cmd := c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
+	_, cmd := givePeek(c, peekOf{name: "web", repo: okRepo("web")})
 	runAll(c, cmd)
 	if got := log.got(); len(got) != 1 || got[0] != "api" {
 		t.Errorf("went into %v", got)

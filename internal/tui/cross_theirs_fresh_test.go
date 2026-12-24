@@ -60,7 +60,7 @@ func TestCrossTheirsNoDataAsksAndMakes(t *testing.T) {
 		t.Fatalf("confirmation = %+v", c.confirm)
 	}
 	_, cmd := c.Update(keyMsg("y"))
-	em, ok := runTheirsCmd(cmd).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(cmd))
 	if !ok {
 		t.Fatal("y did not go in")
 	}
@@ -70,7 +70,7 @@ func TestCrossTheirsNoDataAsksAndMakes(t *testing.T) {
 	if len(f.created) != 1 || len(f.entered) != 0 {
 		t.Fatalf("created %v entered %v", f.created, f.entered)
 	}
-	c.Update(em)
+	giveView(c, em)
 	if c.inner == nil {
 		t.Fatalf("not gone in (status %q)", c.status)
 	}
@@ -97,11 +97,11 @@ func TestCrossTheirsNoDataStoreMadeMeanwhile(t *testing.T) {
 	f.err = errors.New("web には既に yugao のデータがあります")
 	c.enterItem(otherRow("web", 34, "octocat", "Fix parser"))
 	_, cmd := c.Update(keyMsg("y"))
-	em, ok := runTheirsCmd(cmd).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(cmd))
 	if !ok {
 		t.Fatal("y did not try")
 	}
-	c.Update(em)
+	giveView(c, em)
 	if c.inner != nil || !c.isErr || !strings.Contains(c.status, "既に") {
 		t.Fatalf("inner %v status %q", c.inner != nil, c.status)
 	}
@@ -120,7 +120,7 @@ func TestCrossTheirsAfterFailedHeadStartsAgain(t *testing.T) {
 		t.Fatalf("confirmation = %+v", c.confirm)
 	}
 	_, cmd := c.Update(keyMsg("y"))
-	em, ok := runTheirsCmd(cmd).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(cmd))
 	if !ok || em.req.fresh || em.req.pr != 34 {
 		t.Fatalf("msg = %#v", em)
 	}
@@ -171,7 +171,7 @@ func TestCrossTheirsMissingFetchesThenAsks(t *testing.T) {
 	if c.confirm == nil || !strings.Contains(c.confirm.text, "データを作ります") {
 		t.Fatalf("no data confirmation after fetching: %+v", c.confirm)
 	}
-	em, ok := runTheirsCmd(c.confirm.yes()).(enteredMsg)
+	em, ok := enteredOf(runTheirsCmd(c.confirm.yes()))
 	if !ok || !em.req.fresh || em.req.pr != 34 || em.req.expect != "acme/web" || em.req.name != "/r/github.com/acme/web" {
 		t.Fatalf("msg = %#v", em)
 	}

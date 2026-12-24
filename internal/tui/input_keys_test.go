@@ -267,7 +267,7 @@ func TestInputKeysStartNotes(t *testing.T) {
 	q, _ := fakeFixture()
 	o := q.options()
 	o.Poll, o.SyncPoll = -1, -1
-	c.Update(enteredMsg{gen: c.gen, req: enterReq{name: "api"}, opt: o})
+	giveView(c, enteredRepo{req: enterReq{name: "api"}, opt: o})
 	if c.inner == nil {
 		t.Fatal("not gone in")
 	}
@@ -299,9 +299,9 @@ func TestInputKeysStartNotesGoIn(t *testing.T) {
 	pending := c.start
 	c.start = nil
 	c.width, c.height = 120, 30
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
-	c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
+	givePeek(c, peekOf{name: "web", repo: okRepo("web")})
 	c.start = pending
 	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	runAll(c, cmd)
@@ -333,9 +333,9 @@ func startNotesView(t *testing.T, s StartAt, here *HereRepo) *CrossModel {
 	pending := c.start
 	c.start = nil
 	c.width, c.height = 120, 30
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", q.changes[0].ov.ID, "user"))})
-	c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", q.changes[0].ov.ID, "user"))})
+	givePeek(c, peekOf{name: "web", repo: okRepo("web")})
 	c.start = pending
 	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	runAll(c, cmd)
