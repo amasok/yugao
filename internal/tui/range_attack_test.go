@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 )
@@ -69,7 +68,7 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	// Wait until the diff is read again after leaving, and check that it stays: a
 	// screen that showed the whole range only on its way out to the list (#208) does not pass.
 	r.waitFor("古くなったスレッド")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	if s := r.screen(); !strings.Contains(s, "範囲: 全体 (main から)") {
 		t.Fatalf("esc on the fix commits did not stay on the diff:\n%s", s)
 	}
@@ -89,9 +88,9 @@ func TestFixCommitsRefuseComments(t *testing.T) {
 		t.Fatalf("the input opened:\n%s", r.screen())
 	}
 	r.key("V")
-	time.Sleep(100 * time.Millisecond)
+	r.settle()
 	r.key("c")
-	time.Sleep(100 * time.Millisecond)
+	r.settle()
 	if strings.Contains(r.screen(), "に付けます") {
 		t.Fatalf("the input opened after V:\n%s", r.screen())
 	}
@@ -111,14 +110,14 @@ func TestSinceReviewRefusesLineOutsideWholeDiff(t *testing.T) {
 	refused := false
 	for i := 0; i < 25 && !refused; i++ {
 		r.key("j", "c")
-		time.Sleep(120 * time.Millisecond)
+		r.settle()
 		s := r.screen()
 		if strings.Contains(s, "a.go の 15 行 (RIGHT) に付けます") {
 			t.Fatalf("a comment input opened on a line outside the whole diff:\n%s", s)
 		}
 		if strings.Contains(s, "に付けます") {
 			r.key("esc")
-			time.Sleep(50 * time.Millisecond)
+			r.settle()
 		}
 		refused = strings.Contains(s, "変更全体の差分の中にない")
 	}
@@ -192,10 +191,10 @@ func TestFixSubjectControlChars(t *testing.T) {
 	r.key("F")
 	r.waitFor("の修正コミット]")
 	r.key("n")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	check("fix diff")
 	r.key("esc", "q", "t", "j", "enter")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	check("thread screen")
 }
 
@@ -217,7 +216,7 @@ func TestRefreshError(t *testing.T) {
 		return strings.Contains(s, "ブランチ feat/x がありません") && !strings.Contains(s, "読み直しています")
 	})
 	r.key("d")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	r.key("R", "q") // q on the diff's tab leaves the review screen
 	r.waitFor("yugao ─ レビュー")
 }
@@ -240,7 +239,7 @@ func TestFixCommitsEscRestoresPlace(t *testing.T) {
 	f := newRangeFixture(t)
 	r := readyRange(t, f)
 	toThread15(r)
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	before := cursorLines(r.screen())
 	if !strings.Contains(before, short(f.th15)) {
 		t.Fatalf("the cursor is not on the thread:\n%s", r.screen())
@@ -249,7 +248,7 @@ func TestFixCommitsEscRestoresPlace(t *testing.T) {
 	r.waitFor("a.go (1/1) ・ " + shortOID(f.fix))
 	r.key("esc")
 	r.waitFor("範囲: 全体 (main から)")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	if after := cursorLines(r.screen()); after != before {
 		t.Fatalf("the cursor moved: %q -> %q\n%s", before, after, r.screen())
 	}

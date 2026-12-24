@@ -383,45 +383,38 @@ type StatusInput struct {
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
-	read := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
-	write := &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)}
 	l := s.Lang
 	trust := tTrustNote.In(l)
-	addTool(s, srv, &mcp.Tool{Name: "start_review", Annotations: write, Description: dStartReview.F(l)}, true, s.startReview)
-	addTool(s, srv, &mcp.Tool{Name: "get_review", Annotations: read, Description: dGetReview.F(l, trust)}, false, s.getReview)
-	addTool(s, srv, &mcp.Tool{Name: "list_threads", Annotations: read, Description: dListThreads.F(l, trust)}, false, s.listThreads)
-	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read, Description: dGetDiff.F(l, trust)}, false, s.getDiff)
-	addTool(s, srv, &mcp.Tool{Name: "add_comment", Annotations: write, Description: dAddComment.F(l)}, true, s.addComment)
-	addTool(s, srv, &mcp.Tool{Name: "reply", Annotations: write, Description: dReply.F(l)}, true, s.reply)
-	addTool(s, srv, &mcp.Tool{Name: "mark_addressed", Annotations: write, Description: dMarkAddressed.F(l)}, true, s.markAddressed)
-	addTool(s, srv, &mcp.Tool{Name: "request_review", Annotations: write, Description: dRequestReview.F(l)}, true, s.requestReview)
-	addTool(s, srv, &mcp.Tool{Name: "wait_for_review", Annotations: read, Description: dWaitForReview.F(l, trust)}, false, s.waitForReview)
-	addTool(s, srv, &mcp.Tool{Name: "update_description", Annotations: write, Description: dUpdateDescription.F(l)}, true, s.updateDescription)
-	addTool(s, srv, &mcp.Tool{Name: "draft_reply", Annotations: write, Description: dDraftReply.F(l, trust)}, true, s.draftReply)
-	addTool(s, srv, &mcp.Tool{Name: "sync_reviews",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(true)},
-		Description: dSyncReviews.F(l)},
-		false, s.syncReviews)
-	addTool(s, srv, &mcp.Tool{Name: "get_status",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(true)},
-		Description: dGetStatus.F(l)}, false, s.getStatus)
-	addTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Annotations: write, Description: dProposeReviewers.F(l)}, true, s.proposeReviewers)
-	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: read, Description: dGetApproval.F(l)}, false, s.getApproval)
-	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Annotations: read, Description: dListApprovals.F(l)}, false, s.listApprovals)
-	addTool(s, srv, &mcp.Tool{Name: "propose_review", Annotations: write, Description: dProposeReview.F(l)}, true, s.proposeReview)
-	addTool(s, srv, &mcp.Tool{Name: "get_openspec", Annotations: read, Description: dGetOpenspec.F(l, trust)}, false, s.getOpenspec)
-	addTool(s, srv, &mcp.Tool{Name: "list_messages", Annotations: read, Description: dListMessages.F(l, trust)}, false, s.listMessages)
-	addTool(s, srv, &mcp.Tool{Name: "post_message", Annotations: write, Description: dPostMessage.F(l)}, true, s.postMessage)
-	addTool(s, srv, &mcp.Tool{Name: "list_drafts", Annotations: read, Description: dListDrafts.F(l, trust)}, false, s.listDrafts)
-	addTool(s, srv, &mcp.Tool{Name: "wait_for_request", Annotations: read, Description: dWaitForRequest.F(l)}, false, s.waitForRequest)
-	addTool(s, srv, &mcp.Tool{Name: "take_request", Annotations: write, Description: dTakeRequest.F(l, trust)}, true, s.takeRequest)
-	addTool(s, srv, &mcp.Tool{Name: "finish_request", Annotations: write, Description: dFinishRequest.F(l)}, true, s.finishRequest)
+	addRepoTool(s, srv, &mcp.Tool{Name: "start_review", Description: dStartReview.F(l)}, writes, s.startReview)
+	addRepoTool(s, srv, &mcp.Tool{Name: "get_review", Description: dGetReview.F(l, trust)}, reads, s.getReview)
+	addRepoTool(s, srv, &mcp.Tool{Name: "list_threads", Description: dListThreads.F(l, trust)}, reads, s.listThreads)
+	addRepoTool(s, srv, &mcp.Tool{Name: "get_diff", Description: dGetDiff.F(l, trust)}, reads, s.getDiff)
+	addRepoTool(s, srv, &mcp.Tool{Name: "add_comment", Description: dAddComment.F(l)}, writes, s.addComment)
+	addRepoTool(s, srv, &mcp.Tool{Name: "reply", Description: dReply.F(l)}, writes, s.reply)
+	addRepoTool(s, srv, &mcp.Tool{Name: "mark_addressed", Description: dMarkAddressed.F(l)}, writes, s.markAddressed)
+	addRepoTool(s, srv, &mcp.Tool{Name: "request_review", Description: dRequestReview.F(l)}, writes, s.requestReview)
+	addRepoTool(s, srv, &mcp.Tool{Name: "wait_for_review", Description: dWaitForReview.F(l, trust)}, reads, s.waitForReview)
+	addRepoTool(s, srv, &mcp.Tool{Name: "update_description", Description: dUpdateDescription.F(l)}, writes, s.updateDescription)
+	addRepoTool(s, srv, &mcp.Tool{Name: "draft_reply", Description: dDraftReply.F(l, trust)}, writes, s.draftReply)
+	addRepoTool(s, srv, &mcp.Tool{Name: "sync_reviews", Description: dSyncReviews.F(l)}, syncs, s.syncReviews)
+	addTool(s, srv, &mcp.Tool{Name: "get_status", Description: dGetStatus.F(l)}, readsGitHub, s.getStatus)
+	addRepoTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Description: dProposeReviewers.F(l)}, writes, s.proposeReviewers)
+	addRepoTool(s, srv, &mcp.Tool{Name: "get_approval", Description: dGetApproval.F(l)}, reads, s.getApproval)
+	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Description: dListApprovals.F(l)}, reads, s.listApprovals)
+	addRepoTool(s, srv, &mcp.Tool{Name: "propose_review", Description: dProposeReview.F(l)}, writes, s.proposeReview)
+	addRepoTool(s, srv, &mcp.Tool{Name: "get_openspec", Description: dGetOpenspec.F(l, trust)}, reads, s.getOpenspec)
+	addRepoTool(s, srv, &mcp.Tool{Name: "list_messages", Description: dListMessages.F(l, trust)}, reads, s.listMessages)
+	addRepoTool(s, srv, &mcp.Tool{Name: "post_message", Description: dPostMessage.F(l)}, writes, s.postMessage)
+	addRepoTool(s, srv, &mcp.Tool{Name: "list_drafts", Description: dListDrafts.F(l, trust)}, reads, s.listDrafts)
+	addRepoTool(s, srv, &mcp.Tool{Name: "wait_for_request", Description: dWaitForRequest.F(l)}, reads, s.waitForRequest)
+	addRepoTool(s, srv, &mcp.Tool{Name: "take_request", Description: dTakeRequest.F(l, trust)}, writes, s.takeRequest)
+	addRepoTool(s, srv, &mcp.Tool{Name: "finish_request", Description: dFinishRequest.F(l)}, writes, s.finishRequest)
 	s.addEvents(srv)
-	addTool(s, srv, &mcp.Tool{Name: "set_change_refs", Annotations: write, Description: dSetChangeRefs.F(l)}, true, s.setChangeRefs)
+	addRepoTool(s, srv, &mcp.Tool{Name: "set_change_refs", Description: dSetChangeRefs.F(l)}, writes, s.setChangeRefs)
 	s.addOpenInTUI(srv)
-	addTool(s, srv, &mcp.Tool{Name: "group_approvals", Annotations: write, Description: dGroupApprovals.F(l)}, true, s.groupApprovals)
+	addRepoTool(s, srv, &mcp.Tool{Name: "group_approvals", Description: dGroupApprovals.F(l)}, writes, s.groupApprovals)
 	if s.reposOn() {
-		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read, Description: dListRepos.F(l)}, false, s.listRepos)
+		addTool(s, srv, &mcp.Tool{Name: "list_repos", Description: dListRepos.F(l)}, reads, s.listRepos)
 	}
 }
 
@@ -452,16 +445,13 @@ func (s *Server) listApprovals(ctx context.Context, _ actor.Actor, in ListApprov
 	return f.ApprovalList.ListAt(ctx, "", versionOf(in.SchemaVersion), review.Lane(in.Lane))
 }
 
-func (s *Server) getApproval(ctx context.Context, _ actor.Actor, in ApprovalInput) (readmodel.Approval, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.Approval{}, err
-	}
-	defer release()
-	if f.Approval == nil {
-		return readmodel.Approval{}, errNoApproval
-	}
-	return f.Approval.ShowAt(ctx, in.Change, versionOf(in.SchemaVersion))
+func (s *Server) getApproval(ctx context.Context, _ actor.Actor, in ApprovalInput) (repoCall[readmodel.Approval], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.Approval, error) {
+		if f.Approval == nil {
+			return readmodel.Approval{}, errNoApproval
+		}
+		return f.Approval.ShowAt(ctx, in.Change, versionOf(in.SchemaVersion))
+	})
 }
 
 // ListReposInput is list_repos's input: none.
@@ -473,60 +463,51 @@ func (s *Server) listRepos(ctx context.Context, _ actor.Actor, _ ListReposInput)
 	return s.Repos.List(ctx)
 }
 
-func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in ProposeReviewersInput) (readmodel.ProposeResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.ProposeResult{}, err
-	}
-	defer release()
-	names := in.Reviewers
-	if names == nil {
-		names = []string{}
-	}
-	c, err := f.Agent.Review.ProposeReviewers(ctx, by, in.Change, names)
-	if err != nil {
-		return readmodel.ProposeResult{}, err
-	}
-	d, err := f.Agent.Query.Detail(ctx, by, string(c.ID))
-	return readmodel.ProposeResult{Change: d}, err
+func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in ProposeReviewersInput) (repoCall[readmodel.ProposeResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.ProposeResult, error) {
+		names := in.Reviewers
+		if names == nil {
+			names = []string{}
+		}
+		c, err := f.Agent.Review.ProposeReviewers(ctx, by, in.Change, names)
+		if err != nil {
+			return readmodel.ProposeResult{}, err
+		}
+		d, err := f.Agent.Query.Detail(ctx, by, string(c.ID))
+		return readmodel.ProposeResult{Change: d}, err
+	})
 }
 
 // setChangeRefs puts or takes away the change's references outside (#216,
 // openspec/changes/archive/2026-12-18-change-refs design.md 7.1). The writer is the server's (by), never the
 // input's. The result is read without git, so a closed change or a pull request not
 // fetched still answers.
-func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsInput) (readmodel.RefsResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.RefsResult{}, err
-	}
-	defer release()
-	c, err := f.Agent.Review.SetRefs(ctx, by, in.Change, app.RefsInputOf(in.Refs))
-	if err != nil {
-		return readmodel.RefsResult{}, err
-	}
-	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
-	return readmodel.RefsResult{Change: sum}, err
+func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsInput) (repoCall[readmodel.RefsResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.RefsResult, error) {
+		c, err := f.Agent.Review.SetRefs(ctx, by, in.Change, app.RefsInputOf(in.Refs))
+		if err != nil {
+			return readmodel.RefsResult{}, err
+		}
+		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
+		return readmodel.RefsResult{Change: sum}, err
+	})
 }
 
 // groupApprovals makes the agent's group of approvals (#213, design-store.md 3 章): the
 // repository is opened to write for the first item's branch (a bare form's worktree);
 // every item is read in its store, one not found refused naming which. The writer is the
 // server's (by), never the input's. Nothing reaches GitHub.
-func (s *Server) groupApprovals(ctx context.Context, by actor.Actor, in GroupApprovalsInput) (readmodel.GroupCreated, error) {
+func (s *Server) groupApprovals(ctx context.Context, by actor.Actor, in GroupApprovalsInput) (repoCall[readmodel.GroupCreated], error) {
 	if len(in.Items) == 0 || len(in.Items) > review.MaxGroupItems {
-		return readmodel.GroupCreated{}, &app.InputError{Field: "items", Err: review.ErrGroupTooMany}
+		return repoCall[readmodel.GroupCreated]{}, &app.InputError{Field: "items", Err: review.ErrGroupTooMany}
 	}
 	lane, err := s.lane(in.LaneArg)
 	if err != nil {
-		return readmodel.GroupCreated{}, err
+		return repoCall[readmodel.GroupCreated]{}, err
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Items[0].Change}, true)
-	if err != nil {
-		return readmodel.GroupCreated{}, err
-	}
-	defer release()
-	return f.Agent.Review.GroupApprovals(ctx, by, groupInputOf(in.Items, in.Reason, lane))
+	return inRepo(Target{Change: in.Items[0].Change}, func(f Face) (readmodel.GroupCreated, error) {
+		return f.Agent.Review.GroupApprovals(ctx, by, groupInputOf(in.Items, in.Reason, lane))
+	})
 }
 
 // groupInputOf is the use case's input of items, reason and lane (design-store.md 3.1;
@@ -541,38 +522,34 @@ func groupInputOf(items []GroupItemInput, reason string, lane review.Lane) app.G
 
 // proposeReview puts or takes away the agent's proposal of the review (design.md 7 章):
 // nothing is asked of GitHub. The writer is the server's (by), never the input's.
-func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeReviewInput) (readmodel.ReviewProposalResult, error) {
+func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeReviewInput) (repoCall[readmodel.ReviewProposalResult], error) {
 	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "" || in.Body != "" || in.Request != "") {
-		return readmodel.ReviewProposalResult{}, &app.InputError{Field: "discard", Err: errDiscardWithProposal}
+		return repoCall[readmodel.ReviewProposalResult]{}, &app.InputError{Field: "discard", Err: errDiscardWithProposal}
 	}
 	lane, err := s.lane(in.LaneArg)
 	if err != nil {
-		return readmodel.ReviewProposalResult{}, err
+		return repoCall[readmodel.ReviewProposalResult]{}, err
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.ReviewProposalResult{}, err
-	}
-	defer release()
-	if in.Discard {
-		id, err := f.Agent.Review.DiscardReviewProposal(ctx, by, in.Change)
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.ReviewProposalResult, error) {
+		if in.Discard {
+			id, err := f.Agent.Review.DiscardReviewProposal(ctx, by, in.Change)
+			if err != nil {
+				return readmodel.ReviewProposalResult{}, err
+			}
+			return readmodel.ReviewProposalDiscarded(string(id)), nil
+		}
+		p, err := f.Agent.Review.ProposeReview(ctx, by, lane, in.Change,
+			app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body, Request: in.Request})
 		if err != nil {
 			return readmodel.ReviewProposalResult{}, err
 		}
-		return readmodel.ReviewProposalDiscarded(string(id)), nil
-	}
-	p, err := f.Agent.Review.ProposeReview(ctx, by, lane, in.Change,
-		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body, Request: in.Request})
-
-	if err != nil {
-		return readmodel.ReviewProposalResult{}, err
-	}
-	if p.ProposedBy == "" { // only a body: the kind's proposal is as it was
-		return readmodel.ReviewProposalResult{ChangeID: string(p.ChangeID), BodyDrafted: true}, nil
-	}
-	out := readmodel.ReviewProposalResultOf(p)
-	out.BodyDrafted = in.Body != ""
-	return out, nil
+		if p.ProposedBy == "" { // only a body: the kind's proposal is as it was
+			return readmodel.ReviewProposalResult{ChangeID: string(p.ChangeID), BodyDrafted: true}, nil
+		}
+		out := readmodel.ReviewProposalResultOf(p)
+		out.BodyDrafted = in.Body != ""
+		return out, nil
+	})
 }
 
 // listMessages reads the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
@@ -581,56 +558,47 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 //
 // wait_sec above 0 waits for the user's message (design-wait.md 2 章): it takes a place of
 // the waits (maxWaits) and is not a write.
-func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (readmodel.Messages, error) {
+func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (repoCall[readmodel.Messages], error) {
 	wait := 0
 	if in.WaitSec != nil {
 		wait = *in.WaitSec
 		if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
-			return readmodel.Messages{}, &app.InputError{Field: "wait_sec", Err: errEventsWait}
+			return repoCall[readmodel.Messages]{}, &app.InputError{Field: "wait_sec", Err: errEventsWait}
 		}
 	}
-	if wait > 0 {
-		leave, ok := s.busy.enter(waitsKey, maxWaits)
-		if !ok {
-			return readmodel.Messages{}, errTooManyWaits
-		}
-		defer leave()
+	t := Target{Change: in.Change, Thread: in.Thread}
+	if wait == 0 {
+		return inRepo(t, func(f Face) (readmodel.Messages, error) {
+			return f.Agent.Query.ThreadMessages(ctx, by, in.Change, in.Thread, in.After)
+		})
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, false)
-	if err != nil {
-		return readmodel.Messages{}, err
+	leave, ok := s.busy.enter(waitsKey, maxWaits)
+	if !ok {
+		return repoCall[readmodel.Messages]{}, errTooManyWaits
 	}
-	defer release()
-	if wait > 0 {
+	return repoCall[readmodel.Messages]{at: t, leave: leave, run: func(f Face) (readmodel.Messages, error) {
 		return f.Agent.Query.WaitThreadMessages(ctx, by, in.Change, in.Thread, in.After, time.Duration(wait)*time.Second)
-	}
-	return f.Agent.Query.ThreadMessages(ctx, by, in.Change, in.Thread, in.After)
+	}}, nil
 }
 
 // postMessage says something in the conversation, as the server's writer (by), never the
 // input's.
-func (s *Server) postMessage(ctx context.Context, by actor.Actor, in PostMessageInput) (readmodel.MessageResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, true)
-	if err != nil {
-		return readmodel.MessageResult{}, err
-	}
-	defer release()
-	m, err := f.Agent.Review.Say(ctx, by, app.SayInput{Change: in.Change, Body: in.Body, Path: in.Path, Line: in.Line, Thread: in.Thread})
-	if err != nil {
-		return readmodel.MessageResult{}, err
-	}
-	return readmodel.MessageResult{ChangeID: string(m.ChangeID), Message: readmodel.MessageOf(m)}, nil
+func (s *Server) postMessage(ctx context.Context, by actor.Actor, in PostMessageInput) (repoCall[readmodel.MessageResult], error) {
+	return inRepo(Target{Change: in.Change, Thread: in.Thread}, func(f Face) (readmodel.MessageResult, error) {
+		m, err := f.Agent.Review.Say(ctx, by, app.SayInput{Change: in.Change, Body: in.Body, Path: in.Path, Line: in.Line, Thread: in.Thread})
+		if err != nil {
+			return readmodel.MessageResult{}, err
+		}
+		return readmodel.MessageResult{ChangeID: string(m.ChangeID), Message: readmodel.MessageOf(m)}, nil
+	})
 }
 
 // listDrafts reads the drafts and proposals of the threads handed to the agent (the others
 // are counted only, app.Query.Drafts).
-func (s *Server) listDrafts(ctx context.Context, by actor.Actor, in ListDraftsInput) (readmodel.Drafts, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.Drafts{}, err
-	}
-	defer release()
-	return f.Agent.Query.Drafts(ctx, by, in.Change)
+func (s *Server) listDrafts(ctx context.Context, by actor.Actor, in ListDraftsInput) (repoCall[readmodel.Drafts], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.Drafts, error) {
+		return f.Agent.Query.Drafts(ctx, by, in.Change)
+	})
 }
 
 var (
@@ -640,69 +608,59 @@ var (
 
 // waitForRequest waits for a request the user queued (design-agent.md 3.1). It is not a
 // write: it is not counted.
-func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequestInput) (readmodel.RequestWait, error) {
+func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequestInput) (repoCall[readmodel.RequestWait], error) {
 	timeout := app.DefaultWait
 	if in.TimeoutSec != nil {
 		sec := *in.TimeoutSec
 		if sec < 1 || sec > int(app.MaxRequestWait/time.Second) {
-			return readmodel.RequestWait{}, &app.InputError{Field: "timeout_sec", Err: errRequestTimeoutRange}
+			return repoCall[readmodel.RequestWait]{}, &app.InputError{Field: "timeout_sec", Err: errRequestTimeoutRange}
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
 	// The lane narrows (the server's lane is no default, as list_approvals).
 	if in.Lane != "" && !review.ValidLane(in.Lane) {
-		return readmodel.RequestWait{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
+		return repoCall[readmodel.RequestWait]{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
 	}
 	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
-		return readmodel.RequestWait{}, errTooManyWaits
+		return repoCall[readmodel.RequestWait]{}, errTooManyWaits
 	}
-	defer leave()
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.RequestWait{}, err
-	}
-	defer release()
-	return f.Agent.Query.WaitRequests(ctx, by, app.RequestFilter{Change: in.Change, Lane: review.Lane(in.Lane)}, timeout)
+	return repoCall[readmodel.RequestWait]{at: Target{Change: in.Change}, leave: leave, run: func(f Face) (readmodel.RequestWait, error) {
+		return f.Agent.Query.WaitRequests(ctx, by, app.RequestFilter{Change: in.Change, Lane: review.Lane(in.Lane)}, timeout)
+	}}, nil
 }
 
 // takeRequest takes a queued request as the server's writer and answers it with its
 // threads as the agent may read them; when they do not fit, without them, and then without
 // its old drafts.
-func (s *Server) takeRequest(ctx context.Context, by actor.Actor, in TakeRequestInput) (readmodel.RequestTaken, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{}, true)
-	if err != nil {
-		return readmodel.RequestTaken{}, err
-	}
-	defer release()
-	if _, err := f.Agent.Review.Take(ctx, by, in.Request); err != nil {
-		return readmodel.RequestTaken{}, err
-	}
-	out, err := f.Agent.Query.RequestTaken(ctx, by, in.Request)
-	if err != nil {
-		return out, err
-	}
-	if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
-		out.Threads, out.ThreadsOmitted = []readmodel.Thread{}, true
-		if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
-			out.OldDrafts, out.OldDraftsHint = nil, ""
+func (s *Server) takeRequest(ctx context.Context, by actor.Actor, in TakeRequestInput) (repoCall[readmodel.RequestTaken], error) {
+	return inRepo(Target{}, func(f Face) (readmodel.RequestTaken, error) {
+		if _, err := f.Agent.Review.Take(ctx, by, in.Request); err != nil {
+			return readmodel.RequestTaken{}, err
 		}
-	}
-	return out, nil
+		out, err := f.Agent.Query.RequestTaken(ctx, by, in.Request)
+		if err != nil {
+			return out, err
+		}
+		if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+			out.Threads, out.ThreadsOmitted = []readmodel.Thread{}, true
+			if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+				out.OldDrafts, out.OldDraftsHint = nil, ""
+			}
+		}
+		return out, nil
+	})
 }
 
 // finishRequest ends the request the server's writer took.
-func (s *Server) finishRequest(ctx context.Context, by actor.Actor, in FinishRequestInput) (readmodel.RequestUpdate, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{}, true)
-	if err != nil {
-		return readmodel.RequestUpdate{}, err
-	}
-	defer release()
-	r, err := f.Agent.Review.Finish(ctx, by, app.FinishInput{Request: in.Request, Result: in.Result, Note: in.Note, Commit: in.Commit})
-	if err != nil {
-		return readmodel.RequestUpdate{}, err
-	}
-	return readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, "", review.Refs{}, s.Now())}, nil
+func (s *Server) finishRequest(ctx context.Context, by actor.Actor, in FinishRequestInput) (repoCall[readmodel.RequestUpdate], error) {
+	return inRepo(Target{}, func(f Face) (readmodel.RequestUpdate, error) {
+		r, err := f.Agent.Review.Finish(ctx, by, app.FinishInput{Request: in.Request, Result: in.Result, Note: in.Note, Commit: in.Commit})
+		if err != nil {
+			return readmodel.RequestUpdate{}, err
+		}
+		return readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, "", review.Refs{}, s.Now())}, nil
+	})
 }
 
 var (
@@ -741,77 +699,71 @@ var (
 	errNoSync = i18n.Errorf(tNoSync)
 )
 
-func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in SyncInput) (readmodel.SyncResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.SyncResult{}, err
-	}
-	defer release()
-	if f.Agent.Sync == nil {
-		return readmodel.SyncResult{}, errNoSync
-	}
-	res, err := f.Agent.Sync.SyncPR(ctx, by, in.Change, app.SyncOptions{})
-	var lim *app.AgentLimitError
-	if errors.As(err, &lim) && lim.RetryAfter > 0 {
-		return readmodel.SyncResult{}, fmt.Errorf("%s (retry_after_sec: %d)", lim.Message, int(lim.RetryAfter.Seconds()+0.999))
-	}
-	return res, err
+func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in SyncInput) (repoCall[readmodel.SyncResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.SyncResult, error) {
+		if f.Agent.Sync == nil {
+			return readmodel.SyncResult{}, errNoSync
+		}
+		res, err := f.Agent.Sync.SyncPR(ctx, by, in.Change, app.SyncOptions{})
+		var lim *app.AgentLimitError
+		if errors.As(err, &lim) && lim.RetryAfter > 0 {
+			return readmodel.SyncResult{}, fmt.Errorf("%s (retry_after_sec: %d)", lim.Message, int(lim.RetryAfter.Seconds()+0.999))
+		}
+		return res, err
+	})
 }
 
 func nextAction(c readmodel.ChangeSummary) string {
 	return readmodel.NextActionOf(c)
 }
 
-func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
+func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (repoCall[readmodel.ThreadResult], error) {
 	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
 	rewrite := in.NewTitle != nil || in.NewBody != nil || in.Base != ""
 	switch {
 	case !in.Discard && in.Reason != "":
-		return readmodel.ThreadResult{}, errReasonAlone
+		return repoCall[readmodel.ThreadResult]{}, errReasonAlone
 	case in.Discard && (placed || rewrite || in.Body != "" || in.Plan != ""):
-		return readmodel.ThreadResult{}, errDiscardAlone
+		return repoCall[readmodel.ThreadResult]{}, errDiscardAlone
 	case in.Discard && (in.Thread == "" || in.Reason == "" || in.Request == ""):
-		return readmodel.ThreadResult{}, errDiscardNeeds
+		return repoCall[readmodel.ThreadResult]{}, errDiscardNeeds
 	}
 	if rewrite && (placed || in.Body != "") {
-		return readmodel.ThreadResult{}, errRewriteAlone
+		return repoCall[readmodel.ThreadResult]{}, errRewriteAlone
 	}
 	if placed && in.Thread != "" {
-		return readmodel.ThreadResult{}, errThreadAndPlace
+		return repoCall[readmodel.ThreadResult]{}, errThreadAndPlace
 	}
 	if placed && in.Plan != "" {
 		// A plan is a thread's: a new line draft's thread takes its plan in a second call.
-		return readmodel.ThreadResult{}, errPlanAndPlace
+		return repoCall[readmodel.ThreadResult]{}, errPlanAndPlace
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, true)
-	if err != nil {
-		return readmodel.ThreadResult{}, err
-	}
-	defer release()
-	thread := in.Thread
-	if in.Discard {
-		// Withdrawn or only suggested: the thread's reply_draft tells (null, or
-		// withdraw_suggested).
-		if _, err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
+	return inRepo(Target{Change: in.Change, Thread: in.Thread}, func(f Face) (readmodel.ThreadResult, error) {
+		thread := in.Thread
+		if in.Discard {
+			// Withdrawn or only suggested: the thread's reply_draft tells (null, or
+			// withdraw_suggested).
+			if _, err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
+				return readmodel.ThreadResult{}, err
+			}
+		} else if placed {
+			th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
+				StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
+			if err != nil {
+				return readmodel.ThreadResult{}, err
+			}
+			thread = string(th.ID)
+		} else if rewrite {
+			if err := f.Agent.Review.DraftRewrite(ctx, by, app.RewriteInput{Thread: in.Thread, Plan: in.Plan, NewTitle: in.NewTitle,
+				NewBody: in.NewBody, Base: in.Base, Request: in.Request}); err != nil {
+				return readmodel.ThreadResult{}, err
+			}
+		} else if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
 			return readmodel.ThreadResult{}, err
 		}
-	} else if placed {
-		th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
-			StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
-		if err != nil {
-			return readmodel.ThreadResult{}, err
-		}
-		thread = string(th.ID)
-	} else if rewrite {
-		if err := f.Agent.Review.DraftRewrite(ctx, by, app.RewriteInput{Thread: in.Thread, Plan: in.Plan, NewTitle: in.NewTitle,
-			NewBody: in.NewBody, Base: in.Base, Request: in.Request}); err != nil {
-			return readmodel.ThreadResult{}, err
-		}
-	} else if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
-		return readmodel.ThreadResult{}, err
-	}
-	view, err := f.Agent.Query.Thread(ctx, by, thread)
-	return readmodel.ThreadResult{Thread: view}, err
+		view, err := f.Agent.Query.Thread(ctx, by, thread)
+		return readmodel.ThreadResult{Thread: view}, err
+	})
 }
 
 var (
@@ -821,148 +773,127 @@ var (
 	errNeedTitle = i18n.Errorf(tNeedTitle)
 )
 
-func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReviewInput) (readmodel.ChangeResult, error) {
+func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReviewInput) (repoCall[readmodel.ChangeResult], error) {
 	// The input is checked before the repository is opened (its store made).
 	switch {
 	case in.PR != 0 && (in.Head != "" || in.Base != "" || in.Title != "" || in.Body != ""):
-		return readmodel.ChangeResult{}, errPRAlone
+		return repoCall[readmodel.ChangeResult]{}, errPRAlone
 	case in.PR == 0 && in.Title == "":
-		return readmodel.ChangeResult{}, errNeedTitle
+		return repoCall[readmodel.ChangeResult]{}, errNeedTitle
 	case in.PR != 0 && !review.ValidPRNumber(in.PR):
-		return readmodel.ChangeResult{}, &app.InputError{Field: "pr", Err: review.ErrBadPRNumber}
+		return repoCall[readmodel.ChangeResult]{}, &app.InputError{Field: "pr", Err: review.ErrBadPRNumber}
 	}
 	// Checked whether or not the call makes anything wait (a start of one's own branch
 	// makes none).
 	lane, err := s.lane(in.LaneArg)
 	if err != nil {
-		return readmodel.ChangeResult{}, err
+		return repoCall[readmodel.ChangeResult]{}, err
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Head: in.Head, PR: in.PR}, true)
-	if err != nil {
-		return readmodel.ChangeResult{}, err
-	}
-	defer release()
-	var c review.Change
-	if in.PR != 0 {
-		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
-		if f.Agent.Sync == nil {
-			return readmodel.ChangeResult{}, errNoSync
+	return inRepo(Target{Head: in.Head, PR: in.PR}, func(f Face) (readmodel.ChangeResult, error) {
+		var (
+			c   review.Change
+			err error
+		)
+		if in.PR != 0 {
+			// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
+			if f.Agent.Sync == nil {
+				return readmodel.ChangeResult{}, errNoSync
+			}
+			c, _, err = f.Agent.Sync.StartTheirs(ctx, by, lane, in.PR, nil)
+		} else {
+			c, err = f.Agent.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
 		}
-		c, _, err = f.Agent.Sync.StartTheirs(ctx, by, lane, in.PR, nil)
-	} else {
-		c, err = f.Agent.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
-	}
-	if err != nil {
-		return readmodel.ChangeResult{}, err
-	}
-	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
-	return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
+		if err != nil {
+			return readmodel.ChangeResult{}, err
+		}
+		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
+		return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
+	})
 }
 
 // getOpenspec reads the openspec changes the review names, as `yugao openspec --json`
 // does (app.ReadOpenspec): read only, counted in no write limit.
-func (s *Server) getOpenspec(ctx context.Context, by actor.Actor, in GetOpenspecInput) (readmodel.OpenspecResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.OpenspecResult{}, err
-	}
-	defer release()
-	return app.ReadOpenspec(ctx, f.Agent.Query, by, app.OpenspecInput{Change: in.Change, Name: in.Name, File: in.File})
+func (s *Server) getOpenspec(ctx context.Context, by actor.Actor, in GetOpenspecInput) (repoCall[readmodel.OpenspecResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.OpenspecResult, error) {
+		return app.ReadOpenspec(ctx, f.Agent.Query, by, app.OpenspecInput{Change: in.Change, Name: in.Name, File: in.File})
+	})
 }
 
-func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) (readmodel.DetailResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.DetailResult{}, err
-	}
-	defer release()
-	d, err := f.Agent.Query.Detail(ctx, by, in.Change)
-	return readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)}, err
+func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) (repoCall[readmodel.DetailResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.DetailResult, error) {
+		d, err := f.Agent.Query.Detail(ctx, by, in.Change)
+		return readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)}, err
+	})
 }
 
 // listThreads lists the threads. Past the result's limit, the largest plans' bodies are left
 // out (fitThreads); with thread, the way to read those, none is: it is refused instead.
-func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreadsInput) (readmodel.ThreadsResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, false)
-	if err != nil {
-		return readmodel.ThreadsResult{}, err
-	}
-	defer release()
-	ths, err := f.Agent.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent, Origin: in.Origin, Thread: in.Thread})
-	if err != nil {
-		return readmodel.ThreadsResult{}, err
-	}
-	out := readmodel.ThreadsResult{Threads: ths}
-	if in.Thread == "" {
-		out.Threads = fitThreads(ths, maxOutput)
-	} else if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
-		return readmodel.ThreadsResult{}, errTooLargeThread
-	}
-	return out, nil
+func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreadsInput) (repoCall[readmodel.ThreadsResult], error) {
+	return inRepo(Target{Change: in.Change, Thread: in.Thread}, func(f Face) (readmodel.ThreadsResult, error) {
+		ths, err := f.Agent.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent, Origin: in.Origin, Thread: in.Thread})
+		if err != nil {
+			return readmodel.ThreadsResult{}, err
+		}
+		out := readmodel.ThreadsResult{Threads: ths}
+		if in.Thread == "" {
+			out.Threads = fitThreads(ths, maxOutput)
+		} else if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+			return readmodel.ThreadsResult{}, errTooLargeThread
+		}
+		return out, nil
+	})
 }
 
-func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentInput) (readmodel.ThreadResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.ThreadResult{}, err
-	}
-	defer release()
-	th, err := f.Agent.Review.AddComment(ctx, by, app.CommentInput{Change: in.Change, Body: in.Body, Path: in.Path, Side: in.Side,
-		StartLine: in.StartLine, Line: in.Line})
-	if err != nil {
-		return readmodel.ThreadResult{}, err
-	}
-	view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
-	return readmodel.ThreadResult{Thread: view}, err
+func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentInput) (repoCall[readmodel.ThreadResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.ThreadResult, error) {
+		th, err := f.Agent.Review.AddComment(ctx, by, app.CommentInput{Change: in.Change, Body: in.Body, Path: in.Path, Side: in.Side,
+			StartLine: in.StartLine, Line: in.Line})
+		if err != nil {
+			return readmodel.ThreadResult{}, err
+		}
+		view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
+		return readmodel.ThreadResult{Thread: view}, err
+	})
 }
 
-func (s *Server) reply(ctx context.Context, by actor.Actor, in ReplyInput) (readmodel.CommentResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Thread: in.Thread}, true)
-	if err != nil {
-		return readmodel.CommentResult{}, err
-	}
-	defer release()
-	cm, err := f.Agent.Review.Reply(ctx, by, in.Thread, in.Body)
-	if err != nil {
-		return readmodel.CommentResult{}, err
-	}
-	return readmodel.CommentResult{Comment: readmodel.FromComment(cm)}, nil
+func (s *Server) reply(ctx context.Context, by actor.Actor, in ReplyInput) (repoCall[readmodel.CommentResult], error) {
+	return inRepo(Target{Thread: in.Thread}, func(f Face) (readmodel.CommentResult, error) {
+		cm, err := f.Agent.Review.Reply(ctx, by, in.Thread, in.Body)
+		if err != nil {
+			return readmodel.CommentResult{}, err
+		}
+		return readmodel.CommentResult{Comment: readmodel.FromComment(cm)}, nil
+	})
 }
 
-func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddressedInput) (readmodel.AddressedResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Thread: in.Thread}, true)
-	if err != nil {
-		return readmodel.AddressedResult{}, err
-	}
-	defer release()
-	th, err := f.Agent.Review.MarkAddressed(ctx, by, in.Thread, in.Commits, in.Body)
-	if err != nil {
-		return readmodel.AddressedResult{}, err
-	}
-	view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
-	if err != nil {
-		return readmodel.AddressedResult{}, err
-	}
-	sum, err := f.Agent.Query.Summary(ctx, by, string(th.ChangeID))
-	return readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)}, err
+func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddressedInput) (repoCall[readmodel.AddressedResult], error) {
+	return inRepo(Target{Thread: in.Thread}, func(f Face) (readmodel.AddressedResult, error) {
+		th, err := f.Agent.Review.MarkAddressed(ctx, by, in.Thread, in.Commits, in.Body)
+		if err != nil {
+			return readmodel.AddressedResult{}, err
+		}
+		view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
+		if err != nil {
+			return readmodel.AddressedResult{}, err
+		}
+		sum, err := f.Agent.Query.Summary(ctx, by, string(th.ChangeID))
+		return readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)}, err
+	})
 }
 
-func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (readmodel.RequestResult, error) {
+func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (repoCall[readmodel.RequestResult], error) {
 	lane, err := s.lane(in.LaneArg)
 	if err != nil {
-		return readmodel.RequestResult{}, err
+		return repoCall[readmodel.RequestResult]{}, err
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.RequestResult{}, err
-	}
-	defer release()
-	c, warnings, err := f.Agent.Review.RequestReview(ctx, by, lane, in.Change, in.Message)
-	if err != nil {
-		return readmodel.RequestResult{}, err
-	}
-	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
-	return readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)}, err
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.RequestResult, error) {
+		c, warnings, err := f.Agent.Review.RequestReview(ctx, by, lane, in.Change, in.Message)
+		if err != nil {
+			return readmodel.RequestResult{}, err
+		}
+		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
+		return readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)}, err
+	})
 }
 
 var (
@@ -974,31 +905,27 @@ var (
 		"There are too many threads to return them all. Read list_threads with needs_agent: true. %s")
 )
 
-func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput) (readmodel.WaitResult, error) {
+func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput) (repoCall[readmodel.WaitResult], error) {
 	timeout := app.DefaultWait
 	if in.TimeoutSec != nil {
 		sec := *in.TimeoutSec
 		if sec < 1 || sec > int(app.MaxWait/time.Second) {
-			return readmodel.WaitResult{}, &app.InputError{Field: "timeout_sec", Err: errTimeoutRange}
+			return repoCall[readmodel.WaitResult]{}, &app.InputError{Field: "timeout_sec", Err: errTimeoutRange}
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
 	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
-		return readmodel.WaitResult{}, errTooManyWaits
+		return repoCall[readmodel.WaitResult]{}, errTooManyWaits
 	}
-	defer leave()
 	// Another repository's store is waited on as it is: none is made (design.md 3 章).
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
-	if err != nil {
-		return readmodel.WaitResult{}, err
-	}
-	defer release()
-	res, err := f.Agent.Query.Wait(ctx, by, in.Change, timeout, app.WaitOptions{AfterPublish: in.AfterPublish})
-	if err != nil {
-		return res, err
-	}
-	return fitWaitIn(s.Lang, res), nil
+	return repoCall[readmodel.WaitResult]{at: Target{Change: in.Change}, leave: leave, run: func(f Face) (readmodel.WaitResult, error) {
+		res, err := f.Agent.Query.Wait(ctx, by, in.Change, timeout, app.WaitOptions{AfterPublish: in.AfterPublish})
+		if err != nil {
+			return res, err
+		}
+		return fitWaitIn(s.Lang, res), nil
+	}}, nil
 }
 
 // fitWaitIn is res cut to fit in a result: the turn is the agent's now and stays so, so a
@@ -1024,28 +951,25 @@ func fitWaitIn(l i18n.Lang, res readmodel.WaitResult) readmodel.WaitResult {
 	return res
 }
 
-func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (readmodel.DescribeResult, error) {
+func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (repoCall[readmodel.DescribeResult], error) {
 	if in.Discard && (in.Title != nil || in.Body != nil) {
-		return readmodel.DescribeResult{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
+		return repoCall[readmodel.DescribeResult]{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
 	}
 	lane, err := s.lane(in.LaneArg)
 	if err != nil {
-		return readmodel.DescribeResult{}, err
+		return repoCall[readmodel.DescribeResult]{}, err
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
-	if err != nil {
-		return readmodel.DescribeResult{}, err
-	}
-	defer release()
-	if in.Discard {
-		if err := f.Agent.Review.DiscardEdit(ctx, by, in.Change); err != nil {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.DescribeResult, error) {
+		if in.Discard {
+			if err := f.Agent.Review.DiscardEdit(ctx, by, in.Change); err != nil {
+				return readmodel.DescribeResult{}, err
+			}
+			return f.Agent.Query.Describe(ctx, by, in.Change)
+		}
+		c, err := f.Agent.Review.UpdateDescription(ctx, by, lane, in.Change, in.Title, in.Body)
+		if err != nil {
 			return readmodel.DescribeResult{}, err
 		}
-		return f.Agent.Query.Describe(ctx, by, in.Change)
-	}
-	c, err := f.Agent.Review.UpdateDescription(ctx, by, lane, in.Change, in.Title, in.Body)
-	if err != nil {
-		return readmodel.DescribeResult{}, err
-	}
-	return f.Agent.Query.Describe(ctx, by, string(c.ID))
+		return f.Agent.Query.Describe(ctx, by, string(c.ID))
+	})
 }

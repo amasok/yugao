@@ -17,6 +17,7 @@ func TestAttackConvReadAgentTabLiveWire(t *testing.T) {
 	f := newFixture(t)
 	opt := f.options()
 	opt.Seen = f.tui.Review // as cmd/yugao/tui.go does
+	reads := countReads(&opt)
 	r := start(t, opt)
 	ctx := context.Background()
 	r.waitFor("feat/x → main")
@@ -50,7 +51,8 @@ func TestAttackConvReadAgentTabLiveWire(t *testing.T) {
 		n, _ := unread()
 		return n == 1
 	})
-	time.Sleep(2500 * time.Millisecond) // two polls: nothing marks it meanwhile
+	r.polled(reads, reads.Load()+2) // two polls and what came of them: nothing marks it meanwhile
+	r.settle()
 	if n, _ := unread(); n != 1 {
 		t.Fatalf("the overview's tab marked the conversation read: unread = %d", n)
 	}

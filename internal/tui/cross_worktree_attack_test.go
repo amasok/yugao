@@ -138,16 +138,7 @@ func storeVersion(t *testing.T, db string) int {
 // enter (enter before that only says it is being read).
 func (r *crossRun) firstRowEnter(key string) {
 	r.t.Helper()
-	deadline := time.Now().Add(screenWait)
-	for time.Now().Before(deadline) {
-		r.c.mu.Lock()
-		cr, ok := r.c.repos[key]
-		r.c.mu.Unlock()
-		if ok && cr.Bare {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	r.waitModel("the bare repository read", func(c *CrossModel) bool { return c.repos[key].Bare })
 	r.key("home", "enter")
 }
 
@@ -223,6 +214,7 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 		r.key("enter")
 		r.waitFor("データを作って開きますか")
 		r.key("n")
+		r.settle() // (its title is on the screen of the question too)
 		r.waitFor("yugao ─ リポジトリの管理")
 		if _, err := os.Lstat(v.storeDir()); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("G/yugao was made by n: %v", err)
@@ -413,7 +405,7 @@ func TestBareWorktreeGitfileChangedAfterListing(t *testing.T) {
 		r.key("y")
 		r.waitUntil("not in", slow(3*time.Second), func(s string) bool { return !strings.Contains(s, "データを作って開きますか") })
 	}
-	time.Sleep(300 * time.Millisecond)
+	r.settle()
 	if strings.Contains(r.screen(), "yugao ─ レビュー") {
 		t.Errorf("went into a worktree that points at another repository:\n%s", r.screen())
 	}

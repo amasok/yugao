@@ -90,6 +90,7 @@ func TestAttackMergeScreenKeys(t *testing.T) {
 	r.key("M")
 	r.waitFor("(●) squash")
 	r.key("4", "0", "x", "S", "P")
+	r.settle() // (squash was chosen before the keys too)
 	r.waitFor("(●) squash")
 	r.key("1")
 	r.waitFor("(●) merge commit")

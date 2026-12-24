@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // A place given through the socket (tui-open design-tui.md 1・4・5 章).
@@ -416,18 +417,30 @@ func TestRemoteDeliver(t *testing.T) {
 		t.Errorf("no view: %q %q %q", st, why, ref)
 	}
 	// The first is still in the channel: the second replaces it.
-	done := make(chan string, 1)
-	go func() {
-		st, why, _ := r.Deliver(RemotePlace{Target: "acme/api#2", Approval: false}, "cli", time.Now())
-		done <- st + " " + why
-	}()
-	time.Sleep(10 * time.Millisecond)
-	m := <-r.ch
-	if m.target != "acme/api#2" {
+	r.wait = time.Hour // (only an answer ends the ones below)
+	deliver := func(target string) <-chan string {
+		done := make(chan string, 1)
+		go func() {
+			st, why, _ := r.Deliver(RemotePlace{Target: target, Approval: false}, "cli", time.Now())
+			done <- st + " " + why
+		}()
+		return done
+	}
+	second := deliver("acme/api#2")
+	await.Until(t, "the second waits for its answer", func() bool {
+		return await.Blocked("[select", "tui.(*Remote).Deliver(", "tui.TestRemoteDeliver.")
+	})
+	// So does the third the second, which is told at once.
+	third := deliver("acme/api#3")
+	if st := await.Recv(t, "the second's answer", second); st != "queued " {
+		t.Errorf("the second answered %q", st)
+	}
+	m := await.Recv(t, "the third place", r.ch)
+	if m.target != "acme/api#3" {
 		t.Errorf("taken %q", m.target)
 	}
 	m.reply <- remoteReply{state: remoteHeld, why: remoteWhyBusy}
-	if st := <-done; st != "held busy" {
+	if st := await.Recv(t, "the third's answer", third); st != "held busy" {
 		t.Errorf("answered %q", st)
 	}
 	r.input(reposNow)

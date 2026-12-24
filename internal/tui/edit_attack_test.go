@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -421,11 +420,7 @@ func TestAttackEditEndToEnd(t *testing.T) {
 	r.yAgain()
 	r.key("y")
 	r.waitFor("承認しました")
-	deadline := time.Now().Add(screenWait)
-	for len(f.pulls.Updates()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(300 * time.Millisecond)
+	r.settle() // the sending, and a second one if the second y made it
 	ups := f.pulls.Updates()
 	if len(ups) != 1 {
 		t.Fatalf("updates = %+v", ups)
@@ -473,7 +468,7 @@ func TestAttackEditGitHubControlChars(t *testing.T) {
 	// A GitHub text with control characters is refused (to fix on GitHub), not shown.
 	r.waitFor("画面に出せない文字")
 	r.key("e")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	if strings.Contains(r.screen(), "題と本文を直す") {
 		t.Error("e opened the input over a text the screen cannot show")
 	}

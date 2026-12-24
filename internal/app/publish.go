@@ -891,23 +891,13 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 				if o.State.Finished() || o.State == outbox.Sending {
 					continue
 				}
-				revokes := discardRevokes(o)
 				branchOnly := o.Kind == outbox.KindDeleteBranch && !slices.ContainsFunc(s.byApprov[st.ApprovalID],
 					func(x outbox.Op) bool { return x.Kind == outbox.KindMerge && x.State != outbox.Done })
-				if branchOnly && o.Merge != nil && p.merged.has(o.ApprovalID, o.Merge.HeadOID) {
-					// Only GitHub's branch is given up, of a merge this process made: what is
-					// cleaned up here goes on. The store's word for the merge is not enough.
-					revokes = []string{o.ApprovalID}
-				}
-				for _, id := range revokes {
-					if err := p.signer.Revoke(id); err != nil {
-						return err
-					}
-				}
-				if err := o.Discard(now); err != nil {
-					return err
-				}
-				if err := tx.UpdateOp(o); err != nil {
+				// Only GitHub's branch is given up, of a merge this process made: what is
+				// cleaned up here goes on. The store's word for the merge is not enough.
+				keepCleanup := branchOnly && o.Merge != nil && p.merged.has(o.ApprovalID, o.Merge.HeadOID)
+				o, err := discardOp(tx, o, keepCleanup, p.signer.Revoke, now)
+				if err != nil {
 					return err
 				}
 				if branchOnly {

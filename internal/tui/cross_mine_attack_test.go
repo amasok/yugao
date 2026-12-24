@@ -558,9 +558,12 @@ func TestCrossMineAttackConcurrentRace(t *testing.T) {
 	r.key("2")
 	r.waitFor("Concurrent PR")
 
-	for _, k := range []string{"j", "r", "u", "/", "c", "o", "n", "esc", "z", "Z", "Z", "g", "j", "enter", "n", "esc"} {
-		r.key(k)
-	}
+	keys := []string{"j", "r", "u", "/", "c", "o", "n", "esc", "z", "Z", "Z", "g", "j", "enter", "n", "esc"}
+	want := 2 + len(keys) // (g and 2 above)
+	r.key(keys...)
+	// The dashboard was on show before the keys too: they are all taken first. (Not settle:
+	// at this PlannedPoll a busy machine always has a reading running.)
+	r.waitModel("having taken the keys", func(c *CrossModel) bool { return c.pressed >= want })
 	r.waitFor("yugao ─ ダッシュボード")
 	noGitHubMutations(t, e.fake)
 }
