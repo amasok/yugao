@@ -185,6 +185,23 @@ func ThreadStatus(th Thread, comments []Comment, mark ThreadMark, viewer, prAuth
 	return s
 }
 
+// NewestNew is the latest written of the comments that make GitHub thread th new to viewer
+// (ThreadStatus's New): ok is false when none does, or th is not GitHub's.
+func NewestNew(th Thread, comments []Comment, mark ThreadMark, viewer string) (newest Comment, ok bool) {
+	if !th.IsGitHub() {
+		return Comment{}, false
+	}
+	for _, c := range comments {
+		if !c.IsGitHub() || isViewer(LoginOf(c.Author), viewer) || !newSince(c, mark) {
+			continue
+		}
+		if !ok || c.CreatedAt.After(newest.CreatedAt) {
+			newest, ok = c, true
+		}
+	}
+	return newest, ok
+}
+
 // newSince reports whether comment c came in after the user last looked at its thread:
 // by the time it was copied here (imported_at, this computer's clock; a local comment's
 // own time) against mark's seen_at, and by its seen when either is not known (a row

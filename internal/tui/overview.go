@@ -162,6 +162,14 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 			}
 			return retry(tKeyReapproveS)
 		}
+		if m.opt.Publish != nil && m.mergeApproved() {
+			// Approved and ready: what is left is the merge (S and enter are in ?).
+			items := append([]i18n.Text{tKeyMerge}, diff...)
+			if m.paste[ov.ID] != "" {
+				return append(items, tKeyCopyPaste)
+			}
+			return append(items, tKeyOpenPR)
+		}
 		var items []i18n.Text
 		if m.opt.Publish != nil && !m.unfinishedOutbox() {
 			items = append(items, tKeySendReplies)

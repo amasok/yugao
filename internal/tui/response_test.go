@@ -69,7 +69,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("ローカルのやりとり (GitHub には送りません)")
 	// On the wide screen's left the reply's title goes on two lines (its boxes not cut).
 	r.waitFor("返信の下書き (GitHub に送るもの)")
-	r.waitFor("◆ agent:mcp:claude-code ─ [  送るに入れた]")
+	r.waitFor("◆ agent:mcp:claude-code ─ [ ] 送る")
 	r.waitFor("修正コミットなし (返信だけ)")
 	r.waitFor("1/2")
 	if s := r.screen(); strings.Contains(s, "解決も") {
@@ -77,7 +77,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	}
 	// a picks it; t does not resolve rev's thread (rev resolves it); n holds the thread back.
 	r.key("a")
-	r.waitFor("[✓ 送るに入れた]")
+	r.waitFor("[✓] 送る")
 	r.key("t")
 	r.waitFor("解決はスレッドを立てた人が行います")
 	r.key("n")
@@ -98,7 +98,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.key("ctrl+s")
 	r.waitFor("返信の下書きを保存しました")
 	// The user's own edit keeps the choices (only the agent's rewriting drops them).
-	r.waitFor("─ ● あなた ─ [✓ 送るに入れた]")
+	r.waitFor("─ ● あなた ─ [✓] 送る")
 	r.waitFor("3 にしました (テストも)")
 	// The overview counts what is to be sent.
 	r.key("q")
@@ -130,16 +130,16 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 	r.waitFor("未対応 1 / 送る 0")
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
-	r.waitFor("[  解決も]")
+	r.waitFor("[ ] 解決も")
 	r.key("t")
-	r.waitFor("[✓ 解決も]")
+	r.waitFor("[✓] 解決も")
 	r.key("q")
 	r.settle() // (the screen left says it too)
 	r.waitFor("解決も")
 	r.key("enter")
-	r.waitFor("[✓ 解決も]")
+	r.waitFor("[✓] 解決も")
 	r.key("t")
-	r.waitFor("[  解決も]")
+	r.waitFor("[ ] 解決も")
 }
 
 // A resolve on sending left on rev's thread (written into the store) is not shown, and t

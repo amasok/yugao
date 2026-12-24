@@ -20,6 +20,14 @@ type CrossChange struct {
 	PRState, ReviewDecision, Checks string
 	SyncedAt                        time.Time
 	HandedOffAt                     time.Time // the open round's
+	// HeadOID is the change's head and PRHeadOID GitHub's as last synced ("" when not
+	// known); ChangesBy the logins of the repository's people whose latest review asks for
+	// changes, MaxChangesBy of them at most.
+	HeadOID, PRHeadOID string
+	ChangesBy          []string
+	// NewBy and NewAt are DashCount's.
+	NewBy string
+	NewAt time.Time
 	// Edit: a proposal of rewriting the pull request's title and body is there.
 	Edit bool
 	// States are the change's threads by their state as the user sees them.
@@ -41,6 +49,9 @@ type CrossChange struct {
 	Wait                 AgentWait
 	UnreadAt, AwaitingAt ThreadPlace
 }
+
+// MaxChangesBy is how many of those who ask for changes a CrossChange names.
+const MaxChangesBy = 3
 
 // PlaceKind is what a ThreadPlace names.
 type PlaceKind string
@@ -100,6 +111,10 @@ type DashCount struct {
 	WaitingAt     time.Time
 	WaitingThread ThreadID
 	OpenRequestAt time.Time
+	// NewBy is who wrote the newest of GitHub's comments the user has not seen (a login; ""
+	// for none, or one that is no login's form), and NewAt when (NewestNew).
+	NewBy string
+	NewAt time.Time
 }
 
 // AgentWait is what the user waits an agent for: since when (zero: nothing), and what: a

@@ -248,6 +248,46 @@ type CrossRow struct {
 	AwaitingSince *time.Time `json:"-"`
 	// LocalTalk is what the TUI's section 3 shows of the talk with the agent. Out of JSON.
 	LocalTalk
+	// MineGitHub is what the preview of the TUI's section 2 says of GitHub. Out of JSON.
+	MineGitHub
+}
+
+// MineGitHub is what the dashboard's preview says of one's own pull request besides its
+// row's (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.5), as last synced.
+type MineGitHub struct {
+	// ChangesBy are the logins of those who ask for changes (review.MaxChangesBy at most).
+	ChangesBy []termsafe.Text `json:"-"`
+	// Heads is whether the change's head is GitHub's.
+	Heads HeadsState `json:"-"`
+	// NewBy is who wrote the newest comment not seen ("" when not known), NewAt when.
+	NewBy termsafe.Text `json:"-"`
+	NewAt time.Time     `json:"-"`
+}
+
+// HeadsState is how the change's head and GitHub's compare.
+type HeadsState int
+
+const (
+	HeadsUnknown HeadsState = iota
+	HeadsSame
+	HeadsDiffer
+)
+
+// mineGitHubOf is change c's, its values checked.
+func mineGitHubOf(c review.CrossChange) MineGitHub {
+	out := MineGitHub{NewBy: termsafe.VisibleText(ViewerLogin(c.NewBy)), NewAt: c.NewAt}
+	for _, s := range c.ChangesBy {
+		if s = ViewerLogin(s); s != "" && len(out.ChangesBy) < review.MaxChangesBy {
+			out.ChangesBy = append(out.ChangesBy, termsafe.VisibleText(s))
+		}
+	}
+	if review.ValidOID(c.HeadOID) && review.ValidOID(c.PRHeadOID) {
+		out.Heads = HeadsDiffer
+		if c.HeadOID == c.PRHeadOID {
+			out.Heads = HeadsSame
+		}
+	}
+	return out
 }
 
 // LocalTalk is what of one's own change's talk with the agent the dashboard's section 3
@@ -347,6 +387,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r.Lane = review.LaneOf(string(c.Lane))
 	r.Unread, r.AwaitingSince = ConvMarksOf(c.Marks)
 	r.LocalTalk = localTalkOf(c)
+	r.MineGitHub = mineGitHubOf(c)
 	return r
 }
 
