@@ -1321,6 +1321,9 @@ func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	if c.inner.moveOut {
 		c.leaving = false // moveDue goes back, and cleans up before the store is closed
 	}
+	if c.leaving {
+		c.saidLeaving(msg)
+	}
 	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
 		return tea.Batch(cmd, c.leave())
 	}

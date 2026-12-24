@@ -178,6 +178,7 @@ var (
 	// The fast-forward's screen.
 	tFFOnlyPublished = i18n.New("PR を出した変更で使えます (GitHub のブランチにだけあるコミットを取り込む)", "for a change with a pull request (takes in the commits only GitHub's branch has)")
 	tFFDone          = i18n.NewN("GitHub のコミットを %d つ取り込みました", "took in %d commit from GitHub", "took in %d commits from GitHub")
+	tFFFailed        = i18n.New("GitHub のコミットを取り込めませんでした: %s", "could not take in GitHub's commits: %s")
 	tFFTitle         = i18n.New("GitHub のコミットを取り込む (早送り) ─ ", "take in GitHub's commits (fast-forward) ─ ")
 	tFFKeys          = i18n.New("y 取り込む  esc やめる", "y take in  esc cancel")
 	tFFTaking        = i18n.New("GitHub のコミットを取り込んでいます…", "taking in GitHub's commits…")

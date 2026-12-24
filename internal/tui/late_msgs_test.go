@@ -89,12 +89,11 @@ var lateMsgs344 = map[string]struct {
 	"refreshedMsg":      {byAny, "ctrl+r's end is said anywhere"},
 	"readMsg":           {byAny, "a failure is said anywhere; the mark moved on the overview of its change"},
 	"cleanedMsg":        {byAny, "what was cleaned up is said anywhere"},
-	// By hand: the end of a write, whose screen is looked for by the change it was of.
-	"ffDoneMsg":     {byHand, "the fast-forward's screen of its change"},
-	"refsDoneMsg":   {byAny, "said anywhere; its screen (v) closed"},
-	"askDoneMsg":    {byAny, "said anywhere; its screen (v) closed"},
-	"layoutMsg":     {byAny, "a failure to keep the split is said anywhere"},
-	"editorDoneMsg": {byAny, "the input open; its folder is removed either way"},
+	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
+	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
+	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
+	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
 
 	// The key screen. By hand: wkMsg's owner is compared once for all of them, before the
 	// screen sees any, and one of a screen gone into is handed on to it.

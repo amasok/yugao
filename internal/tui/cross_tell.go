@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/amasok/yugao/internal/termsafe"
+import tea "charm.land/bubbletea/v2"
 
 // What the view's writes, and those of a repository's screen on its way out, ended with is
 // told on the screen on show then (#347): on the way in or out it is kept for the next one.
@@ -23,7 +23,19 @@ func (c *CrossModel) tellErr(err error) {
 	}
 	c.setErr(err)
 	if c.opening != "" {
-		c.keepUnsaid(termsafe.ErrorText(err).String(), true)
+		c.keepUnsaid(c.status, true)
+	}
+}
+
+// saidLeaving keeps what the screen gone into said of msg on the way out of it, where the
+// view closes it right after: the end of what the user waits for there.
+func (c *CrossModel) saidLeaving(msg tea.Msg) {
+	if t, ok := msg.(trackedMsg); ok {
+		msg = t.msg
+	}
+	switch msg.(type) {
+	case ffDoneMsg:
+		c.keepUnsaid(c.inner.status, c.inner.isErr)
 	}
 }
 

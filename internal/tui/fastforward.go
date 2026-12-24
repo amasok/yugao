@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,20 +34,24 @@ type (
 	}
 	ffDoneMsg struct {
 		id  string
+		n   int // the commits it was to take in
 		res readmodel.FFResult
 		err error
 	}
 )
 
-// openFastForward reads the fast-forward's screen of the open change: anew (F in the
-// overview; again nil), or again's, saying note.
+// openFastForward reads the fast-forward's screen: anew, of the open change (F in the
+// overview; again nil), or again's of its own change, whichever is open, saying note.
 func (m *Model) openFastForward(again *ffView, note string) tea.Cmd {
-	if m.opt.FastForward == nil || m.ov == nil {
+	if m.opt.FastForward == nil || m.ov == nil && again == nil {
 		return nil
 	}
-	id, f := m.ov.ID, m.opt.FastForward
+	f := m.opt.FastForward
+	var id string
 	if again != nil {
-		again.reading = true
+		id, again.reading = again.pv.ChangeID, true
+	} else {
+		id = m.ov.ID
 	}
 	m.setStatus(tPubAsking.In(m.lang))
 	ask := prepAsk{id: id, note: note, reread: again != nil, at: askedFor[*ffView](m)}
@@ -97,31 +102,55 @@ func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
 	})
 }
 
-func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
-	ff := viewOf[*ffView](m)
-	if ff == nil || msg.id != ff.pv.ChangeID {
-		return nil
+// ffOf is the fast-forward's screen of change id, on show or under others (nil: none).
+func (m *Model) ffOf(id string) *ffView {
+	for _, v := range slices.Backward(m.stack) {
+		if ff, ok := v.(*ffView); ok && ff.pv.ChangeID == id {
+			return ff
+		}
 	}
-	ff.busy = false
+	return nil
+}
+
+// gotFFDone is the end of a fast-forward: told wherever the user is by then (#347). Away
+// from its screen, why it was not done says what was not.
+func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
+	ff := m.ffOf(msg.id)
+	if ff != nil {
+		ff.busy = false
+	}
+	onIt := ff != nil && m.top() == view(ff)
+	failed := func(why string) { m.status, m.isErr = tFFFailed.F(m.lang, why), true }
+	guide := msg.res.Guide
 	switch {
-	case msg.err != nil:
+	case msg.err != nil && onIt:
 		m.setErr(msg.err)
 		return nil
+	case msg.err != nil:
+		failed(readmodel.MessageText(m.lang, msg.err).String())
+		return nil
 	case msg.res.Done:
-		n := len(ff.pv.Commits) + ff.pv.More
-		m.drop(ff)
-		status := tFFDone.N(m.lang, n, n)
+		if ff != nil {
+			m.drop(ff)
+		}
+		status := tFFDone.N(m.lang, msg.n, msg.n)
 		for _, w := range msg.res.Warnings {
 			status += " (" + w.String() + ")"
 		}
 		m.setStatus(status)
 		return m.reload()
-	case msg.res.Guide != nil && msg.res.Guide.Reason == string(outbox.FFRunsChanged):
-		return m.openFastForward(ff, msg.res.Guide.Text.String())
-	case msg.res.Guide != nil:
-		ff.pv.Guide = msg.res.Guide
-		ff.off = 0
-		m.status = ""
+	case guide != nil && ff != nil && guide.Reason == string(outbox.FFRunsChanged):
+		return m.openFastForward(ff, guide.Text.String())
+	case guide != nil:
+		if ff != nil {
+			ff.pv.Guide = guide
+			ff.off = 0
+		}
+		if onIt {
+			m.status = ""
+		} else {
+			failed(guide.Text.String())
+		}
 		return m.reload()
 	}
 	return nil
@@ -168,10 +197,11 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 		fs.busy = true
 		m.setStatus(tFFTaking.In(m.lang))
 		pv, f := fs.pv, m.opt.FastForward
-		return func() tea.Msg {
+		// Counted: going out of the repository waits for it, its screen closed or not.
+		return m.track(func() tea.Msg {
 			res, err := f.RunFastForward(m.ctx, me, pv)
-			return ffDoneMsg{id: pv.ChangeID, res: res, err: err}
-		}
+			return ffDoneMsg{id: pv.ChangeID, n: len(pv.Commits) + pv.More, res: res, err: err}
+		})
 	}
 	return nil
 }

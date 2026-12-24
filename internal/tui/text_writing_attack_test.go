@@ -329,7 +329,7 @@ func TestWritingCountsSingularAndPlural(t *testing.T) {
 		}
 		ff := &ffView{pv: pv}
 		m.pushView(ff)
-		m.gotFFDone(ffDoneMsg{id: "chg_x", res: readmodel.FFResult{Done: true}})
+		m.gotFFDone(ffDoneMsg{id: "chg_x", n: c.commits + c.more, res: readmodel.FFResult{Done: true}})
 		if !strings.HasPrefix(m.status, c.want) {
 			t.Errorf("%d+%d commits: status %q, want %q", c.commits, c.more, m.status, c.want)
 		}
