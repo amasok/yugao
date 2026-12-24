@@ -246,7 +246,7 @@ func (v *refsView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "backspace":
 		if t := v.text(); *t != "" {
-			*t = (*t)[:len(*t)-1]
+			*t = dropLast(*t)
 			v.edited()
 		}
 		return nil

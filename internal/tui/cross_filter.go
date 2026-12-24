@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The filter of R's screen 1 (/): the typed text and the line that shows it. The
@@ -78,14 +77,8 @@ func (c *CrossModel) filterKey(k tea.KeyPressMsg) tea.Cmd {
 		c.filtering = false
 	case "esc":
 		c.filtering, c.filter = false, ""
-	case "backspace":
-		if r := []rune(c.filter); len(r) > 0 {
-			c.filter = string(r[:len(r)-1])
-		}
 	default:
-		if k.Text != "" && len([]rune(c.filter)) < 100 {
-			c.filter += termsafe.Visible(termsafe.String(k.Text))
-		}
+		filterInput.key(&c.filter, k)
 	}
 	c.cursor = 0
 	c.selKey = ""

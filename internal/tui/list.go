@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // listView is the list of the changes (the bottom of the stack): its cursor and filter.
@@ -191,14 +190,8 @@ func (l *listView) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		l.filtering = false
 	case "esc":
 		l.filtering, l.filter = false, ""
-	case "backspace":
-		if r := []rune(l.filter); len(r) > 0 {
-			l.filter = string(r[:len(r)-1])
-		}
 	default:
-		if k.Text != "" && len([]rune(l.filter)) < 100 {
-			l.filter += termsafe.String(k.Text)
-		}
+		listFilterInput.key(&l.filter, k)
 	}
 	l.cursor = 0
 	l.clamp(m)

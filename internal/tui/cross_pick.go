@@ -81,10 +81,6 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 			p.filtering = false
 		case "esc":
 			p.filtering, p.filter = false, ""
-		case "backspace":
-			if r := []rune(p.filter); len(r) > 0 {
-				p.filter = string(r[:len(r)-1])
-			}
 		case "space", " ":
 			p.toggle(rows)
 		case "down":
@@ -92,9 +88,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		case "up":
 			p.cursor = max(p.cursor-1, 0)
 		default:
-			if k.Text != "" && len([]rune(p.filter)) < 100 {
-				p.filter += termsafe.Visible(termsafe.String(k.Text))
-			}
+			filterInput.key(&p.filter, k)
 		}
 		if p.filter != before {
 			p.cursor = 0

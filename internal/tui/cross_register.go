@@ -284,15 +284,9 @@ func (c *CrossModel) ghKey(k tea.KeyPressMsg) tea.Cmd {
 		case "esc":
 			c.closeRegister()
 			c.setStatus(tGhCancel.In(c.lang))
-		case "backspace":
-			if r := []rune(g.input); len(r) > 0 {
-				g.input = string(r[:len(r)-1])
-			}
 		default:
 			// Every other character goes into the input, . - _ g included (design-tui.md 1.1).
-			if k.Text != "" && len([]rune(g.input)) < maxOwnerInput {
-				g.input += termsafe.Visible(termsafe.String(k.Text))
-			}
+			ownerEntry.key(&g.input, k)
 		}
 		return nil
 	}
@@ -304,10 +298,6 @@ func (c *CrossModel) ghKey(k tea.KeyPressMsg) tea.Cmd {
 			g.filtering = false
 		case "esc":
 			g.filtering, g.filter = false, ""
-		case "backspace":
-			if r := []rune(g.filter); len(r) > 0 {
-				g.filter = string(r[:len(r)-1])
-			}
 		case "space", " ":
 			g.toggle(rows)
 		case "down":
@@ -315,9 +305,7 @@ func (c *CrossModel) ghKey(k tea.KeyPressMsg) tea.Cmd {
 		case "up":
 			g.cursor = max(g.cursor-1, 0)
 		default:
-			if k.Text != "" && len([]rune(g.filter)) < 100 {
-				g.filter += termsafe.Visible(termsafe.String(k.Text))
-			}
+			filterInput.key(&g.filter, k)
 		}
 		if g.filter != before {
 			g.cursor = 0
