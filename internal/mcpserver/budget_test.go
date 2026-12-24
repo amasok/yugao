@@ -14,7 +14,7 @@ import (
 // initialize give them.
 func TestTextBudget(t *testing.T) {
 	t.Parallel()
-	descLimits := map[string]int{"get_status": 1200, "list_events": 1000, "list_threads": 1000, "open_in_tui": 1300}
+	descLimits := map[string]int{"get_status": 1200, "list_events": 1000, "list_threads": 1000, "open_in_tui": 1300, "draft_reply": 1000}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for _, repos := range []bool{false, true} {
 			for _, set := range []string{"default", "all"} {

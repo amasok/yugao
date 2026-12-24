@@ -36,7 +36,7 @@ DDD の考え方で、ドメイン・アプリケーション層・リポジト�
 | [0112](adr/0112-web-approval-with-user-verification.md) | 人の入口に、本人確認 (WebAuthn) つきの手元の Web の承認 (`user:web`) を足す |
 | [0113](adr/0113-global-registry-and-bare-worktrees.md) | 横断の画面を全体の登録 (`repos.toml`) に広げ、bare の形と worktree を扱う |
 | [0120](adr/0120-chrome-extension-entry.md) | Chrome の拡張を、聞くだけの入り口 (`user:chrome`) として Native Messaging でつなぐ |
-| [0121](adr/0121-agent-withdraws-stale-line-drafts.md) | 見直しの中でだけ、エージェントが自分の古い行の案を取り下げられる (提案) |
+| [0121](adr/0121-agent-withdraws-stale-line-drafts.md) | 見直しの中でだけ、エージェントが自分の古い行の案を取り下げられる |
 
 ## 仕様 (OpenSpec)
 

@@ -152,6 +152,14 @@ var (
 	tCIFailedOf  = i18n.New("CI が失敗しています (%s)", "CI failed (%s)")
 )
 
+// tWithdrawn is what the overview and the screen to send tell of the drafts an agent withdrew.
+var tWithdrawn = i18n.NewN("エージェントが案を %d 件取り下げています (agent タブで読んで戻せます)",
+	"the agent withdrew %d draft (read and restore it on the agent tab)",
+	"the agent withdrew %d drafts (read and restore them on the agent tab)")
+
+// WithdrawnNote is that an agent withdrew n drafts the user has not put back.
+func WithdrawnNote(l i18n.Lang, n int) string { return tWithdrawn.N(l, n, n) }
+
 // joined is list joined with the list separator of i18n.Default().
 func joined(list []string) string { return strings.Join(list, tListJoin.In(i18n.Default())) }
 

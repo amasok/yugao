@@ -160,6 +160,10 @@ type Thread struct {
 	// resolved (openspec/changes/archive/2026-12-23-review-parity design.md 3.2): what it shows is "sent", with
 	// the draft posted (ReplyDraft). The screens' only.
 	Sent bool `json:"-"`
+	// Withdrawn: the thread has a line draft an agent withdrew and the user did not put back
+	// (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章). The TUI's only: no agent is
+	// told.
+	Withdrawn bool `json:"-"`
 }
 
 // ThreadTalk is a local thread's talk with the agent as the screens show it: its state of
@@ -222,6 +226,9 @@ type ReplyDraft struct {
 	// Version is a draft's version (from 1; none for a reply sent): an agent's rewrite of
 	// its proposal makes the next (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	Version int `json:"version,omitempty"`
+	// Restored: an agent withdrew it and the user put it back, and it is still of the version
+	// then (#316). The TUI's only, as Thread.Withdrawn.
+	Restored bool `json:"-"`
 }
 
 // Plan is a thread's plan: how it is to be fixed, never sent to GitHub

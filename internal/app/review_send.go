@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -180,6 +181,14 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		}
 		if ok {
 			out.Proposal = proposalView(prop, c, s)
+		}
+		// Told until the next review is approved, whatever is pushed meanwhile (#316,
+		// openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章): only how many.
+		if out.WithdrawnTold, err = withdrawnTold(tx, c, s.all); err != nil {
+			return err
+		}
+		if n := len(out.WithdrawnTold); n > 0 {
+			out.Warnings = append(out.Warnings, WithdrawnNote(i18n.Default(), n))
 		}
 		ths, err := tx.Threads(c.ID)
 		if err != nil {
@@ -676,6 +685,17 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 		if pv.AsProposed() {
 			if err := proposalStands(tx, pv, c, s); err != nil {
 				return err
+			}
+		}
+		// The approval ends the word of what was withdrawn: one the screen did not tell is
+		// told first (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 6 章).
+		told, err := withdrawnTold(tx, c, s.all)
+		if err != nil {
+			return err
+		}
+		for _, w := range told {
+			if !slices.Contains(pv.WithdrawnTold, w) {
+				return ErrChanged
 			}
 		}
 		var rls []outbox.ReviewLine

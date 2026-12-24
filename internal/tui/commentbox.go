@@ -35,6 +35,7 @@ var toneYou, toneAuthor, toneAgent, toneDraft, toneBot, toneOther lipgloss.Style
 // a width after an indent.
 type commentBlock struct {
 	head string
+	grey string // the words of head drawn grey ("" none)
 	tone lipgloss.Style
 	body func(indent string, width int) []string
 	// src is the comment's text (its body depends on nothing else), so that its framed
@@ -115,7 +116,11 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 	// written by the agent or the user): shown as not sent (#81). S sends it.
 	if head := ghDraftHead(m.lang, th); head != "" {
 		r := ghDraft(th)
-		out = append(out, commentBlock{head: head, tone: toneDraft, mdWhole: true, body: func(indent string, width int) []string {
+		grey := ""
+		if restoredDraft(r) {
+			grey = tWdRestored.In(m.lang)
+		}
+		out = append(out, commentBlock{head: head, grey: grey, tone: toneDraft, mdWhole: true, body: func(indent string, width int) []string {
 			var b []string
 			if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(m.lang, parts), width)))
@@ -257,7 +262,24 @@ func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 		e, tone = gl().Heavy, tone.Bold(true)
 	}
 	rows := m.framedBody(b, w)
-	return frameRows(e, tone, stHeader.Inherit(b.tone), b.head, rows, w, len(rows)+2, true)
+	st, title := b.title(w)
+	return frameRows(e, tone, st, title, rows, w, len(rows)+2, true)
+}
+
+// title is b's heading for a frame of w cells and its style: in the frame's tone, the words
+// b.grey among them grey.
+func (b commentBlock) title(w int) (lipgloss.Style, string) {
+	st := stHeader.Inherit(b.tone)
+	if b.grey != "" {
+		if pre, post, ok := strings.Cut(cut(b.head, w-6), b.grey); ok {
+			out := st.Render(pre) + stDim.Render(b.grey)
+			if post != "" {
+				out += st.Render(post)
+			}
+			return lipgloss.NewStyle(), out
+		}
+	}
+	return st, b.head
 }
 
 // boxHead is a comment's heading: its writer's mark and name (@login for GitHub's) from the

@@ -36,7 +36,7 @@ const appPkgPath = modulePath + "/internal/app"
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "DraftReplyFor",
 		"DraftRewrite", "Finish", "GroupApprovals", "MarkAddressed", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "SetRefs",
-		"StartReview", "Take", "UpdateDescription"},
+		"StartReview", "Take", "UpdateDescription", "WithdrawDraft"},
 	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
 		"OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "ThreadMessages", "Threads", "Wait", "WaitRequests",
 		"WaitThreadMessages"},

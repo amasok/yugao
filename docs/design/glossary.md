@@ -39,6 +39,8 @@
 | GitHub のスレッド | GitHub thread / `Thread.Origin = github` | GitHub の review thread を写したスレッド。GitHub の node id を持つ |
 | 会話のスレッド | conversation / `gh_subject = conversation` | PR の会話 (PR へのコメントとレビューの本文) を、1 つの変更に 1 つだけのスレッドにまとめたもの |
 | 返信の下書き | reply draft / `GHReply` | GitHub のスレッド (と会話のスレッド) に送るための下書き。エージェントかユーザーが書き、ユーザーが承認して送る。ローカルのやりとりのコメント (`sent_local`) とは別のもの |
+| 取り下げ | withdraw / `WithdrawDraft` | 頼まれた見直しの中で、エージェントが自分の古い行の案を送るものから外すこと。文と理由は残る。人が案を消す「捨てる」(`Discard`) とは別の操作 ([ADR 0121](adr/0121-agent-withdraws-stale-line-drafts.md)) |
+| 戻す | restore / `RestoreDraft` | 取り下げられた案を、人が受け入れ待ちに戻すこと。受け入れるのは別の操作 |
 | 送るもの | picked | ユーザーが対応の画面で「送る」に入れた返信の下書き。確認の画面の初めの選択になる |
 | 渡さない | hold | ユーザーが「エージェントに渡さない (対応しない)」と決めた GitHub のスレッド。関係者でない人と bot だけのスレッドは初めから渡さない |
 | 返事がまだ | awaiting / `gh_awaiting` | 解決されておらず、GitHub の最後のコメントが viewer 以外の人のものである GitHub のスレッド。GitHub の値だけで決まる |

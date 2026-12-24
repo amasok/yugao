@@ -69,6 +69,8 @@ type fakeChange struct {
 	drafts []readmodel.DraftItem
 	// reqs are the change's requests to the agents (ask_agent.go).
 	reqs []readmodel.Request
+	// withdrawn are the drafts an agent withdrew (withdrawn.go).
+	withdrawn []readmodel.WithdrawnDraft
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -270,6 +272,23 @@ func (q *fakeQuery) Drafts(_ context.Context, viewer actor.Actor, ref string) (r
 		return readmodel.Drafts{}, err
 	}
 	return readmodel.Drafts{SchemaVersion: 1, ChangeID: ref, Drafts: append([]readmodel.DraftItem{}, c.drafts...)}, nil
+}
+
+// WithdrawnDrafts are the drafts the test put as withdrawn (fakeChange.withdrawn), the
+// newest first and at most 100 as app gives them, the user's only.
+func (q *fakeQuery) WithdrawnDrafts(_ context.Context, viewer actor.Actor, ref string) (readmodel.WithdrawnDrafts, error) {
+	if viewer != me {
+		return readmodel.WithdrawnDrafts{}, fmt.Errorf("withdrawn drafts read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.WithdrawnDrafts{}, err
+	}
+	ws := slices.Clone(c.withdrawn)
+	slices.SortStableFunc(ws, func(a, b readmodel.WithdrawnDraft) int { return b.At.Compare(a.At) })
+	return readmodel.WithdrawnDrafts{Drafts: ws[:min(len(ws), review.MaxWithdrawnListed)], Total: len(ws)}, nil
 }
 
 // ProposalVersions are the versions the test put (fakeQuery.versions), the user's only.
