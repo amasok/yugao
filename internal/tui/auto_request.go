@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -21,6 +22,13 @@ var (
 	tAutoPlans   = i18n.New("対応案 %s", "plans %s")
 	tAutoHint    = i18n.New("新しいコメントは @ で頼むか、設定 [agent] auto_request で自動にできます",
 		"Ask about new comments with @, or let yugao ask by itself with the setting [agent] auto_request")
+
+	tPrevGitHub     = i18n.New("GitHub", "GitHub")
+	tPrevNew        = i18n.New("新しい", "new")
+	tPrevChangesBy  = i18n.New("変更の依頼 (%s)", "changes requested (%s)")
+	tPrevHeadSame   = i18n.New("head 同じ", "same head")
+	tPrevHeadDiffer = i18n.New("head 違う", "head differs")
+	tPrevNewCount   = i18n.New("%s %s 件", "%s %s")
 )
 
 // kindAuto is the author's kind of what yugao wrote as the user's setting says
@@ -66,6 +74,57 @@ func (c *CrossModel) watchedLocal(r readmodel.DashRow, s string) string {
 // yugao may ask about by itself.
 func minePreview(r readmodel.DashRow) bool {
 	return r.Section == readmodel.DashMine && r.Imported() && !r.Closed && r.Number > 0 && r.Change != nil
+}
+
+// mineGitHubLines are the preview's lines of GitHub on a pull request of the user's, as last
+// synced: the review's state (who asks for changes), the checks and whether the heads are
+// the same; and the threads with something new, by whom and when the newest was written.
+func (c *CrossModel) mineGitHubLines(r readmodel.DashRow, w int, now time.Time) []string {
+	l, g := c.lang, r.Change
+	sep := tSep.In(l)
+	var out []string
+	if g.PRState == review.PROpen {
+		state := decisionWord(l, g.ReviewDecision)
+		// (GitHub gives no decision where no review is required)
+		if len(g.ChangesBy) > 0 && (g.ReviewDecision == "" || g.ReviewDecision == "CHANGES_REQUESTED") {
+			names := make([]string, len(g.ChangesBy))
+			for i, s := range g.ChangesBy {
+				names[i] = oneLine(s)
+			}
+			state = tPrevChangesBy.F(l, strings.Join(names, ", "))
+		}
+		if state == "" {
+			state = tGhOpen.In(l)
+		}
+		rest := ""
+		if m := dashCI(g.Checks); m != "" {
+			rest += sep + tDashPrevCI.F(l, m)
+		}
+		room := w - 1 - previewName
+		switch g.Heads {
+		case readmodel.HeadsSame:
+			// (without room, who asks says more than that nothing differs)
+			if s := rest + sep + tPrevHeadSame.In(l); cellWidth(state+s) <= room {
+				rest = s
+			}
+		case readmodel.HeadsDiffer:
+			rest += sep + tPrevHeadDiffer.In(l)
+		}
+		// Long names are cut, not what follows them.
+		state = cut(state, max(room-cellWidth(rest), 1))
+		out = append(out, previewLine(tPrevGitHub.In(l), state+rest, w))
+	}
+	if n := r.States.New; !r.Many && n > 0 {
+		s := tPrevNewCount.F(l, gl().New, unreadCount(n))
+		if !g.NewAt.IsZero() {
+			if g.NewBy != "" {
+				s += " " + oneLine(g.NewBy)
+			}
+			s += sep + ago(l, now, g.NewAt)
+		}
+		out = append(out, previewLine(tPrevNew.In(l), s, w))
+	}
+	return out
 }
 
 // mineAgentLines are the preview's lines of the agent on a pull request of the user's: who

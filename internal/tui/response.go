@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -474,9 +475,64 @@ func hiddenPartsWarn(lang i18n.Lang, parts []string) string {
 	return tHiddenParts.F(lang, strings.Join(parts, tHiddenPartsSep.In(lang)))
 }
 
-// respHeader is the response screen's heading: the pull request, the first writer, the
-// place, where the thread is among GitHub's and its state.
+// respHeader is the response screen's heading on one's own pull request
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.2): the place, whose thread it
+// is, where it is among GitHub's, its state and the talk's. Without room for all, whose
+// thread and then where it is among them go, and the place is cut last.
 func (m *Model) respHeader(th readmodel.Thread) string {
+	if m.ov != nil && isTheirs(m.ov.BoardItem) {
+		return m.respHeaderTheirs(th)
+	}
+	l := m.lang
+	head := tRespAt.F(l, ghWhere(l, th))
+	if m.ov != nil && m.ov.PRNumber != 0 {
+		head = "#" + itoa(m.ov.PRNumber) + " › " + head
+	}
+	state := ghUserWord(l, ghUserKind(th))
+	switch r := th.Draft(); {
+	case th.State == string(review.ThreadResolved) || th.GitHub != nil && th.GitHub.Gone:
+	case r != nil && r.Picked || th.GitHub != nil && th.GitHub.ResolveOnSend:
+		state = tRespToSend.In(l)
+	case ghUserKind(th) == ghOpen && hasMark(th, review.StatusUnreplied):
+		state = tStateOpen.In(l) // (a draft of the user's not put in to send)
+	}
+	if !th.AskedAt.IsZero() {
+		// The talk's state beside GitHub's (3.6): its seconds go on with each poll.
+		state += tSep.In(l) + tRespAwaiting.F(l, gl().Waiting, watchFor(l, m.opt.Now().Sub(th.AskedAt)))
+	}
+	nth := ""
+	gh := m.ghThreads()
+	for i := range gh {
+		if gh[i].ID == th.ID {
+			nth = tRespNth.F(l, i+1, len(gh))
+		}
+	}
+	of := ""
+	if first, _ := ghComments(th); len(first) > 0 && !conversation(th) { // (the conversation is nobody's)
+		of = tRespOf.F(l, ghLogin(first[0]))
+		if first[0].GitHub != nil && first[0].GitHub.Mine {
+			of = tRespOfYou.In(l)
+		}
+	}
+	w := max(m.width, 20) - 1
+	if c := m.opt.Crumb; c != "" {
+		w -= cellWidth(c) + 1
+	}
+	const gap = "   "
+	rest := ""
+	for _, parts := range [][]string{{of, nth, state}, {nth, state}, {state}} {
+		parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
+		rest = strings.Join(parts, tSep.In(l))
+		if cellWidth(head+gap+rest) <= w {
+			break
+		}
+	}
+	return cut(cut(head, max(w-cellWidth(gap+rest), 12))+gap+rest, w)
+}
+
+// respHeaderTheirs is the heading on another person's pull request: the pull request, the
+// first writer, the place, where the thread is among GitHub's and its state.
+func (m *Model) respHeaderTheirs(th readmodel.Thread) string {
 	s := ""
 	if m.ov != nil && m.ov.PRNumber != 0 {
 		s = "PR #" + itoa(m.ov.PRNumber) + " "
@@ -579,11 +635,12 @@ func holdWord(l i18n.Lang, g *readmodel.ThreadGitHub) string {
 	return tHoldAuto.In(l)
 }
 
+// box is a choice's box, before what it chooses.
 func box(on bool) string {
 	if on {
-		return "[✓"
+		return "[✓]"
 	}
-	return "[ "
+	return "[ ]"
 }
 
 // respLines are the response screen's body; it notes where each section starts.

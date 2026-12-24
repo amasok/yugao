@@ -181,7 +181,7 @@ var crossColumns = map[string][]string{
 	"outbox":       {"id", "change_id", "approval_id", "approval_kind", "kind", "payload", "state", "created_at", "updated_at"},
 	// How the cleanup after a merge went (crossMerged).
 	"merge_cleanups": {"change_id", "approval_id", "step", "state", "reason", "owner", "lease_until", "updated_at"},
-	"pr_snapshots":   {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
+	"pr_snapshots":   {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author", "reviewers"},
 	"rounds":         {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":       {"change_id"},
 	"gh_replies":     {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
@@ -401,6 +401,7 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 	for i := range out.Changes {
 		n := counts[out.Changes[i].ID]
 		out.Changes[i].States, out.Changes[i].Drafts, out.Changes[i].Proposals = n.States, n.Drafts, n.Proposals
+		out.Changes[i].NewBy, out.Changes[i].NewAt = n.NewBy, n.NewAt
 	}
 	if !many {
 		if err := fillLocal(ctx, tx, out.Changes, counts); err != nil {
@@ -615,6 +616,35 @@ func hasColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) er
 	return nil
 }
 
+// maxReviewersJSON is the longest list of reviewers changesBy reads (in characters).
+const maxReviewersJSON = 64 << 10
+
+// changesBy are the logins of the repository's people (anyone can review a public one's)
+// who ask for changes of change id's pull request as last synced, review.MaxChangesBy at
+// most. The list is not trusted: what is not a list of reviewers names nobody.
+func changesBy(ctx context.Context, tx *sql.Tx, id string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT CASE WHEN e.type = 'object' THEN `+txt("json_extract(e.value, '$.login')", "64")+` ELSE '' END
+FROM pr_snapshots s, json_each(CASE WHEN length(s.reviewers) <= ?2 AND json_valid(s.reviewers) THEN s.reviewers ELSE '[]' END) e
+WHERE s.change_id = ?1 AND CASE WHEN e.type = 'object'
+  THEN json_extract(e.value, '$.state') = 'CHANGES_REQUESTED' AND json_extract(e.value, '$.insider') = 1 ELSE 0 END
+LIMIT ?3`, id, maxReviewersJSON, review.MaxChangesBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var login string
+		if err := rows.Scan(&login); err != nil {
+			return nil, err
+		}
+		if review.ValidLogin(login) {
+			out = append(out, login)
+		}
+	}
+	return out, rows.Err()
+}
+
 // crossCounts reads the counts of change c (design.md 5.2 の 2).
 func crossCounts(ctx context.Context, tx *sql.Tx, c *review.CrossChange) error {
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM threads WHERE change_id = ? AND origin = 'local' AND state IN ('open', 'addressed')`,
@@ -638,14 +668,18 @@ FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DE
 	var decision, checks sql.NullString
 	err = tx.QueryRowContext(ctx, `SELECT `+txt("state", "16")+`, substr(CAST(review_decision AS TEXT), 1, 32),
   CASE WHEN json_valid(checks) THEN substr(CAST(json_extract(checks, '$.state') AS TEXT), 1, 32) END,
-  substr(CAST(synced_at AS TEXT), 1, 64)
-FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced)
+  substr(CAST(synced_at AS TEXT), 1, 64), `+txt("head_oid", "64")+`,
+  (SELECT `+txt("c.head_oid", "64")+` FROM changes c WHERE c.id = pr_snapshots.change_id)
+FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced, &c.PRHeadOID, &c.HeadOID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	c.ReviewDecision, c.Checks = decision.String, checks.String
 	if synced.Valid {
 		c.SyncedAt = parseTime(synced.String)
+	}
+	if c.ChangesBy, err = changesBy(ctx, tx, c.ID); err != nil {
+		return err
 	}
 	var handed sql.NullString
 	err = tx.QueryRowContext(ctx, `SELECT substr(CAST(handed_off_at AS TEXT), 1, 64) FROM rounds

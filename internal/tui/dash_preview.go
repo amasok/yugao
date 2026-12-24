@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -156,7 +157,7 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	}
 	if tab == tabOverview && r.Imported() && !r.Closed && r.Section != readmodel.DashApprovals {
 		if minePreview(r) {
-			out = append(out, c.mineAgentLines(r, w, now)...)
+			out = append(append(out, c.mineGitHubLines(r, w, now)...), c.mineAgentLines(r, w, now)...)
 		}
 		out = append(out, c.dashAskBox(r, w)...)
 	}
@@ -179,7 +180,8 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		if a := ago(c.lang, now, r.Updated); a != "" {
 			when = append(when, tDashPrevWhen.F(l, a))
 		}
-		if m := dashCI(r.Checks); m != "" {
+		// (one's own open pull request's is on its line of GitHub: mineGitHubLines)
+		if m := dashCI(r.Checks); m != "" && !(minePreview(r) && r.Change.PRState == review.PROpen) {
 			when = append(when, tDashPrevCI.F(l, m))
 		}
 		if r.GHDraft {

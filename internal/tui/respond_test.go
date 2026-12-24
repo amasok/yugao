@@ -37,7 +37,7 @@ func draftedOnScreen(t *testing.T, f *pubFixture, r *run) {
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
 	r.key("a")
-	r.waitFor("[✓ 送るに入れた]")
+	r.waitFor("[✓] 送る")
 	r.key("q")
 	r.waitFor("S 返信を送る")
 }

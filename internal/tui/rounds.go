@@ -130,13 +130,18 @@ func (m *Model) approvers() []readmodel.PRReviewer {
 	return out
 }
 
+// mergeApproved reports whether one's own pull request is approved and can be merged.
+func (m *Model) mergeApproved() bool {
+	return m.ov.Merge != nil && m.ov.Merge.Ready && len(m.approvers()) > 0
+}
+
 // publishedTitles are the forms of what the heading says of a published change, the longest
 // first: that it is approved and can be merged, the round after an answer was sent, or its
 // pull request's number (design-respond.md 4.2).
 func (m *Model) publishedTitles() []string {
 	ov, l := m.ov, m.lang
 	switch {
-	case ov.Merge != nil && ov.Merge.Ready && len(m.approvers()) > 0:
+	case m.mergeApproved():
 		return []string{tTurnApproved.In(l), tTurnApprovedShort.In(l)}
 	case len(ov.Rounds) > 0 && !m.prClosed():
 		s := tRoundN.F(l, len(ov.Rounds)+1)

@@ -18,6 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -650,29 +651,68 @@ func (c *commentsTab) tallRow(m *Model, th readmodel.Thread, w int) []string {
 	return []string{head, metaLine(strings.Repeat(" ", 11), w-1, threadWho(m, th), when, count)}
 }
 
+// maxPeople is how many people the right column names.
+const maxPeople = 6
+
+// person is one who wrote on the pull request's threads: the name and the part.
+type person struct {
+	name string
+	role review.ThreadRole
+}
+
+// people are those who wrote on the open change's threads, in the order met, maxPeople at
+// most, each with the part told by the comment's writer (never by whose thread it is on).
+// The user is named by the login, when it is known.
+func (m *Model) people() []person {
+	viewer, author := "", ""
+	if pr := m.ov.PR; pr != nil {
+		viewer = oneLine(pr.ViewerLogin)
+		if pr.Author != nil {
+			author = oneLine(pr.Author.Login)
+		}
+	}
+	if !isTheirs(m.ov.BoardItem) {
+		author = viewer // (the user's first: RoleOf)
+	}
+	var out []person
+	for _, th := range m.ov.Threads {
+		for _, cm := range th.Comments {
+			if len(out) >= maxPeople {
+				return out
+			}
+			p := person{name: writerName(m.lang, cm), role: review.RoleYou}
+			if mine := cm.AuthorKind == "user" || cm.GitHub != nil && cm.GitHub.Mine; mine {
+				if viewer != "" {
+					p.name = viewer
+				}
+			} else {
+				kind := ""
+				if cm.GitHub != nil {
+					kind = cm.GitHub.AuthorType
+				}
+				p.role = review.RoleOf(actor.Actor(cm.Author.String()), kind, viewer, author)
+			}
+			if !slices.ContainsFunc(out, func(o person) bool { return strings.EqualFold(o.name, p.name) }) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // sideLines are the right column: the people of the pull request, and the thread selected.
 func (c *commentsTab) sideLines(m *Model, th *readmodel.Thread, w int) []string {
 	out := []string{stHeader.Render(cut(" "+tComPeople.In(m.lang), w-1))}
-	seen := map[string]bool{}
-	for _, th := range m.ov.Threads {
-		for i, cm := range th.Comments {
-			if len(seen) >= 6 {
-				break
-			}
-			name := writerName(m.lang, cm)
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
-			role := ""
-			if i == 0 {
-				role = roleWord(m.lang, th.Role)
-			}
-			if cm.GitHub != nil && cm.GitHub.AuthorType == "Bot" {
-				role = tRoleBot.In(m.lang)
-			}
-			out = append(out, cut("  "+name+" "+stDim.Render(role), w-1))
-		}
+	people := m.people()
+	names := 0
+	for _, p := range people {
+		names = max(names, cellWidth(p.name))
+	}
+	for _, p := range people {
+		role := roleWord(m.lang, string(p.role))
+		// The parts in one column; a long name is cut for them.
+		n := min(names, max(w-1-2-2-cellWidth(role), 1))
+		out = append(out, cut("  "+fit(p.name, n)+"  "+stDim.Render(role), w-1))
 	}
 	out = append(out, "", stHeader.Render(cut(" "+tComSelected.In(m.lang), w-1)))
 	if th == nil {

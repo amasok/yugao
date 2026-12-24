@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The places and states of design-screens.md 2 章 (key-hints stage 2) on the review
@@ -43,6 +44,11 @@ func hintCases2() []hintCase {
 				mod(m)
 			}
 		}
+	}
+	approved := func(m *Model) {
+		m.ov.Merge = &readmodel.MergeState{Ready: true, State: "CLEAN"}
+		m.ov.PR = &readmodel.PRState{State: "OPEN", ReviewDecision: "APPROVED",
+			Reviewers: []readmodel.PRReviewer{{Login: "octocat", State: "APPROVED", Insider: true}}}
 	}
 	failed := func(approval string) []readmodel.PublishOp {
 		return []readmodel.PublishOp{{ID: "op1", Approval: approval, Kind: "k", State: "failed"}}
@@ -95,6 +101,11 @@ func hintCases2() []hintCase {
 		{"overview, before the PR, stuck", ov(func(m *Model) { m.ov.Outbox = failed("publish_pr") }), []string{"P", "r", "x", "d", "t", "?"}, []i18n.Text{tKeyReapproveP}},
 		{"overview, before the PR, the agent's", ov(func(m *Model) { m.ov.Turn = "agent" }), []string{"T", "d", "t", "C", "?"}, nil},
 		{"overview, after the PR", ov(published(nil)), []string{"S", "enter", "d", "t", "s", "?"}, []i18n.Text{tKeySendReplies}},
+		{"overview, after the PR, approved", ov(published(approved)), []string{"M", "d", "t", "o", "?"}, []i18n.Text{tKeyMerge}},
+		{"overview, after the PR, approved, a line to paste", ov(published(func(m *Model) { approved(m); m.paste = map[string]string{m.ov.ID: "x"} })),
+			[]string{"M", "d", "t", "c", "?"}, []i18n.Text{tKeyMerge}},
+		{"overview, after the PR, approved, not to be merged yet", ov(published(func(m *Model) { approved(m); m.ov.Merge = &readmodel.MergeState{Why: []termsafe.Text{"x"}} })),
+			[]string{"S", "enter", "d", "t", "s", "?"}, []i18n.Text{tKeySendReplies}},
 		{"overview, after the PR, sending", ov(published(func(m *Model) {
 			m.ov.Outbox = []readmodel.PublishOp{{ID: "op1", Approval: "respond_pr", Kind: "k", State: "pending"}}
 		})), []string{"enter", "d", "t", "s", "C", "?"}, []i18n.Text{tKeyWholeComment}},

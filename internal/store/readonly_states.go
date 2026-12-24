@@ -177,6 +177,12 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 			// either.)
 			talk := talks[t.th.ID].OfKind(t.th.Kind(ch.of))
 			n.States.Add(review.StatusWithTalk(t.th, t.cms, t.mark, ch.viewer, ch.prAuthor, talk))
+			if c, ok := review.NewestNew(t.th, t.cms, t.mark, ch.viewer); ok && c.CreatedAt.After(n.NewAt) {
+				n.NewBy, n.NewAt = "", c.CreatedAt
+				if by := review.LoginOf(c.Author); review.ValidLogin(by) {
+					n.NewBy = by
+				}
+			}
 			n.Drafts += t.drafts
 			n.Proposals += t.proposals
 			n.Plans += t.plans
