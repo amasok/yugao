@@ -25,14 +25,17 @@ const maxNameBytes = 20
 // nothing told, or draws it as other text: a link's title, what is after the language of a
 // block of code, a cell past a table's columns, a reference's definition, a link in an image's
 // alt, the end of a URL too long, an entity that is not drawn as GitHub does (#315). It is for
-// the screens that show all of a text. In a block of a file (Doc.Source) the definitions at
-// the top are those added to it, not its text.
+// the screens that show all of a text. Of a block of a file (Doc.Source) the first own bytes
+// are its text, and the definitions after them were added to it; own is 0 for any other text.
 //
 // Those are looked for one by one, and then every letter of src has to be in what is drawn or
 // in what Markdown takes for itself: a place not thought of makes the body raw, and does not
 // hide what is there.
-func dropsText(doc ast.Node, src []byte, block bool) bool {
-	c := dropCheck{src: src, block: block, drawn: make([]bool, len(src)), left: map[rune]int{}, used: map[string]bool{}}
+func dropsText(doc ast.Node, src []byte, own int) bool {
+	if own <= 0 {
+		own = len(src)
+	}
+	c := dropCheck{src: src, own: own, drawn: make([]bool, len(src)), left: map[rune]int{}, used: map[string]bool{}}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if _, ok := n.(*ast.Image); ok {
 			if entering {
@@ -70,7 +73,7 @@ func dropsText(doc ast.Node, src []byte, block bool) bool {
 // dropCheck is what dropsText knows of a body.
 type dropCheck struct {
 	src   []byte
-	block bool         // src is a block of a file, with definitions added
+	own   int          // the definitions from here on are not the body's
 	drawn []bool       // by byte of src
 	left  map[rune]int // letters not drawn, less those that are accounted for
 	alt   int          // how many images' alts the node visited is in
@@ -128,8 +131,8 @@ func (c *dropCheck) visit(n ast.Node) {
 		if v.Info != nil {
 			info := bytes.TrimSpace(v.Info.Segment.Value(c.src))
 			c.name(info)
-			// (of a block with nothing in it, nothing at all is drawn)
-			if len(info) > 0 && strings.TrimSpace(segmentsText(v.Lines(), c.src)) == "" {
+			// (of a block with nothing seen in it, nothing tells that there is one)
+			if len(info) > 0 && strings.TrimFunc(segmentsText(v.Lines(), c.src), blankRune) == "" {
 				c.lost = true
 			}
 		}
@@ -158,12 +161,18 @@ func (c *dropCheck) visit(n ast.Node) {
 	case *east.TableRow:
 		c.lost = c.lost || c.moreCells(v)
 	case *ast.LinkReferenceDefinition:
-		if _, top := v.Parent().(*ast.Document); top && c.block {
+		if l := v.Lines(); l.Len() > 0 && l.At(0).Start >= c.own {
 			c.drawsAll(v.Lines()) // (it has a block of its own)
 			return
 		}
 		c.defs = append(c.defs, v)
 	}
+}
+
+// blankRune reports whether r, which termsafe leaves in a text, is not seen: a space, a joiner
+// or the braille pattern with no dots.
+func blankRune(r rune) bool {
+	return unicode.IsSpace(r) || r == 0x200c || r == 0x200d || r == 0x2800
 }
 
 // entity is a reference to a character as CommonMark has it: with its ";".

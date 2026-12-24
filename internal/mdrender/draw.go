@@ -135,7 +135,7 @@ func draw(text string, width int, theme Theme) Result {
 	if tooMuch(doc, clampWidth(width)) {
 		return Result{Text: text, Reason: TooMuch}
 	}
-	if dropsComment(doc, src) || theme&wholeTheme != 0 && dropsText(doc, src, theme&blockTheme != 0) {
+	if dropsComment(doc, src) || theme&wholeTheme != 0 && dropsText(doc, src, theme.ownBytes()) {
 		return Result{Text: text, Reason: Dropped}
 	}
 	tables := tablesOf(doc, src, theme&wholeTheme != 0) // (before makeSafe takes the links out)

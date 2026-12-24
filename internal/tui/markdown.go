@@ -44,12 +44,12 @@ type mdJob struct {
 	body  string
 	width int
 	whole bool // with its comments and its URLs whole (mdTheme)
-	block bool // a block of a file (mdrender.Theme.WithFileBlock)
+	own   int  // for a block of a file, the bytes of its own (mdrender.Theme.WithFileBlock)
 }
 
 // theme is t, the theme of the screens, for j.
 func (j mdJob) theme(t mdrender.Theme) mdrender.Theme {
-	return t.WithWhole(j.whole).WithFileBlock(j.block)
+	return t.WithWhole(j.whole).WithFileBlock(j.own)
 }
 
 type (

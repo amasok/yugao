@@ -35,7 +35,8 @@ func TestThemeWithASCII(t *testing.T) {
 		}
 	}
 	// A theme other than the two is Dark's, ASCII or not.
-	if Theme(33|asciiTheme).normal() != Dark|asciiTheme || Theme(33).normal() != Dark || Light.WithASCII(true).normal() != Light|asciiTheme {
-		t.Errorf("normal: %d %d", Theme(33|asciiTheme).normal(), Theme(33).normal())
+	const other Theme = 1<<21 | 1 // (a bit past those of the marks)
+	if (other|asciiTheme).normal() != Dark|asciiTheme || other.normal() != Dark || Light.WithASCII(true).normal() != Light|asciiTheme {
+		t.Errorf("normal: %d %d", (other | asciiTheme).normal(), other.normal())
 	}
 }

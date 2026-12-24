@@ -104,12 +104,26 @@ func NewDoc(src []byte) (*Doc, error) {
 }
 
 // Source is the Markdown to draw for block i on its own (give it to Renderer.Render, with a
-// theme WithFileBlock):
+// theme WithFileBlock of its OwnBytes):
 //   - the link reference definitions the block uses are added after it, so that [a][ref]
 //     still resolves;
 //   - an item of an ordered list keeps its number (it does not start again at 1);
 //   - front matter and definitions come as a code block, not drawn.
 func (d *Doc) Source(i int) string {
+	s := d.ownSource(i)
+	switch d.Blocks[i].Kind {
+	case KindParagraph, KindHeading, KindListItem, KindQuote, KindTable:
+		s += d.defsFor(s)
+	}
+	return s
+}
+
+// OwnBytes is how much of Source(i), from its start, is the block's own: the definitions added
+// are after it. It is for Theme.WithFileBlock.
+func (d *Doc) OwnBytes(i int) int { return len(d.ownSource(i)) }
+
+// ownSource is Source without the definitions added.
+func (d *Doc) ownSource(i int) string {
 	b := d.Blocks[i]
 	lines := d.lines[b.StartLine-1 : b.EndLine]
 	switch b.Kind {
@@ -120,12 +134,7 @@ func (d *Doc) Source(i int) string {
 			lines = renumber(lines, n)
 		}
 	}
-	s := strings.Join(lines, "\n") + "\n"
-	switch b.Kind {
-	case KindParagraph, KindHeading, KindListItem, KindQuote, KindTable:
-		s += d.defsFor(s)
-	}
-	return s
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // Raw is the lines of block i as the file has them (through termsafe, without the \n): what

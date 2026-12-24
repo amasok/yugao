@@ -55,6 +55,7 @@ func TestDroppedText(t *testing.T) {
 		"long URL alone":             "<" + long + ">",
 		"language of an empty block": "```secret\n```",
 		"language of a blank block":  "```secret\n\n  \n```",
+		"language of an unseen one":  "```secret\n\u2800\n```",
 		"entity not drawn":           "a&#x202e;b",
 		"entity of a control":        "a&#31;b",
 		"entity of a tag":            "a&#xE0041;b",
@@ -84,7 +85,7 @@ func TestDroppedText(t *testing.T) {
 // with the links' URLs, and what the file has beside them is in the definitions' own block.
 func TestDroppedTextOfBlocks(t *testing.T) {
 	t.Parallel()
-	block := Dark.WithWhole(true).WithFileBlock(true)
+	block := func(d *Doc, i int) Theme { return Dark.WithWhole(true).WithFileBlock(d.OwnBytes(i)) }
 	const defs = "[a]: https://a.example/ \"title\"\n[b]: <https://b.example/x y>\n  'title\n  more'\n[c]: https://c.example/(c) (title)\n"
 	d, err := NewDoc([]byte("[a] [b] [c]\n\n- [a]\n\n> [d]\n>\n> [d]: https://d.example/\n\n> [e]\n>\n> [e]: https://e.example/ \"secret\"\n\n" + defs))
 	if err != nil {
@@ -95,12 +96,12 @@ func TestDroppedTextOfBlocks(t *testing.T) {
 		"", strings.Join(strings.Fields(defs), " "),
 	} {
 		if want == "" {
-			if res := renderAs(t, d.Source(i), 200, block); res.Reason != Dropped {
+			if res := renderAs(t, d.Source(i), 200, block(d, i)); res.Reason != Dropped {
 				t.Errorf("block %d: %v", i, res.Reason)
 			}
 			continue
 		}
-		if got, _ := oneLineOf(t, d.Source(i), 200, block); got != want {
+		if got, _ := oneLineOf(t, d.Source(i), 200, block(d, i)); got != want {
 			t.Errorf("block %d: %q, want %q", i, got, want)
 		}
 	}
@@ -113,7 +114,7 @@ func TestDroppedTextOfBlocks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res := renderAs(t, d.Source(0), 200, block); res.Raw() || !strings.Contains(d.Source(0), "]: https://") {
+		if res := renderAs(t, d.Source(0), 200, block(d, 0)); res.Raw() || !strings.Contains(d.Source(0), "]: https://") {
 			t.Errorf("%q: %v", d.Source(0), res.Reason)
 		}
 		if res := renderAs(t, d.Source(0), 200, Dark.WithWhole(true)); res.Reason != Dropped {
@@ -124,6 +125,9 @@ func TestDroppedTextOfBlocks(t *testing.T) {
 	for _, s := range []string{
 		"[a]: https://a.example/ \"UNSEEN\"\ntext", "# h\n[a]: https://a.example/ \"UNSEEN\"\n# [a]", "- a\n\n[a]: https://a.example/ \"UNSEEN\"",
 		"- a\n\n  [a]: https://a.example/ \"UNSEEN\"", "> a\n\n[b]: /b\n[a]: https://a.example/ \"UNSEEN\"\n\n[a]",
+		// Lines that are a definition only when the block is drawn on its own.
+		"text\n[//]: # (UNSEEN)\n|---|---|", "text\n[a]: https://a.example/ \"UNSEEN\"\n|---|---|\n\n[a]: https://a.example/",
+		"[a]: https://a.example/ \"x\n" + strings.Repeat("y\n", 1100) + "UNSEEN\"", "[a]: https://a.example/ \"x\n" + strings.Repeat("y\n", 1100) + "\"\n[//]: # (UNSEEN)",
 	} {
 		d, err := NewDoc([]byte(s))
 		if err != nil {
@@ -131,10 +135,10 @@ func TestDroppedTextOfBlocks(t *testing.T) {
 		}
 		seen := false
 		for i := range d.Blocks {
-			seen = seen || strings.Contains(renderAs(t, d.Source(i), 200, block).Text, "UNSEEN")
+			seen = seen || strings.Contains(renderAs(t, d.Source(i), 200, block(d, i)).Text, "UNSEEN")
 		}
 		if !seen {
-			t.Errorf("%q: the title is not seen", s)
+			t.Errorf("%.80q: the title is not seen", s)
 		}
 	}
 }
@@ -145,7 +149,7 @@ func TestDroppedTextNotThoughtOf(t *testing.T) {
 	t.Parallel()
 	for src, want := range map[string]bool{"a": false, "a\n---!": false, "a b": true, "a 秘": true, "aa": true} {
 		doc := newParser().Parse(gtext.NewReader([]byte("a")))
-		if got := dropsText(doc, []byte(src), false); got != want {
+		if got := dropsText(doc, []byte(src), 0); got != want {
 			t.Errorf("%q: %v", src, got)
 		}
 	}

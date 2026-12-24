@@ -124,18 +124,24 @@ func (t Theme) WithWhole(on bool) Theme {
 	return t &^ wholeTheme
 }
 
-// blockTheme marks a theme for a block of a file (Doc.Source): the definitions Source adds are
-// not text of the block, so that none of them makes it raw (#315). Without wholeTheme it says
-// nothing. It must not be used for any other text: what a definition says would not be told.
-const blockTheme Theme = 16
+// blockTheme are the bits of a theme for a block of a file that hold the length of the block's
+// own text (WithFileBlock), in units of blockUnit. MaxBodyBytes fits in them.
+const (
+	blockUnit  Theme = 16
+	blockTheme Theme = (1<<17 - 1) * blockUnit
+)
 
-// WithFileBlock is t for what Doc.Source returns (on), or for any other text (off).
-func (t Theme) WithFileBlock(on bool) Theme {
-	if on {
-		return t | blockTheme
-	}
-	return t &^ blockTheme
+// WithFileBlock is t for a block of a file: own bytes of its own (Doc.OwnBytes), then the
+// definitions Doc.Source adds to it, which are not text of the block, so that none of them
+// makes it raw (#315). What the block has itself counts, however it is read. With own 0, t is
+// for any other text. Without wholeTheme it says nothing. The length is in the theme so that it is in
+// the cache's key: the same text with more or less of its own may be drawn or raw.
+func (t Theme) WithFileBlock(own int) Theme {
+	return t&^blockTheme | Theme(min(max(own, 0), MaxBodyBytes))*blockUnit
 }
+
+// ownBytes is the length WithFileBlock was given: 0 for a text that is not a block of a file.
+func (t Theme) ownBytes() int { return int(t & blockTheme / blockUnit) }
 
 // themeMarks are the marks a theme may have beside Dark or Light.
 const themeMarks = asciiTheme | plainTheme | wholeTheme | blockTheme
