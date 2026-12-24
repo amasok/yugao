@@ -371,18 +371,31 @@ func (s *Server) routes() []route {
 	}
 }
 
+// serveRoute answers r with its route of routes, those of `yugao web`.
+func (s *Server) serveRoute(w http.ResponseWriter, r *http.Request, routes []route) {
+	s.gate.serveRoute(w, r, routes, routeUse{name: "yugao web", cross: s.cross, touch: s.touch})
+}
+
 // getAsset answers the embedded file name.
-func (s *Server) getAsset(name string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) { s.serveAsset(w, name) }
+func (g *gate) getAsset(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { g.serveAsset(w, name) }
+}
+
+// routeUse is what a server's table of routes is served with.
+type routeUse struct {
+	name  string // the server, in the log of a refused POST
+	cross bool   // the crossOnly routes are found
+	touch func() // called for a touch route (nil: the server has no idle stop)
 }
 
 // serveRoute answers r with its route of routes, or as not found. The method and the
-// guards of a POST are checked here, whatever the route: a handler never does it.
-func (s *Server) serveRoute(w http.ResponseWriter, r *http.Request, routes []route) {
+// guards of a POST are checked here, whatever the route: a handler never does it, and is
+// not reached (nor does it change anything) by a request they refuse.
+func (g *gate) serveRoute(w http.ResponseWriter, r *http.Request, routes []route, use routeUse) {
 	i := slices.IndexFunc(routes, func(rt route) bool {
 		return rt.path == r.URL.Path || (rt.prefix && strings.HasPrefix(r.URL.Path, rt.path))
 	})
-	if i < 0 || (routes[i].crossOnly && !s.cross) {
+	if i < 0 || (routes[i].crossOnly && !use.cross) {
 		http.NotFound(w, r)
 		return
 	}
@@ -391,11 +404,11 @@ func (s *Server) serveRoute(w http.ResponseWriter, r *http.Request, routes []rou
 		methodNotAllowed(w, rt.method)
 		return
 	}
-	if rt.method != http.MethodGet && !s.allowPost(w, r, "yugao web") {
+	if rt.method != http.MethodGet && !g.allowPost(w, r, use.name) {
 		return
 	}
-	if rt.touch {
-		s.touch()
+	if rt.touch && use.touch != nil {
+		use.touch()
 	}
 	rt.handler(w, r)
 }
