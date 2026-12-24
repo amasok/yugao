@@ -3,7 +3,7 @@
 [日本語](../../guide/chrome.md)
 
 > [!NOTE]
-> This needs a version newer than v0.24.0. If `yugao chrome --help` works, you have it.
+> This needs v0.25.0 or later. If `yugao chrome --help` works, you have it.
 
 **What you get**: on a pull request page of GitHub, you ask your agent about a line of the diff, and the answer shows under it. Nothing is written to GitHub.
 
