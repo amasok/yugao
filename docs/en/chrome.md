@@ -35,7 +35,7 @@ It shows the yugao and git that Chrome will run and the environment they get (`X
 - The panel goes with the pull request of the tab you are looking at.
 - When an answer comes, the panel changes at once, and the icon gets **the number of talks with a new answer**. A talk leaves the number when you open it.
 - What you are writing is kept for each talk until Chrome is closed. Reloading the extension deletes it.
-- If the connection is cut while sending, it connects again and checks whether the question arrived. If it did not, your text stays in the field; press again. It is never sent again by itself.
+- If the connection is cut while sending, it connects again and checks whether the question arrived. If it did not, your text stays in the field; press again. It is never sent again by itself. When it says "Whether it was sent is not known", look at the talk before pressing (with the text unchanged, it does not become two).
 - A message is up to 16 KiB, and there are up to 10 writes a minute and 120 an hour.
 - For an agent to answer, it has to be watching the talks. When it says "No agent is found watching", ask yours to "watch the talks of this change" ([agents.md](agents.md)). Your question is kept, so there is no need to write it again.
 - The talks of a closed pull request are only to read. Open a talk with a proposal (of a reply or a fix) in the TUI.

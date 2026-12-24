@@ -60,6 +60,9 @@ for (const lang of ['ja', 'en']) {
       await shot('list-closed');
       await show({ ...sample(), theirs: true, watch: { state: 'none', names: [] } });
       await shot('list-theirs');
+      await panel.click('.row', '14');
+      await shot('talk-unwatched');
+      await panel.click('button', back);
       await show({ places: {}, items: {} });
       await shot('empty');
       for (const kind of ['not_registered', 'no_change', 'store_new', 'failed']) {
@@ -77,6 +80,12 @@ for (const lang of ['ja', 'en']) {
       await panel.click('button', lang === 'ja' ? 'もう一度確かめる' : 'Check again');
       await sleep(500);
       await shot('state-version');
+      await page.goto('https://github.com/acme/tasknote/pull/7');
+      await shot('state-version-first');
+      host.up = false;
+      await panel.click('button', lang === 'ja' ? 'もう一度確かめる' : 'Check again');
+      await sleep(1500);
+      await shot('state-lost-first');
       await page.goto('https://github.com/acme/tasknote');
       await shot('no-pr');
     } finally {

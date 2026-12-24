@@ -1,7 +1,7 @@
 // Tries to break the extension: pull requests overtaking each other, the worker stopped or the
 // connection cut at a bad moment, answers of a wrong form, the bounds (lib.mjs's host and browser).
 //
-//   node internal/chromeinstall/testdata/browser/cases_attack.mjs [part of a case's name]
+//   npm run chrome:attack [-- <part of a case's name>]
 import assert from 'node:assert/strict';
 import { FakeHost, launch, sleep, until, word } from './lib.mjs';
 
@@ -164,6 +164,83 @@ const cases = {
     await page.evaluate(u => history.pushState({}, '', u), URL7);
     await sleep(600);
     assert.equal((await page.badge())[0], '', 'the count of #42 stays on #7');
+  },
+
+  // More pull requests open than are watched (8): the one in sight must still be read.
+  async 'the ninth pull request, brought back to sight, is read'({ browser, panel, page, host }) {
+    for (let n = 101; n <= 108; n++) await browser.openPage(`${BASE}${n}`);
+    assert.ok(await panel.has('この PR はまだ手元にありません'));
+    host.say('acme/tasknote', 42, 'th_b', 'agent:cli', '見張りの外での答え');
+    await page.front();
+    assert.ok(await panel.has('filter_test.go'), await panel.text());
+    assert.ok(await badgeIs(page, '1'));
+    assert.ok(host.of('watch').at(-1).prs.some(p => p.pr === 42) && host.of('watch').at(-1).prs.length === 8);
+  },
+
+  // A number the host does not take must not stop the others.
+  async 'a tab of a number too large does not stop the others'({ browser, panel, host }) {
+    host.prs['acme/tasknote#7'] = seven();
+    host.hook = q => q.cmd === 'watch' && q.prs.some(p => p.pr > 1e9) ? { error: 'bad_request' } : undefined;
+    await browser.openPage(`${BASE}1500000000`);
+    await browser.openPage(URL7);
+    assert.ok(await panel.has('seven.go'), await panel.text());
+  },
+
+  async 'the worker stopped while sending: the panel does not stay sending'({ browser, panel, host }) {
+    await panel.click('.row', '32 行目');
+    await panel.type('止まる質問');
+    host.hook = q => q.cmd === 'say' ? null : undefined;
+    await panel.click('button.p');
+    assert.ok(await until(() => host.of('say').length === 1));
+    await killWorker(browser);
+    assert.ok(await panel.has('送れていませんでした', '.status'), await panel.text('.status'));
+    assert.equal(await panel.value(), '止まる質問');
+    assert.equal(host.of('say').length, 1);
+  },
+
+  async 'the worker stopped, then send pressed: sent, or said why not'({ browser, panel, host }) {
+    await panel.click('.row', '32 行目');
+    await panel.type('止まった後の質問');
+    await killWorker(browser);
+    await panel.click('button.p');
+    assert.ok(await until(async () => host.of('say').length === 1 || (await panel.text('.status')).includes('送れませんでした')), await panel.text('.status'));
+    if (!host.of('say').length) {
+      assert.equal(await panel.value(), '止まった後の質問');
+      assert.ok(await until(() => panel.eval(`!document.querySelector('button.p').disabled`))); // connected again
+      await panel.click('button.p');
+      assert.ok(await until(() => host.of('say').length === 1));
+    }
+  },
+
+  // Not known is not the same as not sent.
+  async 'whether it was sent cannot be asked: said so, and the mark kept'({ panel, host }) {
+    await panel.click('.row', '32 行目');
+    await panel.type('届いたか分からない');
+    host.hook = q => {
+      if (q.cmd === 'sent') return { error: 'unavailable' };
+      if (q.cmd !== 'say' || host.of('say').length > 1) return undefined;
+      host.say(q.repo, q.pr, q.thread, 'user:chrome', q.body, q.mark);
+      host.cut();
+      return null;
+    };
+    await panel.click('button.p');
+    assert.ok(await panel.has('送れたか確かめられませんでした', '.status'), await panel.text('.status'));
+    assert.equal(await panel.value(), '届いたか分からない');
+    await panel.click('button.p');
+    assert.ok(await until(async () => await panel.value() === ''));
+    assert.equal(host.of('say')[1].mark, host.of('say')[0].mark);
+    assert.equal(host.prs['acme/tasknote#42'].items.th_b.filter(x => x.body === '届いたか分からない').length, 1);
+  },
+
+  async 'a read without its items: the talk is read again once the host is well'({ panel, host }) {
+    let bad = true;
+    host.hook = q => q.cmd === 'read' && bad ? { result: {} } : undefined;
+    await panel.click('.row', '14 行目');
+    assert.ok(await panel.has('会話を読めませんでした', '.status'));
+    bad = false;
+    host.say('acme/tasknote', 42, 'th_a', 'agent:cli', '直った後の答え');
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('直った後の答え', '.talk'), await panel.text());
   },
 };
 

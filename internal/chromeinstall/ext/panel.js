@@ -106,7 +106,7 @@ function draw() {
     open?.close();
     open = null;
   }
-  $('where').textContent = [pr, watchLine(view.talks)].filter(Boolean).join(say('sep'));
+  $('where').textContent = [pr, off() ? '' : watchLine(view.talks)].filter(Boolean).join(say('sep'));
   $('where').hidden = !pr;
   if (open) return open.see(view, talkIn(view.talks, open.at.thread));
 

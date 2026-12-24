@@ -42,7 +42,7 @@ const changed = () => tell({ type: 'changed' });
 // ---- Which pull requests are open --------------------------------------------------------
 
 const REPO = /^[A-Za-z0-9][\w-]{0,99}\/[\w.-]{1,100}$/;
-const isPR = m => typeof m?.repo === 'string' && REPO.test(m.repo) && Number.isInteger(m.pr) && m.pr >= 1 && m.pr <= 2147483647;
+const isPR = m => typeof m?.repo === 'string' && REPO.test(m.repo) && Number.isInteger(m.pr) && m.pr >= 1 && m.pr <= 1e9; // the host's bounds: it refuses a whole list for one past them
 
 const isTalk = m => isPR(m) && typeof m.thread === 'string'; // "": the whole change
 
@@ -67,8 +67,13 @@ async function askTab(id) {
   if (told.get(id) === n) setTab(id, w);
 }
 
+// use has the tab as the one used last. Its pull request may be out of the watched ones, when
+// many are open: it is taken in again.
 function use(id) {
-  if (kept.tabs[id]) kept.tabs[id].at = Date.now();
+  const t = kept.tabs[id];
+  if (!t) return;
+  t.at = Date.now();
+  if (t.repo && !prs.has(prKey(t.repo, t.pr))) sync();
 }
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -373,7 +378,7 @@ function confirm() {
       drafted(key);
     }, e => {
       if (e === LOST) return;
-      refused(d, e);
+      refused(d, { kind: 'unsure' }); // it may be there: the mark stays, for the same text
       drafted(key);
     }).finally(() => asking.delete(key));
   }
@@ -406,7 +411,11 @@ const fromPanel = {
   read: m => isTalk(m) && answer(call('read', { repo: m.repo, pr: m.pr, thread: m.thread, ...(m.after && { after: m.after }) })),
   draft: m => isTalk(m) && draftOf(talkKey(m)),
   write: m => isTalk(m) && setDraft(m),
-  say: m => isTalk(m) && send(m),
+  // say answers true when it is over. No answer: the worker was stopped on the way.
+  async say(m) {
+    if (isTalk(m)) await send(m);
+    return true;
+  },
   // shown: the talk is in sight, up to this answer.
   shown(m) {
     const seen = isTalk(m) && typeof m.answer === 'string' && kept.seen[prKey(m.repo, m.pr)];

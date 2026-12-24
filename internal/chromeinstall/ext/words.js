@@ -56,6 +56,7 @@ const WORDS = {
   sending: ['送っています…', 'Sending…'],
   checking: ['送れたか確かめています', 'Checking whether it was sent'],
   notSent: ['送れていませんでした。文は残してあります', 'It was not sent. Your text is kept'],
+  unsure: ['送れたか確かめられませんでした。会話を見てから送り直してください', 'Whether it was sent is not known. Look at the talk before sending again'],
   tooLong: ['長すぎます (16 KiB まで)', 'Too long (up to 16 KiB)'],
   rate: ['少し待ってから送ってください', 'Wait a little before sending'],
   rateFor: ['少し待ってから送ってください (あと {0} 秒)', 'Wait a little before sending ({0} s more)'],

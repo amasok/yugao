@@ -9,7 +9,8 @@
   "scripts": {
     "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive && bash scripts/check_design_size.sh",
     "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs",
-    "chrome:test": "node internal/chromeinstall/testdata/browser/cases.mjs"
+    "chrome:test": "node internal/chromeinstall/testdata/browser/cases.mjs",
+    "chrome:attack": "node internal/chromeinstall/testdata/browser/cases_attack.mjs"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.4.1",

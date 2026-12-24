@@ -79,7 +79,7 @@ const troubleOf = kind => ({ not_registered: 'notRegistered', no_change: 'noChan
 // whyNot says why a text was not sent, by the kind of refusal.
 function whyNot(d) {
   if (d.error === 'rate') return d.retry ? say('rateFor', d.retry) : say('rate');
-  const key = { not_sent: 'notSent', body: 'tooLong', closed: 'closed', drafts: 'drafts', not_shown: 'notShown', full: 'full', no_thread: 'noThread' }[d.error];
+  const key = { not_sent: 'notSent', unsure: 'unsure', body: 'tooLong', closed: 'closed', drafts: 'drafts', not_shown: 'notShown', full: 'full', no_thread: 'noThread' }[d.error];
   return say(key ?? 'sayFailed');
 }
 
@@ -164,7 +164,7 @@ class Talk {
         items = [];
         continue;
       }
-      if (!r?.ok) return false;
+      if (!Array.isArray(r?.ok?.items)) return false;
       items.push(...r.ok.items);
       if (!r.ok.more || !r.ok.items.length) break;
     }
@@ -252,7 +252,7 @@ class Talk {
     if (d.state === 'checking') return [say('checking')];
     if (this.view.error) return [say(troubleOf(this.view.error)), true, again()];
     if (this.shut()) return [this.shut()];
-    if (d.error && d.error !== 'lost') return [whyNot(d), true];
+    if (d.error) return [whyNot(d), true];
     if (new TextEncoder().encode(this.text.value).length > MAX_BODY) return [say('tooLong'), true];
     if (this.failed) return [say('readFailed'), true, again()];
     const t = this.view.talks, w = t?.watch;
@@ -280,10 +280,13 @@ class Talk {
     return !!text.trim() && !this.draft.state && !this.shut() && this.view.link === 'ok' && !!this.view.talks && new TextEncoder().encode(text).length <= MAX_BODY;
   }
 
-  send() {
+  async send() {
     if (!this.canSend()) return;
     this.draft = { ...this.draft, state: 'sending', error: '' };
     this.drawField();
-    ask({ type: 'say', ...this.at, text: this.text.value });
+    if (await ask({ type: 'say', ...this.at, text: this.text.value })) return;
+    // The worker was stopped on the way: asking wakes it, and it finds out what became of it.
+    const d = await ask({ type: 'draft', ...this.at });
+    if (d) this.take(d, false);
   }
 }
