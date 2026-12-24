@@ -173,7 +173,7 @@ func TestPeekAttackStaleGenerationDropped(t *testing.T) {
 	}
 	before := len(pm.conv.msgs)
 	old := r.c.peek.ticket() - 1
-	cmd := r.c.gotPeek(late.Of(old, tea.Msg(convMsg{key: pm.convKey(), msgs: readmodel.Messages{Messages: nil}, drafts: readmodel.Drafts{}})))
+	cmd := r.c.gotPeek(late.Of(old, tea.Msg(readFor(pm.convKey(), convRead{msgs: readmodel.Messages{Messages: nil}, drafts: readmodel.Drafts{}}))))
 	if cmd != nil || len(pm.conv.msgs) != before {
 		t.Errorf("old generation applied: cmd %v, msgs %d (was %d)", cmd != nil, len(pm.conv.msgs), before)
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Other people's pull requests in the repository's screen (openspec/changes/archive/2026-12-06-review-others
@@ -23,21 +24,22 @@ type othersPick struct {
 
 type (
 	othersReadMsg struct {
-		at  *lateSpot
-		o   readmodel.Others
 		err error
+		late.Reply[lateSpot, readmodel.Others]
 	}
 	// theirsSettingsMsg is what the fetch would use of the repository's settings, read
 	// before starting (number) or fetching (change) another person's pull request.
 	theirsSettingsMsg struct {
-		at     *lateSpot
+		err error
+		late.Reply[lateSpot, theirsSettings]
+	}
+	theirsSettings struct {
 		number int
 		change string
 		label  string
 		expect string
 		shown  []string
 		runs   []outbox.PushRun
-		err    error
 	}
 )
 
@@ -50,21 +52,17 @@ func (m *Model) readOthers() tea.Cmd {
 	sy, at := m.opt.Sync, m.spot()
 	return func() tea.Msg {
 		o, err := sy.Others(m.ctx)
-		return othersReadMsg{at: at, o: o, err: err}
+		return othersReadMsg{err: err, Reply: late.Of(at, o)}
 	}
 }
 
-func (m *Model) gotOthers(msg othersReadMsg) tea.Cmd {
-	if msg.err != nil {
-		m.setErr(msg.err)
-		return nil
-	}
+func (m *Model) gotOthers(o readmodel.Others) tea.Cmd {
 	m.status = ""
-	if len(msg.o.PRs) == 0 {
+	if len(o.PRs) == 0 {
 		m.setStatus(tTheirsNone.In(m.lang))
 		return nil
 	}
-	m.others = &othersPick{prs: msg.o.PRs}
+	m.others = &othersPick{prs: o.PRs}
 	return nil
 }
 
@@ -201,7 +199,7 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, number, expect, nil)
 			return startedMsg{c: c, res: res, err: err}
 		}
-		return theirsSettingsMsg{at: at, number: number, label: label, expect: expect, shown: shown, runs: runs, err: err}
+		return theirsSettingsMsg{err: err, Reply: late.Of(at, theirsSettings{number: number, label: label, expect: expect, shown: shown, runs: runs})}
 	})
 }
 
@@ -219,30 +217,26 @@ func (m *Model) fetchTheirs(id string) tea.Cmd {
 			res, err := sy.FetchTheirs(m.ctx, me, id, nil)
 			return syncMsg{id: id, res: res, err: err, manual: true}
 		}
-		return theirsSettingsMsg{at: at, change: id, shown: shown, runs: runs, err: err}
+		return theirsSettingsMsg{err: err, Reply: late.Of(at, theirsSettings{change: id, shown: shown, runs: runs})}
 	})
 }
 
 // gotTheirsSettings asks about the repository's settings, then starts or fetches with
 // them (the confirmation is for this once only).
-func (m *Model) gotTheirsSettings(msg theirsSettingsMsg) tea.Cmd {
-	if msg.err != nil {
-		m.setErr(msg.err)
-		return nil
-	}
+func (m *Model) gotTheirsSettings(ts theirsSettings) tea.Cmd {
 	m.status = ""
 	sy := m.opt.Sync
-	confirm := &app.TheirsConfirm{Runs: msg.runs}
-	text := tTheirsSettings.F(m.lang, strings.Join(msg.shown, tTheirsListSep.In(m.lang)))
+	confirm := &app.TheirsConfirm{Runs: ts.runs}
+	text := tTheirsSettings.F(m.lang, strings.Join(ts.shown, tTheirsListSep.In(m.lang)))
 	m.ask(text, func() tea.Cmd {
-		if msg.change != "" {
-			id := msg.change
+		if ts.change != "" {
+			id := ts.change
 			return m.track(func() tea.Msg {
 				res, err := sy.FetchTheirs(m.ctx, me, id, confirm)
 				return syncMsg{id: id, res: res, err: err, manual: true}
 			})
 		}
-		n, expect := msg.number, msg.expect
+		n, expect := ts.number, ts.expect
 		return m.track(func() tea.Msg {
 			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, n, expect, confirm)
 			return startedMsg{c: c, res: res, err: err}

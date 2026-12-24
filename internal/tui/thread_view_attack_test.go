@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -212,18 +211,18 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 		m.openThread("th_ghfirst0001")
 		rv := m.top().(*responseView)
 		open(m)
-		m.gotOrigin(originMsg{id: "th_ghfirst0001", err: errors.New("x")})
+		m.gotOrigin(originErr("th_ghfirst0001", "x"))
 		if rv.origin == nil {
 			t.Errorf("%s: origin dropped", name)
 		}
 		rv.fixBusy = "k" // the read it asked for
-		m.gotFixDiff(fixDiffMsg{key: "k", diff: readmodel.Diff{Note: "n"}})
+		m.gotFixDiff(readFor("k", fixDiffRead{diff: readmodel.Diff{Note: "n"}}))
 		if rv.fix == nil || rv.fixKey != "k" {
 			t.Errorf("%s: fix dropped: %+v", name, rv.fix)
 		}
 		// Another thread's code is not taken.
 		rv.origin = nil
-		m.gotOrigin(originMsg{id: "th_ghsecond002"})
+		m.gotOrigin(readFor("th_ghsecond002", originRead{}))
 		if rv.origin != nil {
 			t.Errorf("%s: another thread's origin taken", name)
 		}
@@ -234,10 +233,10 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 	m.pushView(m.dview)
 	m.pop()
 	m.pop()
-	if cmd := m.gotOrigin(originMsg{id: "th_ghfirst0001"}); cmd != nil {
+	if cmd := m.gotOrigin(readFor("th_ghfirst0001", originRead{})); cmd != nil {
 		t.Error("origin after close gave a command")
 	}
-	m.gotFixDiff(fixDiffMsg{key: "late", err: errors.New("e")})
+	m.gotFixDiff(fixErr("late", "e"))
 	if viewOf[*responseView](m) != nil {
 		t.Error("a response screen is left")
 	}
@@ -254,8 +253,8 @@ func TestAttackStackedResponsesKeepTheirOwn(t *testing.T) {
 	if a == b || a.thread == b.thread {
 		t.Fatalf("not two screens")
 	}
-	m.gotOrigin(originMsg{id: "th_ghsecond002", err: errors.New("b")})
-	m.gotOrigin(originMsg{id: "th_ghfirst0001", err: errors.New("a")})
+	m.gotOrigin(originErr("th_ghsecond002", "b"))
+	m.gotOrigin(originErr("th_ghfirst0001", "a"))
 	if b.origin == nil || !strings.Contains(b.origin.Missing, ": b") || a.origin == nil || !strings.Contains(a.origin.Missing, ": a") {
 		t.Errorf("origin: a %v b %v", a.origin, b.origin)
 	}

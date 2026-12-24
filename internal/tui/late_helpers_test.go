@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
@@ -32,6 +34,36 @@ func giveInner(c *CrossModel, msg tea.Msg) (tea.Model, tea.Cmd) { return giveVie
 func readOf[P comparable, T any](r late.Reply[P, T]) (v T) {
 	r.TakeOr(late.Slot[P]{}, func(x T) { v = x })
 	return v
+}
+
+// fetchedOf is the store of key read after its fetch, asked for now (at no place).
+func fetchedOf(c *CrossModel, key string, repo readmodel.CrossRepo, f *fetchFollow) fetchPeekMsg {
+	return fetchPeekMsg{key: key, Reply: late.Of(c.ticket(), fetchedRepo{repo: repo, follow: f})}
+}
+
+// wtOf is msg with what it read changed by edit, asked for now.
+func wtOf(c *CrossModel, msg wtListMsg, edit func(*wtRead)) wtListMsg {
+	read := readOf(msg.Reply)
+	edit(&read)
+	msg.Reply = late.Of(c.ticket(), read)
+	return msg
+}
+
+// readFor is the answer v of a reading for key.
+func readFor[T any](key string, v T) late.Reply[keyTicket, T] { return late.Of(keyTicket(key), v) }
+
+// originErr is the code of thread id not read, fixErr the fix's diff for key.
+func originErr(id, err string) originMsg { return readFor(id, originRead{err: errors.New(err)}) }
+func fixErr(key, err string) fixDiffMsg  { return readFor(key, fixDiffRead{err: errors.New(err)}) }
+
+// overviewOf is the overview of change id, read during at.
+func overviewOf(id string, at readSpan, ov readmodel.Overview) overviewMsg {
+	return late.Of(changeTicket(id), overviewRead{readSpan: at, ov: ov})
+}
+
+// versionsOf are the versions of thread th's proposals, read on change.
+func versionsOf(change string, vs []readmodel.ProposalVersion, err error) versionsMsg {
+	return versionsMsg{thread: "th", Reply: late.Of(changeTicket(change), versionsRead{vs: vs, err: err})}
 }
 
 // The readings of change id's confirmation screens, given at no place: they replace the

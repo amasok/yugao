@@ -41,7 +41,7 @@ func TestAttackRangeReadLateIsDropped(t *testing.T) {
 	if m.dview.rng.mode != app.RangeSent {
 		t.Fatalf("mode %s", m.dview.rng.mode)
 	}
-	m.gotRange(rangeMsg{key: late, diff: readmodel.Diff{Range: app.RangeSinceReview, Files: m.diff.Files}})
+	m.gotRange(readFor(late, rangeRead{diff: readmodel.Diff{Range: app.RangeSinceReview, Files: m.diff.Files}}))
 	if m.dview.rng.diff != nil {
 		t.Error("the late diff is shown as since the last sending")
 	}

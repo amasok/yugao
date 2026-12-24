@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The conversation with the agent and its proposals (openspec/changes/archive/2026-12-17-tui-redesign
@@ -85,15 +86,17 @@ type convState struct {
 	err       string
 }
 
-type convMsg struct {
-	key    string
-	msgs   readmodel.Messages
-	drafts readmodel.Drafts
-	reqs   readmodel.Requests
-	wds    readmodel.WithdrawnDrafts
-	sugs   []readmodel.WithdrawSuggestion
-	err    error
-}
+type (
+	convMsg  = late.Reply[keyTicket, convRead]
+	convRead struct {
+		msgs   readmodel.Messages
+		drafts readmodel.Drafts
+		reqs   readmodel.Requests
+		wds    readmodel.WithdrawnDrafts
+		sugs   []readmodel.WithdrawSuggestion
+		err    error
+	}
+)
 
 // convKey is what the conversation is read again on.
 func (m *Model) convKey() string {
@@ -113,18 +116,19 @@ func (m *Model) loadConv() tea.Cmd {
 	id, q := m.changeID, m.opt.Query
 	// (withdrawn or suggested on another person's pull request only, and not shown on the preview)
 	wd := m.ov.Role == "theirs" && !m.peeking
+	at := keyTicket(key)
 	return func() tea.Msg {
 		ms, err := q.Messages(m.ctx, me, id, "")
 		if err != nil {
-			return convMsg{key: key, err: err}
+			return late.Of(at, convRead{err: err})
 		}
 		ds, err := q.Drafts(m.ctx, me, id)
 		if err != nil {
-			return convMsg{key: key, err: err}
+			return late.Of(at, convRead{err: err})
 		}
 		rs, err := q.Requests(m.ctx, me, id)
 		if err != nil {
-			return convMsg{key: key, err: err}
+			return late.Of(at, convRead{err: err})
 		}
 		var ws readmodel.WithdrawnDrafts
 		var ss []readmodel.WithdrawSuggestion
@@ -133,25 +137,25 @@ func (m *Model) loadConv() tea.Cmd {
 				ss, err = q.WithdrawSuggestions(m.ctx, me, id)
 			}
 		}
-		return convMsg{key: key, msgs: ms, drafts: ds, reqs: rs, wds: ws, sugs: ss, err: err}
+		return late.Of(at, convRead{msgs: ms, drafts: ds, reqs: rs, wds: ws, sugs: ss, err: err})
 	}
 }
 
 // gotConv keeps what was read, when it is of the change and the overview open now.
 func (m *Model) gotConv(msg convMsg) tea.Cmd {
-	if m.conv.busy == msg.key {
-		m.conv.busy = ""
-	}
-	if msg.key != m.convKey() {
+	readEnded(&m.conv.busy, msg)
+	key := m.convKey()
+	read, ok := msg.Take(keySlot(key))
+	if !ok {
 		return m.loadConv()
 	}
-	m.conv = convState{key: msg.key, change: m.changeID}
-	if msg.err != nil {
-		m.conv.err = errText(msg.err)
+	m.conv = convState{key: key, change: m.changeID}
+	if read.err != nil {
+		m.conv.err = errText(read.err)
 		return nil
 	}
-	m.conv.msgs, m.conv.drafts, m.conv.reqs = msg.msgs.Messages, msg.drafts.Drafts, msg.reqs.Requests
-	m.conv.withdrawn, m.conv.suggested = msg.wds, msg.sugs
+	m.conv.msgs, m.conv.drafts, m.conv.reqs = read.msgs.Messages, read.drafts.Drafts, read.reqs.Requests
+	m.conv.withdrawn, m.conv.suggested = read.wds, read.sugs
 	return nil
 }
 

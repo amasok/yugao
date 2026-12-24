@@ -115,8 +115,11 @@ type (
 		err  error
 	}
 	fetchPeekMsg struct {
-		at     *crossSpot
-		key    string
+		at  *crossSpot
+		key string
+		late.Reply[crossTicket, fetchedRepo]
+	}
+	fetchedRepo struct {
 		repo   readmodel.CrossRepo
 		follow *fetchFollow
 	}
@@ -670,9 +673,9 @@ func (c *CrossModel) gotFetched(msg fetchedMsg) tea.Cmd {
 	follow := c.fetchFollow
 	cmd := c.endFetch(nil)
 	if follow != nil {
-		at, key, ctx, cross := c.spot(), msg.path, c.bg, c.opt.Cross
+		spot, at, key, ctx, cross := c.spot(), c.ticket(), msg.path, c.bg, c.opt.Cross
 		return tea.Batch(cmd, func() tea.Msg {
-			return fetchPeekMsg{at: at, key: key, repo: cross.Peek(ctx, key), follow: follow}
+			return fetchPeekMsg{at: spot, key: key, Reply: late.Of(at, fetchedRepo{repo: cross.Peek(ctx, key), follow: follow})}
 		})
 	}
 	return cmd
@@ -700,15 +703,16 @@ func (c *CrossModel) endFetch(err error) tea.Cmd {
 // gotFetchPeek goes on after the fetch from a row: the data made after the user says yes
 // (design-tui.md 2 章), or the start of the viewer's pull request.
 func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
-	if c.inner != nil || msg.repo.Status != readmodel.CrossNoData {
+	read, ok := msg.Take(c.slot())
+	if !ok || read.repo.Status != readmodel.CrossNoData {
 		return nil
 	}
-	if msg.repo.Bare { // ([ghq] bare = true): gone into by a worktree (design-tui.md 3 章)
-		if f := msg.follow; f.mine != nil {
+	if read.repo.Bare { // ([ghq] bare = true): gone into by a worktree (design-tui.md 3 章)
+		if f := read.follow; f.mine != nil {
 			a := &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
 			return c.toWorktree(msg.key, wtFollow{branch: f.mine.Head.String(), mine: a})
 		}
-		if f := msg.follow; f.pr > 0 {
+		if f := read.follow; f.pr > 0 {
 			// The start is asked first, as of a bare repository here; then a worktree is
 			// chosen without the screen (#203), asks for the data, and the pull request is
 			// started. Not by enterVia: the key fetched may not be read yet, so not known
@@ -721,15 +725,15 @@ func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
 		}
 		return c.toWorktree(msg.key, wtFollow{})
 	}
-	if f := msg.follow; f.mine != nil {
+	if f := read.follow; f.mine != nil {
 		c.mineAsk = &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
 		return nil
 	}
-	if f := msg.follow; f.pr > 0 {
-		c.askTheirs(msg.key, c.repoLabel(msg.key, termsafe.Visible(msg.repo.Name)), f.pr, f.label, f.expect, true)
+	if f := read.follow; f.pr > 0 {
+		c.askTheirs(msg.key, c.repoLabel(msg.key, termsafe.Visible(read.repo.Name)), f.pr, f.label, f.expect, true)
 		return nil
 	}
-	c.askNoData(msg.key, c.repoLabel(msg.key, termsafe.Visible(msg.repo.Name)))
+	c.askNoData(msg.key, c.repoLabel(msg.key, termsafe.Visible(read.repo.Name)))
 	return nil
 }
 

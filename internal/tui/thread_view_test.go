@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -166,16 +165,16 @@ func TestResponseViewLines(t *testing.T) {
 	}
 
 	// What is read comes to the response screen on the stack, for its thread only.
-	m.gotOrigin(originMsg{id: "th_ghsecond002", err: errors.New("other")})
+	m.gotOrigin(originErr("th_ghsecond002", "other"))
 	if v.origin != nil {
 		t.Errorf("another thread's code was kept: %+v", v.origin)
 	}
-	m.gotOrigin(originMsg{id: v.thread, err: errors.New("broken")})
+	m.gotOrigin(originErr(v.thread, "broken"))
 	if v.origin == nil || !strings.Contains(v.origin.Missing, "broken") {
 		t.Errorf("origin = %+v", v.origin)
 	}
 	v.fixBusy = "k1"
-	m.gotFixDiff(fixDiffMsg{key: "k1", err: errors.New("no diff")})
+	m.gotFixDiff(fixErr("k1", "no diff"))
 	if v.fixBusy != "" || v.fixKey != "k1" || v.fixErr != "no diff" {
 		t.Errorf("fix: busy %q key %q err %q", v.fixBusy, v.fixKey, v.fixErr)
 	}
@@ -221,10 +220,10 @@ func TestResponseViewReadsReachTheScreenThatAsked(t *testing.T) {
 		m.pushView(m.dview)
 		m.pushView(b)
 		toA := func() {
-			m.gotOrigin(originMsg{id: a.thread, err: errors.New("A's code")})
-			m.gotFixDiff(fixDiffMsg{key: "kA", err: errors.New("A's diff")})
+			m.gotOrigin(originErr(a.thread, "A's code"))
+			m.gotFixDiff(fixErr("kA", "A's diff"))
 		}
-		toB := func() { m.gotFixDiff(fixDiffMsg{key: "kB", err: errors.New("B's diff")}) }
+		toB := func() { m.gotFixDiff(fixErr("kB", "B's diff")) }
 		if aFirst {
 			toA()
 			toB()
@@ -246,7 +245,7 @@ func TestResponseViewReadsReachTheScreenThatAsked(t *testing.T) {
 	v.fixBusy = "kOld"
 	keyCmd(m, "]")
 	keyCmd(m, "u")
-	m.gotFixDiff(fixDiffMsg{key: "kOld", err: errors.New("old")})
+	m.gotFixDiff(fixErr("kOld", "old"))
 	if v.fixKey == "kOld" || v.fixErr != "" {
 		t.Errorf("]: key %q err %q", v.fixKey, v.fixErr)
 	}
@@ -261,10 +260,10 @@ func TestResponseViewClosedDropsReads(t *testing.T) {
 	if viewOf[*responseView](m) != nil {
 		t.Fatalf("q left the screen: %v", m.stack)
 	}
-	if cmd := m.gotOrigin(originMsg{id: "th_ghfirst0001"}); cmd != nil {
+	if cmd := m.gotOrigin(readFor("th_ghfirst0001", originRead{})); cmd != nil {
 		t.Error("gotOrigin gave a command")
 	}
-	if cmd := m.gotFixDiff(fixDiffMsg{key: "k"}); cmd != nil {
+	if cmd := m.gotFixDiff(readFor("k", fixDiffRead{})); cmd != nil {
 		t.Error("gotFixDiff gave a command")
 	}
 }

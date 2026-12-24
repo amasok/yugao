@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 2.1, 5.1, 5.2): the
@@ -73,14 +74,12 @@ type (
 		err error
 	}
 	findLinkMsg struct {
-		at   *lateSpot
-		cand app.LinkCandidate
-		err  error
+		err error
+		late.Reply[lateSpot, app.LinkCandidate]
 	}
 	candidatesMsg struct {
-		at  *lateSpot
-		prs []review.OpenPR
 		err error
+		late.Reply[lateSpot, []review.OpenPR]
 	}
 	startedMsg struct {
 		c   review.Change
@@ -983,7 +982,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		id, sy, at := ov.ID, m.opt.Sync, m.spot()
 		return func() tea.Msg {
 			cand, err := sy.FindLink(m.ctx, me, id)
-			return findLinkMsg{at: at, cand: cand, err: err}
+			return findLinkMsg{err: err, Reply: late.Of(at, cand)}
 		}, true
 	case "X":
 		if !published {
@@ -1033,13 +1032,8 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
-	if msg.err != nil {
-		m.setErr(msg.err)
-		return nil
-	}
+func (m *Model) gotFindLink(c app.LinkCandidate) tea.Cmd {
 	m.status = ""
-	c := msg.cand
 	// The repository first: its names come from the store, which a sandbox can write
 	// (design.md 2.5).
 	text := tGhLinkAsk.F(m.lang, termsafe.Visible(c.Repo), c.PR.Number, termsafe.String(c.PR.Title), c.PR.Head, c.PR.Base)
@@ -1065,26 +1059,22 @@ func (m *Model) startFromPR() tea.Cmd {
 	sy, at := m.opt.Sync, m.spot()
 	return func() tea.Msg {
 		prs, err := sy.StartCandidates(m.ctx, me)
-		return candidatesMsg{at: at, prs: prs, err: err}
+		return candidatesMsg{err: err, Reply: late.Of(at, prs)}
 	}
 }
 
-func (m *Model) gotCandidates(msg candidatesMsg) tea.Cmd {
-	if msg.err != nil {
-		m.setErr(msg.err)
-		return nil
-	}
+func (m *Model) gotCandidates(prs []review.OpenPR) tea.Cmd {
 	m.status = ""
-	switch len(msg.prs) {
+	switch len(prs) {
 	case 0:
 		m.setStatus(tGhNoCandidates.In(m.lang))
 		return nil
 	case 1:
-		m.askStart(msg.prs[0])
+		m.askStart(prs[0])
 		return nil
 	}
 	m.gh.init()
-	m.gh.pick = &pickState{prs: msg.prs}
+	m.gh.pick = &pickState{prs: prs}
 	return nil
 }
 

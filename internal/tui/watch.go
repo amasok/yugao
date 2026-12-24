@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The agents watching (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4): the agent tab's
@@ -98,12 +99,14 @@ func watchLine(l i18n.Lang, w readmodel.ChangeWatchers, now time.Time) string {
 	return s
 }
 
-// watchMsg is the watchers of change read.
-type watchMsg struct {
-	change string
-	w      readmodel.ChangeWatchers
-	err    error
-}
+// watchMsg is the watchers of a change read.
+type (
+	watchMsg  = late.Reply[changeTicket, watchRead]
+	watchRead struct {
+		w   readmodel.ChangeWatchers
+		err error
+	}
+)
 
 // loadWatch reads the watchers of the open change (every tick: the file is read again only
 // when it changed).
@@ -115,21 +118,22 @@ func (m *Model) loadWatch() tea.Cmd {
 	id, read, ctx := m.changeID, m.opt.Watchers, m.ctx
 	return func() tea.Msg {
 		w, err := read(ctx, id)
-		return watchMsg{change: id, w: w, err: err}
+		return late.Of(changeTicket(id), watchRead{w: w, err: err})
 	}
 }
 
 // gotWatch keeps the watchers read, when they are of the change open.
 func (m *Model) gotWatch(msg watchMsg) {
 	m.watchBusy = false
-	if msg.change != m.changeID {
+	read, ok := msg.Take(m.changeSlot())
+	if !ok {
 		m.watch, m.watchOf = readmodel.ChangeWatchers{}, ""
 		return
 	}
-	if msg.err != nil {
+	if read.err != nil {
 		return // the line keeps what it had: it is shown only
 	}
-	m.watch, m.watchOf = msg.w, msg.change
+	m.watch, m.watchOf = read.w, m.changeID
 }
 
 // watchShown is the agent tab's line, "" when none was read for the open change.

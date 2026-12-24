@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The proposals on the response screen (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章):
@@ -35,11 +36,25 @@ type verDiff struct {
 	err string
 }
 
-type verDiffMsg struct {
-	thread string
-	key    verKey
-	d      readmodel.VersionDiff
-	err    error
+type (
+	verDiffMsg struct {
+		key verKey // which of the diffs being read
+		late.Reply[verTicket, verDiffRead]
+	}
+	// verTicket is the thread whose version's diff was asked for, and which.
+	verTicket struct {
+		thread string
+		key    verKey
+	}
+	verDiffRead struct {
+		d   readmodel.VersionDiff
+		err error
+	}
+)
+
+// diffSlot takes the diff of k, while it is being read.
+func (rv *responseView) diffSlot(k verKey) late.Slot[verTicket] {
+	return late.At(verTicket{rv.thread, k}).If(rv.diffBusy[k])
 }
 
 // propVersions are the versions of th's proposal of kind with a version before them, the
@@ -79,7 +94,7 @@ func (rv *responseView) loadVerDiff(m *Model, k verKey) tea.Cmd {
 	q, ctx, id := m.opt.Query, m.ctx, rv.thread
 	return func() tea.Msg {
 		d, err := q.VersionDiff(ctx, me, id, review.ProposalKind(k.kind), k.version)
-		return verDiffMsg{thread: id, key: k, d: d, err: err}
+		return verDiffMsg{key: k, Reply: late.Of(verTicket{id, k}, verDiffRead{d: d, err: err})}
 	}
 }
 
@@ -107,16 +122,17 @@ func (m *Model) versionDiffs(id string) tea.Cmd {
 // gotVersionDiff keeps a diff on the response screens that asked for it.
 func (m *Model) gotVersionDiff(msg verDiffMsg) {
 	for _, rv := range m.responseViews() {
-		if rv.thread != msg.thread || !rv.diffBusy[msg.key] {
+		read, ok := msg.Take(rv.diffSlot(msg.key))
+		if !ok {
 			continue
 		}
 		delete(rv.diffBusy, msg.key)
 		if rv.diffs == nil {
 			rv.diffs = map[verKey]verDiff{}
 		}
-		v := verDiff{d: msg.d}
-		if msg.err != nil {
-			v.err = termsafe.ErrorText(msg.err).String()
+		v := verDiff{d: read.d}
+		if read.err != nil {
+			v.err = termsafe.ErrorText(read.err).String()
 		}
 		rv.diffs[msg.key] = v
 	}

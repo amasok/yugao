@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to choose a worktree of a bare repository (openspec/changes/archive/2026-12-14-ghq-anywhere
@@ -71,14 +72,18 @@ type wtPick struct {
 }
 
 // wtListMsg is the worktrees of key read.
-type wtListMsg struct {
-	at     *crossSpot
-	gen    int
-	key    string
-	list   readmodel.RepoWorktrees
-	err    error
-	follow wtFollow
-}
+type (
+	wtListMsg struct {
+		at  *crossSpot
+		key string
+		late.Reply[crossTicket, wtRead]
+	}
+	wtRead struct {
+		list   readmodel.RepoWorktrees
+		err    error
+		follow wtFollow
+	}
+)
 
 // toWorktree reads the worktrees of the bare repository key, then goes on (gotWorktrees).
 func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
@@ -87,10 +92,10 @@ func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
 		return nil
 	}
 	c.setStatus(tWtReading.F(c.lang, c.repoLabel(key, "")))
-	at, gen, ctx, read := c.spot(), c.gen, c.bg, c.opt.Worktrees
+	spot, at, ctx, read := c.spot(), c.ticket(), c.bg, c.opt.Worktrees
 	return func() tea.Msg {
 		l, err := read(ctx, key)
-		return wtListMsg{at: at, gen: gen, key: key, list: l, err: err, follow: f}
+		return wtListMsg{at: spot, key: key, Reply: late.Of(at, wtRead{list: l, err: err, follow: f})}
 	}
 }
 
@@ -107,22 +112,23 @@ func (c *CrossModel) enterVia(req enterReq) tea.Cmd {
 // gotWorktrees goes into the worktree of the branch asked for, or the only one, or shows
 // the screen to choose one (design-tui.md 3 章).
 func (c *CrossModel) gotWorktrees(msg wtListMsg) tea.Cmd {
-	if msg.gen != c.gen || c.inner != nil {
+	read, ok := msg.Take(c.slot())
+	if !ok {
 		return nil
 	}
 	c.status = ""
-	if msg.err != nil {
-		if msg.err != context.Canceled {
-			c.setErr(msg.err)
+	if read.err != nil {
+		if read.err != context.Canceled {
+			c.setErr(read.err)
 		}
 		return nil
 	}
-	l := msg.list
+	l := read.list
 	name := c.wtName(msg.key, l)
-	if b := msg.follow.branch; b != "" {
+	if b := read.follow.branch; b != "" {
 		for _, r := range l.Rows {
 			if r.Branch.String() == b {
-				return c.wtChosen(msg.key, l, r, msg.follow)
+				return c.wtChosen(msg.key, l, r, read.follow)
 			}
 		}
 	}
@@ -135,13 +141,13 @@ func (c *CrossModel) gotWorktrees(msg wtListMsg) tea.Cmd {
 		}
 		return nil
 	case 1:
-		return c.wtChosen(msg.key, l, l.Rows[0], msg.follow)
+		return c.wtChosen(msg.key, l, l.Rows[0], read.follow)
 	}
 	i := c.wtDefault(msg.key, l)
-	if msg.follow.auto {
-		return c.wtChosen(msg.key, l, l.Rows[i], msg.follow)
+	if read.follow.auto {
+		return c.wtChosen(msg.key, l, l.Rows[i], read.follow)
 	}
-	c.wtPick = &wtPick{key: msg.key, list: l, follow: msg.follow, cursor: i}
+	c.wtPick = &wtPick{key: msg.key, list: l, follow: read.follow, cursor: i}
 	return nil
 }
 
