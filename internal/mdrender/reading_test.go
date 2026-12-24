@@ -13,7 +13,7 @@ import (
 )
 
 // The emoji's names, the HTML comments left out and the long URLs shortened (#313,
-// openspec/changes/overview-reading design.md 5 to 8).
+// openspec/changes/archive/2026-12-24-overview-reading design.md 5 to 8).
 
 // oneLineOf is what is drawn of body in one line, its spaces folded.
 func oneLineOf(t *testing.T, body string, width int, theme Theme) (string, int) {

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The overview's head set apart from the description (#313, openspec/changes/overview-reading
+// The overview's head set apart from the description (#313, openspec/changes/archive/2026-12-24-overview-reading
 // design.md 2).
 
 // headModels are the overviews by how their head is laid out.

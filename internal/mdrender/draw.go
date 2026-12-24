@@ -100,7 +100,7 @@ func asciiMarks(s ansi.StyleConfig) ansi.StyleConfig {
 
 // fixStyle is glamour's style s as the screens draw it. The levels of heading under the
 // first, which keeps glamour's ground, are told apart by color, weight and the line under
-// them, not by # (#313, openspec/changes/overview-reading design.md 4).
+// them, not by # (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 4).
 func fixStyle(s ansi.StyleConfig, c headColors) ansi.StyleConfig {
 	zero := uint(0)
 	s.Document.Margin = &zero // the screens draw their own frame

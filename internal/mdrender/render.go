@@ -108,7 +108,7 @@ func (t Theme) WithNoColor(on bool) Theme {
 
 // wholeTheme marks a theme that draws all of a body: its HTML comments as text and its URLs
 // at their length, for where something is decided on the body, or the raw text is not at hand
-// (#313, openspec/changes/overview-reading design.md 3). It is in the cache's key as every
+// (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 3). It is in the cache's key as every
 // mark is, so that the two drawings of a body are kept apart.
 const wholeTheme Theme = 8
 
@@ -368,7 +368,7 @@ const (
 var plainURL = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?[/?#]`)
 
 // shortURL is u, a URL clipURL made, in limit cells: what is after its host cut in the middle,
-// with dots there (openspec/changes/overview-reading design.md 7). The scheme, the host and
+// with dots there (openspec/changes/archive/2026-12-24-overview-reading design.md 7). The scheme, the host and
 // the port are always whole, whatever the limit, and never touch the dots: where a link goes
 // to is what tells a forged one.
 func shortURL(u string, limit int, dots string) string {

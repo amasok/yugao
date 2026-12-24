@@ -29,4 +29,4 @@
   - `internal/tui` `-run TestMDPlaces`: 3 章の表の行ごとに、コメントの中身と長い URL が出るか・知らせる行が出るか。同じ文のコメントと下書きを続けて描いても枠の控えが混ざらない。本文に偽の行 (`###### 隠れたコメント 0 件…` も) を書いても、本物が先頭に出る。`m` を受けない画面 (agent のタブ・題と本文の行・ダッシュボードのプレビュー) では全部出る。まとめの 4 行・切った枠で行が見える。幅 40
   - 今のテスト (`mdrender_attack_test.go` の `hidden-comment` など) を新しい決まりに直す。守りのテスト (termsafe・SGR・OSC 8・時間の上限) は変えずに通す
 - [x] 2.6 文書: `docs/tui.md` の「Markdown の整形」(絵文字・隠れたコメント・長い URL・どこで全部出るか・縮めた URL は `m` で写す) と PR を出す確認の画面の説明、`docs/en/tui.md` の同じ所、`CLAUDE.md` の `internal/mdrender` の行
-- [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
+- [x] 2.7 仕上げ: archive と `npm run -s spec:validate`

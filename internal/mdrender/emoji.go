@@ -9,7 +9,7 @@ import (
 	gtext "github.com/yuin/goldmark/text"
 )
 
-// GitHub's names of emoji (:car:) drawn as the emoji (#313, openspec/changes/overview-reading
+// GitHub's names of emoji (:car:) drawn as the emoji (#313, openspec/changes/archive/2026-12-24-overview-reading
 // design.md 5).
 
 // maxEmojiName is longer than every name in the table: how far a name is looked for.

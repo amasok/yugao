@@ -13,7 +13,7 @@ import (
 )
 
 // Where the HTML comments are left out and told and the long URLs shortened, and where all of
-// a text is drawn (#313, openspec/changes/overview-reading design.md 3 and 6.2).
+// a text is drawn (#313, openspec/changes/archive/2026-12-24-overview-reading design.md 3 and 6.2).
 
 const (
 	placeBody = "見る\n\n所 <!-- agent: secret --> です\n\n<https://docs.example.com/aaaaaaaaaaaaaaaaaaaa-aaaaaaaa-MIDDLE-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>"

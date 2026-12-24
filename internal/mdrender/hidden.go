@@ -8,7 +8,7 @@ import (
 	gtext "github.com/yuin/goldmark/text"
 )
 
-// The HTML comments left out of the drawing, and counted (#313, openspec/changes/overview-reading
+// The HTML comments left out of the drawing, and counted (#313, openspec/changes/archive/2026-12-24-overview-reading
 // design.md 6). Only what GitHub's page hides too is left out: where its reading and this
 // one could differ, the text is shown.
 

@@ -146,7 +146,7 @@ func (m *Model) mdTheme(whole bool) mdrender.Theme {
 // hides reports whether the screen on show leaves the HTML comments out of the Markdown it
 // draws (telling how many) and shortens the long URLs: only one that says so itself
 // (hidesView), as m shows the raw text there. Any other draws all of a text, so that a
-// screen that forgets to say hides nothing (openspec/changes/overview-reading design.md 3).
+// screen that forgets to say hides nothing (openspec/changes/archive/2026-12-24-overview-reading design.md 3).
 func (m *Model) hides() bool {
 	if m.peeking {
 		return false // (the dashboard's preview takes no m)
