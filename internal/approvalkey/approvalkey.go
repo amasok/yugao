@@ -8,7 +8,9 @@
 //   - web-credentials.json: the browser's passkeys, with an HMAC of the key (WebCredentials);
 //   - in the state folder, agent-sync.json: how often the agents read GitHub (AgentSyncs);
 //     others-read.json: when `status --reviews` and get_status last read it, and GitHub's
-//     limit (OthersGate: times only, no pull request, title or login); chrome-writes.json:
+//     limit (OthersGate: times and GitHub's points only, no pull request, title or login);
+//     repos-read.json and auto-request.json, of the same form: when `repos search` read each
+//     owner, and since when [agent] auto_request is on; chrome-writes.json:
 //     the writes of Chrome's host, counted across its processes (ChromeWrites);
 //     agent-seen.json and agent-watch.json: when an agent was seen, and who waits;
 //     tui-layout.json: the widths of the TUI's overview (TUILayout).

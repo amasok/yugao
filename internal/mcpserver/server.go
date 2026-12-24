@@ -17,9 +17,11 @@
 // are written, and the repositories the user allowed ([mcp] repos: RepoBook, Face, the
 // argument repo, ADR 0115); tools.go the tools; diffpage.go how get_diff cuts a diff into
 // pages; groups.go and listed.go which tools are listed (--tools), and how the others are
-// refused; toolnames.go and guides.go --tool-prefix, which only the outermost middleware
-// knows. With no [mcp] repos the tools' inputs are testdata/repos_off.golden.json's. A lane
-// (--lane, or a tool's lane) is a mark nobody checked: it approves nothing.
+// refused; toolnames.go and guides.go --tool-prefix: only the outermost middleware
+// (publicNames) puts it on the names and takes it off, and a text that names a tool goes
+// through ToolPrefix.Text. With no [mcp] repos the tools' inputs are
+// testdata/repos_off.golden.json's. A lane (--lane, or a tool's lane) is a mark nobody
+// checked: it approves nothing.
 package mcpserver
 
 import (

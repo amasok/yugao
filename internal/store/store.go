@@ -4,8 +4,9 @@
 // This file opens it and applies the migrations of schema.go (appended to only), after a copy
 // to backups/. location.go checks the place first: its kind, owner and mode (ADR 0106).
 // Every TEXT read goes through termsafe (termsafe_driver.go). sendlock.go is send.lock, so
-// that one process sends at a time. The other files are the tables', and existing.go and
-// readonly*.go open a store without making or migrating it.
+// that one process sends at a time. readonly*.go open a store only to read; existing.go opens
+// one already there without making or migrating it (OpenExisting), or migrates it from the
+// version the user was shown (OpenMigrateFrom). The other files are the tables'.
 package store
 
 import (

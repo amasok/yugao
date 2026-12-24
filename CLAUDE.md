@@ -76,7 +76,7 @@ YUGAO_CHROME_TEST=1 go test ./internal/wire -run '^TestChromeBrowser$'   # 同�
 ```
 
 - **コミットの前に `gofmt -w` をかけ、`gofmt -l ./cmd ./internal` を空にする。** CI は gofmt を検査しない。
-- `-timeout` や Bash の `timeout` は付けない。`.claude/settings.json` の `env` で、Bash の既定を 10 分、`go test` を 40 分 (CI と同じ) にしてある。
+- `-timeout` や Bash の `timeout` は付けなくてよい。`.claude/settings.json` の `env` で、Bash の既定を 10 分、`go test` を 40 分 (CI と同じ) にしてある。
 - 出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 - CI は PR のときだけ ubuntu で回る (文書だけの変更では回らない): `go vet`、全体の `go test -race` (組は `scripts/test_shard.sh`、書いていないパッケージは `rest`。SQLite 本体の `-race` は週 1 回と手動の回だけ)、govulncheck、仕様の検証、`scripts/land_test.sh`、フックのテスト。macOS は週 1 回と手動 (`gh workflow run CI`)。main への push は、ビルドキャッシュを作るだけ (`ci-cache.yml`)。
 

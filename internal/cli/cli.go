@@ -1,6 +1,7 @@
 // Package cli is the command line for agents and scripts (design.md 5 章; docs/cli.md):
-// review, thread, diff, wait, openspec, agent (the talk and the requests), draft list and
-// repos (the registration). Whoever runs it, it writes as agent:cli (ADR 0101): there is no
+// review, thread, diff, wait, openspec, agent (the talk and the requests), draft list,
+// approval group (it groups approvals waiting, and approves none) and repos (the
+// registration). Whoever runs it, it writes as agent:cli (ADR 0101): there is no
 // flag, argument or environment variable that makes it write as the user, and it has no
 // command to hand off, take back, resolve, close or approve.
 //

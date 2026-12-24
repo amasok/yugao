@@ -28,10 +28,10 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 | `rowsView` | `underView` のうち、行のあいだにスレッドを挟む (`list`・`build`)。行やスレッドに書く入力欄は、その行の下に開く (`underAt`) | 差分 (`diffView`)・題と本文 (`bodyView`) |
 | `grabView` | 文字を打っている間 (`grabbing`)、`?`・`ctrl+r` より先にキーを受ける (`grab`)。その間は、外から来た開く先に移らず、取っておくだけ | 一覧の絞り込み・頼みごとの欄 (`askView`)・外の参照 (`refsView`)・確認の画面のレビュアーの入力 |
 | `agentView` | `A` で agent との会話を開ける。ヘルプに `A` の行を出す | 概要・差分・スレッド・対応 |
-| `confirmScreen` (`group_band.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`) と、選びを入れた中身 (`screenPreview`) を答える。承認の組から開くと、上に組の帯が出る | PR を出す・書き換え・結び付け・merge・まとめて送る |
+| `confirmScreen` (`group_band.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`) と、選びを入れた中身 (`screenPreview`) を答える。その件が承認の組に入っていれば、上に組の帯が出る。組の画面から開いたときは、選びを組の承認に渡す | PR を出す・書き換え・結び付け・merge・まとめて送る |
 | `busyView` (`busy.go`) | 承認したことが動いている間 (`approving`) は、`esc` と画面を移るキー (`H`・`L`・`gh`) を受けない | `confirmScreen` の画面と早送り (`ffView`) |
 
-タブの画面 `tabsView` は、`mdView`・`hidesView`・`underView` をタブの中の画面に聞いて答える。
+タブの画面 `tabsView` は、`mdView`・`hidesView`・`underView` をタブの中の画面に聞いて答える。`agentView` は、どのタブでも名乗る。
 
 ## 横断の画面のファイル
 
