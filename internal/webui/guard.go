@@ -20,6 +20,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 //go:embed assets/index.html assets/app.js assets/app.css assets/register.html assets/register.js
@@ -417,15 +418,11 @@ func (g *gate) serveRoute(w http.ResponseWriter, r *http.Request, routes []route
 // have, nothing after it.
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		return err
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	err := strictjson.Decode(r.Body, v)
+	if errors.Is(err, strictjson.ErrTrailing) {
 		return i18n.Errorf(tJSONTrailing)
 	}
-	return nil
+	return err
 }
 
 // writeJSON answers v with status.

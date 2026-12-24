@@ -214,10 +214,7 @@ func (s *Server) postGroupDiscard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id string, remake bool,
 	change func(context.Context, GroupKeeper) error) {
 	l := s.opt.Lang
-	s.mu.Lock()
-	tooOften := s.pickTooOftenLocked(s.opt.Now())
-	s.mu.Unlock()
-	if tooOften {
+	if s.pickTooOften() {
 		fail(w, http.StatusTooManyRequests, tGroupTooOften.In(l))
 		return
 	}

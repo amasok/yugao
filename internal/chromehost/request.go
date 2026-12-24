@@ -1,14 +1,13 @@
 package chromehost
 
 import (
-	"bytes"
 	"encoding/json"
-	"io"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // request is one message from the extension: a command and the fields it takes. A field of
@@ -69,12 +68,7 @@ func parse(b []byte) (request, error) {
 		return request{}, refuse(KindBadRequest)
 	}
 	id := request{ID: q.ID}
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if d.Decode(&q) != nil {
-		return id, refuse(KindBadRequest)
-	}
-	if _, err := d.Token(); err != io.EOF {
+	if strictjson.Bytes(b, &q) != nil {
 		return id, refuse(KindBadRequest)
 	}
 	fields, ok := fieldsOf[q.Cmd]

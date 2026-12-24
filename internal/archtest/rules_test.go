@@ -43,6 +43,9 @@ var layers = map[string]layer{
 	// The pairs of text in Japanese and English (Issue #46, openspec/changes/archive/2026-12-20-i18n/
 	// design-mechanism.md): the standard library only, so every layer may use it.
 	"internal/i18n": layerDomain,
+	// One JSON value read strictly (Issue #354): the standard library only, and used by the
+	// domain too (outbox.TaskGID).
+	"internal/strictjson": layerDomain,
 
 	"internal/app": layerApp,
 
@@ -88,6 +91,8 @@ var layers = map[string]layer{
 	// Text already safe on one line and within n characters (OneLine, Clip), for the
 	// packages that used to keep a copy of each (Issue #124).
 	"internal/textfit": layerCommon,
+	// The count of calls in a sliding window, for every entry that has a rate (Issue #354).
+	"internal/ratewindow": layerCommon,
 	// Reading a small file someone else may change, in one way (Lstat, O_NOFOLLOW|
 	// O_NONBLOCK, the same regular file), with whose it is and whether a path is inside
 	// a folder (Issue #131).

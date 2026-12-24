@@ -48,6 +48,9 @@ func TestAnswerForms(t *testing.T) {
 		{"status", `{"state":"x","new":1}`, true},
 		{"quit", `{"state":"x","new":1}`, true},
 		{"status", `{"state":1}`, false},
+		{"info", `{"state":"x"} `, true},
+		{"info", `{"state":"x"}{}`, false},
+		{"status", `{"state":"x"} x`, false},
 	} {
 		dir := sockDir(t)
 		atListen(t, dir, laneSock(dir, "prj"), atSay(c.say+"\n"))

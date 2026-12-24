@@ -3,7 +3,6 @@
 package webui
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // The cross-repo `yugao web`'s socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2 章):
@@ -95,9 +95,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 		return
 	}
 	var req socketRequest
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || req.V != 1 {
+	if err := strictjson.Bytes(line, &req); err != nil || req.V != 1 {
 		s.answer(conn, socketAnswer{V: 1, Error: CodeBadRequest, Message: codeMessage(s.opt.Lang, CodeBadRequest)})
 		return
 	}
