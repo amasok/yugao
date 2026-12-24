@@ -44,6 +44,7 @@ yugao tui open --lane prj-security acme/api#42        # choose the TUI by its la
 yugao tui open --tab agent acme/api:add-limiter       # have it open on the agent tab
 yugao tui open --approvals-lane prj-security          # have it open section 4 narrowed to lane:prj-security
 yugao tui open --list                                 # only list the running TUIs
+yugao tui open --list --json                          # with their version and what they are doing (activity)
 ```
 
 - When the TUI starts, it makes a way in only you can use, in `$XDG_STATE_HOME/yugao/tui/` (usually `~/.local/state/yugao/tui/`, 0700): a UNIX socket (0600). It checks that the peer is your own user, and takes requests of one line, 1 KiB at most. A request of a yugao running with other settings' folders (`XDG_CONFIG_HOME` and so on) is refused.

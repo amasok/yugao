@@ -25,6 +25,9 @@ func (*Server) Close() {}
 // List finds none.
 func List(context.Context, string, string) []Running { return nil }
 
+// Statuses asks nobody.
+func Statuses(context.Context, []Running) {}
+
 // ByLane finds none: not_running.
 func ByLane(context.Context, string, string, string) (Running, error) {
 	return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}

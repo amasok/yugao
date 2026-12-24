@@ -204,10 +204,10 @@ func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
 	if len(places) > 0 {
 		done = tRepoPlaceSet.F(c.lang, name, termsafe.Visible(strings.Join(places, ", ")))
 	}
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		err := cross.SetRepoWorktrees(ctx, me, key, places)
 		return crossWriteMsg{gen: gen, status: done, err: err}
-	}
+	})
 }
 
 // maxPlaceRunes bounds what p's entry takes.
@@ -361,10 +361,10 @@ func (c *CrossModel) askPlace() tea.Cmd {
 // registration again.
 func (c *CrossModel) writePlace(dir, done string) tea.Cmd {
 	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		err := cross.SetWorktrees(ctx, me, dir)
 		return crossWriteMsg{gen: gen, status: done, err: err}
-	}
+	})
 }
 
 // placeKey edits the place: typed text, backspace, enter writes it, esc gives up.

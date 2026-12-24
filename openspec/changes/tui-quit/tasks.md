@@ -4,17 +4,17 @@
 
 ## 1. 版と様子を読む (#309。design.md 1.2・2・3.1・3.2 章)
 
-- [ ] 1.1 `internal/tui/remote_activity.go` (新): `CrossModel.activity`・`writing`・`underway`・`track` と `crossTrackedMsg`。`typing()`・`remoteHeldFor()` は変えない
-- [ ] 1.2 `CrossModel.track` で包む: `cross_keys.go` の `askUnregister`、`cross_here.go` の `registerHere`、`cross_pick.go` の `pickKey`、`cross_planned.go` の `writeRepoPlace`・`writePlace`、`cross_register.go` の `writeRegister`・`setFound`、`dash_approvals.go` の頼みの取り消し、`merge_cleanup.go` の `moveDue`・`goOn`
-- [ ] 1.3 `rangeview.go` の `refreshThen`: `Model.refreshing`。`internal/tui/remote.go`: `Remote.Activity`・`setActivity`。`cross.go`: `Update` のたびに書く、`RunCross` の終わりで `busy` に戻す
-- [ ] 1.4 `internal/tuiopen`: `op: "status"` (`tuiopen.go`・`server.go` の `decodeRequest`・`handle`)、`client.go` の `Statuses` と `exchange` の知らないキーの選び、`version`・`activity` の検査、`tuiopen_other.go`
-- [ ] 1.5 `internal/readmodel/tuitarget.go` の `TUIInfo`、`cmd/yugao/tui.go` (`remoteDesk`・`serveRemote` の `Self.Version`)、`tui_open.go` の `list` (`--json` だけ)、`text_help.go` の `tui open` の説明
-- [ ] 1.6 テスト
+- [x] 1.1 `internal/tui/remote_activity.go` (新): `CrossModel.activity`・`writing`・`underway`・`track` と `crossTrackedMsg`。`typing()`・`remoteHeldFor()` は変えない
+- [x] 1.2 `CrossModel.track` で包む: `cross_keys.go` の `askUnregister`、`cross_here.go` の `registerHere`、`cross_pick.go` の `pickKey`、`cross_planned.go` の `writeRepoPlace`・`writePlace`、`cross_register.go` の `writeRegister`・`setFound`、`dash_approvals.go` の頼みの取り消し、`merge_cleanup.go` の `moveDue`・`goOn`
+- [x] 1.3 `rangeview.go` の `refreshThen`: `Model.refreshing`。`internal/tui/remote.go`: `Remote.Activity`・`setActivity`。`cross.go`: `Update` のたびに書く、`RunCross` の終わりで `busy` に戻す
+- [x] 1.4 `internal/tuiopen`: `op: "status"` (`tuiopen.go`・`server.go` の `decodeRequest`・`handle`)、`client.go` の `Statuses` と `exchange` の知らないキーの選び、`version`・`activity` の検査、`tuiopen_other.go`
+- [x] 1.5 `internal/readmodel/tuitarget.go` の `TUIInfo`、`cmd/yugao/tui.go` (`remoteDesk`・`serveRemote` の `Self.Version`)、`tui_open.go` の `list` (`--json` だけ)、`text_help.go` の `tui open` の説明
+- [x] 1.6 テスト
   - `internal/tui` `-run TestActivity`: 3.1 の表の行ごとに `activity()` の値。裏の `here` の送信、組の画面、`sendKept`、書き込みの数が終わりで戻ること (画面を移って `gen` が変わっても)、両方なら `writing`、数えないものは `idle`。今の `typing()` の表のテストの欄はどれも `idle` にならない
   - `internal/tuiopen` `-run TestStatus`: `status` の答え、回数に数えない、`off` でも答える、余分なキーは `bad request`、版の制御文字・65 字・知らない `activity` は欄だけ捨てる、答えない TUI も一覧に残る、知らないキーのある `status` の答えは読める
   - `internal/tuiopen` `-run TestInfoAnswerUnchanged`: 新しい TUI の `info` の答えのキーが今のものだけ (前の版の CLI が読める)
   - `cmd/yugao` `-run TestTUIOpenList`: `--json` の 2 つの欄、`status` を断る前の版の TUI では欄が無い、`tui open --json` の `tui` には出ない
-- [ ] 1.7 文書: `docs/cli.md` の `tui open` (`--list --json` の 2 つの欄と、無いときの扱い)、`docs/tui.md`、`docs/en/` の同じ所
+- [x] 1.7 文書: `docs/cli.md` の `tui open` (`--list --json` の 2 つの欄と、無いときの扱い)、`docs/tui.md`、`docs/en/` の同じ所
 
 ## 2. 書きかけが無ければ閉じる (#308。design.md 1・2・3.3〜6 章)
 

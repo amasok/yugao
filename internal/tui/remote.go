@@ -98,6 +98,9 @@ type Remote struct {
 	scope  string
 	last   time.Time
 	trees  map[string]int // the work trees open, by their real path (OpenTree)
+	// activity is what the TUI was doing after the last message (remote_activity.go; "" none
+	// yet).
+	activity string
 }
 
 // OpenTree notes that the TUI has the work tree of the real path top open till the

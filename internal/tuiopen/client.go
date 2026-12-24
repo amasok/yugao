@@ -138,6 +138,49 @@ func peerOf(conn *net.UnixConn) int {
 	return p
 }
 
+// Statuses asks each TUI of list for its version and what it is doing (#309,
+// openspec/changes/tui-quit design.md 1.2・2 章), and puts them in list: listAtOnce at a
+// time, for listWait in all. A TUI too old to know status, one that does not answer in time
+// and a value not of its form leave the field "": not known.
+func Statuses(ctx context.Context, list []Running) {
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	sem := make(chan struct{}, listAtOnce)
+	for i := range list {
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			list[i].Version, list[i].Activity = askStatus(ctx, list[i])
+		}()
+	}
+}
+
+// askStatus asks r for its status, on a connection of its own; nothing of an answer by
+// another process than r's.
+func askStatus(ctx context.Context, r Running) (version, activity string) {
+	conn, err := localsock.Dial(ctx, r.dir, r.path, dialWait)
+	if err != nil {
+		return "", ""
+	}
+	defer conn.Close()
+	if peerOf(conn) != r.PID {
+		return "", ""
+	}
+	a, err := exchange(ctx, conn, request{V: 1, Op: "status", Home: r.home}, dialWait*3)
+	if err != nil || a.Error != "" || a.Status == nil {
+		return "", ""
+	}
+	return knownVersion(a.Status.Version), knownActivity(a.Status.Activity)
+}
+
 // exchange writes req's line and reads the one line answered, within wait.
 func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Duration) (answer, error) {
 	deadline := time.Now().Add(wait)
@@ -165,7 +208,9 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 	}
 	var a answer
 	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
+	if !req.newerOK() {
+		dec.DisallowUnknownFields()
+	}
 	if err := dec.Decode(&a); err != nil {
 		return answer{}, errBadAnswer
 	}

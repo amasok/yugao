@@ -429,6 +429,7 @@ func (m *Model) refreshThen(after func(*Model) tea.Cmd) tea.Cmd {
 	}
 	m.setStatus(tReloading.In(m.lang))
 	rv := m.opt.Review
+	m.refreshing++ // (till refreshed)
 	return func() tea.Msg {
 		ws, err := rv.Refresh(m.ctx, me, id)
 		return refreshedMsg{warnings: ws, err: err, after: after}
@@ -436,6 +437,7 @@ func (m *Model) refreshThen(after func(*Model) tea.Cmd) tea.Cmd {
 }
 
 func (m *Model) refreshed(msg refreshedMsg) tea.Cmd {
+	m.refreshing--
 	switch {
 	case msg.err != nil:
 		m.setErr(msg.err)

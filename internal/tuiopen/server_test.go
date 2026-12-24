@@ -49,7 +49,10 @@ type fakeDesk struct {
 	remade  int
 	gaveUp  int
 	tops    []string
+	doing   string
 }
+
+func (d *fakeDesk) Activity() string { d.mu.Lock(); defer d.mu.Unlock(); return d.doing }
 
 func (d *fakeDesk) Where() []string { d.mu.Lock(); defer d.mu.Unlock(); return d.tops }
 
