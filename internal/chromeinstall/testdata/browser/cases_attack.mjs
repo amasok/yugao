@@ -3,7 +3,7 @@
 //
 //   npm run chrome:attack [-- <part of a case's name>]
 import assert from 'node:assert/strict';
-import { FakeHost, launch, sleep, until, word } from './lib.mjs';
+import { FakeHost, launch, until, within, word } from './lib.mjs';
 
 const BASE = 'https://github.com/acme/tasknote/pull/', URL42 = `${BASE}42/files`, URL7 = `${BASE}7`;
 
@@ -18,12 +18,6 @@ const seven = () => ({ places: { th_a: { path: 'seven.go', line: 1, side: 'R' } 
 
 const badgeIs = (page, text) => until(async () => (await page.badge())?.[0] === text, 5000);
 
-async function killWorker(browser) {
-  const { targetInfos } = await browser.cdp.send('Target.getTargets');
-  await browser.cdp.send('Target.closeTarget', { targetId: targetInfos.find(t => t.type === 'service_worker').targetId });
-  await sleep(500);
-}
-
 const cases = {
   async 'the worker stopped after the host wrote: asked once, not sent again'({ browser, panel, host }) {
     await panel.click('.row', '32 行目');
@@ -34,13 +28,13 @@ const cases = {
       return null;
     };
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 1));
-    await killWorker(browser);
+    assert.ok(await host.until(() => host.of('say').length === 1));
+    await browser.stopWorker(host);
     await panel.click('button', '一覧'); // wakes the worker
     await panel.click('.row', '32 行目');
-    assert.ok(await until(() => host.of('sent').length === 1));
+    assert.ok(await host.until(() => host.of('sent').length === 1));
     assert.equal(host.of('sent')[0].mark, host.of('say')[0].mark);
-    assert.ok(await until(async () => await panel.value() === ''), await panel.value());
+    assert.ok(await panel.valued(''), await panel.value());
     assert.equal(host.of('say').length, 1);
   },
 
@@ -61,19 +55,26 @@ const cases = {
 
   async 'a late answer of one pull request is not drawn on another, nor sent there'({ panel, host, page }) {
     host.prs['acme/tasknote#7'] = seven();
-    host.hook = async q => { if (q.cmd === 'read' && q.pr === 42) await sleep(800); };
+    const go = host.hold('read');
     await panel.click('.row', '14 行目');
+    assert.ok(await host.until(() => host.of('read').length === 1));
     await page.goto(URL7);
     assert.ok(await panel.has('seven.go'));
-    await sleep(1200);
+    await go();
+    // What the host says after it is drawn: the late answer has been in the panel by then.
+    host.prs['acme/tasknote#7'].places.th_z = { path: 'z.go', line: 9, side: 'R' };
+    host.say('acme/tasknote', 7, 'th_z', 'agent:cli', '目印');
+    host.changed('acme/tasknote', 7);
+    assert.ok(await panel.has('目印'));
     assert.ok(!(await panel.text()).includes('42 の'), await panel.text());
     await panel.click('.row', '1 行目');
     assert.ok(await panel.has('7 の質問', '.talk'));
-    await sleep(300);
     assert.ok(!(await panel.text()).includes('42 の'));
     await panel.type('7 へ');
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 1));
+    assert.ok(await panel.has('7 へ', '.talk'));
+    assert.ok(!(await panel.text()).includes('42 の'));
+    assert.ok(await host.until(() => host.of('say').length === 1));
     assert.deepEqual([host.of('say')[0].pr, host.of('say')[0].thread], [7, 'th_a']);
   },
 
@@ -84,26 +85,31 @@ const cases = {
     host.say('acme/tasknote', 42, 'th_b', 'agent:cli', '見ていない間の答え');
     host.changed('acme/tasknote', 42);
     assert.ok(await badgeIs(page, '1'));
-    await sleep(300);
-    assert.equal((await page.badge())[0], '1');
+    // It is counted still, when another is.
+    host.say('acme/tasknote', 42, 'th_a', 'agent:cli', '別の会話の答え');
+    host.changed('acme/tasknote', 42);
+    assert.ok(await badgeIs(page, '2'), String(await page.badge()));
     await other.close();
   },
 
-  async 'no pull request open: the connection is closed, and what came meanwhile is counted'({ browser, panel, page, host }) {
-    await browser.worker.evaluate(() => { LIMITS.linger = 100; });
-    let closed = false;
-    host.conn.on('close', () => { closed = true; });
+  'no pull request open: the connection is closed, and what came meanwhile is counted': { clock: true, async f({ browser, panel, page, host }) {
+    await browser.worker.evaluate(() => clock.stop());
+    const { conn, starts } = host, ahead = ms => browser.worker.evaluate(ms => clock.ahead(ms).then(() => !!port), ms);
     await page.goto('https://github.com/acme/tasknote/pulls');
-    assert.ok(await until(() => closed, 5000), 'still connected');
-    const starts = host.starts;
-    await sleep(500);
+    assert.ok(await browser.working('!openPRs().length && !waiting.size'));
+    await browser.worker.evaluate(() => syncing); // the ten seconds go from here
+    assert.equal(await ahead(9999), true);
+    assert.equal(await ahead(1), false, 'still connected');
+    assert.ok(await host.until(() => conn.destroyed));
+    // Nothing connects again by itself.
+    assert.equal(await ahead(600000), false);
     assert.equal(host.starts, starts);
     host.say('acme/tasknote', 42, 'th_b', 'agent:cli', '閉じている間の答え');
     await page.goto(URL42);
     assert.ok(await panel.has('filter_test.go'));
     assert.equal(host.starts, starts + 1);
     assert.ok(await badgeIs(page, '1'), String(await page.badge()));
-  },
+  } },
 
   async 'ten talks answered are 9+'({ panel, host, page }) {
     const pr = host.prs['acme/tasknote#42'];
@@ -125,7 +131,7 @@ const cases = {
     await panel.eval(`document.querySelector('button.p').click()`);
     await panel.setValue(full);
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 1));
+    assert.ok(await host.until(() => host.of('say').length === 1));
     assert.equal(host.of('say')[0].body, full);
   },
 
@@ -135,8 +141,10 @@ const cases = {
       host.hook = q => q.cmd === 'talks' ? bad : undefined;
       const n = host.of('talks').length;
       host.changed('acme/tasknote', 42);
-      assert.ok(await until(() => host.of('talks').length > n), JSON.stringify(bad).slice(0, 80));
-      await sleep(150);
+      assert.ok(await host.until(() => host.of('talks').length > n), JSON.stringify(bad).slice(0, 80));
+      // Each of them is taken by the worker, and drawn.
+      assert.ok(await browser.working(`!prs.get('acme/tasknote#42').busy`));
+      await panel.looked();
     }
     for (const m of [{ event: 'other' }, { id: 999999, result: 1 }, { event: 'changed' }, { event: 'changed', repo: 5 }, null, [1]]) {
       host.conn.write(`${JSON.stringify(m)}\n`);
@@ -154,7 +162,7 @@ const cases = {
     assert.deepEqual(browser.said.filter(s => s.includes('exception')), []);
   },
 
-  async 'the link down: a tab moved to another pull request does not keep the count'({ panel, host, page }) {
+  async 'the link down: a tab moved to another pull request does not keep the count'({ browser, panel, host, page }) {
     host.say('acme/tasknote', 42, 'th_b', 'agent:cli', '答え');
     host.changed('acme/tasknote', 42);
     assert.ok(await badgeIs(page, '1'));
@@ -162,8 +170,9 @@ const cases = {
     host.cut();
     assert.ok(await panel.has('yugao につながりません', '#foot'));
     await page.evaluate(u => history.pushState({}, '', u), URL7);
-    await sleep(600);
-    assert.equal((await page.badge())[0], '', 'the count of #42 stays on #7');
+    assert.ok(await badgeIs(page, ''), 'the count of #42 stays on #7');
+    await browser.worker.evaluate(() => markAll()); // nor does it come back
+    assert.equal((await page.badge())[0], '');
   },
 
   // More pull requests open than are watched (8): the one in sight must still be read.
@@ -191,8 +200,8 @@ const cases = {
     await panel.type('止まる質問');
     host.hook = q => q.cmd === 'say' ? null : undefined;
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 1));
-    await killWorker(browser);
+    assert.ok(await host.until(() => host.of('say').length === 1));
+    await browser.stopWorker(host);
     assert.ok(await panel.has('送れていませんでした', '.status'), await panel.text('.status'));
     assert.equal(await panel.value(), '止まる質問');
     assert.equal(host.of('say').length, 1);
@@ -201,14 +210,14 @@ const cases = {
   async 'the worker stopped, then send pressed: sent, or said why not'({ browser, panel, host }) {
     await panel.click('.row', '32 行目');
     await panel.type('止まった後の質問');
-    await killWorker(browser);
+    await browser.stopWorker(host);
     await panel.click('button.p');
     assert.ok(await until(async () => host.of('say').length === 1 || (await panel.text('.status')).includes('送れませんでした')), await panel.text('.status'));
     if (!host.of('say').length) {
       assert.equal(await panel.value(), '止まった後の質問');
-      assert.ok(await until(() => panel.eval(`!document.querySelector('button.p').disabled`))); // connected again
+      assert.ok(await panel.when(`!document.querySelector('button.p').disabled`)); // connected again
       await panel.click('button.p');
-      assert.ok(await until(() => host.of('say').length === 1));
+      assert.ok(await host.until(() => host.of('say').length === 1));
     }
   },
 
@@ -227,7 +236,7 @@ const cases = {
     assert.ok(await panel.has('送れたか確かめられませんでした', '.status'), await panel.text('.status'));
     assert.equal(await panel.value(), '届いたか分からない');
     await panel.click('button.p');
-    assert.ok(await until(async () => await panel.value() === ''));
+    assert.ok(await panel.valued(''));
     assert.equal(host.of('say')[1].mark, host.of('say')[0].mark);
     assert.equal(host.prs['acme/tasknote#42'].items.th_b.filter(x => x.body === '届いたか分からない').length, 1);
   },
@@ -244,17 +253,18 @@ const cases = {
   },
 };
 
-async function run(name, f) {
+async function run(name, c) {
+  const { f, clock } = typeof c === 'function' ? { f: c } : c;
   const host = await new FakeHost().start();
   host.prs['acme/tasknote#42'] = sample();
-  const browser = await launch({ native: host.script });
+  const browser = await launch({ native: host.script, clock });
   try {
-    await browser.worker.evaluate(() => { WAITS.fill(50); });
+    if (!clock) await browser.worker.evaluate(() => { WAITS.fill(50); });
     const p = await browser.openPage(URL42);
     const panel = await browser.openPanel(p);
     const page = { badge: () => browser.badge(p), front: () => p.bringToFront(), evaluate: (...a) => p.evaluate(...a), goto: u => p.goto(u) };
     assert.ok(await panel.has('filter_test.go'), 'the list');
-    await f({ host, browser, page, panel });
+    assert.ok(await within(120000, f({ host, browser, page, panel }).then(() => true)), 'the case does not end');
     assert.deepEqual(browser.said.filter(s => !s.includes('chrome-extension://') || s.includes('exception')), []);
   } catch (e) {
     console.error(`  what the host heard: ${host.heard.map(q => q.cmd).join(' ').slice(0, 600)}\n  consoles: ${browser.said.join('\n').slice(0, 2000)}`);

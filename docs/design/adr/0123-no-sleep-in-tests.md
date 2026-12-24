@@ -44,3 +44,4 @@
 - 偽の時計では、本物の時間で起きる問題は見つからない。2 の代表で補う。
 - 目印の方法は、別の道から遅れて来るものを見落とす。`sleep` でも、待った時間より遅いものは見落とす。
 - 前からあるものは順に直す。直し終えた所から、新しい `sleep` を止める検査をかける。
+- ブラウザの試験の検査と許す一覧は `internal/chromeinstall/browser_test.go` の `TestBrowserWaits` (`go test ./internal/chromeinstall`。CI は `chrome.yml`)。

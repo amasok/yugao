@@ -4,13 +4,14 @@
 // changing. Run with the cases of cases_page.mjs (npm run chrome:page), which gives its helpers.
 import assert from 'node:assert/strict';
 import { FILES } from './github.mjs';
-import { sleep, until, word } from './lib.mjs';
+import { word } from './lib.mjs';
 
-export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
+export default ({ F, G, MOD, URL42, FIELD, cell, under, rows, empty, sample }) => {
   const setText = (page, sel, text) => page.evaluate(([sel, text]) => {
     document.querySelector(sel).querySelector('.blob-code-inner').textContent = text;
   }, [sel, text]);
-  const filled = frame => until(() => frame.eval(`!document.querySelector('textarea').hidden`));
+  const filled = frame => frame.when(FIELD);
+  const looked = page => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
   // ours are the rows of the frames, with the text of the line's row each is under.
   const lines = async page => (await under(page)).map(t => (t ?? '(no row above)').replace(/^[+\s]+/, ''));
 
@@ -54,7 +55,7 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       assert.equal(await frame.value(), '質問');
     } },
 
-    'attack: moved to another pull request with the same lines while writing: nothing is said there': { async f({ browser, page, host }) {
+    'attack: moved to another pull request with the same lines while writing: nothing is said there': { clock: true, async f({ browser, page, host }) {
       host.prs['acme/tasknote#7'] = { places: {}, items: {} };
       await browser.flower(page, cell('', F, 'R', 12));
       const frame = await browser.frame(page, '12 行目について');
@@ -62,29 +63,29 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       await frame.type('42 への質問');
       await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/7/files'));
       await frame.press(MOD).catch(() => {}); // the frame may be gone already
-      await sleep(800);
+      await frame.heard().catch(() => {}); // what it asked before has come to the worker
+      await browser.settle(page, 1000);
       assert.equal(host.of('ask').filter(q => q.pr === 7).length, 0);
       assert.equal(host.of('say').length, 0);
       assert.ok(!(await browser.texts(page)).some(t => t.includes('42 への質問')));
     } },
 
-    'attack: the line changed before the new talk was begun: its frame is not under it': { pr: empty, async f({ browser, page, host }) {
+    'attack: the line changed before the new talk was begun: its frame is not under it': { pr: empty, clock: true, async f({ browser, page, host }) {
       await browser.flower(page, cell('', F, 'R', 12));
       const frame = await browser.frame(page, '12 行目について');
       assert.ok(await filled(frame));
       await frame.type('前の行への質問');
-      let release;
-      const held = new Promise(r => { release = r; });
-      host.hook = async q => { if (q.cmd === 'ask') await held; };
+      const go = host.hold('ask'), n = host.of('talks').length;
       await frame.press(MOD);
-      assert.ok(await until(() => host.of('ask').length === 1));
+      assert.ok(await host.until(() => host.of('ask').length === 1));
       await setText(page, cell('', F, 'R', 12), 'まったく別の行');
-      release();
-      await sleep(3500);
+      await go();
+      assert.ok(await host.until(() => host.of('talks').length > n)); // the new talk is read
+      await browser.settle(page, 4000);
       assert.deepEqual((await lines(page)).filter(t => t.includes('まったく別の行')), []);
     } },
 
-    'attack: asked in one tab: not put under another line in the other': { pr: empty, async f({ browser, page, host }) {
+    'attack: asked in one tab: not put under another line in the other': { pr: empty, clock: true, async f({ browser, page, host }) {
       const other = await browser.openPage(URL42);
       await setText(other, cell('', F, 'R', 12), '別のタブの別の行');
       await page.bringToFront();
@@ -97,16 +98,18 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       await frame.press(MOD);
       assert.ok(await frame.has('こちらの行への質問', '.talk'));
       await other.bringToFront();
-      await sleep(3500);
+      await browser.settle(other, 4000);
       assert.deepEqual((await lines(other)).filter(t => t.includes('別のタブの別の行')), []);
       assert.equal(host.of('ask').length, 1);
     } },
 
-    'attack: a talk\'s line changed while the comparison is refused: not left under it': { async f({ browser, page, host }) {
+    'attack: a talk\'s line changed while the comparison is refused: not left under it': { clock: true, async f({ browser, page, host }) {
       await browser.frame(page, '日本語でも');
+      const n = host.of('check').length;
       host.hook = q => q.cmd === 'check' ? { error: 'rate', retry_after: 60 } : undefined;
       await setText(page, cell('', F, 'R', 14), 'まったく別の行');
-      await sleep(3500);
+      await browser.settle(page, 4000);
+      assert.ok(host.of('check').length > n);
       assert.deepEqual((await lines(page)).filter(t => t.includes('まったく別の行')), []);
     } },
 
@@ -118,47 +121,49 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
         x.setAttribute('data-line-anchor', b);
         y.setAttribute('data-line-anchor', a);
       }, [`diff-${F}R14`, `diff-${F}R13`]);
-      assert.ok(await until(async () => !(await lines(page)).includes(was)), String(await lines(page)));
+      assert.ok(await browser.changing(page, async () => !(await lines(page)).includes(was)), String(await lines(page)));
     } },
 
     'attack: a talk that did not match is compared again when the diff here changes': {
-      pr: () => ({ places: { th_a: { path: 'filter.go', hash: F, line: 14, side: 'R', local: true } }, items: { th_a: [word('user:tui', '追いついたら出る', 1)] } }),
+      clock: true, pr: () => ({ places: { th_a: { path: 'filter.go', hash: F, line: 14, side: 'R', local: true } }, items: { th_a: [word('user:tui', '追いついたら出る', 1)] } }),
       async f({ browser, page, host }) {
         // The screen is ahead: the line before is another one here, and the talk's own is not.
         host.files = FILES.map(([p, rows]) => [p, rows.map(([k, l, r, t]) => [k, l, r, r === 13 && p === 'filter.go' ? `${t} // old` : t])]);
+        const n = host.of('check').length;
         await page.reload();
-        await sleep(2000);
+        assert.ok(await host.until(() => host.of('check').length > n));
+        await browser.settle(page, 2000);
         assert.equal(browser.frames(page).length, 0);
         const panel = await browser.openPanel(page);
         assert.ok(await panel.has('画面の行と合わない'));
         host.files = FILES; // fetched: the diff here is the screen's
         host.changed('acme/tasknote', 42);
-        await browser.frame(page, '追いついたら出る', 8000);
-        assert.ok(await until(async () => !(await panel.text()).includes('画面の行と合わない')));
+        await browser.frame(page, '追いついたら出る');
+        assert.ok(await panel.when(`!document.body.innerText.includes('画面の行と合わない')`));
       },
     },
 
     // ---- The frames ------------------------------------------------------------------------------
 
-    'the talks cannot be read for a while: the frames stay, with why, and come back': { async f({ browser, page, host }) {
+    'the talks cannot be read for a while: the frames stay, with why, and come back': { clock: true, async f({ browser, page, host }) {
       const frame = await browser.frame(page, '日本語でも');
       await frame.type('大事な書きかけ');
       host.hook = q => q.cmd === 'talks' ? { error: 'store_new' } : undefined;
       host.changed('acme/tasknote', 42);
       assert.ok(await frame.has('手元の記録が、新しい版の形です', '.status'), await frame.text());
-      await sleep(1000);
+      await browser.settle(page, 1000);
       assert.equal(browser.frames(page).length, 2);
       assert.equal(await frame.value(), '大事な書きかけ');
       assert.ok((await frame.text()).includes('14 行目'));
-      // Put right: read again when the user is back at the page.
+      // Put right: read again when the user is back at the page, more than three seconds after.
       host.hook = undefined;
-      await sleep(3000);
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await browser.worker.evaluate(() => { clock.stop(); return clock.ahead(3001); });
+      await looked(page);
       assert.ok(await frame.has('見張り中', '.status'), await frame.text());
       assert.equal(await frame.value(), '大事な書きかけ');
     } },
 
-    'the worker begun again without the host: the frames stay': { async f({ browser, page, host }) {
+    'the worker begun again without the host: the frames stay': { clock: true, async f({ browser, page, host }) {
       const frame = await browser.frame(page, '日本語でも');
       await frame.type('大事な書きかけ');
       host.up = false;
@@ -166,38 +171,48 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       assert.ok(await frame.has('つながりません', '.status'), await frame.text());
       // As after a restart: what is only in its memory is gone.
       await browser.worker.evaluate(() => { prs.clear(); lastPage.clear(); slotsIn.clear(); });
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-      await sleep(1500);
+      await looked(page);
+      await browser.settle(page, 1500);
       assert.equal(browser.frames(page).length, 2);
       assert.equal(await frame.value(), '大事な書きかけ');
       assert.ok((await frame.text()).includes('14 行目'), await frame.text());
     } },
 
-    'a draft is not sent in the first second it is in sight': { async f({ browser, page, host }) {
+    'a draft is not sent in the first second it is in sight': { clock: true, async f({ browser, page, host }) {
+      const off = `document.querySelector('button.p').disabled`;
       const frame = await browser.frame(page, '日本語でも');
       await frame.type('畳んだ書きかけ');
       await frame.click('button', '畳む');
-      await sleep(1500);
-      // Told by the frame itself, from when the button is in sight: a slow machine sees it late.
+      assert.ok(await frame.when(`!document.querySelector('button.bar').hidden`));
+      await frame.eval('clock.stop(); clock.ahead(5000)');
+      assert.equal(await frame.eval(off), false);
+      // Told by the frame itself, from when the button is in sight.
       await frame.eval(`(() => {
         const seen = globalThis.seen = [];
         new MutationObserver(() => {
           const b = document.querySelector('button.p');
-          if (b.offsetParent) seen.push([performance.now(), b.disabled]);
+          if (b.offsetParent) seen.push(b.disabled);
         }).observe(document.body, { subtree: true, childList: true, attributes: true });
       })()`);
       await frame.click('button.bar');
-      assert.ok(await until(() => frame.eval(`seen.some(([, off]) => !off)`), 10000));
-      const seen = await frame.eval(`seen`);
-      assert.equal(seen[0][1], true);
-      assert.ok(seen.find(([, off]) => !off)[0] - seen[0][0] >= 900, JSON.stringify(seen));
+      assert.ok(await frame.when('seen.length'));
+      await frame.eval('clock.ahead(999)');
+      assert.equal(await frame.eval(off), true);
+      assert.deepEqual(await frame.eval('seen.filter(off => !off)'), []);
+      await frame.eval('clock.ahead(51)'); // it is drawn again a little after the second
+      assert.equal(await frame.eval(off), false);
       // Opened anew, too.
+      await browser.context.addInitScript(() => { if (location.protocol === 'chrome-extension:') clock.stop(); });
       await page.reload();
       const again = await browser.frame(page, '日本語でも');
-      assert.equal(await again.value(), '畳んだ書きかけ');
-      assert.ok(await until(() => again.eval(`!document.querySelector('button.p').disabled`), 3000));
+      assert.ok(await again.valued('畳んだ書きかけ'));
+      assert.ok(await again.when(`view.link === 'ok' && view.talks`));
+      await again.eval('clock.ahead(999)');
+      assert.equal(await again.eval(off), true);
+      await again.eval('clock.ahead(51)');
+      assert.equal(await again.eval(off), false);
       await again.click('button.p');
-      assert.ok(await until(() => host.of('say').length === 1));
+      assert.ok(await host.until(() => host.of('say').length === 1));
     } },
 
     'attack: a frame\'s row moved, or a row put before it: back under its line': { async f({ browser, page, host }) {
@@ -208,7 +223,7 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
         const row = document.querySelector('tr.yugao-row');
         row.parentElement.prepend(row);
       });
-      assert.ok(await until(async () => String(await lines(page)) === String(was)), String(await lines(page)));
+      assert.ok(await browser.changing(page, async () => String(await lines(page)) === String(was)), String(await lines(page)));
       await browser.frame(page, '日本語でも');
       // A row put between the line and its frame, which itself is not touched.
       await page.evaluate(() => {
@@ -216,7 +231,7 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
         comment.innerHTML = '<td colspan="3">between</td>';
         document.querySelector('tr.yugao-row').before(comment);
       });
-      assert.ok(await until(async () => String(await lines(page)) === String(was)), String(await lines(page)));
+      assert.ok(await browser.changing(page, async () => String(await lines(page)) === String(was)), String(await lines(page)));
       // In a shadow root, the frames are none of the page's windows: it cannot send them elsewhere.
       assert.equal(await page.evaluate(() => window.length), 0);
       await browser.frame(page, '日本語でも');
@@ -243,58 +258,54 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       await browser.frame(page, '日本語でも');
       // As if the page had found out the address of this session, which github.js opens the
       // frames at (asked here in the extension's own world), and had no rule against frames.
-      const session = await browser.context.newCDPSession(page), worlds = [];
-      session.on('Runtime.executionContextCreated', e => worlds.push(e.context));
-      await session.send('Runtime.enable');
-      let address;
-      for (const { id, auxData } of worlds) {
-        if (auxData?.type !== 'isolated') continue;
-        const r = await session.send('Runtime.evaluate', { contextId: id, expression: "globalThis.yugaoHere && chrome.runtime.getURL('frame.html')", returnByValue: true });
-        address ||= r.result.value;
-      }
+      const address = await browser.inPage(page, `chrome.runtime.getURL('frame.html')`);
       assert.match(String(address), /^chrome-extension:\/\/[\w-]+\/frame\.html$/);
       await browser.context.route(u => u.pathname === '/open', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body>' }));
       const other = await browser.openPage('https://github.com/open');
       const before = host.heard.length;
-      await other.evaluate(address => {
-        for (const hash of ['', `#${'0'.repeat(32)}`, '#__proto__', '#constructor.dark']) {
-          const f = document.createElement('iframe');
-          f.src = address + hash;
-          document.body.append(f);
-        }
-      }, address);
-      await sleep(1500);
+      await other.evaluate(address => Promise.all(['', `#${'0'.repeat(32)}`, '#__proto__', '#constructor.dark'].map(hash => new Promise(loaded => {
+        const f = document.createElement('iframe');
+        f.onload = loaded;
+        f.src = address + hash;
+        document.body.append(f);
+      }))).then(() => {}), address);
       assert.equal(browser.frames(other).length, 4);
-      // They are the extension's page, loaded: what they show is nothing.
+      // They are the extension's page, loaded: what they show is nothing. What they asked of the
+      // worker is answered before what they are made to ask here, once for each thing a good one
+      // asks one after another (the ticket, the view, the draft and the talk).
+      for (let i = 0; i < 4; i++) {
+        assert.deepEqual(await Promise.all(browser.frames(other).map(f => f.evaluate(`ask({ type: 'view' })`))), [null, null, null, null]);
+      }
       assert.deepEqual(await Promise.all(browser.frames(other).map(f => f.evaluate(() => !!document.getElementById('main')))), [true, true, true, true]);
       assert.deepEqual((await browser.texts(other)).filter(t => t.trim()), []);
       assert.equal(host.heard.length, before);
     } },
 
-    'attack: the switch pressed over and over: one frame for each talk, and what was written stays': { async f({ browser, page, host }) {
+    'attack: the switch pressed over and over: one frame for each talk, and what was written stays': { clock: true, async f({ browser, page, host }) {
       await browser.frame(page, '日本語でも');
       await browser.flower(page, cell('', F, 'R', 12));
       const q = await browser.frame(page, '12 行目について');
       assert.ok(await filled(q));
       await q.type('連打の前の書きかけ');
-      await sleep(200);
+      assert.ok(await browser.working(`Object.values(kept.drafts).some(d => d.text === '連打の前の書きかけ')`));
       await browser.worker.evaluate(async () => {
+        const [tab] = Object.keys(kept.tabs).map(Number);
         for (let i = 0; i < 60; i++) {
           setVisible(i % 2 === 1);
-          if (i % 7 === 0) await new Promise(r => setTimeout(r, 20));
+          if (i % 7 === 0) await toPage(tab, { type: 'where?' }); // the page has heard those before
         }
         setVisible(false);
       });
-      await sleep(800);
+      await browser.settle(page, 1000);
       assert.equal(browser.frames(page).length, 0);
       assert.equal(await page.evaluate(() => document.querySelectorAll('tr.yugao-row, #yugao-ask').length), 0);
       await browser.worker.evaluate(() => setVisible(true));
       const back = await browser.frame(page, '12 行目について');
-      assert.ok(await until(async () => await back.value() === '連打の前の書きかけ'));
+      assert.ok(await back.valued('連打の前の書きかけ'));
       await browser.frame(page, '日本語でも');
       await browser.frame(page, 'このテストで');
-      await sleep(800);
-      assert.equal(await page.evaluate(() => document.querySelectorAll('tr.yugao-row').length), 3);
+      await browser.settle(page, 3000);
+      assert.equal(await rows(page), 3);
       assert.equal(host.of('ask').length + host.of('say').length, 0);
     } },
 
@@ -320,20 +331,27 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
         const spot = document.createElement('div');
         spot.hidden = true;
         document.body.append(spot);
-        globalThis.churn = setInterval(() => spot.replaceChildren(document.createElement('i')), 5);
+        // churned is when the page has changed n times more.
+        let left = Infinity, over;
+        globalThis.churned = n => new Promise(r => { left = n; over = r; });
+        setInterval(() => {
+          spot.replaceChildren(document.createElement('i'));
+          if (--left === 0) over();
+        }, 5);
       });
-      await sleep(2000);
+      const churned = n => page.evaluate(n => churned(n), n);
+      await churned(400);
       const session = await browser.context.newCDPSession(page);
       await session.send('Performance.enable');
       const busy = async () => (await session.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value;
       const share = async () => {
         const [a, at] = [await busy(), Date.now()];
-        await sleep(4000);
+        await churned(800);
         return (await busy() - a) / ((Date.now() - at) / 1000);
       };
       const shown = await share();
       await browser.worker.evaluate(() => setVisible(false));
-      await sleep(1000);
+      assert.ok(await browser.changing(page, async () => await rows(page) === 0));
       const hidden = await share();
       console.log(`     busy ${shown.toFixed(3)} with yugao, ${hidden.toFixed(3)} without`);
       // A look every twenty times as long as it takes: a twentieth, and some room.
@@ -352,7 +370,10 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       };
       await browser.flower(page, cell('', F, 'R', 12));
       const frame = await browser.frame(page, '12 行目について');
-      await sleep(1500);
+      // Every try to connect again is over, and the frame says so.
+      assert.ok(await browser.working(`kept.link.state === 'down'`));
+      await frame.looked();
+      assert.ok((await frame.text('.status')).includes('つながりません'), await frame.text());
       assert.equal(await frame.eval(`document.querySelector('textarea').hidden && document.querySelector('button.p').hidden`), true);
       assert.equal(host.of('ask').length, 0);
     } },

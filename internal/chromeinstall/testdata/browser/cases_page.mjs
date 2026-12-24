@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import attacks from './cases_page_attack.mjs';
 import { FILES, hashOf } from './github.mjs';
-import { FakeHost, launch, sleep, tempDir, until, word } from './lib.mjs';
+import { FakeHost, launch, tempDir, until, within, word } from './lib.mjs';
 
 const URL42 = 'https://github.com/acme/tasknote/pull/42/files';
 const FORMS = { classic: '', 'classic, two columns': '?split=1', new: '?ui=new', 'new, two columns': '?ui=new&split=1' };
@@ -43,6 +43,9 @@ const theirs = page => page.evaluate(() => {
   for (const e of d.querySelectorAll('tr.yugao-row, #yugao-ask')) e.remove();
   return d.outerHTML;
 });
+// rows is how many frames are put in the page, open or not.
+const rows = page => page.evaluate(() => document.querySelectorAll('tr.yugao-row').length);
+const FIELD = `!document.querySelector('textarea').hidden`, FOCUSED = `document.activeElement === document.querySelector('textarea')`;
 const badgeIs = (browser, page, text) => until(async () => (await browser.badge(page))?.[0] === text);
 
 const cases = {
@@ -57,18 +60,18 @@ const cases = {
       const sel = query.includes('ui=new') || column === side ? cell(query, hash, side, line, column) : cell(query, hash, column, line);
       await browser.flower(page, sel);
       const frame = await browser.frame(page, `${line} 行目について claude-code に質問`);
-      assert.ok(await until(() => frame.eval(`!document.querySelector('textarea').hidden`)), `${at}: ${await frame.text()}`);
+      assert.ok(await frame.when(FIELD), `${at}: ${await frame.text()}`);
       assert.equal(host.of('ask').length, n);
       await frame.type(`${at} の質問`);
       await frame.press(MOD);
-      assert.ok(await until(() => host.of('ask').length === n + 1), `${at}: ${await frame.text()}`);
+      assert.ok(await host.until(() => host.of('ask').length === n + 1), `${at}: ${await frame.text()}`);
       const { place } = host.of('ask').at(-1);
       const own = query.includes('ui=new') || column === side ? side : column;
       assert.deepEqual([place.hash, place.side, place.line], [hash, own, line], at);
       const text = FILES.find(([p]) => hashOf(p) === hash)[1].find(r => r[side === 'L' ? 1 : 2] === line && '+- '.includes(r[0]) && r[0] !== (side === 'L' ? '+' : '-'))[3];
       assert.equal(place.rows[0].text, text, at);
       assert.ok(await frame.has(`${at} の質問`, '.talk'), await frame.text());
-      assert.ok(await until(() => browser.frames(page).length === n + 1));
+      assert.ok(await browser.changing(page, () => browser.frames(page).length === n + 1));
       assert.equal(await frame.value(), '');
     }
     const thread = Object.keys(host.prs['acme/tasknote#42'].items)[0];
@@ -88,7 +91,7 @@ const cases = {
     assert.match(await b.text('.status'), /^見張り中: claude-code ・ 返事待ち 2 分$/);
     assert.equal(await a.eval(`document.querySelectorAll('.talk img').length`), 0);
     // The frame is as high as what is in it.
-    assert.ok(await until(async () => {
+    assert.ok(await browser.changing(page, async () => {
       const inside = await a.eval(`document.getElementById('main').getBoundingClientRect().height`);
       const row = await page.evaluate(() => document.querySelector('tr.yugao-row > td > div').getBoundingClientRect().height);
       return Math.abs(inside - row) <= 1;
@@ -104,12 +107,14 @@ const cases = {
     await browser.frame(page, 'GitHub のスレッド');
     await browser.flower(page, cell('', F, 'R', 14));
     const frame = await browser.frame(page, '日本語でも');
-    assert.ok(await until(() => frame.eval(`document.activeElement === document.querySelector('textarea')`)));
-    await sleep(500);
+    assert.ok(await frame.when(FOCUSED));
     assert.equal(browser.frames(page).length, 3);
-    // Not with one that is on GitHub: that is not only here.
+    // Not with one that is on GitHub: that is not only here. Its frame comes the way another one
+    // of the flower before would have: there is none but it.
     await browser.flower(page, cell('', F, 'R', 12));
     await browser.frame(page, '12 行目について');
+    assert.equal(browser.frames(page).length, 4);
+    assert.equal(await rows(page), 4);
   } },
 
   'fold, open, and esc': { async f({ browser, page, host }) {
@@ -122,7 +127,7 @@ const cases = {
     const again = await browser.frame(page, '「日本語でも');
     await (await browser.frame(page, 'このテストで')).has('続けて聞く');
     await again.click('button.bar');
-    assert.ok(await until(() => again.eval(`document.activeElement === document.querySelector('textarea')`)));
+    assert.ok(await again.when(FOCUSED));
     // Esc folds a talk; what is written stays.
     await again.type('書きかけ');
     await again.press('Escape');
@@ -142,13 +147,15 @@ const cases = {
     assert.equal(await back.value(), 'まだ途中');
     await back.f.locator('textarea').fill('');
     await back.press('Escape');
-    assert.ok(await until(async () => browser.frames(page).length === 2 && (await under(page)).length === 2));
+    assert.ok(await browser.changing(page, async () => browser.frames(page).length === 2 && (await under(page)).length === 2));
     assert.equal(host.of('ask').length + host.of('say').length, 0);
   } },
 
   'resolved talks, and the third on a line, are folded': { async f({ browser, page }) {
-    assert.ok(await until(async () => browser.frames(page).length === 5));
-    const texts = await until(async () => { const t = await browser.texts(page); return t.every(Boolean) && t; });
+    // Each is drawn: its first words are told of.
+    for (const words of ['済んだ話', '3 つ目', '別の行', '日本語でも', 'このテストで']) await browser.frame(page, words);
+    assert.equal(browser.frames(page).length, 5);
+    const texts = await browser.texts(page);
     const folded = texts.filter(t => !t.includes('畳む'));
     assert.equal(folded.length, 2, JSON.stringify(texts));
     assert.ok(folded.some(t => t.includes('解決済み') && t.includes('済んだ話')) && folded.some(t => t.includes('3 つ目')));
@@ -174,8 +181,9 @@ const cases = {
     assert.ok(!(await frame.text()).includes('畳む'));
     await frame.click('button.bar');
     assert.ok(await frame.has('畳む'));
+    host.say('acme/tasknote', 42, 'th_a', 'agent:cli', 'あとから来た答え');
     host.changed('acme/tasknote', 42);
-    await sleep(500);
+    assert.ok(await frame.has('あとから来た答え', '.talk')); // read after the frame was drawn again
     assert.ok((await frame.text()).includes('畳む'));
   } },
 
@@ -205,7 +213,7 @@ const cases = {
     assert.equal(Object.keys(host.prs['acme/tasknote#42'].items).length, 2);
     host.hook = null;
     await frame.click('button', 'もう一度確かめる');
-    assert.ok(await until(() => frame.eval(`!document.querySelector('button.p').disabled`)));
+    assert.ok(await frame.when(`!document.querySelector('button.p').disabled`));
     await frame.press(MOD);
     assert.ok(await frame.has('古い差分への質問', '.talk'));
   } },
@@ -242,9 +250,16 @@ const cases = {
     await frame.press(MOD);
     assert.ok(await frame.has('届いていた質問', '.talk'), await frame.text());
     assert.equal(await frame.value(), '');
-    await sleep(500);
-    assert.equal(host.of('ask').length, 1);
-    assert.equal(browser.frames(page).length, 3);
+    // A question on another line goes every way the first would go again: only its own is added.
+    await browser.flower(page, cell('', F, 'R', 11));
+    const next = await browser.frame(page, '11 行目について');
+    assert.ok(await next.when(FIELD));
+    await next.type('次の質問');
+    await next.press(MOD);
+    assert.ok(await next.has('次の質問', '.talk'), await next.text());
+    assert.deepEqual(host.of('ask').map(q => q.body), ['届いていた質問', '次の質問']);
+    assert.equal(browser.frames(page).length, 4);
+    assert.equal(await rows(page), 4);
   } },
 
   'the frame and the panel, at once: one word': { async f({ browser, page, host }) {
@@ -252,52 +267,58 @@ const cases = {
     await panel.click('.row', '14 行目');
     await panel.eval(`document.querySelector('textarea').blur()`); // the user is in the frame
     await frame.type('なぜ');
-    assert.ok(await until(async () => await panel.value() === 'なぜ'));
+    assert.ok(await panel.valued('なぜ'));
     await panel.setValue('なぜ?');
     await page.evaluate(() => document.activeElement?.blur());
-    host.hook = async q => { if (q.cmd === 'say') await sleep(300); };
+    // Both have come to the worker before the first is answered.
+    const go = host.hold('say');
     await Promise.all([frame.press(MOD), panel.eval(`document.querySelector('button.p').click()`)]);
+    await Promise.all([frame.heard(), panel.heard()]);
+    assert.ok(await host.until(() => host.of('say').length === 1));
+    await go();
     for (const p of [frame, panel]) assert.ok(await p.has('なぜ', '.talk'), await p.text());
-    assert.ok(await until(async () => await frame.value() === '' && await panel.value() === ''));
+    for (const p of [frame, panel]) assert.ok(await p.valued(''));
     assert.equal(host.of('say').length, 1);
   } },
 
   // ---- GitHub draws its page anew --------------------------------------------------------------
 
-  'the rows made anew: the frame comes back, with the words and the focus': { async f({ browser, page }) {
+  'the rows made anew: the frame comes back, with the words and the focus': { clock: true, async f({ browser, page }) {
     const frame = await browser.frame(page, '日本語でも');
     await frame.type('途中まで');
-    await sleep(300); // the page is told a moment later that the frame has the focus
+    // The page is told a moment later that the frame has the focus, and github.js looks then.
+    assert.ok(await browser.changing(page, () => page.evaluate(() => !!document.activeElement?.closest('tr.yugao-row'))));
+    await browser.settle(page, 500);
     const redraw = () => page.evaluate(() => {
       const t = document.querySelector('tbody'), html = [...t.rows].filter(r => !r.matches('.yugao-row')).map(r => r.outerHTML).join('');
       t.innerHTML = html;
     });
     await redraw();
     const again = await browser.frame(page, '日本語でも');
-    assert.ok(await until(async () => await again.value() === '途中まで'));
-    assert.ok(await until(() => again.eval(`document.activeElement === document.querySelector('textarea')`)));
+    assert.ok(await again.valued('途中まで'));
+    assert.ok(await again.when(FOCUSED));
     // Folded away and opened by GitHub: the whole table goes and comes.
     await page.evaluate(() => { const t = document.querySelector('table'); globalThis.at = t.parentElement; globalThis.kept = t; t.remove(); });
-    await sleep(400);
+    await browser.settle(page, 500);
     assert.equal(browser.frames(page).length, 1);
     await page.evaluate(() => at.append(kept));
     const last = await browser.frame(page, '日本語でも');
-    assert.ok(await until(async () => await last.value() === '途中まで'));
+    assert.ok(await last.valued('途中まで'));
     assert.equal(browser.frames(page).length, 2);
     assert.equal((await under(page)).length, 2);
   } },
 
-  'frames taken away over and over are left alone': { async f({ browser, page }) {
+  'frames taken away over and over are left alone': { clock: true, async f({ browser, page }) {
     await browser.frame(page, '日本語でも');
     await page.evaluate(() => {
       globalThis.gone = 0;
       new MutationObserver(() => { for (const r of document.querySelectorAll('tr.yugao-row')) { r.remove(); gone++; } }).observe(document.body, { childList: true, subtree: true });
       document.body.append('.');
     });
-    await sleep(6000);
+    await browser.settle(page, 6000);
     const n = await page.evaluate(() => gone);
     assert.ok(n >= 5 && n <= 14, String(n)); // two frames
-    await sleep(2000);
+    await browser.settle(page, 60000, 5000);
     assert.equal(await page.evaluate(() => gone), n);
   } },
 
@@ -305,14 +326,14 @@ const cases = {
     host.prs['acme/tasknote#7'] = { places: { th_a: talk(F, 12) }, items: { th_a: [word('user:tui', '7 の質問', 1)] } };
     await browser.frame(page, '日本語でも');
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42'));
-    assert.ok(await until(async () => browser.frames(page).length === 0));
+    assert.ok(await browser.changing(page, () => browser.frames(page).length === 0));
     assert.equal(await browser.point(page, cell('', F, 'R', 12)).catch(() => undefined), undefined);
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/7/changes'));
     await browser.frame(page, '7 の質問');
     assert.equal(browser.frames(page).length, 1);
     // The diff of one commit is another one.
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42/changes/0123456'));
-    assert.ok(await until(async () => browser.frames(page).length === 0));
+    assert.ok(await browser.changing(page, () => browser.frames(page).length === 0));
     const panel = await browser.openPanel(page);
     assert.ok(await panel.has('新しい質問は、差分の全体の画面で聞けます'));
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42/files'));
@@ -335,7 +356,7 @@ const cases = {
     await panel.click('[role=switch]');
     assert.ok(await panel.has('隠しています。質問と答えは残っています'));
     assert.equal(await knob(), 'false');
-    for (const p of [page, other]) assert.ok(await until(async () => (await under(p)).length === 0 && browser.frames(p).length === 0));
+    for (const p of [page, other]) assert.ok(await browser.changing(p, async () => (await under(p)).length === 0 && browser.frames(p).length === 0));
     assert.equal(await theirs(page), before);
     assert.equal(await page.evaluate(() => document.querySelectorAll('[class*=yugao], [id*=yugao]').length), 0);
     assert.equal(await browser.point(page, cell('', F, 'R', 12)).catch(() => undefined), undefined);
@@ -348,7 +369,7 @@ const cases = {
     // The shortcut does the same.
     await browser.worker.evaluate(() => chrome.commands.onCommand.dispatch('toggle-visible'));
     const back = await browser.frame(page, '隠している間の答え');
-    assert.ok(await until(async () => await back.value() === '隠す前の書きかけ'));
+    assert.ok(await back.valued('隠す前の書きかけ'));
     await browser.frame(other, '日本語でも');
     assert.ok(await badgeIs(browser, page, ''));
     assert.equal(await knob(), 'true');
@@ -360,33 +381,40 @@ const cases = {
     // As soon as it is drawn, before any answer of the worker.
     await panel.send('Page.addScriptToEvaluateOnNewDocument', { source: `addEventListener('DOMContentLoaded', () => document.querySelector('[role=switch]').click());` });
     await panel.send('Page.reload');
-    assert.ok(await until(() => browser.frames(page).length === 0));
+    assert.ok(await browser.changing(page, () => browser.frames(page).length === 0));
     assert.ok(await panel.has('隠しています'));
   } },
 
   // ---- A tab not in sight ------------------------------------------------------------------------
 
   // Playwright has every tab in sight: what a tab that is not does not do is taken away here.
-  'opened in a tab not in sight: the frames stay, with no height told': { async f({ browser, page, host }) {
+  'opened in a tab not in sight: the frames stay, with no height told': { clock: true, async f({ browser, page, host }) {
     await browser.context.addInitScript(() => { if (location.protocol === 'chrome-extension:') globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
     const other = await browser.openPage(`${URL42}?ui=new`);
     await browser.frame(other, '日本語でも');
     await browser.frame(other, 'このテストで');
     const reads = host.of('read').length, rows = await other.evaluate(() => { globalThis.first = document.querySelector('tr.yugao-row'); return document.querySelectorAll('tr.yugao-row').length; });
     assert.equal(rows, 2);
-    await sleep(26000); // over the tries of a frame that does not open
+    await browser.settle(other, 26000, 1000); // over the tries of a frame that does not open
     assert.equal(browser.frames(other).length, 2);
     assert.ok(await other.evaluate(() => first.isConnected));
     assert.equal(host.of('read').length, reads);
     assert.equal(browser.frames(page).length, 2);
   } },
 
-  'frames that could not open are tried again when the tab is looked at': { async f({ browser }) {
+  'frames that could not open are tried again when the tab is looked at': { clock: true, async f({ browser }) {
     await browser.worker.evaluate(() => { globalThis.redeem = fromFrame.redeem; fromFrame.redeem = () => null; });
     const other = await browser.openPage(`${URL42}?ui=new`);
-    assert.ok(await until(() => browser.frames(other).length === 2));
-    await sleep(26000);
-    for (let i = 0; i < 12; i++, await sleep(500)) assert.equal(browser.frames(other).length, 0); // given up
+    // Both are put there four times, five seconds each.
+    for (let i = 0; i < 4; i++) {
+      assert.ok(await browser.changing(other, () => other.evaluate(() => document.querySelectorAll('tr.yugao-row:not([data-old])').length === 2)), String(i));
+      await other.evaluate(() => { for (const r of document.querySelectorAll('tr.yugao-row')) r.dataset.old = ''; });
+      await browser.settle(other, 5000, 1000);
+    }
+    assert.equal(await rows(other), 0); // given up
+    await browser.settle(other, 60000, 5000);
+    assert.equal(await rows(other), 0);
+    assert.equal(browser.frames(other).length, 0);
     await browser.worker.evaluate(() => { fromFrame.redeem = redeem; });
     await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await browser.frame(other, '日本語でも');
@@ -395,23 +423,26 @@ const cases = {
   'a folded talk is opened while the talks cannot be read': { async f({ browser, page, host }) {
     const frame = await browser.frame(page, '日本語でも');
     await frame.click('button.q', '畳む');
-    assert.ok(await until(() => frame.eval(`!document.querySelector('button.bar').hidden`)));
+    assert.ok(await frame.when(`!document.querySelector('button.bar').hidden`));
     // As after the worker began again: what was read is not known any more.
     host.prs['acme/tasknote#42'] = 'failed';
     await browser.worker.evaluate(() => { for (const p of prs.values()) { p.view = undefined; p.last = undefined; } });
     host.changed('acme/tasknote', 42);
-    await sleep(500);
+    assert.ok(await frame.when('view.error'));
     await frame.click('button.bar');
-    assert.ok(await until(() => frame.eval(`document.querySelector('button.bar').hidden`), 5000));
+    assert.ok(await frame.when(`document.querySelector('button.bar').hidden`));
   } },
 
   // ---- GitHub changed its screen -----------------------------------------------------------------
 
-  'no line can be read: the mark, and the panel goes on': { query: '?marks=none', async f({ browser, page, host }) {
+  'no line can be read: the mark, and the panel goes on': { query: '?marks=none', clock: true, async f({ browser, page, host }) {
     const before = await theirs(page), panel = await browser.openPanel(page);
     assert.ok(await panel.has('filter_test.go'));
-    await sleep(5000);
+    // Ten seconds after github.js began to look: not a second before, whatever the machine takes.
+    const left = await browser.inPage(page, 'clock.waiting(2001).then(() => { clock.stop(); return clock.waiting(2001); })');
+    await browser.settle(page, left - 1000);
     assert.equal((await browser.badge(page))[0], '');
+    await browser.settle(page, 1000);
     assert.ok(await badgeIs(browser, page, '!'));
     assert.match((await browser.badge(page))[1], /^GitHub の画面が変わったようです。アイコンを押すと会話を続けられます$/);
     assert.ok(await panel.has('行を読めません'));
@@ -435,6 +466,9 @@ const cases = {
 
   'marks of a wrong form are none': { async f({ browser, page, host }) {
     await browser.frame(page, '日本語でも');
+    assert.ok(await browser.point(page, cell('', F, 'R', 12))); // a good one has the flower
+    // Heard after github.js, which listened first.
+    await page.evaluate(() => document.addEventListener('mouseover', e => { globalThis.over = e.target; }, { capture: true }));
     const bad = [`diff-${F}R0`, `diff-${F.slice(1)}R12`, `diff-${F}X12`, `diff-${F}R12x`, `diff-${F}R1234567890`, `diff-${F.toUpperCase()}R12`];
     for (const id of bad) {
       await page.evaluate(([sel, id]) => {
@@ -446,7 +480,7 @@ const cases = {
       await page.mouse.move(5, 5);
       const b = await page.evaluate(() => { const r = row.cells[2].getBoundingClientRect(); return [r.x + 200, r.y + 5]; });
       await page.mouse.move(...b);
-      await sleep(80);
+      assert.equal(await page.evaluate(() => row.contains(over)), true, id);
       assert.equal(await page.evaluate(() => !!document.getElementById('yugao-ask')), false, id);
     }
     assert.equal(host.of('ask').length, 0);
@@ -454,28 +488,34 @@ const cases = {
 
   // ---- What the page can do -------------------------------------------------------------------------
 
-  'the page cannot press, read or make a frame': { async f({ browser, page, host }) {
+  'the page cannot press, read or make a frame': { clock: true, async f({ browser, page, host }) {
     await browser.frame(page, '日本語でも');
     const id = new URL(browser.worker.url()).host;
     await browser.point(page, cell('', F, 'R', 12));
-    const got = await page.evaluate(async id => {
-      const wait = ms => new Promise(r => setTimeout(r, ms));
+    await page.evaluate(async id => {
       const host = document.getElementById('yugao-ask'), row = document.querySelector('tr.yugao-row'), box = row.querySelector('div');
       host.click();
       for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) host.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true, clientX: 30, clientY: 200 }));
-      const heard = [];
+      const heard = globalThis.heard = [];
       addEventListener('message', e => heard.push(e.data));
       for (let i = 0; i < frames.length; i++) frames[i].postMessage({ type: 'view', to: 'pages' }, '*');
       const f = document.createElement('iframe');
       f.src = `chrome-extension://${id}/frame.html#${'0'.repeat(32)}`;
+      const over = new Promise(r => { f.onload = r; });
       document.body.append(f);
-      await wait(800);
+      await over; // refused, or not
+    }, id);
+    // What any of that began is over.
+    await browser.settle(page, 1000);
+    assert.equal(await rows(page), 2);
+    const got = await page.evaluate(() => {
+      const host = document.getElementById('yugao-ask'), row = document.querySelector('tr.yugao-row'), box = row.querySelector('div');
       let inside = '';
       try { inside = frames[0].document.body.innerText; } catch { inside = 'no'; }
       let where = '';
       try { where = frames[0].location.href; } catch { where = 'no'; }
       return { roots: [host.shadowRoot, box.shadowRoot], srcs: [...row.querySelectorAll('iframe')].length, inside, where, heard, html: row.outerHTML };
-    }, id);
+    });
     assert.deepEqual({ ...got, html: '' }, { roots: [null, null], srcs: 0, inside: 'no', where: 'no', heard: [], html: '' });
     assert.ok(!/日本語|chrome-extension|#[0-9a-f]{32}/.test(got.html), got.html);
     assert.equal((await browser.texts(page)).filter(Boolean).length, 2);
@@ -486,42 +526,46 @@ const cases = {
     await browser.frame(page, '日本語でも');
   } },
 
-  'a ticket is for one frame, once, in its tab': { async f({ browser, page }) {
+  'a ticket is for one frame, once, in its tab, for ten seconds': { clock: true, async f({ browser, page }) {
     await browser.frame(page, '日本語でも');
-    const got = await browser.worker.evaluate(() => {
+    const got = await browser.worker.evaluate(async () => {
+      clock.stop();
       const tab = Number(Object.keys(kept.tabs)[0]), s = documentId => ({ tab: { id: tab }, documentId }), ask = { repo: 'acme/tasknote', pr: 42 };
       const page = { tab: { id: tab }, documentId: 'p' }, t = () => fromPage.ticket({ ...ask, id: 'th_a' }, page);
-      const once = t(), late = t(), other = t();
+      const once = t(), late = t(), last = t(), other = t();
       const out = [!!fromFrame.redeem({ ticket: once }, s('a')), fromFrame.redeem({ ticket: once }, s('b')), fromFrame.redeem({ ticket: other }, { tab: { id: tab + 1 }, documentId: 'c' }),
         fromFrame.redeem({ ticket: other }, s('c'))];
-      tickets.get(late).until = 0;
+      await clock.ahead(10000);
+      out.push(!!fromFrame.redeem({ ticket: last }, s('g')));
+      await clock.ahead(1);
       out.push(fromFrame.redeem({ ticket: late }, s('d')), fromFrame.redeem({ ticket: '__proto__' }, s('e')), fromFrame.redeem({}, s('f')));
       out.push(fromPage.ticket({ ...ask, id: 'th_none' }, page), fromPage.ticket({ ...ask, pr: 7, id: 'th_a' }, page), fromPage.ticket({ ...ask, id: `R1:${'0'.repeat(63)}` }, page));
       out.push(fromFrame.view({}, s('b')));
       return out;
     });
-    assert.deepEqual(got, [true, ...Array(10).fill(null)]);
+    assert.deepEqual(got, [true, null, null, null, true, ...Array(7).fill(null)]);
   } },
 
   'lines past 4 KiB are cut at a letter': { files: [['filter.go', [[' ', 1, 1, 'a'], ['+', 0, 2, `${'あ'.repeat(3000)}`], [' ', 2, 3, `a${'あ'.repeat(3000)}`]]]], pr: empty, async f({ browser, page, host }) {
     host.files = [['filter.go', [[' ', 1, 1, 'a'], ['+', 0, 2, `${'あ'.repeat(3000)}`], [' ', 2, 3, `a${'あ'.repeat(3000)}`]]]];
     await browser.flower(page, cell('', F, 'R', 2));
     const frame = await browser.frame(page, '2 行目について');
-    assert.ok(await until(() => frame.eval(`!document.querySelector('textarea').hidden`)), await frame.text());
+    assert.ok(await frame.when(FIELD), await frame.text());
     assert.deepEqual(host.of('check')[0].places[0].rows.map(r => [r.line, Buffer.byteLength(r.text), r.cut]), [[2, 4095, true], [1, 1, undefined], [3, 4096, true]]);
   } },
 };
 
-Object.assign(cases, attacks({ F, G, MOD, URL42, cell, under, empty, sample }));
+Object.assign(cases, attacks({ F, G, MOD, URL42, FIELD, cell, under, rows, empty, sample }));
 
-async function run(name, { f, query = '', files, pr = sample }) {
+// run runs one case. clock: the case moves the time on for github.js, the worker and the frames.
+async function run(name, { f, query = '', files, pr = sample, clock }) {
   const host = await new FakeHost().start(), dir = tempDir();
   host.prs['acme/tasknote#42'] = pr();
-  let browser = await launch({ dir, native: host.script, files });
+  let browser = await launch({ dir, native: host.script, files, clock });
   try {
     await browser.worker.evaluate(() => { WAITS.fill(50); });
     const page = await browser.openPage(URL42 + query);
-    await f({ host, browser, page });
+    assert.ok(await within(120000, f({ host, browser, page }).then(() => true)), 'the case does not end');
     assert.deepEqual(browser.said.filter(s => !s.includes('chrome-extension://') || s.includes('exception')), []);
   } catch (e) {
     console.error(`  what the host heard: ${host.heard.map(q => q.cmd).join(' ')}\n  consoles: ${browser.said.join('\n')}`);
@@ -537,18 +581,19 @@ async function restart() {
   const host = await new FakeHost().start(), dir = tempDir();
   host.prs['acme/tasknote#42'] = sample();
   try {
-    let browser = await launch({ dir, native: host.script });
+    let browser = await launch({ dir, native: host.script, clock: true });
     const first = await browser.openPage(URL42);
     await browser.frame(first, '日本語でも');
     await browser.worker.evaluate(() => setVisible(false));
-    assert.ok(await until(() => browser.frames(first).length === 0));
+    assert.ok(await browser.changing(first, () => browser.frames(first).length === 0));
     await browser.context.close();
-    browser = await launch({ dir, native: host.script });
+    browser = await launch({ dir, native: host.script, ext: browser.ext, clock: true }); // from the same folder
     const page = await browser.openPage(URL42);
     assert.ok(await badgeIs(browser, page, 'off'));
-    await sleep(500);
+    await browser.settle(page, 3000);
+    assert.equal(await rows(page), 0);
     assert.equal(browser.frames(page).length, 0);
-    await browser.context.close();
+    await browser.close();
   } finally {
     host.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
