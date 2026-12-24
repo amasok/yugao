@@ -624,7 +624,8 @@ const maxReviewersJSON = 64 << 10
 // most. The list is not trusted: what is not a list of reviewers names nobody.
 func changesBy(ctx context.Context, tx *sql.Tx, id string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT CASE WHEN e.type = 'object' THEN `+txt("json_extract(e.value, '$.login')", "64")+` ELSE '' END
-FROM pr_snapshots s, json_each(CASE WHEN length(s.reviewers) <= ?2 AND json_valid(s.reviewers) THEN s.reviewers ELSE '[]' END) e
+FROM pr_snapshots s, json_each(CASE WHEN length(s.reviewers) > ?2 OR NOT json_valid(s.reviewers) THEN '[]'
+  WHEN json_type(s.reviewers) = 'array' THEN s.reviewers ELSE '[]' END) e
 WHERE s.change_id = ?1 AND CASE WHEN e.type = 'object'
   THEN json_extract(e.value, '$.state') = 'CHANGES_REQUESTED' AND json_extract(e.value, '$.insider') = 1 ELSE 0 END
 LIMIT ?3`, id, maxReviewersJSON, review.MaxChangesBy)

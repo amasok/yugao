@@ -527,7 +527,7 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 			break
 		}
 	}
-	return cut(cut(head, max(w-cellWidth(gap+rest), 12))+gap+rest, w)
+	return cut(cut(head, max(w-cellWidth(gap+rest), 1))+gap+rest, w)
 }
 
 // respHeaderTheirs is the heading on another person's pull request: the pull request, the

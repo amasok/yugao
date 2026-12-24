@@ -704,15 +704,15 @@ func (m *Model) people() []person {
 func (c *commentsTab) sideLines(m *Model, th *readmodel.Thread, w int) []string {
 	out := []string{stHeader.Render(cut(" "+tComPeople.In(m.lang), w-1))}
 	people := m.people()
-	names := 0
+	names, roles := 0, 0
 	for _, p := range people {
 		names = max(names, cellWidth(p.name))
+		roles = max(roles, cellWidth(roleWord(m.lang, string(p.role))))
 	}
+	// The parts in one column; long names are cut for the longest of them.
+	names = min(names, max(w-1-2-2-roles, 1))
 	for _, p := range people {
-		role := roleWord(m.lang, string(p.role))
-		// The parts in one column; a long name is cut for them.
-		n := min(names, max(w-1-2-2-cellWidth(role), 1))
-		out = append(out, cut("  "+fit(p.name, n)+"  "+stDim.Render(role), w-1))
+		out = append(out, cut("  "+fit(p.name, names)+"  "+stDim.Render(roleWord(m.lang, string(p.role))), w-1))
 	}
 	out = append(out, "", stHeader.Render(cut(" "+tComSelected.In(m.lang), w-1)))
 	if th == nil {
