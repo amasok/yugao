@@ -73,7 +73,7 @@ type Colors struct {
 // ColorsFor is the colours for the Markdown's theme (ThemeFor) and the environment's
 // NO_COLOR (set and not empty: no colours, https://no-color.org).
 func ColorsFor(t mdrender.Theme, e env.Env) Colors {
-	c := Colors{Light: t.WithASCII(false) == mdrender.Light}
+	c := Colors{Light: t.Light()}
 	if e != nil {
 		if v, ok := e.Lookup("NO_COLOR"); ok && v != "" {
 			c.NoColor = true
@@ -164,6 +164,8 @@ func foundStyles(p palette) (found, on lipgloss.Style) {
 // setStyles makes the screens' styles (render.go, rowlist.go) from t.
 func setStyles(t *theme) {
 	p := t.pal
+	stTitle = lipgloss.NewStyle().Foreground(p.Accent).Bold(true)
+	stAuthor = lipgloss.NewStyle().Foreground(p.Author)
 	stAdd = lipgloss.NewStyle().Foreground(p.Add)
 	stDel = lipgloss.NewStyle().Foreground(p.Del)
 	stHunk = lipgloss.NewStyle().Foreground(p.Hunk)

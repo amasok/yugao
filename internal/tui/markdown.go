@@ -136,8 +136,11 @@ func (m *Model) mdWant(body string, width int) {
 }
 
 // mdTheme is the theme the Markdown is drawn with: the setting's, its marks and rules in
-// ASCII while the ASCII set is in use (#208).
-func (m *Model) mdTheme() mdrender.Theme { return m.opt.Theme.WithASCII(gl().ascii) }
+// ASCII while the ASCII set is in use (#208), its headings with their # under NO_COLOR
+// (#313).
+func (m *Model) mdTheme() mdrender.Theme {
+	return m.opt.Theme.WithASCII(gl().ascii).WithNoColor(th().noColor)
+}
 
 // mdText is body drawn to width cells, or its raw text when raw is set, when it is not drawn
 // yet (then it is asked for), or when it is not to be drawn. drawn reports which.

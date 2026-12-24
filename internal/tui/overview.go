@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
@@ -364,26 +365,103 @@ func (m *Model) overviewLeft(w int) []string {
 }
 
 // overviewHead is the change's title, its branches and size, who started it and its
-// references.
+// references, each in its color, and a blank line that sets them apart from what comes
+// after (#313, openspec/changes/overview-reading design.md 2). The lines are folded first
+// and styled one by one, so that a line folded keeps its color.
 func (m *Model) overviewHead(w int) []string {
 	ov := m.ov
 	title, _, _, _, _ := m.prDescription()
-	add, del := 0, 0
-	for _, s := range m.stats {
-		add, del = add+s[0], del+s[1]
-	}
-	state := " " + oneLine(ov.Head) + own(" → ") + oneLine(ov.Base)
+	sep := headPart{tSep.In(m.lang), stDim}
+	state := []headPart{{oneLine(ov.Head), stHunk}, {own(" → "), stDim}, {oneLine(ov.Base), stHunk}}
 	if m.diff != nil {
-		state += tSep.In(m.lang) + "+" + itoa(add) + " −" + itoa(del)
+		add, del := 0, 0
+		for _, s := range m.stats {
+			add, del = add+s[0], del+s[1]
+		}
+		state = append(state, sep, headPart{"+" + itoa(add), stAdd}, headPart{" ", stDim}, headPart{"−" + itoa(del), stDel})
 	}
-	head3 := []string{stHeader.Render(" " + oneLine(title)), " " + whoMade(m.lang, ov.BoardItem), state}
+	made := styled(whoStyle(ov.BoardItem).Render, foldHead(whoMade(m.lang, ov.BoardItem), w-1))
+	out := styled(stTitle.Render, foldHead(oneLine(title), w-1))
 	if beforePR(ov) {
-		head3[1], head3[2] = " "+tOvBeforePR.In(m.lang)+tSep.In(m.lang)+strings.TrimPrefix(state, " "), head3[1]
+		state = append([]headPart{{tOvBeforePR.In(m.lang), stDim}, sep}, state...)
+		out = append(append(out, headLine(state, w-1)...), made...)
+	} else {
+		out = append(append(out, made...), headLine(state, w-1)...)
 	}
 	if refs := refsLine(m.lang, ov.ChangeSummary, w-1); refs != "" {
-		head3 = append(head3, refs) // (#216, design.md 6.1)
+		out = append(out, refs) // (#216, design.md 6.1)
 	}
-	return reflow(head3, w-1)
+	return append(out, "")
+}
+
+// foldHead is s, plain text on one line, folded to lines of at most w cells: the first after
+// a space, the next put in by three. The spaces are put after the folding, so that a text with
+// no space to fold at (Japanese) is not folded at them.
+func foldHead(s string, w int) []string {
+	s = strings.TrimSpace(s)
+	line, _, _ := strings.Cut(wrapCells(s, max(w-1, 2)), "\n")
+	out := []string{" " + line}
+	rest := strings.TrimSpace(strings.TrimPrefix(s, line))
+	if rest == "" || line == "" {
+		return out
+	}
+	for _, l := range strings.Split(wrapCells(rest, max(w-3, 2)), "\n") {
+		out = append(out, "   "+strings.TrimLeft(l, " "))
+	}
+	return out
+}
+
+// headPart is a piece of a line of the overview's head: plain text on one line, and its
+// style. The spaces at its ends separate it from its neighbors.
+type headPart struct {
+	text  string
+	style lipgloss.Style
+}
+
+// headLine is parts put from the left in lines of at most w cells, after a space. A part
+// that does not fit goes to the next line, put in by three spaces as reflow does; one longer
+// than a line is broken anywhere. A line folded to does not begin with a part's own spaces.
+func headLine(parts []headPart, w int) []string {
+	const first, next = 1, 3
+	var out []string
+	line, at := strings.Repeat(" ", first), first
+	empty := true // nothing but the indent is on line
+	put := func(s string, st lipgloss.Style) {
+		line, at, empty = line+st.Render(s), at+cellWidth(s), false
+	}
+	fold := func() {
+		out = append(out, line)
+		line, at, empty = strings.Repeat(" ", next), next, true
+	}
+	for _, p := range parts {
+		text := p.text
+		if empty {
+			text = strings.TrimLeft(text, " ")
+		}
+		if at+cellWidth(text) > w {
+			if s := strings.TrimRight(text, " "); at+cellWidth(s) <= w {
+				text = s // the part after it is folded
+			} else {
+				if !empty {
+					fold()
+				}
+				text = strings.TrimLeft(text, " ")
+			}
+		}
+		for at+cellWidth(text) > w {
+			piece, _, _ := strings.Cut(hardwrapCells(text, max(w-at, 2), true), "\n")
+			if piece == "" || len(piece) >= len(text) {
+				break
+			}
+			put(piece, p.style)
+			fold()
+			text = text[len(piece):]
+		}
+		if text != "" {
+			put(text, p.style)
+		}
+	}
+	return append(out, line)
 }
 
 // overviewDesc is the change's description under its heading (drawn, or raw with m) and the
