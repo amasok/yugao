@@ -380,8 +380,8 @@ func (m *Model) overviewHead(w int) []string {
 		}
 		state = append(state, sep, headPart{"+" + itoa(add), stAdd}, headPart{" ", stDim}, headPart{"−" + itoa(del), stDel})
 	}
-	made := styled(whoStyle(ov.BoardItem).Render, reflow([]string{" " + whoMade(m.lang, ov.BoardItem)}, w-1))
-	out := styled(stTitle.Render, reflow([]string{" " + oneLine(title)}, w-1))
+	made := styled(whoStyle(ov.BoardItem).Render, foldHead(whoMade(m.lang, ov.BoardItem), w-1))
+	out := styled(stTitle.Render, foldHead(oneLine(title), w-1))
 	if beforePR(ov) {
 		state = append([]headPart{{tOvBeforePR.In(m.lang), stDim}, sep}, state...)
 		out = append(append(out, headLine(state, w-1)...), made...)
@@ -392,6 +392,23 @@ func (m *Model) overviewHead(w int) []string {
 		out = append(out, refs) // (#216, design.md 6.1)
 	}
 	return append(out, "")
+}
+
+// foldHead is s, plain text on one line, folded to lines of at most w cells: the first after
+// a space, the next put in by three. The spaces are put after the folding, so that a text with
+// no space to fold at (Japanese) is not folded at them.
+func foldHead(s string, w int) []string {
+	s = strings.TrimSpace(s)
+	line, _, _ := strings.Cut(wrapCells(s, max(w-1, 2)), "\n")
+	out := []string{" " + line}
+	rest := strings.TrimSpace(strings.TrimPrefix(s, line))
+	if rest == "" || line == "" {
+		return out
+	}
+	for _, l := range strings.Split(wrapCells(rest, max(w-3, 2)), "\n") {
+		out = append(out, "   "+strings.TrimLeft(l, " "))
+	}
+	return out
 }
 
 // headPart is a piece of a line of the overview's head: plain text on one line, and its

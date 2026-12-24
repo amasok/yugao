@@ -169,6 +169,28 @@ func TestOverviewHeadFolds(t *testing.T) {
 	}
 }
 
+// A title with no space in it is folded at the width, with no blank line before it and its
+// next line put in, also when it is just as wide as the line without its indent.
+func TestOverviewHeadFoldsWithoutSpaces(t *testing.T) {
+	t.Parallel()
+	const title = "絞り込みで大文字と小文字を区別しない" // 36 cells
+	for w, want := range map[int]string{
+		37: " " + title,
+		36: " 絞り込みで大文字と小文字を区別しな\n   い",
+		20: " 絞り込みで大文字と\n   小文字を区別しな\n   い",
+	} {
+		if got := strings.Join(foldHead(title, w), "\n"); got != want {
+			t.Errorf("%d:\n%s\nwant\n%s", w, got, want)
+		}
+	}
+	m := theirsModel(40, 40, "説明")
+	for w := 8; w <= 60; w++ {
+		if l := ansi.Strip(m.overviewHead(w)[0]); !strings.HasPrefix(l, " 絞") {
+			t.Errorf("%d: the first line is %q", w, l)
+		}
+	}
+}
+
 // A part that does not fit goes whole to the next line.
 func TestOverviewHeadLineFoldsBetweenParts(t *testing.T) {
 	t.Parallel()
