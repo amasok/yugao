@@ -459,7 +459,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
 		WithAutoRequest(autoRequests{o: o, in: []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}})
 	rv.WithPRRefs(repo, sa)
-	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
+	// One ghsync.Sender: the screens get its reading side, the app's sender the sending one.
+	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo).
 		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home))
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
@@ -605,7 +606,8 @@ var (
 	_ app.ReadTx        = (*store.ReadTx)(nil)
 	_ app.Git           = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
-	_ app.Remote        = (*ghsync.Sender)(nil)
+	_ app.RemoteReader  = (*ghsync.Sender)(nil)
+	_ app.RemoteSender  = (*ghsync.Sender)(nil)
 	_ app.FFGit         = (*gitrepo.Repo)(nil)
 	_ app.FFRemote      = (*ghsync.Sender)(nil)
 	_ app.DataVersioner = storeAdapter{}

@@ -23,7 +23,7 @@ import (
 // operations (sendReview, from Send), each looked for on GitHub and fingerprinted again
 // before it goes. Nothing here is reachable from an agent's entry (archtest).
 
-// ReviewRemote is what sending a review asks of GitHub besides Remote (ghsync.Sender).
+// ReviewRemote is what sending a review asks of GitHub: a part of RemoteSender (ghsync.Sender).
 type ReviewRemote interface {
 	LookReview(ctx context.Context, v outbox.Verified) outbox.Seen
 	SubmitReview(ctx context.Context, v outbox.Verified) outbox.Report

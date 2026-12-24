@@ -115,6 +115,12 @@ var selectorRules = []selectorRule{
 		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
+	// #338: the port that sends, and the operations it takes, are named by the sender's side
+	// only (where in internal/app: TestOnlyTheSenderHoldsWhatSends).
+	{pkg: "internal/app", names: []string{"RemoteSender", "RespondRemote", "ReviewRemote", "MergeRemote", "EditRemote"},
+		allowed: []string{"internal/wire", "internal/app"}, why: "only the wiring gives the sender its port"},
+	{pkg: "internal/domain/outbox", names: []string{"Verified"}, allowed: []string{"internal/app", "internal/ghsync", "internal/domain/outbox"},
+		why: "only the sender's side takes a verified operation"},
 }
 
 // The MCP server is built without the key that signs approvals and links, and without the

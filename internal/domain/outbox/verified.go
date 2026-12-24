@@ -18,7 +18,7 @@ type Checker interface {
 }
 
 // Verified is an operation whose signature was checked and that was not revoked: what the
-// methods of the Remote that read or write GitHub take (ADR 0100, design.md 7.5). Only
+// methods of app.RemoteSender that read or write GitHub take (ADR 0100, design.md 7.5). Only
 // Verify makes one; its operation is unexported, so neither a conversion nor a composite
 // literal outside this package makes one that holds an operation, and the zero value holds
 // none (Op panics on it).
@@ -30,6 +30,7 @@ type Verified struct {
 // was revoked, and gives o verified. ErrBadSignature: the signature does not match;
 // ErrRevoked: revoked; any other error is c's, as it came.
 func Verify(o Op, c Checker) (Verified, error) {
+	o = o.clone() // what is checked is what is held, whatever the caller does with its own
 	ok, err := c.Verify(SignedMessage(o), o.Signature)
 	if err != nil {
 		return Verified{}, err
@@ -52,15 +53,14 @@ func Verify(o Op, c Checker) (Verified, error) {
 	return Verified{op: &o}, nil
 }
 
-// Op is the verified operation, copied, though its payloads (Push, Create, Respond, Review,
-// Merge, Request) are pointers it shares: whoever holds one must not write through them. It
-// panics on the zero Verified: one that Verify did not make is a mistake in the code, never
-// something to send.
+// Op is the verified operation, copied with its payloads and all that is in them (clone):
+// what is written through it changes nothing of what was checked. It panics on the zero
+// Verified: one that Verify did not make is a mistake in the code, never something to send.
 func (v Verified) Op() Op {
 	if v.op == nil {
 		panic("outbox: an operation that was not verified")
 	}
-	return *v.op
+	return v.op.clone()
 }
 
 // PushPayload is what a verified push sends: the payload of the push of an approval to

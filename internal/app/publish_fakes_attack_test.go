@@ -42,7 +42,7 @@ func TestAttackPublishSendNeedsTheSignature(t *testing.T) {
 	f := newPubFix(t)
 	f.approve(t)
 	st := testStore{f.st}
-	p := NewPublish(st, f.git, f.clock, f.remote, f.lock, denySigner{f.signer}).WithLinkSigner(fakeLinks{})
+	p := NewPublish(st, f.git, f.clock, f.remote, f.remote, f.lock, denySigner{f.signer}).WithLinkSigner(fakeLinks{})
 	r, err := p.Send(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -20,7 +20,7 @@ import (
 // transaction; and the merge (sendMerge, from Send) reads the pull request again before
 // its fingerprint, and goes with the approved head as expectedHeadOid.
 
-// MergeRemote is what merging asks of GitHub besides Remote (ghsync.Sender).
+// MergeRemote is what merging asks of GitHub: a part of RemoteSender (ghsync.Sender).
 type MergeRemote interface {
 	PullRequestState(ctx context.Context, v outbox.Verified) outbox.PRState
 	Merge(ctx context.Context, v outbox.Verified) outbox.Report

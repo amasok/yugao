@@ -328,7 +328,7 @@ func (f *othersFix) on(st *store.Store) (pubServices, *Sync) {
 	rv, q := New(ts, f.rgit, f.clock, links)
 	sy := NewSync(ts, f.rgit, f.clock, f.reads, links).WithSigner(links).WithTheirs(f.rgit, f.reads, links, f.lock)
 	rv.WithPRRefs(f.rgit, f.lock)
-	p := NewPublish(ts, f.rgit, f.clock, f.hub, f.lock, f.signer).WithLinkSigner(links).WithResponding(sy)
+	p := NewPublish(ts, f.rgit, f.clock, f.hub, f.hub, f.lock, f.signer).WithLinkSigner(links).WithResponding(sy)
 	return pubServices{review: rv, query: q, publish: p}, sy
 }
 

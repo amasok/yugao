@@ -60,11 +60,12 @@ func TestVerifyGivesTheCheckedOperation(t *testing.T) {
 	if got := v.Op(); got.ID != "op-1" || got.Kind != KindPush {
 		t.Errorf("Op after the caller's change = %+v", got)
 	}
-	// Nor does changing a field of the copy Op gave (its payloads are shared: see Op).
+	// Nor does writing through its payload, or changing the copy Op gave.
+	o.Push.OID = "evil"
 	got := v.Op()
-	got.ApprovalID = "ap-other"
-	if v.Op().ApprovalID != "ap-1" {
-		t.Error("Op gives the verified operation itself, not a copy")
+	got.ApprovalID, got.Push.Branch = "ap-other", "main"
+	if p, _ := v.PushPayload(); v.Op().ApprovalID != "ap-1" || p != *signedPush().Push {
+		t.Errorf("Op gives the verified operation itself, not a copy: it pushes %+v", p)
 	}
 }
 

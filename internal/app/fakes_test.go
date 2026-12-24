@@ -455,7 +455,8 @@ type fakePull struct {
 // answer is Sent unless a hook (on) answers it; a hook's answer leaves the branches and the
 // pull requests as they are (the hook changes them if it says it made something).
 type fakeRemote struct {
-	Remote
+	RemoteReader
+	RemoteSender
 
 	mu        sync.Mutex
 	clock     Clock // GitHub's time (nil: zero)
