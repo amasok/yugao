@@ -73,8 +73,8 @@ jobs:
           SECOND: ${{ steps.second.outputs.code }}
         run: |
           case "$FIRST $SECOND" in
-            *" 0") echo "読めました (1 回目は $FIRST)" ;;
+            *" 0") echo "読めました (1 回目は ${FIRST})" ;;
             "1 1") echo "::error::拡張が GitHub の画面を読めません。合わないものは「Look again」のログの NOT ok の下にあります"; exit 1 ;;
-            *" 75" | "75 1") echo "::warning::確かめられませんでした (1 回目 $FIRST、2 回目 $SECOND。75 は GitHub のページを開けなかった)" ;;
+            *" 75" | "75 1") echo "::warning::確かめられませんでした (1 回目 ${FIRST}、2 回目 ${SECOND}。75 は GitHub のページを開けなかった)" ;;
             *) echo "::error::思わない結果です: $FIRST $SECOND"; exit 1 ;;
           esac

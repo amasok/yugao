@@ -7,7 +7,7 @@
 // It ends with 0 (all is read), 1 (something is not), or 75 (GitHub's page could not be opened,
 // so nothing is known). What it writes of the page is made harmless (show).
 import { hashOf } from './github.mjs';
-import { launch, until } from './lib.mjs';
+import { launch } from './lib.mjs';
 
 const UNKNOWN = 75;
 const REPO = 'amasok/yugao', PR = 322;
@@ -106,7 +106,7 @@ const refusal = (browser, spot) => browser.worker.evaluate(async ({ repo, pr, sp
     if (!w?.rows) continue;
     const [, side, line, hash] = /^([LR])(\d+):(.*)$/.exec(spot), rows = w.rows.map(r => ({ side, ...r }));
     const r = await call('check', { repo, pr, places: [{ hash, side, line: Number(line), rows }] }).catch(e => ({ error: String(e?.message ?? e) }));
-    return { rows, answer: r };
+    return { answer: r, rows };
   }
   return { rows: null };
 }, { repo: REPO, pr: PR, spot }).catch(e => ({ error: e.message }));
@@ -115,19 +115,19 @@ const refusal = (browser, spot) => browser.worker.evaluate(async ({ repo, pr, sp
 // the one in the diff here. It gives what is wrong.
 async function press(browser, page, { side, line, column }) {
   const sel = cellOf(side, line, column), cell = page.locator(sel).first();
-  if (!await until(() => cell.count())) return 'its cell of code is not on the page';
+  if (!await browser.changing(page, () => cell.count())) return 'its cell of code is not on the page';
   // The new screens mark an unchanged line as the right side's, in both columns.
   const mark = await cell.evaluate(c => c.getAttribute('data-line-anchor') ?? '');
   const [s, n] = /([LR])(\d+)$/.exec(mark)?.slice(1) ?? [side, line];
   await cell.evaluate(c => c.scrollIntoView({ block: 'center' }));
-  if (!await until(() => browser.point(page, sel))) return 'the flower does not come up';
+  if (!await browser.point(page, sel)) return 'the flower does not come up';
   const before = browser.frames(page).length;
   await browser.flower(page, sel);
   const words = `${n} 行目について`;
-  if (!await until(() => browser.frames(page).length > before)) return 'the frame does not open';
+  if (!await browser.changing(page, () => browser.frames(page).length > before)) return 'the frame does not open';
   const frame = await browser.frame(page, words).catch(e => e);
   if (frame instanceof Error) return `the frame is not for the line: ${show(frame.message)}`;
-  if (await until(() => frame.eval(`!document.querySelector('textarea').hidden`))) return '';
+  if (await frame.when(`!document.querySelector('textarea').hidden`)) return '';
   return `the check does not pass: the frame says ${show(await frame.text())}; the host, asked again: ${show(JSON.stringify(await refusal(browser, `${s}${n}:${HASH}`)))}`;
 }
 
@@ -136,7 +136,7 @@ async function view(browser, split) {
   const name = split ? 'two columns' : 'one column', { page, bad } = await open(browser, split);
   const wrong = [];
   // The rows may come after the page.
-  await until(() => page.evaluate(mark => !!document.querySelector(`td[id="${mark}"], td[data-line-anchor="${mark}"]`), markText('R', 217)));
+  await browser.changing(page, () => page.evaluate(mark => !!document.querySelector(`td[id="${mark}"], td[data-line-anchor="${mark}"]`), markText('R', 217)));
   const { form, wrong: marks } = await look(page, split);
   for (const [what, want, got] of marks) wrong.push(`${what}: want ${show(want)}, the page has ${show(got)}`);
   const all = LINES.map(l => ({ ...l, name: `${l.kind} line ${l.side}${l.line}` }));
