@@ -82,7 +82,7 @@
 
 ## 10. 送る画面 (`sendAllView`) を骨組みに
 
-- [ ] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
+- [x] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
 - [ ] 10.2 返信とレビュー (`gotSendPrep`・`gotSendApproved`) を骨組みに乗せる
 - [ ] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
 
