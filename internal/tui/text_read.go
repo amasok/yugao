@@ -39,6 +39,7 @@ var (
 	tKeyDiscard      = i18n.New("x 捨てる", "x discard")
 	tKeyTakeBack     = i18n.New("T 取り戻す", "T take back")
 	tKeyHandShort    = i18n.New("s 渡す", "s hand over")
+	tKeyMerge        = i18n.New("M merge の確認", "M check and merge")
 	tKeyReapproveM   = i18n.New("M 承認し直す", "M approve again")
 	tKeyReapproveE   = i18n.New("E 承認し直す", "E approve again")
 	tKeyReapproveS   = i18n.New("S 承認し直す", "S approve again")

@@ -162,6 +162,18 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 			}
 			return retry(tKeyReapproveS)
 		}
+		if m.opt.Publish != nil && m.mergeApproved() {
+			// Approved and ready: what is left is the merge, and what was put in to send and
+			// is not sent (in the room of o; S without any, and enter, are in ?).
+			items := append([]i18n.Text{tKeyMerge}, diff...)
+			if m.putInToSend() && !m.unfinishedOutbox() {
+				return slices.Insert(items, 1, tKeySendReplies)
+			}
+			if m.paste[ov.ID] != "" {
+				return append(items, tKeyCopyPaste)
+			}
+			return append(items, tKeyOpenPR)
+		}
 		var items []i18n.Text
 		if m.opt.Publish != nil && !m.unfinishedOutbox() {
 			items = append(items, tKeySendReplies)
@@ -203,6 +215,14 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		}
 	}
 	return append(append(items, diff...), tKeyHandShort, tKeyWholeComment)
+}
+
+// putInToSend reports whether a reply or a resolution is put in to send, not sent yet.
+func (m *Model) putInToSend() bool {
+	return slices.ContainsFunc(m.ov.Threads, func(th readmodel.Thread) bool {
+		d := th.Draft()
+		return d != nil && d.Picked || th.GitHub != nil && th.GitHub.ResolveOnSend
+	})
 }
 
 // unfinishedOutbox reports whether the latest approval has an operation not finished.
