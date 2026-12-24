@@ -134,6 +134,36 @@ func TestAttackLinksAtThePlaces(t *testing.T) {
 	}
 }
 
+// A folder yugao writes in that became a link after the plan takes nothing, nor does one
+// that is a link before.
+func TestAttackLinkedFolders(t *testing.T) {
+	for name, at := range map[string]func(p *Plan) string{
+		"the JSON's":   func(p *Plan) string { return filepath.Dir(p.JSON) },
+		"the script's": func(p *Plan) string { return filepath.Dir(p.Host) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBox(t)
+			p := b.plan()
+			dir, elsewhere := at(p), filepath.Join(b.dir, "elsewhere")
+			for _, d := range []string{elsewhere, filepath.Dir(dir)} {
+				if err := os.MkdirAll(d, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(elsewhere, dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := p.Install(); err == nil {
+				t.Error("installed into a linked folder")
+			}
+			b.refused("a linked folder: " + name)
+			if es, err := os.ReadDir(elsewhere); err != nil || len(es) != 0 {
+				t.Errorf("written through the link: %v %v", es, err)
+			}
+		})
+	}
+}
+
 // Another one's JSON under yugao's name is not taken for yugao's.
 func TestAttackForeignJSON(t *testing.T) {
 	b := newBox(t)

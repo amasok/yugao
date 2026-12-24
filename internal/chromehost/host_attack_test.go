@@ -245,6 +245,25 @@ func TestAttackWatch(t *testing.T) {
 	s.quiet(100 * time.Millisecond)
 }
 
+// What is known of a pull request stays when it is watched again, so that a change made
+// just before is still told.
+func TestAttackWatchAgainKeepsWhatIsKnown(t *testing.T) {
+	var l watchList
+	a, b := prRef{"acme/api", 7}, prRef{"acme/api", 8}
+	l.set([]prRef{a})
+	known := &sign{talks: "was"}
+	l.saw(a, known)
+	l.set([]prRef{b, {"ACME/API", 7}})
+	for _, w := range l.byRepo()["acme/api"] {
+		if w.ref.PR == 7 && (w.sign != known || !l.look(w, &sign{talks: "now"}, "2")) {
+			t.Errorf("forgotten: %+v", w)
+		}
+		if w.ref.PR == 8 && w.sign != nil {
+			t.Errorf("another's: %+v", w)
+		}
+	}
+}
+
 // A clock set back does not stop checks for longer than the bound.
 func TestAttackCheckClockBack(t *testing.T) {
 	now := time.Unix(10000, 0)
