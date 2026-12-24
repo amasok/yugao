@@ -2,7 +2,9 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
@@ -19,6 +21,58 @@ func signedOps(s *fakeSigner) []outbox.Op {
 		ops[i].Signature, _ = s.Sign(outbox.SignedMessage(ops[i]))
 	}
 	return ops
+}
+
+// opTx is a transaction that takes operations only: each is told to wrote, and fails with err.
+type opTx struct {
+	Tx
+	wrote func(outbox.Op)
+	err   error
+}
+
+func (t opTx) UpdateOp(o outbox.Op) error {
+	t.wrote(o)
+	return t.err
+}
+
+// discardOp revokes before it writes: the revocation is there though the store's write
+// fails, and nothing is written when the revocation fails.
+func TestDiscardOpRevokesFirst(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	bad := errors.New("bad")
+	push := outbox.Op{ID: "op-1", ApprovalID: "ap-1", Seq: 1, Kind: outbox.KindPush, ApprovalKind: outbox.ApprovalPublish, State: outbox.Held}
+	merge := outbox.Op{ID: "op-2", ApprovalID: "ap-2", Seq: 1, Kind: outbox.KindMerge, ApprovalKind: outbox.ApprovalMerge, State: outbox.Failed}
+	sending := push
+	sending.State = outbox.Sending
+	for name, tc := range map[string]struct {
+		op          outbox.Op
+		keepCleanup bool
+		revokeErr   error
+		writeErr    error
+		want        []string
+		err         error
+	}{
+		"publish":                {op: push, want: []string{"ap-1", "discarded"}},
+		"merge":                  {op: merge, want: []string{outbox.RevokeCleanupID("ap-2"), "ap-2", "discarded"}},
+		"merge, cleanup kept":    {op: merge, keepCleanup: true, want: []string{"ap-2", "discarded"}},
+		"the write fails":        {op: push, writeErr: bad, want: []string{"ap-1", "discarded"}, err: bad},
+		"the revocation fails":   {op: push, revokeErr: bad, want: []string{"ap-1"}, err: bad},
+		"one that is being sent": {op: sending, want: []string{"ap-1"}, err: outbox.ErrSending},
+	} {
+		var did []string
+		tx := opTx{wrote: func(o outbox.Op) { did = append(did, string(o.State)) }, err: tc.writeErr}
+		o, err := discardOp(tx, tc.op, tc.keepCleanup, func(id string) error {
+			did = append(did, id)
+			return tc.revokeErr
+		}, at)
+		if !errors.Is(err, tc.err) || !slices.Equal(did, tc.want) {
+			t.Errorf("%s: did %q, %v; want %q, %v", name, did, err, tc.want, tc.err)
+		}
+		if tc.err == nil && (o.State != outbox.Discarded || !o.UpdatedAt.Equal(at)) {
+			t.Errorf("%s: gave %+v", name, o)
+		}
+	}
 }
 
 // verify gives the row of the approval, verified, and refuses an approval with a row not

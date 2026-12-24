@@ -129,10 +129,7 @@ var (
 )
 
 func (s *Server) addOpenInTUI(srv *mcp.Server) {
-	addTool(s, srv, &mcp.Tool{Name: "open_in_tui",
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-		Description: dOpenInTUI.F(s.Lang)},
-		false, s.openInTUI)
+	addTool(s, srv, &mcp.Tool{Name: "open_in_tui", Description: dOpenInTUI.F(s.Lang)}, shows, s.openInTUI)
 }
 
 // openInTUI checks the place is of the server's repository (or of repo's: the scope the

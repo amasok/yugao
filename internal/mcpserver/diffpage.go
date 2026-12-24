@@ -121,34 +121,45 @@ func diffKey(in GetDiffInput, d readmodel.Diff) string {
 // apart) hashed, "" for the server's own repository.
 func repoKey(repo string) string { return pathKey(strings.ToLower(repo)) }
 
-func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
+func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (repoCall[readmodel.Diff], error) {
 	leave, ok := s.busy.enter("get_diff", maxDiffs)
 	if !ok {
-		return readmodel.Diff{}, errTooManyDiffs
+		return repoCall[readmodel.Diff]{}, errTooManyDiffs
 	}
-	defer leave()
-	var start pos
-	var cur cursor
-	if in.Cursor != "" {
-		var err error
-		if cur, err = decodeCursor(in.Cursor); err != nil {
-			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: err}
-		}
-		// A cursor made on another repository is not this one's (design.md 5 章).
-		if cur.Repo != repoKey(in.Repo) {
-			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: errBadCursor}
-		}
+	cur, err := cursorOf(in)
+	if err != nil {
+		leave()
+		return repoCall[readmodel.Diff]{}, err
 	}
 	// The branch of a bare repository: the change, or the thread of range: thread.
 	t := Target{Change: in.Change}
 	if in.Range == "thread" {
 		t.Thread = in.Thread
 	}
-	f, release, err := s.face(ctx, in.Repo, t, false)
-	if err != nil {
-		return readmodel.Diff{}, err
+	return repoCall[readmodel.Diff]{at: t, leave: leave, run: func(f Face) (readmodel.Diff, error) {
+		return s.diffPage(ctx, by, f, in, cur)
+	}}, nil
+}
+
+// cursorOf is in's cursor (the zero value without one), of the repository in names.
+func cursorOf(in GetDiffInput) (cursor, error) {
+	if in.Cursor == "" {
+		return cursor{}, nil
 	}
-	defer release()
+	cur, err := decodeCursor(in.Cursor)
+	if err != nil {
+		return cursor{}, &app.InputError{Field: "cursor", Err: err}
+	}
+	// A cursor made on another repository is not this one's (design.md 5 章).
+	if cur.Repo != repoKey(in.Repo) {
+		return cursor{}, &app.InputError{Field: "cursor", Err: errBadCursor}
+	}
+	return cur, nil
+}
+
+// diffPage is the page of the diff in asks for that begins at cur, in's cursor.
+func (s *Server) diffPage(ctx context.Context, by actor.Actor, f Face, in GetDiffInput, cur cursor) (readmodel.Diff, error) {
+	var start pos
 	d, err := f.Agent.Query.DiffRange(ctx, by, app.DiffInput{Change: in.Change, Range: in.Range, Thread: in.Thread, Path: in.Path})
 	if err != nil {
 		return readmodel.Diff{}, err

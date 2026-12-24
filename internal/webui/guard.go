@@ -300,8 +300,8 @@ func (g *gate) serveAsset(w http.ResponseWriter, name string) {
 
 // handler routes `yugao web`'s requests, each behind the gate.
 func (s *Server) handler() http.Handler {
+	routes := s.routes()
 	return s.serve(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
 		switch {
 		case strings.HasPrefix(r.URL.EscapedPath(), "/c/"):
 			// A screen's own path (openspec/changes/archive/2026-12-15-web-anywhere design.md 6.1): the page,
@@ -330,63 +330,74 @@ func (s *Server) handler() http.Handler {
 			}
 			s.touch()
 			s.serveAsset(w, "index.html")
-		case path == "/" || path == "/app.js" || path == "/app.css":
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			name := strings.TrimPrefix(path, "/")
-			if name == "" {
-				name = "index.html"
-			}
-			s.serveAsset(w, name)
-		case path == "/api/screens":
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			s.touch() // reading the page is using it
-			s.getScreens(w, r)
-		case strings.HasPrefix(path, "/api/results/"):
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			s.touch()
-			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
-		case path == "/api/screens/refresh" || path == "/api/screens/pick" || path == "/api/approve/begin" ||
-			path == "/api/approve/finish" || path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross) ||
-			path == "/api/groups/exclude" || path == "/api/groups/discard":
-			if r.Method != http.MethodPost {
-				methodNotAllowed(w, http.MethodPost)
-				return
-			}
-			if !s.allowPost(w, r, "yugao web") {
-				return
-			}
-			s.touch()
-			switch path {
-			case "/api/screens/refresh":
-				s.postRefresh(w, r)
-			case "/api/screens/pick":
-				s.postPick(w, r)
-			case "/api/approve/begin":
-				s.postBegin(w, r)
-			case "/api/approve/cancel":
-				s.postCancel(w, r)
-			case "/api/repos/open":
-				s.postOpen(w, r)
-			case "/api/groups/exclude":
-				s.postGroupExclude(w, r)
-			case "/api/groups/discard":
-				s.postGroupDiscard(w, r)
-			default:
-				s.postFinish(w, r)
-			}
 		default:
-			http.NotFound(w, r)
+			s.serveRoute(w, r, routes)
 		}
 	})
+}
+
+// route is one path of the page or its API: how it is asked for, and what answers it.
+type route struct {
+	path   string
+	prefix bool   // path is the beginning of the paths taken (it ends with /)
+	method string // the one method taken; any but GET passes allowPost first
+	// touch: being asked for is using the page (the idle stop is put off).
+	touch bool
+	// crossOnly: not found but in the web of several repositories.
+	crossOnly bool
+	handler   http.HandlerFunc
+}
+
+// routes are the paths of `yugao web`, but for a screen's own (/c/) and a lane's (/l/),
+// which handler cuts from the escaped path. A path not here is not found.
+func (s *Server) routes() []route {
+	const get, post = http.MethodGet, http.MethodPost
+	return []route{
+		{path: "/", method: get, handler: s.getAsset("index.html")},
+		{path: "/app.js", method: get, handler: s.getAsset("app.js")},
+		{path: "/app.css", method: get, handler: s.getAsset("app.css")},
+		{path: "/api/screens", method: get, touch: true, handler: s.getScreens}, // reading the page is using it
+		{path: "/api/results/", prefix: true, method: get, touch: true, handler: func(w http.ResponseWriter, r *http.Request) {
+			s.getResults(w, strings.TrimPrefix(r.URL.Path, "/api/results/"))
+		}},
+		{path: "/api/screens/refresh", method: post, touch: true, handler: s.postRefresh},
+		{path: "/api/screens/pick", method: post, touch: true, handler: s.postPick},
+		{path: "/api/approve/begin", method: post, touch: true, handler: s.postBegin},
+		{path: "/api/approve/finish", method: post, touch: true, handler: s.postFinish},
+		{path: "/api/approve/cancel", method: post, touch: true, handler: s.postCancel},
+		{path: "/api/repos/open", method: post, touch: true, crossOnly: true, handler: s.postOpen},
+		{path: "/api/groups/exclude", method: post, touch: true, handler: s.postGroupExclude},
+		{path: "/api/groups/discard", method: post, touch: true, handler: s.postGroupDiscard},
+	}
+}
+
+// getAsset answers the embedded file name.
+func (s *Server) getAsset(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { s.serveAsset(w, name) }
+}
+
+// serveRoute answers r with its route of routes, or as not found. The method and the
+// guards of a POST are checked here, whatever the route: a handler never does it.
+func (s *Server) serveRoute(w http.ResponseWriter, r *http.Request, routes []route) {
+	i := slices.IndexFunc(routes, func(rt route) bool {
+		return rt.path == r.URL.Path || (rt.prefix && strings.HasPrefix(r.URL.Path, rt.path))
+	})
+	if i < 0 || (routes[i].crossOnly && !s.cross) {
+		http.NotFound(w, r)
+		return
+	}
+	rt := routes[i]
+	if r.Method != rt.method {
+		methodNotAllowed(w, rt.method)
+		return
+	}
+	if rt.method != http.MethodGet && !s.allowPost(w, r, "yugao web") {
+		return
+	}
+	if rt.touch {
+		s.touch()
+	}
+	rt.handler(w, r)
 }
 
 // decode reads the request's JSON into v: at most MaxBody bytes, no field v does not

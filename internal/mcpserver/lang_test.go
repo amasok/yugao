@@ -27,7 +27,7 @@ func langTestSession(t *testing.T, l i18n.Lang) *mcp.ClientSession {
 	t.Helper()
 	s := &Server{Lang: l, Version: "test"}
 	srv := s.New()
-	addTool(s, srv, &mcp.Tool{Name: "fail", Description: "fails"}, false,
+	addTool(s, srv, &mcp.Tool{Name: "fail", Description: "fails"}, reads,
 		func(_ context.Context, _ actor.Actor, in langTestIn) (langTestOut, error) {
 			err := i18n.Errorf(tLangTestFailed, "x\x1b[31m")
 			if in.Field {
