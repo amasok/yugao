@@ -311,9 +311,7 @@ func TestAttackDraftAfterHandOff(t *testing.T) {
 	if _, err := s.Review.Reply(ctx, agent, string(th.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
-		t.Fatal(err)
-	}
+	// (the only thread answered, the turn is the user's again)
 	if _, err := s.Review.Reply(ctx, user, string(th.ID), secret+"-later"); err != nil {
 		t.Fatal(err)
 	}

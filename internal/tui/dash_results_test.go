@@ -242,8 +242,9 @@ func TestDashResultsEnterOpensTheThread(t *testing.T) {
 	}
 }
 
-// S opens the confirmation to send of the request's change; on the agent's turn it is not
-// opened and says why.
+// S opens the confirmation to send of the request's change; on the agent's turn it asks
+// first, on the change, and one asked for from outside is refused, also when only the change
+// read again says whose turn it is.
 func TestDashResultsSend(t *testing.T) {
 	t.Parallel()
 	hv, _ := hereResults(t, 120, 30, "user")
@@ -255,8 +256,22 @@ func TestDashResultsSend(t *testing.T) {
 	hv, _ = hereResults(t, 120, 30, "agent")
 	c = hv.c
 	press2(c, "S")
-	if c.inner != nil || hv.send.preps.Load() != 0 || !c.isErr {
-		t.Errorf("S on the agent's turn: inner %v, prepared %d (status %q)", c.inner != nil, hv.send.preps.Load(), c.status)
+	if c.inner != c.here || hv.send.preps.Load() != 0 || c.inner.confirm == nil || !strings.Contains(c.inner.confirm.text, "取り戻して、送る確認の画面を開きますか") {
+		t.Fatalf("S on the agent's turn: inner %v, prepared %d (status %q)", c.inner != nil, hv.send.preps.Load(), c.status)
+	}
+	press2(c, "n")
+
+	hv, _ = hereResults(t, 120, 30, "agent")
+	c = hv.c
+	runAll(c, c.dashSendFrom(c.dashRows()[0], "外から開きました"))
+	if c.inner != nil || !c.isErr || hv.send.preps.Load() != 0 {
+		t.Errorf("from outside: inner %v, prepared %d (status %q)", c.inner != nil, hv.send.preps.Load(), c.status)
+	}
+	hv, _ = hereResults(t, 120, 30, "user", func(ch *fakeChange) { ch.ov.Turn = "agent" }) // (the row is from before)
+	c = hv.c
+	runAll(c, c.dashSendFrom(c.dashRows()[0], "外から開きました"))
+	if c.inner == nil || c.inner.confirm != nil || !c.inner.isErr || hv.send.preps.Load() != 0 {
+		t.Errorf("from outside, the turn moved: inner %v, prepared %d (status %q)", c.inner != nil, hv.send.preps.Load(), c.status)
 	}
 }
 

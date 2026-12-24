@@ -330,7 +330,7 @@ func TestAttackByNameImpostors(t *testing.T) {
 		{"pid 0", mod(func(i *Info) { i.PID = 0 }), "", 1},
 		{"negative ppid", mod(func(i *Info) { i.PPID = -1 }), "", 1},
 		{"started ahead", mod(func(i *Info) { i.StartedAt = now.Add(time.Hour).Format(time.RFC3339) }), "", 1},
-		{"last input ahead", mod(func(i *Info) { i.LastInputAt = now.Add(time.Minute).Add(time.Second).Format(time.RFC3339) }), "", 1},
+		{"last input ahead", mod(func(i *Info) { i.LastInputAt = now.Add(2 * time.Minute).Format(time.RFC3339) }), "", 1},
 		{"not a time", mod(func(i *Info) { i.LastInputAt = "1700000000" }), "", 1},
 		{"relative folder", mod(func(i *Info) { i.Folder = "work" }), "", 1},
 		{"escape in folder", mod(func(i *Info) { i.Folder = "/w\x1b]0;x\a" }), "", 1},

@@ -555,7 +555,11 @@ func (c *commands) reviewRequest() *cobra.Command {
 					return writeJSON(cmd, readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)})
 				}
 				w, l := out(cmd), Lang(cmd)
-				fmt.Fprintln(w, tReviewAsked.F(l, sum.ID, sum.Round))
+				if ch.Turn == review.TurnAgent {
+					fmt.Fprintln(w, tReviewAskedLate.In(l))
+				} else {
+					fmt.Fprintln(w, tReviewAsked.F(l, sum.ID, sum.Round))
+				}
 				for _, s := range readmodel.FromWarnings(warnings) {
 					fmt.Fprintln(w, tWarning.F(l, s))
 				}

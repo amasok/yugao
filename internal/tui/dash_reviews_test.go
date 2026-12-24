@@ -359,7 +359,7 @@ func TestDashReviewsSend(t *testing.T) {
 		if !c.dashCanSend(r) {
 			t.Fatalf("row %d (%s): S refused", i, r.ID())
 		}
-		under, _, _ := c.dashSendRow(r)
+		under, _, _ := c.dashSendRow(r, "")
 		if under.Kind != readmodel.DashTheirs || under.Theirs == nil || under.Theirs.ChangeID != r.ChangeID {
 			t.Errorf("row %d opens %+v", i, under)
 		}

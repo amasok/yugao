@@ -1089,21 +1089,34 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if ov.Turn == "agent" {
-			m.setErr(app.ErrAgentTurnPublish)
-			return nil, true
+			if m.unfinishedOutbox() && !m.stuck() {
+				m.setStatus(tSendingWait.In(l))
+				return nil, true
+			}
+			return m.askTakeBack(tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish,
+				func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") }), true
 		}
 		return m.prepare(m.stuck(), nil, ""), true
 	case "S":
 		if m.opt.Publish == nil || ov.State != "published" {
 			return nil, false
 		}
-		if ov.Turn == "agent" {
-			m.setErr(app.ErrAgentTurnRespond)
-			return nil, true
-		}
 		if m.unfinishedOutbox() && !m.stuck() {
 			m.setStatus(tSendingWait.In(l))
 			return nil, true
+		}
+		if ov.Turn == "agent" {
+			if m.prClosed() {
+				m.setErr(app.ErrPRNotOpen)
+				return nil, true
+			}
+			if m.stuckFor(true) {
+				// The screen would be refused after the turn was taken back.
+				m.setErr(app.ErrEditUnfinished)
+				return nil, true
+			}
+			return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
+				func(m *Model) tea.Cmd { return m.prepareRespond(m.stuckFor(false), "") }), true
 		}
 		return m.prepareRespond(m.stuckFor(false), ""), true
 	case "M":

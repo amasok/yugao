@@ -105,7 +105,7 @@ func canRespond(c review.Change, s opsState, again bool) error {
 	// A rewrite not finished stops it whatever again says: its approval would discard the
 	// rewrite held without a word (openspec/changes/archive/2026-12-15-pr-edit design.md 4.5).
 	if editAgain, _, editSending := editOps(s); editAgain && !s.blocking && !editSending {
-		return &keyedError{ErrUnfinished, i18n.Errorf(tEditStuckResp)}
+		return ErrEditUnfinished
 	} else if editAgain || editSending {
 		return ErrUnfinished
 	}

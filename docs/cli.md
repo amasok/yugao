@@ -17,7 +17,7 @@
 | `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は、ユーザーが自分の設定 ([`approve_proposal`](tui.md#エージェントの承認の案を初めの値にする-approve_proposal)) で許したときだけ初めの値になる。どちらでも承認するのはユーザー。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
-| `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
+| `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のとき。スレッドの全部に答えて番が自動で戻ったあとも 1 回だけ受け、そのラウンドのまとめにする。そのあいだに次の指摘が渡されていれば、前のラウンドのまとめとして受け、番はエージェントのまま) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ。待っている間にユーザーが agent に頼むと `status: "request"` で終わる (終了コード 0。`--json` の `requests` は待っている頼みごとの数) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。設定のコマンドは動かさない (下の「review ask」) |
 
@@ -476,7 +476,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `kind` | いつ | 欄 |
 |---|---|---|
 | `thread_handed` | 人がスレッドを agent に渡した | `count` (渡したスレッドの数) |
-| `approval_queued` | 確認の画面が承認待ちになった | `approval` |
+| `approval_queued` | 確認の画面が承認待ちになった (番が自動で戻ったときと、そのあとの `review request` で、1 つのラウンドに 2 行出ることがある) | `approval` |
 | `approval_sent` | 1 つの承認の操作が全部送れた | `approval`・`count` (送った操作の数) |
 | `approval_rejected` | 人が承認待ちを捨てた | `approval` |
 | `approval_failed` | 送れなかった・保留になった | `approval`・`reason` (`failed`・`held`) |

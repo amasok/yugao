@@ -459,31 +459,20 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	}
 	var bottom []string
 	bottom = append(bottom, rule("", w))
-	// The right side says where H and L go (design.md 3.1), apart from a question; a place
-	// given through the socket puts its mark there instead (tui-open design-tui.md 6 章).
-	hint, hintSt := "", stDim
-	if m.confirm == nil {
-		hint = m.navHint(w)
-	}
-	if mk := m.remote.mark; mk != "" {
-		hint, hintSt = markFit(mk, w), stWarn
-	}
+	hint, hintSt, lw := m.rightHint(w)
 	hw := cellWidth(hint)
-	if hw > 0 && hw+2 > w {
-		hint, hw = "", 0
-	}
-	lw := w
-	if hw > 0 {
-		lw = w - hw - 1
-	}
 	var left string
+	asked := m.questionLines()
 	switch {
 	case m.remote.ask != "":
 		left = stWarn.Render(cut(" "+m.remote.ask, lw))
-	case m.confirm != nil && m.confirmNote != "":
-		left = stWarn.Render(cut(" "+m.confirmNote+"  "+m.confirm.text, lw))
-	case m.confirm != nil:
-		left = stWarn.Render(cut(" "+m.confirm.text, lw))
+	case len(asked) > 0:
+		// The answers (y/N) end the question: the last line, beside the mark.
+		last := len(asked) - 1
+		for _, l := range asked[:last] {
+			bottom = append(bottom, stWarn.Render(l))
+		}
+		left = stWarn.Render(asked[last])
 	case m.mo.slash:
 		left = stWarn.Render(cut(" "+m.typedLine(lw-1), lw))
 	case m.motionLine() != "":
@@ -523,6 +512,49 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	return strings.Join(out, "\n")
 }
 
+// rightHint is the right side of the status's line, its style and how wide the left side is.
+// It says where H and L go (design.md 3.1), apart from a question; a place given through the
+// socket puts its mark there instead (tui-open design-tui.md 6 章).
+func (m *Model) rightHint(w int) (hint string, st lipgloss.Style, left int) {
+	st = stDim
+	if m.confirm == nil {
+		hint = m.navHint(w)
+	}
+	if mk := m.remote.mark; mk != "" {
+		hint, st = markFit(mk, w), stWarn
+	}
+	hw := cellWidth(hint)
+	if hw == 0 || hw+2 > w {
+		return "", st, w
+	}
+	return hint, st, w - hw - 1
+}
+
+// questionLines is the question asked as frame shows it (none: nil): one line, or as many as
+// it takes, for its end says how to answer. A screen too low for them all keeps the end.
+func (m *Model) questionLines() []string {
+	if m.confirm == nil || m.remote.ask != "" {
+		return nil
+	}
+	text := m.confirm.text
+	if m.confirmNote != "" {
+		text = m.confirmNote + "  " + text
+	}
+	text = oneLine(text)
+	_, _, lw := m.rightHint(max(m.width, 20))
+	most := max(m.height, 6) - m.topLines() - 3 // (the rule, the keys and one line of the body)
+	if cellWidth(text) < lw || most < 2 {
+		return []string{cut(" "+text, lw)}
+	}
+	lines := wrap(text, " ", lw)
+	if n := len(lines); n > most {
+		end := lines[n-1]
+		lines = append(lines[:most-1:most-1], end)
+		lines[most-2] = cut(lines[most-2], lw-1) + gl().Ellipsis
+	}
+	return lines
+}
+
 // topLines is how many lines frame puts above the body.
 func (m *Model) topLines() int {
 	if m.topBand() != "" {
@@ -557,7 +589,8 @@ func (m *Model) helpReachable() bool {
 
 // frameRoom is how many body lines frame has room for with keys.
 func (m *Model) frameRoom(keys string) int {
-	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
+	status := max(len(m.questionLines()), 1)
+	return max(max(m.height, 6)-m.topLines()-1-status-len(m.keyLines(keys)), 1)
 }
 
 // room is how many lines a screen's lines have with keys: those inside the panel the body
