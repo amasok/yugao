@@ -205,7 +205,8 @@ const anyAgent = actor.AgentCLI
 // and a resolved or addressed thread is opened again; it is refused on a change whose round
 // trip is over (checkLocal). On another thread the user writes only once the agent reaches it: with in.Show its GitHub comments
 // are shown to the agent and its mark of not handing it is taken off, as a request does
-// (else ErrThreadNotShown). The turn and the round never move.
+// (else ErrThreadNotShown). The user's word moves neither the turn nor the round; an agent's
+// gives the turn back when it was the last answer awaited (returnTurn).
 //
 // msgID is the message's id: of in.Mark when there is one, and the message sent with it
 // before is the answer then, whatever became of the thread since.
@@ -291,6 +292,9 @@ func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput, m
 		m.OnSideOf(th)
 		if err := tx.InsertMessage(m); err != nil {
 			return err
+		}
+		if by.IsAgent() {
+			return returnTurn(tx, by, c.ID, now)
 		}
 		return userSaid(tx, by, in.Lane, now, m)
 	})

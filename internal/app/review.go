@@ -499,7 +499,10 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 		if cm, err = review.NewComment(cmID, th.ID, by, body, c.Round, r.now()); err != nil {
 			return inputErr("body", err)
 		}
-		return tx.InsertComment(cm)
+		if err := tx.InsertComment(cm); err != nil || !by.IsAgent() {
+			return err
+		}
+		return returnTurn(tx, by, c.ID, cm.CreatedAt)
 	})
 	return cm, err
 }
@@ -657,70 +660,81 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 		if err := checkLocal(tx, c); err != nil {
 			return err
 		}
-		v, err := loadView(tx, c)
-		if err != nil {
-			return err
-		}
-		hasWork := false
-		for _, th := range v.threads {
-			for _, cm := range v.comments[th.ID] {
-				if cm.State == review.Draft && cm.Author.IsUser() {
-					hasWork = true
-				}
-			}
-			if review.NeedsAgent(th, v.comments[th.ID], v.side(th.ID)) {
+		round, err = handOffTx(tx, by, c, false, r.now())
+		return err
+	})
+	return round, err
+}
+
+// handOffTx is HandOff's work in tx on c, whose turn is the user's; again keeps the head the
+// user saw (HandOffAgain).
+func handOffTx(tx Tx, by actor.Actor, c review.Change, again bool, now time.Time) (review.Round, error) {
+	v, err := loadView(tx, c)
+	if err != nil {
+		return review.Round{}, err
+	}
+	hasWork := false
+	for _, th := range v.threads {
+		for _, cm := range v.comments[th.ID] {
+			if cm.State == review.Draft && cm.Author.IsUser() {
 				hasWork = true
 			}
 		}
-		now := r.now()
-		if round, err = c.HandOff(hasWork, now); err != nil {
-			return err
+		if review.NeedsAgent(th, v.comments[th.ID], v.side(th.ID)) {
+			hasWork = true
 		}
-		handed := 0 // the threads the agent gets: a draft of the user's sent, or one it needs to answer
-		for _, th := range v.threads {
-			sent := false
-			cms := v.comments[th.ID]
-			needs := review.NeedsAgent(th, cms, v.side(th.ID))
-			for i, cm := range cms {
-				if cm.State != review.Draft || !cm.Author.IsUser() {
-					continue
-				}
-				cm.Send(round.Number, now)
-				if err := tx.UpdateComment(cm); err != nil {
-					return err
-				}
-				cms[i] = cm
-				sent = true
+	}
+	reviewed := c.ReviewedOID
+	round, err := c.HandOff(hasWork, now)
+	if err != nil {
+		return review.Round{}, err
+	}
+	if again {
+		c.ReviewedOID = reviewed
+	}
+	handed := 0 // the threads the agent gets: a draft of the user's sent, or one it needs to answer
+	for _, th := range v.threads {
+		sent := false
+		cms := v.comments[th.ID]
+		needs := review.NeedsAgent(th, cms, v.side(th.ID))
+		for i, cm := range cms {
+			if cm.State != review.Draft || !cm.Author.IsUser() {
+				continue
 			}
-			if sent || needs {
-				handed++
+			cm.Send(round.Number, now)
+			if err := tx.UpdateComment(cm); err != nil {
+				return review.Round{}, err
 			}
-			if sent && th.ReopenForUserReply(now) {
-				if err := tx.UpdateThread(th); err != nil {
-					return err
-				}
-			}
-			// A GitHub thread's comments go to the agent only when it is not held back (by
-			// the user's n, or for having only bots' and outsiders' comments): a local
-			// question on a held thread hands the question alone (design.md 4.2, 4.3).
-			side := v.side(th.ID)
-			// Within a handed thread, a comment of a bot or of someone who is not the
-			// repository's goes only when the user gave the thread explicitly (#18).
-			if th.IsGitHub() && !review.Held(th, cms, side.Viewer) && (sent || review.NeedsAgent(th, cms, side)) {
-				if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, side.Viewer)); err != nil {
-					return err
-				}
+			cms[i] = cm
+			sent = true
+		}
+		if sent || needs {
+			handed++
+		}
+		if sent && th.ReopenForUserReply(now) {
+			if err := tx.UpdateThread(th); err != nil {
+				return review.Round{}, err
 			}
 		}
-		if err := tx.InsertRound(round); err != nil {
-			return err
+		// A GitHub thread's comments go to the agent only when it is not held back (by
+		// the user's n, or for having only bots' and outsiders' comments): a local
+		// question on a held thread hands the question alone (design.md 4.2, 4.3).
+		side := v.side(th.ID)
+		// Within a handed thread, a comment of a bot or of someone who is not the
+		// repository's goes only when the user gave the thread explicitly (#18).
+		if th.IsGitHub() && !review.Held(th, cms, side.Viewer) && (sent || review.NeedsAgent(th, cms, side)) {
+			if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, side.Viewer)); err != nil {
+				return review.Round{}, err
+			}
 		}
-		if err := tx.UpdateChange(c); err != nil {
-			return err
-		}
-		return addEvent(tx, by, now, c.ID, review.Event{Kind: review.EventThreadHanded, Count: min(handed, review.MaxEventCount)})
-	})
-	return round, err
+	}
+	if err := tx.InsertRound(round); err != nil {
+		return review.Round{}, err
+	}
+	if err := tx.UpdateChange(c); err != nil {
+		return review.Round{}, err
+	}
+	return round, addEvent(tx, by, now, c.ID, review.Event{Kind: review.EventThreadHanded, Count: min(handed, review.MaxEventCount)})
 }
 
 // TakeBack takes the turn back from the agent, closing its round as taken back.
@@ -737,18 +751,7 @@ func (r *Review) TakeBack(ctx context.Context, by actor.Actor, changeRef string)
 		if err != nil {
 			return err
 		}
-		rd, ok, err := tx.OpenRound(id)
-		if err != nil {
-			return err
-		}
-		var rp *review.Round
-		if ok {
-			rp = &rd
-		}
-		if err := c.TakeBack(rp, r.now()); err != nil {
-			return err
-		}
-		if err := tx.UpdateRound(rd); err != nil {
+		if err := takeBackTx(tx, &c, r.now()); err != nil {
 			return err
 		}
 		return tx.UpdateChange(c)
@@ -757,7 +760,9 @@ func (r *Review) TakeBack(ctx context.Context, by actor.Actor, changeRef string)
 
 // RequestReview gives the turn back to the user: the head is read again first (Refresh,
 // whose warnings it returns), then the round is closed with that head and the agent's
-// summary (spec: レビューを頼む). A lane (#221; "" for none) is put on the change.
+// summary (spec: レビューを頼む). A lane (#221; "" for none) is put on the change. A round that
+// came back by itself takes one request after that (lateRequest): the change returned then
+// has the turn as it was, the agent's when the next round still waits for it.
 func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef, message string) (review.Change, []string, error) {
 	if err := actor.Check(by, actor.OpRequestReview); err != nil {
 		return review.Change{}, nil, err
@@ -782,7 +787,11 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.
 			return err
 		}
 		if c.Turn != review.TurnAgent {
-			return review.ErrUserTurn
+			if rd, err := lateRequest(tx, c); err != nil {
+				return err
+			} else if rd == nil {
+				return review.ErrUserTurn
+			}
 		}
 		return nil
 	}); err != nil {
@@ -798,6 +807,12 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
+		now := r.now()
+		if late, err := lateRequest(tx, c); err != nil {
+			return err
+		} else if late != nil {
+			return addRequest(tx, by, lane, &c, late, message, now)
+		}
 		rd, ok, err := tx.OpenRound(id)
 		if err != nil {
 			return err
@@ -806,7 +821,6 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.
 		if ok {
 			rp = &rd
 		}
-		now := r.now()
 		if err := c.RequestReview(rp, message, now); err != nil {
 			return err
 		}
@@ -825,8 +839,8 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.
 }
 
 // threadOp loads the thread ref names on a change that may still change, applies fn to it
-// and saves it.
-func (r *Review) threadOp(ctx context.Context, threadRef string, fn func(*review.Thread) error) (review.Thread, error) {
+// and saves it; then, when given, is run in the same transaction.
+func (r *Review) threadOp(ctx context.Context, threadRef string, fn func(*review.Thread) error, then func(Tx, review.ChangeID) error) (review.Thread, error) {
 	var th review.Thread
 	err := r.store.Update(ctx, func(tx Tx) error {
 		var c review.Change
@@ -840,7 +854,10 @@ func (r *Review) threadOp(ctx context.Context, threadRef string, fn func(*review
 		if err := fn(&th); err != nil {
 			return err
 		}
-		return tx.UpdateThread(th)
+		if err := tx.UpdateThread(th); err != nil || then == nil {
+			return err
+		}
+		return then(tx, c.ID)
 	})
 	return th, err
 }
@@ -851,7 +868,8 @@ func (r *Review) Resolve(ctx context.Context, by actor.Actor, threadRef string) 
 		return review.Thread{}, err
 	}
 	now := r.now()
-	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Resolve(now) })
+	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Resolve(now) },
+		func(tx Tx, id review.ChangeID) error { return returnTurn(tx, by, id, now) })
 }
 
 // Reopen opens an addressed or resolved thread again (the user's).
@@ -860,7 +878,7 @@ func (r *Review) Reopen(ctx context.Context, by actor.Actor, threadRef string) (
 		return review.Thread{}, err
 	}
 	now := r.now()
-	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Reopen(now) })
+	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Reopen(now) }, nil)
 }
 
 // MarkSeen records that the user opened thread threadRef (openspec/changes/archive/2026-12-17-tui-redesign

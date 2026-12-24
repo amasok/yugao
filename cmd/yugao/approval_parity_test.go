@@ -111,9 +111,7 @@ func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 	if _, err := user.Review.AcceptPlan(ctx, actor.UserTUI, "", id, "三を直す", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := user.Review.TakeBack(ctx, actor.UserTUI, ""); err != nil {
-		t.Fatal(err)
-	}
+	// (the plan answered the only thread handed, so the turn is the user's again)
 	r.Write("a.go", "1\n2\nTHREE\n4\n5\n")
 	r.Commit("fix\n\nYugao-Thread: " + id)
 	type commits struct {

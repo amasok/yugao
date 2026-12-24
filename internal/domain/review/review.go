@@ -232,6 +232,44 @@ func (c *Change) RequestReview(r *Round, message string, now time.Time) error {
 	return nil
 }
 
+// ReturnsTurn reports whether the turn comes back by itself once nothing awaits the agent:
+// of one's own change before its pull request, on the agent's turn.
+func (c *Change) ReturnsTurn() bool {
+	return c.State == StateOpen && !c.IsTheirs() && c.Turn == TurnAgent
+}
+
+// ReturnTurn gives the turn back to the user when it comes back by itself (ReturnsTurn) and
+// waiting, how many local threads await the agent, is 0: the open round r closes as Returned.
+// It reports whether it did. The reviewed head and the round's number stay.
+func (c *Change) ReturnTurn(r *Round, waiting int, now time.Time) bool {
+	if !c.ReturnsTurn() || waiting > 0 || r == nil || r.Closed() {
+		return false
+	}
+	r.ClosedBy = ClosedByRequest
+	c.Turn = TurnUser
+	c.UpdatedAt = now
+	return true
+}
+
+// AddRequest writes on round r, which came back by itself (Returned), the agent's request
+// that came after: the head as it is now and the summary, once. The turn does not move.
+func (c *Change) AddRequest(r *Round, message string, now time.Time) error {
+	if err := c.CheckWritable(); err != nil {
+		return err
+	}
+	if c.State != StateOpen || c.IsTheirs() || r == nil || !r.Returned() {
+		return ErrUserTurn
+	}
+	if err := ValidateMessage(message); err != nil {
+		return err
+	}
+	r.RequestedAt = now
+	r.RequestedOID = c.HeadOID
+	r.Message = message
+	c.UpdatedAt = now
+	return nil
+}
+
 // TakeBack takes the turn back from the agent (when it stopped), closing the open round r
 // as taken back.
 func (c *Change) TakeBack(r *Round, now time.Time) error {
@@ -304,6 +342,12 @@ const (
 
 // Closed reports whether the round has ended.
 func (r Round) Closed() bool { return r.ClosedBy != "" }
+
+// Returned reports whether the round ended by itself, nothing awaiting the agent any more
+// (ReturnTurn), with no request of the agent's since (AddRequest): it has no summary and no
+// head asked to be reviewed. A request always writes its head, so the two are told apart by
+// it, with no column of their own (openspec/changes/archive/2026-12-24-turn-return design.md 3.1).
+func (r Round) Returned() bool { return r.ClosedBy == ClosedByRequest && r.RequestedOID == "" }
 
 // The ids are a prefix and a ULID (Crockford's base32, 26 characters). The app makes them;
 // the domain only checks their form.

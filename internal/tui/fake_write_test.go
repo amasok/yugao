@@ -96,7 +96,8 @@ func (c *fakeChange) current() readmodel.Overview {
 		}
 		for i := len(c.rounds) - 1; i >= 0; i-- {
 			if r := c.rounds[i]; r.Closed() {
-				if r.ClosedBy == review.ClosedByRequest {
+				ov.Returned = r.Returned() && r.Number == ch.Round && ch.Turn == review.TurnUser
+				if r.ClosedBy == review.ClosedByRequest && !r.Returned() {
 					ov.LastRoundMessage, ov.LastRound = termsafe.TextOf(r.Message), r.Number
 				}
 				break
@@ -140,6 +141,17 @@ func (c *fakeChange) reaches(th review.Thread, cms []review.Comment, talk review
 		handed = handed || cms[i].IsGitHub() && cms[i].AgentVisible
 	}
 	return reach && (!th.IsGitHub() || handed)
+}
+
+// returnTurn is app's returnTurn: the turn comes back once no local thread awaits the agent.
+func (c *fakeChange) returnTurn() {
+	waiting := 0
+	for _, ft := range c.dom {
+		if review.NeedsAgent(ft.th, ft.cms, c.side(ft)) {
+			waiting++
+		}
+	}
+	c.change().ReturnTurn(c.open(), waiting, time.Now())
 }
 
 // open is c's open round (nil: none).
@@ -306,6 +318,9 @@ func (w *fakeReview) Say(_ context.Context, by actor.Actor, in app.SayInput) (m 
 		}
 		ft.says = append(ft.says, m)
 		c.msgs = append(c.msgs, readmodel.MessageOf(m))
+		if by.IsAgent() {
+			c.returnTurn()
+		}
 		return nil
 	})
 	return m, err
@@ -386,6 +401,9 @@ func (w *fakeReview) Reply(_ context.Context, by actor.Actor, threadRef, body st
 			return &app.InputError{Field: "body", Err: err}
 		}
 		ft.cms = append(ft.cms, cm)
+		if by.IsAgent() {
+			c.returnTurn()
+		}
 		return nil
 	})
 	return cm, err
@@ -463,6 +481,9 @@ func (w *fakeReview) threadOp(by actor.Actor, op actor.Op, ref string, fn func(*
 			return err
 		}
 		c.dom[i].th, th = t, t
+		if op == actor.OpResolve {
+			c.returnTurn()
+		}
 		return nil
 	})
 	return th, err
@@ -521,6 +542,49 @@ func (w *fakeReview) HandOff(_ context.Context, by actor.Actor, ref string) (rou
 		return nil
 	})
 	return round, err
+}
+
+// moved is app's check of the round asked about: whether it is still the agent's turn.
+func (w *fakeReview) moved(ref string, round int) (agents bool, err error) {
+	w.q.mu.Lock()
+	defer w.q.mu.Unlock()
+	c, err := w.q.find(ref)
+	if err != nil {
+		return false, err
+	}
+	if c.current().Round != round {
+		return false, app.ErrRoundMoved
+	}
+	return c.current().Turn == "agent", nil
+}
+
+// TakeBackRound and HandOffAgain are in two steps here, not in one transaction as app's:
+// nothing else writes between them in these tests.
+func (w *fakeReview) TakeBackRound(ctx context.Context, by actor.Actor, ref string, round int) (bool, error) {
+	agents, err := w.moved(ref, round)
+	if err != nil || !agents {
+		return false, err
+	}
+	return true, w.TakeBack(ctx, by, ref)
+}
+
+func (w *fakeReview) HandOffAgain(ctx context.Context, by actor.Actor, ref string, round int) (review.Round, error) {
+	agents, err := w.moved(ref, round)
+	if err != nil {
+		return review.Round{}, err
+	}
+	if !agents {
+		return w.HandOff(ctx, by, ref)
+	}
+	seen := w.q.fakeOverview(ref).ReviewedOID
+	if err := w.TakeBack(ctx, by, ref); err != nil {
+		return review.Round{}, err
+	}
+	r, err := w.HandOff(ctx, by, ref)
+	if err == nil {
+		w.q.write(ref, func(c *fakeChange) { c.change().ReviewedOID = seen })
+	}
+	return r, err
 }
 
 func (w *fakeReview) TakeBack(_ context.Context, by actor.Actor, ref string) error {
@@ -636,6 +700,7 @@ func (q *fakeQuery) markAddressed(id, body string) error {
 			return &app.InputError{Field: "body", Err: err}
 		}
 		ft.th, ft.cms = th, append(ft.cms, cm)
+		c.returnTurn()
 		return nil
 	})
 }
@@ -676,6 +741,9 @@ func (q *fakeQuery) tryRequest(id, message string) error {
 		}
 		ch := c.change()
 		next := *ch
+		if n := len(c.rounds); n > 0 && ch.Turn == review.TurnUser && c.rounds[n-1].Returned() {
+			return ch.AddRequest(&c.rounds[n-1], message, time.Now())
+		}
 		var r *review.Round
 		if o := c.open(); o != nil {
 			cp := *o
@@ -733,7 +801,7 @@ func errKind(err error) string {
 	for _, s := range []error{review.ErrNothingToHandOff, review.ErrAgentTurn, review.ErrUserTurn, review.ErrNoOpenRound,
 		review.ErrChangeClosed, review.ErrAlreadyResolved, review.ErrAlreadyAddressed, review.ErrAlreadyOpen, review.ErrNotDraft, review.ErrNotYourDraft,
 		review.ErrBodyEmpty, review.ErrBodyTooLong, review.ErrNotUTF8, review.ErrTooManyThreads, review.ErrTooManyComments,
-		app.ErrThreadNotFound, app.ErrCommentNotFound, app.ErrDiffMoved, anchor.ErrNotInDiff, anchor.ErrOutsideHunk,
+		app.ErrThreadNotFound, app.ErrCommentNotFound, app.ErrDiffMoved, app.ErrRoundMoved, anchor.ErrNotInDiff, anchor.ErrOutsideHunk,
 		anchor.ErrBadRange, anchor.ErrBadSide, actor.ErrUserOnly, actor.ErrAgentOnly, actor.ErrTUIOnly} {
 		if errors.Is(err, s) {
 			return field + s.Error()

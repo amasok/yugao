@@ -283,9 +283,9 @@ func TestAttackResultsNoLeftoverThen(t *testing.T) {
 	hv, _ := hereResults(t, 160, 44, "agent")
 	c := hv.c
 	c.here.opt.Query = &originReads{fakeQuery: hv.q}
-	press2(c, "S") // the agent's turn: refused
+	press2(c, "S", "n", "esc") // the agent's turn: asked, not taken back
 	if c.enterThen != nil {
-		t.Errorf("enterThen left after a refused S")
+		t.Errorf("enterThen left after S given up")
 	}
 	press2(c, "j", "enter")
 	press2(c, "esc")

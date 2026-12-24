@@ -106,5 +106,8 @@ var (
 	tCommitsHead   = i18n.New("コミット (%d):", "Commits (%d):")
 	tFilesHead     = i18n.New("ファイル (%d):", "Files (%d):")
 	tReviewAsked   = i18n.New("レビューを頼みました: %s (ラウンド %d)", "Asked for a review: %s (round %d)")
-	tWarning       = i18n.New("警告: %s", "Warning: %s")
+	// The request was taken as the summary of the round before, the agent's turn going on.
+	tReviewAskedLate = i18n.New("前のラウンドのまとめとして受け取りました。新しく渡された指摘があります (yugao review wait で読めます)",
+		"taken as the summary of the round before; there is new feedback for you (read it with yugao review wait)")
+	tWarning = i18n.New("警告: %s", "Warning: %s")
 )

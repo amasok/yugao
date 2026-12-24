@@ -132,11 +132,14 @@ func (r *Review) writeRewriteTx(tx Tx, by actor.Actor, in RewriteInput) error {
 	}
 	switch {
 	case !ok:
-		return tx.InsertPlan(p)
+		err = tx.InsertPlan(p)
 	case p != cur:
-		return tx.UpdatePlan(p)
+		err = tx.UpdatePlan(p)
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	return returnTurn(tx, by, c.ID, r.now())
 }
 
 // nextPlan is the number of the next version of thread id's plan, whose version now is cur
@@ -270,7 +273,10 @@ func (r *Review) takeRewrite(ctx context.Context, by actor.Actor, lane review.La
 				return err
 			}
 		}
-		return planAccepted(tx, by, lane, at, c.ID, msgID)
+		if err := planAccepted(tx, by, lane, at, c.ID, msgID); err != nil {
+			return err
+		}
+		return returnTurn(tx, by, c.ID, at)
 	})
 }
 

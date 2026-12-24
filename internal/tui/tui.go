@@ -16,6 +16,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -175,6 +176,9 @@ type Model struct {
 	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
+	returned map[string]int    // change id → its round that came back by itself, no request since
+	// fromGroup: the key now run is enter on an item of the agent's group (askTakeBack).
+	fromGroup bool
 	// handedOff is the status the last hand-off (h) put, as it was put: the agent's turn
 	// coming back clears it only while it is still that one (never by its words).
 	handedOff string
@@ -766,9 +770,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// writes one thing at a time, so a failed write clears the marks.
 			clear(m.tookBack)
 			m.setErr(msg.err)
-			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply} {
+			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply, app.ErrRoundMoved} {
 				if errors.Is(msg.err, gone) {
-					return m, m.reload() // (the proposal as it is now, to choose on again)
+					return m, m.reload() // (the proposal or the turn as it is now, to choose on again)
 				}
 			}
 			return m, nil
@@ -907,7 +911,11 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = tBannerAsked.F(m.lang, it.Round, oneLine(it.Head))
+				text := tBannerAsked
+				if it.Returned {
+					text = tBannerReturned
+				}
+				m.banner = text.F(m.lang, it.Round, oneLine(it.Head))
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
 				if !m.isErr && m.handedOff != "" && m.status == m.handedOff {
@@ -917,6 +925,18 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			}
 		}
 		m.lastTurn[it.ID] = it.Turn
+		if it.Returned {
+			if m.returned == nil {
+				m.returned = map[string]int{}
+			}
+			m.returned[it.ID] = it.Round
+		} else if n, ok := m.returned[it.ID]; ok {
+			delete(m.returned, it.ID)
+			if n == it.Round && it.Turn == "user" && it.State == "open" {
+				// The request came after the turn did.
+				m.banner = tBannerAsked.F(m.lang, it.Round, oneLine(it.Head))
+			}
+		}
 	}
 	if l := m.theList(); l != nil {
 		l.clamp(m)

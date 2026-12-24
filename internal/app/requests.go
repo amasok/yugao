@@ -308,7 +308,7 @@ func (r *Review) Cancel(ctx context.Context, by actor.Actor, id string) (review.
 		if !ok {
 			return review.ErrRequestNotOpen
 		}
-		return nil
+		return returnTurn(tx, by, out.ChangeID, now)
 	})
 	return out, err
 }
@@ -429,15 +429,18 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 		if cur.Worktree != before.Worktree || cur.HeadOID != before.HeadOID {
 			return ErrChanged
 		}
-		ok, err := tx.FinishRequest(in.Request, by, state, note, commit, r.now())
+		now := r.now()
+		ok, err := tx.FinishRequest(in.Request, by, state, note, commit, now)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return review.ErrRequestEnded
 		}
-		out, err = requestOf(tx, in.Request)
-		return err
+		if out, err = requestOf(tx, in.Request); err != nil {
+			return err
+		}
+		return returnTurn(tx, by, out.ChangeID, now)
 	})
 	if err == nil && refused != "" {
 		return out, inputErr("commit", i18n.Errorf(tFixRefused, refused))

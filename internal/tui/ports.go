@@ -67,6 +67,10 @@ type ChangeOps interface {
 	Close(ctx context.Context, by actor.Actor, changeRef string) error
 	TakeBack(ctx context.Context, by actor.Actor, changeRef string) error
 	HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error)
+	// The two after a question on the agent's turn, for the round it was asked on
+	// (app.ErrRoundMoved: another one now).
+	TakeBackRound(ctx context.Context, by actor.Actor, changeRef string, round int) (took bool, err error)
+	HandOffAgain(ctx context.Context, by actor.Actor, changeRef string, round int) (review.Round, error)
 	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error)
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error

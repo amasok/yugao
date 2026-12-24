@@ -511,14 +511,14 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 }
 
 // dashSend is S on row r of section 4: its change opened with the confirmation to send
-// on top, as the review screen's S opens it (and refuses it: the agent's turn, a sending
-// not ended).
+// on top, as the review screen's S opens it (and refuses it: a sending not ended; on the
+// agent's turn it asks first, askTakeBack).
 func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFrom(r, "") }
 
 // dashSendFrom is dashSend; band ("" none) says on top of the confirmation screen that it
 // was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
 func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
-	under, why, err := c.dashSendRow(r)
+	under, why, err := c.dashSendRow(r, band)
 	switch {
 	case err != nil:
 		c.setErr(err)
@@ -547,8 +547,10 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 
 // dashSendRow is the row whose change S on row r opens with the confirmation to send, or
 // why it is refused: a status (why) or an error. dashSendFrom and the keys' line
-// (dashKeys) both ask it.
-func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, why i18n.Text, err error) {
+// (dashKeys) both ask it. band is dashSendFrom's: only a screen asked for from outside is
+// refused here on the agent's turn (the row is from before; the change read again says the
+// last word, askTakeBack).
+func (c *CrossModel) dashSendRow(r readmodel.DashRow, band string) (under readmodel.DashRow, why i18n.Text, err error) {
 	under = r
 	if it := r.GroupItem; r.Kind == readmodel.DashGroupItem && it != nil && it.Kind == readmodel.ScreenReview && r.Theirs != nil {
 		// A review of a group: its change's own row, not the one of GitHub's search, which has
@@ -564,8 +566,7 @@ func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, 
 	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
 		!under.Imported():
 		return under, tDashNoSend, nil
-	case under.Turn == "agent":
-		// The agent's turn: not opened (a request does not change the turn).
+	case under.Turn == "agent" && band != "":
 		return under, why, app.ErrAgentTurnRespond
 	}
 	return under, why, nil
@@ -573,7 +574,7 @@ func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, 
 
 // dashCanSend reports whether S on row r opens the confirmation to send (dashSendRow).
 func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
-	_, why, err := c.dashSendRow(r)
+	_, why, err := c.dashSendRow(r, "")
 	return err == nil && why == (i18n.Text{})
 }
 

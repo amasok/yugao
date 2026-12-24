@@ -34,6 +34,12 @@ func (q *Query) boardItem(tx ReadTx, v *changeView, viewer actor.Actor) (readmod
 		if ok {
 			it.HandedOffAt = r.HandedOffAt.UTC()
 		}
+	} else if c.Round > 0 {
+		r, ok, err := tx.LastClosedRound(c.ID)
+		if err != nil {
+			return it, err
+		}
+		it.Returned = ok && r.Number == c.Round && r.Returned()
 	}
 	return it, nil
 }
@@ -99,7 +105,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if err != nil {
 			return err
 		}
-		if ok && r.ClosedBy == review.ClosedByRequest {
+		if ok && r.ClosedBy == review.ClosedByRequest && !r.Returned() {
 			out.LastRoundMessage = termsafe.TextOf(r.Message)
 			out.LastRound = r.Number
 		}
