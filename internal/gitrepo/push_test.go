@@ -338,6 +338,9 @@ func TestClipAndOneLine(t *testing.T) {
 	if got := clipMsg(strings.Repeat("あ", 300)); len([]rune(got)) != maxMessage || !strings.HasSuffix(got, "…") {
 		t.Errorf("clipMsg = %q", got)
 	}
+	if got := clipMsg(" a\n\tb\x1b[31m  c "); got != "a b[31m c" {
+		t.Errorf("clipMsg = %q", got)
+	}
 	for in, want := range map[string]string{
 		"https://u:p@github.com/o/n":                 "https://github.com/o/n",
 		"https://github.com/o/n?access_token=SECRET": "https://github.com/o/n",
