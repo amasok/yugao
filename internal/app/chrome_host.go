@@ -10,7 +10,7 @@ import (
 )
 
 // What the Chrome extension's host reads besides the reads every screen has
-// (openspec/changes/chrome-ask design-bridge.md 2 章).
+// (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 2 章).
 
 // RawDiff is a change's whole diff (its merge-base to its head) as git gave it: the paths and
 // lines have not passed termsafe. It is to compare with what a page of GitHub's shows

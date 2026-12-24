@@ -1,6 +1,6 @@
 name: Chrome
 
-# Chrome の拡張と受け口の試験 (openspec/changes/chrome-ask)。Chrome for Testing を落として動かすので重く、
+# Chrome の拡張と受け口の試験 (openspec/changes/archive/2026-12-24-chrome-ask)。Chrome for Testing を落として動かすので重く、
 # 拡張か受け口に関わるファイルを変えた PR だけで回す。GitHub のページは作り物で、秘密の値を使わない。
 on:
   pull_request:

@@ -174,7 +174,7 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 	return strings.Join(append(parts, threadState(l, th)), " ") + questionMark(l, th, false)
 }
 
-// tQuestionOnly is in the headings of a question only thread (openspec/changes/chrome-ask
+// tQuestionOnly is in the headings of a question only thread (openspec/changes/archive/2026-12-24-chrome-ask
 // design.md 3.5): a talk with the agent on another person's pull request, never sent.
 var (
 	tQuestionOnly      = i18n.New("質問だけ (送りません)", "question only (never sent)")

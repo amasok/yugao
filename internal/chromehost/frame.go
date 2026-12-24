@@ -1,5 +1,5 @@
 // Package chromehost is `yugao chrome host`: the other end of the Chrome extension's Native
-// Messaging (openspec/changes/chrome-ask design-bridge.md 2・3 章, ADR 0120). Chrome starts it
+// Messaging (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 2・3 章, ADR 0120). Chrome starts it
 // as a child process and speaks over its standard input and output; it opens no port and no
 // socket. It takes one extension only (Origin) and eight commands only, reads and writes the
 // local stores through the use cases it is given (Repos), and writes as user:chrome, who may

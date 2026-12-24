@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1720,7 +1721,12 @@ var goneVars = []string{
 }
 
 func TestNoNewPackageVars(t *testing.T) {
-	report(t, packageVarBreaks(funcAndDurationVars(t)),
+	found, unknown := funcAndDurationVars(t)
+	bad := packageVarBreaks(found)
+	for _, v := range unknown {
+		bad = append(bad, v+": a package variable of one system's files whose type cannot be told on another system, so not whether it is a function or a time.Duration (write its type, as in `var x int = …`, or make it a constant or a value inside a function)")
+	}
+	report(t, bad,
 		"package variables (openspec/changes/archive/2026-12-14-test-env design.md 6 章 6, design-tests.md 3 章)")
 }
 
@@ -1762,9 +1768,11 @@ func TestGoneVarsMadeAgainAreRefused(t *testing.T) {
 }
 
 // funcAndDurationVars are "package.name" for each package variable of the production code
-// (for the host's GOOS) whose type is a function or a time.Duration. The packages are type
-// checked from their source, with their imports read from the go command's export data.
-func funcAndDurationVars(t *testing.T) []string {
+// (for linux, darwin and windows) whose type is a function or a time.Duration. The packages
+// are type checked from their source, with their imports read from the go command's export
+// data. Unknown are the ones of another system's files whose type cannot be told here
+// (varsOnAnotherSystem).
+func funcAndDurationVars(t *testing.T) (vars, unknown []string) {
 	t.Helper()
 	gocmd, err := exec.LookPath("go")
 	if err != nil {
@@ -1783,24 +1791,23 @@ func funcAndDurationVars(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("go list: %v: %s", err, stderr.String())
 	}
-	type listed struct {
+	type listedVars struct {
 		ImportPath, Dir, Export string
 		GoFiles                 []string
 		Standard                bool
 	}
 	exports := map[string]string{}
-	var own []listed
+	var own []listedVars
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for {
-		var p listed
+		var p listedVars
 		if err := dec.Decode(&p); err == io.EOF {
 			break
 		} else if err != nil {
 			t.Fatal(err)
 		}
 		exports[p.ImportPath] = p.Export
-		if rel, ok := moduleRel(p.ImportPath); ok && !p.Standard &&
-			!strings.HasPrefix(rel, "internal/testsupport") && rel != "internal/testguard" && !strings.HasPrefix(rel, "scripts") {
+		if _, ok := varsChecked(p.ImportPath); ok && !p.Standard {
 			own = append(own, p)
 		}
 	}
@@ -1812,7 +1819,6 @@ func funcAndDurationVars(t *testing.T) []string {
 		}
 		return os.Open(e)
 	})
-	var vars []string
 	for _, p := range own {
 		var files []*ast.File
 		for _, name := range p.GoFiles {
@@ -1833,8 +1839,96 @@ func funcAndDurationVars(t *testing.T) []string {
 		rel, _ := moduleRel(p.ImportPath)
 		vars = append(vars, varsOf(pkg, rel)...)
 	}
+	// The packages with other files on the other systems (#128, #326). There is no export data
+	// of those systems, so what they alone have (a package, a name of syscall) is not known.
+	for _, goos := range threeSystems {
+		if goos == runtime.GOOS {
+			continue
+		}
+		listed, err := goList(gocmd, root, goos)
+		if err != nil {
+			t.Fatalf("GOOS=%s: %v", goos, err)
+		}
+		for _, p := range listed {
+			rel, ok := varsChecked(p.ImportPath)
+			if !ok || slices.ContainsFunc(own, func(o listedVars) bool {
+				return o.ImportPath == p.ImportPath && slices.Equal(o.GoFiles, p.GoFiles)
+			}) {
+				continue
+			}
+			var files []*ast.File
+			for _, name := range p.GoFiles {
+				f, err := parser.ParseFile(fset, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+				if err != nil {
+					t.Fatal(err)
+				}
+				files = append(files, f)
+			}
+			v, u := varsOnAnotherSystem(p.ImportPath, rel, fset, files, imp)
+			vars, unknown = append(vars, v...), append(unknown, u...)
+		}
+	}
 	slices.Sort(vars)
-	return vars
+	slices.Sort(unknown)
+	return slices.Compact(vars), slices.Compact(unknown)
+}
+
+// varsChecked is the module-relative path of a package of the production code.
+func varsChecked(importPath string) (string, bool) {
+	rel, ok := moduleRel(importPath)
+	return rel, ok && !strings.HasPrefix(rel, "internal/testsupport") && rel != "internal/testguard" && !strings.HasPrefix(rel, "scripts")
+}
+
+// varsOnAnotherSystem is varsOf for files of a system other than the host's, whose own
+// names imp does not know. Unknown are the variables whose type is left unknown by that.
+func varsOnAnotherSystem(path, rel string, fset *token.FileSet, files []*ast.File, imp types.Importer) (vars, unknown []string) {
+	conf := types.Config{Importer: imp, IgnoreFuncBodies: true, Error: func(error) {}}
+	pkg, _ := conf.Check(path, fset, files, nil) // the errors are the names not known
+	for _, name := range pkg.Scope().Names() {
+		if v, ok := pkg.Scope().Lookup(name).(*types.Var); ok && v.Type() == types.Typ[types.Invalid] {
+			unknown = append(unknown, rel+"."+name)
+		}
+	}
+	return varsOf(pkg, rel), unknown
+}
+
+// A variable of another system's files is found by its type when that can be told: also when
+// it is written and the value is that system's own. One whose type cannot be told is apart.
+func TestVarsOnAnotherSystemFindsThem(t *testing.T) {
+	const src = `package p
+
+import (
+	"golang.org/x/sys/other"
+	"time"
+)
+
+var (
+	poll  = time.Second
+	flock = other.Lock
+	hook  = func() { other.Lock() }
+	name  = "x"
+
+	unlock func(other.Handle) error = other.Unlock
+	busy   error                    = other.Busy
+	flags  int                      = other.A | other.B
+)
+
+const access = other.Read
+
+func f() { other.Lock() }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p_other.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, unknown := varsOnAnotherSystem("p", "p", fset, []*ast.File{f}, importer.Default())
+	if want := []string{"p.hook", "p.poll", "p.unlock"}; !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+	if want := []string{"p.flock"}; !slices.Equal(unknown, want) {
+		t.Errorf("unknown %q, want %q", unknown, want)
+	}
 }
 
 // varsOf are "rel.name" for the package variables of pkg whose type is a function or a

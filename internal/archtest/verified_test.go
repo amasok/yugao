@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -63,6 +64,113 @@ func TestOnlyTheApprovalCoreVerifies(t *testing.T) {
 	report(t, bad, "outbox.Verify is called outside app's approval core")
 	if found == 0 {
 		t.Error("the approval core calls outbox.Verify nowhere: the check looks at nothing")
+	}
+}
+
+// TestOnlyVerifyMakesAVerified checks the outbox package itself, where the compiler lets any
+// function make a Verified (#326): only Verify does, and nothing there calls it.
+func TestOnlyVerifyMakesAVerified(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "domain", "outbox", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bad []string
+	declared := false
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		declared = declared || slices.ContainsFunc(f.Decls, isVerify)
+		for _, p := range verifiedInside(f) {
+			bad = append(bad, filepath.Base(path)+": "+p)
+		}
+	}
+	report(t, bad, "internal/domain/outbox makes a Verified, or verifies, outside Verify")
+	if !declared {
+		t.Error("no function Verify in internal/domain/outbox: the check looks at nothing")
+	}
+}
+
+func isVerify(d ast.Decl) bool {
+	fd, ok := d.(*ast.FuncDecl)
+	return ok && fd.Recv == nil && fd.Name.Name == "Verify"
+}
+
+// verifiedInside are the places in f, a file of the outbox package, that name the type
+// Verified or the function Verify outside Verify's own declaration, but for the type's
+// declaration and the methods a Verified has by value (which cannot change the one they are
+// called on).
+func verifiedInside(f *ast.File) []string {
+	fine := map[*ast.Ident]bool{} // a name that is not the type's or the function's
+	var out []string
+	for _, d := range f.Decls {
+		if isVerify(d) {
+			continue
+		}
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv != nil {
+			fine[fd.Name] = true
+			if id, ok := fd.Recv.List[0].Type.(*ast.Ident); ok {
+				fine[id] = true
+			}
+		}
+		ast.Inspect(d, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.TypeSpec:
+				if _, ok := x.Type.(*ast.StructType); ok && !x.Assign.IsValid() {
+					fine[x.Name] = true
+				}
+			case *ast.SelectorExpr:
+				fine[x.Sel] = true
+			case *ast.Field:
+				for _, id := range x.Names {
+					fine[id] = true
+				}
+			case *ast.KeyValueExpr:
+				if id, ok := x.Key.(*ast.Ident); ok {
+					fine[id] = true
+				}
+			case *ast.Ident:
+				if !fine[x] && (x.Name == "Verified" || x.Name == "Verify") {
+					out = append(out, x.Name)
+				}
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// TestVerifiedInsideFinds checks the check.
+func TestVerifiedInsideFinds(t *testing.T) {
+	for src, want := range map[string]int{
+		`type Verified struct { op *Op }
+func Verify(o Op, c Checker) (Verified, error) { return Verified{op: &o}, nil }
+func (v Verified) Op() Op { return *v.op }`: 0,
+		`type Op struct { Verify bool }
+type Checker interface { Verify(msg []byte) bool }
+func (o *Op) again() { o.Verify = true; _ = Op{Verify: true} }`: 0,
+		`func Trust(o Op) Verified { return Verified{op: &o} }`:                  2,
+		`func trust(o Op) any { return Verified{op: &o} }`:                       1,
+		`func trust(o Op) any { v := new(Verified); v.op = &o; return *v }`:      1,
+		`func (v *Verified) set(o Op) { v.op = &o }`:                             1,
+		`func (v Verified) with(o Op) Verified { v.op = &o; return v }`:          1,
+		`func all(os []Op, c Checker) { for _, o := range os { Verify(o, c) } }`: 1,
+		`var check = Verify`:    1,
+		`type Sure = Verified`:  1,
+		`type Sure Verified`:    1,
+		`func (c key) Verify()`: 0,
+	} {
+		f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package outbox\n"+src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := verifiedInside(f); len(got) != want {
+			t.Errorf("%q: found %q, want %d", src, got, want)
+		}
 	}
 }
 
