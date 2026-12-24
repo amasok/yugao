@@ -29,6 +29,22 @@ type asked struct {
 	status  string       // what was said while it is read
 	band    string       // asked for from outside (Model.remoteConfirm, taken)
 	kind    reflect.Type // the screen asked for (askedFor)
+	// due is the band of the screen to be asked for from outside here once the change's
+	// overview is read (openAt).
+	due string
+}
+
+// bandOf is the band of the screen asked for from outside at a (nil: none), when the one
+// asked for at at is the same screen of the same place ("" otherwise).
+func (at *asked) bandOf(a *asked) string {
+	switch {
+	case a == nil, at.kind == nil, a.kind != at.kind,
+		a.change != at.change, a.stay != at.stay, a.top != at.top, a.tab != at.tab:
+		return ""
+	case a.band != "":
+		return a.band
+	}
+	return a.due
 }
 
 // askedFor is askedHere for a confirmation screen T.
@@ -92,6 +108,9 @@ func (m *Model) openLate(at *asked, open func(*asked) tea.Cmd) tea.Cmd {
 		at = m.askedHere()
 	}
 	if m.covered() {
+		if l := m.lateScr; l != nil && at.band == "" {
+			at.band = at.bandOf(l.at) // it opens in place of the one asked for from outside
+		}
 		m.lateScr = &lateScreen{at: at, open: open}
 		return nil
 	}
@@ -124,10 +143,14 @@ func (m *Model) notOpened(at *asked) {
 	}
 }
 
-// opened follows the confirmation screen v, asked for at at, coming on top.
+// opened follows the confirmation screen v, asked for at at, coming on top. While the same
+// screen asked for from outside is on its way, v is that one: the user's own key asked for
+// it too, and its reading came first.
 func (m *Model) opened(at *asked, v view) {
 	if at.band != "" {
 		m.remoteConfirm = at.band
+	} else if m.outsideDue() {
+		m.remoteConfirm = at.bandOf(m.outside)
 	}
 	m.openedFromOutside(nil, v)
 	if at.typed || at.pressed != m.pressed {
