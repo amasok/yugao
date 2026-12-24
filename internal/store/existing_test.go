@@ -79,7 +79,7 @@ func itoa(n int) string {
 // writes).
 func rawExec(t testing.TB, c string, stmts ...string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+Path(c))
+	db, err := sql.Open("sqlite", rawDSN(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +89,29 @@ func rawExec(t testing.TB, c string, stmts ...string) {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}
+}
+
+// rawDSN is the store at common for a plain connection that waits when the store is busy:
+// the test's own readers open and close it at the same time, and one that recovers the WAL
+// locks it (SQLITE_BUSY_RECOVERY, #127).
+func rawDSN(c string) string { return "file:" + Path(c) + "?_pragma=busy_timeout(60000)" }
+
+// rawExec waits for a lock another connection holds, instead of failing.
+func TestRawExecWaitsWhenBusy(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	db, err := sql.Open("sqlite", rawDSN(c)+"&_txlock=immediate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { tx.Rollback() })
+	rawExec(t, c, `CREATE TABLE waited (x)`)
+	rawExecOne(t, c, `INSERT INTO waited VALUES (1)`)
 }
 
 func sum(t *testing.T, path string) [32]byte {
