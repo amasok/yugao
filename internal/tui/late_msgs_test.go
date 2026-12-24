@@ -59,10 +59,8 @@ var lateMsgs344 = map[string]struct {
 	// A confirmation screen's reading is taken for its change (a failure is said wherever the
 	// user is in it), and what it opens is held against its place by openLate (at), which may
 	// wait there.
-	"prepMsg":           {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"respPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
 	"reviewPrepMsg":     {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
-	"editPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"confirmReadMsg":    {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"ffPrepMsg":         {byReply, "the change open, then openLate's place (at); read again, the screen still there"},
 	"findLinkMsg":       {byReply, "the change and the stay (askRead); an error anywhere"},
@@ -74,10 +72,8 @@ var lateMsgs344 = map[string]struct {
 
 	// The repository's screen: the end of a write, a sending or a sync.
 	"doneMsg":           {byAny, "a write's end is said anywhere"},
-	"approvedMsg":       {byAny, "an approval's end is said anywhere; its screen closed when there"},
 	"respApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
 	"reviewApprovedMsg": {byAny, "an approval's end is said anywhere; its screen closed when there"},
-	"editApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
 	"confirmDoneMsg":    {byAny, "an approval's end is said anywhere; its screen closed when there"},
 	"sendMsg":           {byAny, "what was sent is said anywhere"},
 	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},

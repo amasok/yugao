@@ -256,7 +256,9 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 		"publish": {func() view {
 			return &pubView{confirmBase: confirmBase{busy: true}, pv: readmodel.PublishPreview{ChangeID: "chg_x"}}
 		},
-			func(m *Model, id string, err error) { m.gotApproved(approvedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenPublish, err: err})
+			},
 			func(v view) bool { return v.(*pubView).busy }},
 		"review": {func() view {
 			return &sendAllView{confirmBase: confirmBase{busy: true}, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
@@ -273,7 +275,9 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 			ev.pv.ChangeID = "chg_x"
 			return ev
 		},
-			func(m *Model, id string, err error) { m.gotEditApproved(editApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenEdit, err: err})
+			},
 			func(v view) bool { return v.(*editView).busy }},
 		"merge": {func() view {
 			ms := &mergeView{confirmBase: confirmBase{busy: true}}

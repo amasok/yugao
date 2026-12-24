@@ -43,15 +43,6 @@ type pubView struct {
 }
 
 type (
-	prepMsg struct {
-		prepAsk
-		keep *pubKeep // the choices to keep when the screen is read again
-		late.Reply[changeTicket, prepRead[readmodel.PublishPreview]]
-	}
-	approvedMsg struct {
-		id  string
-		err error
-	}
 	sendMsg struct {
 		res readmodel.SendResult
 		err error
@@ -174,76 +165,76 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	if m.opt.Publish == nil || m.ov == nil {
 		return nil
 	}
-	id, p := m.ov.ID, m.opt.Publish
-	ps := viewOf[*pubView](m)
+	q := confirmAsk{again: again, keep: keep, note: note}
 	// Not on show and with no choices to keep, it is under the group's screen: the item's is
 	// opened anew.
-	reread := ps != nil && (m.top() == view(ps) || keep != nil)
-	if reread {
-		ps.reads++
+	if ps := viewOf[*pubView](m); ps != nil && (m.top() == view(ps) || keep != nil) {
+		q.old = ps
 	}
-	m.setStatus(tPubAsking.In(m.lang))
-	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*pubView](m)}
-	return func() tea.Msg {
-		pv, err := p.Prepare(m.ctx, me, id, again)
-		return prepMsg{prepAsk: ask, keep: keep, Reply: late.Of(ask.ticket(), prepRead[readmodel.PublishPreview]{pv, err})}
+	return m.askConfirm(readmodel.ScreenPublish, q)
+}
+
+// pubFlow is how the confirmation screen goes (confirm_flow.go).
+func pubFlow() *confirmFlow {
+	return &confirmFlow{
+		view: reflect.TypeFor[*pubView](), reading: tPubAsking,
+		open: openPub,
+		same: func(v, old confirmScreen) bool {
+			ps, was := v.(*pubView), old.(*pubView)
+			return ps.draft == was.draft && ps.taskOff == was.taskOff && reflect.DeepEqual(ps.pv, was.pv)
+		},
+		failed: func(m *Model, old confirmScreen, err error) tea.Cmd {
+			if ps, ok := old.(*pubView); ok {
+				ps.reads, ps.unread = max(ps.reads-1, 0), true
+				m.dropFailed(ps, err)
+				return nil
+			}
+			m.setErr(err)
+			return nil
+		},
+		ask: func(m *Model, v confirmScreen, yes func() tea.Cmd) tea.Cmd {
+			return m.askUnresolved(v.(*pubView).pv.BodyThreads, v, yes)
+		},
+		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
+			// What is approved is the values the screen showed, as plain strings of the use case.
+			in, p := app.ApproveInputOf(v.(*pubView).chosenPreview()), m.opt.Publish
+			return func(ctx context.Context) (readmodel.SyncResult, error) {
+				_, err := p.Approve(ctx, me, in)
+				return readmodel.SyncResult{}, err
+			}
+		},
+		ended: pubEnded,
 	}
 }
 
-func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
-	old := confirmOn[*pubView](m, msg.id)
-	reread := msg.replaces(old != nil)
-	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, old != nil && !old.stale && (!msg.reread || old.reads > 0)))
-	switch {
-	case !ok && !reread:
-		m.notOpened(msg.at)
-		return nil
-	case !ok:
-		// Closed meanwhile, or under the title and body's screen (c), and read again once
-		// back from it.
-		if old != nil && msg.reread {
-			old.reads = max(old.reads-1, 0)
-		}
-		return nil
-	case got.err != nil:
-		if reread {
-			old.reads, old.unread = max(old.reads-1, 0), true
-			m.dropFailed(old, got.err)
-			return nil
-		}
-		m.setErr(got.err)
-		return nil
+// openPub is the screen of what was read, with the choices kept, and what goes on of old.
+func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (confirmScreen, string, error) {
+	if got.err != nil {
+		return nil, "", got.err
 	}
-	ps := &pubView{pv: got.pv, draft: got.pv.Draft, taskOff: got.pv.TaskOff}
-	if msg.keep != nil {
+	pv := got.screen.(readmodel.PublishPreview)
+	ps := &pubView{pv: pv, draft: pv.Draft, taskOff: pv.TaskOff}
+	was, _ := old.(*pubView)
+	keep, note := msg.keep, msg.note
+	if keep != nil {
 		if msg.reread {
-			msg.keep = old.choices() // (with what was chosen while it was read)
+			keep = was.choices() // (with what was chosen while it was read)
 		}
-		msg.keep.put(ps)
-	}
-	note := msg.note
-	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
-		lost := tPubLostTyped.In(m.lang)
-		if note == "" {
-			note = lost
-		} else {
-			note = tPubNoteJoin.F(m.lang, note, lost)
+		keep.put(ps)
+		if ps.lostTyped(keep.typed) {
+			lost := tPubLostTyped.In(m.lang)
+			if note == "" {
+				note = lost
+			} else {
+				note = tPubNoteJoin.F(m.lang, note, lost)
+			}
 		}
 	}
-	if reread {
+	if was != nil {
 		// The reviewers' section and a name being typed go on: its letters are not keys here.
-		ps.revOn, ps.revSel, ps.add = old.revOn, min(old.revSel, max(len(ps.pv.Reviewers)-1, 0)), old.add
-		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
-		m.swap(old, ps, note == "" && ps.draft == old.draft && ps.taskOff == old.taskOff && reflect.DeepEqual(ps.pv, old.pv))
-		m.noteStatus(note)
-		return nil
+		ps.revOn, ps.revSel, ps.add = was.revOn, min(was.revSel, max(len(ps.pv.Reviewers)-1, 0)), was.add
 	}
-	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		reopen(m, confirmOn[*pubView](m, msg.id), ps)
-		m.opened(at, ps)
-		m.noteStatus(note)
-		return nil
-	})
+	return ps, note, nil
 }
 
 // put puts the choices k on ps, a screen just read.
@@ -838,39 +829,14 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		ps.stale = true
 		m.openBody("")
 	case "y":
-		if ps.rereading() {
-			m.setStatus(tReadingAgain.In(m.lang))
-			return nil
-		}
-		return m.askUnresolved(ps.pv.BodyThreads, ps, func() tea.Cmd { return ps.approve(m) })
+		return m.confirmYes(ps)
 	}
 	return nil
 }
 
-// approve approves what the screen shows, and sends it.
-func (ps *pubView) approve(m *Model) tea.Cmd {
-	pv := ps.pv
-	// What is approved is the values the screen showed, as plain strings of the use case.
-	in := app.ApproveInput{Change: pv.ChangeID, Repo: pv.Repo.String(), Head: pv.Head.String(), Base: pv.Base.String(),
-		PushURL: pv.PushURL.String(), BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: pv.Title.String(), Body: pv.Body.String(),
-		Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer.String(), RepoID: pv.RepoID,
-		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
-	ps.busy = true
-	m.setStatus(tApproving.In(m.lang))
-	p := m.opt.Publish
-	return func() tea.Msg {
-		_, err := p.Approve(m.ctx, me, in)
-		return approvedMsg{id: pv.ChangeID, err: err}
-	}
-}
-
-// gotApproved closes the screen of the change approved (or reads it again). The user may be
-// on another change by now: its screen is left as it is.
-func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
-	ps := confirmOn[*pubView](m, msg.id)
-	if ps != nil {
-		ps.busy = false
-	}
+// pubEnded closes the screen of the change approved (or reads it again).
+func pubEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
+	ps, _ := v.(*pubView)
 	if ps != nil && ps == viewOf[*pubView](m) && msg.id == m.changeID && shownAgain(msg.err) {
 		return m.prepare(ps.pv.Reapprove, m.keepPub(), againNote(m.lang, msg.err))
 	}

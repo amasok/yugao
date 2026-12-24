@@ -58,7 +58,7 @@ func TestRemoteBugFirstKeyAfterMoveOpensQuestion(t *testing.T) {
 	}
 }
 
-// remoteConfirm is left set when the read for S comes back for another change (gotPrep and
+// remoteConfirm is left set when the read for S comes back for another change (gotConfirmRead and
 // gotReviewPrep return on id mismatch), so a screen the user opens by hand later is taken as
 // opened from outside (band and 1-second wait).
 func TestRemoteBugStaleConfirmBand(t *testing.T) {
@@ -67,9 +67,9 @@ func TestRemoteBugStaleConfirmBand(t *testing.T) {
 	m := New(context.Background(), Options{Now: func() time.Time { return now }})
 	m.changeID = "chg_here"
 	m.remoteConfirm = "外から開きました"
-	m.gotPrep(pubPrep("chg_other", readmodel.PublishPreview{ChangeID: "chg_other"}, nil))
+	m.gotConfirmRead(pubPrep("chg_other", readmodel.PublishPreview{ChangeID: "chg_other"}, nil))
 	m.gotReviewPrep(reviewPrep("chg_other", sendAllPV("chg_other"), nil))
-	m.gotPrep(pubPrep("chg_here", pubPV("chg_here"), nil))
+	m.gotConfirmRead(pubPrep("chg_here", pubPV("chg_here"), nil))
 	if viewOf[*pubView](m) == nil {
 		t.Fatal("no screen")
 	}

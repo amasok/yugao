@@ -31,7 +31,7 @@ func init() {
 	confirmKinds = map[string]confirmKind{
 		readmodel.ScreenPublish: kindOf(tGroupKindPublish, func(ctx context.Context, m *Model, change string, again bool) (readmodel.PublishPreview, error) {
 			return m.opt.Publish.Prepare(ctx, me, change, again)
-		}, publishGist),
+		}, publishGist).through(pubFlow()),
 		readmodel.ScreenRespond: kindOf(tGroupKindRespond, func(ctx context.Context, m *Model, change string, again bool) (readmodel.RespondPreview, error) {
 			return m.opt.Publish.PrepareRespond(ctx, me, change, again)
 		}, func(l i18n.Lang, pv readmodel.RespondPreview) string {
@@ -47,7 +47,7 @@ func init() {
 		}).through(mergeFlow()),
 		readmodel.ScreenEdit: kindOf(tGroupKindEdit, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.EditPreview, error) {
 			return m.opt.Publish.PrepareEdit(ctx, me, change)
-		}, editGist),
+		}, editGist).through(editFlow()),
 		readmodel.ScreenLink: kindOf(tGroupKindLink, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.LinkPreview, error) {
 			if m.opt.Sync == nil {
 				return readmodel.LinkPreview{}, errGroupNoLink

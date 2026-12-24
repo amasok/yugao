@@ -75,8 +75,8 @@
 
 ## 9. PR を出す・題と本文を骨組みに
 
-- [ ] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
-- [ ] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
+- [x] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
+- [x] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
 
 終わり: 読み直し・選びの引き継ぎ・題と本文の画面からの戻りのテスト (`body_confirm*_test.go`・`late_*_test.go`) が、期待を変えずに通る。差分が大きければ、9.1 と 9.2 を別の PR に分ける。
 

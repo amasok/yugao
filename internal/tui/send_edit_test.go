@@ -66,11 +66,11 @@ func TestPublishYWaitsWhileReadAgain(t *testing.T) {
 	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved while the screen was read again")
 	}
-	m.gotPrep(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
+	m.gotConfirmRead(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
 	if cmd := pubOf(m).key(m, "y"); cmd != nil || pubOf(m).busy {
 		t.Fatal("y approved after the first of two reads")
 	}
-	m.gotPrep(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
+	m.gotConfirmRead(pubPrep("c1", readmodel.PublishPreview{ChangeID: "c1"}, nil))
 	if pubOf(m).reads != 0 {
 		t.Errorf("reads = %d after both answers", pubOf(m).reads)
 	}

@@ -14,7 +14,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to rewrite a published pull request's title and body (#166,
@@ -32,17 +31,6 @@ type editView struct {
 	full    bool                  // d: the after's body whole, not the diff
 }
 
-type (
-	editPrepMsg struct {
-		prepAsk
-		late.Reply[changeTicket, prepRead[readmodel.EditPreview]]
-	}
-	editApprovedMsg struct {
-		id  string
-		err error
-	}
-)
-
 // editBase is what the input of a rewrite (inPREdit) is compared with on saving: GitHub's
 // title and body (the body without the markers, CanonBody) and the fields the proposal
 // changes now. A field the same as GitHub's is left out of the proposal, but one the
@@ -58,61 +46,58 @@ func (m *Model) prepareEdit(note string) tea.Cmd {
 	if m.opt.Publish == nil || m.ov == nil {
 		return nil
 	}
-	ev := viewOf[*editView](m)
+	q := confirmAsk{note: note}
 	// Not on show, it is under the group's screen: the item's is opened anew.
-	reread := ev != nil && (m.top() == view(ev) || ev.stale)
-	if reread {
-		ev.reads++
+	if ev := viewOf[*editView](m); ev != nil && (m.top() == view(ev) || ev.stale) {
+		q.old = ev
 	}
-	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus(tEditReading.In(m.lang))
-	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*editView](m)}
-	return func() tea.Msg {
-		pv, err := p.PrepareEdit(m.ctx, me, id)
-		return editPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.EditPreview]{pv, err})}
-	}
+	return m.askConfirm(readmodel.ScreenEdit, q)
 }
 
-func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
-	old := confirmOn[*editView](m, msg.id)
-	reread := msg.replaces(old != nil)
-	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, old != nil && !old.stale && (!msg.reread || old.reads > 0)))
-	switch {
-	case !ok && !reread:
-		m.notOpened(msg.at)
-		return nil
-	case !ok:
-		// Closed meanwhile, or under the title and body's screen (c), and read again once
-		// back from it.
-		if old != nil && msg.reread {
-			old.reads = max(old.reads-1, 0)
-		}
-		return m.reload()
+// editFlow is how the screen of a rewrite goes (confirm_flow.go).
+func editFlow() *confirmFlow {
+	return &confirmFlow{
+		view: reflect.TypeFor[*editView](), reading: tEditReading, reloads: true,
+		open: func(_ *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
+			var eb *app.EditBlockedError
+			switch {
+			case errors.As(got.err, &eb):
+				return &editView{blocked: eb}, msg.note, nil
+			case got.err != nil:
+				return nil, "", got.err
+			}
+			return &editView{pv: got.screen.(readmodel.EditPreview)}, msg.note, nil
+		},
+		same: func(v, old confirmScreen) bool {
+			ev := v.(*editView)
+			return ev.blocked == nil && reflect.DeepEqual(ev.pv, old.(*editView).pv)
+		},
+		failed: func(m *Model, old confirmScreen, err error) tea.Cmd {
+			if old != nil {
+				m.drop(old)
+			}
+			m.setErr(err)
+			return m.reload()
+		},
+		refuse: func(m *Model, v confirmScreen) bool {
+			ev := v.(*editView)
+			if ev.blocked == nil && ev.pv.Unchanged {
+				m.setErr(outbox.ErrEditUnchanged)
+			}
+			return ev.blocked != nil || ev.pv.Unchanged // (the screen says why it is blocked)
+		},
+		ask: func(m *Model, v confirmScreen, yes func() tea.Cmd) tea.Cmd {
+			return m.askUnresolved(v.(*editView).pv.BodyThreads, v, yes)
+		},
+		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
+			pv, p := v.(*editView).pv, m.opt.Publish
+			return func(ctx context.Context) (readmodel.SyncResult, error) {
+				_, err := p.ApproveEdit(ctx, me, pv)
+				return readmodel.SyncResult{}, err
+			}
+		},
+		ended: editEnded,
 	}
-	ev := &editView{pv: got.pv}
-	var eb *app.EditBlockedError
-	switch {
-	case errors.As(got.err, &eb):
-		ev = &editView{blocked: eb}
-	case got.err != nil:
-		if reread {
-			m.drop(old)
-		}
-		m.setErr(got.err)
-		return m.reload()
-	}
-	if reread {
-		ev.reads = max(old.reads-1, 0) // another read again still on its way
-		m.swap(old, ev, msg.note == "" && ev.blocked == nil && reflect.DeepEqual(ev.pv, old.pv))
-		m.noteStatus(msg.note)
-		return m.reload()
-	}
-	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		reopen(m, confirmOn[*editView](m, msg.id), ev)
-		m.opened(at, ev)
-		m.noteStatus(msg.note)
-		return m.reload()
-	})
 }
 
 func (ev *editView) title(m *Model) string {
@@ -348,28 +333,9 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 				})
 		})
 	case "y":
-		if ev.rereading() {
-			m.setStatus(tReadingAgain.In(m.lang))
-			return nil
-		}
-		if pv.Unchanged {
-			m.setErr(outbox.ErrEditUnchanged)
-			return nil
-		}
-		return m.askUnresolved(pv.BodyThreads, ev, func() tea.Cmd { return ev.approve(m) })
+		return m.confirmYes(ev)
 	}
 	return nil
-}
-
-// approve approves the rewrite the screen shows, and sends it.
-func (ev *editView) approve(m *Model) tea.Cmd {
-	pv, p := ev.pv, m.opt.Publish
-	ev.busy = true
-	m.setStatus(tApproving.In(m.lang))
-	return func() tea.Msg {
-		_, err := p.ApproveEdit(m.ctx, me, pv)
-		return editApprovedMsg{id: pv.ChangeID, err: err}
-	}
 }
 
 // rewriteOnGitHub opens the input of a proposal on GitHub's title and body as the last
@@ -437,10 +403,9 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 	}
 }
 
-func (m *Model) gotEditApproved(msg editApprovedMsg) tea.Cmd {
-	if ev := confirmOn[*editView](m, msg.id); ev != nil {
-		ev.busy = false
-		m.drop(ev)
+func editEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
+	if v != nil {
+		m.drop(v)
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):

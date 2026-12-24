@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
 )
 
 // eachFlow runs f on every screen that goes through confirm_flow.go, open, given to the
@@ -87,6 +89,17 @@ func TestConfirmYesLinkNotOpened(t *testing.T) {
 	lv.reasons = []string{"why"}
 	if n := approves(p, m.confirmYes(lv)); n != 0 || lv.busy || m.inflight != 0 {
 		t.Errorf("approved %d, busy %v, %d writes", n, lv.busy, m.inflight)
+	}
+}
+
+// So is a rewrite that did not open.
+func TestConfirmYesEditNotOpened(t *testing.T) {
+	t.Parallel()
+	m, p := guardModel(t, lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") }))
+	ev := m.top().(*editView)
+	ev.blocked = &app.EditBlockedError{Reasons: []string{"why"}}
+	if n := approves(p, m.confirmYes(ev)); n != 0 || ev.busy {
+		t.Errorf("approved %d, busy %v", n, ev.busy)
 	}
 }
 
