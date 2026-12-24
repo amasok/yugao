@@ -191,17 +191,17 @@ func hasWithdrawn(tx ReadTx, th review.Thread) (bool, error) {
 	return false, err
 }
 
-// withdrawnCount is how many drafts of change c, another person's pull request, an agent
-// withdrew since the user last approved sending its review (ops: the change's operations)
-// and the user did not put back: the one count of the overview and of the screen to send
-// (design.md 5 章). A push of the author's does not move it.
-func withdrawnCount(tx ReadTx, c review.Change, ops []outbox.Op) (int, error) {
+// withdrawnTold are the ids of the drafts of change c, another person's pull request, an
+// agent withdrew since the user last approved sending its review (ops: the change's
+// operations) and the user did not put back: what the overview and the screen to send tell
+// the number of (design.md 5 章). A push of the author's does not move it.
+func withdrawnTold(tx ReadTx, c review.Change, ops []outbox.Op) ([]string, error) {
 	if !c.IsTheirs() {
-		return 0, nil
+		return nil, nil
 	}
 	ws, err := tx.WithdrawnMarks(c.ID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	var approved time.Time
 	for _, o := range ops {
@@ -209,7 +209,13 @@ func withdrawnCount(tx ReadTx, c review.Change, ops []outbox.Op) (int, error) {
 			approved = o.ApprovedAt
 		}
 	}
-	return review.WithdrawnSince(ws, approved), nil
+	var out []string
+	for _, w := range ws {
+		if w.ToldAfter(approved) {
+			out = append(out, w.ReplyID)
+		}
+	}
+	return out, nil
 }
 
 // WithdrawnDrafts are the drafts of the change an agent withdrew and the user did not put

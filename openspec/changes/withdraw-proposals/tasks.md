@@ -19,7 +19,7 @@
 
 - [x] 2.1 `internal/app/review_send.go` の `localReview`: 前のレビューの承認のあとに取り下げ、戻していない件数の注意。文は `text_send.go`。概要の件数は `query.go` の `Overview` で同じ数え方をし、`internal/tui/theirs.go` の `theirsLines` で出す
 - [x] 2.2 `internal/readmodel`: `WithdrawnDraft` (TUI だけ)、`Thread` に戻していない案がある印、`ReplyDraft` に「戻した案」の印 (戻したときの版のままのとき。どちらも `json:"-"`)。`internal/app/query.go`・`board.go` で付ける
-- [x] 2.3 テスト: `internal/app` `-run 'TestWithdrawnNotSent|TestWithdrawnCounts'`: 確認の画面・送り出し・組・ダッシュボードの数・`status`・`list_drafts` に出ない。画面を開いたあとに取り下げた案を選んで送ると `ErrChanged`、外していれば送れる。注意は、取り下げたあとに head が動いても残り、戻すと減り、レビューの送り出しを承認すると消える。概要・確認の画面・Web・`approval show` の件数が同じ。エージェントの読み口 (`AgentQuery` の全部) に文と理由が出ない
+- [x] 2.3 テスト: `internal/app` `-run 'TestWithdrawnNotSent|TestWithdrawnCounts'`: 確認の画面・送り出し・組・ダッシュボードの数・`status`・`list_drafts` に出ない。画面を開いたあとに取り下げた案を選んで送ると `ErrChanged`、外していても、件数を見せるまで送れない。注意は、取り下げたあとに head が動いても残り、戻すと減り、レビューの送り出しを承認すると消える。概要・確認の画面・Web・`approval show` の件数が同じ。エージェントの読み口 (`AgentQuery` の全部) に文と理由が出ない
 
 ## 3. エージェントの道具 (design.md 7 章)
 

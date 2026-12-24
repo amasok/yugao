@@ -172,9 +172,11 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb = latestOps(s)
 		if viewer.IsUser() {
-			if out.Withdrawn, err = withdrawnCount(tx, c, s.all); err != nil {
+			told, err := withdrawnTold(tx, c, s.all)
+			if err != nil {
 				return err
 			}
+			out.Withdrawn = len(told)
 		}
 		if c.IsTheirs() || c.PRNumber == 0 {
 			return nil

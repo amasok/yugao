@@ -220,7 +220,7 @@ MCP には、設定 `[agent]` のコマンドを動かす道具はありませ�
 
 作者が更新した PR の見直しを頼まれたとき、前の版に自分で書いた行の案のうち、要らなくなったものを取り下げられます。まだ要るものは、`draft_reply` で書き直すか、そのまま残します。
 
-1. `take_request` の `old_drafts` に、取り下げられる案の場所 (`thread`・`path`・`line`) が出ます。本文は `list_drafts` で読みます。受け取ったあとの `sync_reviews` で head が動いたら、`list_drafts` で自分の前の案を見直します。
+1. `take_request` の `old_drafts` に、取り下げられる案の場所 (`thread`・`path`・`side`・`line`) が出ます。本文は `list_drafts` で読みます。受け取ったあとの `sync_reviews` で head が動いたら、`list_drafts` で自分の前の案を見直します。
 2. `draft_reply` に `thread`・`discard: true`・`reason` (1,024 バイトまで)・`request` を渡します。ほかの引数とは一緒に渡せません。1 回に 1 件です。
 
 - 取り下げられるのは、ほかの人の PR の行のコメントの案で、受け入れ待ちで、自分 (同じ書き手) が書き、そのあとに PR の head が動き、いま受け取っているレビューの頼みごと (`kind: "review"`) より前に置いたものだけです。CLI と MCP は別の書き手なので、もう一方で書いた案は取り下げられません。

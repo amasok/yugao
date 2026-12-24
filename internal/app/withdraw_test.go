@@ -484,7 +484,7 @@ func TestWithdrawRace(t *testing.T) {
 }
 
 // Withdrawn, a draft is in nothing that is sent or counted; a screen open since before sends
-// nothing when it had it in, and goes on when it had not.
+// nothing, had it in or not, until it is opened again and tells of it.
 func TestWithdrawnNotSent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -514,8 +514,20 @@ func TestWithdrawnNotSent(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil {
-			t.Fatalf("without it: %v", err)
+		// Not in: still not sent before the screen told of it, for the approval ends the word.
+		if !errors.Is(err, ErrChanged) {
+			t.Fatalf("approved without being told: %v", err)
+		}
+		ov, err := w.query.Overview(ctx, pubUser, id)
+		if err != nil || ov.Withdrawn != 1 {
+			t.Errorf("the overview tells %d (%v)", ov.Withdrawn, err)
+		}
+		pv = w.prepareReview(t, id)
+		if !slices.Contains(pv.Warnings, WithdrawnNote(i18n.Ja, 1)) {
+			t.Errorf("warnings = %q", pv.Warnings)
+		}
+		if _, err := w.publish.ApproveReview(ctx, pubUser, pv); err != nil {
+			t.Fatalf("told: %v", err)
 		}
 		w.send(t)
 		ws := w.hub.reviewWrites()

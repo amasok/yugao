@@ -220,7 +220,7 @@ Passing only `pr` (a number) to `start_review` starts a review of a PR someone e
 
 Asked to review again a PR its author updated, you can withdraw those of your own line drafts of an earlier version that are no longer needed. Rewrite one still needed with `draft_reply`, or leave it as it is.
 
-1. `old_drafts` of `take_request` says where the drafts you can withdraw are (`thread`, `path`, `line`). Read their text with `list_drafts`. When a `sync_reviews` after you took the request moves the head, look over your earlier drafts with `list_drafts`.
+1. `old_drafts` of `take_request` says where the drafts you can withdraw are (`thread`, `path`, `side`, `line`). Read their text with `list_drafts`. When a `sync_reviews` after you took the request moves the head, look over your earlier drafts with `list_drafts`.
 2. Pass `draft_reply` the `thread`, `discard: true`, a `reason` (up to 1,024 bytes) and the `request`. No other argument goes with them. One draft at a time.
 
 - Only a line comment's draft on someone else's PR can be withdrawn: one still waiting, written by you (the same writer), before the PR's head moved, and put before the review request (`kind: "review"`) you are working on. The CLI and MCP are different writers, so a draft written through the other cannot be withdrawn.

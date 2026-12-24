@@ -60,13 +60,18 @@ func (w WithdrawnDraft) Valid() bool {
 		ValidID(PrefixRequest, w.Request) && !w.CreatedAt.IsZero() && !w.UpdatedAt.IsZero() && !w.WithdrawnAt.IsZero()
 }
 
-// WithdrawnSince is how many of ws are not put back and were withdrawn after the last
-// approval of a review (zero: none approved): what the overview and the screen to send
-// tell. One withdrawn at that very time is counted.
+// ToldAfter reports whether w is not put back and was withdrawn after the last approval of a
+// review (zero: none approved): what the overview and the screen to send tell. One withdrawn
+// at that very time is told.
+func (w WithdrawnDraft) ToldAfter(approvedAt time.Time) bool {
+	return !w.Restored() && !w.WithdrawnAt.Before(approvedAt)
+}
+
+// WithdrawnSince is how many of ws ToldAfter approvedAt is true of.
 func WithdrawnSince(ws []WithdrawnDraft, approvedAt time.Time) int {
 	n := 0
 	for _, w := range ws {
-		if !w.Restored() && !w.WithdrawnAt.Before(approvedAt) {
+		if w.ToldAfter(approvedAt) {
 			n++
 		}
 	}
