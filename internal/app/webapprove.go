@@ -83,71 +83,19 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 		Reviewers: slices.Clone(pv.Reviewers)}
 }
 
-// screenPlan is the approval of one confirmation screen: its kind (readmodel.Screen*),
-// the change's id and its plan. Whether the writer may approve it is asked before (opOf).
-type screenPlan struct {
-	kind   string
-	change string
-	plan   approvalPlan
-}
-
 // planOf checks preview (any screen but link_pr's, which has no outbox plan, with the
 // screen's values: the TUI's first choices and the browser's picks put on them) before
-// the transaction.
-func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen) (screenPlan, error) {
-	switch pv := preview.(type) {
-	case readmodel.PublishPreview:
-		pl, err := p.planPublish(ctx, ApproveInputOf(pv))
-		if err != nil {
-			return screenPlan{}, err
-		}
-		return screenPlan{readmodel.ScreenPublish, string(pl.id), pl}, nil
-	case readmodel.RespondPreview:
-		pl, err := p.planRespond(ctx, pv)
-		if err != nil {
-			return screenPlan{}, err
-		}
-		return screenPlan{readmodel.ScreenRespond, string(pl.id), pl}, nil
-	case readmodel.MergePreview:
-		pl, err := p.planMerge(ctx, pv)
-		if err != nil {
-			return screenPlan{}, err
-		}
-		return screenPlan{readmodel.ScreenMerge, string(pl.id), pl}, nil
-	case readmodel.ReviewPreview:
-		pl, err := p.planReview(ctx, pv)
-		if err != nil {
-			return screenPlan{}, err
-		}
-		return screenPlan{readmodel.ScreenReview, string(pl.id), pl}, nil
-	case readmodel.EditPreview:
-		pl, err := p.planEdit(ctx, pv)
-		if err != nil {
-			return screenPlan{}, err
-		}
-		return screenPlan{readmodel.ScreenEdit, string(pl.id), pl}, nil
+// the transaction. Whether the writer may approve it is asked before (opOf).
+func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen) (approvalPlan, error) {
+	k, err := kindOfScreen(preview)
+	if err != nil {
+		return nil, err
 	}
-	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
-}
-
-// opOf is the operation approving preview needs (before anything is read). nil and a
-// pointer to a screen are refused here, before a method of theirs is called.
-func opOf(preview readmodel.Screen) (actor.Op, error) {
-	switch preview.(type) {
-	case readmodel.PublishPreview:
-		return actor.OpApprove, nil
-	case readmodel.RespondPreview:
-		return actor.OpApproveRespond, nil
-	case readmodel.MergePreview:
-		return actor.OpApproveMerge, nil
-	case readmodel.ReviewPreview:
-		return actor.OpApproveReview, nil
-	case readmodel.EditPreview:
-		return actor.OpApproveEdit, nil
-	case readmodel.LinkPreview:
-		return actor.OpApproveLink, nil
+	flow, ok := p.screenFlow(k.name)
+	if !ok || flow.plan == nil {
+		return nil, i18n.Errorf(tBadScreen, preview)
 	}
-	return "", i18n.Errorf(tBadScreen, preview)
+	return flow.plan(ctx, preview)
 }
 
 // ApprovalDigests is the whole fingerprint (readmodel.ApprovalFingerprint) of what
@@ -156,7 +104,7 @@ func opOf(preview readmodel.Screen) (actor.Op, error) {
 // fails as the approval would (ErrChanged when the screen's values are not the store's and
 // git's now). Nothing is written.
 func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview readmodel.Screen) (ChallengeItem, error) {
-	op, err := opOf(preview)
+	op, err := opOf(preview, approvedIn{web: true})
 	if err != nil {
 		return ChallengeItem{}, err
 	}
@@ -174,13 +122,13 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 		}
 		return ChallengeItem{Change: pv.ChangeID, Kind: readmodel.ScreenLink, Fingerprint: pv.Fingerprint}, nil
 	}
-	sp, err := p.planOf(ctx, preview)
+	plan, err := p.planOf(ctx, preview)
 	if err != nil {
 		return ChallengeItem{}, err
 	}
 	var fp string
 	err = p.store.View(ctx, func(tx ReadTx) error {
-		ops, _, err := sp.plan.build(ctx, tx, by)
+		ops, _, err := plan.build(ctx, tx, by)
 		if err != nil {
 			return err
 		}
@@ -190,7 +138,8 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 	if err != nil {
 		return ChallengeItem{}, err
 	}
-	return ChallengeItem{Change: sp.change, Kind: sp.kind, Fingerprint: fp}, nil
+	id, kind := plan.screen()
+	return ChallengeItem{Change: string(id), Kind: kind, Fingerprint: fp}, nil
 }
 
 // ChallengeItem is one screen a passkey's check approves: the change's id, the screen's
@@ -230,13 +179,9 @@ type ChallengeInput struct {
 
 var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// screenKinds are the kinds a challenge's item may be of.
-var screenKinds = []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
-	readmodel.ScreenEdit, readmodel.ScreenLink}
-
 // check reports whether in is well formed: a part at least, each of a scope no other part's
 // is the same as without case, of one screen a change in the change's order, MaxWebScreens
-// screens at most in all, of known kinds and whole fingerprints.
+// screens at most in all, of kinds the browser may approve (webKind) and whole fingerprints.
 func (in ChallengeInput) check() error {
 	if in.nonce == "" || len(in.parts) == 0 {
 		return errChallengeInput
@@ -252,7 +197,7 @@ func (in ChallengeInput) check() error {
 		}
 		seen[key] = true
 		for i, it := range pt.items {
-			if it.Change == "" || !fingerprintRE.MatchString(it.Fingerprint) || !slices.Contains(screenKinds, it.Kind) {
+			if it.Change == "" || !fingerprintRE.MatchString(it.Fingerprint) || !webKind(it.Kind) {
 				return errChallengeInput
 			}
 			if i > 0 && pt.items[i-1].Change >= it.Change { // one screen of a change (design.md 4.2)
@@ -395,7 +340,7 @@ func partIn(whole, part []byte) bool {
 // signed with the approval key as the TUI's are, and the passkey's result goes in
 // web_approvals in the same transaction, with T and P_s (design.md 7.3).
 func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview readmodel.Screen, proof *WebProof) ([]outbox.Op, error) {
-	op, err := opOf(preview)
+	op, err := opOf(preview, approvedIn{web: true})
 	if err != nil {
 		return nil, err
 	}
@@ -409,15 +354,16 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview r
 	if pv, ok := preview.(readmodel.LinkPreview); ok {
 		return nil, p.approveLinkVerified(ctx, by, pv, proof, whole, scope)
 	}
-	sp, err := p.planOf(ctx, preview)
+	plan, err := p.planOf(ctx, preview)
 	if err != nil {
 		return nil, err
 	}
-	item, rec, err := webTake(proof, whole, scope, sp.change, sp.kind)
+	id, kind := plan.screen()
+	item, rec, err := webTake(proof, whole, scope, string(id), kind)
 	if err != nil {
 		return nil, err
 	}
-	return p.core().queue(ctx, by, sp.plan, webCheck(proof, scope, item, rec, sp.plan.at()))
+	return p.core().queue(ctx, by, plan, webCheck(proof, scope, item, rec, plan.at()))
 }
 
 // webProof checks by and proof for an approval in the browser: by is user:web, and proof

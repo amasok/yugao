@@ -375,15 +375,11 @@ func (g *Groups) Discard(ctx context.Context, by actor.Actor, id string, rev int
 			if states[i] != review.GroupWaiting {
 				continue
 			}
-			switch it.Kind {
-			case readmodel.ScreenEdit:
-				err = discardEditTx(tx, by, now, it.Change)
-			case readmodel.ScreenLink:
-				err = discardLinkProposalTx(tx, by, now, it.Change)
-			case readmodel.ScreenReview:
-				err = discardReviewProposalTx(tx, it.Change)
+			k, ok := kindNamed(it.Kind)
+			if !ok || k.discard == nil {
+				continue // no proposal to throw away
 			}
-			if err != nil {
+			if err := k.discard(tx, by, now, it.Change); err != nil {
 				return i18n.Errorf(tGroupItemAt, err, it.N)
 			}
 		}

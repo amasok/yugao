@@ -92,7 +92,7 @@ func TestScreenRange(t *testing.T) {
 			ctx := context.Background()
 			r := tc.open(t)
 			p := r.f.publish
-			if op, err := opOf(r.pv); op != tc.op || err != nil {
+			if op, err := opOf(r.pv, approvedIn{}); op != tc.op || err != nil {
 				t.Errorf("needs %q, %v, want %q", op, err, tc.op)
 			}
 			st := &trialStore{Store: testStore{r.f.st}, change: review.ChangeID(r.change)}
