@@ -17,7 +17,7 @@ import (
 
 // The sync (openspec/changes/archive/2026-12-04-review-response design.md 2 章): reading a change's pull
 // request on GitHub and copying it to the store. It only reads GitHub. The TUI and the MCP
-// server's sync_reviews run it; the CLI may not (actor.OpSync). Whoever runs it, the link
+// server's sync_reviews run it; the CLI may not (actor.OpSyncPR). Whoever runs it, the link
 // to the pull request is checked first, and what GitHub gives is checked by the reader
 // (ghsync.Importer) before it is written.
 
@@ -200,15 +200,12 @@ type syncRun struct {
 // SyncPR reads the pull request of the change changeRef names and copies it (design.md
 // 2.4). by is the TUI or an agent of the MCP server.
 func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt SyncOptions) (readmodel.SyncResult, error) {
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	// user:web syncs only before sending (ReadForSend, design.md 2 章 of web-approval).
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return readmodel.SyncResult{}, err
 	}
 	if by.IsAgent() && s.agents == nil {
 		return readmodel.SyncResult{}, actor.ErrNoSyncFromCLI
-	}
-	// user:web syncs only before sending (ReadForSend, design.md 2 章 of web-approval).
-	if err := tuiOnly(by); err != nil {
-		return readmodel.SyncResult{}, err
 	}
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {
@@ -264,7 +261,7 @@ func (s *Sync) syncPR(ctx context.Context, by actor.Actor, id review.ChangeID) (
 // always reads, however soon after another sync) and gives what was read, which the screen
 // keeps in memory: GitHub's values are taken from it, not from the store's copy (6.2).
 func (s *Sync) ReadForSend(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, review.PRRead, error) {
-	if err := actor.Check(by, actor.OpApproveRespond); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return readmodel.SyncResult{}, review.PRRead{}, err
 	}
 	// Any: the screen is of the repository already open (the cross-repo `yugao web` compares

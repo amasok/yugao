@@ -142,17 +142,3 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		}
 	}
 }
-
-// The checks leave the TUI's user and the agents as they were: tuiOnly refuses only
-// user:web, refuseWebApprove only user:web.
-func TestWebChecksLeaveOthers(t *testing.T) {
-	t.Parallel()
-	for _, by := range []actor.Actor{actor.UserTUI, actor.AgentCLI, actor.AgentMCP("x"), "github:me", ""} {
-		if err := tuiOnly(by); err != nil {
-			t.Errorf("tuiOnly(%q) = %v", by, err)
-		}
-		if err := refuseWebApprove(by); err != nil {
-			t.Errorf("refuseWebApprove(%q) = %v", by, err)
-		}
-	}
-}

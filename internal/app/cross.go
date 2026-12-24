@@ -718,14 +718,11 @@ type target struct {
 // answers now pauses this view's syncs and readings of the others' pull requests.
 func (c *Cross) SyncOwn(ctx context.Context, by actor.Actor, force bool) (readmodel.CrossSync, error) {
 	var out readmodel.CrossSync
-	if err := actor.Check(by, actor.OpSync); err != nil {
+	if err := actor.Check(by, actor.OpSyncPR); err != nil {
 		return out, err
 	}
 	if !by.IsUser() {
 		return out, actor.ErrUserOnly
-	}
-	if err := tuiOnly(by); err != nil {
-		return out, err
 	}
 	if w := c.wait(c.clock.Now()); w != nil {
 		return out, w

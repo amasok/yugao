@@ -358,10 +358,7 @@ func earlierNames(ops []outbox.Op) []string {
 // a row: its error says why.
 func (p *Publish) LookupReviewer(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.PublishReviewer, error) {
 	var out readmodel.PublishReviewer
-	if err := actor.Check(by, actor.OpApprove); err != nil {
-		return out, err
-	}
-	if err := tuiOnly(by); err != nil { // choosing what to send is the TUI's
+	if err := actor.Check(by, actor.OpLookupReviewer); err != nil {
 		return out, err
 	}
 	n, err := review.ParseReviewerName(name)

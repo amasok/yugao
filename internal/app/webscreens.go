@@ -60,7 +60,7 @@ type WebScreenIn struct {
 // why; only the store failing, or ctx, is the error.
 func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet, error) {
 	var out WebScreenSet
-	if err := actor.Check(by, actor.OpApprove); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
 	}
 	var cs []review.Change
@@ -116,7 +116,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 // design-web.md 2.3). A pick the screen does not show, or that may not be picked, is
 // ErrBadPick.
 func (p *Publish) WebScreenPicked(ctx context.Context, by actor.Actor, base WebScreenIn, picks WebPicks) (WebScreenIn, error) {
-	if err := actor.Check(by, actor.OpApprove); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return WebScreenIn{}, err
 	}
 	if base.Base == nil || !base.Screen.Opens {
@@ -206,7 +206,7 @@ func screenInOf(kind string, pv any) (readmodel.ApprovalScreenIn, bool) {
 // put on it: what the browser's choice is compared with before its passkey's check
 // (design.md 4.2 の 1). Picks that cannot be put now make a screen that does not open.
 func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks WebPicks) (WebScreenIn, error) {
-	if err := actor.Check(by, actor.OpApprove); err != nil {
+	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return WebScreenIn{}, err
 	}
 	switch kind {

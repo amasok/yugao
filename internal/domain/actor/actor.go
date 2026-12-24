@@ -125,12 +125,43 @@ const (
 	OpResolve           Op = "resolve"
 	OpReopen            Op = "reopen"
 	OpClose             Op = "close"
-	OpApprove           Op = "approve"
+	// OpPrepare makes a confirmation screen of any kind, reading what it shows (the head and
+	// the pull request again): the user only, in the TUI and the browser. Nothing is approved.
+	OpPrepare Op = "prepare"
+	// OpApprove, OpApproveRespond, OpApproveMerge, OpApproveReview, OpApproveEdit and
+	// OpApproveLink are the approval of a screen of their kind, whoever of the user's writes:
+	// what an operation queued may be approved by, and what the browser does with its
+	// passkey's proof (app's ApproveVerified). A use case that approves with no proof checks
+	// OpApproveInTUI (OpApproveLinkInTUI) instead, and what is no approval has its own
+	// operation: user:web may do these. OpApprove is the publishing of a pull request.
+	OpApprove Op = "approve"
+	// OpApproveInTUI approves a screen of any kind with no passkey's proof: the TUI's user
+	// only. The browser is refused with ErrWebApproveNeedsProof. OpApproveLinkInTUI is the
+	// same of link_pr's screen alone, refused as every operation of the TUI's.
+	OpApproveInTUI     Op = "approve_in_tui"
+	OpApproveLinkInTUI Op = "approve_link_in_tui"
+	// OpLookupReviewer looks up a name typed on a confirmation screen: the TUI's user only,
+	// as choosing what to send is.
+	OpLookupReviewer Op = "lookup_reviewer"
+	// OpRetry sends the failed operations of an approval again, and OpDiscardApproval drops
+	// the held and failed ones: the TUI's user only.
+	OpRetry           Op = "retry"
+	OpDiscardApproval Op = "discard_approval"
+	// OpDiscardLink takes away an agent's proposal to link a change (OpProposeLink): the
+	// TUI's user only (ADR 0112 の 2).
+	OpDiscardLink Op = "discard_link"
+	// OpCleanup shows and does the cleanup on this computer after a merge (#258): the user
+	// only, in the TUI and the browser. It approves nothing: what is done is only what an
+	// approval signed.
+	OpCleanup Op = "cleanup"
 	// OpRefresh reads the head again and moves the threads and their fix commits to it.
 	OpRefresh Op = "refresh"
-	// OpSync reads the pull request on GitHub and copies it (openspec/changes/archive/2026-12-04-review-response
-	// design.md 2.1): the TUI and the MCP server, not the CLI (which runs inside the sandbox,
-	// without a token).
+	// OpSyncPR reads the pull request on GitHub and copies it because the writer asks for it
+	// (openspec/changes/archive/2026-12-04-review-response design.md 2.1): the TUI and the MCP server, not
+	// the CLI (which runs inside the sandbox, without a token), nor the browser.
+	OpSyncPR Op = "sync_pr"
+	// OpSync is the same reading as a part of an approval (the change link_pr has just
+	// linked): the browser's too.
 	OpSync Op = "sync"
 	// OpLinkPR links a change to a pull request made outside yugao (design.md 2.5).
 	OpLinkPR Op = "link_pr"
@@ -159,21 +190,19 @@ const (
 	// on the confirmation screen.
 	OpProposeReviewers Op = "propose_reviewers"
 	// OpApproveReview approves sending the review of another person's pull request
-	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2・3 章): the TUI's user only, who
-	// also chooses its kind (comment, approve, request changes).
+	// (openspec/changes/archive/2026-12-06-review-others design-review.md 2・3 章): the user only, who also
+	// chooses its kind (comment, approve, request changes).
 	OpApproveReview Op = "approve_review"
-	// OpApproveEdit opens the confirmation screen of rewriting a pull request's title and
-	// body after it is opened, and approves sending it (#166, openspec/changes/archive/2026-12-15-pr-edit
-	// design.md 4.1・5.1): the user only (the TUI and the browser). An agent only puts the
-	// proposal (OpUpdateDescription).
+	// OpApproveEdit approves rewriting a pull request's title and body after it is opened
+	// (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 4.1・5.1): the user only (the TUI and the
+	// browser). An agent only puts the proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"
 	// OpProposeLink puts an agent's proposal to link a change to the user's own pull request
 	// (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 3 章): nothing is linked until the user
 	// approves it (OpApproveLink).
 	OpProposeLink Op = "propose_link"
-	// OpApproveLink opens the confirmation screen of linking a change to the user's own pull
-	// request as an agent proposed, approves it, and discards the proposal (#169, design.md
-	// 4.2・5.1): the user only (the TUI and the browser; discarding is the TUI's).
+	// OpApproveLink approves linking a change to the user's own pull request as an agent
+	// proposed (#169, design.md 4.2・5.1): the user only (the TUI and the browser).
 	OpApproveLink Op = "approve_link"
 	// OpProposeReview puts an agent's proposal of the kind and the way of sending the review
 	// of another person's pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
@@ -251,7 +280,8 @@ var Ops = []Op{
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
-	OpDecideWithdraw,
+	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
+	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -270,9 +300,18 @@ var table = map[Op][]Kind{
 	OpResolve:           {KindUser},
 	OpReopen:            {KindUser},
 	OpClose:             {KindUser},
+	OpPrepare:           {KindUser},
 	OpApprove:           {KindUser},
+	OpApproveInTUI:      {KindUser},
+	OpApproveLinkInTUI:  {KindUser},
+	OpLookupReviewer:    {KindUser},
+	OpRetry:             {KindUser},
+	OpDiscardApproval:   {KindUser},
+	OpDiscardLink:       {KindUser},
+	OpCleanup:           {KindUser},
 	OpRefresh:           {KindUser, KindAgent},
-	OpSync:              {KindUser, KindAgent}, // not agent:cli (Can)
+	OpSyncPR:            {KindUser, KindAgent}, // not agent:cli (notFromCLI)
+	OpSync:              {KindUser, KindAgent}, // not agent:cli (notFromCLI)
 	OpLinkPR:            {KindUser},
 	OpMarkSeen:          {KindUser},
 	OpFastForward:       {KindUser},
@@ -310,11 +349,16 @@ var table = map[Op][]Kind{
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
-// the approvals (the rewriting of a pull request's title and body too, #166) and, for their confirmation screens, the reading of the head again
-// (OpRefresh) and the sync before sending (OpSync). The use cases also refuse user:web the
-// public methods of these operations that are no approval's preparation (the TUI's R, g,
-// F, retry, discard, ...): every other operation of the user's is the TUI's.
+// the confirmation screens, their approvals with the passkey's proof (the rewriting of a
+// pull request's title and body too, #166), the sync that is a part of one (OpSync) and the
+// cleanup an approval signed. Every other operation of the user's is the TUI's: the
+// approvals with no proof, and what is no approval's preparation (the TUI's g, F, retry,
+// discard, ...). OpRefresh is still here though no use case lets the browser do it: the
+// only one that checks it (app's Refresh, the TUI's R) refuses the browser itself. A new one
+// must too.
 var webOps = map[Op]bool{
+	OpPrepare:        true,
+	OpCleanup:        true,
 	OpApprove:        true,
 	OpApproveRespond: true,
 	OpApproveMerge:   true,
@@ -327,6 +371,19 @@ var webOps = map[Op]bool{
 	// they narrow what is approved, and are the browser's too, under /api/'s gate.
 	OpExcludeGroupItem: true,
 	OpDiscardGroup:     true,
+}
+
+// webRefusals are why user:web may not do an operation of the user's, where it is not
+// ErrTUIOnly.
+var webRefusals = map[Op]error{
+	OpApproveInTUI: ErrWebApproveNeedsProof,
+}
+
+// notFromCLI are the operations that read GitHub: agent:cli may not do them, though an
+// agent may (ErrNoSyncFromCLI).
+var notFromCLI = map[Op]bool{
+	OpSyncPR: true,
+	OpSync:   true,
 }
 
 // chromeOps are all user:chrome may do (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.4): ask the
@@ -381,7 +438,7 @@ var ErrNoSyncFromCLI = i18n.Errorf(tNoSyncFromCLI)
 
 // Can reports whether a may do op.
 func (a Actor) Can(op Op) bool {
-	if op == OpSync && a == AgentCLI {
+	if notFromCLI[op] && a == AgentCLI {
 		return false
 	}
 	if a == UserWeb && !webOps[op] {
@@ -407,6 +464,10 @@ var (
 	// ErrTUIOnly is why the browser (user:web) may not do an operation of the user's that is
 	// no approval nor its preparation (ADR 0112).
 	ErrTUIOnly = i18n.Errorf(tTUIOnly)
+	// ErrWebApproveNeedsProof is why the browser may not approve as the TUI does: it approves
+	// only through the passkey's check (openspec/changes/archive/2026-12-07-web-approval design.md 2 章・4.3,
+	// ADR 0112).
+	ErrWebApproveNeedsProof = i18n.Errorf(tWebApproveNeedsProof)
 	// ErrNotFromChrome is why the Chrome extension (user:chrome) may not do an operation of
 	// the user's besides asking the agent.
 	ErrNotFromChrome = i18n.Errorf(tNotFromChrome)
@@ -422,7 +483,7 @@ func Check(a Actor, op Op) error {
 	if a.Can(op) {
 		return nil
 	}
-	if op == OpSync && a == AgentCLI {
+	if notFromCLI[op] && a == AgentCLI {
 		return ErrNoSyncFromCLI
 	}
 	kinds := table[op]
@@ -431,6 +492,9 @@ func Check(a Actor, op Op) error {
 	}
 	agentOnly := len(kinds) == 1 && kinds[0] == KindAgent
 	if a == UserWeb && !agentOnly {
+		if err, ok := webRefusals[op]; ok {
+			return err
+		}
 		return ErrTUIOnly
 	}
 	if a == UserChrome && !agentOnly {

@@ -24,8 +24,10 @@ func (r *Review) Refresh(ctx context.Context, by actor.Actor, changeRef string) 
 	if err := actor.Check(by, actor.OpRefresh); err != nil {
 		return nil, err
 	}
-	if err := tuiOnly(by); err != nil { // user:web reads the head again only inside Prepare*
-		return nil, err
+	// Not the table's, which lets user:web do OpRefresh: the browser's screens read the head
+	// again inside Prepare* (OpPrepare), never through here.
+	if by.IsUser() && by != actor.UserTUI {
+		return nil, actor.ErrTUIOnly
 	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
