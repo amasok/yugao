@@ -51,7 +51,7 @@ var lateMsgs344 = map[string]struct {
 	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
 	"convMsg":       {byReply, "the key of the conversation shown, else read again"},
 	"watchMsg":      {byReply, "the change open, else what was shown is taken away"},
-	"revLookupMsg":  {byReply, "the change open, and its confirmation screen's input of a name"},
+	"revLookupMsg":  {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
 	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
 	"dvMsg":         {byAny, "the store's version: every reading"},
 

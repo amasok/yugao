@@ -196,8 +196,8 @@ func (p lookups) LookupReviewer(_ context.Context, _ actor.Actor, _, name string
 	return readmodel.PublishReviewer{ID: "U_" + name, Name: termsafe.TextOf(name), Source: readmodel.SourceTyped, Selected: true}, p.err
 }
 
-// A name looked up is added to the screen it was typed on, with its change open and its
-// line still there.
+// A name looked up is added to the screen it was typed on, its line still there, also with
+// another change open meanwhile: gone back to, the line takes keys again (#347).
 func TestLateLookup(t *testing.T) {
 	t.Parallel()
 	for i, name := range []string{"P", "S mine"} {
@@ -208,7 +208,28 @@ func TestLateLookup(t *testing.T) {
 		}{
 			{"here", func(*Model, view) {}, true},
 			{"another screen above", func(m *Model, _ view) { newRefsOver(m) }, true},
-			{"another change", func(m *Model, _ view) { m.changeID = "chg_other" }, false},
+			{"another change", func(m *Model, _ view) { m.changeID = "chg_other" }, true},
+			{"another change's screen above", func(m *Model, v view) {
+				m.changeID = "chg_other"
+				if _, ok := v.(*pubView); ok {
+					m.pushView(&pubView{pv: readmodel.PublishPreview{ChangeID: "chg_other"}, add: &nameInput{busy: true}})
+				} else {
+					m.pushView(&sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_other"}, add: &nameInput{busy: true}})
+				}
+			}, true},
+			{"left for the diff", func(m *Model, v view) {
+				if ss, ok := v.(*sendAllView); ok {
+					m.drop(ss)
+					m.sendKept = ss
+				}
+			}, true},
+			{"another name typed since", func(_ *Model, v view) {
+				if ps, ok := v.(*pubView); ok {
+					ps.add = &nameInput{busy: true}
+				} else {
+					v.(*sendAllView).add = &nameInput{busy: true}
+				}
+			}, false},
 			{"another change's screen", func(m *Model, v view) {
 				if ps, ok := v.(*pubView); ok {
 					ps.pv.ChangeID = "chg_other"
@@ -244,7 +265,18 @@ func TestLateLookup(t *testing.T) {
 					t.Fatalf("%s: nothing looked up", name)
 				}
 				tc.move(m, v)
+				m.setStatus("before")
 				hand(m, got)
+				// Added to its screen; said only with its change open, not on another's.
+				if want := tc.took && !fail && m.changeID != "chg_other"; (m.status != "before") != want {
+					t.Errorf("%s, %s, fail %v: said %q", name, tc.name, fail, m.status)
+				}
+				if o, ok := m.top().(*sendAllView); ok && view(o) != v && (o.add == nil || !o.add.busy) {
+					t.Errorf("%s, %s, fail %v: the other screen's name taken", name, tc.name, fail)
+				}
+				if o, ok := m.top().(*pubView); ok && view(o) != v && (o.add == nil || !o.add.busy) {
+					t.Errorf("%s, %s, fail %v: the other screen's name taken", name, tc.name, fail)
+				}
 				var in *nameInput
 				var names []string
 				if ps, ok := v.(*pubView); ok {
