@@ -2,41 +2,37 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// lineInput is how an entry of one line takes what is typed or pasted (#339). The text is
-// the screen's; the keys that mean something else there (space, enter, esc) are its too.
+// lineInput is how an entry of one line takes what is typed or pasted (#339, #341): its
+// first line, cut where the entry is full. The text is the screen's; the keys that mean
+// something else there (space, enter, esc) are its too.
 type lineInput struct {
 	max   int                 // how many characters it takes
-	clean func(string) string // what is made of what came: termsafe at least
-	cut   bool                // what passes max is cut; else what comes on less than max is taken whole
+	clean func(string) string // what is made of that line, already through termsafe
 }
 
-// The entries. The differences between them are as they came to be, not all of them meant
-// (termsafe.Visible finds nothing left to show after termsafe.String: with or without it,
-// the text is the same).
+// The entries.
 var (
-	filterInput     = lineInput{max: 100, clean: cleanVisible}    // of the cross-repo view's lists
-	listFilterInput = lineInput{max: 100, clean: termsafe.String} // of a repository's list
-	placeEntry      = lineInput{max: maxPlaceRunes, clean: cleanVisible}
-	absPlaceEntry   = lineInput{max: maxAbsPlaceRunes, clean: cleanVisible}
-	ownerEntry      = lineInput{max: maxOwnerInput, clean: cleanVisible}
-	dashWordsInput  = lineInput{max: maxDashInput, clean: cleanOneLine, cut: true}
-	dashPickInput   = lineInput{max: 40, clean: cleanOneLine}
-	searchInput     = lineInput{max: searchMax, clean: cleanFirstLine, cut: true}
+	filterInput    = lineInput{max: 100, clean: oneLine[string]} // of the lists
+	placeEntry     = lineInput{max: maxPlaceRunes, clean: oneLine[string]}
+	absPlaceEntry  = lineInput{max: maxAbsPlaceRunes, clean: oneLine[string]}
+	ownerEntry     = lineInput{max: maxOwnerInput, clean: oneLine[string]}
+	dashWordsInput = lineInput{max: maxDashInput, clean: oneLine[string]}
+	dashPickInput  = lineInput{max: 40, clean: oneLine[string]}
+	// searchInput keeps a tab: a line of the diff may have one.
+	searchInput = lineInput{max: searchMax, clean: func(s string) string { return s }}
 )
 
-func cleanVisible(s string) string { return termsafe.Visible(termsafe.String(s)) }
-
-func cleanOneLine(s string) string { return oneLine(cleanVisible(s)) }
-
-// cleanFirstLine keeps the first line that is not empty (many terminals paste a line break
-// as \r, which termsafe drops).
-func cleanFirstLine(s string) string {
+// lineIn is the first line of s that is not empty, through termsafe (many terminals paste a
+// line break as \r, which termsafe drops).
+func lineIn(s string) string {
 	s = strings.ReplaceAll(s, "\r", "\n")
 	s, _, _ = strings.Cut(strings.Trim(termsafe.String(s), "\n"), "\n")
 	return s
@@ -51,19 +47,101 @@ func (in lineInput) key(text *string, k tea.KeyPressMsg) {
 	}
 }
 
-// add puts s, typed or pasted, at the end of text.
+// add puts s, typed or pasted, at the end of text, as much of it as there is room for: no
+// character as it is seen (a letter with its marks, an emoji of several) is cut in two, and
+// what was there stays.
 func (in lineInput) add(text *string, s string) {
-	if len([]rune(*text)) >= in.max {
-		return
+	all := *text + in.clean(lineIn(s))
+	end, n := 0, 0
+	for end < len(all) {
+		c, _ := ansi.FirstGraphemeCluster(all[end:], ansi.GraphemeWidth)
+		if n += utf8.RuneCountInString(c); n > in.max || c == "" {
+			break
+		}
+		end += len(c)
 	}
-	*text += in.clean(s)
-	if rs := []rune(*text); in.cut && len(rs) > in.max {
-		*text = string(rs[:in.max])
-	}
+	*text = all[:max(end, len(*text))]
 }
 
 // dropLast is s without its last character.
 func dropLast(s string) string {
 	rs := []rune(s)
 	return string(rs[:max(len(rs)-1, 0)])
+}
+
+// pasted puts what was pasted in what is typed in on the screen: the textarea, else the entry
+// of the screen on top. Nothing takes it under what is over the screen (overlay.go), and it is
+// never a key.
+func (m *Model) pasted(msg tea.PasteMsg) tea.Cmd {
+	if m.input != nil && !m.input.preview && !m.stopped(stopsInput) {
+		msg.Content = termsafe.String(msg.Content)
+		return m.input.update(msg)
+	}
+	if m.stopped(stopsPaste) {
+		return nil
+	}
+	if m.mo.slash && onTop[*diffView](m) {
+		m.slashText(msg.Content)
+		return nil
+	}
+	switch v := m.top().(type) {
+	case *listView:
+		if v.filtering {
+			filterInput.add(&v.filter, msg.Content)
+			v.refiltered(m)
+		}
+	case *askView:
+		if v.field == askNote {
+			msg.Content = termsafe.String(msg.Content)
+			var cmd tea.Cmd
+			v.ta, cmd = v.ta.Update(msg)
+			return cmd
+		}
+	case *refsView:
+		// Only the spaces and line breaks around it are dropped: a character the field
+		// cannot take refuses all of it (refs.go).
+		v.paste(m.lang, msg.Content)
+	}
+	return nil
+}
+
+// pasted is Model.pasted of the view itself: the entry typed in, in the order key gives the
+// keys (cross_keys.go), takes it and its list follows as it does a letter.
+func (c *CrossModel) pasted(msg tea.PasteMsg) tea.Cmd {
+	s := msg.Content
+	switch g, p, d := c.ghReg, c.pick, c.dash; {
+	case c.opening != "", c.remoteAsk != nil, c.question() != nil, c.wk != nil, c.help:
+		// (they take the keys)
+	case c.place != nil:
+		c.place.entry().add(&c.place.text, s)
+	case g != nil && !g.away:
+		switch {
+		case g.busy:
+		case !g.list:
+			ownerEntry.add(&g.input, s)
+		case g.filtering:
+			filterInput.add(&g.filter, s)
+			g.cursor = 0
+		}
+	case p != nil:
+		if p.filtering && !p.saving {
+			filterInput.add(&p.filter, s)
+			p.cursor = 0
+		}
+	case c.filtering:
+		filterInput.add(&c.filter, s)
+		c.refilter()
+	case c.peekTyping():
+		return c.peekForward(msg)
+	case c.page != pageDash || d == nil:
+	case d.pick != nil:
+		if col := d.pick.col; d.pick.searching {
+			dashPickInput.add(&d.pick.search[col], s)
+			d.pick.cur[col] = 0
+		}
+	case d.typing:
+		dashWordsInput.add(&d.input, s)
+		d.bad = nil
+	}
+	return nil
 }

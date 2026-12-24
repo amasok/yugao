@@ -30,7 +30,7 @@ yugao is a tool to review GitHub pull requests on your own computer first. You r
 - [Approve in the browser](web-approve.md)\
   Approve with Touch ID or the like.
 - [Ask from Chrome](chrome.md)\
-  Ask your agent about a line on a GitHub pull request page (in versions newer than v0.24.0).
+  Ask your agent about a line on a GitHub pull request page (v0.25.0 or later).
 - [Use it with a sandbox](sandbox.md)\
   Let an isolated agent use it without giving it your token.
 

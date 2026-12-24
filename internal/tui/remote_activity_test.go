@@ -72,7 +72,8 @@ func TestActivityRows(t *testing.T) {
 		"inside, doing nothing":      {inner(func(*Model) {}), activityIdle},
 		"behind and preview at rest": {func(c *CrossModel) { here(func(*Model) {})(c); peek(func(*Model) {})(c) }, activityIdle},
 		// Not counted (design.md 3.1).
-		"the keys' list": {func(c *CrossModel) { c.help = true }, activityIdle},
+		"the keys' list":        {func(c *CrossModel) { c.help = true }, activityIdle},
+		"the keys' list inside": {inner(func(m *Model) { m.help = true }), activityIdle},
 		"readings": {func(c *CrossModel) {
 			c.peeking["api"], c.othBusy, c.planBusy, c.regBusy = true, true, true, 1
 		}, activityIdle},

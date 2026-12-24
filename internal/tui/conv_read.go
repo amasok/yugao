@@ -128,10 +128,11 @@ func (m *Model) markShown() tea.Cmd {
 // the dashboard's preview) and those words are later than where the user read
 // (Overview.ReadAt): only then, so that the write, which makes the screens read again, does
 // not come back to write again. Update runs it after every message: the last of the
-// agents' words is found once a conversation read (the conv's key).
+// agents' words is found once a conversation read (the conv's key). Under what covers the
+// screen (?, a question) it waits.
 func (m *Model) readConv() tea.Cmd {
 	sn := m.opt.Seen
-	if sn == nil || m.ov == nil || m.reqFilter != "" || !m.convHere() || m.conv.err != "" || !onTop[*agentTab](m) {
+	if sn == nil || m.ov == nil || m.reqFilter != "" || !m.convHere() || m.conv.err != "" || !onTop[*agentTab](m) || m.stopped(stopsRead) {
 		return nil
 	}
 	if k := m.conv.key + "|" + itoa(len(m.conv.msgs)); m.reading.lastKey != k {

@@ -54,12 +54,24 @@ func (of diffOf) refused(d readmodel.Diff, err error) string {
 	return termsafe.ErrorText(err).String()
 }
 
+// sendTarget is the change whose screen to send is about to be read: the open one, or that
+// of the screen on show, gone back to before its overview is read ("": none).
+func (m *Model) sendTarget() string {
+	if m.ov != nil {
+		return m.ov.ID
+	}
+	if ss, ok := topAs[*sendAllView](m); ok {
+		return ss.changeID()
+	}
+	return ""
+}
+
 // prepareRespond opens (or reads again) the screen to send of the open change.
 func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
-	if m.opt.Publish == nil || m.ov == nil {
+	id, p := m.sendTarget(), m.opt.Publish
+	if p == nil || id == "" {
 		return nil
 	}
-	id, p := m.ov.ID, m.opt.Publish
 	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
 	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*sendAllView](m)}

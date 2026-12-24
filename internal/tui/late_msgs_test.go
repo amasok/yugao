@@ -41,7 +41,7 @@ var lateMsgs344 = map[string]struct {
 	"verDiffMsg":  {byReply, "the response screens of its thread waiting for its key"},
 	"specMsg":     {byReply, "the key of the openspec shown, else read again"},
 	"specFileMsg": {byReply, "the key of the file chosen"},
-	"headMsg":     {byAny, "kept with its key: another key's is read again by loadHead"},
+	"headMsg":     {byReply, "the change and the heads of the overview shown, else read again"},
 	"rangeMsg":    {byReply, "the key of the range shown, else read again"},
 	"fixDiffMsg":  {byReply, "the response screens waiting for its key"},
 	"originMsg":   {byReply, "the response screens of its thread"},
@@ -51,7 +51,7 @@ var lateMsgs344 = map[string]struct {
 	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
 	"convMsg":       {byReply, "the key of the conversation shown, else read again"},
 	"watchMsg":      {byReply, "the change open, else what was shown is taken away"},
-	"revLookupMsg":  {byReply, "the change open, and its confirmation screen's input of a name"},
+	"revLookupMsg":  {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
 	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
 	"dvMsg":         {byAny, "the store's version: every reading"},
 
@@ -83,18 +83,17 @@ var lateMsgs344 = map[string]struct {
 	"linkApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
 	"sendMsg":           {byAny, "what was sent is said anywhere"},
 	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},
-	"startedMsg":        {byAny, "the review started is opened from anywhere"},
-	"plannedStartedMsg": {byAny, "the review started is opened from anywhere"},
-	"mineStartedMsg":    {byAny, "the review started is opened from anywhere"},
+	"startedMsg":        {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
+	"plannedStartedMsg": {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
+	"mineStartedMsg":    {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
 	"refreshedMsg":      {byAny, "ctrl+r's end is said anywhere"},
 	"readMsg":           {byAny, "a failure is said anywhere; the mark moved on the overview of its change"},
 	"cleanedMsg":        {byAny, "what was cleaned up is said anywhere"},
-	// By hand: the end of a write, whose screen is looked for by the change it was of.
-	"ffDoneMsg":     {byHand, "the fast-forward's screen of its change"},
-	"refsDoneMsg":   {byAny, "said anywhere; its screen (v) closed"},
-	"askDoneMsg":    {byAny, "said anywhere; its screen (v) closed"},
-	"layoutMsg":     {byAny, "a failure to keep the split is said anywhere"},
-	"editorDoneMsg": {byAny, "the input open; its folder is removed either way"},
+	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
+	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
+	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
+	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
 
 	// The key screen. By hand: wkMsg's owner is compared once for all of them, before the
 	// screen sees any, and one of a screen gone into is handed on to it.
@@ -132,8 +131,8 @@ var lateMsgs344 = map[string]struct {
 	"enteredMsg":      {byReply, "gen, outside; else its store is closed"},
 
 	// The view: the end of a write or a fetch.
-	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way"},
-	"regWrittenMsg": {byReply, "gen"},
+	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way; an error anywhere"},
+	"regWrittenMsg": {byReply, "gen; an error anywhere"},
 	// By hand: what ran is of no place, and one fetch goes on at a time.
 	"getRanMsg":       {byHand, "a fetch goes on (fetchQ)"},
 	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},
