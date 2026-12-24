@@ -83,6 +83,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test -race` (全体のテス
 - **GitHub から来た文字列は termsafe を通す。** 主な通り道: store の driver ラッパー (`termsafe_driver.go`)、JSON 列をデコードする場所 (`termsafe.Unmarshal`)、CLI の writer (`termsafe.Writer`)、エラーメッセージ (`internal/github` の `clip`)。新しく表示やエラーメッセージに出すときも通す。
 - **作業ツリーやブランチを扱う git は、確かめた設定の写しで動かす** ([ADR 0118](docs/design/adr/0118-checked-settings-git-dir.md))。
 - **人に見せる文は、日本語と英語の組で書く** (`internal/i18n`、#46)。組はパッケージの変数 (`var tFoo = i18n.New("…", "…")`) で書き、文を足し合わせて作らない。表示の文で分岐しない (値・sentinel・型で比べる)。エラーは `i18n.Errorf` で組と引数を持ち、表示する入り口が `i18n.Message(l, err)` で文にする。件数を持つ文は `NewN`・`ErrorfN`。GitHub から来た文字列は termsafe を通してから組に渡す。人に見せる文を持つパッケージは `internal/archtest/texts_test.go` の `noJapanesePackages` に入り、組の外に日本語を書けない (新しく作ったパッケージも足す)。言語で変えないもの (JSON のキーと種類の値、コマンド・フラグ・道具の名前、GitHub に送る印) は組にしない。テストの言語は `testguard` が `YUGAO_LANG=ja` に固定する。英語で確かめるテストは `i18n.SetDefaultForTests` を使う (プロセスで 1 つの既定を変えるので、並列のパッケージでは `archtest` の `serialTests` に入れる)。エラーの文だけを見るなら、既定を変えずに `i18n.Message(i18n.En, err)` で比べる。
+- **テストで `sleep` を使わない** ([ADR 0123](docs/design/adr/0123-no-sleep-in-tests.md))。出来事を待つ・時計を進める・目印の操作を流す。使ってよいのは、知らせる手段が無いものを共通の道具で見直すときと、本物の時計でしか確かめられない代表だけで、わけを書く。
 - **新しいパッケージには `testguard` を入れる** (`func TestMain(m *testing.M) { testguard.Main(m) }`。`internal/archtest/guard_test.go` が確かめる)。
 - **ユーザーに判断を押し付けない。** GitHub への反映の状態があいまいなとき (送れたか分からない、など) は、GitHub を見て自動で照合する。確かめられなければ保留にして、次に確かめ直す。ユーザーに聞くのは、どうしても決められないときだけ。
 - **git**
