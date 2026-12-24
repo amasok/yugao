@@ -2,7 +2,7 @@
 
 [日本語](../../guide/many-repos.md)
 
-**What you get**: one list of the changes, your pull requests and the reviews asked of you, in every repository you register.
+**What you get**: one list of the changes, your pull requests and other people's, in every repository you register.
 
 **What you need**: a login with `gh auth login` (to read the pull requests on GitHub). With [ghq](https://github.com/x-motemen/ghq), yugao finds the folders by itself.
 

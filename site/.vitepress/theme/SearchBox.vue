@@ -40,7 +40,18 @@ const hits = computed(() =>
 watch(query, () => (at.value = 0))
 watch(at, () => nextTick(() => list.value?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })))
 
-const close = () => dialog.value.close()
+// The dialog tells of its closing a moment later. A / pressed in between has opened the
+// next one by then, which that word is not for.
+let closed = false
+function gone() {
+  if (closed) return
+  closed = true
+  searching.value = false
+}
+function close() {
+  dialog.value.close()
+  gone()
+}
 function go(h) {
   close()
   router.go(withBase(h.url))
@@ -60,7 +71,7 @@ function key(e) {
 </script>
 
 <template>
-  <dialog ref="dialog" class="search-box" :aria-label="w.search" @close="searching = false" @click.self="close">
+  <dialog ref="dialog" class="search-box" :aria-label="w.search" @close="gone" @click.self="close">
     <div class="inside">
       <div class="top">
         <input

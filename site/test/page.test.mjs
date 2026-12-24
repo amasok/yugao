@@ -54,6 +54,7 @@ test('/ opens the search, enter goes to the first, esc closes with words in it',
   await page.locator('.search-box [aria-selected=true]').waitFor()
   await page.keyboard.press('Enter')
   await page.waitForURL(/\/guide\/trouble#/)
+  await page.locator('.search-box').waitFor({ state: 'detached' })
   await page.keyboard.press('/')
   await page.locator('.search-box input').fill('マージ')
   await page.keyboard.press('Escape')
