@@ -183,7 +183,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			out.Proposal = proposalView(prop, c, s)
 		}
 		// Told until the next review is approved, whatever is pushed meanwhile (#316,
-		// openspec/changes/withdraw-proposals design.md 5 章): only how many.
+		// openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章): only how many.
 		if out.WithdrawnTold, err = withdrawnTold(tx, c, s.all); err != nil {
 			return err
 		}
@@ -688,7 +688,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			}
 		}
 		// The approval ends the word of what was withdrawn: one the screen did not tell is
-		// told first (#316, openspec/changes/withdraw-proposals design.md 6 章).
+		// told first (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 6 章).
 		told, err := withdrawnTold(tx, c, s.all)
 		if err != nil {
 			return err

@@ -161,7 +161,7 @@ type Thread struct {
 	// the draft posted (ReplyDraft). The screens' only.
 	Sent bool `json:"-"`
 	// Withdrawn: the thread has a line draft an agent withdrew and the user did not put back
-	// (#316, openspec/changes/withdraw-proposals design.md 5 章). The TUI's only: no agent is
+	// (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章). The TUI's only: no agent is
 	// told.
 	Withdrawn bool `json:"-"`
 }

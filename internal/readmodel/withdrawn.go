@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The line drafts an agent withdrew (#316, openspec/changes/withdraw-proposals).
+// The line drafts an agent withdrew (#316, openspec/changes/archive/2026-12-24-withdraw-proposals).
 
 // WithdrawnDraft is a draft an agent withdrew and the user did not put back, as the agent
 // tab shows it. The TUI's only: it has no JSON, and no agent is given one.

@@ -12,7 +12,7 @@ import (
 )
 
 // An agent's withdrawing of a line draft it wrote at an earlier head, and the user's putting
-// it back (#316, openspec/changes/withdraw-proposals design.md 2・4 章, ADR 0121). Neither
+// it back (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 2・4 章, ADR 0121). Neither
 // sends anything, moves the turn or writes an event.
 
 // WithdrawInput is what is withdrawn: the thread of the draft, the agent's reason, and the

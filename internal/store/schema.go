@@ -945,7 +945,7 @@ ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
 	`ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (question IN (0,1));`,
 
 	// 34: the line drafts an agent withdrew while it reviewed another person's pull request
-	// again (#316, openspec/changes/withdraw-proposals design.md 3.1): the gh_replies row as it
+	// again (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3.1): the gh_replies row as it
 	// was, with why, by whom and when, and when the user put it back. Out of gh_replies, so
 	// that nothing that reads the drafts can send or count one. Only a new table: every row
 	// there stays.

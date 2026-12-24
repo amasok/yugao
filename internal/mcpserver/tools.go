@@ -146,7 +146,7 @@ type DraftReplyInput struct {
 	Side      string `json:"side,omitempty" jsonschema:"draft_side"`
 	Request   string `json:"request,omitempty" jsonschema:"request_draft"`
 	// Discard withdraws the caller's own line draft of an earlier head, for Reason, in the
-	// review Request (#316, openspec/changes/withdraw-proposals design.md 7.1).
+	// review Request (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 7.1).
 	Discard bool   `json:"discard,omitempty" jsonschema:"withdraw_draft"`
 	Reason  string `json:"reason,omitempty" jsonschema:"withdraw_reason"`
 }

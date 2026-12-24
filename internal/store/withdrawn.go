@@ -13,7 +13,7 @@ import (
 )
 
 // The line drafts an agent withdrew (withdrawn_drafts, migration 34, #316,
-// openspec/changes/withdraw-proposals design.md 3 章): a draft is in gh_replies or here, never
+// openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3 章): a draft is in gh_replies or here, never
 // in both. Anyone who can write the .git directory can write a row, so one that is not of a
 // withdrawn draft's form (review.WithdrawnDraft.Valid) is read as none, as a review's
 // proposal is (proposal.go): the screens still open.

@@ -45,4 +45,4 @@
 - [x] 5.1 `docs/tui.md` (agent との会話)・`docs/mcp.md` (`draft_reply`・`take_request`・ほかの人の PR)・`docs/cli.md`・`docs/agents.md` (ほかの人の PR を読む)・`docs/usecases.md` (チームメイトの PR)、`docs/en/` の同じ所
 - [x] 5.2 `docs/design/aggregates.md` (下書きの状態の図)・`glossary.md` (取り下げ・戻す)、ADR 0121 を「採用」にし、ADR 0101 の表と 0104 の 5 に注記
 - [x] 5.3 デザインカンプ (agent タブ・レビューの確認の画面) と描いた画面を照合する
-- [ ] 5.4 `openspec archive withdraw-proposals`
+- [x] 5.4 `openspec archive withdraw-proposals`

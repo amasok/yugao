@@ -154,7 +154,7 @@ type ReadTx interface {
 	RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, error)
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
-	// The line drafts an agent withdrew (#316, openspec/changes/withdraw-proposals design.md 3
+	// The line drafts an agent withdrew (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3
 	// 章): one, put back or not; a change's, all of them without their texts; and those not put
 	// back, the newest first, at most limit, with how many there are. Not trusted: a row not
 	// of its form is none.

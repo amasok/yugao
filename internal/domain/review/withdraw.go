@@ -10,7 +10,7 @@ import (
 )
 
 // An agent's withdrawing of a line draft it wrote at an earlier head, while it reviews
-// another person's pull request again (#316, openspec/changes/withdraw-proposals design.md,
+// another person's pull request again (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md,
 // ADR 0121). It is not the user's discarding: it reaches only what CheckWithdrawable lets,
 // the text and the agent's reason stay, and the user (alone) puts the draft back.
 

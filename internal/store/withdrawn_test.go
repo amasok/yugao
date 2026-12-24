@@ -17,7 +17,7 @@ const (
 	wdReq2  = "req_01J00000000000000000000002"
 )
 
-// Migration 34 (openspec/changes/withdraw-proposals design.md 3.1) only adds a table: the
+// Migration 34 (openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3.1) only adds a table: the
 // drafts of a store of 33 stay as they were, and none is withdrawn.
 func TestMigrate34(t *testing.T) {
 	all := migrations
