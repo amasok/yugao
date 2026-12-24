@@ -19,8 +19,10 @@ type overlayAnswers struct {
 	letters    bool // a late question waits
 	covered    bool // a late screen waits
 	asking     bool // a place given from outside is only kept
+	unsaved    bool // `yugao tui quit` does not close it
 	help       bool // the footer does not offer ?
 	card       bool // the thread under the cursor is not marked seen
+	conv       bool // nor the conversation read
 	paste      bool // what is pasted is not the search's word
 	keyEnds    bool // a key ends the line after : begun
 }
@@ -68,6 +70,17 @@ var overlayProbes = []struct {
 		set(m)
 		return m.seeCard() == nil
 	}, func(a overlayAnswers) bool { return a.card }},
+	{"unsaved", func(_ *testing.T, set func(*Model)) bool {
+		m := New(context.Background(), Options{})
+		set(m)
+		return m.unsaved()
+	}, func(a overlayAnswers) bool { return a.unsaved }},
+	{"readConv", func(t *testing.T, set func(*Model)) bool {
+		m, _, _, _ := convReadModel(t, tabOverview)
+		m.stack[len(m.stack)-1].(*tabsView).cur = tabAgent
+		set(m)
+		return m.readConv() == nil
+	}, func(a overlayAnswers) bool { return a.conv }},
 	{"paste", func(_ *testing.T, set func(*Model)) bool {
 		m := searchModel()
 		m.mo.slash = true
@@ -106,8 +119,7 @@ func cardModel(t *testing.T) *Model {
 }
 
 // overlayCases are the kinds of what can be over a screen, and what the places answer to
-// each today, in the order of the kinds (overlay.go). A difference between two places may be
-// meant or not: it is kept as it is.
+// each, in the order of the kinds (overlay.go).
 var overlayCases = []struct {
 	name   string
 	set    func(*Model)
@@ -115,32 +127,33 @@ var overlayCases = []struct {
 	want   overlayAnswers
 }{
 	{"input", func(m *Model) { m.input = &inputState{} }, false,
-		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, help: true, card: true, paste: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, paste: true, keyEnds: true}},
 	{"question", func(m *Model) { m.confirm = &confirmState{} }, false,
-		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, help: true, card: true, paste: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
 	{"late question", func(m *Model) { m.confirm = &confirmState{late: true} }, false,
-		overlayAnswers{atTop: true, atOverview: true, covered: true, asking: true, help: true, card: true, paste: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
 	{"web keys", func(m *Model) { m.wk = &webKeys{} }, false,
-		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, help: true, paste: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
+	// (closing the TUI under the keys' list loses nothing: tui-quit design.md 3.1)
 	{"key list", func(m *Model) { m.help = true }, false,
-		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, help: true, card: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
 	{"N's choice", func(m *Model) { m.gh.pick = &pickState{prs: []review.OpenPR{{}}} }, false,
-		overlayAnswers{atTop: true, atOverview: true, covered: true, asking: true, help: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
 	{"O's choice", func(m *Model) { m.others = &othersPick{} }, false,
-		overlayAnswers{atTop: true, atOverview: true, covered: true, asking: true, help: true, keyEnds: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true, keyEnds: true}},
 	{"line after :", func(m *Model) { m.mo.colon = true }, false,
-		overlayAnswers{letters: true, covered: true, asking: true}},
+		overlayAnswers{letters: true, covered: true, asking: true, unsaved: true, help: true}},
 	{"word after /", func(m *Model) { m.mo.slash = true }, false,
-		overlayAnswers{letters: true, covered: true, asking: true, help: true}},
+		overlayAnswers{letters: true, covered: true, asking: true, unsaved: true, help: true}},
 	{"the view's question", func(m *Model) { m.outAsk = true }, false,
-		overlayAnswers{covered: true}},
+		overlayAnswers{letters: true, covered: true, card: true, conv: true, paste: true}},
 	// The screens: the list, the overview and the diff are not on top under them.
 	{"screen typed in", func(m *Model) { m.stack = append(m.stack, &refsView{}) }, true,
-		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, help: true, card: true, paste: true}},
+		overlayAnswers{atTop: true, atOverview: true, letters: true, covered: true, asking: true, unsaved: true, help: true, card: true, conv: true, paste: true}},
 	{"screen typed in, under another", func(m *Model) { m.stack = append(m.stack, &refsView{}, &historyView{}) }, true,
-		overlayAnswers{atTop: true, atOverview: true, asking: true, card: true, paste: true}},
+		overlayAnswers{atTop: true, atOverview: true, asking: true, unsaved: true, card: true, conv: true, paste: true}},
 	{"approval's screen", func(m *Model) { m.stack = append(m.stack, &mergeView{}) }, true,
-		overlayAnswers{atTop: true, atOverview: true, asking: true, card: true, paste: true}},
+		overlayAnswers{atTop: true, atOverview: true, asking: true, unsaved: true, card: true, conv: true, paste: true}},
 }
 
 // Every kind has its row in overlays and here: a kind added without one fails.

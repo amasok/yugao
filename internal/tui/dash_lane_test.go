@@ -288,7 +288,7 @@ func TestTheirsGetsTheCrossLane(t *testing.T) {
 	}
 	sy := &laneTheirs{}
 	opt.Sync = sy
-	m := &Model{ctx: context.Background(), opt: opt}
+	m := &Model{ctx: context.Background(), opt: opt, stack: []view{&listView{}}}
 	cmd := m.startTheirs(5, "PR #5", "")
 	if cmd == nil {
 		t.Fatalf("no command: %q", m.status)

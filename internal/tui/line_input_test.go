@@ -10,73 +10,74 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// lineSites are the entries of one line, each as it takes what is typed. The differences
-// between them (what is made of a line break, whether what passes the limit is cut) are kept
-// as they are.
+// lineSites are the entries of one line, each as it takes what is typed.
 var lineSites = []struct {
 	name  string
 	open  func(t *testing.T) (press func(tea.KeyPressMsg) tea.Cmd, text *string)
 	max   int
 	clean func(string) string
-	cut   bool // what comes at once and passes max is cut (else it is taken whole)
 }{
 	{"repositories' filter", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.filtering = true
 		return c.filterKey, &c.filter
-	}, 100, visibleLine, false},
+	}, 100, visibleLine},
 	{"candidates' filter", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.pick = &regPickState{filtering: true}
 		return c.pickKey, &c.pick.filter
-	}, 100, visibleLine, false},
+	}, 100, visibleLine},
 	{"worktrees' place", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.place = &placeInput{}
 		return c.placeKey, &c.place.text
-	}, maxPlaceRunes, visibleLine, false},
+	}, maxPlaceRunes, visibleLine},
 	{"worktrees' places of a bare one", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.place = &placeInput{form: placeBare3}
 		return c.placeKey, &c.place.text
-	}, maxAbsPlaceRunes, visibleLine, false},
+	}, maxAbsPlaceRunes, visibleLine},
 	{"owner", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.ghReg = &ghRegState{}
 		return c.ghKey, &c.ghReg.input
-	}, maxOwnerInput, visibleLine, false},
+	}, maxOwnerInput, visibleLine},
 	{"owner's repositories' filter", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.ghReg = &ghRegState{list: true, filtering: true}
 		return c.ghKey, &c.ghReg.filter
-	}, 100, visibleLine, false},
+	}, 100, visibleLine},
 	{"dashboard's words", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.dash.typing = true
 		return c.dashTypeKey, &c.dash.input
-	}, maxDashInput, func(s string) string { return oneLine(visibleLine(s)) }, true},
+	}, maxDashInput, visibleLine},
 	{"dashboard's choices", func(t *testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		c, _, _ := remoteModel(t, nil)
 		c.dash.pick = &dashPick{searching: true}
 		return c.dashPickKey, &c.dash.pick.search[0]
-	}, 40, func(s string) string { return oneLine(visibleLine(s)) }, false},
+	}, 40, visibleLine},
 	{"list's filter", func(*testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		m := New(context.Background(), Options{})
 		l := m.theList()
 		l.filtering = true
 		return func(k tea.KeyPressMsg) tea.Cmd { return l.filterKey(m, k) }, &l.filter
-	}, 100, termsafe.String, false},
+	}, 100, visibleLine},
 	{"diff's search", func(*testing.T) (func(tea.KeyPressMsg) tea.Cmd, *string) {
 		m := searchModel()
 		m.mo.slash = true
 		return m.slashKey, &m.mo.word
-	}, searchMax, func(s string) string {
-		s, _, _ = strings.Cut(termsafe.String(s), "\n")
-		return s
-	}, true},
+	}, searchMax, firstOf},
 }
 
-func visibleLine(s string) string { return termsafe.Visible(termsafe.String(s)) }
+// firstOf is the first line of s without control characters, visibleLine its tabs as spaces
+// too (a tab would break the line the entry is drawn on; the search looks for one).
+func firstOf(s string) string {
+	s, _, _ = strings.Cut(termsafe.String(s), "\n")
+	return s
+}
+
+func visibleLine(s string) string { return strings.ReplaceAll(firstOf(s), "\t", " ") }
 
 func TestLineInputs(t *testing.T) {
 	t.Parallel()
@@ -104,12 +105,8 @@ func TestLineInputs(t *testing.T) {
 			short := strings.Repeat("字", s.max-1)
 			*text = short
 			press(typed("xyz"))
-			want := short + "xyz"
-			if s.cut {
-				want = short + "x"
-			}
-			if *text != want {
-				t.Errorf("%d characters after 3 at once on %d, want %d", len([]rune(*text)), s.max-1, len([]rune(want)))
+			if *text != short+"x" {
+				t.Errorf("%d characters after 3 at once on %d, want %d", len([]rune(*text)), s.max-1, s.max)
 			}
 			full := strings.Repeat("字", s.max)
 			*text = full

@@ -358,6 +358,9 @@ type SendResult struct {
 	// Responded are the changes whose approval to respond was sent through, and those whose
 	// approval to review had only replies and resolves (the TUI syncs them at once).
 	Responded []string `json:"responded,omitempty"`
+	// PushOnly are those of Responded whose approval only pushed: no reply, resolve nor
+	// asking for a review (#329; the TUI's, not in JSON).
+	PushOnly []string `json:"-"`
 	// Stacked: an approval sent through stacked its replies on the pending review
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章): they wait for the Submit.
 	Stacked bool `json:"stacked,omitempty"`

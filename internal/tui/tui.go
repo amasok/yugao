@@ -692,8 +692,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case syncTickMsg:
 		return m, tea.Batch(m.dueSyncs(), m.syncTick())
 	case headMsg:
-		m.gotHead(msg)
-		return m, nil
+		return m, m.gotHead(msg)
 	case findLinkMsg:
 		return m, askRead(m, msg.err, msg.Reply, m.gotFindLink)
 	case candidatesMsg:
@@ -875,26 +874,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.wk.update(msg)
 	case tea.PasteMsg:
-		if m.input != nil && !m.input.preview {
-			msg.Content = termsafe.String(msg.Content)
-			return m, m.input.update(msg)
-		}
-		if m.mo.slash && !m.stopped(stopsPaste) && onTop[*diffView](m) {
-			m.slashText(msg.Content)
-			return m, nil
-		}
-		if v, ok := m.top().(*askView); ok && v.field == askNote {
-			msg.Content = termsafe.String(msg.Content)
-			var cmd tea.Cmd
-			v.ta, cmd = v.ta.Update(msg)
-			return m, cmd
-		}
-		if v, ok := m.top().(*refsView); ok {
-			// Only the spaces and line breaks around it are dropped: a character the field
-			// cannot take refuses all of it (refs.go).
-			v.paste(m.lang, msg.Content)
-		}
-		return m, nil
+		return m, m.pasted(msg)
 	case tea.KeyPressMsg:
 		m.pressed++
 		return m, m.key(msg)

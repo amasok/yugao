@@ -312,6 +312,8 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus(tPubStacked.In(m.lang))
 	case len(msg.res.Reviewed) > 0:
 		m.setStatus(tPubReviewed.In(m.lang))
+	case len(msg.res.PushOnly) > 0 && len(msg.res.PushOnly) == len(msg.res.Responded):
+		m.setStatus(tPubPushed.In(m.lang)) // no reply went (#329)
 	case len(msg.res.Responded) > 0 && msg.res.Stacked:
 		// openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章.
 		m.setStatus(tPubStackedOpen.In(m.lang))

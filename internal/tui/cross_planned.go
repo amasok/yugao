@@ -31,9 +31,9 @@ type (
 	// plannedStartedMsg is the review of a planned branch started (or not) in the screen
 	// gone into.
 	plannedStartedMsg struct {
-		head termsafe.Text
-		id   string
-		err  error
+		head                           termsafe.Text
+		err                            error
+		late.Reply[startPlace, string] // the change, the one there already when err says so
 	}
 )
 
@@ -221,7 +221,7 @@ func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
 	}
 	return c.track(func() tea.Msg {
 		err := cross.SetRepoWorktrees(ctx, me, key, places)
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: done})}
 	})
 }
 
@@ -379,7 +379,7 @@ func (c *CrossModel) writePlace(dir, done string) tea.Cmd {
 	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	return c.track(func() tea.Msg {
 		err := cross.SetWorktrees(ctx, me, dir)
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: done})}
 	})
 }
 
@@ -402,13 +402,17 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 		c.place = nil
 		return c.writePlace(dir, tPlaceSet.F(c.lang, termsafe.Visible(dir)))
 	default:
-		in := placeEntry
-		if p.form != placeNormal {
-			in = absPlaceEntry
-		}
-		in.key(&p.text, k)
+		p.entry().key(&p.text, k)
 	}
 	return nil
+}
+
+// entry is how the place's text is typed.
+func (p *placeInput) entry() lineInput {
+	if p.form != placeNormal {
+		return absPlaceEntry
+	}
+	return placeEntry
 }
 
 // renderPlace draws p's entry.
@@ -455,9 +459,15 @@ func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
 		return nil
 	}
 	m.setStatus(tPlanStarting.F(m.lang, oneLine(head)))
+	at := m.startPlace()
 	return m.track(func() tea.Msg {
 		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head.String(), Title: head.String()})
-		return plannedStartedMsg{head: head, id: string(c.ID), err: err}
+		id := string(c.ID)
+		var ex *app.ExistsError
+		if errors.As(err, &ex) {
+			id = ex.ID
+		}
+		return plannedStartedMsg{head: head, err: err, Reply: late.Of(at, id)}
 	})
 }
 
@@ -466,11 +476,12 @@ func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	switch {
 	case errors.As(msg.err, &ex):
 		m.setStatus(tPlanExists.F(m.lang, oneLine(msg.head)))
-		return tea.Batch(m.loadBoard(), m.open(ex.ID))
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
+	default:
+		m.setStatus(tPlanStarted.F(m.lang, oneLine(msg.head)))
 	}
-	m.setStatus(tPlanStarted.F(m.lang, oneLine(msg.head)))
-	return tea.Batch(m.loadBoard(), m.open(msg.id))
+	cmd, _ := m.openStarted(msg.Reply)
+	return cmd
 }
