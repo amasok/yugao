@@ -22,6 +22,13 @@ import (
 	"github.com/amasok/yugao/internal/mdrender"
 )
 
+// The colours of the marks, the counts and the names (#363) go by what they mean, never by
+// the glyph (● is a new reply, you, and a thread not resolved): something new is Mark, the
+// user's turn Warn, what the user wrote Add, what an agent wrote Agent, what another person
+// wrote Author. What asks nothing of the user now (awaiting the other side, resolved, watched,
+// a count of 0) has none, so that the user's turn stands out. The words and the glyphs say
+// the same without a colour.
+
 // palette is one table of the colours.
 type palette struct {
 	Panel  color.Color // the ground in a frame
@@ -29,16 +36,15 @@ type palette struct {
 	Muted  color.Color // what goes with the text: a key's words, a panel's title
 	Border color.Color // a frame not focused
 	Accent color.Color // the frame focused, the tab on show, a heading
-	Mark   color.Color // the bar of the item under the cursor, a new reply
+	Mark   color.Color // the bar of the item under the cursor, something new
 	Key    color.Color // a key in the line of keys
 	Select color.Color // the ground of the item under the cursor, of the tab on show
-	Add    color.Color // a line added
+	Add    color.Color // a line added, what the user wrote
 	Del    color.Color // a line deleted, an error
-	Warn   color.Color // a warning, a thread
+	Warn   color.Color // a warning, the user's turn
 	Hunk   color.Color // a hunk's heading
-	Author color.Color // the frame of a comment by the pull request's author
-	Agent  color.Color // the frame of the agent's comment, the agent's proposal
-	Other  color.Color // the frame of another person's comment
+	Author color.Color // what another person wrote
+	Agent  color.Color // what an agent wrote, its proposal
 	Line   color.Color // the ground of a diff's line an agent pointed at
 	Sent   color.Color // the ground of a comment the screen to send had selected
 }
@@ -51,15 +57,16 @@ var (
 		Key: lipgloss.Color("#CFC8E6"), Select: lipgloss.Color("#2B2741"),
 		Add: lipgloss.Color("#7BD8A5"), Del: lipgloss.Color("#FF8C98"), Warn: lipgloss.Color("#F5C26B"),
 		Hunk: lipgloss.Color("#7FB4FF"), Author: lipgloss.Color("#C79BFF"), Agent: lipgloss.Color("#6FD3E0"),
-		Other: lipgloss.Color("#C8C3D6"), Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
+		Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
 	}
+	// The light one's text colours are read on Select too (a contrast of 4.5 or more, #363).
 	lightPalette = palette{
 		Panel: lipgloss.Color("#F4F2F9"), Fg: lipgloss.Color("#2A2733"), Muted: lipgloss.Color("#6E6880"),
-		Border: lipgloss.Color("#C8C1DC"), Accent: lipgloss.Color("#6A4FD6"), Mark: lipgloss.Color("#C23C86"),
+		Border: lipgloss.Color("#C8C1DC"), Accent: lipgloss.Color("#6A4FD6"), Mark: lipgloss.Color("#AA3475"),
 		Key: lipgloss.Color("#3A3450"), Select: lipgloss.Color("#E4DEF7"),
-		Add: lipgloss.Color("#1E7F4B"), Del: lipgloss.Color("#C4394A"), Warn: lipgloss.Color("#9A6200"),
-		Hunk: lipgloss.Color("#2F6FD0"), Author: lipgloss.Color("#8A4FD0"), Agent: lipgloss.Color("#16808E"),
-		Other: lipgloss.Color("#4A4560"), Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
+		Add: lipgloss.Color("#1A7142"), Del: lipgloss.Color("#B23343"), Warn: lipgloss.Color("#8A5800"),
+		Hunk: lipgloss.Color("#2961B7"), Author: lipgloss.Color("#7C47BB"), Agent: lipgloss.Color("#126C78"),
+		Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
 	}
 )
 
@@ -89,6 +96,9 @@ type theme struct {
 
 	// panelOn is the escape sequence that sets a panel's ground ("" with no colours).
 	panelOn string
+	// inks are the text colours a line drawn again keeps (inkRuns, rowlist.go), by their
+	// parameters in the escape sequence ("r;g;b").
+	inks map[string]color.Color
 
 	border      lipgloss.Style // a frame not focused
 	borderFocus lipgloss.Style // the frame focused
@@ -106,7 +116,11 @@ func makeTheme(c Colors) *theme {
 	if c.Light {
 		p = lightPalette
 	}
-	t := &theme{noColor: c.NoColor, pal: p}
+	t := &theme{noColor: c.NoColor, pal: p, inks: map[string]color.Color{}}
+	for _, c := range []color.Color{p.Accent, p.Mark, p.Add, p.Del, p.Warn, p.Hunk, p.Author, p.Agent} {
+		r, g, b, _ := c.RGBA()
+		t.inks[itoa(int(r>>8))+";"+itoa(int(g>>8))+";"+itoa(int(b>>8))] = c
+	}
 	t.border = lipgloss.NewStyle().Foreground(p.Border)
 	t.borderFocus = lipgloss.NewStyle().Foreground(p.Accent)
 	t.title = lipgloss.NewStyle().Foreground(p.Muted).Bold(true)
@@ -170,6 +184,7 @@ func setStyles(t *theme) {
 	stDel = lipgloss.NewStyle().Foreground(p.Del)
 	stHunk = lipgloss.NewStyle().Foreground(p.Hunk)
 	stThread = lipgloss.NewStyle().Foreground(p.Warn)
+	stNew, stYou = lipgloss.NewStyle().Foreground(p.Mark), stAdd
 	stSelect = lipgloss.NewStyle().Background(p.Select)
 	stFound, stFoundOn = foundStyles(p)
 	stWarn = lipgloss.NewStyle().Foreground(p.Warn).Bold(true)
@@ -191,8 +206,8 @@ func setStyles(t *theme) {
 		}
 		return s
 	}
-	toneYou, toneAuthor, toneAgent = tone(p.Add), tone(p.Author), tone(p.Agent)
-	toneDraft, toneOther = tone(p.Warn), tone(p.Other)
+	toneYou, toneOther, toneAgent = tone(p.Add), tone(p.Author), tone(p.Agent)
+	toneWarn = tone(p.Warn)
 	toneBot = tone(p.Border)
 	if t.noColor {
 		toneBot = toneBot.Faint(true) // as before #209: a bot's frame is dim

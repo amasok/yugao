@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -192,7 +193,7 @@ func TestLocalAgentColumn(t *testing.T) {
 		{"closed", base(func(r *readmodel.DashRow) { r.Closed, r.Proposals = true, 1 }), ""},
 		{"planned", readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashPlanned, Key: "tasknote"}, "PR 予定"},
 	} {
-		if got := c.agentCol(tc.row, reposNow, 14); got != tc.want {
+		if got := ansi.Strip(c.agentCol(tc.row, reposNow, 14)); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -303,7 +304,7 @@ func TestLocalPreviewPlaces(t *testing.T) {
 	t.Parallel()
 	c := localModel(t, 120, 30)
 	r := c.dashRows()[0]
-	lines := func(w int) string { return strings.Join(c.previewAgentLines(r, w, reposNow), "\n") }
+	lines := func(w int) string { return ansi.Strip(strings.Join(c.previewAgentLines(r, w, reposNow), "\n")) }
 	r.UnreadAt = readmodel.DashPlace{Kind: review.PlaceLine, Path: termsafe.Text("internal/" + strings.Repeat("deep/", 30) + "sort.go"), Line: 41}
 	s := lines(43)
 	if !strings.Contains(s, "sort.go:41 の agent の発言") {

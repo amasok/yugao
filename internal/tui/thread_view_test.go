@@ -141,7 +141,7 @@ func TestResponseViewLines(t *testing.T) {
 	var sv view = v
 	var uv underView = v
 	var mv mdView = v
-	if got := sv.title(m); !strings.Contains(got, "対応 a.go:3   rev のスレッド ・ GitHub 1/2 ・ ") {
+	if got := ansi.Strip(sv.title(m)); !strings.Contains(got, "対応 a.go:3   rev のスレッド ・ GitHub 1/2 ・ ") {
 		t.Errorf("title = %q", got)
 	}
 	if got := sv.keys(m); got != "e 書く  r 返事  i 質問  s 渡す  d 差分へ" { // (no draft: design-screens.md 1.6, i after review-layout's stage 3)

@@ -129,7 +129,9 @@ var (
 	tDashNoUnreplied = i18n.New("自分の返事待ちのある PR はほかにありません", "no other PR awaits your reply")
 	tDashPrevNotIn   = i18n.New("まだ取り込んでいません。enter でレビューを始めると取り込みます", "not imported yet: enter starts the review and imports it")
 	tDashPrevPlanned = i18n.New("PR 予定のブランチ。enter でレビューを始めます", "a planned branch: enter starts a review")
-	tDashPrevLocal   = i18n.New("下書き %d ・ 提案 %d", "drafts %d, proposals %d")
+	tDashPrevLocal   = i18n.New("%s ・ %s", "%s, %s") // the two under it
+	tDashPrevDrafts  = i18n.New("下書き %d", "drafts %d")
+	tDashPrevProps   = i18n.New("提案 %d", "proposals %d")
 	tDashPrevBranch  = i18n.New("ブランチ %s", "branch %s")
 	tDashPrevWhen    = i18n.New("更新 %s", "updated %s")
 	tDashPrevCI      = i18n.New("CI %s", "CI %s")
@@ -741,15 +743,17 @@ func (c *CrossModel) renderDash() string {
 	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
 		order = tDashByAsked
 	}
-	legend := tDashLegend
+	// The legend's marks are in the colours they have in the rows (#363).
+	newMark, planMark := inkMark{gl().New, stNew}, inkMark{gl().Agent, stProposal}
+	legend, marks := tDashLegend, []inkMark{newMark, {"!", stThread}, {"✎", stYou}, planMark}
 	if local {
-		legend = tLocalLegend
+		legend, marks = tLocalLegend, []inkMark{planMark, newMark}
 	}
 	if d.sec == readmodel.DashApprovals && tallRows(room) && hasMarksLine(rows) {
 		// The rows have no threads' marks but the reviews' (approval-marks design.md 2.5).
-		legend = tDashMarksLegend
+		legend, marks = tDashMarksLegend, nil
 	}
-	left = append(left, stDim.Render(" "+legend.In(c.lang)))
+	left = append(left, dimLegend(" "+legend.In(c.lang), marks...))
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
 	body := append([]string{sections},
 		panel(tDashCount.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)
@@ -936,10 +940,10 @@ func dashTalk(l i18n.Lang, r readmodel.DashRow) string {
 	n := r.States
 	var parts []string
 	if n.New > 0 {
-		parts = append(parts, gl().New+itoa(n.New))
+		parts = append(parts, stNew.Render(gl().New+itoa(n.New)))
 	}
 	if n.Unreplied > 0 {
-		parts = append(parts, "!"+itoa(n.Unreplied))
+		parts = append(parts, stThread.Render("!"+itoa(n.Unreplied)))
 	}
 	if n.Waiting > 0 {
 		parts = append(parts, gl().Waiting+itoa(n.Waiting))
@@ -964,10 +968,10 @@ func dashLocal(r readmodel.DashRow) string {
 	}
 	var parts []string
 	if r.Drafts > 0 {
-		parts = append(parts, "✎"+itoa(r.Drafts))
+		parts = append(parts, stYou.Render("✎"+itoa(r.Drafts)))
 	}
 	if r.Proposals > 0 {
-		parts = append(parts, gl().Agent+itoa(r.Proposals))
+		parts = append(parts, stProposal.Render(gl().Agent+itoa(r.Proposals)))
 	}
 	if len(parts) == 0 {
 		return "-"

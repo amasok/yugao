@@ -48,7 +48,7 @@ func beforePR(ov *readmodel.Overview) bool {
 // room the commit goes first, then the drafts, then the end of head: whose turn it is stays.
 func (m *Model) localTitle(head string, w int) string {
 	ov, l := m.ov, m.lang
-	turn := tOvYourTurn.F(l, ov.Round)
+	turn := paintTo(stThread, tOvYourTurn.F(l, ov.Round), " (")
 	switch {
 	case ov.Turn != "agent":
 	case ov.HandedOffAt.IsZero():
@@ -61,7 +61,7 @@ func (m *Model) localTitle(head string, w int) string {
 		parts = append(parts, tOvLocalHead.F(l, shortOID(ov.HeadOID)))
 	}
 	if ov.Drafts > 0 {
-		parts = append(parts, tOvLocalDrafts.F(l, ov.Drafts))
+		parts = append(parts, stYou.Render(tOvLocalDrafts.F(l, ov.Drafts)))
 	}
 	parts = append(parts, turn)
 	room := w // (frame puts the crumb in the spaces between the two sides)
@@ -135,16 +135,16 @@ func (m *Model) reviewStatusLines(w int, now time.Time) []string {
 	}
 	var parts []string
 	if ov.Drafts > 0 {
-		parts = append(parts, tOvLocalDrafts.F(l, ov.Drafts))
+		parts = append(parts, stYou.Render(tOvLocalDrafts.F(l, ov.Drafts)))
 	}
 	if n := m.localProposals(); n > 0 {
-		parts = append(parts, tOvStPlans.F(l, gl().Agent, itoa(n)))
+		parts = append(parts, stProposal.Render(tOvStPlans.F(l, gl().Agent, itoa(n))))
 	}
 	if awaiting > 0 {
 		parts = append(parts, tOvStAwaiting.F(l, gl().Waiting, awaiting))
 	}
 	if open > 0 {
-		parts = append(parts, tOvStOpen.F(l, open))
+		parts = append(parts, stThread.Render(tOvStOpen.F(l, open)))
 	}
 	if resolved > 0 {
 		parts = append(parts, tOvStResolved.F(l, resolved))
@@ -224,7 +224,7 @@ func (m *Model) unreadStatus(w int, now time.Time) []string {
 			}
 			s = tOvStUnreadAt.F(l, unreadCount(n), placeText(at, room))
 		}
-		parts = append(parts, s)
+		parts = append(parts, paintTo(stNew, s, " ("))
 	}
 	if ov.LocalAwaiting != nil {
 		parts = append(parts, tConvAwaiting.F(l, waited(l, now, *ov.LocalAwaiting)))

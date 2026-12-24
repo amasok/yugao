@@ -137,10 +137,10 @@ func (c *CrossModel) agentCol(r readmodel.DashRow, now time.Time, w int) string 
 		parts = append(parts, tDashMany.In(c.lang))
 	} else {
 		if r.Proposals > 0 {
-			parts = append(parts, gl().Agent+unreadCount(r.Proposals))
+			parts = append(parts, stProposal.Render(gl().Agent+unreadCount(r.Proposals)))
 		}
 		if n := localUnread(r); n > 0 {
-			parts = append(parts, gl().New+unreadCount(n))
+			parts = append(parts, stNew.Render(gl().New+unreadCount(n)))
 		}
 	}
 	waits := ""
@@ -150,7 +150,7 @@ func (c *CrossModel) agentCol(r readmodel.DashRow, now time.Time, w int) string 
 		parts = append(parts, gl().Waiting+waits)
 	case len(parts) > 0:
 	case r.Change.Unresolved > 0:
-		parts = append(parts, tLocalOpen.F(c.lang, unreadCount(r.Change.Unresolved)))
+		parts = append(parts, stThread.Render(tLocalOpen.F(c.lang, unreadCount(r.Change.Unresolved))))
 	case r.States.Resolved > 0:
 		parts = append(parts, tLocalDone.In(c.lang))
 	default:
@@ -201,7 +201,7 @@ func (c *CrossModel) localPreview(r readmodel.DashRow, w int, now time.Time) []s
 	state := tPrevBeforePR.In(l)
 	switch r.Turn {
 	case "user":
-		state += tSep.In(l) + tPrevYourTurn.In(l)
+		state += tSep.In(l) + stThread.Render(tPrevYourTurn.In(l))
 	case "agent":
 		state += tSep.In(l) + tPrevAgentTurn.In(l)
 	}
@@ -209,7 +209,7 @@ func (c *CrossModel) localPreview(r readmodel.DashRow, w int, now time.Time) []s
 	out = append(out, c.dashTabBar(r, w), "")
 	out = append(out, c.previewAgentLines(r, w, now)...)
 	if !r.Many && r.Drafts > 0 {
-		out = append(out, previewLine(tPrevDrafts.In(l), "✎ "+unreadCount(r.Drafts), w))
+		out = append(out, previewLine(tPrevDrafts.In(l), stYou.Render("✎ "+unreadCount(r.Drafts)), w))
 	}
 	out = append(out, "")
 	out = append(out, c.dashAskBox(r, w)...)
@@ -241,10 +241,10 @@ func (c *CrossModel) previewAgentLines(r readmodel.DashRow, w int, now time.Time
 		case plans == 0:
 			s = tPrevRepOnly.F(l, unreadCount(n))
 		}
-		out = append(out, previewLine(tPrevPlans.In(l), gl().Agent+" "+s, w))
+		out = append(out, previewLine(tPrevPlans.In(l), stProposal.Render(gl().Agent+" "+s), w))
 	}
 	if n := localUnread(r); n > 0 {
-		s := gl().New + " " + unreadCount(n)
+		s := stNew.Render(gl().New + " " + unreadCount(n))
 		switch r.UnreadAt.Kind {
 		case review.PlaceWhole:
 			s += tSep.In(l) + tPrevSaidAll.In(l)

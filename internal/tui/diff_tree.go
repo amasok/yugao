@@ -2,9 +2,9 @@ package tui
 
 // The diff's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 6 章): the file tree left of
 // the diff (always from a width of 100, t under it), and the shapes of the lines of the
-// comments put in the diff: a draft's thick yellow ┃ ("未送信"), a sent comment's thin grey
-// │, the agent's proposal's purple ◆ (until stage 9 the agent's drafts are its proposals,
-// tasks.md 6.2). A thread's first row names who started it and its state.
+// comments put in the diff: a draft's thick ┃ ("未送信"), a sent comment's thin grey │, the
+// agent's proposal's ◆, a draft and a proposal in their writer's color (#363).
+// A thread's first row names who started it and its state.
 
 import (
 	"path"
@@ -34,9 +34,11 @@ var (
 type lineShape int
 
 const (
-	shapeDraft    lineShape = iota // the user's draft, not sent: ┃ yellow
+	shapeDraft    lineShape = iota // the user's draft, not sent: ┃ in the user's color
 	shapeSent                      // sent, here or on GitHub: │ grey
-	shapeProposal                  // the agent's draft: ◆ purple
+	shapeProposal                  // the agent's draft waiting for the user: ◆ in the agent's color
+	shapeTaken                     // the agent's draft the user took, not sent: ┃ in the agent's color
+	shapeLost                      // a draft GitHub no longer has: ┃ yellow
 )
 
 // threadIndent is how far a thread's rows are put in from the diff's lines.
@@ -58,17 +60,25 @@ func (s lineShape) style() lipgloss.Style {
 	switch s {
 	case shapeSent:
 		return stDim
-	case shapeProposal:
+	case shapeProposal, shapeTaken:
 		return stProposal
+	case shapeLost:
+		return stThread
 	}
-	return stThread
+	return stYou
 }
 
 // draftShape is the shape of a draft to GitHub: the agent's waiting for the user is its
-// proposal (accepted, it is a draft like the user's).
+// proposal (accepted, it is a draft as the user's but for its writer's color).
 func draftShape(r *readmodel.ReplyDraft) lineShape {
-	if r != nil && r.Proposal == "waiting" {
+	switch {
+	case r == nil:
+	case r.Proposal == "waiting":
 		return shapeProposal
+	case r.PendingGone:
+		return shapeLost
+	case r.AuthorKind == "agent":
+		return shapeTaken
 	}
 	return shapeDraft
 }
@@ -103,7 +113,7 @@ func threadRowText(r row, w int) string {
 	if r.shape != shapeSent {
 		text = r.shape.style().Render(rest)
 	}
-	return threadIndent + r.shape.style().Bold(r.shape == shapeDraft).Render(r.shape.bar()) + text
+	return threadIndent + r.shape.style().Bold(r.shape != shapeSent && r.shape != shapeProposal).Render(r.shape.bar()) + text
 }
 
 // statusMarks are the marks of a thread's state as the user sees it (design-review.md 3.1):
@@ -390,7 +400,8 @@ func (m *Model) treeTitle() string {
 // fileMarks are the marks of the threads on a file: ✎ the user's drafts, ● GitHub's
 // threads and the local ones not resolved, ◆ the agent's proposals (a reply proposal, a
 // plan waiting). A local thread whose plan waits is counted in ◆ only, as its state's mark
-// is ◆ (statusMarks); one of drafts alone in ✎ only.
+// is ◆ (statusMarks); one of drafts alone in ✎ only. ● has no color: the resolved threads
+// of GitHub are counted too, so it is not the user's turn (#363).
 func (m *Model) fileMarks(f readmodel.DiffFile) string {
 	if m.ov == nil {
 		return ""
@@ -418,13 +429,13 @@ func (m *Model) fileMarks(f readmodel.DiffFile) string {
 	}
 	var parts []string
 	if drafts > 0 {
-		parts = append(parts, "✎"+itoa(drafts))
+		parts = append(parts, stYou.Render("✎"+itoa(drafts)))
 	}
 	if talks > 0 {
 		parts = append(parts, gl().New+itoa(talks))
 	}
 	if props > 0 {
-		parts = append(parts, gl().Agent+itoa(props))
+		parts = append(parts, stProposal.Render(gl().Agent+itoa(props)))
 	}
 	return strings.Join(parts, " ")
 }

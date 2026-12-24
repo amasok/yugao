@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -136,7 +138,7 @@ func TestOverviewViewLines(t *testing.T) {
 		t.Errorf("help:\n%s", help)
 	}
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", Title: "直す", State: "open", Turn: "user", Repo: "octo/hello"}}}
-	if got := sv.title(m); !strings.Contains(got, "feat/x → main (octo/hello)") || !strings.Contains(got, "あなたの番 (ラウンド ") {
+	if got := ansi.Strip(sv.title(m)); !strings.Contains(got, "feat/x → main (octo/hello)") || !strings.Contains(got, "あなたの番 (ラウンド ") {
 		t.Errorf("title = %q", got)
 	}
 	if got := sv.keys(m); !strings.Contains(got, "d 差分") || strings.Contains(got, "q 戻る") {
