@@ -1,6 +1,11 @@
 // Package store is the local SQLite database that every entry point (TUI, CLI, MCP) reads
-// from. This is its skeleton: opening the file and applying the migrations in schema.go.
-// The tables come with the features that need them.
+// from, and writes to: one a repository, <git's common directory>/yugao/yugao.db.
+//
+// This file opens it and applies the migrations of schema.go (appended to only), after a copy
+// to backups/. location.go checks the place first: its kind, owner and mode (ADR 0106).
+// Every TEXT read goes through termsafe (termsafe_driver.go). sendlock.go is send.lock, so
+// that one process sends at a time. The other files are the tables', and existing.go and
+// readonly*.go open a store without making or migrating it.
 package store
 
 import (

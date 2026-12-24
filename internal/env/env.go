@@ -1,7 +1,9 @@
 // Package env is the one place that reads the environment of the process
 // (openspec/changes/archive/2026-12-14-test-env design.md 1 章). Every other package reads the Env it is given:
 // the entry point makes OS() once and passes it down, and a test passes a Map of its own,
-// so that tests do not share the process's environment and can run in parallel.
+// so that tests do not share the process's environment and can run in parallel. OS() is
+// called in production only by cmd/yugao's main, wire's newOptions and xdg
+// (archtest/env_test.go).
 //
 // Child processes are made with Command, which finds the program in the Env's PATH and
 // gives the child the Env's variables (not the process's).

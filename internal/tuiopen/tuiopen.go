@@ -1,7 +1,11 @@
 // Package tuiopen is the way into a running `yugao tui` from outside (Issue #217,
 // openspec/changes/archive/2026-12-18-tui-open design.md 2〜5 章): the TUI's socket in
 // $XDG_STATE_HOME/yugao/tui/ (Serve), and the caller's side (List, Choose, ByLane, Send)
-// that `yugao tui open` and MCP's open_in_tui use.
+// that `yugao tui open` and MCP's open_in_tui use. A TUI's socket is <pid>.sock, or with a
+// lane l-<key>.sock, held with l-<key>.lock. Besides a Place to open, a caller can ask for
+// the version and what the TUI is doing (Statuses, #309), and ask it to end when nothing
+// being written would be lost (quit.go, #308): the connection answered "closing" is held
+// till the TUI's process ends, so its being cut tells the caller of the end.
 //
 // It knows nothing of the TUI: the TUI's side is a Desk (internal/tui's Remote), joined by
 // cmd/yugao. Only Linux and macOS, where the peer's uid can be read, have the socket.

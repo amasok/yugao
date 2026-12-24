@@ -4,11 +4,15 @@
 // looked at with Lstat only. It runs no git and writes nothing in the folder or the
 // repositories.
 //
-// Locate (registry.go), which finds a repository under ghq's roots, is not called in
-// production yet (stage 2.3 of openspec/changes/archive/2026-12-14-ghq-anywhere/tasks.md made it ahead): it is
-// first used, with ghq.Roots, when a repository is registered, by the CLI's
-// `yugao repos add` / `repos get` (stage 6.2) and the TUI's registration screen after
-// `ghq get` (stages 7.1, 7.2), to write the place it finds as the registration's path.
+// The registration of the whole host is repos.toml (registry.go), read and changed through
+// Book (book.go); folders.toml is its old form, only read while there is no repos.toml.
+// forms.go finds a repository's form (ordinary, or one of the bare ones), worktrees.go the
+// worktrees of a registered repository, and scope.go the key of a repository shown outside
+// (its registration's owner/name; one registered twice is not used). Locate (registry.go)
+// finds a repository under ghq's roots when it is registered
+// (openspec/changes/archive/2026-12-14-ghq-anywhere).
+//
+// Only internal/wire imports the package (ADR 0111).
 package workspace
 
 import (

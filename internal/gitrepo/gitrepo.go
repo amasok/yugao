@@ -6,6 +6,16 @@
 // make it read another repository (GIT_DIR, GIT_WORK_TREE, …, ADR 0106). What the
 // repository's own settings could make it run (an external diff, a text conversion, a file
 // system monitor) is turned off on the command line.
+//
+// Where the rules are (each file's first comment says the rest):
+//   - environ.go: the environment of every git, in one place; gitCmd alone makes a git. A
+//     git that reads has GIT_NO_LAZY_FETCH=1 and GIT_ALLOW_PROTOCOL=none, so that a partial
+//     clone's missing objects are not fetched (ErrNotFetched).
+//   - objcheck.go: what is shown or approved is hashed again and compared with its id.
+//   - shadow.go: a git that touches the work tree or the refs runs on a copy of the checked
+//     settings (ADR 0118); owntree.go: whether a work tree is the repository's own.
+//   - fastforward.go, pullfetch.go: a fetch goes through a temporary bare repository
+//     outside this one, with none of its hooks or settings (ADR 0110).
 package gitrepo
 
 import (

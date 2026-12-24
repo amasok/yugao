@@ -1,12 +1,19 @@
 // Package outbox holds the rules of sending to GitHub (docs/design/aggregates.md, the
-// outbox): an approval is two operations (a push of the branch, then the making of the
-// pull request), each with the fingerprint of what the user approved, a state and how
-// many times it was tried. Nothing reaches GitHub but an operation the user approved in
-// the TUI (ADR 0100).
+// outbox): an approval is one or more operations (to open a pull request: a push of the
+// branch, then its making), each with the fingerprint of what the user approved, a state and
+// how many times it was tried. Nothing reaches GitHub but an operation the user approved in
+// the TUI or in the browser (ADR 0100, 0112).
 //
 // The functions here decide; they read no files, run no git and make no random values.
 // The use cases load the operations, call these inside one transaction and save them; the
 // sender (internal/ghsync) does what one operation asks.
+//
+// Each kind of approval has its payload, its fingerprint (Digest) and the words of what
+// changed (*Changes) in a file of its own (respond.go, review.go, merge.go, edit.go, ...).
+// Every field of a payload goes into both, or is left out with the reason written
+// (digest_fields_test.go). An operation is sent only as a Verified, which only Verify makes
+// (verified.go) and which holds a copy down to the payload (clone.go); in production only
+// app's approval_core.go calls Verify (archtest/verified_test.go).
 package outbox
 
 import (

@@ -1,8 +1,11 @@
 // Command yugao reviews GitHub pull requests locally first: an agent and the user review
 // together on this computer, and only what the user approves is sent to GitHub.
 //
-// This is the base: the root command and `version`. The entry points (TUI, CLI, MCP) come
-// with the features, after their design is approved.
+// It holds the root command and `version`, and joins the entry points (the CLI, the TUI, the
+// MCP server, the web, Chrome's host) to the use cases internal/wire builds. What only the
+// process may do is here: env.OS() is made once in main, the display language decided once
+// (decideLang) and handed down, and $EDITOR run with tea.ExecProcess (the entry points may
+// not use os/exec).
 package main
 
 import (

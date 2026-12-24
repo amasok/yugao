@@ -1,4 +1,6 @@
-// Package browser opens URLs in the user's web browser.
+// Package browser opens URLs in the user's web browser: https ones (Open), and the pages of
+// yugao's own servers on this computer (OpenLoopback: http://localhost:<port>/, a screen's
+// /c/<scope>/<change> and a lane's /l/<lane>, with the query t only).
 package browser
 
 import (

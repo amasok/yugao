@@ -2,6 +2,17 @@
 // reads the local review through Review and Query, with the writer the entry point decides
 // (ADR 0101). The store, git and the clock are ports defined here; the wiring hands in the
 // adapters.
+//
+// Where to begin (each file's first comment says the rest):
+//   - approval_core.go: an approval's operations are signed and queued (queue), and made
+//     outbox.Verified before they are sent (verify); webapprove.go and webprover.go: the
+//     browser's approval, its challenge a part for each repository (ADR 0114).
+//   - sender.go: what is approved is sent, by the table opHandlers of (kind of approval,
+//     kind of operation); a kind not in the table is refused, not sent.
+//   - sync.go, sync_plan.go: the sync, as a pure plan (planSync) and its writing (writeOps);
+//     sync_link.go the link to a pull request, sync_pause.go the pause.
+//   - agent.go: the agents' face, all that the CLI and the MCP server are given besides the
+//     readers Status, ApprovalShow, ApprovalList and Events (archtest/agentface_test.go).
 package app
 
 import (

@@ -9,6 +9,18 @@
 // cookie, the page's CSRF token in X-Yugao-CSRF, the exact Origin, Content-Type
 // application/json and, when sent, Sec-Fetch-Site same-origin; no CORS header is sent; the
 // page is embedded (go:embed), draws with textContent only, under a CSP of its own files.
+// The TUI's registration of a passkey (register.go, app.WebRegistrar) has the same guards.
+//
+// What is approved is the outbox's operations, and link_pr: an agent's proposal to link a
+// change to the user's own pull request, synced right after (Publisher.SyncLinked, #169).
+// The choices on a screen are the server's memory only, bound to the screen's rev (picks.go,
+// ADR 0116). The server stops, or lets go of the section, when the store's version changes.
+//
+// Started outside a repository it is the cross-repo web (repos.go, ADR 0114), a section for
+// each registered repository, reached through the ports RepoSource and Repo: the package
+// imports neither internal/workspace nor internal/store (archtest/webcross_test.go).
+// `yugao web open` asks it over a UNIX socket (socket.go, sockdir.go, sockproto.go, dial.go)
+// for a one-time token of one path, good for 60 seconds (guard.go).
 package webui
 
 import (

@@ -6,6 +6,25 @@
 //
 // Other processes (the MCP server, the CLI) write the same store. The TUI reads the
 // store's data_version every second and reads again when it changed (design.md 3.6).
+//
+// Where things are (docs/design/tui-views.md):
+//   - CrossModel (cross*.go) is the view of the registered repositories, the first screen:
+//     the dashboard (dash*.go; of the one repository when started in one), and R's
+//     management of the repositories (cross_repos.go). enter goes into a repository's
+//     screens (Model), esc comes back.
+//   - Model is a repository's screens: views (view.go) on a stack, told apart by their type
+//     (onTop, viewOf, which see through the tabs). The review screen is one view with tabs
+//     (tabs.go). Whether Markdown is drawn or raw (m) is one choice in the process
+//     (Model.raw), but for the confirmations, which keep their own.
+//   - ports.go: the use cases as each screen uses them. Put no nil *app.X in one.
+//   - The key list (?) shows the keys that work anywhere, the vim motions, then the screen's
+//     keys and marks. A screen moved to a keyTable (key_table.go) says its keys once, for the
+//     list, the line at the foot and docs/guide/keys.md.
+//   - What a reading behind a screen brings is a late.Reply; a new message is put in the
+//     table of late_msgs_test.go, with when it is taken.
+//
+// The tests of drawing and keys run on fakes (fake_test.go, held to the real reads by
+// fake_wire_test.go); only a few, of how the store and git are joined, go through wire.
 package tui
 
 import (

@@ -2,15 +2,24 @@
 // (design.md 6 章, spec agent-interface). It writes as agent:mcp:<name>, the name being
 // the client's (clientInfo.name of initialize, cleaned by actor.AgentMCP): no argument or
 // body changes it. It has no tool to approve, publish, resolve, reopen, hand off or take
-// back. Only sync_reviews reaches GitHub, and only to read the pull request of a change's
-// signed link (openspec/changes/archive/2026-12-04-review-response design.md 2.1).
+// back: update_description after the pull request, propose_reviewers, propose_review, and
+// start_review on one's own pull request only put a proposal, which the user approves. GitHub
+// is only read, by sync_reviews (the pull request of a change's signed link,
+// openspec/changes/archive/2026-12-04-review-response design.md 2.1), by start_review's pr, and by get_status
+// and list_events with reviews: true. What each tool does is in docs/mcp.md.
 //
 // The results are the shapes of readmodel, the same as the CLI's --json. Every result goes
 // through termsafe.JSON and is at most maxOutput bytes; the agent's writes are at most
-// writesPerHour an hour.
+// writesPerHour an hour, over all the repositories of the server (the tools that only read,
+// wait or tell the TUI are not counted).
 //
 // The files: server.go has the server, how a tool is added and how its result and errors
-// are written; tools.go the tools; diffpage.go how get_diff cuts a diff into pages.
+// are written, and the repositories the user allowed ([mcp] repos: RepoBook, Face, the
+// argument repo, ADR 0115); tools.go the tools; diffpage.go how get_diff cuts a diff into
+// pages; groups.go and listed.go which tools are listed (--tools), and how the others are
+// refused; toolnames.go and guides.go --tool-prefix, which only the outermost middleware
+// knows. With no [mcp] repos the tools' inputs are testdata/repos_off.golden.json's. A lane
+// (--lane, or a tool's lane) is a mark nobody checked: it approves nothing.
 package mcpserver
 
 import (
