@@ -61,6 +61,12 @@ jobs:
           restore-keys: |
             go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
             go-ci-${{ runner.os }}-
+      # internal/webui runs the approval page's JavaScript with node (TestPageBehavior, no
+      # npm). On CI that test fails without node: it is never skipped there.
+      - if: matrix.shard == 'app'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
       # Keep the timeout equal to GOFLAGS in .claude/settings.json (scripts/land_test.sh).
       - run: |
           args=$(bash scripts/test_shard.sh ${{ matrix.shard }})
