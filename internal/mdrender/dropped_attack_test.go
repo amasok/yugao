@@ -119,6 +119,7 @@ func TestDroppedTextAttackLimits(t *testing.T) {
 		{"a definition's title of marks", "[x]\n\n[x]: " + u + ` "???"`, Dropped},
 		// No link has this title: it is the second definition's.
 		{"a second definition's title of marks", "[x]\n\n[x]: " + u + "\n[x]: " + u + ` "???"`, Dropped},
+		{"a second definition's URL, other in marks only", "[x]\n\n[x]: " + u + "\n[x]: " + u + "???", Dropped},
 		{"language at the limit", "```" + name + "\nx\n```", Rendered},
 		{"language over it", "```" + name + "a\nx\n```", Dropped},
 		{"language of every mark", "```a+b-c_d.e#f\nx\n```", Rendered},
