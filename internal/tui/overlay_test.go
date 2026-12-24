@@ -106,7 +106,8 @@ func cardModel(t *testing.T) *Model {
 }
 
 // overlayCases are the kinds of what can be over a screen, and what the places answer to
-// each today. A difference between two places may be meant or not: it is kept as it is.
+// each today, in the order of the kinds (overlay.go). A difference between two places may be
+// meant or not: it is kept as it is.
 var overlayCases = []struct {
 	name   string
 	set    func(*Model)
@@ -140,6 +141,31 @@ var overlayCases = []struct {
 		overlayAnswers{atTop: true, atOverview: true, asking: true, card: true, paste: true}},
 	{"approval's screen", func(m *Model) { m.stack = append(m.stack, &mergeView{}) }, true,
 		overlayAnswers{atTop: true, atOverview: true, asking: true, card: true, paste: true}},
+}
+
+// Every kind has its row in overlays and here: a kind added without one fails.
+func TestOverlayKindsAllTold(t *testing.T) {
+	t.Parallel()
+	if len(overlayCases) != int(overlayKinds) {
+		t.Errorf("%d kinds, %d told of in overlayCases", overlayKinds, len(overlayCases))
+	}
+	for k, o := range overlays {
+		if o.on == nil || o.stops == 0 {
+			t.Errorf("kind %d has no row in overlays", k)
+			continue
+		}
+		if k >= len(overlayCases) {
+			continue
+		}
+		m := New(context.Background(), Options{})
+		if o.on(m) {
+			t.Errorf("kind %d is there with nothing over the screen", k)
+		}
+		overlayCases[k].set(m)
+		if !o.on(m) {
+			t.Errorf("kind %d is not there under %s", k, overlayCases[k].name)
+		}
+	}
 }
 
 // Each place answers to each kind as the table says, and to nothing over it that it goes on.

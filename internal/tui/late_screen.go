@@ -97,9 +97,7 @@ func (m *Model) isHere(at *asked) bool {
 
 // covered reports whether the keys go to something over the screen on show, or to
 // something typed in it.
-func (m *Model) covered() bool {
-	return m.lettersTaken() || m.outAsk || m.confirm != nil || m.gh.pick != nil || m.others != nil
-}
+func (m *Model) covered() bool { return m.stopped(stopsLate) }
 
 // openLate opens a screen asked for at at (nil: here, now) with open: at once, or once
 // nothing covers the place any more (the last one come wins). The place left, it does not.
