@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The reviewers' section of the two confirmation screens (openspec/changes/archive/2026-12-05-request-reviewers
@@ -29,10 +30,13 @@ type nameInput struct {
 
 // revLookupMsg is what looking a typed name up on GitHub gave.
 type revLookupMsg struct {
-	id   string
 	send bool // the screen to respond (else the one to publish)
-	row  readmodel.PublishReviewer
-	err  error
+	late.Reply[changeTicket, lookedUp]
+}
+
+type lookedUp struct {
+	row readmodel.PublishReviewer
+	err error
 }
 
 // nameChar reports whether s is one character a reviewer's name may hold.
@@ -87,7 +91,7 @@ func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
 	p := m.opt.Publish
 	return func() tea.Msg {
 		row, err := p.LookupReviewer(m.ctx, me, id, name)
-		return revLookupMsg{id: id, send: send, row: row, err: err}
+		return revLookupMsg{send: send, Reply: late.Of(changeTicket(id), lookedUp{row: row, err: err})}
 	}
 }
 
@@ -148,26 +152,24 @@ func typedName(s string) (review.ReviewerName, error) {
 
 // gotLookup adds the row looked up to its screen.
 func (m *Model) gotLookup(msg revLookupMsg) {
-	if msg.id != m.changeID {
-		return
-	}
 	var in *nameInput
 	snd, ps := viewOf[*sendAllView](m), viewOf[*pubView](m)
 	switch {
-	case msg.send && snd != nil && snd.resp != nil && snd.resp.ChangeID == msg.id:
+	case msg.send && snd != nil && snd.resp != nil && snd.resp.ChangeID == m.changeID:
 		in = snd.add
-	case !msg.send && ps != nil && ps.pv.ChangeID == msg.id:
+	case !msg.send && ps != nil && ps.pv.ChangeID == m.changeID:
 		in = ps.add
 	}
-	if in == nil {
+	got, ok := msg.Take(m.changeSlot().If(in != nil))
+	if !ok {
 		return
 	}
 	in.busy = false
-	if msg.err != nil {
-		in.err = termsafe.ErrorText(msg.err).String()
+	if got.err != nil {
+		in.err = termsafe.ErrorText(got.err).String()
 		return
 	}
-	r := msg.row
+	r := got.row
 	if msg.send {
 		ss := snd
 		ss.add = nil

@@ -109,7 +109,7 @@ func TestSendAllEnterAndBack(t *testing.T) {
 	t.Parallel()
 	p := &fakeSender{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+	m.update(reviewPrep(c.ov.ID, sendAllPV(c.ov.ID), nil))
 	ss := reviewSendOf(m)
 	if ss == nil {
 		t.Fatal("not opened")
@@ -141,7 +141,7 @@ func TestSendAllReadWhileOnTheDiff(t *testing.T) {
 	t.Parallel()
 	p := &fakeSender{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+	m.update(reviewPrep(c.ov.ID, sendAllPV(c.ov.ID), nil))
 	ss := reviewSendOf(m)
 	ss.key(m, "-")
 	ss.loading = true
@@ -153,7 +153,7 @@ func TestSendAllReadWhileOnTheDiff(t *testing.T) {
 	if !onTop[*diffView](m) || m.sendKept != ss {
 		t.Fatalf("enter: %T", m.top())
 	}
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+	m.update(reviewPrep(c.ov.ID, sendAllPV(c.ov.ID), nil))
 	if !onTop[*diffView](m) || viewOf[*sendAllView](m) != nil {
 		t.Fatalf("the read opened the screen on the diff: %T", m.top())
 	}

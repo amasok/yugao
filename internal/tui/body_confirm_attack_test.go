@@ -151,11 +151,11 @@ func TestBodyConfirmQuestionOutlivesItsScreen(t *testing.T) {
 		if name == "publish" {
 			pv := rec.pub
 			pv.Body = "別の本文"
-			m.Update(prepMsg{id: m.ov.ID, pv: pv})
+			m.Update(pubPrep(m.ov.ID, pv, nil))
 		} else {
 			pv := rec.edit
 			pv.AfterBody = termsafe.TextOf("別の本文")
-			m.Update(editPrepMsg{id: m.ov.ID, pv: pv})
+			m.Update(editPrep(m.ov.ID, pv, nil))
 		}
 		pressing(m, "y")
 		if confirmsSent(rec) != 0 {

@@ -173,7 +173,7 @@ func TestPubSendsStayOnTheScreen(t *testing.T) {
 			fmt.Fprintf(&body, "line%02d\n\n", i)
 		}
 		pv.Body = termsafe.Text(body.String())
-		m.update(prepMsg{id: c.ov.ID, pv: pv})
+		m.update(pubPrep(c.ov.ID, pv, nil))
 		m.pubRaw = true
 		seen := map[string]bool{}
 		for range 40 {

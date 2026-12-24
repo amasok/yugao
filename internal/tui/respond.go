@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Sending the replies, the resolves and the review request of one's own pull request
@@ -19,21 +20,19 @@ import (
 
 type (
 	respPrepMsg struct {
-		id   string
-		pv   readmodel.RespondPreview
-		err  error
-		note string
-		// reread: asked for by the screen to send, open then; else at is where it was asked
-		// for (late_screen.go).
-		reread bool
-		at     *asked
+		prepAsk
+		late.Reply[changeTicket, prepRead[readmodel.RespondPreview]]
 	}
 	respApprovedMsg struct {
 		id  string
 		err error
 	}
 	respDiffMsg struct {
-		of  diffOf // the screen's it was asked for (sendAllView.diffOf)
+		change string // the screen's it was asked for
+		late.Reply[diffOf, diffRead]
+	}
+	// diffRead is the diff d of a confirmation screen, read for its diffOf.
+	diffRead struct {
 		d   readmodel.Diff
 		err error
 	}
@@ -63,10 +62,10 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 	id, p := m.ov.ID, m.opt.Publish
 	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
-	at := askedFor[*sendAllView](m)
+	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*sendAllView](m)}
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
-		return respPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
+		return respPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.RespondPreview]{pv, err})}
 	}
 }
 
@@ -84,14 +83,18 @@ func (m *Model) sendRereads(note string) bool {
 }
 
 func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
-	pv := msg.pv
+	got, ok := msg.Take(m.sendSlot(msg.prepAsk))
+	if !ok {
+		return m.sendNotTaken(msg.prepAsk)
+	}
+	pv := got.pv
 	// The mode chosen with p holds while the screen is open, also when it is made again
 	// (e, a change seen at the approval) (design-pending.md 1 章).
 	if old := m.sendShown(msg.id); old != nil && old.resp != nil && old.resp.SendMode != "" {
 		pv.SendMode = old.resp.SendMode
 	}
 	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.id, &sendAllView{resp: &pv}, msg.err, msg.note, msg.reread, msg.at)
+	return m.gotSendPrep(msg.prepAsk, &sendAllView{resp: &pv}, got.err)
 }
 
 func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
@@ -138,13 +141,16 @@ func (ss *sendAllView) diffOf() diffOf {
 // gotRespDiff shows the diff read on the screen it was asked for; another change's, or the
 // same change's of other commits, does not take it.
 func (m *Model) gotRespDiff(msg respDiffMsg) {
-	ss := m.sendShown(msg.of.change)
-	if ss == nil || ss.diffOf() != msg.of {
+	ss := m.sendShown(msg.change)
+	if ss == nil {
 		return
 	}
-	if ss.diffErr = msg.of.refused(msg.d, msg.err); ss.diffErr == "" {
-		d := msg.d
-		ss.diff = &d
+	got, ok := msg.Take(late.At(ss.diffOf()))
+	if !ok {
+		return
+	}
+	if ss.diffErr = ss.diffOf().refused(got.d, got.err); ss.diffErr == "" {
+		ss.diff = &got.d
 	}
 }
 

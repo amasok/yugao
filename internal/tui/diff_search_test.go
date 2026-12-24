@@ -213,7 +213,7 @@ func TestSearchAndJumpsFromSending(t *testing.T) {
 	for _, keys := range [][]string{{"G", "esc"}, {"G", "g", "g", "H"}, {"G", "{", "esc"}, {":", "1", "enter", "esc"},
 		{"/", "e", "enter", "n", "esc", "esc"}} {
 		m, c := viewModel(t, func(o *Options) { o.Publish = &fakeSender{} })
-		m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+		m.update(reviewPrep(c.ov.ID, sendAllPV(c.ov.ID), nil))
 		typ(m, "enter")
 		was := m.dview.cursor
 		typ(m, keys[0])

@@ -140,7 +140,7 @@ func TestSendAllBackKeepsScrolls(t *testing.T) {
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	pv = sendAllPV(c.ov.ID)
 	pv.Lines[0].Body = strings.Repeat("行\n", 80)
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: pv})
+	m.update(reviewPrep(c.ov.ID, pv, nil))
 	ss := reviewSendOf(m)
 	if ss == nil {
 		t.Fatal("not opened")

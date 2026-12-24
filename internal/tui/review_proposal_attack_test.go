@@ -32,7 +32,7 @@ func TestReviewProposalAttackDoesNotMoveThePick(t *testing.T) {
 		if v.SendMode == readmodel.SendPending {
 			fresh.SendMode = readmodel.SendPending
 		}
-		m.gotReviewPrep(reviewPrepMsg{id: "c1", pv: fresh})
+		m.gotReviewPrep(reviewPrep("c1", fresh, nil))
 		pv := *reviewSendOf(m).rev
 		if pv.Event != readmodel.ReviewApprove || pv.SendMode != readmodel.SendSubmit {
 			t.Errorf("proposal %+v moved the pick: %s %s", v, pv.Event, pv.SendMode)

@@ -34,6 +34,33 @@ func readOf[P comparable, T any](r late.Reply[P, T]) (v T) {
 	return v
 }
 
+// The readings of change id's confirmation screens, given at no place: they replace the
+// screen there, or open where the user is.
+
+func pubPrep(id string, pv readmodel.PublishPreview, err error) prepMsg {
+	return prepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.PublishPreview]{pv, err})}
+}
+
+func respPrep(id string, pv readmodel.RespondPreview, err error) respPrepMsg {
+	return respPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.RespondPreview]{pv, err})}
+}
+
+func reviewPrep(id string, pv readmodel.ReviewPreview, err error) reviewPrepMsg {
+	return reviewPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.ReviewPreview]{pv, err})}
+}
+
+func mergePrep(id string, pv readmodel.MergePreview, err error) mergePrepMsg {
+	return mergePrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), mergeRead{pv: pv, err: err})}
+}
+
+func editPrep(id string, pv readmodel.EditPreview, err error) editPrepMsg {
+	return editPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.EditPreview]{pv, err})}
+}
+
+func ffPrep(id string, pv readmodel.FFPreview, err error) ffPrepMsg {
+	return ffPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.FFPreview]{pv, err})}
+}
+
 // enteredOf is what an enteredMsg msg holds.
 func enteredOf(msg tea.Msg) (enteredRepo, bool) {
 	m, ok := msg.(enteredMsg)

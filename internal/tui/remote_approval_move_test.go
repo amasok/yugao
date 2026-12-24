@@ -448,7 +448,7 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 					}
 				}
 				if isPrep && fails {
-					p.err = errors.New("no answer")
+					p.Reply = respPrep(p.id, readmodel.RespondPreview{}, errors.New("no answer")).Reply
 					msg = late.Of(at, tea.Msg(p))
 				}
 			}
