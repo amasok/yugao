@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -121,11 +120,6 @@ func threadPath(th readmodel.Thread) termsafe.Text {
 	return th.Anchor.Path
 }
 
-type place struct {
-	side string
-	line int
-}
-
 // cardsKey is what the threads' frames put between a screen's lines are made for: the rows
 // are made again when it changes.
 func (m *Model) cardsKey() string {
@@ -182,243 +176,35 @@ func (d *diffState) build(m *Model) {
 		}
 	}
 	sameDiff := d.rowsDiff == sd
-	defer func() {
-		d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
-		m.md.record, d.mdJobs = record, jobs
-		d.cards = false
-		for _, r := range d.rows {
-			if r.kind == rowCard {
-				d.cards = true
-				break
-			}
+	d.rows = nil // (the rows before are not read while the new ones are made)
+	d.rows = newRowMaker(d, m, f, w).rows()
+	d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
+	m.md.record, d.mdJobs = record, jobs
+	d.cards = false
+	for _, r := range d.rows {
+		if r.kind == rowCard {
+			d.cards = true
+			break
 		}
-		if !keep {
-			// Another file: a range on the file before means nothing here.
-			if d.anchor >= 0 {
-				d.anchor = -1
-				m.setStatus(tDiffRangeDropped.In(m.lang))
-			}
-			return
-		}
-		d.keepCursor(cur)
-		if d.anchor < 0 {
-			return
-		}
-		d.anchor = -1
-		if i := d.find(anc); sameDiff && i >= 0 {
-			d.anchor = i
-		} else {
+	}
+	if !keep {
+		// Another file: a range on the file before means nothing here.
+		if d.anchor >= 0 {
+			d.anchor = -1
 			m.setStatus(tDiffRangeDropped.In(m.lang))
 		}
-	}()
-	d.rows = nil
-	var ths, fileThs []readmodel.Thread
-	wide := 0 // the comments on the whole pull request
-	// The fix commits' diff has the lines of each commit, not the head's: no thread is
-	// at its lines.
-	threads := m.ov != nil && m.dview.rng.mode != app.RangeThread
-	if threads {
-		for _, th := range m.ov.Threads {
-			switch {
-			case th.Anchor != nil:
-				if threadPath(th) == f.Path {
-					ths = append(ths, th)
-				}
-			case fileThread(th):
-				if th.GitHub.Path == f.Path {
-					fileThs = append(fileThs, th)
-				}
-			case th.About != nil:
-				// The title's and the body's are on their own screen (bodyview.go).
-			default:
-				wide += commentCount(th)
-			}
-		}
-	}
-	numW := numWidth(f)
-	col := 2*numW + 4 // the cells after the cursor's mark to the start of a line's text
-	if w < 60 {
-		col = 1
-	}
-	cardW := max(w-1-col, 1)
-	var rows []row
-	if sd.Note != "" {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
-	}
-	if wide > 0 {
-		text := tDiffPRWide.N(m.lang, wide, wide)
-		if beforePR(m.ov) {
-			text = tDiffChangeWide.N(m.lang, wide, wide)
-		}
-		rows = append(rows, row{kind: rowInfo, dim: true, text: text})
-	}
-	if m.dview.rng.mode == app.RangeThread && !m.ownFixRange() {
-		// Since a thread on another person's pull request (openspec/changes/archive/
-		// 2026-12-06-review-others design-review.md 4.2). The fix commits' diff of one's own
-		// change says what it is around it (rangeTitle, rangeNotes, fixSideLines).
-		text := tDiffSinceThread.F(m.lang, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
-		if th := m.findThread(m.dview.rng.thread); th != nil {
-			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
-		}
-		rows = append(rows, row{kind: rowInfo, text: text}, row{kind: rowInfo, dim: true, text: tDiffFixNote.In(m.lang)})
-	}
-	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
-	// that has that text written in it is not warned of.
-	if f.Marked {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: tDiffMarked.In(m.lang)})
-	}
-	if f.OldPath != "" {
-		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
-	}
-	thread := func(th readmodel.Thread) []row { return d.threadCard(m, th, col, col, cardW) }
-	// A band's row is told by its id (block), not by its text of counts and rules, so that
-	// the cursor on it stays there when the rows are made again.
-	group := func(id, title string, ths []readmodel.Thread) []row {
-		if len(ths) == 0 {
-			return nil
-		}
-		out := []row{{kind: rowInfo, dim: true, block: "band:" + id, text: band(title, w)}}
-		for _, th := range ths {
-			out = append(out, thread(th)...)
-		}
-		return out
-	}
-	// A file's comments (GitHub's file threads) at its top, before the hunks (design-diff.md
-	// 2.7).
-	rows = append(rows, group("file", tGroupFile.F(m.lang, len(fileThs)), fileThs)...)
-	if f.Binary {
-		rows = append(rows, row{kind: rowInfo, text: tBinary.In(m.lang)})
-		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
-	if n := lineCount(f); n > largeLines && !d.open[m.rowsKey(f)] {
-		rows = append(rows, row{kind: rowLarge, warn: true, text: tDiffLarge.F(m.lang, n)})
-		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
+	d.keepCursor(cur)
+	if d.anchor < 0 {
 		return
 	}
-
-	// Since the last hand-off, the base's side is the head handed off, not the change's
-	// base: a thread on the base's side has no line here (design.md 3.3: 範囲の中にない行
-	// のスレッドは出さない).
-	narrow := m.sinceNarrowed()
-	at := map[place][]readmodel.Thread{}
-	var outdated []readmodel.Thread
-	type span struct {
-		side      string
-		from, to  int
-		shapeOfIt lineShape
+	d.anchor = -1
+	if i := d.find(anc); sameDiff && i >= 0 {
+		d.anchor = i
+	} else {
+		m.setStatus(tDiffRangeDropped.In(m.lang))
 	}
-	var spans []span
-	for _, th := range ths {
-		if isOutdated(th) {
-			outdated = append(outdated, th)
-			continue
-		}
-		if narrow && th.Anchor.Side == "LEFT" {
-			continue
-		}
-		cur := th.Anchor.Current
-		p := place{th.Anchor.Side, cur.Line}
-		at[p] = append(at[p], th)
-		if cur.StartLine > 0 && cur.StartLine < cur.Line {
-			spans = append(spans, span{th.Anchor.Side, cur.StartLine, cur.Line, threadShape(th)})
-		}
-	}
-	// ranged is the shape of the first range thread over line l (design-diff.md 2.3: one bar
-	// when they overlap, in the first one's color).
-	ranged := func(l readmodel.DiffLine) (lineShape, bool) {
-		for _, s := range spans {
-			n := l.New
-			if s.side == "LEFT" {
-				if l.Kind == "add" {
-					continue
-				}
-				n = l.Old
-			} else if l.Kind == "del" {
-				continue
-			}
-			if n >= s.from && n <= s.to {
-				return s.shapeOfIt, true
-			}
-		}
-		return 0, false
-	}
-	placed := map[string]bool{}
-	var body [][]row // each hunk's rows
-	for hi, h := range f.Hunks {
-		hr := []row{{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}}
-		for li, l := range h.Lines {
-			r := row{kind: rowLine, hunk: hi, line: l, lineAt: li, numW: numW}
-			r.rangeShape, r.ranged = ranged(l)
-			hr = append(hr, r)
-			var here []readmodel.Thread
-			if l.Kind != "del" {
-				here = append(here, at[place{"RIGHT", l.New}]...)
-			}
-			if l.Kind != "add" {
-				here = append(here, at[place{"LEFT", l.Old}]...)
-			}
-			for _, th := range here {
-				if !placed[th.ID] {
-					placed[th.ID] = true
-					hr = append(hr, thread(th)...)
-				}
-			}
-		}
-		body = append(body, hr)
-	}
-	// The threads on lines outside the hunks, in the order of their lines between the hunks
-	// before and after them, each under a band naming its line (design-diff.md 2.5; the
-	// line itself is read in stage 2).
-	before := make([][]readmodel.Thread, len(f.Hunks)+1)
-	if !narrow {
-		var lost []readmodel.Thread
-		for _, th := range ths {
-			if !placed[th.ID] && !isOutdated(th) {
-				lost = append(lost, th)
-			}
-		}
-		sort.SliceStable(lost, func(i, j int) bool { return lost[i].Anchor.Current.Line < lost[j].Anchor.Current.Line })
-		for _, th := range lost {
-			line, hi := th.Anchor.Current.Line, len(f.Hunks)
-			for i, h := range f.Hunks {
-				start := h.NewStart
-				if th.Anchor.Side == "LEFT" {
-					start = h.OldStart
-				}
-				if start > line {
-					hi = i
-					break
-				}
-			}
-			before[hi] = append(before[hi], th)
-		}
-	}
-	outside := func(ths []readmodel.Thread) []row {
-		var out []row
-		last := ""
-		for _, th := range ths {
-			line := th.Anchor.Current.Line
-			if id := "band:out:" + th.Anchor.Side + ":" + itoa(line); id != last {
-				out = append(out, row{kind: rowInfo, dim: true, block: id, text: band(tDiffOutside.F(m.lang, line), w)})
-				last = id
-				// The head's line under the band (design-diff.md 2.5): a LEFT line is not on
-				// the head, so its band is all.
-				if th.Anchor.Side == "RIGHT" {
-					out = append(out, d.headRows(m, th, id, numW)...)
-				}
-			}
-			out = append(out, thread(th)...)
-		}
-		return out
-	}
-	for hi, hr := range body {
-		rows = append(rows, outside(before[hi])...)
-		rows = append(rows, hr...)
-	}
-	rows = append(rows, outside(before[len(f.Hunks)])...)
-	// The outdated threads at the file's end (design-diff.md 2.6), folded at first.
-	d.rows = append(rows, group("outdated", tGroupOutdated.F(m.lang, len(outdated)), outdated)...)
 }
 
 // lineCount is how many lines f's diff has.
