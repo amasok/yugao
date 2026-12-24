@@ -81,7 +81,7 @@ When GitHub changes how its screens are made, the extension may no longer be abl
 1. Run `yugao chrome install` again
 2. Press yugao's reload button in `chrome://extensions`
 3. Reload the GitHub pages that are open
-4. Restart the MCP servers (`yugao mcp`) of running agents (an older one does not know a thread that is only a question)
+4. Restart any running TUI and the MCP servers (`yugao mcp`) of running agents (an older one does not know a thread that is only a question)
 
 While the versions of the extension and yugao differ, the panel says "yugao and the extension are of different versions" and neither reads nor writes.
 
