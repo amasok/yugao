@@ -208,7 +208,7 @@ type Cross struct {
 
 	mu         sync.Mutex
 	last       map[string]readmodel.CrossRepo // each repository's last reading that worked
-	peeking    map[string]bool
+	peeking    map[string]*peekRun
 	othersAt   time.Time   // when the others' pull requests were last read
 	othersKey  string      // the GitHub repositories (lower case, sorted) then read
 	gate       *GitHubGate // the pause after GitHub's rate limit, shared (cross_gate.go)
@@ -261,7 +261,7 @@ const (
 func NewCross(reg Registry, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
 	return &Cross{reg: reg, peeker: peeker, others: others, syncers: syncers, clock: clock, gate: NewGitHubGate(),
 		othersReadAt: map[string]time.Time{}, othersParts: map[string]othersPart{},
-		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
+		last: map[string]readmodel.CrossRepo{}, peeking: map[string]*peekRun{}, tried: map[string]time.Time{},
 		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait,
 		othersMax: othersTimeout}
 }
@@ -336,8 +336,8 @@ func (c *Cross) Rows(ctx context.Context) ([]readmodel.CrossRepo, Registration, 
 	return out, reg, nil
 }
 
-// Peek reads one registered repository. A reading of it already running is not doubled:
-// the last reading is given. A reading that fails as busy or out of time, or does not
+// Peek reads one registered repository. A reading of it already running is not doubled: it
+// is waited for first (startPeek). A reading that fails as busy or out of time, or does not
 // come back within peekMax, gives the last one that worked, marked Stale; the reading
 // left behind counts as running until it comes back.
 func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
@@ -356,43 +356,70 @@ func (c *Cross) Peek(ctx context.Context, name string) readmodel.CrossRepo {
 // errPeekRunning is a reading of a repository while another of it runs.
 var errPeekRunning = i18n.Errorf(tReading)
 
+// peekRun is a running reading of a repository: done is closed when it comes back, late
+// when it has not within peekMax.
+type peekRun struct{ done, late chan struct{} }
+
 // peek reads name, at most peekMax, keeping what worked as the last reading. The error is
 // a reading not to be trusted to be current (busy, out of time, still running).
 func (c *Cross) peek(ctx context.Context, name string) (readmodel.CrossRepo, error) {
 	unread := func(why string) readmodel.CrossRepo {
 		return readmodel.CrossRepo{Key: name, Name: name, Status: readmodel.CrossUnreadable, Reason: termsafe.TextOf(why), Worktrees: -1}
 	}
-	c.mu.Lock()
-	if c.peeking[name] {
-		c.mu.Unlock()
-		return unread(tReading.In(i18n.Default())), errPeekRunning
+	run, err := c.startPeek(ctx, name)
+	if err != nil {
+		return unread(tReading.In(i18n.Default())), err
 	}
-	c.peeking[name] = true
-	c.mu.Unlock()
 	type got struct {
 		r   readmodel.CrossRepo
 		err error
 	}
 	ch := make(chan got, 1)
+	t := time.AfterFunc(c.peekMax, func() { close(run.late) })
 	go func() {
 		r, err := c.peeker.Peek(ctx, name)
+		t.Stop()
 		c.mu.Lock()
 		delete(c.peeking, name)
 		if err == nil {
 			c.last[name] = r
 		}
 		c.mu.Unlock()
+		close(run.done)
 		ch <- got{r, err}
 	}()
-	t := time.NewTimer(c.peekMax)
-	defer t.Stop()
 	select {
 	case g := <-ch:
 		return g.r, g.err
-	case <-t.C:
+	case <-run.late:
 		return unread(tTimedOut.In(i18n.Default())), errPeekRunning
 	case <-ctx.Done():
 		return unread(tTimedOut.In(i18n.Default())), ctx.Err()
+	}
+}
+
+// startPeek records a reading of name as running. One already running is waited for first,
+// until its peekMax: the view's reading and the sync's (targets) begin together when the
+// view opens and on g, and the view would show "reading" in place of the store until the
+// store changed (#127). One past its peekMax (a hung store) is not waited for.
+func (c *Cross) startPeek(ctx context.Context, name string) (*peekRun, error) {
+	for {
+		c.mu.Lock()
+		cur := c.peeking[name]
+		if cur == nil {
+			run := &peekRun{done: make(chan struct{}), late: make(chan struct{})}
+			c.peeking[name] = run
+			c.mu.Unlock()
+			return run, nil
+		}
+		c.mu.Unlock()
+		select {
+		case <-cur.done:
+		case <-cur.late:
+			return nil, errPeekRunning
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 }
 
