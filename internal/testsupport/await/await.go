@@ -35,9 +35,11 @@ func Until(tb testing.TB, what string, ok func() bool) {
 
 // Poll looks at ok until it is true, for Max at most, and reports whether it was: Until for
 // a caller that has more to say when it was not, or that is not the test's goroutine.
-func Poll(ok func() bool) bool { return pollFor(Max, ok) }
+func Poll(ok func() bool) bool { return PollFor(Max, ok) }
 
-func pollFor(limit time.Duration, ok func() bool) bool {
+// PollFor is Poll for limit at most, for a package with a bound of its own (internal/tui's
+// screenWait, longer under -race). A test that passes does not wait for it either.
+func PollFor(limit time.Duration, ok func() bool) bool {
 	end := time.Now().Add(limit)
 	for gap := firstGap; ; gap = min(2*gap, lastGap) {
 		if ok() {

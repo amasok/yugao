@@ -8,7 +8,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
@@ -53,12 +53,16 @@ type frames struct {
 	mu     *sync.Mutex
 	all    *[]string
 	screen *atomic.Value
+	work   *work // the commands that have not ended, for settle
 }
 
-func (p frames) Init() tea.Cmd { return p.m.Init() }
+func (p frames) Init() tea.Cmd { return p.work.keep(p.m.Init()) }
 func (p frames) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if p.work.answered(msg) {
+		return p, nil
+	}
 	_, cmd := p.m.Update(msg)
-	return p, cmd
+	return p, p.work.keep(cmd)
 }
 func (p frames) View() tea.View {
 	v := p.m.View()
@@ -77,24 +81,25 @@ type frameRun struct {
 
 func startFrames(t *testing.T, opt Options, w, h int) *frameRun {
 	t.Helper()
-	p := frames{m: New(context.Background(), opt), mu: &sync.Mutex{}, all: &[]string{}, screen: &atomic.Value{}}
+	p := frames{m: New(context.Background(), opt), mu: &sync.Mutex{}, all: &[]string{}, screen: &atomic.Value{}, work: newWork()}
 	p.screen.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(w, h))
+	p.work.runs(tm)
 	t.Cleanup(func() { _ = tm.Quit() })
 	return &frameRun{t: t, tm: tm, p: p}
 }
 
 func (r *frameRun) waitFor(want string) {
 	r.t.Helper()
-	deadline := time.Now().Add(screenWait)
-	for time.Now().Before(deadline) {
-		if strings.Contains(r.p.screen.Load().(string), want) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !await.PollFor(screenWait, func() bool { return strings.Contains(r.screen(), want) }) {
+		r.t.Fatalf("the screen did not show %q:\n%s", want, r.screen())
 	}
-	r.t.Fatalf("the screen did not show %q:\n%s", want, r.p.screen.Load())
 }
+
+func (r *frameRun) screen() string { return r.p.screen.Load().(string) }
+
+// settle is run.settle: every frame of what the keys did is kept then.
+func (r *frameRun) settle() { r.t.Helper(); r.p.work.settle(r.t, "", r.screen) }
 
 func (r *frameRun) key(keys ...string) {
 	for _, k := range keys {
@@ -169,7 +174,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	r.key("esc", "y")
 	r.key("?")
 	r.key("x")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	r.checkAll()
 }
 
@@ -301,7 +306,8 @@ func TestHostileBranchName(t *testing.T) {
 	r.waitFor("● あなたの番")
 	r.key("enter")
 	r.key("d")
+	r.settle()
 	r.key("q", "q")
-	time.Sleep(100 * time.Millisecond)
+	r.settle()
 	r.checkAll()
 }

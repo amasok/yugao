@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -83,6 +84,12 @@ func pump(c *CrossModel, cmd tea.Cmd, d time.Duration) {
 // pumpQuick is how long pump waits for a command before running the next one.
 const pumpQuick = 300 * time.Millisecond
 
+// pumpWaits reports whether the pump of test ran every command and waits for the ones it
+// set aside.
+func pumpWaits(test string) bool {
+	return await.Blocked("reflect.Select(", "tui.pump(", "tui."+test+"(")
+}
+
 // timerMsg reports whether msg is what one of the models' timers returns (tea.Tick).
 func timerMsg(msg tea.Msg) bool {
 	switch msg := msg.(type) {
@@ -123,7 +130,10 @@ func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
 	opt := cf.options()
 	enter := opt.Enter
 	opt.Enter = func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
-		time.Sleep(2 * pumpQuick) // the load: a slow machine, not a wait for something
+		// The load, a slow machine: it opens only once pump gave up on it.
+		if !await.Poll(func() bool { return pumpWaits("TestCrossPumpWaitsForSlowEnter") }) {
+			t.Error("pump did not set the slow command aside")
+		}
 		return enter(ctx, name, migrate, from)
 	}
 	cf.register(t, "repo", "web")

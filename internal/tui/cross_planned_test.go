@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -82,17 +82,13 @@ func (r *crossRun) waitRead() {
 // waitModel waits until ok holds of the view (under its lock), or fails.
 func (r *crossRun) waitModel(what string, ok func(*CrossModel) bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(screenWait)
-	for time.Now().Before(deadline) {
+	if !await.PollFor(screenWait, func() bool {
 		r.c.mu.Lock()
-		done := ok(r.c)
-		r.c.mu.Unlock()
-		if done {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+		defer r.c.mu.Unlock()
+		return ok(r.c)
+	}) {
+		r.t.Fatalf("the view did not come to %s in %v:\n%s", what, screenWait, r.screen())
 	}
-	r.t.Fatalf("the view did not come to %s in %v:\n%s", what, screenWait, r.screen())
 }
 
 // toPlanned opens the dashboard's section 3 and puts the cursor on the planned branch row
@@ -254,7 +250,7 @@ func TestCrossPlannedPlaceRefusedOnBrokenRegistration(t *testing.T) {
 	r := startCross(t, opt)
 	r.waitUntil("the refusal", screenWait, func(s string) bool { return strings.Contains(s, "repos.toml") })
 	r.key("P")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	if strings.Contains(r.screen(), "PR 予定の場所: worktree") {
 		t.Fatalf("the entry opened:\n%s", r.screen())
 	}

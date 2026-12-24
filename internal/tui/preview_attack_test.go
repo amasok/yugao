@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -95,10 +96,9 @@ func TestPreviewHostileFile(t *testing.T) {
 	r.openPreview("docs/d.md")
 	r.waitUntil("drawn", screenWait, func(s string) bool { return strings.Contains(s, "Title") && !strings.Contains(s, "# Title") })
 	r.waitFor("⟨https://evil.example/ok⟩")
-	for i := 0; i < 5; i++ {
-		assertTermSafe(t, "drawn", r.raw())
-		time.Sleep(30 * time.Millisecond)
-	}
+	assertTermSafe(t, "drawn", r.raw())
+	r.settle()
+	assertTermSafe(t, "all drawn", r.raw())
 	r.key("m")
 	r.waitFor("# Title")
 	assertTermSafe(t, "raw", r.raw())
@@ -133,11 +133,11 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	// and on a busy machine it was not yet read when "d 差分" (on the keys' line from the
 	// start) showed (#149). Each key below waits for the screen it goes to, not a time.
 	r.waitFor("スレッド (")
-	for i := 0; i < 3; i++ {
-		time.Sleep(100 * time.Millisecond)
-		assertTermSafe(t, "overview", r.raw())
-	}
+	assertTermSafe(t, "overview", r.raw())
+	r.settle() // the Markdown is drawn off the UI's goroutine
+	assertTermSafe(t, "overview drawn", r.raw())
 	r.key("m")
+	r.settle()
 	assertTermSafe(t, "overview raw", r.raw())
 	const threadsKeys, threadKeys = "f 絞る  ? すべて", "r 書く"
 	r.key("t")
@@ -145,9 +145,10 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		r.key("enter")
 		r.waitFor(threadKeys)
-		time.Sleep(300 * time.Millisecond)
+		r.settle()
 		assertTermSafe(t, "thread", r.raw())
 		r.key("m")
+		r.settle()
 		assertTermSafe(t, "thread raw", r.raw())
 		r.key("m", "q")
 		r.waitFor(threadsKeys)
@@ -160,7 +161,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	r.tm.Send(tea.PasteMsg{Content: hostile})
 	r.key("ctrl+p")
 	r.waitFor("整形の確認")
-	time.Sleep(200 * time.Millisecond)
+	r.settle()
 	assertTermSafe(t, "input preview", r.raw())
 }
 
@@ -187,7 +188,10 @@ func TestPreviewTooBig(t *testing.T) {
 			r.openPreview("docs/d.md")
 			r.waitUntil(tc.want, screenWait, func(s string) bool { return strings.Contains(s, "プレビューしません") })
 			r.key("c", "j", "G", "m")
-			time.Sleep(100 * time.Millisecond)
+			r.settle()
+			if s := r.screen(); !strings.Contains(s, tc.want) {
+				t.Errorf("previewed after the keys:\n%s", s)
+			}
 		})
 	}
 }
@@ -217,12 +221,6 @@ func TestPreviewJustUnderLimits(t *testing.T) {
 	}
 }
 
-func goroutines() int {
-	runtime.GC()
-	time.Sleep(50 * time.Millisecond)
-	return runtime.NumGoroutine()
-}
-
 // Scrolling a long file and reading it again many times does not leave goroutines behind,
 // and the keys keep working.
 func TestPreviewNoGoroutineGrowth(t *testing.T) {
@@ -235,7 +233,8 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 	r := start(t, f.options())
 	r.openPreview("docs/d.md")
 	r.waitFor("block 0")
-	before := goroutines()
+	r.settle()
+	before := runtime.NumGoroutine()
 	ctx := context.Background()
 	for i := 0; i < 4; i++ {
 		f.repo.Write("docs/d.md", fmt.Sprintf("round %d\n\n", i)+b.String())
@@ -253,8 +252,10 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 	r.waitFor("block 2999")
 	r.key("g", "g")
 	r.waitFor("round 3")
-	if after := goroutines(); after > before+10 {
-		t.Errorf("goroutines went from %d to %d", before, after)
+	r.settle()
+	// The ones that are ending may still be there for a moment; one left behind stays.
+	if !await.Poll(func() bool { return runtime.NumGoroutine() <= before+10 }) {
+		t.Errorf("goroutines went from %d to %d", before, runtime.NumGoroutine())
 	}
 }
 

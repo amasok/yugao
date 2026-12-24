@@ -146,7 +146,7 @@ func TestWebKeysDisabled(t *testing.T) {
 	w.key("W")
 	w.waitFor("Web の承認は設定で無効です")
 	w.key("a", "y")
-	time.Sleep(100 * time.Millisecond)
+	w.settle()
 	if w.regs.calls.Load() != 0 || w.opened.Load() != 0 {
 		t.Error("a registration started while disabled")
 	}
@@ -188,11 +188,12 @@ func TestWebKeysSavesOnlyOnY(t *testing.T) {
 // in (the token's second use) only after it (issue #83).
 func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
 	t.Parallel()
-	w := startWebSettle(t, true, 2*time.Second)
+	w := startWebSettle(t, true, time.Hour)
 	w.received()
+	w.clk.add(time.Hour - time.Minute)
 	w.key("y")
 	w.waitFor("ブラウザが開くのを待っています")
-	time.Sleep(100 * time.Millisecond)
+	w.quietRegistering()
 	if w.keys.addedN() != 0 {
 		t.Fatal("saved before the browser had time to come")
 	}
@@ -200,7 +201,7 @@ func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
 	w.reg.interrupt()
 	w.waitFor("割り込みがありました")
 	w.key("y")
-	time.Sleep(100 * time.Millisecond)
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved after an interruption")
 	}
@@ -209,9 +210,9 @@ func TestWebKeysYWaitsForTheBrowser(t *testing.T) {
 // After the wait, y saves.
 func TestWebKeysYAfterTheWait(t *testing.T) {
 	t.Parallel()
-	w := startWebSettle(t, true, 300*time.Millisecond)
+	w := startWebSettle(t, true, time.Hour)
 	w.received()
-	time.Sleep(400 * time.Millisecond)
+	w.clk.add(time.Hour)
 	w.key("y")
 	w.waitFor("を登録しました")
 	if w.keys.addedN() != 1 {
@@ -225,7 +226,7 @@ func TestWebKeysNSavesNothing(t *testing.T) {
 	w.received()
 	w.key("n")
 	w.waitFor("登録しませんでした")
-	time.Sleep(100 * time.Millisecond)
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved on n")
 	}
@@ -240,7 +241,7 @@ func TestWebKeysInterruptedWhileAsked(t *testing.T) {
 	w.reg.interrupt()
 	w.waitFor("割り込みがありました")
 	w.key("y")
-	time.Sleep(100 * time.Millisecond)
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved after an interruption")
 	}
@@ -269,7 +270,7 @@ func TestWebKeysTimeout(t *testing.T) {
 	w.reg.give(webauthn.Credential{}, app.ErrWebRegistrationTimeout)
 	w.waitFor("時間内に登録が届きませんでした")
 	w.key("y")
-	time.Sleep(100 * time.Millisecond)
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved after the time ran out")
 	}

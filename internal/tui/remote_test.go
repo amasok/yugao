@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // A place given through the socket (tui-open design-tui.md 1・4・5 章).
@@ -416,12 +417,15 @@ func TestRemoteDeliver(t *testing.T) {
 		t.Errorf("no view: %q %q %q", st, why, ref)
 	}
 	// The first is still in the channel: the second replaces it.
+	r.wait = time.Minute // (it waits for the answer below, however slow the machine)
 	done := make(chan string, 1)
 	go func() {
 		st, why, _ := r.Deliver(RemotePlace{Target: "acme/api#2", Approval: false}, "cli", time.Now())
 		done <- st + " " + why
 	}()
-	time.Sleep(10 * time.Millisecond)
+	await.Until(t, "the second waits for its answer", func() bool {
+		return await.Blocked("[select", "tui.(*Remote).Deliver(", "tui.TestRemoteDeliver.")
+	})
 	m := <-r.ch
 	if m.target != "acme/api#2" {
 		t.Errorf("taken %q", m.target)

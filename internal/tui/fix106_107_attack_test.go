@@ -125,7 +125,7 @@ func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
 	openPublish(r)
 	r.waitFor("someone00")
 	r.key("ctrl+b")
-	time.Sleep(100 * time.Millisecond)
+	r.settle()
 	if s := r.screen(); !strings.Contains(s, "someone00") {
 		t.Fatalf("ctrl+b at the top scrolled:\n%s", s)
 	}

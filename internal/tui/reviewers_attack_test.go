@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -134,13 +135,7 @@ func (f *pubFixture) reviewWrites() []fakegithub.Write {
 
 func (f *pubFixture) waitWrites(t *testing.T, n int) []fakegithub.Write {
 	t.Helper()
-	deadline := time.Now().Add(screenWait)
-	for time.Now().Before(deadline) {
-		if w := f.reviewWrites(); len(w) >= n {
-			return w
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	await.PollFor(screenWait, func() bool { return len(f.reviewWrites()) >= n })
 	return f.reviewWrites()
 }
 
@@ -247,7 +242,7 @@ func TestPublishReviewersNonePickedAsksNobody(t *testing.T) {
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
 	r.waitFor("PR の作成 ✓")
-	time.Sleep(300 * time.Millisecond)
+	r.settle()
 	if ws := f.reviewWrites(); len(ws) != 0 {
 		t.Errorf("asked %+v with none picked", ws)
 	}
@@ -348,7 +343,7 @@ func TestPublishReviewersUnknownTypedName(t *testing.T) {
 	}
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
-	time.Sleep(300 * time.Millisecond)
+	r.settle()
 	if ws := f.reviewWrites(); len(ws) != 0 {
 		t.Errorf("asked %+v", ws)
 	}
@@ -532,10 +527,8 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 		if !any {
 			break
 		}
-		r.key("space")
-		time.Sleep(50 * time.Millisecond)
-		r.key("j")
-		time.Sleep(50 * time.Millisecond)
+		r.key("space", "j")
+		r.settle()
 	}
 	r.key("y")
 	r.waitFor("送るものがありません")

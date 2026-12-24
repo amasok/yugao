@@ -16,14 +16,10 @@ import (
 // why (docs/design/adr/0123-no-sleep-in-tests.md): only a look again at what tells nobody,
 // in the shared tool, and what only the machine's clock can show.
 var sleepsAllowed = map[string]string{
-	"internal/testsupport/await/await.go pollFor": "between two looks at what tells nobody (Until, Poll)",
+	"internal/testsupport/await/await.go PollFor": "between two looks at what tells nobody (Until, Poll)",
 	"internal/localsock/sock_attack_test.go TestReadLineAttackTrickle": "a byte every 40 ms is the attack: the reader's own deadline " +
 		"(on the machine's clock, on a socket) must end it",
 }
-
-// sleepsLeft are the waits not gone yet, by folder: a folder may have fewer (lower the
-// number then), not more. internal/tui is the second stage of #127.
-var sleepsLeft = map[string]int{"internal/tui": 60}
 
 // TestTestsDoNotSleep checks that no test and no package of testsupport waits a fixed time:
 // a test waits for what happens (internal/testsupport/await), or passes the time on a clock
@@ -34,7 +30,7 @@ func TestTestsDoNotSleep(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bad []string
-	used, left := map[string]bool{}, map[string][]string{}
+	used := map[string]bool{}
 	fset := token.NewFileSet()
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -56,15 +52,10 @@ func TestTestsDoNotSleep(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
 		for _, w := range fixedWaits(fset, f) {
-			place := rel + " " + w.fn
-			switch {
-			case sleepsAllowed[place] != "":
+			if place := rel + " " + w.fn; sleepsAllowed[place] != "" {
 				used[place] = true
-			case sleepsLeft[dir] > 0:
-				left[dir] = append(left[dir], w.at(rel))
-			default:
+			} else {
 				bad = append(bad, w.at(rel))
 			}
 		}
@@ -77,13 +68,6 @@ func TestTestsDoNotSleep(t *testing.T) {
 	for place := range sleepsAllowed {
 		if !used[place] {
 			t.Errorf("%s waits no fixed time: take it out of sleepsAllowed", place)
-		}
-	}
-	for dir, n := range sleepsLeft {
-		if got := left[dir]; len(got) > n {
-			t.Errorf("%s waits a fixed time in %d places, %d before (ADR 0123):\n  %s", dir, len(got), n, strings.Join(got, "\n  "))
-		} else if len(got) < n {
-			t.Errorf("%s waits a fixed time in %d places: lower its number (%d) in sleepsLeft", dir, len(got), n)
 		}
 	}
 }
