@@ -11,9 +11,9 @@
 
 ## 1. 今の動きをテストで固める (本番のコードは変えない)
 
-- [ ] 1.1 `internal/app/screen_fields_test.go`: 6 つの Preview の欄の扱いの表 (design.md 2.3 (a))
-- [ ] 1.2 `internal/app/screen_range_test.go`: 種類 × 組・ブラウザ・権限の表。期待は手で書く
-- [ ] 1.3 指紋の値の固定: `internal/domain/outbox/digest_golden_test.go`、`domain/review/link_test.go`、`internal/app/groups_test.go`
+- [x] 1.1 `internal/app/screen_fields_test.go`: 6 つの Preview の欄の扱いの表 (design.md 2.3 (a))
+- [x] 1.2 `internal/app/screen_range_test.go`: 種類 × 組・ブラウザ・権限の表。期待は手で書く
+- [x] 1.3 指紋の値の固定: `internal/domain/outbox/digest_golden_test.go`、`domain/review/link_test.go`、`internal/app/groups_test.go`
 - [ ] 1.4 `internal/tui/confirm_guard_test.go`: 貼り付け・`busy`・結果ごとの終わり方 (画面を閉じた後も)・`cleanErr` (design-tui.md 3 章)
 - [ ] 1.5 `internal/tui/publish_view_test.go`: `pubView` が渡す入力が `ApproveInputOf` と同じ
 - [ ] 1.6 `internal/webui/begin_changed_test.go`: 指紋が同じでも、注意書き・最後の承認が変われば外す
