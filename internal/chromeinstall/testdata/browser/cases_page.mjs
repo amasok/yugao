@@ -5,6 +5,7 @@
 //   npm run chrome:page [-- <part of a case's name>]
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import attacks from './cases_page_attack.mjs';
 import { FILES, hashOf } from './github.mjs';
 import { FakeHost, launch, sleep, tempDir, until, word } from './lib.mjs';
 
@@ -458,6 +459,8 @@ const cases = {
     assert.deepEqual(host.of('check')[0].places[0].rows.map(r => [r.line, Buffer.byteLength(r.text), r.cut]), [[2, 4095, true], [1, 1, undefined], [3, 4096, true]]);
   } },
 };
+
+Object.assign(cases, attacks({ F, G, MOD, URL42, cell, under, empty, sample }));
 
 async function run(name, { f, query = '', files, pr = sample }) {
   const host = await new FakeHost().start(), dir = tempDir();
