@@ -1,0 +1,261 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// What differs by the kind of a confirmation screen (openspec/changes/approval-flow design.md
+// 2.2), in two tables: screenKinds, which needs no Publish (the groups' digest and
+// discarding, and a challenge's check, have none), and Publish.screenFlow. A kind is added
+// to both, to review.GroupKinds and to readmodel's list; approval_kinds_test.go fails when
+// one is forgotten. The fast-forward is in neither: it does not pass the outbox.
+
+// screenKind is a kind of confirmation screen. What is not written is refused: a kind is
+// approved in a group, or in the browser, only when its row says so.
+type screenKind struct {
+	name string   // readmodel.Screen*
+	op   actor.Op // what the writer who approves it needs
+	// group and web: it may be approved in a group, and in the browser. (Whether this one
+	// screen may be is asked besides: webui's whyNotWeb. kindsOf must not give the browser's
+	// list a kind with web false: its screen is an error there.)
+	group, web bool
+	// is reports whether a screen is of this kind: a value of its very type.
+	is func(readmodel.Screen) bool
+	// put writes a screen of this kind in what the browser's screen is made of.
+	put func(*readmodel.ApprovalScreenIn, readmodel.Screen) error
+	// picks is a screen of this kind with the browser's picks put on a copy; nil: nothing
+	// can be picked on it.
+	picks func(readmodel.Screen, WebPicks) (readmodel.Screen, error)
+	// materials are what the group's digest is made of for this kind (GroupDigest).
+	materials func(ReadTx, review.Change) ([]any, error)
+	// discard throws away the agent's proposal when its group is discarded; nil: this kind
+	// has none. The TUI's question (discardText) says the same kinds.
+	discard func(Tx, actor.Actor, time.Time, review.ChangeID) error
+}
+
+// screenRow is a screenKind as written in the table, on its own type of screen T.
+type screenRow[T readmodel.Screen] struct {
+	op         actor.Op
+	group, web bool
+	put        func(*readmodel.ApprovalScreenIn, *T)
+	picks      func(T, WebPicks) (readmodel.Screen, error)
+	materials  func(ReadTx, review.Change) ([]any, error)
+	discard    func(Tx, actor.Actor, time.Time, review.ChangeID) error
+}
+
+// kindOf is row as a screenKind, of T's kind.
+func kindOf[T readmodel.Screen](row screenRow[T]) screenKind {
+	var zero T
+	k := screenKind{name: zero.ScreenKind(), op: row.op, group: row.group, web: row.web, materials: row.materials, discard: row.discard}
+	k.is = func(s readmodel.Screen) bool {
+		_, err := screenAs[T](s)
+		return err == nil
+	}
+	k.put = func(in *readmodel.ApprovalScreenIn, s readmodel.Screen) error {
+		pv, err := screenAs[T](s)
+		if err != nil {
+			return err
+		}
+		row.put(in, &pv)
+		return nil
+	}
+	if row.picks != nil {
+		k.picks = func(s readmodel.Screen, w WebPicks) (readmodel.Screen, error) {
+			pv, err := screenAs[T](s)
+			if err != nil {
+				return nil, err
+			}
+			return row.picks(pv, w)
+		}
+	}
+	return k
+}
+
+// screenAs is s as the type of screen T: refused when it is another, nil, or a pointer to
+// one. No method of s is called.
+func screenAs[T readmodel.Screen](s readmodel.Screen) (T, error) {
+	pv, ok := s.(T)
+	if !ok {
+		return pv, i18n.Errorf(tBadScreen, s)
+	}
+	return pv, nil
+}
+
+// screenKinds are the kinds of confirmation screens, in the order of review.GroupKinds.
+var screenKinds = []screenKind{
+	kindOf(screenRow[readmodel.PublishPreview]{
+		op: actor.OpApprove, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.PublishPreview) { in.Publish = pv },
+		picks:     applyPublish,
+		materials: publishMaterials,
+	}),
+	kindOf(screenRow[readmodel.RespondPreview]{
+		op: actor.OpApproveRespond, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.RespondPreview) { in.Respond = pv },
+		picks:     applyRespond,
+		materials: respondMaterials,
+	}),
+	kindOf(screenRow[readmodel.MergePreview]{
+		op: actor.OpApproveMerge, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.MergePreview) { in.Merge = pv },
+		picks:     applyMerge,
+		materials: mergeMaterials,
+	}),
+	kindOf(screenRow[readmodel.ReviewPreview]{
+		op: actor.OpApproveReview, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.ReviewPreview) { in.Review = pv },
+		picks:     applyReview,
+		materials: reviewMaterials,
+		discard: func(tx Tx, _ actor.Actor, _ time.Time, id review.ChangeID) error {
+			return discardReviewProposalTx(tx, id)
+		},
+	}),
+	kindOf(screenRow[readmodel.EditPreview]{
+		op: actor.OpApproveEdit, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.EditPreview) { in.Edit = pv },
+		materials: editMaterials,
+		discard:   discardEditTx,
+	}),
+	kindOf(screenRow[readmodel.LinkPreview]{
+		op: actor.OpApproveLink, group: true, web: true,
+		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.LinkPreview) { in.LinkRead = pv },
+		materials: linkMaterials,
+		discard:   discardLinkProposalTx,
+	}),
+}
+
+// kindNamed is the row of the kind named name.
+func kindNamed(name string) (screenKind, bool) {
+	for _, k := range screenKinds {
+		if k.name == name {
+			return k, true
+		}
+	}
+	return screenKind{}, false
+}
+
+// webKind reports whether name is a kind the browser may approve.
+func webKind(name string) bool {
+	k, ok := kindNamed(name)
+	return ok && k.web
+}
+
+// kindOfScreen is the row of preview's kind. What is none of the screens, nil and a
+// pointer to a screen are refused here, before a method of theirs is called.
+func kindOfScreen(preview readmodel.Screen) (screenKind, error) {
+	for _, k := range screenKinds {
+		if k.is(preview) {
+			return k, nil
+		}
+	}
+	return screenKind{}, i18n.Errorf(tBadScreen, preview)
+}
+
+// approvedIn is where a screen is approved besides alone in the TUI.
+type approvedIn struct{ group, web bool }
+
+// opIn is what the writer needs to approve preview, a screen of k, in: refused where k's
+// row does not say it may be.
+func (k screenKind) opIn(preview readmodel.Screen, in approvedIn) (actor.Op, error) {
+	if in.group && !k.group || in.web && !k.web {
+		return "", i18n.Errorf(tBadScreen, preview)
+	}
+	return k.op, nil
+}
+
+// opOf is the operation approving preview, in, needs: the caller checks its writer has it
+// before anything is read.
+func opOf(preview readmodel.Screen, in approvedIn) (actor.Op, error) {
+	k, err := kindOfScreen(preview)
+	if err != nil {
+		return "", err
+	}
+	return k.opIn(preview, in)
+}
+
+// screenFlow is what Publish does for a kind of confirmation screen.
+type screenFlow struct {
+	// prepare makes the browser's screen of a change, as the TUI opens it (nil with an
+	// error, never a screen of zero values). again: the latest approval is approved again.
+	prepare func(ctx context.Context, by actor.Actor, change string, again bool) (readmodel.Screen, error)
+	// plan checks a screen (its values, with the user's picks) before the approval's
+	// transaction. nil for link_pr, which has no outbox plan (design.md 5.4 of
+	// openspec/changes/archive/2026-12-15-link-own-pr): it is approved by Sync.planLink only.
+	plan func(ctx context.Context, preview readmodel.Screen) (approvalPlan, error)
+}
+
+// screenFlow is the flow of kind (false for a kind that is none).
+func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
+	switch kind {
+	case readmodel.ScreenPublish:
+		return screenFlow{prepareWith(p.Prepare),
+			planWith(func(ctx context.Context, pv readmodel.PublishPreview) (*publishPlan, error) {
+				return p.planPublish(ctx, ApproveInputOf(pv))
+			})}, true
+	case readmodel.ScreenRespond:
+		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, again bool) (readmodel.RespondPreview, error) {
+			pv, err := p.PrepareRespond(ctx, by, change, again)
+			if err == nil {
+				// As the TUI opens it: what the way of sending cannot stack is put out (#168).
+				pv.UnpickBlocked()
+			}
+			return pv, err
+		}), planWith(p.planRespond)}, true
+	case readmodel.ScreenMerge:
+		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.MergePreview, error) {
+			pv, err := p.PrepareMerge(ctx, by, change)
+			if err == nil {
+				pv.Cleanup = p.webCleanup(ctx, by, pv)
+			}
+			return pv, err
+		}), planWith(p.planMerge)}, true
+	case readmodel.ScreenReview:
+		return screenFlow{prepareWith(p.PrepareReview), planWith(p.planReview)}, true
+	case readmodel.ScreenEdit:
+		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.EditPreview, error) {
+			return p.PrepareEdit(ctx, by, change)
+		}), planWith(p.planEdit)}, true
+	case readmodel.ScreenLink:
+		return screenFlow{prepare: prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.LinkPreview, error) {
+			// GitHub read again as the TUI's L reads it (design.md 4.2): of the scope, else the
+			// registered repository, never repo_meta alone.
+			if p.sync == nil {
+				return readmodel.LinkPreview{}, ErrLinkNoReader
+			}
+			return p.sync.PrepareLink(ctx, by, change)
+		})}, true
+	}
+	return screenFlow{}, false
+}
+
+// prepareWith is a screenFlow's prepare by f.
+func prepareWith[T readmodel.Screen](f func(context.Context, actor.Actor, string, bool) (T, error)) func(context.Context, actor.Actor, string, bool) (readmodel.Screen, error) {
+	return func(ctx context.Context, by actor.Actor, change string, again bool) (readmodel.Screen, error) {
+		pv, err := f(ctx, by, change, again)
+		if err != nil {
+			return nil, err
+		}
+		return pv, nil
+	}
+}
+
+// planWith is a screenFlow's plan by f.
+func planWith[T readmodel.Screen, P approvalPlan](f func(context.Context, T) (P, error)) func(context.Context, readmodel.Screen) (approvalPlan, error) {
+	return func(ctx context.Context, preview readmodel.Screen) (approvalPlan, error) {
+		pv, err := screenAs[T](preview)
+		if err != nil {
+			return nil, err
+		}
+		pl, err := f(ctx, pv)
+		if err != nil {
+			return nil, err
+		}
+		return pl, nil
+	}
+}

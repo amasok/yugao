@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The contents' digest of a screen in an agent's group of approvals (#213,
@@ -62,75 +61,89 @@ func GroupDigest(ctx context.Context, tx ReadTx, git GroupGit, c review.Change, 
 
 // groupMaterials are the materials of change c's screen of kind, in their order.
 func groupMaterials(tx ReadTx, c review.Change, kind string) ([]any, error) {
-	switch kind {
-	case readmodel.ScreenPublish:
-		names, err := proposedNames(tx, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		return []any{"title", c.Title, "body", c.Body, "reviewers", names}, nil
-	case readmodel.ScreenRespond:
-		drafts, err := groupDrafts(tx, c)
-		if err != nil {
-			return nil, err
-		}
-		fix, err := groupFix(tx, c)
-		if err != nil {
-			return nil, err
-		}
-		names, err := proposedNames(tx, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		return []any{"drafts", drafts, "fix", fix, "reviewers", names}, nil
-	case readmodel.ScreenMerge:
-		snap, ok, err := tx.PRSnapshot(c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return []any{"pr", nil}, nil
-		}
-		methods := slices.Clone(snap.MergeMethods)
-		slices.Sort(methods)
-		return []any{"pr", []any{methods, snap.HeadOID}}, nil
-	case readmodel.ScreenReview:
-		var prop any
-		p, ok, err := tx.ReviewProposal(c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			// When it was put decides whether the screen uses it (proposalView's SentAfter).
-			prop = []any{p.Event, p.SendMode, digestOf(p.Reason), string(p.ProposedBy), p.HeadOID, digestTime(p.ProposedAt)}
-		}
-		drafts, err := groupDrafts(tx, c)
-		if err != nil {
-			return nil, err
-		}
-		return []any{"proposal", prop, "drafts", drafts}, nil
-	case readmodel.ScreenEdit:
-		e, ok, err := tx.PREdit(c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return []any{"edit", nil}, nil
-		}
-		return []any{"edit", []any{e.Title != nil, deref(e.Title), e.Body != nil, digestOf(deref(e.Body)),
-			e.SeenTitle, e.SeenBody, string(e.CreatedBy), digestTime(e.UpdatedAt)}}, nil
-	case readmodel.ScreenLink:
-		p, ok, err := tx.LinkProposal(c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return []any{"link", nil}, nil
-		}
-		return []any{"link", []any{p.Repo, p.Number, p.NodeID, p.HeadBranch, p.BaseBranch, p.HeadOID,
-			string(p.ProposedBy), digestTime(p.ProposedAt), p.ApprovalID}}, nil
+	k, ok := kindNamed(kind)
+	if !ok || !k.group || k.materials == nil {
+		return nil, review.ErrBadGroupKind
 	}
-	return nil, review.ErrBadGroupKind
+	return k.materials(tx, c)
+}
+
+func publishMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	names, err := proposedNames(tx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	return []any{"title", c.Title, "body", c.Body, "reviewers", names}, nil
+}
+
+func respondMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	drafts, err := groupDrafts(tx, c)
+	if err != nil {
+		return nil, err
+	}
+	fix, err := groupFix(tx, c)
+	if err != nil {
+		return nil, err
+	}
+	names, err := proposedNames(tx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	return []any{"drafts", drafts, "fix", fix, "reviewers", names}, nil
+}
+
+func mergeMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return []any{"pr", nil}, nil
+	}
+	methods := slices.Clone(snap.MergeMethods)
+	slices.Sort(methods)
+	return []any{"pr", []any{methods, snap.HeadOID}}, nil
+}
+
+func reviewMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	var prop any
+	p, ok, err := tx.ReviewProposal(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		// When it was put decides whether the screen uses it (proposalView's SentAfter).
+		prop = []any{p.Event, p.SendMode, digestOf(p.Reason), string(p.ProposedBy), p.HeadOID, digestTime(p.ProposedAt)}
+	}
+	drafts, err := groupDrafts(tx, c)
+	if err != nil {
+		return nil, err
+	}
+	return []any{"proposal", prop, "drafts", drafts}, nil
+}
+
+func editMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	e, ok, err := tx.PREdit(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return []any{"edit", nil}, nil
+	}
+	return []any{"edit", []any{e.Title != nil, deref(e.Title), e.Body != nil, digestOf(deref(e.Body)),
+		e.SeenTitle, e.SeenBody, string(e.CreatedBy), digestTime(e.UpdatedAt)}}, nil
+}
+
+func linkMaterials(tx ReadTx, c review.Change) ([]any, error) {
+	p, ok, err := tx.LinkProposal(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return []any{"link", nil}, nil
+	}
+	return []any{"link", []any{p.Repo, p.Number, p.NodeID, p.HeadBranch, p.BaseBranch, p.HeadOID,
+		string(p.ProposedBy), digestTime(p.ProposedAt), p.ApprovalID}}, nil
 }
 
 // groupDrafts are change c's drafts to GitHub (the replies, the conversation's comments
