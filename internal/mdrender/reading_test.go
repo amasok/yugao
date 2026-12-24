@@ -184,12 +184,19 @@ func TestDroppedComments(t *testing.T) {
 		"definition not used": "a\n\n[x]: https://a.example/ \"" + s + `"`,
 		"after the language":  "```go " + s + "\nx\n```",
 		"a cell too many":     "| a |\n|---|\n| b | " + s + " |",
+		"cut by a cell":       "| a |\n|---|\n| b <!-- x | s --> |",
 		"with one told":       s + "\n\n[x](https://a.example/ \"" + s + `")`,
 	} {
 		for _, th := range []Theme{Dark, Dark.WithWhole(true)} {
 			if res := renderAs(t, body, 80, th); res.Reason != Dropped || res.Hidden != 0 || res.Text != body {
 				t.Errorf("%s (%d): reason %v, %d hidden, %q", name, th, res.Reason, res.Hidden, res.Text)
 			}
+		}
+	}
+	// An arrow in what is drawn is no comment dropped.
+	for _, body := range []string{"```mermaid\nA --> B\n```", "a --> b `c --> d`", "| a |\n|---|\n| b --> c |", "| a | b |\n|---|---|\n| x <!-- y | z --> |"} {
+		if res := renderAs(t, body, 80, Dark); res.Raw() || !strings.Contains(plain(res.Text), "-->") {
+			t.Errorf("%q: reason %v, %q", body, res.Reason, res.Text)
 		}
 	}
 	// Without one, they are drawn as they were.

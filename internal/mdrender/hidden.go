@@ -47,22 +47,25 @@ func inlineComment(s string) bool {
 	return closedComments(s) == 1 && !strings.HasSuffix(s, "-"+commentClose)
 }
 
-// dropsComment reports whether src has a "<!--" in none of what is drawn of doc, its tree as
-// parsed: in a link's title, after the language of a block of code, in a cell past a table's
-// columns, in a reference's definition. It would be neither shown nor counted, on the screens
-// that show all of a text too. What is drawn is listed, not what is dropped: a place not
-// thought of makes the body raw, and does not hide it.
+// dropsComment reports whether src has a "<!--" or a "-->" in none of what is drawn of doc,
+// its tree as parsed: in a link's title, after the language of a block of code, in a cell past
+// a table's columns (a "|" in a comment ends its cell: only its end may be there), in a
+// reference's definition. It would be neither shown nor counted, on the screens that show all
+// of a text too. What is drawn is listed, not what is dropped: a place not thought of makes
+// the body raw, and does not hide it.
 func dropsComment(doc ast.Node, src []byte) bool {
 	left := map[int]bool{} // where each begins
 	each := func(start, stop int, f func(at int)) {
-		stop = min(stop+len(commentOpen)-1, len(src)) // (one that begins in the segment)
-		for start < stop {
-			i := bytes.Index(src[start:stop], []byte(commentOpen))
-			if i < 0 {
-				return
+		for _, mark := range []string{commentOpen, commentClose} {
+			end := min(stop+len(mark)-1, len(src)) // (one that begins in the segment)
+			for from := start; from < end; {
+				i := bytes.Index(src[from:end], []byte(mark))
+				if i < 0 {
+					break
+				}
+				f(from + i)
+				from += i + 1
 			}
-			f(start + i)
-			start += i + 1
 		}
 	}
 	each(0, len(src), func(at int) { left[at] = true })
