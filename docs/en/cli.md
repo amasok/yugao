@@ -19,7 +19,7 @@ These are the commands agents use. The author is always `agent:cli`. Every comma
 | `yugao review refs [<change>] [--set <key>=<value>]... [--unset <key>]...` | Put or take away a change's references outside (keys and values other tools match it by). Nothing is sent to GitHub (see "review refs (references outside)" below) |
 | `yugao review request [<change>]` | Done fixing; ask the user to review (on the agent's turn; also once after the turn came back by itself with every thread answered, as that round's summary. When new feedback was handed over meanwhile, it is taken as the summary of the round before and it stays the agent's turn) |
 | `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments. When the user asks the agents something while it waits, it ends with `status: "request"` (exit code 0; `--json`'s `requests` counts the requests waiting) |
-| `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | Print the text to ask an agent (the question and the material). Does not run the command in the settings ("review ask" below) |
+| `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | Print the text to ask an agent (the question and the material). Does not run an agent ("review ask" below) |
 
 ### review describe (after a PR is opened)
 
@@ -67,7 +67,7 @@ yugao review refs feature/retry --unset asana --json
 
 ### review ask (printing the assembled text)
 
-`yugao review ask` prints to standard output text of the same shape that the TUI's `A` passes to the agent (a preamble, the material enclosed in markers, and the question). **It does not run the `[agent]` command from the settings** (it works without `[agent]`). The CLI is a way in for agents; running another agent from here would make a loop of agents calling agents, and the time and cost would become invisible. It writes nothing.
+`yugao review ask` prints to standard output the text to ask an agent with (a preamble, the material enclosed in markers, and the question). **It does not run an agent.** The CLI is a way in for agents; running another agent from here would make a loop of agents calling agents, and the time and cost would become invisible. It writes nothing.
 
 - The material is either `--thread` (a thread) or `--path`/`--line` (a diff range at the current head). With neither, it is the whole change. Passing `--thread` and `--path` together is refused.
 - The question comes from `--question` (`-q`) or standard input (when it is not a terminal). Up to 2,000 characters.
@@ -78,7 +78,7 @@ yugao review refs feature/retry --unset asana --json
 yugao review ask --thread K7W2QX -q "How should I answer this?" | (cd "$(mktemp -d)" && claude -p --tools "" --strict-mcp-config)
 ```
 
-Running `claude -p` with tools inside the repository removes, by your own hand, the protections the TUI applies (an empty temporary folder, no tools, an environment without tokens). The material includes text from other people's PRs.
+A `claude -p` with tools, run inside the repository, may follow instructions hidden in the material and rewrite the repository or run commands. The material includes text from other people's PRs.
 
 ## thread
 
@@ -112,7 +112,7 @@ With `--json`, the files of `since_review`, `sent` and `thread` (fix commits) ha
 
 - A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
 - A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
-- `messages` does not show a configured command's answers (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
+- `messages` does not show the answers of the command the settings used to have (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
 - `--after` with the id of the last message read reads only what came after it.
 
 ## agent (requests)
