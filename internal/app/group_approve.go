@@ -29,7 +29,7 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 	if errors.Is(may, actor.ErrWebApproveNeedsProof) {
 		return nil, may
 	}
-	if err := groupMay(by, previews); err != nil {
+	if err := groupMay(by, previews, approvedIn{group: true}); err != nil {
 		return nil, err
 	}
 	if may != nil {
@@ -51,12 +51,12 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l}
 			continue
 		}
-		sp, err := p.planOf(ctx, preview)
+		plan, err := p.planOf(ctx, preview)
 		if err != nil {
 			return nil, err
 		}
-		id, kind := sp.plan.screen()
-		plans[i] = groupPlan{change: id, kind: kind, plan: sp.plan}
+		id, kind := plan.screen()
+		plans[i] = groupPlan{change: id, kind: kind, plan: plan}
 	}
 	return p.approveGroup(ctx, by, groupID, rev, plans)
 }
@@ -68,7 +68,7 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 // passkey's result goes in web_approvals), all in the group's one transaction.
 func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen,
 	proof *WebProof) ([]outbox.Op, error) {
-	if err := groupMay(by, previews); err != nil {
+	if err := groupMay(by, previews, approvedIn{group: true, web: true}); err != nil {
 		return nil, err
 	}
 	whole, scope, err := p.webProof(ctx, by, proof)
@@ -96,24 +96,24 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 				record: webLinkRecord(proof, scope, item, rec), web: true}
 			continue
 		}
-		sp, err := p.planOf(ctx, preview)
+		plan, err := p.planOf(ctx, preview)
 		if err != nil {
 			return nil, err
 		}
-		item, rec, err := webTake(proof, whole, scope, sp.change, sp.kind)
+		id, kind := plan.screen()
+		item, rec, err := webTake(proof, whole, scope, string(id), kind)
 		if err != nil {
 			return nil, err
 		}
-		id, kind := sp.plan.screen()
-		plans[i] = groupPlan{change: id, kind: kind, plan: sp.plan, check: webCheck(proof, scope, item, rec, sp.plan.at()),
+		plans[i] = groupPlan{change: id, kind: kind, plan: plan, check: webCheck(proof, scope, item, rec, plan.at()),
 			web: true}
 	}
 	return p.approveGroup(ctx, by, groupID, rev, plans)
 }
 
-// groupMay checks the writer may approve every screen of previews, and that they are 1 to
-// review.MaxGroupItems (a group's items), before anything is read.
-func groupMay(by actor.Actor, previews []readmodel.Screen) error {
+// groupMay checks the writer may approve every screen of previews, in, and that they are 1
+// to review.MaxGroupItems (a group's items), before anything is read.
+func groupMay(by actor.Actor, previews []readmodel.Screen, in approvedIn) error {
 	if len(previews) == 0 {
 		return review.ErrGroupNothing
 	}
@@ -121,7 +121,7 @@ func groupMay(by actor.Actor, previews []readmodel.Screen) error {
 		return review.ErrGroupChanged
 	}
 	for _, preview := range previews {
-		op, err := opOf(preview)
+		op, err := opOf(preview, in)
 		if err != nil {
 			return err
 		}

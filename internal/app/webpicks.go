@@ -261,23 +261,28 @@ func ApplyWebPicks(preview readmodel.Screen, w WebPicks) (readmodel.Screen, erro
 	if w.Empty() {
 		return preview, nil
 	}
-	if _, merge := preview.(readmodel.MergePreview); !merge && len(w.Cleanup) > 0 {
-		return nil, badPick(PickCleanup)
+	k, err := kindOfScreen(preview)
+	if err != nil || k.picks == nil {
+		if err := noCleanup(w); err != nil {
+			return nil, err
+		}
+		return nil, badPick("")
 	}
-	switch pv := preview.(type) {
-	case readmodel.PublishPreview:
-		return applyPublish(pv, w)
-	case readmodel.RespondPreview:
-		return applyRespond(pv, w)
-	case readmodel.MergePreview:
-		return applyMerge(pv, w)
-	case readmodel.ReviewPreview:
-		return applyReview(pv, w)
+	return k.picks(preview, w)
+}
+
+// noCleanup refuses the picks of a cleanup: only the screen to merge has one.
+func noCleanup(w WebPicks) error {
+	if len(w.Cleanup) > 0 {
+		return badPick(PickCleanup)
 	}
-	return nil, badPick("")
+	return nil
 }
 
 func applyPublish(pv readmodel.PublishPreview, w WebPicks) (readmodel.Screen, error) {
+	if err := noCleanup(w); err != nil {
+		return nil, err
+	}
 	if len(w.Items) > 0 || len(w.Resolve) > 0 || w.Event != "" || w.SendMode != "" || w.Method != "" {
 		return nil, badPick("")
 	}
@@ -311,6 +316,9 @@ func applyPublish(pv readmodel.PublishPreview, w WebPicks) (readmodel.Screen, er
 }
 
 func applyRespond(pv readmodel.RespondPreview, w WebPicks) (readmodel.Screen, error) {
+	if err := noCleanup(w); err != nil {
+		return nil, err
+	}
 	if w.Event != "" || w.Method != "" || w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
 	}
@@ -381,6 +389,9 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (readmodel.Screen, error)
 }
 
 func applyReview(pv readmodel.ReviewPreview, w WebPicks) (readmodel.Screen, error) {
+	if err := noCleanup(w); err != nil {
+		return nil, err
+	}
 	if len(w.Reviewers) > 0 || w.Method != "" || w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
 	}

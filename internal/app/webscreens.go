@@ -184,22 +184,11 @@ func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
 // screenInOf is the screen of kind with preview pv.
 func screenInOf(kind string, pv readmodel.Screen) (readmodel.ApprovalScreenIn, bool) {
 	in := readmodel.ApprovalScreenIn{Kind: kind}
-	var of string
-	switch x := pv.(type) {
-	case readmodel.PublishPreview:
-		in.Publish, of = &x, readmodel.ScreenPublish
-	case readmodel.RespondPreview:
-		in.Respond, of = &x, readmodel.ScreenRespond
-	case readmodel.MergePreview:
-		in.Merge, of = &x, readmodel.ScreenMerge
-	case readmodel.ReviewPreview:
-		in.Review, of = &x, readmodel.ScreenReview
-	case readmodel.EditPreview:
-		in.Edit, of = &x, readmodel.ScreenEdit
-	case readmodel.LinkPreview:
-		in.LinkRead, of = &x, readmodel.ScreenLink
+	k, ok := kindNamed(kind)
+	if !ok || k.put(&in, pv) != nil {
+		return readmodel.ApprovalScreenIn{}, false
 	}
-	return in, of != "" && of == kind
+	return in, true
 }
 
 // WebScreenAgain makes the screen of kind on change again, for by (user:web), with picks
@@ -209,10 +198,7 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return WebScreenIn{}, err
 	}
-	switch kind {
-	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview, readmodel.ScreenEdit,
-		readmodel.ScreenLink:
-	default:
+	if !webKind(kind) {
 		return WebScreenIn{}, i18n.Errorf(tBadScreenQ, kind)
 	}
 	// The change the browser names: one not of an id's form names none (the store has no
@@ -327,6 +313,10 @@ func latestOf(s opsState, kind string) []outbox.Op {
 func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.ChangeID, kind string) (WebScreenIn, error) {
 	change := string(id) // the ref the screens' use cases take
 	out := WebScreenIn{Change: change, Kind: kind}
+	flow, ok := p.screenFlow(kind)
+	if !ok || !webKind(kind) {
+		return out, i18n.Errorf(tBadScreenQ, kind)
+	}
 	var again bool
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
@@ -361,47 +351,13 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		return out, err
 	}
 	in := readmodel.ApprovalScreenIn{Kind: kind}
-	var perr error
-	switch kind {
-	case readmodel.ScreenPublish:
-		var pv readmodel.PublishPreview
-		if pv, perr = p.Prepare(ctx, by, change, again); perr == nil {
-			in.Publish, out.Preview = &pv, pv
+	pv, perr := flow.prepare(ctx, by, change, again)
+	if perr == nil {
+		if in, ok = screenInOf(kind, pv); !ok {
+			return out, i18n.Errorf(tBadScreen, pv)
 		}
-	case readmodel.ScreenRespond:
-		var pv readmodel.RespondPreview
-		if pv, perr = p.PrepareRespond(ctx, by, change, again); perr == nil {
-			// As the TUI opens it: what the way of sending cannot stack is put out (#168).
-			pv.UnpickBlocked()
-			in.Respond, out.Preview = &pv, pv
-		}
-	case readmodel.ScreenMerge:
-		var pv readmodel.MergePreview
-		if pv, perr = p.PrepareMerge(ctx, by, change); perr == nil {
-			pv.Cleanup = p.webCleanup(ctx, by, pv)
-			in.Merge, out.Preview = &pv, pv
-		}
-	case readmodel.ScreenReview:
-		var pv readmodel.ReviewPreview
-		if pv, perr = p.PrepareReview(ctx, by, change, again); perr == nil {
-			in.Review, out.Preview = &pv, pv
-		}
-	case readmodel.ScreenEdit:
-		var pv readmodel.EditPreview
-		if pv, perr = p.PrepareEdit(ctx, by, change); perr == nil {
-			in.Edit, out.Preview = &pv, pv
-		}
-	case readmodel.ScreenLink:
-		// GitHub read again as the TUI's L reads it (design.md 4.2): of the scope, else the
-		// registered repository, never repo_meta alone.
-		var pv readmodel.LinkPreview
-		if p.sync == nil {
-			perr = ErrLinkNoReader
-		} else if pv, perr = p.sync.PrepareLink(ctx, by, change); perr == nil {
-			in.LinkRead, out.Preview = &pv, pv
-		}
-	}
-	if perr != nil {
+		out.Preview = pv
+	} else {
 		if errors.Is(perr, actor.ErrTUIOnly) || errors.Is(perr, actor.ErrAgentOnly) {
 			return out, perr
 		}
