@@ -2,6 +2,12 @@
 // (gitrepo), its store under the git common directory (store, ADR 0106), the sender to
 // GitHub (ghsync) and the clock. The entry points get the use cases from here and never
 // import the adapters (ADR 0003).
+//
+// Each other way in has its file, whose first comment says what it may open: the cross-repo
+// view (cross.go), the web of one repository (web.go) and of all (web_cross.go: OpenCrossWeb,
+// called by cmd/yugao only), the other repositories of `yugao mcp` (mcp_repos.go, ADR 0115),
+// Chrome's host (chrome.go, ADR 0120), and what only reads (status*.go, approval.go,
+// approval_list.go, events.go).
 package wire
 
 import (

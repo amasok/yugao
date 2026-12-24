@@ -2,7 +2,8 @@
 // query with a token and reading the answer. The queries are fixed strings, with every
 // value passed as a GraphQL variable. The token is sent to Endpoint only (redirects are
 // refused), never written to an error, and the texts GitHub sends back in errors are made
-// terminal-safe and cut short.
+// terminal-safe and cut short. The token is borrowed from `gh auth token` (gh.go). The entry
+// points do not import the package: internal/ghsync and the wiring do.
 package github
 
 import (

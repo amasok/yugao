@@ -3,7 +3,22 @@
 // (embedded, ext/), the small shell script that starts yugao with the environment decided
 // now, and the JSON Chrome reads to find that script. What Chrome will run, outside any
 // agent's sandbox, is decided here: the places are checked (place.go), and the caller shows
-// the Plan and asks the user on a terminal before Install.
+// the Plan and asks the user on a terminal before Install. After the y the Plan is made
+// again, and written only when it is the Same; there is no flag to skip the question. Only
+// cmd/yugao imports the package.
+//
+// The extension (ext/): where.js tells the worker the URL's pull request; github.js is the
+// one file that touches GitHub's HTML; frame.*, panel.* and talk.* draw the talks; worker.js
+// speaks to the host; words.js has every word, in both languages. Each says the rest at its
+// top.
+//
+// The tests write in a temporary HOME only, never in the user's Chrome. ext_test.go checks
+// the extension's files as text; testdata/browser runs them in Chrome for Testing (npm run
+// chrome:test, chrome:attack, chrome:page: a host and GitHub pages made up), and shots.mjs
+// takes pictures. The real host is internal/wire's TestChromeBrowser, GitHub's real page its
+// TestChromeGitHub (scripts/chrome_github.sh; chrome-github.yml runs it every day). The
+// signed-in screens are checked by a person before a release
+// (docs/design/chrome-release-check.md).
 package chromeinstall
 
 import (

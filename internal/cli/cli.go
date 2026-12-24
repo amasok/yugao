@@ -1,7 +1,14 @@
-// Package cli is the command line for agents and scripts (design.md 5 章): review, thread
-// and diff. Whoever runs it, it writes as agent:cli (ADR 0101): there is no flag, argument
-// or environment variable that makes it write as the user, and it has no command to hand
-// off, take back, resolve, close or approve.
+// Package cli is the command line for agents and scripts (design.md 5 章; docs/cli.md):
+// review, thread, diff, wait, openspec, agent (the talk and the requests), draft list,
+// approval group (it groups approvals waiting, and approves none) and repos (the
+// registration). Whoever runs it, it writes as agent:cli (ADR 0101): there is no
+// flag, argument or environment variable that makes it write as the user, and it has no
+// command to hand off, take back, resolve, close or approve.
+//
+// status, approval show, approval list and events have no writer: the wiring opens the
+// stores for them to read only (internal/wire's status.go, approval.go, approval_list.go and
+// events.go say what each may touch). The root's --lane is taken only by the commands marked
+// for it; any other refuses it with exit code 2 (lane.go).
 //
 // --json prints the same shapes as the MCP tools of the same names (readmodel). Every
 // output goes through termsafe.

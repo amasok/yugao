@@ -2,6 +2,18 @@
 // (ADR 0100 の 7, design.md 7.5): with Docker Sandboxes the agent can write the store in
 // .git/yugao, but not the key, which lives outside the workspace, so a row it adds to the
 // outbox has no valid signature and is not sent.
+//
+// The key is $XDG_CONFIG_HOME/yugao/approval.key (0600). The package also keeps the other
+// small files that must be out of a repository's reach, checked the same way:
+//   - web-credentials.json: the browser's passkeys, with an HMAC of the key (WebCredentials);
+//   - in the state folder, agent-sync.json: how often the agents read GitHub (AgentSyncs);
+//     others-read.json: when `status --reviews` and get_status last read it, and GitHub's
+//     limit (OthersGate: times and GitHub's points only, no pull request, title or login);
+//     repos-read.json and auto-request.json, of the same form: when `repos search` read each
+//     owner, and since when [agent] auto_request is on; chrome-writes.json:
+//     the writes of Chrome's host, counted across its processes (ChromeWrites);
+//     agent-seen.json and agent-watch.json: when an agent was seen, and who waits;
+//     tui-layout.json: the widths of the TUI's overview (TUILayout).
 package approvalkey
 
 import (
