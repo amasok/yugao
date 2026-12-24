@@ -519,7 +519,7 @@ func TestTalksList(t *testing.T) {
 	if len(s) > maxOut || !a.Result.More || open != 200 || len(a.Result.Talks) <= 200 {
 		t.Errorf("%d bytes, more %v, %d open of %d", len(s), a.Result.More, open, len(a.Result.Talks))
 	}
-	if x := a.Result.Talks[0]; x.First != "a b" || x.Hash != "" || !x.Outdated || x.Side != "L" {
+	if x := a.Result.Talks[0]; x.First != "a b" || x.Hash != "" || !x.Outdated || x.Side != "L" || x.Local {
 		t.Errorf("a talk: first %q hash %q outdated %v side %s", x.First, x.Hash, x.Outdated, x.Side)
 	}
 }

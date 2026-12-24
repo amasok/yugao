@@ -70,7 +70,7 @@ The review data (the store) is in each repository's `.git/yugao/yugao.db`. When 
 
 ## The Chrome extension (only if you use it)
 
-To read the talks on this computer from GitHub's pull request pages, run `yugao chrome install` on your terminal and load the folder it prints into Chrome once. Run it again after upgrading, and reload the extension. See [chrome.md](chrome.md).
+To ask the agent on this computer about the lines of a diff on GitHub's pull request pages, run `yugao chrome install` on your terminal and load the folder it prints into Chrome once. Run it again after upgrading, and reload the extension. See [chrome.md](chrome.md).
 
 ## Registering for the cross-repository screen (`folders.toml`)
 

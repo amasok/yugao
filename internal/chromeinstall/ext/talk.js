@@ -19,6 +19,23 @@ const ICONS = {
   talk: 'M4 5h16v11H11l-5 4v-4H4z',
 };
 
+// flower is yugao's mark.
+function flower() {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '-2 -2 30 30');
+  s.setAttribute('class', 'flower');
+  s.setAttribute('aria-hidden', 'true');
+  for (const [cx, cy, r, fill] of [[13, 6.5, 5, '#fff'], [19.5, 11, 5, '#fff'], [17, 18.5, 5, '#fff'], [9, 18.5, 5, '#fff'], [6.5, 11, 5, '#fff'], [13, 13, 3, '#b9a7ff']]) {
+    const c = document.createElementNS(ns, 'circle');
+    for (const [k, v] of Object.entries({ cx, cy, r, fill })) c.setAttribute(k, v);
+    s.append(c);
+  }
+  return s;
+}
+
+// placeWords are the words for a line, by its side.
+const placeWords = t => say(t.side === 'L' ? 'lineBefore' : 'line', t.line);
+
 function icon(name, size) {
   const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
   for (const [k, v] of Object.entries({ width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': 'true' })) s.setAttribute(k, v);
@@ -76,22 +93,40 @@ function watchLine(talks) {
 // troubleOf is the word of WORDS for why the talks of a pull request cannot be read at all.
 const troubleOf = kind => ({ not_registered: 'notRegistered', no_change: 'noChange', many_changes: 'manyChanges', store_old: 'storeOld', store_new: 'storeNew' }[kind] ?? 'unavailable');
 
+// PLACE are the refusals of a line: it is not the one the diff here has.
+const PLACE = { path: 'notSame', text: 'notSame', near: 'notSame', outside: 'outside', moved: 'moved' };
+
+// whyNoTalks says why the talks cannot be read, and what to do about it.
+function whyNoTalks(kind, repo) {
+  const words = troubleOf(kind);
+  return say(words) + say('sep') + say(`${words}Do`, repo);
+}
+
+// whyNoCheck says why a line could not be compared with the diff here.
+function whyNoCheck({ error, retry }, repo) {
+  if (error === 'rate') return retry ? say('checkRateFor', retry) : say('checkRate');
+  const words = PLACE[error] ?? { closed: 'closed', full: 'full', diff_too_large: 'diffTooLarge' }[error];
+  if (words) return say(words);
+  return troubleOf(error) === 'unavailable' ? say('checkFailed') : whyNoTalks(error, repo);
+}
+
 // whyNot says why a text was not sent, by the kind of refusal.
 function whyNot(d) {
   if (d.error === 'rate') return d.retry ? say('rateFor', d.retry) : say('rate');
-  const key = { not_sent: 'notSent', unsure: 'unsure', body: 'tooLong', closed: 'closed', drafts: 'drafts', not_shown: 'notShown', full: 'full', no_thread: 'noThread' }[d.error];
+  const key = PLACE[d.error] ?? { not_sent: 'notSent', unsure: 'unsure', body: 'tooLong', closed: 'closed', drafts: 'drafts', not_shown: 'notShown', full: 'full', no_thread: 'noThread' }[d.error];
   return say(key ?? 'sayFailed');
 }
 
 const MAX_BODY = 16 << 10;
 const ME = crypto.randomUUID(); // this page, among those that write the same draft
 
-// Talk is one talk of the pull request pr ({repo, pr}), thread "" for the whole change: list
-// and field are its two parts, to be put in the page.
+// Talk is one talk of the pull request pr ({repo, pr}), thread "" for the whole change, or the
+// question to begin one on the line spot: list and field are its two parts, to be put in the
+// page. inFrame: the page is a frame in GitHub's, whose scripts may move it under the pointer.
 class Talk {
-  constructor(pr, thread) {
-    this.at = { repo: pr.repo, pr: pr.pr, thread };
-    this.key = `${pr.repo.toLowerCase()}#${pr.pr} ${thread}`; // the worker's talkKey
+  constructor(pr, thread, { spot, inFrame } = {}) {
+    this.name(pr, thread, spot);
+    this.inFrame = inFrame;
     this.items = [];
     this.view = {};
     this.draft = { text: '', state: '', error: '', retry: 0 };
@@ -102,8 +137,7 @@ class Talk {
 
     this.text = el('textarea');
     this.text.rows = 3;
-    this.text.placeholder = say('goOn');
-    this.text.setAttribute('aria-label', say('goOn'));
+    this.label();
     this.text.addEventListener('input', () => this.typed());
     this.text.addEventListener('keydown', e => {
       // Enter that ends a conversion (Japanese) is not one to send.
@@ -120,9 +154,29 @@ class Talk {
     this.start();
   }
 
+  name(pr, thread, spot) {
+    this.at = { repo: pr.repo, pr: pr.pr, ...(spot ? { spot } : { thread }) };
+    this.key = `${pr.repo.toLowerCase()}#${pr.pr} ${spot ?? thread}`; // the worker's talkKey
+  }
+
+  label() {
+    const words = say(this.at.spot ? 'askLine' : 'goOn');
+    this.text.placeholder = words;
+    this.text.setAttribute('aria-label', words);
+  }
+
   async start() {
     const d = await ask({ type: 'draft', ...this.at });
     if (d && !this.text.value) this.take(d, true);
+  }
+
+  // begun: the question on the line was asked, and this is the talk it began.
+  begun(thread) {
+    this.name(this.at, thread);
+    this.label();
+    this.draft = { text: '', state: '', error: '', retry: 0 };
+    this.drawField();
+    this.start();
   }
 
   close() { this.closed = true; }
@@ -134,6 +188,22 @@ class Talk {
     this.talk = talk ?? this.talk;
     this.drawField();
     if (news) this.read();
+    if (view.link === 'ok' && view.talks && (!this.checked || this.checked.error === 'lost')) this.check();
+  }
+
+  // check has the line of a new question compared with the diff here, before anything is
+  // written: what is written is not to be refused for the line afterwards.
+  async check() {
+    if (!this.at.spot || this.checking || this.shut()) return;
+    this.checking = true;
+    this.checked = null;
+    this.drawField();
+    const r = await ask({ type: 'check', ...this.at });
+    this.checking = false;
+    if (!this.at.spot || this.closed) return;
+    this.checked = r?.ok ? { ok: true } : { error: r?.error ?? 'lost', retry: r?.retry };
+    if (r?.ok && PLACE[this.draft.error]) this.draft.error = '';
+    this.drawField();
   }
 
   // read reads what is new, one reading at a time.
@@ -176,11 +246,15 @@ class Talk {
     const shown = [...this.list.children].filter(e => e.dataset.id);
     // Those there already stay: what the user selected in them is not lost.
     if (shown.some((e, i) => e.dataset.id !== this.items[i]?.id)) shown.splice(0).forEach(e => e.remove());
-    const scroller = this.list.parentElement, end = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+    const scroller = this.inFrame ? this.list : this.list.parentElement, end = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
     const add = this.items.slice(shown.length).map(it => this.item(it));
     this.list.append(...add);
-    this.list.hidden = !this.items.length;
-    if (add.length && (end || !shown.length)) add.at(-1).scrollIntoView({ block: 'nearest' });
+    this.list.hidden = this.folded || !this.items.length;
+    if (add.length && scroller && (end || !shown.length)) {
+      // Not scrollIntoView, which would scroll GitHub's page around a frame too.
+      const box = scroller.getBoundingClientRect(), r = add.at(-1).getBoundingClientRect();
+      if (r.bottom > box.bottom) scroller.scrollTop += Math.min(r.bottom - box.bottom, r.top - box.top);
+    }
     this.shown();
   }
 
@@ -198,7 +272,7 @@ class Talk {
   // shown tells the worker up to which answer the user has this talk in sight.
   shown() {
     const answer = this.items.findLast(it => it.author_kind === 'agent')?.id;
-    if (answer && !this.closed && document.visibilityState === 'visible') ask({ type: 'shown', ...this.at, answer });
+    if (answer && !this.closed && !this.folded && document.visibilityState === 'visible') ask({ type: 'shown', ...this.at, answer });
   }
 
   // tick puts the times right.
@@ -210,6 +284,7 @@ class Talk {
   // ---- The field
 
   typed() {
+    this.hold = 0;
     this.draft = { ...this.draft, text: this.text.value, error: '' };
     ask({ type: 'write', ...this.at, text: this.text.value, by: ME });
     this.drawField();
@@ -230,8 +305,17 @@ class Talk {
   // take is the draft as the worker has it. A field someone types in is not written over.
   take(d, others) {
     const typing = document.activeElement === this.text && document.hasFocus() && this.text.value !== '';
-    if (others && d.text !== this.text.value && (!typing || d.state)) this.text.value = d.text;
+    if (others && d.text !== this.text.value && (!typing || d.state)) {
+      this.text.value = d.text;
+      // Text the user did not write in this frame just now is not sent by a click meant for
+      // GitHub's page: it has to have been in sight for a moment.
+      if (this.inFrame && d.text) {
+        this.hold = Date.now() + 1000;
+        setTimeout(() => this.drawField(), 1050);
+      }
+    }
     this.draft = d;
+    if (this.at.spot && this.checked?.ok && PLACE[d.error]) this.checked = { error: d.error };
     this.drawField();
   }
 
@@ -250,8 +334,11 @@ class Talk {
     const off = { retry: 'lost', down: 'lost', version: 'version' }[this.view.link];
     if (off) return [say(`${off}Foot`), true, again()];
     if (d.state === 'checking') return [say('checking')];
-    if (this.view.error) return [say(troubleOf(this.view.error)), true, again()];
+    if (this.view.error) return [whyNoTalks(this.view.error, this.at.repo), true, again()];
+    if (!this.view.talks) return [say(this.view.link === 'ok' ? 'reading' : 'connecting')];
     if (this.shut()) return [this.shut()];
+    if (this.at.spot && !this.checked) return [say('checkingLine')];
+    if (this.at.spot && !this.checked.ok) return [whyNoCheck(this.checked, this.at.repo), true, button('', say('again'), () => this.check())];
     if (d.error) return [whyNot(d), true];
     if (new TextEncoder().encode(this.text.value).length > MAX_BODY) return [say('tooLong'), true];
     if (this.failed) return [say('readFailed'), true, again()];
@@ -270,13 +357,17 @@ class Talk {
     // The same button stays, not to lose the focus.
     if (this.extra.textContent !== (extra?.textContent ?? '') && this.extra.textContent !== say('copied')) this.extra.replaceChildren(...(extra ? [extra] : []));
     this.text.readOnly = shut || !!this.draft.state;
-    this.text.hidden = shut && !text;
-    this.go.hidden = shut;
+    // The field of a new question is opened once the line was found to be the one here.
+    const wait = !!this.at.spot && !this.checked?.ok;
+    this.text.hidden = (shut || wait) && !text;
+    this.go.hidden = shut || wait && !text;
+    this.drawn?.();
     this.go.disabled = !this.canSend();
   }
 
   canSend() {
     const text = this.text.value;
+    if (this.at.spot && !this.checked?.ok || this.hold > Date.now()) return false;
     return !!text.trim() && !this.draft.state && !this.shut() && this.view.link === 'ok' && !!this.view.talks && new TextEncoder().encode(text).length <= MAX_BODY;
   }
 

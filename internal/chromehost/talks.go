@@ -58,6 +58,10 @@ type talk struct {
 	Proposal     bool       `json:"proposal,omitempty"`    // an agent's proposal waits in the TUI
 	// Refuse is why nothing can be said on it from here (drafts, not_shown): the TUI can.
 	Refuse Kind `json:"refuse,omitempty"`
+	// Local: a thread of one's own change here or a question only one, which a new question
+	// on its line goes on with. On a GitHub thread or a line draft it is another thread
+	// (design.md 3.1).
+	Local bool `json:"local,omitempty"`
 }
 
 // item is one word of a talk: say (said in the conversation) or comment (a local comment).
@@ -115,7 +119,7 @@ func isTalk(th readmodel.Thread, its []item) bool {
 // talkOf is thread th, of the words its, in the list.
 func talkOf(th readmodel.Thread, its []item) talk {
 	t := listed(its)
-	t.Thread, t.State = th.ID, th.Stage
+	t.Thread, t.State, t.Local = th.ID, th.Stage, th.Talk != nil
 	t.Waiting, t.WaitingSince = th.Stage == string(review.TalkAwaitingAgent), nil
 	if t.Waiting {
 		t.WaitingSince = lastAsked(its)

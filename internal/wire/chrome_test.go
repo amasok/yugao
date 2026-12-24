@@ -234,7 +234,7 @@ func TestChromeAskAnswered(t *testing.T) {
 	}
 	tk := c.ok("talks", pr2(nil))["talks"].([]any)[0].(map[string]any)
 	if tk["thread"] != thread || tk["hash"] != hashOf("b.go") || tk["side"] != "R" || tk["line"] != float64(1) || tk["path"] != "b.go" ||
-		tk["waiting"] != true || tk["state"] != "awaiting_agent" || tk["first"] != "なぜ parser だけ?" {
+		tk["waiting"] != true || tk["state"] != "awaiting_agent" || tk["first"] != "なぜ parser だけ?" || tk["local"] != true {
 		t.Errorf("the talk = %v", tk)
 	}
 	for len(c.events) > 0 {

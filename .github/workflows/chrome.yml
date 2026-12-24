@@ -49,6 +49,7 @@ jobs:
       - run: go test ./internal/chromeinstall ./internal/chromehost
       - run: npm run chrome:test
       - run: npm run chrome:attack
+      - run: npm run chrome:page
       # What install puts in place, with the real host, store and git.
       - run: go test ./internal/wire -run '^TestChromeBrowser$' -v
         env:

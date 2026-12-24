@@ -144,7 +144,7 @@ const cases = {
     host.hook = null;
     pr.items.th_b.push(word('agent:cli', 'x'.repeat(200000)));
     for (let i = 0; i < 400; i++) {
-      pr.places[`th_m${i}`] = { path: `m${i % 20}.go`, line: i + 1, side: 'R' };
+      pr.places[`th_m${i}`] = { path: `m${i % 20}.go`, line: i + 1, side: 'R', hash: 'a'.repeat(64) };
       pr.items[`th_m${i}`] = [word('user:tui', `<script>${i}</script>`)];
     }
     host.changed('acme/tasknote', 42);

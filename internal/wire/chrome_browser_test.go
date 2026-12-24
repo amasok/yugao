@@ -29,7 +29,9 @@ const browserVar = "YUGAO_CHROME_TEST"
 // The whole way in a browser (openspec/changes/chrome-ask tasks 3): what `yugao chrome
 // install` puts in place, in Chrome for Testing, with the real host, store and git. A talk
 // begun in the TUI is read in the side panel and gone on with, the agent hears it, and its
-// answer changes the panel and the icon. Chrome finds the host in the test's own profile.
+// answer changes the panel and the icon. Then it is under its line in GitHub's page (a made up
+// one), and once it is resolved another is begun there with the flower. Chrome finds the host
+// in the test's own profile.
 func TestChromeBrowser(t *testing.T) {
 	t.Parallel()
 	if os.Getenv(browserVar) == "" {
@@ -120,6 +122,10 @@ func TestChromeBrowser(t *testing.T) {
 			if _, err := mcp.Agent().Review.Say(ctx, me, app.SayInput{Change: string(f.change.ID), Thread: string(begun.ID), Body: "1 行だから\n<b>です</b>"}); err != nil {
 				t.Error(err)
 			}
+		case "resolve":
+			if _, err := f.s.Review.Resolve(ctx, user, string(begun.ID)); err != nil {
+				t.Error(err)
+			}
 		default:
 			t.Log(do)
 			continue
@@ -132,13 +138,18 @@ func TestChromeBrowser(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("real.mjs: %v", err)
 	}
-	if len(done) != 3 {
+	if len(done) != 4 {
 		t.Errorf("done: %v", done)
 	}
 	ms, err := f.s.Query.Messages(ctx, user, string(f.change.ID), "")
-	if err != nil || len(ms.Messages) != 3 {
+	if err != nil || len(ms.Messages) != 4 {
 		b, _ := json.Marshal(ms.Messages)
-		t.Errorf("the talk = %s %v", b, err)
+		t.Fatalf("the talks = %s %v", b, err)
+	}
+	// The one asked with the flower is a thread of its own, on the line.
+	last := ms.Messages[3]
+	if last.Body != "花からの質問" || last.Author != "user:chrome" || last.Thread == "" || last.Thread == string(begun.ID) {
+		t.Errorf("the question = %+v", last)
 	}
 	if n := len(f.fake.Queries()); n != asked {
 		t.Errorf("GitHub was asked %d times", n-asked)

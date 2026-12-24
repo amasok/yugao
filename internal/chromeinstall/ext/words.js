@@ -28,10 +28,34 @@ const WORDS = {
   proposal: ['案があります。TUI で開いてください', 'There is a proposal. Open it in the TUI'],
   empty: ['この PR の会話はまだありません', 'No talks on this pull request yet'],
   more: ['会話が多いので、一部を省いています。TUI ではすべて読めます', 'There are many talks, so some are left out. The TUI shows them all'],
-  footMine: ['行への新しい質問は、端末の yugao から。質問と答えは手元に残っています。',
-    'Ask about another line from yugao on your terminal. The questions and answers stay on this computer.'],
-  footTheirs: ['ここでは、今ある会話を続けられます。質問と答えは手元に残っています。',
-    'You can go on with the talks here. The questions and answers stay on this computer.'],
+  unfit: ['画面の行と合わない', 'Not the line on the screen'],
+  foot: ['行への新しい質問は、差分の画面で、行に重ねると出る花から。質問と答えは手元に残っています。',
+    'To ask about another line, point at it in the diff and press the flower. The questions and answers stay on this computer.'],
+  footHidden: ['表示に戻すと、同じ行に、書きかけもそのまま出ます。', 'Show it again, and all is on the same lines, with what you were writing.'],
+  footUnread: ['行への新しい質問は、行を読めるようになるまで端末の yugao から。今までの質問と答えは手元に残っています。TUI でも読めます。',
+    'Until the lines can be read, ask about a new line from yugao on your terminal. The questions and answers so far are on this computer, and the TUI shows them too.'],
+
+  // What is put in GitHub's pages.
+  show: ['GitHub のページに出す', 'Show on GitHub’s pages'],
+  showOn: ['花のボタンと、行の下の質問', 'The flower button, and the questions under the lines'],
+  showOff: ['隠しています。質問と答えは残っています', 'Hidden. The questions and answers are kept'],
+  unread: ['行を読めません', 'The lines cannot be read'],
+  unreadDo: ['GitHub の画面が変わったようです。会話はここで続けられます。', 'GitHub seems to have changed its screen. You can go on with the talks here.'],
+  unreadAlso: ['差分が空のとき・全部畳んでいるときにも出ます。', 'This shows, too, when the diff is empty or all of it is folded.'],
+  part: ['新しい質問は、差分の全体の画面で聞けます。', 'New questions can be asked on the screen of the whole diff.'],
+  flower: ['agent に質問する (手元だけ)', 'Ask your agent (local only)'],
+  flowerTip: ['青は GitHub のコメント ・ 花は agent への質問 (手元だけ)', 'Blue: a comment on GitHub · The flower: a question to your agent (local only)'],
+
+  // The frame under a line.
+  askAbout: ['{0}について {1} に質問', '{0}: ask {1}'],
+  anAgent: ['agent', 'your agent'],
+  rounds: ['{0} 往復', 'Rounds: {0}'],
+  fold: ['畳む', 'Fold'],
+  unfold: ['開く', 'Open'],
+  quit: ['やめる', 'Cancel'],
+  quoted: ['「{0}」', '“{0}”'],
+  draft: ['書きかけ', 'Draft'],
+  newAnswer: ['新しい答え', 'New answer'],
 
   // Times.
   now: ['たった今', 'just now'],
@@ -52,6 +76,16 @@ const WORDS = {
 
   // The field.
   goOn: ['続けて聞く', 'Ask more'],
+  askLine: ['この行について聞く', 'Ask about this line'],
+  checkingLine: ['手元の差分と確かめています…', 'Comparing the line with the diff here…'],
+  notSame: ['この行は手元の差分と合いません。手元が古いか、画面の読み取りがずれています。TUI で取り込み直してください',
+    'This line is not the same as in the diff here. The diff here is old, or the screen was not read right. Bring it in again in the TUI'],
+  outside: ['差分に入っていない行には聞けません', 'Lines that are not in the diff cannot be asked about'],
+  moved: ['手元の差分が新しくなりました。もう一度確かめてください', 'The diff here was brought up to date. Check the line again'],
+  diffTooLarge: ['差分が大きすぎて確かめられません。端末の yugao tui で聞いてください', 'The diff is too large to compare. Ask in yugao tui on your terminal'],
+  checkRate: ['少し待ってから確かめてください', 'Wait a little before checking again'],
+  checkRateFor: ['少し待ってから確かめてください (あと {0} 秒)', 'Wait a little before checking again ({0} s more)'],
+  checkFailed: ['行を確かめられませんでした', 'The line could not be compared'],
   ask: ['質問する', 'Ask'],
   sending: ['送っています…', 'Sending…'],
   checking: ['送れたか確かめています', 'Checking whether it was sent'],
@@ -95,6 +129,8 @@ const WORDS = {
   // The icon.
   title: ['yugao', 'yugao'],
   titleNew: ['yugao: 新しい答えのある会話 {0} 件', 'yugao: talks with a new answer: {0}'],
+  titleUnread: ['GitHub の画面が変わったようです。アイコンを押すと会話を続けられます', 'GitHub seems to have changed its screen. Press the icon to go on with the talks'],
+  titleOff: ['yugao: GitHub のページには出していません', 'yugao: hidden on GitHub’s pages'],
 };
 
 const LANG = chrome.i18n.getUILanguage().startsWith('ja') ? 0 : 1;

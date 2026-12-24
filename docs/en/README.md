@@ -25,7 +25,7 @@ The pages are ordered: the first run, the use cases, the workflow, each way in, 
 - [CLI (for agents)](cli.md): `review`, `thread`, `diff`, `status --json`, `approval show`, `approval list`, exit codes. `yugao <command> --help` covers the same.
 - [MCP server](mcp.md): the 18 tools (19 with other repositories allowed by `[mcp] repos`) and the `ask_review` prompt, `[mcp] repos`, other people's PRs, `sync_reviews`, limits, Docker Sandboxes (sbx)
 - [Approving in the browser](web.md): turning `yugao web` on, registering a key (passkey) with the TUI's `W`, using it, its protections, browsers
-- [Talks in Chrome](chrome.md): `yugao chrome install`, reading and continuing the talks in the side panel, the number on the icon, upgrading, its protections
+- [Asking from Chrome](chrome.md): `yugao chrome install`, asking under a line, the side panel, showing and hiding it, when GitHub changes its screens, upgrading, its protections
 - [Working with agents](agents.md): the block to paste into CLAUDE.md, after opening a PR, other people's PRs, permission settings, using it in sbx, asking an agent about a review (`[agent]`)
 
 ## How it works
