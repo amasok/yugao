@@ -527,13 +527,17 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 	}
 	type want = respondWant
 	var wants []want
+	// A thread's reply goes once, and it is resolved once (as a review's, planReview): the
+	// screen's values are not trusted to hold each once.
+	seenReply, seenResolve := map[string]bool{}, map[string]bool{}
 	for _, r := range pv.Replies {
 		if !r.Selected {
 			continue
 		}
-		if !r.CanSend {
+		if !r.CanSend || seenReply[r.ThreadID] {
 			return nil, ErrChanged
 		}
+		seenReply[r.ThreadID] = true
 		k := outbox.Kind(r.Kind)
 		if k == outbox.KindComment && pending {
 			// The conversation's reply is the pending review's body (design-pending.md 3 章).
@@ -544,17 +548,19 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 		}
 		wants = append(wants, want{r, k})
 		if r.Resolve {
-			if !r.CanResolve {
+			if !r.CanResolve || seenResolve[r.ThreadID] {
 				return nil, ErrChanged
 			}
+			seenResolve[r.ThreadID] = true
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}
 	for _, r := range pv.Resolves {
 		if r.Selected {
-			if !r.CanSend {
+			if !r.CanSend || seenResolve[r.ThreadID] {
 				return nil, ErrChanged
 			}
+			seenResolve[r.ThreadID] = true
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}

@@ -165,8 +165,8 @@ func respondRows() handlings {
 		unpickedRows("Replies[2]"),
 		rows(told(whyNotPicked), "Replies[2].NodeID Replies[2].Kind Replies[2].Resolve"),
 		// A resolve without a reply.
-		rows(sent, "Resolves[]- Resolves[]+ Resolves[].Selected"),
-		rows(checked, "Resolves[].ThreadID Resolves[].NodeID Resolves[].CanSend"),
+		rows(sent, "Resolves[]- Resolves[].Selected"),
+		rows(checked, "Resolves[]+ Resolves[].ThreadID Resolves[].NodeID Resolves[].CanSend"), // (a thread is resolved once)
 		rows(told("a resolve has no draft"), under("Resolves[]", "ReplyID Body Kind Resolve WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Memo Proposal")),
 		rows(told("shown only"), "Resolves[].Label Resolves[].Why"),
 		rows(told("CanSend is what a resolve without a reply goes by"), "Resolves[].CanResolve"),
@@ -239,9 +239,12 @@ func TestScreenFieldsRespond(t *testing.T) {
 	a := tryOn(f.pubFix, f.publish, f.change, approver((*Publish).ApproveRespond))
 	ft := newFieldTrials[readmodel.RespondPreview](respondRows())
 	ft.on(t, "submit", a, pv, handlings{
-		"Replies[0] twice":   sent, // a screen has a thread once: nothing here looks at it
-		"Reviewers[0] twice": refusedAny,
-		"SendMode:pending":   sent,
+		// A thread goes once (#365), its reply and its resolve: the screen's values are not
+		// trusted to hold each once.
+		"Replies[0] twice":         checked,
+		"Replies[0] resolve twice": checked,
+		"Reviewers[0] twice":       refusedAny,
+		"SendMode:pending":         sent,
 		// The kinds there are, of the other sort of thread.
 		"Replies[1].Kind:reply_thread": checked,
 		"Replies[0].Kind:comment_pr":   checked,
@@ -251,7 +254,12 @@ func TestScreenFieldsRespond(t *testing.T) {
 			pv.Replies = pv.Replies[:1]
 			pv.Replies[0].Kind = string(outbox.KindComment)
 		},
-		"Replies[0] twice":   func(pv *readmodel.RespondPreview) { pv.Replies = append(pv.Replies, pv.Replies[0]) },
+		"Replies[0] twice": func(pv *readmodel.RespondPreview) { pv.Replies = append(pv.Replies, pv.Replies[0]) },
+		"Replies[0] resolve twice": func(pv *readmodel.RespondPreview) { // with its reply, and in a row of its own
+			it := pv.Replies[0]
+			it.Kind, it.ReplyID, it.Body, it.Resolve, it.CanSend = string(outbox.KindResolve), "", "", false, true
+			pv.Resolves = append(pv.Resolves, it)
+		},
 		"Reviewers[0] twice": func(pv *readmodel.RespondPreview) { pv.Reviewers = append(pv.Reviewers, pv.Reviewers[0]) },
 		"SendMode:pending":   func(pv *readmodel.RespondPreview) { pv.SendMode = readmodel.SendPending },
 	})
