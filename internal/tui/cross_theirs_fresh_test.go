@@ -168,7 +168,7 @@ func TestCrossTheirsMissingFetchesThenAsks(t *testing.T) {
 	if fl.pr != 34 || fl.expect != "acme/web" || fl.mine != nil || !strings.Contains(fl.label, "#34") {
 		t.Fatalf("follow = %+v", fl)
 	}
-	c.gotFetchPeek(fetchPeekMsg{key: "/r/github.com/acme/web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: fl})
+	c.gotFetchPeek(fetchedOf(c, "/r/github.com/acme/web", readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, fl))
 	if c.confirm == nil || !strings.Contains(c.confirm.text, "データを作ります") {
 		t.Fatalf("no data confirmation after fetching: %+v", c.confirm)
 	}
@@ -191,8 +191,8 @@ func TestCrossTheirsMissingBareFollowsWorktree(t *testing.T) {
 		asked = name
 		return readmodel.RepoWorktrees{}, nil
 	}
-	peek := fetchPeekMsg{key: "/r/web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
-		follow: &fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"}}
+	peek := fetchedOf(c, "/r/web", readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
+		&fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"})
 	if cmd := c.gotFetchPeek(peek); cmd != nil {
 		t.Fatal("went on before the start was asked")
 	}
@@ -208,7 +208,7 @@ func TestCrossTheirsMissingBareFollowsWorktree(t *testing.T) {
 	if !ok || asked != "/r/web" {
 		t.Fatalf("msg %#v asked %q", msg, asked)
 	}
-	if r := msg.follow.req; r.pr != 34 || r.expect != "octo/web" || r.label != "PR #34" {
-		t.Fatalf("follow = %+v", msg.follow)
+	if r := readOf(msg.Reply).follow.req; r.pr != 34 || r.expect != "octo/web" || r.label != "PR #34" {
+		t.Fatalf("follow = %+v", readOf(msg.Reply).follow)
 	}
 }

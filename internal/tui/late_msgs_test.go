@@ -66,10 +66,10 @@ var lateMsgs344 = map[string]struct {
 	"editPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"linkPrepMsg":       {byReply, "the change open, then openLate's place (at)"},
 	"ffPrepMsg":         {byReply, "the change open, then openLate's place (at); read again, the screen still there"},
-	"findLinkMsg":       {byHand, "askLate's place (at); an error anywhere"},
-	"candidatesMsg":     {byHand, "askLate's place (at); an error anywhere"},
-	"othersReadMsg":     {byHand, "askLate's place (at); an error anywhere"},
-	"theirsSettingsMsg": {byHand, "askLate's place (at); an error anywhere"},
+	"findLinkMsg":       {byReply, "the change and the stay (askRead); an error anywhere"},
+	"candidatesMsg":     {byReply, "the change and the stay (askRead); an error anywhere"},
+	"othersReadMsg":     {byReply, "the change and the stay (askRead); an error anywhere"},
+	"theirsSettingsMsg": {byReply, "the change and the stay (askRead); an error anywhere"},
 	"pubDiffMsg":        {byReply, "the confirmation screen of what it is the diff of (diffOf)"},
 	"respDiffMsg":       {byReply, "the confirmation screen of what it is the diff of (diffOf), left for the diff too"},
 
@@ -89,13 +89,15 @@ var lateMsgs344 = map[string]struct {
 	"refreshedMsg":      {byAny, "ctrl+r's end is said anywhere"},
 	"readMsg":           {byAny, "a failure is said anywhere; the mark moved on the overview of its change"},
 	"cleanedMsg":        {byAny, "what was cleaned up is said anywhere"},
-	"ffDoneMsg":         {byHand, "the fast-forward's screen of its change"},
-	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
-	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
-	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
-	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
+	// By hand: the end of a write, whose screen is looked for by the change it was of.
+	"ffDoneMsg":     {byHand, "the fast-forward's screen of its change"},
+	"refsDoneMsg":   {byAny, "said anywhere; its screen (v) closed"},
+	"askDoneMsg":    {byAny, "said anywhere; its screen (v) closed"},
+	"layoutMsg":     {byAny, "a failure to keep the split is said anywhere"},
+	"editorDoneMsg": {byAny, "the input open; its folder is removed either way"},
 
-	// The key screen: wkMsg's owner is compared for all of them.
+	// The key screen. By hand: wkMsg's owner is compared once for all of them, before the
+	// screen sees any, and one of a screen gone into is handed on to it.
 	"wkMsg":            {byHand, "the key screen open (owner)"},
 	"wkLoadedMsg":      {byHand, "the key screen open (owner)"},
 	"wkStartedMsg":     {byHand, "the key screen open (owner)"},
@@ -115,7 +117,7 @@ var lateMsgs344 = map[string]struct {
 	"ghSearchMsg":   {byReply, "gen, the GitHub tab there, its last search (seq)"},
 	"regLookMsg":    {byReply, "gen, the GitHub tab there"},
 	"regPlanMsg":    {byReply, "gen, the GitHub tab there"},
-	"dashResMsg":    {byHand, "the reading the results wait for (mark), then gen"},
+	"dashResMsg":    {byReply, "the reading the results wait for (mark), then gen; no longer being read either way"},
 	"crossWatchMsg": {byAny, "every reading of the watches"},
 	"peekTickMsg":   {byReply, "the last wait of the cursor (seq), still on the row"},
 	"peekOpenedMsg": {byReply, "the preview's gen, none open; else its store is closed"},
@@ -124,14 +126,15 @@ var lateMsgs344 = map[string]struct {
 	"placeCheckedMsg": {byReply, "gen, the entry of the same repository with the same text"},
 	"rowLookMsg":      {byReply, "askLate's place (at), then gen, outside"},
 	"migPeekMsg":      {byReply, "askLate's place (at), then gen, outside; no longer being read either way"},
-	"wtListMsg":       {byHand, "askLate's place (at), then gen, outside"},
-	"fetchPeekMsg":    {byHand, "askLate's place (at), then outside"},
-	"leftAskMsg":      {byHand, "the last asked (seq), outside, on the dashboard with nothing typed"},
+	"wtListMsg":       {byReply, "askLate's place (at), then gen, outside"},
+	"fetchPeekMsg":    {byReply, "askLate's place (at), then gen (which is of that place), outside"},
+	"leftAskMsg":      {byReply, "the last asked (seq), outside, on the dashboard with nothing typed"},
 	"enteredMsg":      {byReply, "gen, outside; else its store is closed"},
 
 	// The view: the end of a write or a fetch.
-	"crossWriteMsg":   {byReply, "gen, outside; the registration's screen is closed either way"},
-	"regWrittenMsg":   {byReply, "gen"},
+	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way"},
+	"regWrittenMsg": {byReply, "gen"},
+	// By hand: what ran is of no place, and one fetch goes on at a time.
 	"getRanMsg":       {byHand, "a fetch goes on (fetchQ)"},
 	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},
 	"dashCanceledMsg": {byAny, "a request's cancelling is said anywhere"},
@@ -146,7 +149,8 @@ var lateMsgs344 = map[string]struct {
 	"crossTrackedMsg": {byNone, "a write's message, counted"},
 	"editorClosedMsg": {byNone, "the editor's message, noted"},
 
-	// Not answers of a reading.
+	// Not answers of a reading. The two by hand hold nothing that could be shown elsewhere:
+	// only which key they are the end of.
 	"motionExpiredMsg": {byHand, "the last key of two begun (seq)"},
 	"dashGMsg":         {byHand, "the last g begun (seq)"},
 	"tickMsg":          {byNone, "a timer"},

@@ -96,8 +96,7 @@ func TestAttackAutoStoreStates(t *testing.T) {
 			t.Parallel()
 			var wt string
 			c := bareTheirsModel(t, readmodel.RepoWorktrees{Rows: rows, Head: "main"}, &wt)
-			msg := theirsStart(t, c)
-			msg.list.Store.Status = st
+			msg := wtOf(c, theirsStart(t, c), func(r *wtRead) { r.list.Store.Status = st })
 			cmd := c.gotWorktrees(msg)
 			if c.wtPick != nil {
 				t.Fatal("screen shown")
@@ -147,7 +146,7 @@ func TestAttackOwnStillShowsScreen(t *testing.T) {
 	c := bareTheirsModel(t, readmodel.RepoWorktrees{Rows: rows, Head: "main"}, &wt)
 	cmd := c.toWorktree("web", wtFollow{branch: "feat/x", mine: &mineAsk{}})
 	msg := runTheirsCmd(cmd).(wtListMsg)
-	if msg.follow.auto {
+	if readOf(msg.Reply).follow.auto {
 		t.Fatal("mine is auto")
 	}
 	c.gotWorktrees(msg)
@@ -172,8 +171,7 @@ func TestAttackAutoReadError(t *testing.T) {
 	t.Parallel()
 	var wt string
 	c := bareTheirsModel(t, readmodel.RepoWorktrees{}, &wt)
-	msg := theirsStart(t, c)
-	msg.err = errors.New("read failed")
+	msg := wtOf(c, theirsStart(t, c), func(r *wtRead) { r.err = errors.New("read failed") })
 	if cmd := c.gotWorktrees(msg); cmd != nil || c.wtPick != nil || !c.isErr {
 		t.Fatal("error not shown")
 	}

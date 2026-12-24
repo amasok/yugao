@@ -388,8 +388,8 @@ func TestCrossTheirsFreshConfirmationHasNoControlCharacters(t *testing.T) {
 	}
 	// The same after the fetch of a repository not here: its name comes from the peek.
 	c2, _ := freshModel(t, readmodel.CrossMissing, false)
-	cmd := c2.gotFetchPeek(fetchPeekMsg{key: "web", repo: readmodel.CrossRepo{Name: "we\x1b[31mb‮", Status: readmodel.CrossNoData},
-		follow: &fetchFollow{pr: 34, label: theirsLabel(34, "al\x1bice", "Fix \x1b[2Jparser"), expect: "octo/web"}})
+	cmd := c2.gotFetchPeek(fetchedOf(c2, "web", readmodel.CrossRepo{Name: "we\x1b[31mb‮", Status: readmodel.CrossNoData},
+		&fetchFollow{pr: 34, label: theirsLabel(34, "al\x1bice", "Fix \x1b[2Jparser"), expect: "octo/web"}))
 	_ = cmd
 	if c2.confirm == nil {
 		t.Fatal("no confirmation after the fetch")

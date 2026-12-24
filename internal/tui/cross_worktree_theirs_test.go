@@ -116,8 +116,8 @@ func TestBareTheirsAfterFetchChoosesItself(t *testing.T) {
 	list := readmodel.RepoWorktrees{Rows: []readmodel.WorktreeRow{wtRow("a"), wtRow("main")}, Head: termsafe.VisibleText("main")}
 	var wt string
 	c := bareTheirsModel(t, list, &wt)
-	peek := fetchPeekMsg{key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
-		follow: &fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"}}
+	peek := fetchedOf(c, "web", readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
+		&fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"})
 	c.gotFetchPeek(peek)
 	if c.confirm == nil {
 		t.Fatal("the start was not asked")

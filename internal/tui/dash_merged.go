@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The dashboard after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5 章):
@@ -537,8 +538,9 @@ func (c *CrossModel) mergedLines(r readmodel.DashRow, w int, now time.Time) []st
 // user asked about what it names, and on y everything is looked at again.
 
 type (
-	leftAskMsg struct {
-		seq  int
+	leftAskMsg = late.Reply[leftTicket, leftRead]
+	leftTicket int // which reading (CrossModel.leftSeq): a key pressed since is another
+	leftRead   struct {
 		key  string
 		plan readmodel.RetryPlan
 		err  error
@@ -618,38 +620,39 @@ func (c *CrossModel) dashClean(r readmodel.DashRow) tea.Cmd {
 		return nil
 	}
 	c.leftSeq++
-	seq, key, id := c.leftSeq, r.Key, r.ChangeID
+	at, key, id := leftTicket(c.leftSeq), r.Key, r.ChangeID
 	c.setStatus(tLeftLooking.In(c.lang))
-	msg := leftAskMsg{seq: seq, key: key}
+	read := leftRead{key: key}
 	run := c.withCleaner(key, func(ctx context.Context, cl Cleaner) error {
 		var err error
-		msg.plan, err = cl.PrepareRetry(ctx, me, id)
+		read.plan, err = cl.PrepareRetry(ctx, me, id)
 		return err
 	})
 	return func() tea.Msg {
-		msg.err = run()
-		return msg
+		read.err = run()
+		return late.Of(at, read)
 	}
 }
 
 // gotLeftAsk asks about what the approval names. A key pressed since X, or another screen,
 // drops it: the user looks elsewhere.
 func (c *CrossModel) gotLeftAsk(msg leftAskMsg) tea.Cmd {
-	if msg.seq != c.leftSeq || c.inner != nil || c.page != pageDash || c.typing() {
+	read, ok := msg.Take(late.At(leftTicket(c.leftSeq)).If(c.inner == nil && c.page == pageDash && !c.typing()))
+	if !ok {
 		return nil
 	}
 	c.status = ""
-	if msg.err != nil {
-		c.setErr(msg.err)
+	if read.err != nil {
+		c.setErr(read.err)
 		return c.loadReg() // (it may be gone, or done elsewhere)
 	}
-	c.confirm = &confirmState{text: c.leftAsk(msg.plan, max(c.width, 20)-1-c.markWidth()), yes: func() tea.Cmd {
+	c.confirm = &confirmState{text: c.leftAsk(read.plan, max(c.width, 20)-1-c.markWidth()), yes: func() tea.Cmd {
 		c.leftBusy = true
 		c.setStatus(tLeftRemoving.In(c.lang))
-		done := leftDoneMsg{key: msg.key, plan: msg.plan}
-		run := c.withCleaner(msg.key, func(ctx context.Context, cl Cleaner) error {
+		done := leftDoneMsg{key: read.key, plan: read.plan}
+		run := c.withCleaner(read.key, func(ctx context.Context, cl Cleaner) error {
 			var err error
-			done.res, err = cl.RetryCleanup(ctx, me, msg.plan)
+			done.res, err = cl.RetryCleanup(ctx, me, read.plan)
 			return err
 		})
 		return func() tea.Msg {

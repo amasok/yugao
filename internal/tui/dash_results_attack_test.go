@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // reloadPreview reads the preview's screen again, as its row's counts changing does.
@@ -262,13 +263,14 @@ func TestAttackResultsReadFails(t *testing.T) {
 	c := hv.c
 	key := resKey(hereKeyAPI, "c1")
 	c.dash.res[key].items = nil
-	c.gotDashRes(dashResMsg{k: key, mark: "x", err: context.DeadlineExceeded})
+	failed := late.Of(c.ticket(), dashResRead{err: context.DeadlineExceeded})
+	c.gotDashRes(dashResMsg{k: key, mark: "x", Reply: failed})
 	// (not of the reading wanted: dropped)
 	if c.dash.res[key].err != "" {
 		t.Errorf("a stale reading's error kept: %q", c.dash.res[key].err)
 	}
 	c.dash.res[key].busy = "m"
-	c.gotDashRes(dashResMsg{k: key, mark: "m", err: context.DeadlineExceeded})
+	c.gotDashRes(dashResMsg{k: key, mark: "m", Reply: failed})
 	if !strings.Contains(crossScreen(c), "結果を読め") { // (the end cut off in the panel, #209)
 		t.Errorf("no word of the failure:\n%s", crossScreen(c))
 	}

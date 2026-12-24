@@ -170,11 +170,13 @@ func TestLateReadsOfTheChange(t *testing.T) {
 			for _, fail := range []bool{false, true} {
 				m := lateReadModel(fail)
 				m.dview.rng.mode = app.RangeSinceReview
-				got := msgsOf(k.ask(m))
+				// (moved before the reading ran: what it is of is of when it was asked for)
+				cmd := k.ask(m)
+				tc.move(m)
+				got := msgsOf(cmd)
 				if len(got) != 1 {
 					t.Fatalf("%s: %d messages", k.name, len(got))
 				}
-				tc.move(m)
 				m.update(got[0])
 				want := lateNone
 				if tc.took(k.ofHead) {
@@ -201,11 +203,12 @@ func TestLateReadsOfTheChange(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		for _, other := range []bool{false, true} {
 			m := lateReadModel(fail)
-			got := msgsOf(file(m))
+			cmd := file(m)
 			busy := ""
 			if other {
 				m.spec.fileKey, m.spec.fileBusy, busy = "x/b.md", "x/b.md", "x/b.md"
 			}
+			got := msgsOf(cmd)
 			hand(m, got)
 			want := lateNone
 			if !other {
@@ -236,9 +239,9 @@ func TestLateWatchers(t *testing.T) {
 	} {
 		m := lateReadModel(tc.fail)
 		m.watch, m.watchOf = readmodel.ChangeWatchers{Watchers: make([]readmodel.Watcher, 2)}, "chg_x"
-		got := msgsOf(m.loadWatch())
+		cmd := m.loadWatch()
 		m.changeID = tc.change
-		hand(m, got)
+		hand(m, msgsOf(cmd))
 		if len(m.watch.Watchers) != tc.n || m.watchOf != tc.of || m.watchBusy {
 			t.Errorf("%s: %d of %q, reading %v", tc.name, len(m.watch.Watchers), m.watchOf, m.watchBusy)
 		}
@@ -305,11 +308,12 @@ func TestLateReadsOfTheResponse(t *testing.T) {
 					FixCommits: []readmodel.FixCommit{{OID: "f1"}}}}
 				rv := &responseView{thread: "th_1"}
 				m.pushView(rv)
-				got := msgsOf(k.ask(m, rv))
+				cmd := k.ask(m, rv)
+				tc.move(m, rv)
+				got := msgsOf(cmd)
 				if len(got) != 1 {
 					t.Fatalf("%s: %d messages", k.name, len(got))
 				}
-				tc.move(m, rv)
 				m.update(got[0])
 				if s := k.state(rv); s != tc.want {
 					t.Errorf("%s, %s, fail %v: %q, want %q", k.name, tc.name, fail, s, tc.want)
@@ -375,11 +379,12 @@ func TestLateQuestions(t *testing.T) {
 					s.err = errors.New("offline")
 				}
 				m.opt.Sync = s
-				got := msgsOf(k.ask(m))
+				cmd := k.ask(m)
+				tc.move(m)
+				got := msgsOf(cmd)
 				if len(got) != 1 {
 					t.Fatalf("%s: %d messages", k.name, len(got))
 				}
-				tc.move(m)
 				if tc.waiting != nil {
 					press(m, "/")
 				}
@@ -439,9 +444,9 @@ func TestLateReadsOfTheView(t *testing.T) {
 					return readmodel.RepoWorktrees{}, errors.New("offline")
 				}
 			}
-			got := msgsOf(c.toWorktree("web", wtFollow{}))
+			cmd := c.toWorktree("web", wtFollow{})
 			tc.move(c)
-			c.updateMsg(got[0])
+			c.updateMsg(msgsOf(cmd)[0])
 			if picked, said := c.wtPick != nil, c.isErr; picked != (here && !fail) || said != (here && fail) {
 				t.Errorf("worktrees, %s, fail %v: picked %v, said %v", tc.name, fail, picked, said)
 			}
@@ -454,6 +459,7 @@ func TestLateReadsOfTheView(t *testing.T) {
 		c.fetchQ, c.fetchFollow = []app.RepoGet{{GitHub: "acme/web"}}, &fetchFollow{}
 		fetched := msgsOf(c.gotGetRan(getRanMsg{g: c.fetchQ[0], ran: true}))
 		_, cmd := c.updateMsg(fetched[0])
+		tc.move(c)
 		var peek []tea.Msg
 		for _, msg := range msgsOf(cmd) {
 			if _, ok := msg.(fetchPeekMsg); ok {
@@ -463,7 +469,6 @@ func TestLateReadsOfTheView(t *testing.T) {
 		if len(peek) != 1 {
 			t.Fatalf("%d stores read after the fetch", len(peek))
 		}
-		tc.move(c)
 		c.updateMsg(peek[0])
 		if asked := c.confirm != nil; asked != here {
 			t.Errorf("fetched, %s: asked %v", tc.name, asked)
@@ -475,9 +480,9 @@ func TestLateReadsOfTheView(t *testing.T) {
 				cl.retryErr = errors.New("offline")
 			}
 			c := leftModel(t, cl)
-			msg := pressMsg(t, c, "X")
+			cmd := c.key(keyMsg("X"))
 			tc.move(c)
-			c.updateMsg(msg)
+			c.updateMsg(cmd())
 			// (the view's time is not looked at: a repository gone into takes the screen, and
 			// the keys to go there are others)
 			took := here || tc.name == "gone in and back"
@@ -491,9 +496,9 @@ func TestLateReadsOfTheView(t *testing.T) {
 		"typing":      func(c *CrossModel) { c.dash.typing = true },
 	} {
 		c := leftModel(t, &fakeCleaner{retry: retryPlan()})
-		msg := pressMsg(t, c, "X")
+		cmd := c.key(keyMsg("X"))
 		move(c)
-		if c.updateMsg(msg); c.confirm != nil {
+		if c.updateMsg(cmd()); c.confirm != nil {
 			t.Errorf("left, %s: asked", name)
 		}
 	}
@@ -523,9 +528,9 @@ func TestLateResults(t *testing.T) {
 			if fail {
 				c.opt.Here.Options.Query = &lateReads{err: errors.New("offline")}
 			}
-			msg := c.dashResLoad(hereKeyAPI, "c1", "m1")()
+			cmd := c.dashResLoad(hereKeyAPI, "c1", "m1")
 			tc.move(c, s)
-			c.updateMsg(msg)
+			c.updateMsg(cmd())
 			want, mark := lateNone, "m0"
 			if tc.took {
 				want, mark = lateState(!fail, fail), "m1"

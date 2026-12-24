@@ -36,6 +36,19 @@ func readOf[P comparable, T any](r late.Reply[P, T]) (v T) {
 	return v
 }
 
+// fetchedOf is the store of key read after its fetch, asked for now (at no place).
+func fetchedOf(c *CrossModel, key string, repo readmodel.CrossRepo, f *fetchFollow) fetchPeekMsg {
+	return fetchPeekMsg{key: key, Reply: late.Of(c.ticket(), fetchedRepo{repo: repo, follow: f})}
+}
+
+// wtOf is msg with what it read changed by edit, asked for now.
+func wtOf(c *CrossModel, msg wtListMsg, edit func(*wtRead)) wtListMsg {
+	read := readOf(msg.Reply)
+	edit(&read)
+	msg.Reply = late.Of(c.ticket(), read)
+	return msg
+}
+
 // readFor is the answer v of a reading for key.
 func readFor[T any](key string, v T) late.Reply[keyTicket, T] { return late.Of(keyTicket(key), v) }
 

@@ -695,9 +695,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotHead(msg)
 		return m, nil
 	case findLinkMsg:
-		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotFindLink(msg) })
+		return m, askRead(m, msg.err, msg.Reply, m.gotFindLink)
 	case candidatesMsg:
-		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotCandidates(msg) })
+		return m, askRead(m, msg.err, msg.Reply, m.gotCandidates)
 	case startedMsg:
 		return m, m.gotStarted(msg)
 	case plannedStartedMsg:
@@ -705,9 +705,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mineStartedMsg:
 		return m, m.gotMineStarted(msg)
 	case othersReadMsg:
-		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotOthers(msg) })
+		return m, askRead(m, msg.err, msg.Reply, m.gotOthers)
 	case theirsSettingsMsg:
-		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotTheirsSettings(msg) })
+		return m, askRead(m, msg.err, msg.Reply, m.gotTheirsSettings)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
