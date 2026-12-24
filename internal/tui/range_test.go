@@ -223,8 +223,8 @@ func TestFixTimeAfterCommitsRead(t *testing.T) {
 	if s := screenOf(m); !strings.Contains(s, " "+shortOID(fix)) || strings.Contains(s, "2 分前") {
 		t.Fatalf("before the commits are read:\n%s", s)
 	}
-	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen", At: canvasNow.Add(-2 * time.Minute)}},
-		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
+	m.Update(readFor(m.ov.BaseOID+".."+m.ov.HeadOID, gitRead{commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen", At: canvasNow.Add(-2 * time.Minute)}},
+		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}))
 	if s := screenOf(m); !strings.Contains(s, " "+shortOID(fix)+" 2 分前") {
 		t.Fatalf("the time is not shown:\n%s", s)
 	}

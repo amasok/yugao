@@ -61,6 +61,21 @@ type changeTicket string
 // changeSlot takes what was asked for on the change open.
 func (m *Model) changeSlot() late.Slot[changeTicket] { return late.At(changeTicket(m.changeID)) }
 
+// keyTicket is the key of what is read: all its answer depends on (gitKey, specKey...), or
+// the thread it is of.
+type keyTicket string
+
+// keySlot takes what was read for key ("": nothing is).
+func keySlot(key string) late.Slot[keyTicket] { return late.At(keyTicket(key)).If(key != "") }
+
+// readEnded clears busy, the key being read, when r is the answer to that reading: to be
+// called before r is taken, which it may not be.
+func readEnded[T any](busy *string, r late.Reply[keyTicket, T]) {
+	if _, ok := r.Take(keySlot(*busy)); ok {
+		*busy = ""
+	}
+}
+
 // prepAsk is what the reading of a confirmation screen was asked for with, known also when
 // its answer is not taken.
 type prepAsk struct {

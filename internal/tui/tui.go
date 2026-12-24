@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // me is who the TUI writes and reads as.
@@ -366,21 +367,21 @@ type (
 	// readSpan is when a read of the store ran, in the numbers Model.seq gives as reads
 	// begin (seq) and end (end): not when it was asked for, as a command may start late.
 	readSpan struct{ seq, end int64 }
-	// boardMsg and overviewMsg carry the span of the read, so that an older read that
+	// boardMsg and overviewRead carry the span of the read, so that an older read that
 	// comes back after a newer one does not put the screen back.
 	boardMsg struct {
 		readSpan
 		items []readmodel.BoardItem
 		err   error
 	}
-	overviewMsg struct {
+	overviewMsg  = late.Reply[changeTicket, overviewRead]
+	overviewRead struct {
 		readSpan
-		id  string
 		ov  readmodel.Overview
 		err error
 	}
-	gitMsg struct {
-		key     string
+	gitMsg  = late.Reply[keyTicket, gitRead]
+	gitRead struct {
 		commits []readmodel.Commit
 		diff    readmodel.Diff
 		err     error
@@ -456,7 +457,7 @@ func (m *Model) loadOverview() tea.Cmd {
 	return func() tea.Msg {
 		seq := m.seq.Add(1)
 		ov, err := q.Overview(m.ctx, me, id)
-		return overviewMsg{readSpan: readSpan{seq, m.seq.Add(1)}, id: id, ov: ov, err: err}
+		return late.Of(changeTicket(id), overviewRead{readSpan: readSpan{seq, m.seq.Add(1)}, ov: ov, err: err})
 	}
 }
 
@@ -466,14 +467,20 @@ func (m *Model) readRest() tea.Cmd {
 	return tea.Batch(m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), m.loadVersions())
 }
 
+// gitWant is what the commits and the diff are read for: the base and head of the overview
+// shown ("": none is).
+func (m *Model) gitWant() string {
+	if m.ov == nil {
+		return ""
+	}
+	return m.ov.BaseOID + ".." + m.ov.HeadOID
+}
+
 // loadGit reads the commits and the diff of the open change when its base or head moved
 // since they were read: reading again on another process's write runs no git otherwise.
 func (m *Model) loadGit(force bool) tea.Cmd {
-	if m.ov == nil {
-		return nil
-	}
-	key := m.ov.BaseOID + ".." + m.ov.HeadOID
-	if (!force && key == m.gitKey) || key == m.gitBusy {
+	key := m.gitWant()
+	if key == "" || (!force && key == m.gitKey) || key == m.gitBusy {
 		return nil
 	}
 	m.gitBusy = key
@@ -481,10 +488,10 @@ func (m *Model) loadGit(force bool) tea.Cmd {
 	return func() tea.Msg {
 		cs, err := q.Commits(m.ctx, id)
 		if err != nil {
-			return gitMsg{key: key, err: err}
+			return late.Of(keyTicket(key), gitRead{err: err})
 		}
 		d, err := q.Diff(m.ctx, id, "")
-		return gitMsg{key: key, commits: cs, diff: d, err: err}
+		return late.Of(keyTicket(key), gitRead{commits: cs, diff: d, err: err})
 	}
 }
 
@@ -628,27 +635,27 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case overviewMsg:
-		if msg.id != m.changeID {
+		read, ok := msg.Take(m.changeSlot())
+		if !ok {
 			return m, nil
 		}
 		// With no overview shown (the change just opened) any read of it is shown: the last
 		// one was of another change.
-		if m.ov != nil && msg.overlaps(m.ovRead) {
+		if m.ov != nil && read.overlaps(m.ovRead) {
 			return m, m.loadOverview()
 		}
-		if m.ov != nil && !msg.after(m.ovRead) {
+		if m.ov != nil && !read.after(m.ovRead) {
 			return m, nil
 		}
-		m.ovRead = msg.readSpan
-		if msg.err != nil {
+		m.ovRead = read.readSpan
+		if read.err != nil {
 			// What was to be done once it is read is dropped: a later reading of it is no
 			// longer what the dashboard asked for.
 			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
-			m.setErr(msg.err)
+			m.setErr(read.err)
 			return m, nil
 		}
-		ov := msg.ov
-		m.ov = &ov
+		m.ov = &read.ov
 		m.ovGen++
 		m.fillFixSubjects()
 		// Every overview on the stack: the Model's one (oview), and a test's own.
@@ -660,7 +667,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		var then tea.Cmd
-		if f := m.afterOv; f != nil && m.afterOvID == msg.id {
+		if f := m.afterOv; f != nil && m.afterOvID == m.changeID {
 			at := m.afterAt
 			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
 			then = m.openLate(at, func(at *asked) tea.Cmd { return m.askedFrom(at, f) })
@@ -706,18 +713,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshedMsg:
 		return m, m.refreshed(msg)
 	case gitMsg:
-		if m.gitBusy == msg.key {
-			m.gitBusy = ""
-		}
-		if m.ov == nil || msg.key != m.ov.BaseOID+".."+m.ov.HeadOID {
+		readEnded(&m.gitBusy, msg)
+		key := m.gitWant()
+		read, ok := msg.Take(keySlot(key))
+		if !ok {
 			return m, m.loadGit(false)
 		}
-		if msg.err != nil {
-			m.gitErr = termsafe.ErrorText(msg.err).String()
-			m.gitKey = msg.key
+		if read.err != nil {
+			m.gitErr = termsafe.ErrorText(read.err).String()
+			m.gitKey = key
 			return m, nil
 		}
-		d := msg.diff
+		d := read.diff
 		// Stay on the same file when the new diff has it at another place (another range
 		// on the screen keeps its own files).
 		if f := m.diffFile(); f != nil && !m.inRange() {
@@ -728,7 +735,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
-		m.commits, m.diff, m.gitKey, m.gitErr = msg.commits, &d, msg.key, ""
+		m.commits, m.diff, m.gitKey, m.gitErr = read.commits, &d, key, ""
 		m.fillFixSubjects()
 		// The rows of another range show the fix commits' subjects just filled in.
 		m.ovGen++

@@ -95,8 +95,8 @@ func TestOlderReadIsDropped(t *testing.T) {
 		t.Fatalf("the older read won: turn %s, banner %q", m.board[0].Turn, m.banner)
 	}
 	m.changeID = "chg_1"
-	m.Update(overviewMsg{readSpan: readSpan{7, 8}, id: "chg_1", ov: readmodel.Overview{Body: "新しい"}})
-	m.Update(overviewMsg{readSpan: readSpan{5, 6}, id: "chg_1", ov: readmodel.Overview{Body: "古い"}})
+	m.Update(overviewOf("chg_1", readSpan{7, 8}, readmodel.Overview{Body: "新しい"}))
+	m.Update(overviewOf("chg_1", readSpan{5, 6}, readmodel.Overview{Body: "古い"}))
 	if m.ov.Body != "新しい" {
 		t.Fatalf("the older overview won: %q", m.ov.Body)
 	}
@@ -237,7 +237,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	other := sampleFile()
 	other.Path = "0.go"
 	m.ov.HeadOID = "h2"
-	m.Update(gitMsg{key: "b1..h2", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h2", Files: []readmodel.DiffFile{other, sampleFile()}}})
+	m.Update(readFor("b1..h2", gitRead{diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h2", Files: []readmodel.DiffFile{other, sampleFile()}}}))
 	if f := m.diffFile(); f == nil || f.Path != "a.go" {
 		t.Fatalf("the screen moved to %+v", f)
 	}
@@ -248,7 +248,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	m.dview.anchor = -1
 	press(m, "j", "V")
 	m.ov.HeadOID = "h3"
-	m.Update(gitMsg{key: "b1..h3", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h3", Files: []readmodel.DiffFile{other}}})
+	m.Update(readFor("b1..h3", gitRead{diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h3", Files: []readmodel.DiffFile{other}}}))
 	if m.dview.anchor != -1 {
 		t.Fatalf("the range stayed on another file: %d", m.dview.anchor)
 	}

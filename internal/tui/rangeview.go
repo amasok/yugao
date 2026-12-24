@@ -6,6 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // rangeState is the range the diff screen shows (design.md 3.3): the whole change (the
@@ -77,11 +78,13 @@ func (m *Model) rangeKey() string {
 	return k
 }
 
-type rangeMsg struct {
-	key  string
-	diff readmodel.Diff
-	err  error
-}
+type (
+	rangeMsg  = late.Reply[keyTicket, rangeRead]
+	rangeRead struct {
+		diff readmodel.Diff
+		err  error
+	}
+)
 
 // loadRange reads the range's diff when what it depends on changed since it was read.
 func (m *Model) loadRange(force bool) tea.Cmd {
@@ -97,23 +100,23 @@ func (m *Model) loadRange(force bool) tea.Cmd {
 	q := m.opt.Query
 	return func() tea.Msg {
 		d, err := q.DiffRange(m.ctx, me, in)
-		return rangeMsg{key: key, diff: d, err: err}
+		return late.Of(keyTicket(key), rangeRead{diff: d, err: err})
 	}
 }
 
 func (m *Model) gotRange(msg rangeMsg) tea.Cmd {
-	if m.dview.rng.busy == msg.key {
-		m.dview.rng.busy = ""
-	}
-	if msg.key != m.rangeKey() {
+	readEnded(&m.dview.rng.busy, msg)
+	key := m.rangeKey()
+	read, ok := msg.Take(keySlot(key))
+	if !ok {
 		return m.loadRange(false)
 	}
-	m.dview.rng.key = msg.key
-	if msg.err != nil {
-		m.dview.rng.err = termsafe.ErrorText(msg.err).String()
+	m.dview.rng.key = key
+	if read.err != nil {
+		m.dview.rng.err = termsafe.ErrorText(read.err).String()
 		return nil
 	}
-	d := msg.diff
+	d := read.diff
 	want := m.dview.rng.want
 	if want == "" {
 		want = fileKey(m.diffFile())
