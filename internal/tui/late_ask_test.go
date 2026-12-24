@@ -280,14 +280,18 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 			ms.pv.ChangeID = "chg_x"
 			return ms
 		},
-			func(m *Model, id string, err error) { m.gotMergeApproved(mergeApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenMerge, err: err})
+			},
 			func(v view) bool { return v.(*mergeView).busy }},
 		"link": {func() view {
 			lv := &linkView{confirmBase: confirmBase{busy: true}}
 			lv.pv.ChangeID = "chg_x"
 			return lv
 		},
-			func(m *Model, id string, err error) { m.gotLinkApproved(linkApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenLink, err: err})
+			},
 			func(v view) bool { return v.(*linkView).busy }},
 	}
 	for name, s := range screens {

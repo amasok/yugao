@@ -11,55 +11,62 @@ import (
 // (openspec/changes/approval-flow design-tui.md 2.2). A kind of readmodel.Screen* with no
 // row here is found by TestConfirmKindsOfEveryScreen.
 
-// confirmKind is one kind of approval on the group's screen.
+// confirmKind is one kind of approval.
 type confirmKind struct {
 	word i18n.Text // what an item of it sends (groupKindWord)
 	// prepare makes the screen of change as its confirmation screen does: nil, not a screen
-	// of zero values, when it fails.
-	prepare func(ctx context.Context, m *Model, change string) (readmodel.Screen, error)
+	// of zero values, when it fails. again: approved once already, and held or failed.
+	prepare func(ctx context.Context, m *Model, change string, again bool) (readmodel.Screen, error)
 	// gist is what pv sends, in a line ("" of a screen of another kind).
 	gist func(l i18n.Lang, pv readmodel.Screen) string
+	// flow is how its own screen goes (confirm_flow.go; nil: not through there).
+	flow *confirmFlow
 }
 
-// confirmKinds are the kinds by their name (readmodel.Screen*).
-var confirmKinds = map[string]confirmKind{
-	readmodel.ScreenPublish: kindOf(tGroupKindPublish, func(ctx context.Context, m *Model, change string) (readmodel.PublishPreview, error) {
-		return m.opt.Publish.Prepare(ctx, me, change, false)
-	}, publishGist),
-	readmodel.ScreenRespond: kindOf(tGroupKindRespond, func(ctx context.Context, m *Model, change string) (readmodel.RespondPreview, error) {
-		return m.opt.Publish.PrepareRespond(ctx, me, change, false)
-	}, func(l i18n.Lang, pv readmodel.RespondPreview) string {
-		return respondGist(l, pv.Number, pv.Replies, pv.Resolves)
-	}),
-	readmodel.ScreenReview: kindOf(tGroupKindReview, func(ctx context.Context, m *Model, change string) (readmodel.ReviewPreview, error) {
-		return m.opt.Publish.PrepareReview(ctx, me, change, false)
-	}, reviewGist),
-	readmodel.ScreenMerge: kindOf(tGroupKindMerge, func(ctx context.Context, m *Model, change string) (readmodel.MergePreview, error) {
-		return m.opt.Publish.PrepareMerge(ctx, me, change)
-	}, func(l i18n.Lang, pv readmodel.MergePreview) string {
-		return "#" + itoa(pv.Number) + " " + tGroupSumMerge.F(l, pv.Method)
-	}),
-	readmodel.ScreenEdit: kindOf(tGroupKindEdit, func(ctx context.Context, m *Model, change string) (readmodel.EditPreview, error) {
-		return m.opt.Publish.PrepareEdit(ctx, me, change)
-	}, editGist),
-	readmodel.ScreenLink: kindOf(tGroupKindLink, func(ctx context.Context, m *Model, change string) (readmodel.LinkPreview, error) {
-		if m.opt.Sync == nil {
-			return readmodel.LinkPreview{}, errGroupNoLink
-		}
-		return m.opt.Sync.PrepareLink(ctx, me, change)
-	}, func(l i18n.Lang, pv readmodel.LinkPreview) string {
-		return tGroupSumLink.F(l, pv.Number, oneLine(pv.Title))
-	}),
+// confirmKinds are the kinds by their name (readmodel.Screen*). Filled in init: the flows
+// read screens again, which looks here.
+var confirmKinds map[string]confirmKind
+
+func init() {
+	confirmKinds = map[string]confirmKind{
+		readmodel.ScreenPublish: kindOf(tGroupKindPublish, func(ctx context.Context, m *Model, change string, again bool) (readmodel.PublishPreview, error) {
+			return m.opt.Publish.Prepare(ctx, me, change, again)
+		}, publishGist),
+		readmodel.ScreenRespond: kindOf(tGroupKindRespond, func(ctx context.Context, m *Model, change string, again bool) (readmodel.RespondPreview, error) {
+			return m.opt.Publish.PrepareRespond(ctx, me, change, again)
+		}, func(l i18n.Lang, pv readmodel.RespondPreview) string {
+			return respondGist(l, pv.Number, pv.Replies, pv.Resolves)
+		}),
+		readmodel.ScreenReview: kindOf(tGroupKindReview, func(ctx context.Context, m *Model, change string, again bool) (readmodel.ReviewPreview, error) {
+			return m.opt.Publish.PrepareReview(ctx, me, change, again)
+		}, reviewGist),
+		readmodel.ScreenMerge: kindOf(tGroupKindMerge, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.MergePreview, error) {
+			return m.opt.Publish.PrepareMerge(ctx, me, change)
+		}, func(l i18n.Lang, pv readmodel.MergePreview) string {
+			return "#" + itoa(pv.Number) + " " + tGroupSumMerge.F(l, pv.Method)
+		}).through(mergeFlow()),
+		readmodel.ScreenEdit: kindOf(tGroupKindEdit, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.EditPreview, error) {
+			return m.opt.Publish.PrepareEdit(ctx, me, change)
+		}, editGist),
+		readmodel.ScreenLink: kindOf(tGroupKindLink, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.LinkPreview, error) {
+			if m.opt.Sync == nil {
+				return readmodel.LinkPreview{}, errGroupNoLink
+			}
+			return m.opt.Sync.PrepareLink(ctx, me, change)
+		}, func(l i18n.Lang, pv readmodel.LinkPreview) string {
+			return tGroupSumLink.F(l, pv.Number, oneLine(pv.Title))
+		}).through(linkFlow()),
+	}
 }
 
 // kindOf is the kind whose screen's values are a T: what makes them and what reads them
 // are of the same type.
-func kindOf[T readmodel.Screen](word i18n.Text, prepare func(context.Context, *Model, string) (T, error),
+func kindOf[T readmodel.Screen](word i18n.Text, prepare func(context.Context, *Model, string, bool) (T, error),
 	gist func(i18n.Lang, T) string) confirmKind {
 	return confirmKind{
 		word: word,
-		prepare: func(ctx context.Context, m *Model, change string) (readmodel.Screen, error) {
-			pv, err := prepare(ctx, m, change)
+		prepare: func(ctx context.Context, m *Model, change string, again bool) (readmodel.Screen, error) {
+			pv, err := prepare(ctx, m, change, again)
 			if err != nil {
 				return nil, err
 			}
@@ -74,6 +81,12 @@ func kindOf[T readmodel.Screen](word i18n.Text, prepare func(context.Context, *M
 	}
 }
 
+// through is k with its own screen going as f.
+func (k confirmKind) through(f *confirmFlow) confirmKind {
+	k.flow = f
+	return k
+}
+
 var errGroupNoLink = i18n.Errorf(tGroupNotOpened)
 
 // prepareItem makes the screen of kind of change: nil when it fails.
@@ -82,7 +95,7 @@ func (m *Model) prepareItem(ctx context.Context, kind, change string) (readmodel
 	if !ok {
 		return nil, errGroupNoLink
 	}
-	return k.prepare(ctx, m, change)
+	return k.prepare(ctx, m, change, false)
 }
 
 // groupKindWord is what an item of kind sends, in words.

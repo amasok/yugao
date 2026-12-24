@@ -81,8 +81,15 @@ func reviewPrep(id string, pv readmodel.ReviewPreview, err error) reviewPrepMsg 
 	return reviewPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.ReviewPreview]{pv, err})}
 }
 
-func mergePrep(id string, pv readmodel.MergePreview, err error) mergePrepMsg {
-	return mergePrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), mergeRead{pv: pv, err: err})}
+func mergePrep(id string, pv readmodel.MergePreview, err error) confirmReadMsg {
+	return confirmPrep(readmodel.ScreenMerge, id, pv, err)
+}
+
+func confirmPrep(kind, id string, pv readmodel.Screen, err error) confirmReadMsg {
+	if err != nil {
+		pv = nil // (as confirmKind.prepare gives it)
+	}
+	return confirmReadMsg{prepAsk: prepAsk{id: id}, kind: kind, Reply: late.Of(changeTicket(id), confirmRead{screen: pv, err: err})}
 }
 
 func editPrep(id string, pv readmodel.EditPreview, err error) editPrepMsg {

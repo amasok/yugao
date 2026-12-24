@@ -68,8 +68,8 @@
 
 ## 8. TUI の骨組み + マージ・リンク
 
-- [ ] 8.1 `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`)
-- [ ] 8.2 `merge.go`・`link.go` を乗せ、4 つのメッセージを消す。`late_msgs_test.go` の表を直す
+- [x] 8.1 `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`)
+- [x] 8.2 `merge.go`・`link.go` を乗せ、4 つのメッセージを消す。`late_msgs_test.go` の表を直す
 
 終わり: 読み直しの無い 2 画面が骨組みだけで動く。骨組みの中に種類の分岐が無い。
 

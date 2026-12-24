@@ -43,7 +43,7 @@ func ignoredTree(tree, _, _ *readmodel.CleanupItem) {
 	tree.On, tree.Ignored, tree.Names = false, review.IgnoredFiles{Count: 3}, []termsafe.Text{".env"}
 }
 
-// mergeCleaning is the screen to merge with a cleanup, as gotMergePrep opens it.
+// mergeCleaning is the screen to merge with a cleanup, as mergeFlow opens it.
 func mergeCleaning(id string, edit func(tree, branch, fix *readmodel.CleanupItem)) *mergeView {
 	pv := mergePreview(id)
 	pv.Repo, pv.BaseRepo, pv.Number, pv.Head = "acme/tasknote", "acme/tasknote", 31, "feat/due-date"
