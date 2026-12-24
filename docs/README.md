@@ -2,7 +2,11 @@
 
 English: [en/README.md](en/README.md) (getting started, install, use cases, workflow, TUI, CLI, MCP, working with agents, GitHub, troubleshooting)
 
-最初の 1 回の通し方 → 利用シーン → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
+最初の 1 回の通し方 → 利用シーン → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめて使う (5 分)](guide/start.md) から読んでください。
+
+## 手引き
+
+- [手引き](guide/README.md): はじめて使う (5 分)・したいことごとの手順・[キーの早見表](guide/keys.md)・[用語集](guide/glossary.md)。[使い方のサイト](https://amasok.github.io/yugao/)では検索できます
 
 ## はじめる
 

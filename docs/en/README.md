@@ -4,7 +4,11 @@ These pages are in English. The Japanese pages are in [docs/README.md](../README
 
 The Japanese pages are the originals; these are translations kept in step with them. yugao itself speaks English or Japanese (see [Display language](getting-started.md#display-language)); these pages quote its English messages.
 
-The pages are ordered: the first run, the use cases, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [Getting started](getting-started.md).
+The pages are ordered: the first run, the use cases, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [First run (5 minutes)](guide/start.md).
+
+## Guides
+
+- [Guides](guide/README.md): first run (5 minutes), one page per thing to do, the [key cheat sheet](guide/keys.md) and the [glossary](guide/glossary.md). They can be searched on the [user guide site](https://amasok.github.io/yugao/en/)
 
 ## Start here
 

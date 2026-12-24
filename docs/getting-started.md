@@ -9,7 +9,7 @@
 macOS と Linux (amd64・arm64) で動きます。
 
 ```sh
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 以上
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 以上
 yugao version
 ```
 
@@ -90,7 +90,7 @@ yugao
 
 1. `3` でセクション `3 ローカルの変更` を出し、`feat/greet` の変更の行で `enter`、概要で `d`。
 2. `+ func main() …` の行で `c` を押し、「感嘆符も付けて」などと書いて `ctrl+s`。書いた文はエージェントとの会話になり、保存するとすぐエージェントに見えます。
-3. `q` で概要に戻り、`s` → `y` でエージェントに渡します。番がエージェントに移ります。
+3. `1` で概要に戻り、`s` → `y` でエージェントに渡します。番がエージェントに移ります。
 
 別の端末で、エージェントの役をします。
 
