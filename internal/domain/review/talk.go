@@ -23,10 +23,11 @@ const (
 )
 
 // ThreadTalk is what a thread's talk with the agent reads besides its comments. The store
-// fills the times and counts; Local is the caller's (IsTalkThread).
+// fills the times and counts; OfKind sets Local (the store has no row for a thread nothing
+// was said on, so that it cannot).
 type ThreadTalk struct {
 	// Local: the thread is a local thread of one's own change, or a question only one
-	// (IsTalkThread). The others keep the rules of their comments.
+	// (ThreadKind.IsTalk). The others keep the rules of their comments.
 	Local bool
 	// UserAt and AgentAt are when the user and an agent last said something on the
 	// thread (zero: never), and UserSays and AgentSays how many times.
@@ -70,9 +71,7 @@ func (t ThreadTalk) Says() int { return t.UserSays + t.AgentSays }
 // one's own change, not GitHub's (the memos' threads of a published pull request too), or a
 // question only thread of another person's pull request (Question). Another local line
 // thread of theirs is a draft's, not a talk.
-func (t Thread) IsTalkThread(c Change) bool {
-	return !t.IsGitHub() && t.ChangeID == c.ID && (!c.IsTheirs() || t.Question)
-}
+func (t Thread) IsTalkThread(c Change) bool { return t.Kind(c).IsTalk() }
 
 // TalkStateOf is local thread th's state (design-local.md 6.1), from its comments (all of
 // them) and its talk, the first that holds: resolved; awaiting the agent when a request

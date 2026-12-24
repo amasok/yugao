@@ -331,7 +331,7 @@ func TestActivityKeptBehind(t *testing.T) {
 	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: id, Title: "題"}})
 	enter := func() {
 		t.Helper()
-		c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
+		givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
 			Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: id, Title: "題", State: "draft", Updated: reposNow}}}})
 		press2(c, "3", "enter")
 		if c.inner != c.here || !onTop[*overviewView](c.here) {

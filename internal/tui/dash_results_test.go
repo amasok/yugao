@@ -81,7 +81,7 @@ func hereResults(t *testing.T, w, h int, turn string, edit ...func(*fakeChange))
 
 // hereResultsRead gives the dashboard the reading of api's store hereResults makes.
 func hereResultsRead(c *CrossModel, turn string) {
-	c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
+	givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
 		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "published", PRNumber: 61,
 			Updated: reposNow, Turn: turn}},
 		Requests: []readmodel.CrossRequest{

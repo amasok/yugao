@@ -7,6 +7,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The confirmation asked for from outside and by the user's own S at once: whichever
@@ -21,7 +24,7 @@ type heldMsgs struct {
 
 func (h *heldMsgs) run(cmd tea.Cmd) {
 	for _, msg := range msgsOf(cmd) {
-		if in, ok := msg.(innerMsg); ok && h.hold(in.msg) {
+		if in, ok := msg.(innerMsg); ok && h.hold(readOf(in)) {
 			h.kept = append(h.kept, msg)
 			continue
 		}
@@ -132,7 +135,7 @@ func TestRemoteApprovalWithOwnKeyBeforeOverview(t *testing.T) {
 		t.Fatal("no overview is being read")
 	}
 	in := h.kept[0].(innerMsg)
-	ov := in.msg.(overviewMsg).ov
+	ov := readOf(in).(overviewMsg).ov
 	c.inner.ov = &ov // (an earlier reading's, on show)
 	k.add(3 * time.Second)
 	h.hold = isRespPrep
@@ -180,10 +183,9 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 	t.Run("failed", func(t *testing.T) {
 		t.Parallel()
 		h, _ := goneTo(t)
-		in := h.kept[0].(innerMsg)
-		p := in.msg.(respPrepMsg)
-		p.err = errors.New("offline")
-		h.give(innerMsg{gen: in.gen, msg: p})
+		p := readOf(h.kept[0].(innerMsg)).(respPrepMsg)
+		p.Reply = respPrep(p.id, readmodel.RespondPreview{}, errors.New("offline")).Reply
+		h.give(late.Of(h.c.ticket(), tea.Msg(p)))
 		h.press("S")
 		h.give(h.kept[1])
 		if sendOf(h.c.inner) == nil {
@@ -196,7 +198,9 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		h, _ := goneTo(t)
 		m := h.c.inner
 		at := askedFor[*mergeView](m)
-		m.gotMergePrep(mergePrepMsg{id: m.changeID, pv: mergePreview(m.changeID), at: at})
+		msg := mergePrep(m.changeID, mergePreview(m.changeID), nil)
+		msg.at = at
+		m.gotMergePrep(msg)
 		if !onTop[*mergeView](m) {
 			t.Fatal("not opened")
 		}

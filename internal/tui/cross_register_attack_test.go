@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // Attacks on the registration screen's GitHub tab, the confirmation before ghq get, the
@@ -169,21 +170,19 @@ func TestAttackRegisterStaleSearchDropped(t *testing.T) {
 		t.Fatal("no reading started")
 	}
 	seq := c.ghReg.seq
-	stale := ghSearchMsg{gen: c.gen, seq: seq - 1, query: "old",
+	old := ghFound{query: "old",
 		got: readmodel.OwnerRepos{Owner: termsafe.VisibleText("old"), Repos: []readmodel.OwnerRepo{{GitHub: termsafe.VisibleText("old/x")}}}}
-	c.Update(stale)
+	c.Update(late.Of(searchTicket{view: c.ticket(), seq: seq - 1}, old))
 	if c.ghReg.got != nil || c.ghReg.loading == "" {
 		t.Fatalf("a stale answer was taken: %+v", c.ghReg)
 	}
-	other := stale
-	other.seq, other.gen = seq, c.gen+1
-	c.Update(other)
+	c.Update(late.Of(searchTicket{view: c.ticket() + 1, seq: seq}, old))
 	if c.ghReg.got != nil {
 		t.Fatal("an answer of another generation was taken")
 	}
 	// The screen was left: the answer arrives late.
 	c.closeRegister()
-	c.Update(ghSearchMsg{gen: c.gen, seq: seq, query: "acme"})
+	c.Update(late.Of(searchTicket{view: c.ticket(), seq: seq}, ghFound{query: "acme"}))
 	if c.ghReg != nil {
 		t.Fatal("a late answer reopened the screen")
 	}
@@ -401,7 +400,7 @@ func TestAttackRegisterEscDropsChosen(t *testing.T) {
 func missingRowModel(t *testing.T, f *fakeRepoReg, ran *[]string) *CrossModel {
 	t.Helper()
 	c := regModel(f, ran, nil)
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{
+	giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{
 		{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
 	c.clamp()
 	return c
@@ -526,7 +525,7 @@ func TestAttackRowLookLateAnswerDropped(t *testing.T) {
 	f := &fakeRepoReg{}
 	var ran []string
 	c := missingRowModel(t, f, &ran)
-	c.Update(rowLookMsg{gen: c.gen + 1, key: "acme/web", gh: "acme/web", plan: &getPlan{row: true}})
+	c.Update(rowLookMsg{key: "acme/web", Reply: late.Of(c.ticket()+1, rowLook{gh: "acme/web", plan: &getPlan{row: true}})})
 	if c.getAsk != nil {
 		t.Fatal("an answer of another generation was taken")
 	}
@@ -538,7 +537,7 @@ func TestAttackNoReposOpensFolderTab(t *testing.T) {
 	t.Parallel()
 	c := newCrossAll(t.Context(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})
 	c.regOK = true
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{
+	giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{
 		{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
 	enterOnStatus(t, c)
 	if c.getAsk != nil || c.confirm != nil || c.status == "" {

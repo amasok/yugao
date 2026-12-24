@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The confirmation screen (design.md 3.7, spec pr-publish): what the approval sends, read
@@ -47,16 +48,9 @@ type pubView struct {
 
 type (
 	prepMsg struct {
-		id    string
-		again bool
-		keep  *pubKeep // the choices to keep when the screen is read again
-		pv    readmodel.PublishPreview
-		err   error
-		note  string // what to say once it opened ("画面を開いたあとに内容が変わりました")
-		// reread: asked for by a screen open then. Closed meanwhile, it does not open again.
-		// Else at is where it was asked for (late_screen.go).
-		reread bool
-		at     *asked
+		prepAsk
+		keep *pubKeep // the choices to keep when the screen is read again
+		late.Reply[changeTicket, prepRead[readmodel.PublishPreview]]
 	}
 	approvedMsg struct {
 		id  string
@@ -67,9 +61,8 @@ type (
 		err error
 	}
 	pubDiffMsg struct {
-		of  diffOf // the screen's it was asked for (pubView.diffOf)
-		d   readmodel.Diff
-		err error
+		change string // the screen's it was asked for
+		late.Reply[diffOf, diffRead]
 	}
 )
 
@@ -80,13 +73,16 @@ func (ps *pubView) diffOf() diffOf {
 
 // gotPubDiff is gotRespDiff for the screen to make the pull request.
 func (m *Model) gotPubDiff(msg pubDiffMsg) {
-	ps := confirmOn[*pubView](m, msg.of.change)
-	if ps == nil || ps.diffOf() != msg.of {
+	ps := confirmOn[*pubView](m, msg.change)
+	if ps == nil {
 		return
 	}
-	if ps.diffErr = msg.of.refused(msg.d, msg.err); ps.diffErr == "" {
-		d := msg.d
-		ps.diff = &d
+	got, ok := msg.Take(late.At(ps.diffOf()))
+	if !ok {
+		return
+	}
+	if ps.diffErr = ps.diffOf().refused(got.d, got.err); ps.diffErr == "" {
+		ps.diff = &got.d
 	}
 }
 
@@ -191,38 +187,38 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 		ps.reads++
 	}
 	m.setStatus(tPubAsking.In(m.lang))
-	at := askedFor[*pubView](m)
+	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*pubView](m)}
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
-		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note, reread: reread, at: at}
+		return prepMsg{prepAsk: ask, keep: keep, Reply: late.Of(ask.ticket(), prepRead[readmodel.PublishPreview]{pv, err})}
 	}
 }
 
 func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	old := confirmOn[*pubView](m, msg.id)
-	reread := msg.reread || msg.at == nil && old != nil
+	reread := msg.replaces(old != nil)
+	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, old != nil && !old.stale && (!msg.reread || old.reads > 0)))
 	switch {
-	case !reread && msg.id != m.changeID:
+	case !ok && !reread:
 		m.notOpened(msg.at)
 		return nil
-	case reread && old == nil:
-		return nil // closed meanwhile
-	case reread && (old.stale || msg.reread && old.reads == 0):
-		// Under the title and body's screen (c), and read again once back from it.
-		if msg.reread {
+	case !ok:
+		// Closed meanwhile, or under the title and body's screen (c), and read again once
+		// back from it.
+		if old != nil && msg.reread {
 			old.reads = max(old.reads-1, 0)
 		}
 		return nil
-	case msg.err != nil:
+	case got.err != nil:
 		if reread {
 			old.reads, old.unread = max(old.reads-1, 0), true
-			m.dropFailed(old, msg.err)
+			m.dropFailed(old, got.err)
 			return nil
 		}
-		m.setErr(msg.err)
+		m.setErr(got.err)
 		return nil
 	}
-	ps := &pubView{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
+	ps := &pubView{pv: got.pv, draft: got.pv.Draft, taskOff: got.pv.TaskOff}
 	if msg.keep != nil {
 		if msg.reread {
 			msg.keep = old.choices() // (with what was chosen while it was read)
@@ -815,7 +811,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 			of, p := ps.diffOf(), m.opt.Publish
 			return func() tea.Msg {
 				d, err := p.UnreviewedDiff(m.ctx, of.change, of.base)
-				return pubDiffMsg{of: of, d: d, err: err}
+				return pubDiffMsg{change: of.change, Reply: late.Of(of, diffRead{d: d, err: err})}
 			}
 		}
 	case "r":

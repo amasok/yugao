@@ -167,7 +167,7 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 		t.Errorf("enter while going in: cmd=%v ask=%v", cmd != nil, c.mineAsk)
 	}
 	// The sync ended: it goes in (no way in here: it is told).
-	_, cmd := c.Update(crossSyncMsg{gen: c.gen})
+	_, cmd := giveView(c, ownSynced{})
 	if cmd != nil {
 		cmd()
 	}
@@ -754,14 +754,14 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		t.Fatalf("expected inflight startMine in inner screen: inner=%v", c.inner)
 	}
 	// Run the inner batch commands concurrently so startMine blocks on FindPullRequests.
-	im := inCmd().(innerMsg)
-	batch := im.msg.(tea.BatchMsg)
+	gen := c.gen
+	batch := readOf(inCmd().(innerMsg)).(tea.BatchMsg)
 	startDone := make(chan tea.Msg, len(batch))
 	for _, sc := range batch {
 		sc := sc
 		go func() {
 			if sc != nil {
-				startDone <- c.wrap(im.gen, sc)()
+				startDone <- c.wrap(gen, sc)()
 			} else {
 				startDone <- nil
 			}

@@ -39,7 +39,7 @@ func TestPubScreenAtEverySize(t *testing.T) {
 				for _, key := range []string{"j", "ctrl+f", "ctrl+d"} {
 					m, c := viewModel(t, nil)
 					m.lang, m.width, m.height = lang, w, h
-					m.update(prepMsg{id: c.ov.ID, pv: hostilePV(c.ov.ID)})
+					m.update(pubPrep(c.ov.ID, hostilePV(c.ov.ID), nil))
 					m.pubRaw = true
 					name := fmt.Sprintf("%v %dx%d %s", lang, w, h, key)
 					pin := strings.TrimSpace(tPubSendsPin.In(lang))
@@ -87,7 +87,7 @@ func TestPubPinFromTwelveLines(t *testing.T) {
 	}{{11, false}, {12, true}} {
 		m, ch := viewModel(t, nil)
 		m.width, m.height = 100, c.h
-		m.update(prepMsg{id: ch.ov.ID, pv: hostilePV(ch.ov.ID)})
+		m.update(pubPrep(ch.ov.ID, hostilePV(ch.ov.ID), nil))
 		if s := ansi.Strip(m.render()); strings.Contains(s, "送るもの:") != c.want {
 			t.Errorf("height %d: pinned %v, want %v:\n%s", c.h, !c.want, c.want, s)
 		}
@@ -106,7 +106,7 @@ func TestPubReviewersAboveThePin(t *testing.T) {
 		for i := range 20 {
 			pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{ID: fmt.Sprint(i), Name: termsafe.TextOf(fmt.Sprintf("user%02d", i)), Source: readmodel.SourceSettings})
 		}
-		m.update(prepMsg{id: c.ov.ID, pv: pv})
+		m.update(pubPrep(c.ov.ID, pv, nil))
 		keyCmd(m, "r")
 		for i := range 20 {
 			s := ansi.Strip(m.render())

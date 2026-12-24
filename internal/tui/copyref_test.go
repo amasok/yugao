@@ -72,7 +72,7 @@ func dashCopyModel(t *testing.T) *CrossModel {
 	api.Requests = []readmodel.CrossRequest{{ID: "req_1", ChangeID: "chg_their0000000000000000001", PR: 52, Title: "Add rate limiter",
 		Kind: "reply", State: "queued", CreatedAt: reposNow, UpdatedAt: reposNow}}
 	c := reposModel(t, reposOpts(), 120, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{"api": api})
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "web", Repo: "web", Number: 318, Title: "Fix \x1b[2Jheader", Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)},
 	}}})
 	rpress(c, "d")
@@ -190,7 +190,7 @@ func TestStartTheirsYIsYes(t *testing.T) {
 	t.Parallel()
 	for _, k := range []string{"y", "Y"} {
 		c, _ := startedModel(t, StartAt{Scope: "acme/web", Number: 318, Typed: "acme/web#318"})
-		_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 			otherPR("web", 318, "Fix header layout", "direct")}}})
 		runAll(c, cmd)
 		if !strings.Contains(crossScreen(c), "チェックアウトしません") {

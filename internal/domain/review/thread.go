@@ -194,17 +194,6 @@ func (c *Comment) Send(round int, now time.Time) {
 	c.UpdatedAt = now
 }
 
-// VisibleTo reports whether viewer may read c: a sent comment, or the viewer's own draft.
-// An agent never reads the user's drafts, nor a GitHub comment the user has not handed to
-// it (design.md 4.3: what another person wrote on GitHub reaches the agent only through
-// the user).
-func (c *Comment) VisibleTo(viewer actor.Actor) bool {
-	if c.IsGitHub() && !viewer.IsUser() && !c.AgentVisible {
-		return false
-	}
-	return c.State == SentLocal || c.Author == viewer
-}
-
 // NeedsAgent reports whether the thread waits for the agent. A local talk thread
 // (side.Talk.Local): its TalkStateOf is TalkAwaitingAgent (the says count, design-local.md
 // 6.2). Another local thread: it is open and its last sent comment is the user's. A GitHub

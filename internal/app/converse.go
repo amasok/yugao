@@ -826,7 +826,7 @@ func draftReached(tx ReadTx, th review.Thread, c review.Change, viewer actor.Act
 		return false, err
 	}
 	var talk review.ThreadTalk
-	if !th.IsGitHub() && !anyVisible(cms, viewer) {
+	if !th.IsGitHub() && !th.ReachedBy(review.ViewerOf(viewer), cms, talk) {
 		if talk, err = threadTalk(tx, th, c); err != nil {
 			return false, err
 		}

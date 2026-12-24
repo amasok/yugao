@@ -32,22 +32,22 @@ func TestFix43AttackFailedReadAgainLeavesNoLoading(t *testing.T) {
 	t.Parallel()
 	m := sendModel()
 	m.prepareRespond(false, "")
-	m.gotRespPrep(respPrepMsg{id: "c1", err: errors.New("offline")})
+	m.gotRespPrep(respPrep("c1", readmodel.RespondPreview{}, errors.New("offline")))
 	if sendOf(m) != nil || onTop[*sendAllView](m) {
 		t.Fatalf("screen still there after the failure: snd %v cur %T", sendOf(m), m.top())
 	}
-	m.gotRespPrep(respPrepMsg{id: "c1", pv: readmodel.RespondPreview{ChangeID: "c1"}})
+	m.gotRespPrep(respPrep("c1", readmodel.RespondPreview{ChangeID: "c1"}, nil))
 	if sendOf(m) == nil || sendOf(m).loading {
 		t.Fatal("opened again but still loading")
 	}
 
 	r := reviewModel43()
 	r.prepareReview(false, "")
-	r.gotReviewPrep(reviewPrepMsg{id: "c1", err: errors.New("offline")})
+	r.gotReviewPrep(reviewPrep("c1", readmodel.ReviewPreview{}, errors.New("offline")))
 	if reviewSendOf(r) != nil || onTop[*sendAllView](r) {
 		t.Fatal("review screen still there after the failure")
 	}
-	r.gotReviewPrep(reviewPrepMsg{id: "c1", pv: reviewPV()})
+	r.gotReviewPrep(reviewPrep("c1", reviewPV(), nil))
 	if reviewSendOf(r) == nil || reviewSendOf(r).loading {
 		t.Fatal("review opened again but still loading")
 	}
@@ -59,7 +59,7 @@ func TestFix43AttackYWaitsForTheLastOfTwoReads(t *testing.T) {
 	m := sendModel()
 	m.prepareRespond(false, "")
 	m.prepareRespond(false, "")
-	m.gotRespPrep(respPrepMsg{id: "c1", pv: readmodel.RespondPreview{ChangeID: "c1", Push: true}})
+	m.gotRespPrep(respPrep("c1", readmodel.RespondPreview{ChangeID: "c1", Push: true}, nil))
 	if cmd := sendOf(m).key(m, "y"); cmd != nil || sendOf(m).busy {
 		t.Error("y approved after the first of two reads (the second is still on its way)")
 	}
@@ -67,7 +67,7 @@ func TestFix43AttackYWaitsForTheLastOfTwoReads(t *testing.T) {
 	r := reviewModel43()
 	r.prepareReview(false, "")
 	r.prepareReview(false, "")
-	r.gotReviewPrep(reviewPrepMsg{id: "c1", pv: reviewPV()})
+	r.gotReviewPrep(reviewPrep("c1", reviewPV(), nil))
 	if cmd := reviewSendOf(r).key(r, "y"); cmd != nil || reviewSendOf(r).busy {
 		t.Error("review: y approved after the first of two reads")
 	}
@@ -85,7 +85,7 @@ func TestFix43AttackLoadingAfterRefusedApproval(t *testing.T) {
 	if cmd := sendOf(m).key(m, "y"); cmd != nil || sendOf(m).busy {
 		t.Error("y went through while loading")
 	}
-	m.gotRespPrep(respPrepMsg{id: "other", pv: readmodel.RespondPreview{ChangeID: "other"}})
+	m.gotRespPrep(respPrep("other", readmodel.RespondPreview{ChangeID: "other"}, nil))
 	if sendOf(m) == nil || !sendOf(m).loading {
 		t.Error("an answer for another change released y or replaced the screen")
 	}

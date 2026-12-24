@@ -121,7 +121,7 @@ func TestFFViewOnModel(t *testing.T) {
 	t.Parallel()
 	ff := &runFF{res: readmodel.FFResult{Done: true}}
 	m, c := viewModel(t, func(o *Options) { o.FastForward = ff })
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
+	m.update(ffPrep(c.ov.ID, ffPreview(c.ov.ID), nil))
 	if !onTop[*ffView](m) || len(m.stack) != 3 {
 		t.Fatalf("not opened: %v", m.stack)
 	}
@@ -156,9 +156,11 @@ func TestFFViewEscAndReopen(t *testing.T) {
 	t.Parallel()
 	ff := &runFF{}
 	m, c := viewModel(t, func(o *Options) { o.FastForward = ff })
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
+	m.update(ffPrep(c.ov.ID, ffPreview(c.ov.ID), nil))
 	keyCmd(m, "j")
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID), note: "設定が変わりました", again: viewOf[*ffView](m)})
+	msg := ffPrep(c.ov.ID, ffPreview(c.ov.ID), nil)
+	msg.note, msg.reread, msg.again = "設定が変わりました", true, viewOf[*ffView](m)
+	m.update(msg)
 	if len(m.stack) != 3 || viewOf[*ffView](m).off != 0 || m.status != "設定が変わりました" || !m.isErr {
 		t.Fatalf("reopened: %v off %d status %q", m.stack, viewOf[*ffView](m).off, m.status)
 	}
@@ -204,7 +206,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	t.Parallel()
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1-3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
@@ -229,7 +231,7 @@ func TestMergeViewOnModel(t *testing.T) {
 		t.Fatalf("after: screen %T status %q", m.top(), m.status)
 	}
 
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	keyCmd(m, "esc")
 	if !onTop[*overviewView](m) || m.status != "やめました" || len(p.approved) != 1 {
 		t.Fatalf("esc: screen %T status %q approved %d", m.top(), m.status, len(p.approved))
@@ -242,7 +244,7 @@ func TestMergeViewBusyAndFailed(t *testing.T) {
 	t.Parallel()
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	if keyCmd(m, "y") == nil {
 		t.Fatal("y: nothing approved")
 	}
@@ -252,7 +254,7 @@ func TestMergeViewBusyAndFailed(t *testing.T) {
 	if keyCmd(m, "y") != nil {
 		t.Fatal("y approved twice")
 	}
-	m.update(mergePrepMsg{id: c.ov.ID, err: errors.New("読めません")})
+	m.update(mergePrep(c.ov.ID, readmodel.MergePreview{}, errors.New("読めません")))
 	if !onTop[*mergeView](m) || !m.sendingNow() || m.status != "読めません" || !m.isErr {
 		t.Fatalf("failed: screen %T status %q", m.top(), m.status)
 	}
@@ -265,9 +267,9 @@ func TestViewsDoneUnderAnother(t *testing.T) {
 	ff, p := &runFF{res: readmodel.FFResult{Done: true}}, &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.FastForward, o.Publish = ff, p })
 
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	approve := keyCmd(m, "y")
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
+	m.update(ffPrep(c.ov.ID, ffPreview(c.ov.ID), nil))
 	m.update(approve())
 	if viewOf[*mergeView](m) != nil || !onTop[*ffView](m) {
 		t.Fatalf("approved: %v", m.stack)
@@ -281,9 +283,9 @@ func TestViewsDoneUnderAnother(t *testing.T) {
 		t.Fatalf("approved %d times", len(p.approved))
 	}
 
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
+	m.update(ffPrep(c.ov.ID, ffPreview(c.ov.ID), nil))
 	run := keyCmd(m, "y")
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	m.update(run())
 	if viewOf[*ffView](m) != nil || !onTop[*mergeView](m) {
 		t.Fatalf("done: %v", m.stack)

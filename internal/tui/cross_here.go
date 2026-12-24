@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The view of the TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -188,10 +189,10 @@ func (c *CrossModel) registerHere() tea.Cmd {
 	}
 	add := app.RegisteredRepo{Key: repo.Path, Name: repo.Name, GitHub: repo.GitHub, Path: repo.Path}
 	status := tHereRegistered.F(c.lang, c.repoLabel(key, ""))
-	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	return c.track(func() tea.Msg {
 		err := cross.Register(ctx, me, []app.RegisteredRepo{add})
-		return crossWriteMsg{gen: gen, status: status, err: err}
+		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: status, err: err})}
 	})
 }
 

@@ -65,7 +65,7 @@ func marksModel(t *testing.T, w, h int, repos map[string]readmodel.CrossRepo) *C
 		return readmodel.OtherPR{Key: repo, Repo: repo, Number: n, Title: termsafe.TextOf(title), Author: termsafe.TextOf(who),
 			Ask: "direct", UpdatedAt: reposNow.Add(-ago)}
 	}
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow.Add(-time.Minute), Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow.Add(-time.Minute), Viewer: "me", PRs: []readmodel.OtherPR{
 		pr("tasknote", 42, "絞り込みで大文字と小文字を区別しない", "octocat", time.Hour), pr("api-gw", 90, "ログインの失敗を数える", "alice", 2*time.Hour),
 		pr("tasknote", 17, "README の手順を直す", "bob", 5*time.Hour), pr("billing", 77, "まだ取り込んでいない", "carol", 7*time.Hour)}}})
 	return c
@@ -370,7 +370,7 @@ func TestDashReviewsSend(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("S did nothing: %q", c.status)
 	}
-	if msg, ok := cmd().(enteredMsg); !ok || msg.req.change != mark17 || c.enterThen == nil {
+	if msg, ok := enteredOf(cmd()); !ok || msg.req.change != mark17 || c.enterThen == nil {
 		t.Errorf("S = %#v (then %v)", msg.req, c.enterThen != nil)
 	}
 	c = marksModel(t, 120, 30, marksRepos())

@@ -22,9 +22,9 @@ func TestCopyAttackSendAllViewYApproves(t *testing.T) {
 			m, c := viewModel(t, func(o *Options) { o.Publish, o.Scope = p, "acme/api" })
 			m.ov.PRNumber = 12
 			if name == "resp" {
-				m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+				m.update(respPrep(c.ov.ID, respPV(c.ov.ID), nil))
 			} else {
-				m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+				m.update(reviewPrep(c.ov.ID, reviewPV(), nil))
 			}
 			if !onTop[*sendAllView](m) {
 				t.Fatalf("%s: no screen to send", name)
@@ -146,7 +146,7 @@ func TestCopyAttackGitHubTextNeverCopied(t *testing.T) {
 	t.Parallel()
 	evil := "evil/repo#999 \x1b]52;c;aGk=\x07"
 	c := dashCopyModel(t)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
 		PRs:  []readmodel.OtherPR{{Key: "web", Repo: "web", Number: 318, Title: termsafe.TextOf(evil), Author: termsafe.TextOf(evil), Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)}},
 		Mine: []readmodel.MinePR{{Key: "web", Repo: "evil/repo", Number: 41, Title: termsafe.TextOf(evil), Head: termsafe.TextOf(evil), Base: termsafe.TextOf(evil), UpdatedAt: reposNow}},
 	}})
@@ -172,7 +172,7 @@ func TestCopyAttackGitHubTextNeverCopied(t *testing.T) {
 func TestCopyAttackMinePR(t *testing.T) {
 	t.Parallel()
 	c := dashCopyModel(t)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me",
 		Mine: []readmodel.MinePR{{Key: "web", Repo: "evil/repo", Number: 41, Title: termsafe.TextOf("t"), Head: termsafe.TextOf("h"), Base: termsafe.TextOf("main"), UpdatedAt: reposNow}}}})
 	var found bool
 	for _, sec := range []string{"1", "2", "3", "4"} {
@@ -219,7 +219,7 @@ func TestCopyAttackEntryScope(t *testing.T) {
 				c.reg.Repos[i].GitHub = tc.github
 			}
 		}
-		c.Update(enteredMsg{gen: c.gen, req: enterReq{name: tc.name}, opt: opt, close: func() error { return nil }})
+		giveView(c, enteredRepo{req: enterReq{name: tc.name}, opt: opt, close: func() error { return nil }})
 		if c.inner == nil {
 			t.Fatalf("%s: not gone into", tc.name)
 		}
@@ -247,7 +247,7 @@ func TestCopyAttackHereScope(t *testing.T) {
 		h := newHere(t, registered)
 		c := h.c
 		h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: "c1", Title: "t"}})
-		c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", GitHub: "acme/api", Status: readmodel.CrossOK, ReadAt: reposNow,
+		givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", GitHub: "acme/api", Status: readmodel.CrossOK, ReadAt: reposNow,
 			Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "t", State: "draft", Updated: reposNow}}}})
 		press2(c, "3", "enter")
 		if c.inner != c.here {

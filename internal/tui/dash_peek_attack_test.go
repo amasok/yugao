@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // peekCountQ counts the overview readings of the preview's screen.
@@ -171,14 +172,14 @@ func TestPeekAttackStaleGenerationDropped(t *testing.T) {
 		t.Fatalf("not read: %v", pm)
 	}
 	before := len(pm.conv.msgs)
-	old := r.c.peek.gen - 1
-	cmd := r.c.gotPeek(prevMsg{gen: old, msg: convMsg{key: pm.convKey(), msgs: readmodel.Messages{Messages: nil}, drafts: readmodel.Drafts{}}})
+	old := r.c.peek.ticket() - 1
+	cmd := r.c.gotPeek(late.Of(old, tea.Msg(convMsg{key: pm.convKey(), msgs: readmodel.Messages{Messages: nil}, drafts: readmodel.Drafts{}})))
 	if cmd != nil || len(pm.conv.msgs) != before {
 		t.Errorf("old generation applied: cmd %v, msgs %d (was %d)", cmd != nil, len(pm.conv.msgs), before)
 	}
 	// A message for a screen closed (none open) is dropped, too.
 	r.c.peekCloseNow()
-	if r.c.gotPeek(prevMsg{gen: r.c.peek.gen, msg: convMsg{}}) != nil {
+	if r.c.gotPeek(late.Of(r.c.peek.ticket(), tea.Msg(convMsg{}))) != nil {
 		t.Errorf("a message for no screen made a command")
 	}
 }
@@ -190,7 +191,7 @@ func TestPeekAttackLateOpenedStoreClosed(t *testing.T) {
 	r.c.dash.tab = tabComments
 	var closed atomic.Int32
 	cl := func() error { closed.Add(1); return nil }
-	cmd := r.c.peekOpened(peekOpenedMsg{gen: r.c.peek.gen - 1, key: "api", opt: Options{}, close: cl})
+	cmd := r.c.peekOpened(late.Of(r.c.peek.ticket()-1, peekedRepo{key: "api", opt: Options{}, close: cl}))
 	if cmd == nil {
 		t.Fatal("a store opened late is not closed")
 	}
@@ -203,7 +204,7 @@ func TestPeekAttackLateOpenedStoreClosed(t *testing.T) {
 	if r.c.peek.m == nil {
 		t.Fatal("not open")
 	}
-	cmd = r.c.peekOpened(peekOpenedMsg{gen: r.c.peek.gen, key: "api", close: cl})
+	cmd = r.c.peekOpened(late.Of(r.c.peek.ticket(), peekedRepo{key: "api", close: cl}))
 	if cmd == nil {
 		t.Fatal("a second store is kept")
 	}

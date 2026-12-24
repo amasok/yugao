@@ -237,7 +237,7 @@ func TestInputKeysAttackNotesOnce(t *testing.T) {
 	o := q.options()
 	o.Poll, o.SyncPoll = -1, -1
 	c.Init()
-	c.Update(enteredMsg{gen: c.gen, req: enterReq{name: "api"}, opt: o})
+	giveView(c, enteredRepo{req: enterReq{name: "api"}, opt: o})
 	if c.inner == nil || !strings.Contains(c.inner.status, "注意: a") {
 		t.Fatalf("first screen: %+v", c.inner)
 	}
@@ -245,14 +245,14 @@ func TestInputKeysAttackNotesOnce(t *testing.T) {
 		t.Fatal("still owed")
 	}
 	c.inner = nil
-	c.Update(enteredMsg{gen: c.gen, req: enterReq{name: "web"}, opt: o})
+	giveView(c, enteredRepo{req: enterReq{name: "web"}, opt: o})
 	if c.inner == nil || strings.Contains(c.inner.status, "注意") {
 		t.Fatalf("said again: %q", c.inner.status)
 	}
 	// A screen's own StartNotes in its Options are never kept when not owed.
 	o.StartNotes = []string{"leak"}
 	c.inner = nil
-	c.Update(enteredMsg{gen: c.gen, req: enterReq{name: "web"}, opt: o})
+	giveView(c, enteredRepo{req: enterReq{name: "web"}, opt: o})
 	if c.inner == nil || strings.Contains(c.inner.status, "leak") {
 		t.Fatalf("leak: %q", c.inner.status)
 	}
@@ -284,7 +284,7 @@ func TestInputKeysAttackEnteredKeepsOwn(t *testing.T) {
 	o := q.options()
 	o.Poll, o.SyncPoll = -1, -1
 	o.InputKeys = map[string][]string{settings.InputSave: {"ctrl+y"}}
-	c.Update(enteredMsg{gen: c.gen, req: enterReq{name: "api"}, opt: o})
+	giveView(c, enteredRepo{req: enterReq{name: "api"}, opt: o})
 	if c.inner == nil || c.inner.inKeys.shown(settings.InputSave) != "ctrl+y" {
 		t.Fatalf("inner %+v", c.inner)
 	}

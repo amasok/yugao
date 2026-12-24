@@ -31,9 +31,9 @@ func startedModel(t *testing.T, s StartAt) (*CrossModel, *enterLog) {
 	pending := c.start
 	c.start = nil
 	c.width, c.height = 120, 30
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
-	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
-	c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
+	givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
+	givePeek(c, peekOf{name: "web", repo: okRepo("web")})
 	c.start = pending
 	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	runAll(c, cmd)
@@ -54,7 +54,7 @@ func TestStartOpensChangeByBranch(t *testing.T) {
 			t.Errorf("%s: the dashboard's place: section %v row %q", s.Typed, c.dash.sec, dashCurID(c))
 		}
 		// Once only: the readings after it open nothing again.
-		_, cmd := c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
+		_, cmd := givePeek(c, peekOf{name: "api", repo: okRepo("api", xrow("api", "chg_start000000000000000001", "user"))})
 		runAll(c, cmd)
 		if got := log.got(); len(got) != 1 {
 			t.Errorf("%s: opened again on reading: %v", s.Typed, got)
@@ -102,8 +102,8 @@ func TestStartNotAmongRead(t *testing.T) {
 		c.width, c.height = 120, 30
 		api := okRepo("api", xrow("api", "chg_start000000000000000001", "user"))
 		cut(&api)
-		c.Update(regMsg{reg: app.Registration{Repos: regOf("api")}})
-		c.Update(peekMsg{name: "api", repo: api})
+		giveView(c, regRead{reg: app.Registration{Repos: regOf("api")}})
+		givePeek(c, peekOf{name: "api", repo: api})
 		c.start = &StartAt{Scope: "acme/api", Change: "old-one", Typed: "acme/api:old-one"}
 		_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 		runAll(c, cmd)
@@ -120,7 +120,7 @@ func TestStartPRWaitsForGitHub(t *testing.T) {
 	if c.start == nil || c.status != "" {
 		t.Fatalf("decided before GitHub was read: %q", c.status)
 	}
-	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
+	_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me"}})
 	runAll(c, cmd)
 	if c.start != nil || len(log.got()) != 0 {
 		t.Fatalf("start %v, went into %v", c.start, log.got())
@@ -140,7 +140,7 @@ func TestStartPRGitHubNotRead(t *testing.T) {
 		{context.DeadlineExceeded, "GitHub を読めませんでした"},
 	} {
 		c, _ := startedModel(t, StartAt{Scope: "acme/api", Number: 42, Typed: "acme/api#42"})
-		_, cmd := c.Update(othersMsg{gen: c.gen, err: tc.err})
+		_, cmd := giveView(c, othersRead{err: tc.err})
 		runAll(c, cmd)
 		if !strings.Contains(c.status, tc.want) {
 			t.Errorf("%v: status %q, want %q", tc.err, c.status, tc.want)
@@ -153,7 +153,7 @@ func TestStartPRGitHubNotRead(t *testing.T) {
 func TestStartTheirsAsks(t *testing.T) {
 	t.Parallel()
 	c, log := startedModel(t, StartAt{Scope: "acme/web", Number: 318, Typed: "acme/web#318"})
-	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	_, cmd := giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR("web", 318, "Fix header layout", "direct")}}})
 	runAll(c, cmd)
 	if len(log.got()) != 0 || c.inner != nil {

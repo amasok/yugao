@@ -5,6 +5,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The cross-repo view's keys (design.md 8.3, 8.4): the view's own, paging, enter on a row,
@@ -167,13 +168,13 @@ func (c *CrossModel) clamp() {
 // touched).
 func (c *CrossModel) askUnregister(key string) tea.Cmd {
 	n := c.repoLabel(key, "")
-	cross, gen := c.opt.Cross, c.gen
+	cross, at := c.opt.Cross, c.ticket()
 	done := tCrossUnregistered.F(c.lang, n)
 	c.confirm = &confirmState{text: tCrossAskUnregister.F(c.lang, n), yes: func() tea.Cmd {
 		ctx := c.ctx
 		return c.track(func() tea.Msg {
 			err := cross.Unregister(ctx, me, key)
-			return crossWriteMsg{gen: gen, status: done, err: err, gone: key}
+			return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err, gone: key})}
 		})
 	}}
 	return nil
@@ -289,8 +290,8 @@ func (c *CrossModel) migPeek(key string) tea.Cmd {
 		return nil
 	}
 	c.peeking[key] = true
-	at, gen, ctx, cross := c.spot(), c.gen, c.bg, c.opt.Cross
-	return func() tea.Msg { return migPeekMsg{at: at, gen: gen, name: key, repo: cross.Peek(ctx, key)} }
+	spot, at, ctx, cross := c.spot(), c.ticket(), c.bg, c.opt.Cross
+	return func() tea.Msg { return migPeekMsg{at: spot, name: key, Reply: late.Of(at, cross.Peek(ctx, key))} }
 }
 
 // innerKey gives a key to the screen gone into; esc on its list (with no filter) goes

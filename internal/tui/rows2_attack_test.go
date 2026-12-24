@@ -166,7 +166,7 @@ func TestAttackDashRowsEverySize(t *testing.T) {
 					Title: termsafe.TextOf(fmt.Sprintf("t%d %s", i, evilText)), Author: termsafe.TextOf("bob" + evilText),
 					Ask: "direct", UpdatedAt: reposNow.Add(-time.Duration(i) * time.Hour)})
 			}
-			c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+			giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 			for _, sec := range []string{"1", "2", "3", "4"} {
 				rpress(c, sec)
 				for _, k := range []string{"j", "j", "j", "ctrl+d", "ctrl+d", "G", "ctrl+u", "k", "g", "G", "ctrl+b", "ctrl+f"} {
@@ -197,7 +197,7 @@ func TestAttackDashRowsTallCursorWhole(t *testing.T) {
 			prs = append(prs, readmodel.OtherPR{Key: "web", Repo: "web", Number: 300 + i, Title: termsafe.TextOf(fmt.Sprintf("t%d", i)),
 				Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Duration(i) * time.Hour)})
 		}
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 		rpress(c, "1")
 		for step := 0; step < 30; step++ {
 			k := []string{"j", "j", "j", "ctrl+d", "k", "ctrl+u", "G", "k", "ctrl+f", "g"}[step%10]
@@ -284,7 +284,7 @@ func TestAttackDashPageKeysCountTwoLines(t *testing.T) {
 			prs = append(prs, readmodel.OtherPR{Key: "web", Repo: "web", Number: 300 + i, Title: termsafe.TextOf(fmt.Sprintf("t%d", i)),
 				Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Duration(i) * time.Minute)})
 		}
-		c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
+		giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: prs}})
 		rpress(c, "1", "g")
 		room := c.dashRoom()
 		want := max(room/2, 1)

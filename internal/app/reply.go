@@ -255,7 +255,7 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 
 // draftReachable reports whether by, a writer other than user:tui, reaches the drafts of
 // thread th of change c (with its comments cms): on another person's pull request the
-// conversation and a line draft's thread, else a thread by reaches (agentReaches: a comment
+// conversation and a line draft's thread, else a thread by reaches it (ReachedBy: a comment
 // by sees, or a local talk thread, a question only one too, the user said something on; a
 // GitHub one only once handed to the agent).
 func draftReachable(th review.Thread, c review.Change, cms []review.Comment, talk review.ThreadTalk, by actor.Actor) bool {
@@ -263,7 +263,7 @@ func draftReachable(th review.Thread, c review.Change, cms []review.Comment, tal
 	switch {
 	case c.IsTheirs() && conv:
 	case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0 && !th.Question: // a line draft's thread
-	case !agentReaches(th, cms, talk, by), th.IsGitHub() && !handed(cms):
+	case !th.ReachedBy(review.ViewerOf(by), cms, talk), th.IsGitHub() && !handed(cms):
 		return false
 	}
 	return true

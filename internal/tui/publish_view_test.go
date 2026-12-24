@@ -135,7 +135,7 @@ func TestPubViewOnModel(t *testing.T) {
 	t.Parallel()
 	p := &fakePublisher{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
+	m.update(pubPrep(c.ov.ID, pubPV(c.ov.ID), nil))
 	if !onTop[*pubView](m) || !strings.Contains(m.render(), "PR を出す ─ octo/hello") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
@@ -189,15 +189,15 @@ func TestPubViewOnModel(t *testing.T) {
 		t.Fatalf("approved: screen %T status %q", m.top(), m.status)
 	}
 
-	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
+	m.update(pubPrep(c.ov.ID, pubPV(c.ov.ID), nil))
 	keyCmd(m, "esc")
 	if !onTop[*overviewView](m) || pubOf(m) != nil || m.status != "やめました" {
 		t.Fatalf("esc: screen %T status %q", m.top(), m.status)
 	}
 
 	// A reading that fails closes the screen it would read again.
-	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
-	m.update(prepMsg{id: c.ov.ID, err: errors.New("読めません")})
+	m.update(pubPrep(c.ov.ID, pubPV(c.ov.ID), nil))
+	m.update(pubPrep(c.ov.ID, readmodel.PublishPreview{}, errors.New("読めません")))
 	if pubOf(m) != nil || !onTop[*overviewView](m) || !m.isErr || m.status != "読めません" {
 		t.Fatalf("failed reading: %v status %q", m.stack, m.status)
 	}
@@ -210,9 +210,9 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 	t.Parallel()
 	p := &fakePublisher{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
-	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
+	m.update(pubPrep(c.ov.ID, pubPV(c.ov.ID), nil))
 	approve := keyCmd(m, "y")
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	m.update(approve())
 	if pubOf(m) != nil || !onTop[*mergeView](m) || len(m.stack) != 3 {
 		t.Fatalf("approved: %v", m.stack)
@@ -220,10 +220,10 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 	keyCmd(m, "esc")
 
 	p.fail = app.ErrChanged
-	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
+	m.update(pubPrep(c.ov.ID, pubPV(c.ov.ID), nil))
 	keyCmd(m, "D")
 	approve = keyCmd(m, "y")
-	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(mergePrep(c.ov.ID, mergePreview(c.ov.ID), nil))
 	_, read := m.update(approve())
 	if read == nil || pubOf(m).reads != 1 {
 		t.Fatalf("refused for a change: not read again (%v)", m.stack)

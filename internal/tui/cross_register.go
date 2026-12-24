@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The registration screen's GitHub tab (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1.1,
@@ -55,12 +56,16 @@ type ghChoice struct {
 
 // Messages of the registration and the fetch.
 type (
-	ghOwnerMsg struct {
-		gen   int
-		owner string
+	ghOwnerMsg = late.Reply[crossTicket, ghOwner]
+	ghOwner    string
+
+	ghSearchMsg = late.Reply[searchTicket, ghFound]
+	// searchTicket is the search numbered seq of the GitHub tab.
+	searchTicket struct {
+		view crossTicket
+		seq  int
 	}
-	ghSearchMsg struct {
-		gen, seq int
+	ghFound struct {
 		query    string
 		got      readmodel.OwnerRepos
 		looks    []app.RepoLook
@@ -68,28 +73,30 @@ type (
 		err      error
 	}
 	// regLookMsg is where the chosen repositories are, before they are registered.
-	regLookMsg struct {
-		gen   int
+	regLookMsg = late.Reply[crossTicket, regLooks]
+	regLooks   struct {
 		looks []app.RepoLook
 		unmov error
 		err   error
 	}
-	regPlanMsg struct {
-		gen   int
+	regPlanMsg = late.Reply[crossTicket, regPlanned]
+	regPlanned struct {
 		plan  *getPlan
 		unmov error
 	}
-	regWrittenMsg struct {
-		gen    int
+	regWrittenMsg = late.Reply[crossTicket, regWritten]
+	regWritten    struct {
 		plan   *getPlan
 		status string
 		err    error
 	}
 	// rowLookMsg is where a registered repository not here is (the enter on its row).
 	rowLookMsg struct {
-		at     *crossSpot
-		gen    int
-		key    string
+		at  *crossSpot
+		key string
+		late.Reply[crossTicket, rowLook]
+	}
+	rowLook struct {
 		gh     string
 		look   app.RepoLook
 		plan   *getPlan
@@ -164,8 +171,8 @@ func (c *CrossModel) openRegister() tea.Cmd {
 		return c.openPick()
 	}
 	c.ghReg = &ghRegState{chosen: map[string]ghChoice{}, looks: map[string]app.RepoLook{}}
-	gen, ctx, repos, folder := c.gen, c.bg, c.opt.Repos, c.opt.Folder
-	return func() tea.Msg { return ghOwnerMsg{gen: gen, owner: repos.OwnerOf(ctx, folder)} }
+	at, ctx, repos, folder := c.ticket(), c.bg, c.opt.Repos, c.opt.Folder
+	return func() tea.Msg { return late.Of(at, ghOwner(repos.OwnerOf(ctx, folder))) }
 }
 
 // closeRegister leaves the registration screen; what was chosen is dropped.
@@ -175,10 +182,11 @@ func (c *CrossModel) closeRegister() {
 
 func (c *CrossModel) gotOwner(msg ghOwnerMsg) {
 	g := c.ghReg
-	if g == nil || msg.gen != c.gen || g.input != "" || g.loading != "" || g.got != nil {
+	owner, ok := msg.Take(c.genSlot())
+	if !ok || g == nil || g.input != "" || g.loading != "" || g.got != nil {
 		return
 	}
-	g.input = termsafe.Visible(msg.owner)
+	g.input = termsafe.Visible(string(owner))
 }
 
 // ghSearch reads g.input (or query again) from GitHub.
@@ -191,7 +199,7 @@ func (c *CrossModel) ghSearch(query string) tea.Cmd {
 	}
 	g.seq++
 	g.loading, g.err = query, ""
-	gen, seq, ctx, repos, archived := c.gen, g.seq, c.bg, c.opt.Repos, g.archived
+	at, ctx, repos, archived := c.searchTicket(g), c.bg, c.opt.Repos, g.archived
 	return func() tea.Msg {
 		got, err := repos.Search(ctx, query, archived)
 		noGH := errors.Is(err, outbox.ErrNoGH) || errors.Is(err, outbox.ErrNotLoggedIn)
@@ -211,13 +219,21 @@ func (c *CrossModel) ghSearch(query string) tea.Cmd {
 		if err == nil && len(ghs) > 0 {
 			looks, err = repos.Look(ctx, ghs)
 		}
-		return ghSearchMsg{gen: gen, seq: seq, query: query, got: got, looks: looks, noGitHub: noGH, err: err}
+		return late.Of(at, ghFound{query: query, got: got, looks: looks, noGitHub: noGH, err: err})
 	}
 }
 
-func (c *CrossModel) gotSearch(msg ghSearchMsg) {
+func (c *CrossModel) searchTicket(g *ghRegState) searchTicket {
+	return searchTicket{view: c.ticket(), seq: g.seq}
+}
+
+func (c *CrossModel) gotSearch(found ghSearchMsg) {
 	g := c.ghReg
-	if g == nil || msg.gen != c.gen || msg.seq != g.seq {
+	if g == nil {
+		return
+	}
+	msg, ok := found.Take(late.At(c.searchTicket(g)))
+	if !ok {
 		return
 	}
 	g.loading = ""
@@ -379,16 +395,17 @@ func (c *CrossModel) ghRegister() tea.Cmd {
 	}
 	slices.SortFunc(ghs, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
 	g.busy = true
-	gen, ctx, repos := c.gen, c.bg, c.opt.Repos
+	at, ctx, repos := c.ticket(), c.bg, c.opt.Repos
 	return func() tea.Msg {
 		looks, err := repos.Look(ctx, ghs)
-		return regLookMsg{gen: gen, looks: looks, unmov: repos.Unmovable(), err: err}
+		return late.Of(at, regLooks{looks: looks, unmov: repos.Unmovable(), err: err})
 	}
 }
 
-func (c *CrossModel) gotRegLook(msg regLookMsg) tea.Cmd {
+func (c *CrossModel) gotRegLook(got regLookMsg) tea.Cmd {
 	g := c.ghReg
-	if g == nil || msg.gen != c.gen {
+	msg, ok := got.Take(c.genSlot().If(g != nil))
+	if !ok {
 		return nil
 	}
 	if msg.err != nil {
@@ -442,7 +459,7 @@ func (c *CrossModel) planRegister(adds []app.RepoAdd, missing []string, unmov er
 	if len(missing) == 0 {
 		return c.withLeave(unmov, func(leave bool) tea.Cmd { return c.writeRegister(&getPlan{adds: adds, leave: leave}, false) })
 	}
-	gen, ctx, repos := c.gen, c.bg, c.opt.Repos
+	at, ctx, repos := c.ticket(), c.bg, c.opt.Repos
 	return func() tea.Msg {
 		p := &getPlan{adds: adds}
 		for _, a := range adds {
@@ -452,7 +469,7 @@ func (c *CrossModel) planRegister(adds []app.RepoAdd, missing []string, unmov er
 			p.adds = append(p.adds, app.RepoAdd{GitHub: gh})
 			p.rows = append(p.rows, planRow(ctx, repos, gh))
 		}
-		return regPlanMsg{gen: gen, plan: p, unmov: unmov}
+		return late.Of(at, regPlanned{plan: p, unmov: unmov})
 	}
 }
 
@@ -492,7 +509,7 @@ func (c *CrossModel) writeRegister(p *getPlan, fetch bool) tea.Cmd {
 	if c.ghReg != nil {
 		c.ghReg.busy = true
 	}
-	gen, ctx, repos := c.gen, c.bg, c.opt.Repos
+	at, ctx, repos := c.ticket(), c.bg, c.opt.Repos
 	status := tGhRegisteredN.N(c.lang, len(p.adds), len(p.adds))
 	return c.track(func() tea.Msg {
 		err := repos.RegisterRepos(ctx, p.adds, p.leave)
@@ -500,12 +517,13 @@ func (c *CrossModel) writeRegister(p *getPlan, fetch bool) tea.Cmd {
 		if fetch && err == nil {
 			q = p
 		}
-		return regWrittenMsg{gen: gen, plan: q, status: status, err: err}
+		return late.Of(at, regWritten{plan: q, status: status, err: err})
 	})
 }
 
-func (c *CrossModel) gotRegWritten(msg regWrittenMsg) tea.Cmd {
-	if msg.gen != c.gen {
+func (c *CrossModel) gotRegWritten(got regWrittenMsg) tea.Cmd {
+	msg, ok := got.Take(c.genSlot())
+	if !ok {
 		return nil
 	}
 	if msg.err != nil {
@@ -738,24 +756,26 @@ func (c *CrossModel) enterMissing(key string, follow *fetchFollow) tea.Cmd {
 		return nil
 	}
 	c.setStatus(tRowLooking.F(c.lang, name))
-	at, gen, ctx, repos := c.spot(), c.gen, c.bg, c.opt.Repos
-	return func() tea.Msg {
-		msg := rowLookMsg{at: at, gen: gen, key: key, gh: gh, follow: follow, unmov: repos.Unmovable()}
+	spot, at, ctx, repos := c.spot(), c.ticket(), c.bg, c.opt.Repos
+	look := func() rowLook {
+		l := rowLook{gh: gh, follow: follow, unmov: repos.Unmovable()}
 		looks, err := repos.Look(ctx, []string{gh})
 		if err != nil || len(looks) != 1 {
-			msg.err = err
-			return msg
+			l.err = err
+			return l
 		}
-		msg.look = looks[0]
+		l.look = looks[0]
 		if len(looks[0].Places) == 0 && looks[0].Local != readmodel.LocalUnreadable {
-			msg.plan = &getPlan{row: true, follow: follow, rows: []getRow{planRow(ctx, repos, gh)}}
+			l.plan = &getPlan{row: true, follow: follow, rows: []getRow{planRow(ctx, repos, gh)}}
 		}
-		return msg
+		return l
 	}
+	return func() tea.Msg { return rowLookMsg{at: spot, key: key, Reply: late.Of(at, look())} }
 }
 
-func (c *CrossModel) gotRowLook(msg rowLookMsg) tea.Cmd {
-	if msg.gen != c.gen || c.inner != nil {
+func (c *CrossModel) gotRowLook(got rowLookMsg) tea.Cmd {
+	msg, ok := got.Take(c.slot())
+	if !ok {
 		return nil
 	}
 	c.status = ""
@@ -781,11 +801,11 @@ func (c *CrossModel) gotRowLook(msg rowLookMsg) tea.Cmd {
 }
 
 func (c *CrossModel) setFound(gh string, p app.RepoPlace, leave bool) tea.Cmd {
-	gen, ctx, repos := c.gen, c.ctx, c.opt.Repos
+	at, ctx, repos := c.ticket(), c.ctx, c.opt.Repos
 	status := tRowPlaced.F(c.lang, termsafe.Visible(gh))
 	return c.track(func() tea.Msg {
 		err := repos.SetFound(ctx, gh, p.Path, leave)
-		return crossWriteMsg{gen: gen, status: status, err: err}
+		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: status, err: err})}
 	})
 }
 

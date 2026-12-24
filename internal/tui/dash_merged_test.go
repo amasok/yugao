@@ -38,7 +38,7 @@ func mergedModel(t *testing.T, opt CrossOptions, w int, merged ...readmodel.Merg
 	tn := okRepo("tasknote")
 	tn.Merged = merged
 	c := startModel(t, opt, w, 30, regOf("api-gw", "tasknote"), map[string]readmodel.CrossRepo{"api-gw": okRepo("api-gw", open), "tasknote": tn})
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow}})
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}})
 	rpress(c, "2")
 	return c
 }

@@ -12,11 +12,7 @@ import (
 
 // talkOf is thread th's talk of change c out of talks (by thread), with Local set.
 func talkOf(talks map[review.ThreadID]review.ThreadTalk, th review.Thread, c review.Change) review.ThreadTalk {
-	t := talks[th.ID]
-	t.Local = th.IsTalkThread(c)
-	if th.Question {
-		t = t.WithoutPlan()
-	}
+	t := talks[th.ID].OfKind(th.Kind(c))
 	if t.First != nil {
 		first := *t.First
 		first.OnSideOf(th)
@@ -34,30 +30,16 @@ func threadTalk(tx ReadTx, th review.Thread, c review.Change) (review.ThreadTalk
 	return talkOf(talks, th, c), nil
 }
 
-// agentReaches reports whether viewer reaches thread th, of comments cms (all of the
-// thread's) and talk (design-local.md 4 章): one of its comments is viewer's to read (an
-// agent: one sent; the user: its drafts too), or it is a local talk thread the user said
-// something on (the user: anything said on it). The one rule of every agent's way into a
-// thread (reply, mark_addressed, the drafts, the origin's code, the thread's diff) and of
-// what a reading shows.
-func agentReaches(th review.Thread, cms []review.Comment, talk review.ThreadTalk, viewer actor.Actor) bool {
-	if anyVisible(cms, viewer) {
-		return true
-	}
-	if !talk.Local || th.IsGitHub() {
-		return false
-	}
-	return talk.UserSays > 0 || viewer.IsUser() && talk.Says() > 0
-}
-
-// reaches is agentReaches for thread th of change c read in tx.
+// reaches is review.Thread.ReachedBy for thread th of change c read in tx: the change's talks
+// are read only when the comments do not answer.
 func reaches(tx ReadTx, th review.Thread, c review.Change, cms []review.Comment, viewer actor.Actor) (bool, error) {
-	if anyVisible(cms, viewer) {
+	v := review.ViewerOf(viewer)
+	if th.ReachedBy(v, cms, review.ThreadTalk{}) {
 		return true, nil
 	}
 	talk, err := threadTalk(tx, th, c)
 	if err != nil {
 		return false, err
 	}
-	return agentReaches(th, cms, talk, viewer), nil
+	return th.ReachedBy(v, cms, talk), nil
 }

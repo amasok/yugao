@@ -198,7 +198,8 @@ type ReadTx interface {
 	// user's screens only; a thread named may not be the change's).
 	UnreadByThread(changeID review.ChangeID) (map[review.ThreadID]int, error)
 	// ThreadTalks are the talks with the agent of the change's threads, by thread (the says,
-	// the open requests that name a thread, the fixes' times; Local is left to the caller,
+	// the open requests that name a thread, the fixes' times; talkOf makes
+	// each of its thread's kind (review.ThreadTalk.OfKind),
 	// openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章).
 	ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error)
 

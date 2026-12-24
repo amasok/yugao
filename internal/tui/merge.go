@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to merge the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5):
@@ -31,12 +32,14 @@ type mergeView struct {
 
 type (
 	mergePrepMsg struct {
-		id  string
+		prepAsk
+		late.Reply[changeTicket, mergeRead]
+	}
+	mergeRead struct {
 		pv  readmodel.MergePreview
 		err error
 		// cleanErr is why what may be cleaned up was not read: the merge goes on without.
 		cleanErr error
-		at       *asked // where it was asked for (late_screen.go)
 	}
 	mergeApprovedMsg struct {
 		id  string
@@ -58,28 +61,29 @@ func (m *Model) prepareMerge() tea.Cmd {
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	m.setStatus(tPullingGitHub.In(m.lang))
-	at := askedFor[*mergeView](m)
+	ask := prepAsk{id: id, at: askedFor[*mergeView](m)}
 	return func() tea.Msg {
 		pv, err := p.PrepareMerge(m.ctx, me, id)
-		msg := mergePrepMsg{id: id, pv: pv, err: err, at: at}
+		got := mergeRead{pv: pv, err: err}
 		if err == nil {
-			msg.pv.Cleanup, msg.cleanErr = m.prepareClean(m.ctx, pv)
+			got.pv.Cleanup, got.cleanErr = m.prepareClean(m.ctx, pv)
 		}
-		return msg
+		return mergePrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), got)}
 	}
 }
 
 func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
-	if msg.id != m.changeID {
+	got, ok := msg.Take(m.changeSlot())
+	if !ok {
 		m.notOpened(msg.at)
 		return nil
 	}
-	if msg.err != nil {
-		m.setErr(msg.err)
+	if got.err != nil {
+		m.setErr(got.err)
 		return m.reload()
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		ms := &mergeView{pv: msg.pv, cleanErr: msg.cleanErr}
+		ms := &mergeView{pv: got.pv, cleanErr: got.cleanErr}
 		ms.firstClean()
 		reopen(m, confirmOn[*mergeView](m, msg.id), ms)
 		m.opened(at, ms)

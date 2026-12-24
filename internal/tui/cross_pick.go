@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to choose the repositories to register (design.md 8.2) and the confirmation
@@ -32,16 +33,17 @@ type regPickState struct {
 
 func (c *CrossModel) openPick() tea.Cmd {
 	c.pick = &regPickState{loading: true, chosen: map[string]bool{}}
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	at, ctx, cross := c.ticket(), c.bg, c.opt.Cross
 	return func() tea.Msg {
 		cs, err := cross.Candidates(ctx)
-		return pickMsg{gen: gen, cs: cs, err: err}
+		return late.Of(at, pickRead{cs: cs, err: err})
 	}
 }
 
-func (c *CrossModel) gotPick(msg pickMsg) tea.Cmd {
+func (c *CrossModel) gotPick(got pickMsg) tea.Cmd {
 	p := c.pick
-	if p == nil || msg.gen != c.gen {
+	msg, ok := got.Take(c.genSlot().If(p != nil))
+	if !ok {
 		return nil
 	}
 	p.loading = false
@@ -134,11 +136,11 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		p.saving = true
-		cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+		cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 		done := tPickRegisteredN.N(c.lang, len(repos), len(repos))
 		return c.track(func() tea.Msg {
 			err := cross.Register(ctx, me, repos)
-			return crossWriteMsg{gen: gen, status: done, err: err, closePick: true}
+			return crossWriteMsg{closePick: true, Reply: late.Of(at, crossWritten{status: done, err: err})}
 		})
 	}
 	p.cursor = max(p.cursor, 0)
@@ -314,23 +316,24 @@ type migState struct {
 // gotMigPeek shows the migration's confirmation when the store read again is still of an
 // older yugao; otherwise its row is what was read.
 func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
-	if msg.gen != c.gen || c.inner != nil {
+	repo, ok := msg.Take(c.slot())
+	if !ok {
 		return nil
 	}
-	c.repos[msg.name] = msg.repo
+	c.repos[msg.name] = repo
 	n := c.repoLabel(msg.name, "")
 	switch {
-	case msg.repo.Status == readmodel.CrossOlder:
-		c.mig = &migState{name: msg.name, have: msg.repo.Version}
+	case repo.Status == readmodel.CrossOlder:
+		c.mig = &migState{name: msg.name, have: repo.Version}
 		if c.page == pageDash {
 			// From a dashboard's row: migrated, the view stays
 			// there (design.md 3.2), the row entered again by enter.
 			c.mig.req = &enterReq{name: msg.name, stay: true}
 		}
-	case msg.repo.Status == readmodel.CrossOK:
+	case repo.Status == readmodel.CrossOK:
 		c.setStatus(tMigNotNeeded.F(c.lang, n))
 	default:
-		c.status, c.isErr = n+": "+msg.repo.Reason.String(), true
+		c.status, c.isErr = n+": "+repo.Reason.String(), true
 	}
 	c.clamp()
 	return nil

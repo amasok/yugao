@@ -180,7 +180,7 @@ func TestMergeCleanupKeys(t *testing.T) {
 	open := func(edit func(tree, branch, fix *readmodel.CleanupItem)) *readmodel.CleanupPlan {
 		pv := mergePreview(c.ov.ID)
 		pv.Cleanup = cleanPlan(edit)
-		m.update(mergePrepMsg{id: c.ov.ID, pv: pv})
+		m.update(mergePrep(c.ov.ID, pv, nil))
 		return viewOf[*mergeView](m).pv.Cleanup
 	}
 	plan := open(nil)
@@ -412,7 +412,7 @@ func TestInnerLeavesTheWorktree(t *testing.T) {
 	c.inner, c.innerCancel, c.innerClose = in, func() {}, func() error { cl.note("closed"); return nil }
 	c.leaving = true // asked to go back meanwhile
 	cl.results = []readmodel.CleanupResult{cleanedResult()}
-	_, cmd := c.Update(innerMsg{gen: c.gen, msg: cleanedMsg{res: readmodel.CleanupResult{Move: true, Left: true}}})
+	_, cmd := giveInner(c, cleanedMsg{res: readmodel.CleanupResult{Move: true, Left: true}})
 	if c.inner != nil || c.moving {
 		t.Fatalf("inner %v, moving %v", c.inner != nil, c.moving)
 	}

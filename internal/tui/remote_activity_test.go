@@ -257,11 +257,11 @@ func TestActivityRefresh(t *testing.T) {
 		if got := c.activity(); got != activityBusy || c.typing() {
 			t.Errorf("read again: %s, typing %v", got, c.typing())
 		}
-		c.Update(innerMsg{gen: c.gen, msg: first()})
+		giveInner(c, first())
 		if got := c.activity(); got != activityBusy {
 			t.Errorf("one of two ended: %s", got)
 		}
-		c.Update(innerMsg{gen: c.gen, msg: second()})
+		giveInner(c, second())
 		if m.refreshing != 0 || c.activity() == activityBusy {
 			t.Errorf("both ended (%v): %d, %s", err, m.refreshing, c.activity())
 		}

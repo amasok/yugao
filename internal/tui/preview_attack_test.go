@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 var sgrRe = regexp.MustCompile("\x1b\\[[0-9;:]*m")
@@ -594,7 +595,7 @@ func TestPreviewRereadsAtMostTwice(t *testing.T) {
 	p := m.pview
 	reads := 0
 	for i := 0; i < 6; i++ {
-		msg := previewMsg{seq: p.seq, path: p.path, head: strings.Repeat("1", 40), doc: p.doc}
+		msg := late.Of(p.ticket(), previewRead{head: strings.Repeat("1", 40), doc: p.doc})
 		if cmd := m.gotPreview(msg); cmd != nil {
 			reads++
 		}

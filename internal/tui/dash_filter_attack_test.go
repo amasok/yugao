@@ -33,7 +33,7 @@ func filterModel(t *testing.T, opt CrossOptions) *CrossModel {
 	api.Theirs = map[int]string{52: "chg_their0000000000000000001"}
 	api.TheirsOpen = []readmodel.TheirsRow{{Number: 52, ChangeID: "chg_their0000000000000000001", Title: "Add rate limiter"}}
 	c := readModel(t, opt, 140, 40, regOf("api", "web", "infra"), map[string]readmodel.CrossRepo{"api": api}, false)
-	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow.Add(-2 * time.Hour)},
 		{Key: "api", Repo: "api", Number: 60, Title: "Team thing", Author: "carol", Ask: "team", TeamsKnown: true,
 			ViewerTeams: []termsafe.Text{termsafe.TextOf("acme/core")}, UpdatedAt: reposNow.Add(-3 * time.Hour)},
@@ -349,7 +349,7 @@ func TestDashFilterStartInRepo(t *testing.T) {
 		t.Errorf("F is not per section")
 	}
 	// The registration gone: every repository's, in every section.
-	c.Update(regMsg{reg: app.Registration{Repos: regOf("web")}})
+	giveView(c, regRead{reg: app.Registration{Repos: regOf("web")}})
 	for _, s := range readmodel.DashSections {
 		if f := c.dash.filters[s]; len(f.repos) != 0 {
 			t.Errorf("section %d kept %+v after the registration went", s, f)

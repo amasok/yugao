@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章, R6・R6-1b・R6-1c):
@@ -1007,7 +1008,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 				of, p := ss.diffOf(), m.opt.Publish
 				return func() tea.Msg {
 					d, err := p.FixDiff(m.ctx, of.change)
-					return respDiffMsg{of: of, d: d, err: err}
+					return respDiffMsg{change: of.change, Reply: late.Of(of, diffRead{d: d, err: err})}
 				}
 			}
 			return nil
@@ -1021,7 +1022,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			of, p := ss.diffOf(), m.opt.Publish
 			return func() tea.Msg {
 				d, err := p.UnreviewedDiff(m.ctx, of.change, of.base)
-				return respDiffMsg{of: of, d: d, err: err}
+				return respDiffMsg{change: of.change, Reply: late.Of(of, diffRead{d: d, err: err})}
 			}
 		}
 	case "e":
@@ -1236,21 +1237,34 @@ func (m *Model) sendShown(id string) *sendAllView {
 	return nil
 }
 
-// gotSendPrep puts the screen read in place of the one open (reread, or one there with no at),
-// or opens it, asked for at at (late_screen.go).
-func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, reread bool, at *asked) tea.Cmd {
-	old := confirmOn[*sendAllView](m, id)
-	kept := m.sendKept
-	if kept != nil && kept.changeID() != id {
-		kept = nil
+// sendSlot takes the reading of the screen to send asked for with a: to replace the one
+// there, not once more than that asked for.
+func (m *Model) sendSlot(a prepAsk) late.Slot[changeTicket] {
+	ss := m.sendShown(a.id)
+	return m.prepSlot(a, a.replaces(ss != nil), ss != nil && (!a.reread || ss.reads > 0))
+}
+
+// sendNotTaken follows a reading that sendSlot did not take: nothing opens.
+func (m *Model) sendNotTaken(a prepAsk) tea.Cmd {
+	ss := m.sendShown(a.id)
+	switch {
+	case !a.replaces(ss != nil):
+		m.notOpened(a.at)
+		return nil
+	case ss != nil && confirmOn[*sendAllView](m, a.id) == nil:
+		return nil // (an older one's than the screen left for the diff)
 	}
-	if !reread && (at != nil || old == nil && kept == nil) {
-		return m.openSend(id, nv, err, note, at)
+	return m.reload() // closed meanwhile: it does not open again
+}
+
+// gotSendPrep puts the screen read in place of the one there, or opens it (late_screen.go).
+func (m *Model) gotSendPrep(a prepAsk, nv *sendAllView, err error) tea.Cmd {
+	old, note := m.sendShown(a.id), a.note
+	if !a.replaces(old != nil) {
+		return m.openSend(a, nv, err)
 	}
-	if old == nil && kept != nil {
-		if reread && kept.reads == 0 {
-			return nil // (an older one's)
-		}
+	if confirmOn[*sendAllView](m, a.id) == nil {
+		kept := old
 		// A read that comes in while the screen is left for the diff (R6-2): it stays left,
 		// as read now, with the choices made on it; H brings it back.
 		if err != nil {
@@ -1263,9 +1277,6 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 		m.sendKept = nv
 		m.swapSend(kept, nv, nv.shows(kept))
 		return nil
-	}
-	if old == nil || reread && old.reads == 0 {
-		return m.reload() // closed meanwhile: it does not open again
 	}
 	if err != nil {
 		old.reads = max(old.reads-1, 0)
@@ -1299,23 +1310,19 @@ func (m *Model) swapSend(old, nv *sendAllView, same bool) {
 	nv.holdAsIs(m)
 }
 
-// openSend opens the screen to send nv, just read, asked for at at.
-func (m *Model) openSend(id string, nv *sendAllView, err error, note string, at *asked) tea.Cmd {
-	if id != m.changeID {
-		m.notOpened(at)
-		return nil
-	}
+// openSend opens the screen to send nv, just read, asked for with a.
+func (m *Model) openSend(a prepAsk, nv *sendAllView, err error) tea.Cmd {
 	if err != nil {
 		m.setErr(err)
 		return m.reload()
 	}
-	return m.openLate(at, func(at *asked) tea.Cmd {
-		nv.carry(m.lang, m.sendShown(id))
-		reopen(m, confirmOn[*sendAllView](m, id), nv)
+	return m.openLate(a.at, func(at *asked) tea.Cmd {
+		nv.carry(m.lang, m.sendShown(a.id))
+		reopen(m, confirmOn[*sendAllView](m, a.id), nv)
 		m.opened(at, nv)
 		nv.holdAsIs(m)
 		m.sendKept = nil
-		m.noteStatus(note)
+		m.noteStatus(a.note)
 		return m.reload()
 	})
 }

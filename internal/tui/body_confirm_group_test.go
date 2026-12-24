@@ -210,9 +210,9 @@ func TestBodyConfirmOpenedTwice(t *testing.T) {
 		pressing(m, "c")
 		theBody(t, m)
 		if name == "publish" {
-			m.Update(prepMsg{id: m.ov.ID, pv: rec.pub})
+			m.Update(pubPrep(m.ov.ID, rec.pub, nil))
 		} else {
-			m.Update(editPrepMsg{id: m.ov.ID, pv: rec.edit})
+			m.Update(editPrep(m.ov.ID, rec.edit, nil))
 		}
 		theBody(t, m)
 		hand(m, pressing(m, "esc"))

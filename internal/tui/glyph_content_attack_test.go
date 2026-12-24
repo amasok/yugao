@@ -487,7 +487,7 @@ func TestGlyphContentDashboardTitles(t *testing.T) {
 		useASCIIGlyphs(ascii)
 		for _, w := range []int{40, 80, 120} {
 			c := dashModel(t, w, 30)
-			c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+			giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 				{Key: "web", Repo: "web", Number: 318, Title: contentTitle, Author: "bob●…", Ask: "direct", UpdatedAt: reposNow},
 			}}})
 			s := c.View().Content
