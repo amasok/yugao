@@ -85,7 +85,13 @@ func TestAttackRateLimitRest(t *testing.T) {
 	}
 	before := asked()
 	r.key("r")
-	time.Sleep(300 * time.Millisecond)
+	// Five more ticks of the syncs that run by themselves, with all that came of them.
+	n := r.p.syncs.Load()
+	r.waitUntil("five ticks more", screenWait, func(string) bool { return r.p.syncs.Load() >= n+5 })
+	r.settle()
+	if s := r.screen(); !strings.Contains(s, "休みます") {
+		t.Errorf("the rest is not told any more:\n%s", s)
+	}
 	if after := asked(); after != before {
 		t.Errorf("GitHub was asked %d more times while resting", after-before)
 	}

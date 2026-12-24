@@ -14,28 +14,23 @@ import (
 
 // y and Y copy the pull request (external-tools design-tui.md 3 章, tasks.md 5.4).
 
-// clipOf is what cmd writes to the clipboard (ok false when it writes nothing): it is run
-// only when it is tea.SetClipboard's, so that no timer is waited for.
+// clipOf is what cmd writes to the clipboard (ok false when it writes nothing). A timer
+// writes nothing: it is not run.
 func clipOf(t *testing.T, cmd tea.Cmd) (string, bool) {
 	t.Helper()
-	if cmd == nil {
+	if cmd == nil || isTimer(cmd) {
 		return "", false
 	}
-	ch := make(chan tea.Msg, 1)
-	go func() { ch <- cmd() }()
-	select {
-	case msg := <-ch:
-		if fmt.Sprintf("%T", msg) == "tea.setClipboardMsg" {
-			return fmt.Sprint(msg), true
-		}
-		if b, ok := msg.(tea.BatchMsg); ok {
-			for _, x := range b {
-				if s, ok := clipOf(t, x); ok {
-					return s, true
-				}
+	msg := cmd()
+	if fmt.Sprintf("%T", msg) == "tea.setClipboardMsg" {
+		return fmt.Sprint(msg), true
+	}
+	if b, ok := msg.(tea.BatchMsg); ok {
+		for _, x := range b {
+			if s, ok := clipOf(t, x); ok {
+				return s, true
 			}
 		}
-	case <-time.After(300 * time.Millisecond):
 	}
 	return "", false
 }

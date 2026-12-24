@@ -125,7 +125,7 @@ func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
 	openPublish(r)
 	r.waitFor("someone00")
 	r.key("ctrl+b")
-	time.Sleep(100 * time.Millisecond)
+	r.settle()
 	if s := r.screen(); !strings.Contains(s, "someone00") {
 		t.Fatalf("ctrl+b at the top scrolled:\n%s", s)
 	}
@@ -134,12 +134,14 @@ func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
 	for range 20 {
 		r.key("ctrl+f")
 	}
+	r.settle() // (the end may have been on the page before too)
 	r.waitFor("a.go の 3 行と 4 行を変える")
 	r.key("ctrl+b")
 	r.waitUntil("a page up from the end", slow(2*time.Second), func(s string) bool { return !strings.Contains(s, "a.go の 3 行と 4 行を変える") })
 	for range 20 {
 		r.key("ctrl+b")
 	}
+	r.settle()
 	r.waitFor("someone00")
 }
 

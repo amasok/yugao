@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
@@ -89,16 +90,25 @@ type probe struct {
 	raw    *atomic.Value   // the screen as drawn
 	cmds   *sync.WaitGroup // the commands the model returned that have not finished
 	ovRead *atomic.Int64   // when the reading of the overview shown began (Model.ovRead)
+	syncs  *atomic.Int64   // the ticks of the syncs the model runs by itself (syncTickMsg) handled
+	work   *work           // the commands that have not ended, for settle
 }
 
-func (p probe) Init() tea.Cmd { return p.m.Init() }
+func (p probe) Init() tea.Cmd { return p.work.keep(p.m.Init()) }
 
 func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if p.work.answered(msg) {
+		return p, nil
+	}
 	_, cmd := p.m.Update(msg)
 	p.ovRead.Store(p.m.ovRead.seq)
+	if _, ok := msg.(syncTickMsg); ok {
+		p.syncs.Add(1)
+	}
 	if cmd == nil {
 		return p, nil
 	}
+	cmd = p.work.keep(cmd)
 	p.cmds.Add(1)
 	return p, func() tea.Msg {
 		defer p.cmds.Done()
@@ -115,15 +125,19 @@ func (p probe) View() tea.View {
 
 // run is the TUI running in teatest.
 type run struct {
-	t  *testing.T
-	tm *teatest.TestModel
-	p  probe
+	t   *testing.T
+	tm  *teatest.TestModel
+	p   probe
+	clk *aheadClock // the clock of the program: opt.Now, ahead by what the test passed
 }
 
 func start(t *testing.T, opt Options) *run {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}, ovRead: &atomic.Int64{}}
+	clk := newAheadClock(opt.Now)
+	opt.Now = clk.Now
+	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}, ovRead: &atomic.Int64{},
+		syncs: &atomic.Int64{}, work: newWork()}
 	// The tests that count reads of data_version (shownSoon) bound the time by it only if
 	// the TUI reads it every second, as it does by default (design.md: 1 秒ごとに見て).
 	if opt.Poll == 0 && p.m.opt.Poll != time.Second {
@@ -132,7 +146,8 @@ func start(t *testing.T, opt Options) *run {
 	p.screen.Store("")
 	p.raw.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
-	r := &run{t: t, tm: tm, p: p}
+	p.work.runs(tm)
+	r := &run{t: t, tm: tm, p: p, clk: clk}
 	// The model's background commands (sync, refresh) write under .git/yugao, so they must
 	// be over before the temporary directories are removed (cleanups run last-in first-out).
 	// Quit, cancel what they wait on, then wait for the program and for the commands.
@@ -219,14 +234,9 @@ func (r *run) shownSoon(what string, reads *atomic.Int64, at int64) {
 
 func (r *run) waitUntil(what string, d time.Duration, ok func(string) bool) {
 	r.t.Helper()
-	deadline := time.Now().Add(d)
-	for time.Now().Before(deadline) {
-		if ok(r.screen()) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !await.PollFor(d, func() bool { return ok(r.screen()) }) {
+		r.t.Fatalf("the screen did not show %q in %v:\n%s", what, d, r.screen())
 	}
-	r.t.Fatalf("the screen did not show %q in %v:\n%s", what, d, r.screen())
 }
 
 func (r *run) key(keys ...string) {
@@ -237,9 +247,12 @@ func (r *run) key(keys ...string) {
 
 // yAgain presses y on a confirmation screen read again with something else on it, or on a
 // question that came late, once the second it takes no y for (holdY, confirmState.after)
-// passed.
+// passed on the program's clock. Settled first: a reading still on its way would begin the
+// second again.
 func (r *run) yAgain() {
-	time.Sleep(remoteWaitY + 100*time.Millisecond)
+	r.t.Helper()
+	r.settle()
+	r.clk.add(remoteWaitY)
 	r.key("y")
 }
 

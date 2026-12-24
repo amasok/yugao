@@ -6,11 +6,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The TUI closed from outside (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 3.3・3.4 章).
@@ -214,55 +216,68 @@ func TestQuitWithoutTheView(t *testing.T) {
 }
 
 // The answer and what the view does are one: a request that reaches it as its time ends is
-// answered closing when the TUI closes, and never otherwise.
+// answered closing when the TUI closes, and never otherwise. The time is the bubble's: the
+// view comes to the request at each side of its end, and at the very moment.
 func TestQuitRace(t *testing.T) {
 	t.Parallel()
-	closed, stayed := 0, 0
-	for i := range 300 {
-		r := NewRemote()
-		c := NewCross(context.Background(), CrossOptions{Remote: r, Poll: -1, Auto: -1, PlannedPoll: -1})
-		c.Update(crossWatchMsg{})
-		if r.Activity() != activityIdle {
-			t.Fatalf("not idle: %s", r.Activity())
-		}
-		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			msg := r.next(context.Background())()
-			time.Sleep(time.Duration(i%5) * 300 * time.Microsecond)
-			c.Update(msg)
-		}()
-		// Two at once: both are told the same end.
-		type ans struct {
-			closing bool
-			why     string
-		}
-		until := time.Now().Add(time.Millisecond)
-		other := make(chan ans, 1)
-		go func() { cl, why := r.Quit(until); other <- ans{cl, why} }()
-		cl, why := r.Quit(until)
-		second := <-other
-		if !cl && !second.closing { // (neither may have been taken: let next end)
-			select {
-			case r.notes <- remoteNoteMsg{}:
-			default:
+	const wait = time.Millisecond
+	for name, tc := range map[string]struct {
+		after  time.Duration // how long after it got the request the view handles it
+		stall  time.Duration // how long it takes from looking at the clock to the answer
+		closes bool
+	}{
+		"at once":                           {0, 0, true},
+		"just before its time":              {wait - 1, 0, true},
+		"decided before, answered after":    {wait - 1, wait, true},
+		"at its time":                       {wait, 0, false}, // (the bubble's Sleep comes back after Quit withdrew it)
+		"after its time":                    {wait + 1, 0, false},
+		"long after, answered longer after": {5 * wait, wait, false},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			for range 50 {
+				r := NewRemote()
+				var stall time.Duration
+				now := func() time.Time {
+					at := time.Now()
+					synctest.Sleep(stall)
+					stall = 0
+					return at
+				}
+				c := NewCross(context.Background(), CrossOptions{Remote: r, Now: now, Poll: -1, Auto: -1, PlannedPoll: -1})
+				c.Update(crossWatchMsg{})
+				if r.Activity() != activityIdle {
+					t.Fatalf("%s: not idle: %s", name, r.Activity())
+				}
+				var wg sync.WaitGroup
+				wg.Go(func() {
+					msg := r.next(context.Background())()
+					synctest.Sleep(tc.after)
+					stall = tc.stall
+					c.Update(msg)
+				})
+				// Two at once: both are told the same end.
+				type ans struct {
+					closing bool
+					why     string
+				}
+				until := time.Now().Add(wait)
+				other := make(chan ans, 1)
+				go func() { cl, why := r.Quit(until); other <- ans{cl, why} }()
+				cl, why := r.Quit(until)
+				second := <-other
+				wg.Wait()
+				c.mu.Lock()
+				quitting := c.quitting
+				c.mu.Unlock()
+				if (cl || second.closing) != quitting || !cl && why != quitWhyMute {
+					t.Fatalf("%s: answered %v %q and %+v, quitting %v", name, cl, why, second, quitting)
+				}
+				if quitting != tc.closes {
+					t.Fatalf("%s: quitting %v", name, quitting)
+				}
 			}
-		}
-		wg.Wait()
-		c.mu.Lock()
-		quitting := c.quitting
-		c.mu.Unlock()
-		if (cl || second.closing) != quitting || !cl && why != quitWhyMute {
-			t.Fatalf("answered %v %q and %+v, quitting %v", cl, why, second, quitting)
-		}
-		if quitting {
-			closed++
-		} else {
-			stayed++
-		}
+		})
 	}
-	t.Logf("closed %d, stayed %d", closed, stayed)
 }
 
 // Two at once with time enough: one is decided by the view, the other told of it.
@@ -291,9 +306,7 @@ func TestQuitProgram(t *testing.T) {
 		_, err := tea.NewProgram(c, tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutSignals()).Run()
 		done <- err
 	}()
-	for end := time.Now().Add(20 * time.Second); r.Activity() != activityIdle && time.Now().Before(end); {
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "the view idle", func() bool { return r.Activity() == activityIdle })
 	if closing, why := r.Quit(time.Now().Add(10 * time.Second)); !closing {
 		t.Fatalf("stayed: %s", why)
 	}

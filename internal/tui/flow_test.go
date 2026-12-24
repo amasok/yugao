@@ -167,14 +167,18 @@ func TestTakeBackIsNoRequest(t *testing.T) {
 	if _, err := q.writes().HandOff(ctx, me, c.ov.ID); err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, q.writeOptions())
+	opt := q.writeOptions()
+	opt.Poll = 20 * time.Millisecond
+	reads := countReads(&opt)
+	r := start(t, opt)
 	r.waitFor("◆ エージェント")
 	r.key("enter")
 	r.waitFor("T 取り戻す")
 	r.key("T")
 	r.waitFor("取り戻しました")
 	r.waitFor("あなたの番 (ラウンド ")
-	time.Sleep(300 * time.Millisecond)
+	r.polled(reads, reads.Load()+2) // the write seen through data_version too
+	r.settle()
 	if strings.Contains(r.screen(), "エージェントがレビューを頼みました") {
 		t.Fatalf("taking back showed the agent's request:\n%s", r.screen())
 	}

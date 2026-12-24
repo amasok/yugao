@@ -103,20 +103,12 @@ func newHereAttack(t *testing.T, registered bool, auto time.Duration, fail error
 	return h
 }
 
-// runBounded is runAll for a view whose timers are long: what does not answer within a
-// moment (a tick) is dropped.
+// runBounded is runAll for a view whose timers are long: they are dropped.
 func runBounded(c *CrossModel, cmd tea.Cmd) {
-	if cmd == nil {
+	if cmd == nil || isTimer(cmd) {
 		return
 	}
-	ch := make(chan tea.Msg, 1)
-	go func() { ch <- cmd() }()
-	var msg tea.Msg
-	select {
-	case msg = <-ch:
-	case <-time.After(300 * time.Millisecond):
-		return
-	}
+	msg := cmd()
 	if b, ok := msg.(tea.BatchMsg); ok {
 		for _, x := range b {
 			runBounded(c, x)

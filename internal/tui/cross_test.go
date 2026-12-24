@@ -32,13 +32,17 @@ import (
 type crossProbe struct {
 	c      *CrossModel
 	screen *atomic.Value
+	work   *work // the commands that have not ended, for settle
 }
 
-func (p crossProbe) Init() tea.Cmd { return p.c.Init() }
+func (p crossProbe) Init() tea.Cmd { return p.work.keep(p.c.Init()) }
 
 func (p crossProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if p.work.answered(msg) {
+		return p, nil
+	}
 	_, cmd := p.c.Update(msg)
-	return p, cmd
+	return p, p.work.keep(cmd)
 }
 
 func (p crossProbe) View() tea.View {
@@ -121,21 +125,27 @@ type crossRun struct {
 
 func startCross(t *testing.T, opt CrossOptions) *crossRun {
 	t.Helper()
-	return startOn(t, newCrossAll(context.Background(), opt))
+	clk := newAheadClock(opt.Now)
+	opt.Now = clk.Now
+	return startOn(t, newCrossAll(context.Background(), opt), clk)
 }
 
 // startDash is startCross on the dashboard, the first screen as it opens.
 func startDash(t *testing.T, opt CrossOptions) *crossRun {
 	t.Helper()
-	return startOn(t, NewCross(context.Background(), opt))
+	clk := newAheadClock(opt.Now)
+	opt.Now = clk.Now
+	return startOn(t, NewCross(context.Background(), opt), clk)
 }
 
-func startOn(t *testing.T, c *CrossModel) *crossRun {
+// startOn runs c, whose clock is clk.
+func startOn(t *testing.T, c *CrossModel, clk *aheadClock) *crossRun {
 	t.Helper()
-	p := crossProbe{c: c, screen: &atomic.Value{}}
+	p := crossProbe{c: c, screen: &atomic.Value{}, work: newWork()}
 	p.screen.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(140, 40))
-	r := &crossRun{run: run{t: t, tm: tm, p: probe{screen: p.screen, raw: &atomic.Value{}}}, c: c}
+	p.work.runs(tm)
+	r := &crossRun{run: run{t: t, tm: tm, clk: clk, p: probe{screen: p.screen, raw: &atomic.Value{}, work: p.work}}, c: c}
 	t.Cleanup(func() {
 		_ = tm.Quit()
 		c.Close()
@@ -311,8 +321,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 	}
 	r.key("enter")
 	r.waitFor("今の版")
-	time.Sleep(remoteWaitY) // (it came after a reading: no y is taken for a second)
-	r.key("y")
+	r.yAgain() // (it came after a reading: no y is taken for a second)
 	r.waitFor("yugao ─ レビュー")
 	if v := cf.version(t); v != want {
 		t.Errorf("user_version = %d, want %d", v, want)

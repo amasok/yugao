@@ -43,6 +43,6 @@
 - 仕掛け (時計・止められる偽の相手) が要るので、テストを書く手間は増える。共通の道具に置く。
 - 偽の時計では、本物の時間で起きる問題は見つからない。2 の代表で補う。
 - 目印の方法は、別の道から遅れて来るものを見落とす。`sleep` でも、待った時間より遅いものは見落とす。
-- 前からあるものは順に直す。直し終えた所から、新しい `sleep` を止める検査をかける。
+- 前からあったものは直し終えた (#127)。検査は、すべてのパッケージのテストにかかる。
 - ブラウザの試験の検査と許す一覧は `internal/chromeinstall/browser_test.go` の `TestBrowserWaits` (`go test ./internal/chromeinstall`。CI は `chrome.yml`)。
-- Go の検査は `internal/archtest/sleep_test.go` (許す一覧 `sleepsAllowed`、まだ直していない所の数 `sleepsLeft`)、待つための共通の道具は `internal/testsupport/await`。
+- Go の検査は `internal/archtest/sleep_test.go` (許す一覧 `sleepsAllowed`)、待つための共通の道具は `internal/testsupport/await`。TUI の画面のテストには `internal/tui/settle_test.go` の `settle` (送ったキーから起きたことが全部済むまで待つ) がある。

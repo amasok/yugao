@@ -16,14 +16,10 @@ import (
 // why (docs/design/adr/0123-no-sleep-in-tests.md): only a look again at what tells nobody,
 // in the shared tool, and what only the machine's clock can show.
 var sleepsAllowed = map[string]string{
-	"internal/testsupport/await/await.go pollFor": "between two looks at what tells nobody (Until, Poll)",
+	"internal/testsupport/await/await.go PollFor": "between two looks at what tells nobody (Until, Poll)",
 	"internal/localsock/sock_attack_test.go TestReadLineAttackTrickle": "a byte every 40 ms is the attack: the reader's own deadline " +
 		"(on the machine's clock, on a socket) must end it",
 }
-
-// sleepsLeft are the waits not gone yet, by folder: a folder may have fewer (lower the
-// number then), not more. internal/tui is the second stage of #127.
-var sleepsLeft = map[string]int{"internal/tui": 60}
 
 // TestTestsDoNotSleep checks that no test and no package of testsupport waits a fixed time:
 // a test waits for what happens (internal/testsupport/await), or passes the time on a clock
@@ -34,7 +30,7 @@ func TestTestsDoNotSleep(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bad []string
-	used, left := map[string]bool{}, map[string][]string{}
+	used := map[string]bool{}
 	fset := token.NewFileSet()
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -56,15 +52,10 @@ func TestTestsDoNotSleep(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
 		for _, w := range fixedWaits(fset, f) {
-			place := rel + " " + w.fn
-			switch {
-			case sleepsAllowed[place] != "":
+			if place := rel + " " + w.fn; sleepsAllowed[place] != "" {
 				used[place] = true
-			case sleepsLeft[dir] > 0:
-				left[dir] = append(left[dir], w.at(rel))
-			default:
+			} else {
 				bad = append(bad, w.at(rel))
 			}
 		}
@@ -77,13 +68,6 @@ func TestTestsDoNotSleep(t *testing.T) {
 	for place := range sleepsAllowed {
 		if !used[place] {
 			t.Errorf("%s waits no fixed time: take it out of sleepsAllowed", place)
-		}
-	}
-	for dir, n := range sleepsLeft {
-		if got := left[dir]; len(got) > n {
-			t.Errorf("%s waits a fixed time in %d places, %d before (ADR 0123):\n  %s", dir, len(got), n, strings.Join(got, "\n  "))
-		} else if len(got) < n {
-			t.Errorf("%s waits a fixed time in %d places: lower its number (%d) in sleepsLeft", dir, len(got), n)
 		}
 	}
 }
@@ -103,7 +87,8 @@ func (w fixedWait) at(rel string) string {
 //     with others: it is a sleep;
 //   - time.After (as a case too), time.AfterFunc and time.NewTimer of a time written in
 //     milliseconds or less, under a second: no bound of a wait is that short, so it is a
-//     wait for nothing to happen, or for something to have happened.
+//     wait for nothing to happen, or for something to have happened;
+//   - await.PollFor of such a time, for the same reason.
 //
 // A case of a select with a longer time is the bound of a wait, and is right. Not found,
 // for the review: a longer one used to see that nothing happens, a time in a variable or a
@@ -187,6 +172,9 @@ func fixedWaits(fset *token.FileSet, f *ast.File) []fixedWait {
 				if len(n.Args) > 0 && underASecond(n.Args[0], of) {
 					add(n, "time."+what+" of under a second")
 				}
+			}
+			if s, ok := n.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "PollFor" && len(n.Args) > 0 && underASecond(n.Args[0], of) {
+				add(n, "PollFor of under a second")
 			}
 		case *ast.SelectorExpr:
 			if of(n) == "Sleep" {
@@ -273,6 +261,7 @@ func TestFixedWaitsFindsThem(t *testing.T) {
 		{"sleep in a short timer", `"time"`, `time.AfterFunc(time.Millisecond, func() { time.Sleep(1) })`, 2},
 		{"bound", `"time"`, `select { case <-ch: case <-time.After(10 * time.Second): }`, 0},
 		{"bound in milliseconds", `"time"`, `select { case v := <-ch: use(v); case <-time.After(1500 * time.Millisecond): }`, 0},
+		{"short PollFor", `"time"`, `await.PollFor(300*time.Millisecond, no); await.PollFor(2*time.Second, ok); await.PollFor(screenWait, ok)`, 1},
 		{"synctest", `"testing/synctest"`, `synctest.Sleep(1)`, 0},
 		{"another's Sleep", `"time"`, `x.Sleep(1); x.time.Sleep(1); time.Now()`, 0},
 		{"of another package", `"example.com/time2"`, `time2.Sleep(1)`, 0},

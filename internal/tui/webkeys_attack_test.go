@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -18,14 +19,9 @@ import (
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(screenWait)
-	for time.Now().Before(deadline) {
-		if ok() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !await.PollFor(screenWait, ok) {
+		t.Fatalf("never: %s", what)
 	}
-	t.Fatalf("never: %s", what)
 }
 
 func (w *webRun) waiting() {
@@ -38,7 +34,10 @@ func (w *webRun) waiting() {
 	w.waitFor("ブラウザの登録の画面を待っています")
 }
 
-func (w *webRun) quiet() { time.Sleep(150 * time.Millisecond) }
+// quietRegistering is settle while a registration runs: its one command waits for the browser,
+// or for an interruption once the key came. (The screen's update begins it; what a key
+// starts is of another function.)
+func (w *webRun) quietRegistering() { w.t.Helper(); w.settleHeld("(*webKeys).update.") }
 
 func (w *webRun) removedN() int {
 	w.keys.mu.Lock()
@@ -60,7 +59,7 @@ func TestAttackWebKeysEscWhileWaitingStopsTheServer(t *testing.T) {
 			// A key arriving afterwards (a stale message) saves nothing.
 			w.reg.give(testKey(0x7b), nil)
 			w.key("y")
-			w.quiet()
+			w.settle()
 			if w.keys.addedN() != 0 {
 				t.Error("saved after the registration was called off")
 			}
@@ -75,7 +74,7 @@ func TestAttackWebKeysEscAfterReceivedSavesNothing(t *testing.T) {
 	w.key("esc")
 	eventually(t, "server stopped", w.reg.closed.Load)
 	w.key("y")
-	w.quiet()
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved after esc")
 	}
@@ -89,7 +88,7 @@ func TestAttackWebKeysTimeoutStopsTheServer(t *testing.T) {
 	w.waitFor("時間内に登録が届きませんでした")
 	eventually(t, "server stopped", w.reg.closed.Load)
 	w.key("y", "y")
-	w.quiet()
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved after a timeout")
 	}
@@ -117,7 +116,7 @@ func TestAttackWebKeysInterruptedBeforeTheKey(t *testing.T) {
 	w.waitFor("割り込みがありました")
 	eventually(t, "server stopped", w.reg.closed.Load)
 	w.key("y")
-	w.quiet()
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved a key that came with an interruption")
 	}
@@ -137,7 +136,7 @@ func TestAttackWebKeysYBeforeTheKeyIsNothing(t *testing.T) {
 	w := startWeb(t, true)
 	w.waiting()
 	w.key("y", "Y", "y")
-	w.quiet()
+	w.quietRegistering()
 	if w.keys.addedN() != 0 || w.reg.closed.Load() {
 		t.Errorf("y before the key: added %d, closed %v", w.keys.addedN(), w.reg.closed.Load())
 	}
@@ -154,7 +153,7 @@ func TestAttackWebKeysYTwiceSavesOnce(t *testing.T) {
 	w.received()
 	w.key("y", "y", "Y", "y")
 	eventually(t, "saved", func() bool { return w.keys.addedN() >= 1 })
-	w.quiet()
+	w.settle()
 	if w.keys.addedN() != 1 {
 		t.Errorf("added %d", w.keys.addedN())
 	}
@@ -165,7 +164,7 @@ func TestAttackWebKeysOtherKeysDoNotSave(t *testing.T) {
 	w := startWeb(t, true)
 	w.received()
 	w.key("enter", "a", "x", "j", "k", "W", "tab")
-	w.quiet()
+	w.quietRegistering()
 	if w.keys.addedN() != 0 {
 		t.Error("a key other than y saved")
 	}
@@ -247,7 +246,7 @@ func TestAttackWebKeysRegistrarFailure(t *testing.T) {
 	w.key("a", "y")
 	w.waitFor("port busy")
 	w.key("y")
-	w.quiet()
+	w.settle()
 	if w.keys.addedN() != 0 {
 		t.Error("saved")
 	}
@@ -274,12 +273,12 @@ func TestAttackWebKeysNeedsAYForTheBrowser(t *testing.T) {
 	w.key("W")
 	w.waitFor("登録した鍵")
 	w.key("a", "n")
-	w.quiet()
+	w.settle()
 	if w.regs.calls.Load() != 0 || w.opened.Load() != 0 {
 		t.Error("a registration started without y")
 	}
 	w.key("a", "enter")
-	w.quiet()
+	w.settle()
 	if w.regs.calls.Load() != 0 {
 		t.Error("enter started a registration")
 	}
@@ -318,7 +317,7 @@ func TestAttackWebKeysRemoveNeedsY(t *testing.T) {
 			w.waitFor("を消します")
 			w.key(no)
 			w.waitFor("やめました")
-			w.quiet()
+			w.settle()
 			if w.removedN() != 0 {
 				t.Error("removed without y")
 			}
@@ -333,7 +332,7 @@ func TestAttackWebKeysRemoveWithNoKeys(t *testing.T) {
 	w.key("W")
 	w.waitFor("ありません (a で足すと")
 	w.key("x", "y")
-	w.quiet()
+	w.settle()
 	if w.removedN() != 0 {
 		t.Error("Remove called with no key")
 	}
@@ -376,7 +375,7 @@ func TestAttackWebKeysScreenSwallowsTheListKeys(t *testing.T) {
 	w.key("W")
 	w.waitFor("登録した鍵")
 	w.key("enter", "d", "r", "A", "?", "/", "tab", "p", "m")
-	w.quiet()
+	w.settle()
 	s := w.screen()
 	if !contains(s, "登録した鍵") {
 		t.Fatalf("the key screen is gone:\n%s", s)
@@ -389,7 +388,7 @@ func TestAttackWebKeysWTwice(t *testing.T) {
 	w := startWeb(t, true)
 	w.waiting()
 	w.key("W", "W", "a", "y")
-	w.quiet()
+	w.quietRegistering()
 	if w.regs.calls.Load() != 1 {
 		t.Errorf("registrations started: %d", w.regs.calls.Load())
 	}
@@ -402,7 +401,7 @@ func TestAttackWebKeysOneServerAtATime(t *testing.T) {
 	w.waitFor("登録した鍵")
 	w.key("a", "y", "a", "y", "a", "y")
 	w.waitFor("ブラウザの登録の画面を待っています")
-	w.quiet()
+	w.quietRegistering()
 	if w.regs.calls.Load() != 1 {
 		t.Errorf("registrations started: %d", w.regs.calls.Load())
 	}
@@ -470,7 +469,7 @@ func TestAttackWebKeysOnTheCrossViewEscStopsTheServer(t *testing.T) {
 	eventually(t, "server stopped", reg.closed.Load)
 	reg.give(testKey(0x7b), nil)
 	r.key("y")
-	time.Sleep(150 * time.Millisecond)
+	r.settle()
 	if keys.addedN() != 0 {
 		t.Error("saved")
 	}
@@ -490,7 +489,7 @@ func TestAttackWebKeysOnTheCrossViewInterrupted(t *testing.T) {
 	reg.interrupt()
 	r.waitFor("割り込みがありました")
 	r.key("y")
-	time.Sleep(150 * time.Millisecond)
+	r.settle()
 	if keys.addedN() != 0 {
 		t.Error("saved after an interruption")
 	}
@@ -504,7 +503,7 @@ func TestAttackWebKeysOnTheCrossViewSwallowsListKeys(t *testing.T) {
 	r.key("W")
 	r.waitFor("113c9a02")
 	r.key("enter", "d", "r", "/", "?", "A", "tab")
-	time.Sleep(150 * time.Millisecond)
+	r.settle()
 	if !contains(r.screen(), "登録した鍵") {
 		t.Fatalf("the key screen is gone:\n%s", r.screen())
 	}

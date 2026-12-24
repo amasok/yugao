@@ -284,7 +284,7 @@ func TestCrossTheirsFreshStoreMadeBetweenConfirmAndY(t *testing.T) {
 
 	r.key("y")
 	r.waitUntil("refused", screenWait, func(string) bool { return e.creates.Load() == 1 })
-	time.Sleep(500 * time.Millisecond)
+	r.settle()
 	if got := e.theirsRoles(t); len(got) != 0 {
 		t.Fatalf("a change of PR #2 was made: %v", got)
 	}

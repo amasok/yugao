@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
@@ -65,11 +66,22 @@ func TestCrossPumpEndsWhenTheCommandsDo(t *testing.T) {
 	if took := time.Since(start); took > slow(d/2) {
 		t.Errorf("pump of the registration took %v", took)
 	}
-	end := make(chan struct{})
-	time.AfterFunc(2*pumpQuick, func() { close(end) })
+	end, aside := make(chan struct{}), false
+	go func() { // it ends once pump set it aside
+		defer close(end)
+		aside = await.Poll(func() bool { return pumpWaits("TestCrossPumpEndsWhenTheCommandsDo") })
+	}()
 	start = time.Now()
 	pump(c, func() tea.Msg { <-end; return nil }, d)
-	if took := time.Since(start); took < 2*pumpQuick || took > slow(d/2) {
-		t.Errorf("pump of a command that ends after %v took %v", 2*pumpQuick, took)
+	select {
+	case <-end:
+		if !aside {
+			t.Error("pump did not wait for the command it set aside")
+		}
+	default:
+		t.Error("pump came back before the command ended")
+	}
+	if took := time.Since(start); took > slow(d/2) {
+		t.Errorf("pump of a command that ended took %v", took)
 	}
 }

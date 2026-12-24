@@ -134,6 +134,7 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 	r.key("t")
 	r.waitFor("[✓ 解決も]")
 	r.key("q")
+	r.settle() // (the screen left says it too)
 	r.waitFor("解決も")
 	r.key("enter")
 	r.waitFor("[✓ 解決も]")

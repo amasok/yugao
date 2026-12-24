@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // A write by another process right after the TUI starts (before its first read of
@@ -26,22 +27,46 @@ func TestWriteRightAfterStart(t *testing.T) {
 			f := newFixture(t)
 			ctx := context.Background()
 			o := f.options()
+			// The first read of data_version stops before it reads (round 1) and once it has
+			// read (round 2: the board is read after it) till the write is done. In round 0
+			// nothing stops, and in round 3 the write comes once the board shows.
+			reached, written := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(written) })
+			dv, first := o.DataVersion, true
+			o.DataVersion = func(ctx context.Context) (int64, error) { // (the reads are one after the other)
+				stop := func(round int) {
+					if first && i == round {
+						close(reached)
+						<-written
+					}
+				}
+				stop(1)
+				v, err := dv(ctx)
+				stop(2)
+				first = false
+				return v, err
+			}
 			reads := countReads(&o)
 			r := start(t, o)
-			if i%2 == 1 {
-				time.Sleep(time.Duration(i) * 3 * time.Millisecond)
+			t.Cleanup(release) // (before start's, which waits for the read)
+			switch i {
+			case 1, 2:
+				await.Closed(t, "the first read of data_version", reached)
+			case 3:
+				r.waitFor("feat/x → main")
 			}
 			if _, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: "起動直後"}); err != nil {
 				t.Fatal(err)
 			}
 			at := reads.Load()
+			release()
 			r.waitFor("未解決 1")
 			r.shownSoon(fmt.Sprintf("round %d: the write", i), reads, at)
 		})
 	}
 }
 
-// Writes that go on (every 20 ms for a second and a half) are all in the end: the screen
+// Writes that go on (60, one after the other, over two polls) are all in the end: the screen
 // shows the last one within a few polls of it (a second each, counted: shownSoon),
 // with the TUI reading all the while. On wire: the store's writes and data_version from
 // another connection while the TUI reads the same store.
@@ -65,24 +90,27 @@ func TestContinuousWrites(t *testing.T) {
 	r.polled(reads, 1) // the first data_version read before the writes (#149)
 
 	const n = 60
-	var wg sync.WaitGroup
-	wg.Add(1)
+	wrote := make(chan struct{})
 	go func() {
-		defer wg.Done()
+		defer close(wrote)
 		for i := 1; i <= n; i++ {
 			if _, err := f.other.Review.Reply(ctx, agent, string(th.ID), fmt.Sprintf("返信%03d", i)); err != nil {
 				t.Error(err)
 				return
 			}
-			time.Sleep(25 * time.Millisecond)
+			if i%20 == 0 && i < n { // a poll that begins in the middle of the writes
+				at := reads.Load()
+				if !await.Poll(func() bool { return reads.Load() > at }) {
+					t.Errorf("no poll after write %d", i)
+				}
+			}
+			wrote <- struct{}{}
 		}
 	}()
-	// While the writes go on, the TUI keeps taking keys.
-	for i := 0; i < 20; i++ {
+	// While the writes go on (the next is on its way), the TUI keeps taking keys.
+	for range wrote {
 		r.key("j", "k")
-		time.Sleep(50 * time.Millisecond)
 	}
-	wg.Wait()
 	// A terminal tall enough for the whole thread (61 comments): the last write shows
 	// without scrolling. The test scrolled to it before, a burst of keys each time it
 	// looked, and on a busy machine (-race, other tests) those keys' drawing took the
