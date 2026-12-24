@@ -42,7 +42,7 @@ func TestCleanupPicks(t *testing.T) {
 		t.Error("the screen given changed")
 	}
 	for name, c := range map[string]struct {
-		pv  any
+		pv  readmodel.Screen
 		key string
 		on  bool
 	}{

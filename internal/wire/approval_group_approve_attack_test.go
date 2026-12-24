@@ -56,7 +56,7 @@ func TestAttackWebApproveGroup(t *testing.T) {
 	t.Parallel()
 	w, _, gid, pv, rpv := webGroup(t)
 	key := newSoftKey(t)
-	both := []any{pv, rpv}
+	both := []readmodel.Screen{pv, rpv}
 	// 1. Alone, a screen that waits in a group is refused.
 	proof, _ := webApprove(t, w.pubFixture, key, pv.Repo, pv)
 	if _, err := w.s.Publish.ApproveVerified(ctx, web, pv, proof); !errors.Is(err, review.ErrInGroup) || !strings.Contains(err.Error(), gid) {
@@ -68,11 +68,11 @@ func TestAttackWebApproveGroup(t *testing.T) {
 	for name, call := range map[string]func() error{
 		"old rev": func() error { _, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 1, both, fresh()); return err },
 		"one fewer": func() error {
-			_, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []any{pv}, fresh())
+			_, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []readmodel.Screen{pv}, fresh())
 			return err
 		},
 		"twice": func() error {
-			_, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []any{pv, pv}, fresh())
+			_, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []readmodel.Screen{pv, pv}, fresh())
 			return err
 		},
 		"proof of a part": func() error {
@@ -123,7 +123,7 @@ func TestAttackWebApproveGroupRecords(t *testing.T) {
 	t.Parallel()
 	w, id, gid, pv, rpv := webGroup(t)
 	proof, items := webApprove(t, w.pubFixture, newSoftKey(t), pv.Repo, pv, rpv)
-	ops, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []any{rpv, pv}, proof)
+	ops, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, []readmodel.Screen{rpv, pv}, proof)
 	if err != nil {
 		t.Fatalf("approve verified group: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestAttackWebApproveGroupRecords(t *testing.T) {
 		t.Errorf("the group's rev not raised")
 	}
 	// The proof is used up.
-	if _, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 1, []any{rpv, pv}, proof); err == nil {
+	if _, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 1, []readmodel.Screen{rpv, pv}, proof); err == nil {
 		t.Errorf("approved twice with one proof")
 	}
 	// Each approval is sent (the HMAC checks).
@@ -206,7 +206,7 @@ func TestAttackLinkInGroup(t *testing.T) {
 	}
 	// GitHub's head moves after the screen: the link is refused, and nothing is approved.
 	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.HeadOID = w.repo.OID("main") })
-	if _, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []any{lpv, rpv}); err == nil {
+	if _, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []readmodel.Screen{lpv, rpv}); err == nil {
 		t.Fatalf("approved with the link refused")
 	}
 	if p, ch := w.proposalOf(t, c); p.Approved() || ch.PRNumber != 0 {
@@ -219,7 +219,7 @@ func TestAttackLinkInGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ops, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []any{rpv, lpv})
+	ops, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []readmodel.Screen{rpv, lpv})
 	if err != nil {
 		t.Fatalf("approve group: %v", err)
 	}

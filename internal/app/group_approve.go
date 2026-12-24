@@ -17,13 +17,12 @@ import (
 // browser with ApproveVerifiedGroup after its passkey's check.
 
 // ApproveGroup approves group groupID at rev with previews, the screens of the items the
-// group's approval takes (a readmodel.PublishPreview, RespondPreview, MergePreview,
-// ReviewPreview, EditPreview or LinkPreview each, with the screen's values): none more and
-// none less, else nothing is approved (ErrGroupChanged). Only the TUI's user approves here
-// (the browser through ApproveVerifiedGroup). The operations queued are given, to be sent
-// as each approval's are; the changes of link_pr's items are synced after the transaction,
-// and a sync that fails is a *LinkedSyncError (the approval stands).
-func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any) ([]outbox.Op, error) {
+// group's approval takes (with the screen's values): none more and none less, else nothing
+// is approved (ErrGroupChanged). Only the TUI's user approves here (the browser through
+// ApproveVerifiedGroup). The operations queued are given, to be sent as each approval's
+// are; the changes of link_pr's items are synced after the transaction, and a sync that
+// fails is a *LinkedSyncError (the approval stands).
+func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen) ([]outbox.Op, error) {
 	// The browser is refused before the group is looked at, whatever it holds; any other
 	// writer by groupMay, after the number of its items.
 	may := actor.Check(by, actor.OpApproveInTUI)
@@ -67,7 +66,7 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 // repository's part of it (once) and approved as ApproveVerified approves one screen (its
 // whole fingerprint made again in the transaction is the one the part names, and the
 // passkey's result goes in web_approvals), all in the group's one transaction.
-func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any,
+func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen,
 	proof *WebProof) ([]outbox.Op, error) {
 	if err := groupMay(by, previews); err != nil {
 		return nil, err
@@ -114,7 +113,7 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 
 // groupMay checks the writer may approve every screen of previews, and that they are 1 to
 // review.MaxGroupItems (a group's items), before anything is read.
-func groupMay(by actor.Actor, previews []any) error {
+func groupMay(by actor.Actor, previews []readmodel.Screen) error {
 	if len(previews) == 0 {
 		return review.ErrGroupNothing
 	}

@@ -99,14 +99,14 @@ var tableUseCases = []func() any{
 // notUseCases are the methods this package's tests add to the types.
 var notUseCases = map[string]bool{"Review.PickReply": true}
 
-var tablePreviews = map[string]any{"publish": readmodel.PublishPreview{}, "respond": readmodel.RespondPreview{},
+var tablePreviews = map[string]readmodel.Screen{"publish": readmodel.PublishPreview{}, "respond": readmodel.RespondPreview{},
 	"merge": readmodel.MergePreview{}, "review": readmodel.ReviewPreview{}, "edit": readmodel.EditPreview{},
 	"link": readmodel.LinkPreview{}}
 
 // answer calls method name of u for by, with preview where it takes one and zero values
 // elsewhere, and says the refusal's word, or "ok" when the writer was let through: the use
 // cases here have no port, so what is let through fails (or panics) on the first one.
-func answer(u any, name string, by actor.Actor, preview any) (word string) {
+func answer(u any, name string, by actor.Actor, preview readmodel.Screen) (word string) {
 	defer func() {
 		if recover() != nil {
 			word = "ok"
@@ -120,10 +120,10 @@ func answer(u any, name string, by actor.Actor, preview any) (word string) {
 			in[i] = reflect.ValueOf(context.Background())
 		case t == reflect.TypeFor[actor.Actor]():
 			in[i] = reflect.ValueOf(by)
-		case t == reflect.TypeFor[any]() && preview != nil:
+		case t == reflect.TypeFor[readmodel.Screen]() && preview != nil:
 			in[i] = reflect.ValueOf(preview)
-		case t == reflect.TypeFor[[]any]() && preview != nil:
-			in[i] = reflect.ValueOf([]any{preview})
+		case t == reflect.TypeFor[[]readmodel.Screen]() && preview != nil:
+			in[i] = reflect.ValueOf([]readmodel.Screen{preview})
 		default:
 			in[i] = reflect.Zero(t)
 		}
@@ -178,7 +178,7 @@ func TestWriterTableOfUseCases(t *testing.T) {
 			want[row] = g.answers
 		}
 	}
-	check := func(row, method string, newOf func() any, preview any) {
+	check := func(row, method string, newOf func() any, preview readmodel.Screen) {
 		words := make([]string, len(tableWriters))
 		for i, by := range tableWriters {
 			words[i] = answer(newOf(), method, by, preview)
@@ -199,7 +199,7 @@ func TestWriterTableOfUseCases(t *testing.T) {
 			if !takes[reflect.TypeFor[actor.Actor]()] || notUseCases[row] {
 				continue
 			}
-			one, many := takes[reflect.TypeFor[any]()], takes[reflect.TypeFor[[]any]()]
+			one, many := takes[reflect.TypeFor[readmodel.Screen]()], takes[reflect.TypeFor[[]readmodel.Screen]()]
 			if !one {
 				check(row, m.Name, newOf, nil) // of a group: with no screen
 			}

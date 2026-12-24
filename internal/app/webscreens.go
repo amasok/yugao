@@ -37,12 +37,12 @@ type WebScreenIn struct {
 	Change string
 	Head   string // the change's branch (or pr:<number> of another person's)
 	Kind   string // readmodel.Screen*
-	// Preview is the screen's data (readmodel.PublishPreview, ... as a value) when it
-	// opens, nil when it does not: Base with the user's picks put on it (ApplyWebPicks).
-	Preview any
+	// Preview is the screen's data when it opens, nil when it does not (never a screen of
+	// zero values): Base with the user's picks put on it (ApplyWebPicks).
+	Preview readmodel.Screen
 	// Base is Preview before the picks: the screen as Prepare* made it. The picks are
 	// always put on it again, never on Preview (#168 design-web.md 2.3).
-	Base   any
+	Base   readmodel.Screen
 	Screen readmodel.WebScreen
 	// LastApproval is the id of the change's latest approval ("" for none).
 	LastApproval string
@@ -182,7 +182,7 @@ func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
 }
 
 // screenInOf is the screen of kind with preview pv.
-func screenInOf(kind string, pv any) (readmodel.ApprovalScreenIn, bool) {
+func screenInOf(kind string, pv readmodel.Screen) (readmodel.ApprovalScreenIn, bool) {
 	in := readmodel.ApprovalScreenIn{Kind: kind}
 	var of string
 	switch x := pv.(type) {

@@ -392,7 +392,7 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 		return results
 	}
 	repo := sess.items[0].repo
-	previews := make([]any, len(sess.items))
+	previews := make([]readmodel.Screen, len(sess.items))
 	for i, it := range sess.items {
 		if it.stale {
 			return refuse(msgChanged.In(l))

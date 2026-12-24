@@ -40,7 +40,7 @@ func (p changedLater) WebScreens(ctx context.Context, by actor.Actor) (app.WebSc
 	return set, err
 }
 
-func (p changedLater) ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error) {
+func (p changedLater) ApprovalDigests(ctx context.Context, by actor.Actor, preview readmodel.Screen) (app.ChallengeItem, error) {
 	item, err := p.Publisher.ApprovalDigests(ctx, by, preview)
 	was := p.prints.Load()
 	now := append(slices.Clone(*was), item.Fingerprint)

@@ -52,6 +52,11 @@ func (v *pubView) screenPreview() any {
 	if v.rereading() {
 		return pickAgain{keep: v.choices()} // (not what is there now)
 	}
+	return v.chosenPreview()
+}
+
+// chosenPreview is the screen's values with the user's choices.
+func (v *pubView) chosenPreview() readmodel.PublishPreview {
 	pv := v.pv
 	pv.Draft, pv.TaskOff = v.draft, v.taskOff
 	return pv

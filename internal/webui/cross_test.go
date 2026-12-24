@@ -43,7 +43,7 @@ type fakePub struct {
 
 	mu       sync.Mutex
 	version  int
-	approved []any
+	approved []readmodel.Screen
 	proofs   []*app.WebProof
 	sends    int
 	approve  func() error              // what ApproveVerified answers (nil: ok)
@@ -108,7 +108,7 @@ func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind 
 func (p *fakePub) WebScreenPicked(_ context.Context, _ actor.Actor, base app.WebScreenIn, _ app.WebPicks) (app.WebScreenIn, error) {
 	return base, nil
 }
-func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.ChallengeItem, error) {
+func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, readmodel.Screen) (app.ChallengeItem, error) {
 	kind := readmodel.ScreenPublish
 	if p.link {
 		kind = readmodel.ScreenLink
@@ -118,7 +118,7 @@ func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.Challe
 	}
 	return app.ChallengeItem{Change: crossChange, Kind: kind, Fingerprint: p.fp()}, nil
 }
-func (p *fakePub) ApproveVerified(_ context.Context, _ actor.Actor, pv any, proof *app.WebProof) ([]outbox.Op, error) {
+func (p *fakePub) ApproveVerified(_ context.Context, _ actor.Actor, pv readmodel.Screen, proof *app.WebProof) ([]outbox.Op, error) {
 	p.mu.Lock()
 	fn := p.approve
 	p.mu.Unlock()
@@ -133,7 +133,7 @@ func (p *fakePub) ApproveVerified(_ context.Context, _ actor.Actor, pv any, proo
 	p.mu.Unlock()
 	return nil, nil
 }
-func (p *fakePub) ApproveVerifiedGroup(context.Context, actor.Actor, string, int, []any, *app.WebProof) ([]outbox.Op, error) {
+func (p *fakePub) ApproveVerifiedGroup(context.Context, actor.Actor, string, int, []readmodel.Screen, *app.WebProof) ([]outbox.Op, error) {
 	return nil, errors.New("fakePub: no groups")
 }
 func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {

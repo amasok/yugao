@@ -91,10 +91,10 @@ type screenPlan struct {
 	plan   approvalPlan
 }
 
-// planOf checks preview (a readmodel.PublishPreview, RespondPreview, MergePreview or
-// ReviewPreview, with the screen's values: the TUI's first choices and the browser's
-// picks put on them) before the transaction.
-func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
+// planOf checks preview (any screen but link_pr's, which has no outbox plan, with the
+// screen's values: the TUI's first choices and the browser's picks put on them) before
+// the transaction.
+func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen) (screenPlan, error) {
 	switch pv := preview.(type) {
 	case readmodel.PublishPreview:
 		pl, err := p.planPublish(ctx, ApproveInputOf(pv))
@@ -130,8 +130,9 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }
 
-// opOf is the operation approving preview needs (before anything is read).
-func opOf(preview any) (actor.Op, error) {
+// opOf is the operation approving preview needs (before anything is read). nil and a
+// pointer to a screen are refused here, before a method of theirs is called.
+func opOf(preview readmodel.Screen) (actor.Op, error) {
 	switch preview.(type) {
 	case readmodel.PublishPreview:
 		return actor.OpApprove, nil
@@ -154,7 +155,7 @@ func opOf(preview any) (actor.Op, error) {
 // id and the screen's kind: what a screen in the browser is bound to (design.md 4.1). It
 // fails as the approval would (ErrChanged when the screen's values are not the store's and
 // git's now). Nothing is written.
-func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (ChallengeItem, error) {
+func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview readmodel.Screen) (ChallengeItem, error) {
 	op, err := opOf(preview)
 	if err != nil {
 		return ChallengeItem{}, err
@@ -393,7 +394,7 @@ func partIn(whole, part []byte) bool {
 // (ErrChangedSinceProof otherwise). The operations are recorded approved by user:web,
 // signed with the approval key as the TUI's are, and the passkey's result goes in
 // web_approvals in the same transaction, with T and P_s (design.md 7.3).
-func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *WebProof) ([]outbox.Op, error) {
+func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview readmodel.Screen, proof *WebProof) ([]outbox.Op, error) {
 	op, err := opOf(preview)
 	if err != nil {
 		return nil, err

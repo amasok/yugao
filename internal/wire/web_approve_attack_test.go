@@ -149,8 +149,8 @@ func TestAttackDigestsWriteNothing(t *testing.T) {
 	if _, err := f.s.Publish.ApprovalDigests(ctx, actor.AgentCLI, pv); err == nil {
 		t.Error("an agent bound a screen")
 	}
-	if _, err := f.s.Publish.ApprovalDigests(ctx, web, "not a screen"); err == nil {
-		t.Error("a string was bound")
+	if _, err := f.s.Publish.ApprovalDigests(ctx, web, &pv); err == nil {
+		t.Error("a pointer to a screen was bound")
 	}
 	stale := pv
 	stale.LocalOID = strings.Repeat("a", 40)
