@@ -104,8 +104,8 @@ func NewDoc(src []byte) (*Doc, error) {
 }
 
 // Source is the Markdown to draw for block i on its own (give it to Renderer.Render):
-//   - the link reference definitions the block uses are added after it, so that [a][ref]
-//     still resolves;
+//   - the link reference definitions the block uses are added after it, without their titles,
+//     so that [a][ref] still resolves;
 //   - an item of an ordered list keeps its number (it does not start again at 1);
 //   - front matter and definitions come as a code block, not drawn.
 func (d *Doc) Source(i int) string {
@@ -336,12 +336,25 @@ func parseDoc(src []byte) (*Doc, error) {
 			}
 			label := normalizeLabel(string(def.Label))
 			if _, dup := d.defs[label]; !dup { // the first definition of a label wins
-				d.defs[label] = strings.TrimRight(b.String(), "\n") + "\n"
+				d.defs[label] = withoutTitle(def, strings.TrimRight(b.String(), "\n")) + "\n"
 			}
 		}
 		return ast.WalkContinue, nil
 	})
 	return d, nil
+}
+
+// withoutTitle is def, whose lines are text, with no title: the file has it in a block of its
+// own, and in the source of another block it would be text not drawn (dropsText).
+func withoutTitle(def *ast.LinkReferenceDefinition, text string) string {
+	if len(def.Title) == 0 {
+		return text
+	}
+	url := string(def.Destination)
+	if in := "<" + url + ">"; strings.Contains(text, in) {
+		url = in
+	}
+	return "[" + string(def.Label) + "]: " + url
 }
 
 // newBlockParser parses only the blocks (what Blocks needs), with GitHub's tables. Leaving

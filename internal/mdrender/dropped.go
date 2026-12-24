@@ -188,16 +188,19 @@ func (c *dropCheck) moreCells(row *east.TableRow) bool {
 }
 
 // dropsDefinition reports whether a definition says what is not drawn: one no link drawn has,
-// a second one of the same label, one with a title, one whose URL is cut. The label and the URL
-// of the others are drawn with the links.
+// a second one of the same label with another URL, one with a title, one whose URL is cut. The
+// label and the URL of the others are drawn with the links.
 func (c *dropCheck) dropsDefinition() bool {
+	first := map[string][]byte{} // the URL of a label's links: its first definition's
 	for _, d := range c.defs {
 		label := util.ToLinkReference(d.Label)
-		if !c.used[label] || len(bytes.TrimSpace(d.Title)) > 0 ||
+		if _, ok := first[label]; !ok {
+			first[label] = d.Destination
+		}
+		if !c.used[label] || !bytes.Equal(first[label], d.Destination) || len(bytes.TrimSpace(d.Title)) > 0 ||
 			utf8.RuneCountInString(html.UnescapeString(string(d.Destination))) > MaxURLRunes {
 			return true
 		}
-		c.used[label] = false // (the first one of a label is the links')
 		c.known(d.Label)
 		c.known(d.Destination)
 	}

@@ -189,13 +189,13 @@ func TestDocSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"Read [the spec][Spec] and [other].\n\n[spec]: https://spec.example/a \"t\"\n",
+		"Read [the spec][Spec] and [other].\n\n[spec]: https://spec.example/a\n",
 		"1. one\n",
 		"2. two\n",
 		"3. three\n",
 		"5) five\n",
 		"6) six\n",
-		"- [x][spec]\n\n[spec]: https://spec.example/a \"t\"\n",
+		"- [x][spec]\n\n[spec]: https://spec.example/a\n",
 		"```\n[spec]\n```\n",
 		"```\n[spec]: https://spec.example/a \"t\"\n[unused]: https://unused.example\n```\n",
 	}

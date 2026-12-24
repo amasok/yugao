@@ -18,7 +18,8 @@
 //     width (lines of blocks × nesting × width, #53), or that once took more than 2 seconds
 //     to draw is shown raw. One body is drawn at a time;
 //   - a body with a table that is cut to fit the width is shown raw too: any table when the
-//     theme is WithWhole, one with a comment, a link, an image or a URL otherwise.
+//     theme is WithWhole, one with a comment, a link, an image or a URL otherwise. So is, when
+//     the theme is WithWhole, a body with other text the drawing leaves out (dropsText).
 //
 // It is shared by the entry points (the TUI) and imports neither the use cases nor the
 // adapters.
@@ -149,7 +150,7 @@ const (
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
 	TooMuch                // too many table columns or cells, or too much to draw (#53)
-	Dropped                // the drawing leaves text out untold: an HTML comment, or a table cut (#313)
+	Dropped                // the drawing leaves text out untold: an HTML comment, a table cut (#313) or, WithWhole, any text (#315)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only

@@ -59,6 +59,31 @@ func TestDroppedText(t *testing.T) {
 	}
 }
 
+// The definitions added to a block of a file are not text of the block: the block is drawn,
+// with the links' URLs, and what the file has beside them is in the definitions' own block.
+func TestDroppedTextOfBlocks(t *testing.T) {
+	t.Parallel()
+	const defs = "[a]: https://a.example/ \"title\"\n[b]: <https://b.example/x y>\n  'title\n  more'\n[c]: https://c.example/(c) (title)\n"
+	d, err := NewDoc([]byte("[a] [b] [c]\n\n- [a]\n\n> [d]\n>\n> [d]: https://d.example/\n\n> [e]\n>\n> [e]: https://e.example/ \"secret\"\n\n" + defs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{
+		"a ⟨https://a.example/⟩ b ⟨https://b.example/x%20y⟩ c ⟨https://c.example/(c)⟩", "• a ⟨https://a.example/⟩", "│ d ⟨https://d.example/⟩",
+		"", strings.Join(strings.Fields(defs), " "),
+	} {
+		if want == "" {
+			if res := renderAs(t, d.Source(i), 200, Dark.WithWhole(true)); res.Reason != Dropped {
+				t.Errorf("block %d: %v", i, res.Reason)
+			}
+			continue
+		}
+		if got, _ := oneLineOf(t, d.Source(i), 200, Dark.WithWhole(true)); got != want {
+			t.Errorf("block %d: %q, want %q", i, got, want)
+		}
+	}
+}
+
 // Nothing is lost: what Markdown is written with, and what is drawn another way, does not make
 // a body raw.
 func TestNothingDropped(t *testing.T) {
@@ -67,6 +92,7 @@ func TestNothingDropped(t *testing.T) {
 	for name, body := range map[string]string{
 		"used definition":           "[x] and [y][] and [z][1]\n\n[x]: " + u + "\n[y]: <https://b.example/b>\n[1]: https://c.example/?a=1&amp;b=2",
 		"used twice":                "[x] [X] [t][x]\n\n[x]: " + u,
+		"the same definition again": "[x]\n\n[x]: " + u + "\n[x]: " + u,
 		"label of words, its text":  "see [Getting  Started]\n\n[getting started]: " + u,
 		"marks in a label":          "[*x*][]\n\n[*x*]: " + u,
 		"definition before its use": "[x]: " + u + "\n\n> [x]",
