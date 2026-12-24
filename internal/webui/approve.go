@@ -545,6 +545,8 @@ func repoOf(preview any) string {
 		return pv.Repo
 	case readmodel.ReviewPreview:
 		return pv.Repo
+	case readmodel.EditPreview:
+		return pv.Repo
 	case readmodel.LinkPreview:
 		return pv.Repo
 	}
