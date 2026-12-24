@@ -5,11 +5,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashOf } from './github.mjs';
-import { FakeHost, launch, sleep, word } from './lib.mjs';
+import { FakeHost, launch, word } from './lib.mjs';
 
 const out = process.argv[2];
 if (!out) throw new Error('which folder?');
 fs.mkdirSync(out, { recursive: true });
+
+// told waits for what is to be in a picture: one without it is none.
+const told = async (on, expr) => {
+  if (!await on.when(expr)) throw new Error(`not so: ${expr}\n${await on.text()}`);
+};
 
 const sample = () => ({
   places: {
@@ -35,17 +40,20 @@ for (const lang of ['ja', 'en']) {
     try {
       const page = await browser.openPage('https://github.com/acme/tasknote/pull/42/files');
       const panel = await browser.openPanel(page);
+      await panel.size(420, 760);
       const shot = async name => {
-        await sleep(400);
-        await panel.shot(path.join(out, `${name}-${lang}${dark ? '-dark' : ''}.png`), { width: 420, height: 760 });
+        await panel.drawn();
+        await panel.shot(path.join(out, `${name}-${lang}${dark ? '-dark' : ''}.png`));
       };
       const back = lang === 'ja' ? '一覧' : 'List';
       const show = async pr => {
         host.prs['acme/tasknote#42'] = pr;
+        const n = host.of('talks').length;
         host.changed('acme/tasknote', 42);
-        await sleep(300);
+        if (!await host.until(() => host.of('talks').length > n)) throw new Error('the talks are not read');
+        await browser.settle(page); // the worker has them
       };
-      await sleep(1000);
+      await told(panel, 'view.error'); // the host knows of no pull request yet
       await show(sample());
       await shot('list');
       await panel.click('.row', '14');
@@ -74,20 +82,22 @@ for (const lang of ['ja', 'en']) {
       await browser.worker.evaluate(() => { WAITS.fill(20); });
       host.up = false;
       host.cut();
-      await sleep(1500);
+      await told(panel, `view.link === 'down'`);
       await shot('state-lost');
       host.up = true;
       host.match = false;
       await panel.click('button', lang === 'ja' ? 'もう一度確かめる' : 'Check again');
-      await sleep(500);
+      await told(panel, `view.link === 'version'`);
       await shot('state-version');
       await page.goto('https://github.com/acme/tasknote/pull/7');
+      await told(panel, 'view.pr === 7');
       await shot('state-version-first');
       host.up = false;
       await panel.click('button', lang === 'ja' ? 'もう一度確かめる' : 'Check again');
-      await sleep(1500);
+      await told(panel, `view.link === 'down'`);
       await shot('state-lost-first');
       await page.goto('https://github.com/acme/tasknote');
+      await told(panel, '!view.repo');
       await shot('no-pr');
     } finally {
       await browser.close();
@@ -117,10 +127,10 @@ for (const lang of ['ja', 'en']) {
   for (const dark of [false, true]) {
     const host = await new FakeHost().start();
     host.prs['acme/tasknote#42'] = onPage();
-    const browser = await launch({ native: host.script, dark, lang });
+    const browser = await launch({ native: host.script, dark, lang, clock: true });
     const name = n => path.join(out, `${n}-${lang}${dark ? '-dark' : ''}.png`), url = q => `https://github.com/acme/tasknote/pull/42/files?dark=${dark ? 1 : 0}${q}`;
     const shot = async (page, n) => {
-      await sleep(700);
+      await browser.drawn(page);
       await page.screenshot({ path: name(n) });
     };
     const words = lang === 'ja' ? { line: '12 行目', first: 'このテストで', fold: '畳む', again: 'もう一度確かめる' } : { line: 'Line 12', first: 'このテストで', fold: 'Fold', again: 'Check again' };
@@ -133,10 +143,12 @@ for (const lang of ['ja', 'en']) {
       await browser.flower(page, at);
       const q = await browser.frame(page, words.line);
       await q.type('空の文字列を渡すとどうなる?');
+      await browser.drawn(page);
       await browser.point(page, at);
       await shot(page, 'page-new');
       host.hook = m => m.cmd === 'ask' ? { error: 'near' } : undefined;
       await q.click('button.p');
+      await told(q, 'talk.draft.error');
       await shot(page, 'page-refused');
       host.hook = null;
       await q.f.locator('textarea').fill('');
@@ -151,19 +163,21 @@ for (const lang of ['ja', 'en']) {
       await browser.frame(page, 'cases.Fold');
       await shot(page, 'page-new-two-columns');
       const panel = await browser.openPanel(page);
+      await panel.size(420, 820);
       await panel.click('[role=switch]');
       host.say('acme/tasknote', 42, 'th_b', 'agent:mcp:claude-code', '空の文字列の場合が抜けています');
       host.changed('acme/tasknote', 42);
-      await sleep(500);
+      await told(panel, `view.visible === false && view.fresh?.includes('th_b')`);
       await shot(page, 'page-hidden');
-      await panel.shot(name('panel-hidden'), { width: 420, height: 820 });
+      await panel.shot(name('panel-hidden'));
       await panel.click('[role=switch]');
       await page.goto(url('&marks=none'));
-      await sleep(11500);
-      await panel.shot(name('panel-unread'), { width: 420, height: 820 });
+      await browser.settle(page, 11500); // the lines are not found for ten seconds
+      await told(panel, 'view.unread');
+      await panel.shot(name('panel-unread'));
       await page.goto('https://github.com/acme/tasknote/pull/42/changes/0123456');
-      await sleep(500);
-      await panel.shot(name('panel-part'), { width: 420, height: 820 });
+      await told(panel, 'view.part');
+      await panel.shot(name('panel-part'));
       host.prs = {};
       host.changed('acme/tasknote', 42);
       page = await browser.openPage(url(''));
