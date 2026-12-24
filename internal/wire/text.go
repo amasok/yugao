@@ -145,6 +145,10 @@ var (
 	tMCPLogOpen         = i18n.New("yugao mcp: %s を開けません: %s", "yugao mcp: cannot open %s: %s")
 )
 
+// chrome.go
+var tChromeRegistration = i18n.New("リポジトリの登録を読めないので、置く場所が登録したリポジトリの外にあるか確かめられません (yugao repos で確かめてください)",
+	"the registration of the repositories cannot be read, so no place can be checked to be outside them (see yugao repos)")
+
 // mcp_repos.go: a repository registered in bare form, opened in the worktree of the
 // branch a tool names (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 2 章). Neither the
 // agent's input nor a path nor a worktree's name.

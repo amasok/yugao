@@ -26,6 +26,8 @@ import (
 	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
 	_ "github.com/amasok/yugao/internal/browser"
+	_ "github.com/amasok/yugao/internal/chromehost"
+	_ "github.com/amasok/yugao/internal/chromeinstall"
 	_ "github.com/amasok/yugao/internal/cli"
 	_ "github.com/amasok/yugao/internal/config"
 	_ "github.com/amasok/yugao/internal/domain/actor"
@@ -82,6 +84,8 @@ var noJapanesePackages = []string{
 	"internal/app",
 	"internal/approvalkey",
 	"internal/browser",
+	"internal/chromehost",
+	"internal/chromeinstall",
 	"internal/cli",
 	"cmd/yugao",
 	"internal/config",

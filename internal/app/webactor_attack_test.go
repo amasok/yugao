@@ -39,6 +39,8 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// What it left, tried again: the same approval's, and a person's only
 		// (TestRetryCleanupRefuses).
 		"PrepareRetry": true, "RetryCleanup": true,
+		// A reading of what the writer itself said with its own mark: the browser says nothing.
+		"SaidWithMark": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {

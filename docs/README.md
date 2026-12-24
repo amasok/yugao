@@ -2,7 +2,11 @@
 
 English: [en/README.md](en/README.md) (getting started, install, use cases, workflow, TUI, CLI, MCP, working with agents, GitHub, troubleshooting)
 
-最初の 1 回の通し方 → 利用シーン → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめる](getting-started.md) から読んでください。
+最初の 1 回の通し方 → 利用シーン → 流れ → 入り口ごと → しくみ → 困ったとき、の順に並べています。初めてなら [はじめて使う (5 分)](guide/start.md) から読んでください。
+
+## 手引き
+
+- [手引き](guide/README.md): はじめて使う (5 分)・したいことごとの手順・[キーの早見表](guide/keys.md)・[用語集](guide/glossary.md)。[使い方のサイト](https://amasok.github.io/yugao/)では検索できます
 
 ## はじめる
 
@@ -23,6 +27,7 @@ English: [en/README.md](en/README.md) (getting started, install, use cases, work
 - [CLI (エージェント向け)](cli.md): `review`・`thread`・`diff`・`status --json`・`approval show`・`approval list`、終了コード
 - [MCP サーバー](mcp.md): 道具 18 個 (`[mcp] repos` で許したほかのリポジトリを扱うときは 19 個) とプロンプト `ask_review`、`[mcp] repos`、ほかの人の PR、`sync_reviews`、上限、Docker Sandboxes (sbx)
 - [ブラウザで承認する](web.md): `yugao web` の有効にし方、TUI の `W` での鍵 (passkey) の登録、使い方、守り、ブラウザ
+- [Chrome から agent に聞く](chrome.md): `yugao chrome install`、行の下での聞き方、サイドパネル、表示の切り替え、GitHub の画面が変わったとき、版を上げるとき、守り
 - [エージェントに渡す進め方](agents.md): CLAUDE.md に貼るブロック、PR を出したあとの対応、ほかの人の PR、許可の設定、sbx で使う、レビューについてエージェントに聞く (`[agent]`)
 
 ## しくみ

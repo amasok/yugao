@@ -34,7 +34,7 @@ key: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9DGXTx5VOKwG7bNPW4p8fBlyGPzfLW
 | 命令 | 入力 | 返すもの | 書くか・git |
 |---|---|---|---|
 | `hello` | 拡張の版 | yugao の版・合うか | — |
-| `talks` | `repo`・`pr` | PR の様子 (design.md 2.2 の種類)・見張り・会話の一覧 (id・`hash`・側・行・手元のパス・状態・返事待ち・最後の答えの id・初めの 1 行) | 読むだけの store |
+| `talks` | `repo`・`pr` | PR の様子 (design.md 2.2 の種類)・見張り・手元の差分の `base_oid`・`head_oid` (変わると `changed` が届き、合わなかった行を比べ直す)・会話の一覧 (id・`hash`・側・行・手元のパス・状態・返事待ち・最後の答えの id・初めの 1 行・`local`) | 読むだけの store |
 | `check` | `repo`・`pr`・位置 (20 個まで) | 位置ごとに、手元のパス・`head_oid` か断りの種類 | git の差分を読む |
 | `read` | `repo`・`pr`・スレッド (空は変更全体)・`after` | 発言とローカルのコメント・`more` | 読むだけの store |
 | `ask` | `repo`・`pr`・位置・`head_oid`・本文・送信の印 | スレッドと発言の id | 書く (`StartThread`)・差分を読む |
@@ -43,6 +43,7 @@ key: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9DGXTx5VOKwG7bNPW4p8fBlyGPzfLW
 | `watch` | PR の一覧 (8 つまで。前の一覧を置き換える) | 変わるたびに `changed` | 読むだけの store |
 
 - `say`・`read` は、スレッドが `pr` の変更のものかを確かめる。
+- `local` は、手元の会話のスレッド (自分の変更のものか、質問だけのもの) の印。花を押したとき、同じ行の `local` の会話があれば続きにし、GitHub のスレッドや行の下書きしか無ければ新しいスレッドを始める (design.md 3.1)。
 - パスは、リポジトリの中のファイルのパスだけを返す。リポジトリの場所・worktree・ほかの登録の名前は返さず、失敗は決まった種類で返す (エラーの文をそのまま返さない)。
 - 返す文字列は `readmodel` の型 (termsafe を通ったもの) から作る。
 
@@ -111,8 +112,8 @@ Chrome から、次の yugao と git を動かせるようにします:
 |---|---|---|
 | GitHub のページ | PR の番号・位置・行の文字 | 形と大きさを確かめ、手元の差分と比べる**ためだけ**に使う。store・質問の本文・git の引数・パスに入れない |
 | 拡張 → 受け口 | 命令 | 8 つの表・上限・知らない欄を断る・origin |
-| ページ側の部品 → 働き手 | PR・位置・枠を開く頼み | 送り手がこの拡張の、`github.com` の一番上の枠であること。PR は文の中の値ではなく、送り手の URL (`sender.url`) から読む。会話の中身は返さず、位置と id だけを返す |
-| 枠・パネル → 働き手 | 読む・送る | 送り手の URL が拡張の `frame.html` か `panel.html`。枠は引換券 (5.2) に結んだ会話だけ |
+| ページ側の部品 → 働き手 | PR・位置・枠を開く頼み | 送り手がこの拡張 (`sender.id`) の、`sender.origin` が `https://github.com`・`sender.frameId` が 0 の部品であること。PR は `where.js` が知らせた値を、形で確かめて使う (画面の中の移動では `sender.url` が古いままなので、使えない)。会話の中身は返さず、位置と id だけを返す |
+| 枠・パネル → 働き手 | 読む・送る | 送り手の URL が `chrome-extension://<runtime.id>/` の `frame.html` か `panel.html`。枠は引換券 (5.2) に結んだ会話だけで、引き換えのあとの文は `sender.documentId` で会話に結ぶ。枠の `sender.url` には引換券が残るので、記録に出さない |
 | agent の答え | 文字列 | `textContent` だけで出す。リンクにしない。書き手と状態は記録から。向きを変える文字などは termsafe の印のまま |
 
 拡張の画面の CSP は `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'`。外から何も読み込まない。ほかの拡張とページからの文を受ける口 (`externally_connectable`・`onMessageExternal`・`onConnectExternal`) は作らない。
@@ -130,7 +131,7 @@ github.com で他人の書いた文はスクリプトとして動かないので
 | 本物の枠の上に何かを重ねて押させる | 防げない。押させても、送られるのは利用者がその欄に自分で打った文だけで、送り先は手元の store。戻した書きかけがあるときは、見せてから 1 秒は「質問する」と `⌘⏎` を受けない (その場で打った文にはかけない)。覆われているかを見る `IntersectionObserver` の `trackVisibility` は、GitHub の追いかけてくる見出しなどでも「覆われた」になって送れなくなるおそれがあり、防げるのが自分で打った文の送り先違いだけなので使わない |
 | 偽の枠を描いて打たせる | 防げない (どのページでも同じ)。確かめたいときはパネルを使う。`docs/chrome.md` に書く |
 | 登録の有無を探る | ページのプログラムには働き手の答えが見えない。花や枠が出たことから、その PR を yugao に入れていると分かる |
-| Chrome の描画のプロセスごと乗っ取る | `github.js` のふりができ、開いている PR の会話の位置と、手元の差分と同じかを知れる。引換券で枠を自分の好きな所に置ける。会話の中身は読めず、本文は書けない |
+| Chrome の描画のプロセスごと乗っ取る | `github.js` と `where.js` のふりができ、手元に変更のある PR なら、**開いていないものも含めて**、番号を挙げて会話の位置と、手元の差分と同じかを知れる。引換券で枠を自分の好きな所に置ける。会話の中身は読めず、本文は書けない |
 
 **ページから agent を動かせるか**: 質問が agent を起こすので、送らせることができれば agent を動かせる。上のとおり、ページから本文を入れる道と、人の操作なしに送る道は無い。残るのは、利用者がページの文を自分で写して聞くとき (今の TUI の質問と同じ) と、agent が差分を読んで中の指示に従うこと (今の `external: true` の印と道具の説明のまま)。質問はどの承認にも使われず、`user:chrome` は GitHub に出る操作を 1 つも持たないので、毎回の本人確認は求めない (Q5)。
 

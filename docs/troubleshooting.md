@@ -150,6 +150,47 @@ yugao のフォルダ (`$XDG_CONFIG_HOME/yugao`・`$XDG_STATE_HOME/yugao`) が�
 
 [横断の画面の状態の行](tui.md#横断の画面) の表を見てください。「版が違います (古い yugao のデータ)」は、`enter` → `y` で移してから入れます ([版の古い store を移して入る](tui.md#版の古い-store-を移して入る))。
 
+## Chrome の拡張
+
+使い方は [chrome.md](chrome.md) にあります。
+
+### サイドパネルに「yugao につながりません」と出る
+
+- `yugao chrome install` を動かしていないか、そのあとで `yugao` や `git` の場所が変わっています。端末でもう一度動かしてから、「もう一度確かめる」を押します。
+- `yugao chrome install` は、動かした端末の `XDG_*` を写します。端末の設定を変えたときも、もう一度動かします。
+- Google Chrome のためのものです。Chromium・Brave・Edge などには、つなぎの設定を置きません。
+
+### 行に重ねても花が出ない
+
+- 印に `off` と出ているなら、隠しています。パネルの「GitHub のページに出す」を入れます。
+- 印に `!` と出ているなら、行を読めていません ([GitHub の画面が変わったとき](chrome.md#github-の画面が変わったとき))。
+- 花が出るのは、PR の差分の全体の画面だけです。1 つのコミットの画面では出ません。
+- 拡張を入れる (読み直す) 前から開いていたページは、読み込み直してください。
+
+### 「この行は手元の差分と合いません」と出る
+
+GitHub の画面と手元の差分が違います。たいていは PR が新しくなっているので、TUI で取り込み直してから、「もう一度確かめる」を押します。「空白の変更を隠す」で見ているときは、外してください。書いた文は残っています。
+
+### 「yugao と拡張の版が違います」と出る
+
+`yugao chrome install` を動かし、`chrome://extensions` で yugao の「再読み込み」を押し、GitHub のページを読み込み直します。
+
+### PR を開いているのに「PR のページを開くと、ここに会話が出ます」と出る
+
+拡張を入れる (読み直す) 前から開いていたページです。ページを読み込み直してください。
+
+### 「このリポジトリは登録されていません」「この PR はまだ手元にありません」と出る
+
+登録は `yugao repos add <owner/name>`、PR の取り込みは `yugao tui <owner/name>#<番号>` で行います。拡張からは取り込みません。
+
+### macOS で「Google Chrome が "書類" フォルダ内のファイルにアクセスしようとしています」と聞かれる
+
+Chrome が動かした yugao が、登録したリポジトリの store と git を読むためです (macOS は、Chrome の名前で聞きます)。書類・デスクトップ・ダウンロードなどの中にリポジトリがあるときに出ます。許さないと、そのリポジトリの会話は「手元の記録を読めません」になります。あとから許すには、「システム設定」→「プライバシーとセキュリティ」→「ファイルとフォルダ」の Google Chrome を開きます。
+
+### 質問したのに答えが来ない
+
+agent が会話を見張っていないと、答えは来ません。パネルに「見張っている agent が見つかりません」と出ていたら、agent に「この変更の会話を見張って」と頼みます。版を上げたあとは、agent の MCP サーバーも起こし直します。
+
 ## データの置き場所
 
 | もの | 場所 | 中身 |
@@ -163,6 +204,8 @@ yugao のフォルダ (`$XDG_CONFIG_HOME/yugao`・`$XDG_STATE_HOME/yugao`) が�
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR の結び付きの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |
 | 概要の左右の幅 | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | TUI の概要の左の割合 (20〜80) 1 つだけ。消すと元の 40% に戻る |
+| Chrome の拡張 | `$XDG_DATA_HOME/yugao/chrome/` (ふつうは `~/.local/share/yugao/chrome/`) と、Chrome の設定の `NativeMessagingHosts/io.github.amasok.yugao.json` | `yugao chrome install` が置くもの。会話は入らない。`yugao chrome uninstall` で消す |
+| Chrome からの書き込みの数 | `$XDG_STATE_HOME/yugao/chrome-writes.json` (0600) | 1 分 10 回・1 時間 120 回を数える |
 
 `XDG_CONFIG_HOME`・`XDG_DATA_HOME`・`XDG_CACHE_HOME`・`XDG_STATE_HOME` と `HOME` は、絶対パスのときだけ使います。XDG の変数が相対パスなら無視して `HOME` の下の既定を使い、`HOME` が空か相対パスなら、yugao は動かずに終了コード 2 で止まります (`version` を除く)。
 

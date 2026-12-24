@@ -1,6 +1,6 @@
 # ADR 0120: Chrome の拡張を、聞くだけの入り口として Native Messaging でつなぐ
 
-- 状態: 提案 (`openspec/changes/chrome-ask/`。利用者の承認を待つ)
+- 状態: 採用 (`openspec/changes/chrome-ask/`。設計は利用者が承認した。段 2 で受け口 `internal/chromehost` と `yugao chrome install` を入れた)
 - 日付: 2026-12-24
 - 関係: [ADR 0101](0101-actor-by-entry-point.md) (入り口が書き手を決める。入り口を 1 つ足す)・[0111](0111-cross-repo-view.md) (開いていないリポジトリで git を動かさない)・[0112](0112-web-approval-with-user-verification.md) (人の入り口と本人確認)
 

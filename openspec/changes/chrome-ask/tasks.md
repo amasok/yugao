@@ -4,7 +4,7 @@
 
 ## 0. 先に確かめる (コードは main に入れない)
 
-- [ ] 0.1 design.md 5 章の 1〜6 を、試作を直した拡張と本物のページで読むだけで確かめ、結果を design-page.md に書き足す。1 はログインした人のブラウザで行う。設計が変わるなら承認を取り直す
+- [x] 0.1 design.md 5 章の 1〜6 を、試作を直した拡張と本物のページで読むだけで確かめ、結果を design-page.md に書き足す。1 はログインした人のブラウザで行う。設計が変わるなら承認を取り直す (結果は design-page.md 2.4)
 
 ## 1. 質問だけのスレッドと `user:chrome` (design.md 3 章)
 
@@ -18,29 +18,29 @@
 
 ## 2. 受け口と `yugao chrome install` (design-bridge.md 2〜4 章)
 
-- [ ] 2.1 `internal/chromehost`: 長さを付けた JSON、8 つの命令、上限、照らし合わせ (design-page.md 2.3)、`changed`
-- [ ] 2.2 `internal/wire`: 登録から 1 つ開く (今の `[mcp] repos` と同じ確かめを共に使う。承認の鍵と GitHub のクライアントなし)
-- [ ] 2.3 `internal/chromeinstall`: 置く・外す、場所の確かめ、端末での確認、id と `key`、`manifest.json`
-- [ ] 2.4 `cmd/yugao`: `chrome install`・`chrome uninstall`・隠した `chrome host`。parity の行
-- [ ] 2.5 ADR 0120 を採用に。`internal/archtest` の表、`CLAUDE.md` のパッケージの表
-- [ ] 2.6 テスト: design-bridge.md 6 章と、通しの試験 (design.md 6 章)
+- [x] 2.1 `internal/chromehost`: 長さを付けた JSON、8 つの命令、上限、照らし合わせ (design-page.md 2.3)、`changed`
+- [x] 2.2 `internal/wire`: 登録から 1 つ開く (今の `[mcp] repos` と同じ確かめを共に使う。承認の鍵と GitHub のクライアントなし)
+- [x] 2.3 `internal/chromeinstall`: 置く・外す、場所の確かめ、端末での確認、id と `key`、`manifest.json`
+- [x] 2.4 `cmd/yugao`: `chrome install`・`chrome uninstall`・隠した `chrome host`。parity の行
+- [x] 2.5 ADR 0120 を採用に。`internal/archtest` の表、`CLAUDE.md` のパッケージの表
+- [x] 2.6 テスト: design-bridge.md 6 章と、通しの試験 (design.md 6 章)
 
 ## 3. サイドパネル (design.md 2.2〜2.4)
 
 GitHub の HTML に頼らない側を先に作る。この段だけで、TUI で始めた会話をブラウザで読んで続けられる。
 
-- [ ] 3.1 `where.js`・`worker.js` (つなぎ・`storage`・送るのを 1 つにする)・`talk.js`・`panel.html`
-- [ ] 3.2 アイコンの数の印と説明文
-- [ ] 3.3 `playwright-core` と CI の試験の組 (変えたファイルが拡張か受け口のときだけ回す)
-- [ ] 3.4 文書: `docs/chrome.md` (新)・`docs/install.md`・`docs/cli.md`・`docs/troubleshooting.md`
+- [x] 3.1 `where.js`・`worker.js` (つなぎ・`storage`・送るのを 1 つにする)・`talk.js`・`panel.html`
+- [x] 3.2 アイコンの数の印と説明文
+- [x] 3.3 `playwright-core` と CI の試験の組 (変えたファイルが拡張か受け口のときだけ回す)
+- [x] 3.4 文書: `docs/chrome.md` (新)・`docs/install.md`・`docs/cli.md`・`docs/troubleshooting.md`
 
 ## 4. 行の下の枠と表示の切り替え (design.md 2.1、design-page.md 2〜5.1)
 
-- [ ] 4.1 `github.js`: 読む・花・枠・置き直し・例外を受け止める。`frame.html` と引換券
-- [ ] 4.2 表示の切り替え (パネルのスイッチ・ショートカット・開いているタブ)
-- [ ] 4.3 `!` の印とパネルの知らせ
-- [ ] 4.4 略図 2 種と試験: design-page.md 6 章
-- [ ] 4.5 文書: `docs/chrome.md` (使い方・切り替え・画面が変わったとき・偽の枠の注意)
+- [x] 4.1 `github.js`: 読む・花・枠・置き直し・例外を受け止める。`frame.html` と引換券
+- [x] 4.2 表示の切り替え (パネルのスイッチ・ショートカット・開いているタブ)
+- [x] 4.3 `!` の印とパネルの知らせ
+- [x] 4.4 略図 2 種と試験: design-page.md 6 章
+- [x] 4.5 文書: `docs/chrome.md` (使い方・切り替え・画面が変わったとき・偽の枠の注意)
 
 ## 5. 毎日の確認と仕上げ (design-page.md 5.2)
 

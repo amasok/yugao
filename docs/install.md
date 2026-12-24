@@ -68,6 +68,10 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 - 戻したいときは、yugao (TUI と MCP サーバー) をすべて止めてから古い版に戻し、`yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`backups/` の写しを `yugao.db` の名前で置きます (移行のあとに書いたものは消えます)。
 - sbx の sandbox の中に別の版の yugao を入れて、同じ store を開かないでください ([mcp.md](mcp.md#注意))。
 
+## Chrome の拡張 (使うときだけ)
+
+GitHub の PR のページから、差分の行について手元の agent に聞くには、端末で `yugao chrome install` を動かし、出てきたフォルダを Chrome に 1 回読み込ませます。版を上げたあとも、もう一度動かして拡張を読み直します。くわしくは [chrome.md](chrome.md)。
+
 ## 横断の画面の登録 (`folders.toml`)
 
 リポジトリでないフォルダで `yugao` を開いたときの[横断の画面](tui.md#横断の画面)は、登録したリポジトリを `$XDG_CONFIG_HOME/yugao/folders.toml` (ふつうは `~/.config/yugao/folders.toml`、0600) に持ちます。フォルダの実体のパスと、直下のリポジトリの名前と GitHub の `owner/name` だけを書き、フォルダとリポジトリの中には何も置きません。

@@ -152,6 +152,47 @@ The message is "Cannot write: the file system of … does not support file locks
 
 These are "no data", "another version" and "unreadable". See the table of [state lines on the cross-repository screen](tui.md#cross-repository-screen). For "another version (data of an older yugao)", you can migrate and enter with `enter` → `y` ([Migrating an old-version store and entering](tui.md#migrating-an-old-version-store-and-entering)).
 
+## The Chrome extension
+
+How to use it is in [chrome.md](chrome.md).
+
+### The side panel says "yugao is not connected"
+
+- `yugao chrome install` was not run, or `yugao` or `git` moved after it. Run it again on your terminal, then press "Check again".
+- `yugao chrome install` copies the `XDG_*` of the terminal it runs on. Run it again when you change them.
+- It is for Google Chrome. The setting is not put in place for Chromium, Brave, Edge and others.
+
+### The flower does not show on a line
+
+- If the icon says `off`, it is hidden. Turn on "Show on GitHub's pages" in the panel.
+- If the icon has a `!`, the lines cannot be read ([When GitHub changes its screens](chrome.md#when-github-changes-its-screens)).
+- The flower shows only on the screen of the pull request's whole diff, not on that of a single commit.
+- Reload a page that was open before the extension was installed (or reloaded).
+
+### "This line is not the same as in the diff here"
+
+GitHub's screen and the diff here differ. Most often the pull request has moved on: bring it in again in the TUI, then press "Check again". If you hide whitespace changes on GitHub, show them. Your text is kept.
+
+### "yugao and the extension are of different versions"
+
+Run `yugao chrome install`, press yugao's reload button in `chrome://extensions`, and reload the GitHub pages.
+
+### "Open a pull request, and its talks show here" with a pull request open
+
+The page was open before the extension was installed (or reloaded). Reload the page.
+
+### "This repository is not registered" or "This pull request is not on this computer yet"
+
+Register with `yugao repos add <owner/name>`, and bring the pull request in with `yugao tui <owner/name>#<number>`. The extension does not bring it in.
+
+### macOS asks whether "Google Chrome" may access files in your Documents folder
+
+The yugao that Chrome runs reads the store and git of a registered repository (macOS asks in Chrome's name). It is asked when the repository is in Documents, Desktop, Downloads and the like. If you do not allow it, the talks of that repository become "The records here cannot be read". To allow it later, open Google Chrome under System Settings → Privacy & Security → Files and Folders.
+
+### A question gets no answer
+
+No answer comes when no agent watches the talks. When the panel says "No agent is found watching", ask yours to "watch the talks of this change". After upgrading, restart the agent's MCP server too.
+
 ## Where data is kept
 
 | What | Where | Content |
@@ -165,6 +206,8 @@ These are "no data", "another version" and "unreadable". See the table of [state
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
 | the overview's split | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | Only how wide the left of the TUI's overview is (20–80, in percent). Deleting it brings back 40% |
+| the Chrome extension | `$XDG_DATA_HOME/yugao/chrome/` (usually `~/.local/share/yugao/chrome/`), and `NativeMessagingHosts/io.github.amasok.yugao.json` in Chrome's settings | What `yugao chrome install` puts in place. No talks are in it. Delete it with `yugao chrome uninstall` |
+| writes from Chrome | `$XDG_STATE_HOME/yugao/chrome-writes.json` (0600) | Counts the 10 a minute and 120 an hour |
 
 `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `HOME` are used only when they are absolute paths. A relative XDG variable is ignored and the default under `HOME` is used; when `HOME` is empty or relative, yugao does not run and stops with exit code 2 (except `version`).
 

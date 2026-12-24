@@ -6,6 +6,8 @@
 
 [English](README.md)
 
+**使い方のサイト** (検索・手引き・キーの早見表): https://amasok.github.io/yugao/
+
 ![yugao の TUI: エージェントが直して戻した変更の概要を開き、差分の行にコメントを書き、「前回から」の差分で直したところだけを読み、エージェントに渡す](docs/images/demo.gif)
 
 <sub>録画のリポジトリ・ブランチ・コメントは架空のものです ([scripts/demodata](scripts/demodata/try.sh))。</sub>
@@ -58,7 +60,7 @@ macOS と Linux (amd64・arm64) で動く、Go の 1 つのバイナリです。
 
 ```sh
 brew install --cask amasok/tap/yugao                  # Homebrew (macOS・Linux)
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 以上
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 以上
 ```
 
 Homebrew が tap を信用していないと断るときは、`brew trust --cask amasok/tap/yugao` をしてから入れ直します。リリースのバイナリと、その確かめ方は [入れ方](docs/install.md) にあります。PR を出す・レビューを取り込むには [`gh`](https://cli.github.com/) でログインしておきます (yugao は `gh auth token` のトークンを借ります)。

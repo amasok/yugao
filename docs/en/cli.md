@@ -587,6 +587,10 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 `yugao web` is not for agents: it is for a person approving in the browser. It shows the confirmation screens of the repository it started in, in your own browser, and approves them with a user verification such as Touch ID (the author is `user:web`). It is off by default, and needs `[web_approval] enabled = true` in the settings and a key registered with the TUI's `W`. `--print-url` prints the URL instead of opening the browser. See [web.md](web.md). It exits with code 2 when it cannot start. An agent can run it, but without the user verification nothing can be approved.
 
+## chrome (for people)
+
+`yugao chrome install` puts in place the Chrome extension that asks the agent on this computer about the lines of a diff on GitHub's pull request pages, and the setting for Chrome to run yugao. `yugao chrome uninstall` deletes them. Both show what they do and wait for `y` on a terminal; without a terminal they do nothing and end with exit code 2 (there is no flag to leave the question out). See [chrome.md](chrome.md).
+
 ## tui (for people)
 
 `yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with the root's `--lane <lane>`, its section 4 starts narrowed to that lane and `yugao tui open --lane` below can choose it (exit code 4 when a TUI of that lane runs already; `YUGAO_LANE` is not read). The `--name` of before is gone (no alias: `unknown flag`, exit code 1). A change named `open` or `quit` is pointed at as `yugao tui <owner/name>:open` or `yugao tui <owner/name>:quit`.

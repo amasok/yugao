@@ -4,7 +4,11 @@ These pages are in English. The Japanese pages are in [docs/README.md](../README
 
 The Japanese pages are the originals; these are translations kept in step with them. yugao itself speaks English or Japanese (see [Display language](getting-started.md#display-language)); these pages quote its English messages.
 
-The pages are ordered: the first run, the use cases, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [Getting started](getting-started.md).
+The pages are ordered: the first run, the use cases, the workflow, each way in, how it works, and what to do when something goes wrong. If you are new, start with [First run (5 minutes)](guide/start.md).
+
+## Guides
+
+- [Guides](guide/README.md): first run (5 minutes), one page per thing to do, the [key cheat sheet](guide/keys.md) and the [glossary](guide/glossary.md). They can be searched on the [user guide site](https://amasok.github.io/yugao/en/)
 
 ## Start here
 
@@ -25,6 +29,7 @@ The pages are ordered: the first run, the use cases, the workflow, each way in, 
 - [CLI (for agents)](cli.md): `review`, `thread`, `diff`, `status --json`, `approval show`, `approval list`, exit codes. `yugao <command> --help` covers the same.
 - [MCP server](mcp.md): the 18 tools (19 with other repositories allowed by `[mcp] repos`) and the `ask_review` prompt, `[mcp] repos`, other people's PRs, `sync_reviews`, limits, Docker Sandboxes (sbx)
 - [Approving in the browser](web.md): turning `yugao web` on, registering a key (passkey) with the TUI's `W`, using it, its protections, browsers
+- [Asking from Chrome](chrome.md): `yugao chrome install`, asking under a line, the side panel, showing and hiding it, when GitHub changes its screens, upgrading, its protections
 - [Working with agents](agents.md): the block to paste into CLAUDE.md, after opening a PR, other people's PRs, permission settings, using it in sbx, asking an agent about a review (`[agent]`)
 
 ## How it works

@@ -1,0 +1,128 @@
+/* The look of the talks, in light and dark. Nothing is loaded from elsewhere. */
+
+:root {
+  color-scheme: light dark;
+  --sw: light-dark(#5a47c4, #7a66e0); --off: light-dark(#8f89a8, #5b5578);
+  --bg: light-dark(#fff, #17152a); --sf: light-dark(#f7f5fb, #1f1c36); --ln: light-dark(#dfdbea, #3a3558);
+  --ink: light-dark(#201d33, #ebe8f7); --mu: light-dark(#625d78, #aaa4c6); --ac: light-dark(#5a47c4, #b9a7ff);
+  --acb: light-dark(#ece8fb, #342d5c); --on: light-dark(#fff, #17152a); --gn: light-dark(#1a7044, #7fd99a);
+  --gnb: light-dark(#e2f3e8, #1b3327); --am: light-dark(#855200, #edc873); --amb: light-dark(#fdf0d2, #3b3018);
+  --bl: light-dark(#1b5cb0, #9bbcff); --blb: light-dark(#e3edfb, #222f50); --tl: light-dark(#0b6a80, #7fd6ea);
+  --tlb: light-dark(#dff1f5, #18323b); --talk: light-dark(#faf9ff, #1f1c36); --talkln: light-dark(#cdc5ee, #4a4370);
+  --talksep: light-dark(#ddd8f0, #3a3558);
+}
+/* A frame goes by the page it is in. */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; font: 14px/1.6 'IBM Plex Sans JP', 'Hiragino Sans', 'Noto Sans CJK JP', system-ui, sans-serif;
+  color: var(--ink); background: var(--bg);
+}
+p, h1, h2 { margin: 0; font-size: inherit; }
+.m { font-family: 'IBM Plex Mono', ui-monospace, Menlo, 'IBM Plex Sans JP', 'Hiragino Sans', monospace; font-size: 13px; }
+.s { font-size: 12.5px; }
+.mu { color: var(--mu); }
+.f { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.el { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+::placeholder { color: var(--mu); opacity: 1; }
+.path { overflow-wrap: anywhere; min-width: 0; } /* whole: its end is the file's name */
+
+button {
+  font: inherit; font-weight: 600; font-size: 13px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ln);
+  background: var(--bg); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; flex: none;
+}
+button.p { background: var(--ac); border-color: var(--ac); color: var(--on); }
+button.q { border-color: transparent; background: transparent; padding: 0 6px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+kbd { font: 500 11.5px/18px 'IBM Plex Mono', ui-monospace, Menlo, monospace; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .72; }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px;
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--sf); color: var(--mu);
+}
+.gn { background: var(--gnb); color: var(--gn); }
+.am { background: var(--amb); color: var(--am); }
+.bl { background: var(--blb); color: var(--bl); }
+.tl { background: var(--tlb); color: var(--tl); }
+.ac { background: var(--acb); color: var(--ac); }
+
+/* A talk */
+.talk { border: 1px solid var(--talkln); border-radius: 8px; background: var(--talk); overflow: hidden; flex: none; }
+.item { padding: 10px 14px; border-bottom: 1px solid var(--talksep); display: flex; flex-direction: column; gap: 3px; }
+.item:last-child { border-bottom: 0; }
+.item .f { flex-wrap: wrap; row-gap: 0; }
+.item b { overflow-wrap: anywhere; }
+.item .body { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.note { padding: 0 2px; }
+
+/* The field under a talk */
+.field { display: flex; flex-direction: column; gap: 8px; }
+textarea {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--ln); border-radius: 8px;
+  padding: 10px 12px; width: 100%; resize: none; display: block; max-height: 40vh; field-sizing: content; min-height: 88px;
+}
+textarea:read-only { color: var(--mu); }
+.status { overflow-wrap: anywhere; }
+/* Words with a button of their own go over the buttons. */
+.field .f:has(> span > button) { flex-wrap: wrap; }
+.field .f > span:has(> button) { margin-right: auto; }
+.field .f:has(> span > button) .status { flex: 1 0 100%; }
+.status.bad { color: var(--am); }
+
+/* The frame under a line of GitHub's diff. Its height is what is in it: no vh here. */
+.frame { background: transparent; height: auto; overflow: hidden; }
+.box { border: 1px solid var(--talkln); border-radius: 10px; background: var(--talk); overflow: hidden; }
+.box > .bar { padding: 8px 14px; min-height: 40px; }
+.box > .bar b { overflow-wrap: anywhere; min-width: 0; }
+.box > div.bar { border-bottom: 1px solid var(--talksep); }
+.flower { width: 22px; height: 22px; border-radius: 6px; background: #2b2450; stroke: none; }
+.box .talk { border: 0; border-bottom: 1px solid var(--talksep); border-radius: 0; background: none; max-height: 480px; overflow-y: auto; }
+.box > .note { padding: 8px 14px; }
+.box .field { padding: 12px 14px; }
+.box textarea { max-height: 240px; min-height: 44px; }
+.box.new textarea { min-height: 88px; }
+.box button.bar { width: 100%; height: auto; border: 0; border-radius: 0; background: none; font-weight: 400; font-size: 14px; text-align: left; }
+.box button.bar b { flex: none; }
+.box button.bar:focus-visible { outline-offset: -2px; }
+
+/* The side panel */
+.panel > header { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--sf); border-bottom: 1px solid var(--ln); }
+button.switch { width: 44px; height: 24px; padding: 2px; border: 0; border-radius: 12px; background: var(--off); }
+button.switch::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .12s; }
+button.switch[aria-checked=true] { background: var(--sw); }
+button.switch[aria-checked=true]::before { transform: translateX(20px); }
+@media (forced-colors: active) { button.switch { border: 1px solid; } button.switch::before { background: CanvasText; } }
+.notice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid light-dark(#e6c582, #6b5524); border-radius: 10px; background: var(--amb); color: var(--am); flex: none; }
+.notice .grow { color: var(--ink); }
+.notice svg { margin-top: 2px; }
+.panel { display: flex; flex-direction: column; min-width: 0; }
+.panel .where { padding: 12px 16px 0; flex: none; overflow-wrap: anywhere; }
+.panel main { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel footer { flex: none; padding: 12px 16px; border-top: 1px solid var(--ln); background: var(--sf); }
+.head { flex: none; min-height: 30px; }
+.head .m { font-weight: 600; display: flex; gap: 8px; }
+.head .m span + span { flex: none; }
+
+.card { border: 1px solid var(--ln); border-radius: 10px; background: var(--bg); overflow: hidden; flex: none; }
+.card h2 { padding: 10px 14px; border-bottom: 1px solid var(--ln); font-weight: 600; }
+.card button.row {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; height: auto; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--ln);
+  border-radius: 0; text-align: left; font-weight: 400; font-size: 14px; white-space: normal;
+}
+.card button.row:last-child { border-bottom: 0; }
+.card button.row:hover { background: var(--sf); }
+.card button.row:focus-visible { outline-offset: -2px; }
+.card button.row .el { display: block; }
+
+.state { padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+.state .chip { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.state b { font-size: 16px; }
+.state p { overflow-wrap: anywhere; }
+.state button { margin-top: 6px; }
