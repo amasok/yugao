@@ -197,10 +197,10 @@ func TestConfirmChosen(t *testing.T) {
 func TestConfirmKindFails(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("cannot be made")
-	k := kindOf(tGroupKindMerge, func(context.Context, *Model, string) (readmodel.MergePreview, error) {
+	k := kindOf(tGroupKindMerge, func(context.Context, *Model, string, bool) (readmodel.MergePreview, error) {
 		return readmodel.MergePreview{ChangeID: "chg_x"}, failed
 	}, func(i18n.Lang, readmodel.MergePreview) string { return "merge" })
-	if pv, err := k.prepare(context.Background(), nil, "chg_x"); pv != nil || !errors.Is(err, failed) {
+	if pv, err := k.prepare(context.Background(), nil, "chg_x", false); pv != nil || !errors.Is(err, failed) {
 		t.Errorf("made %#v, %v", pv, err)
 	}
 	if got := k.gist(i18n.En, readmodel.EditPreview{}); got != "" {

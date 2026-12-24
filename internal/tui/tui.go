@@ -814,10 +814,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.reload(), msg.then(m))
 		}
 		return m, m.reload()
-	case prepMsg:
-		return m, m.gotPrep(msg)
-	case approvedMsg:
-		return m, m.gotApproved(msg)
+	case confirmReadMsg:
+		return m, m.gotConfirmRead(msg)
+	case confirmDoneMsg:
+		return m, m.gotConfirmDone(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
 	case cleanedMsg:
@@ -840,18 +840,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case respDiffMsg:
 		m.gotRespDiff(msg)
 		return m, nil
-	case mergePrepMsg:
-		return m, m.gotMergePrep(msg)
-	case mergeApprovedMsg:
-		return m, m.gotMergeApproved(msg)
-	case editPrepMsg:
-		return m, m.gotEditPrep(msg)
-	case editApprovedMsg:
-		return m, m.gotEditApproved(msg)
-	case linkPrepMsg:
-		return m, m.gotLinkPrep(msg)
-	case linkApprovedMsg:
-		return m, m.gotLinkApproved(msg)
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)
 	case fixDiffMsg:

@@ -68,15 +68,15 @@
 
 ## 8. TUI の骨組み + マージ・リンク
 
-- [ ] 8.1 `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`)
-- [ ] 8.2 `merge.go`・`link.go` を乗せ、4 つのメッセージを消す。`late_msgs_test.go` の表を直す
+- [x] 8.1 `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`)
+- [x] 8.2 `merge.go`・`link.go` を乗せ、4 つのメッセージを消す。`late_msgs_test.go` の表を直す
 
 終わり: 読み直しの無い 2 画面が骨組みだけで動く。骨組みの中に種類の分岐が無い。
 
 ## 9. PR を出す・題と本文を骨組みに
 
-- [ ] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
-- [ ] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
+- [x] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
+- [x] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
 
 終わり: 読み直し・選びの引き継ぎ・題と本文の画面からの戻りのテスト (`body_confirm*_test.go`・`late_*_test.go`) が、期待を変えずに通る。差分が大きければ、9.1 と 9.2 を別の PR に分ける。
 

@@ -200,7 +200,7 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		at := askedFor[*mergeView](m)
 		msg := mergePrep(m.changeID, mergePreview(m.changeID), nil)
 		msg.at = at
-		m.gotMergePrep(msg)
+		m.gotConfirmRead(msg)
 		if !onTop[*mergeView](m) {
 			t.Fatal("not opened")
 		}

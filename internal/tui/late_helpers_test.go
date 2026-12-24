@@ -69,8 +69,8 @@ func versionsOf(change string, vs []readmodel.ProposalVersion, err error) versio
 // The readings of change id's confirmation screens, given at no place: they replace the
 // screen there, or open where the user is.
 
-func pubPrep(id string, pv readmodel.PublishPreview, err error) prepMsg {
-	return prepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.PublishPreview]{pv, err})}
+func pubPrep(id string, pv readmodel.PublishPreview, err error) confirmReadMsg {
+	return confirmPrep(readmodel.ScreenPublish, id, pv, err)
 }
 
 func respPrep(id string, pv readmodel.RespondPreview, err error) respPrepMsg {
@@ -81,12 +81,19 @@ func reviewPrep(id string, pv readmodel.ReviewPreview, err error) reviewPrepMsg 
 	return reviewPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.ReviewPreview]{pv, err})}
 }
 
-func mergePrep(id string, pv readmodel.MergePreview, err error) mergePrepMsg {
-	return mergePrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), mergeRead{pv: pv, err: err})}
+func mergePrep(id string, pv readmodel.MergePreview, err error) confirmReadMsg {
+	return confirmPrep(readmodel.ScreenMerge, id, pv, err)
 }
 
-func editPrep(id string, pv readmodel.EditPreview, err error) editPrepMsg {
-	return editPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.EditPreview]{pv, err})}
+func confirmPrep(kind, id string, pv readmodel.Screen, err error) confirmReadMsg {
+	if err != nil {
+		pv = nil // (as confirmKind.prepare gives it)
+	}
+	return confirmReadMsg{prepAsk: prepAsk{id: id}, kind: kind, Reply: late.Of(changeTicket(id), confirmRead{screen: pv, err: err})}
+}
+
+func editPrep(id string, pv readmodel.EditPreview, err error) confirmReadMsg {
+	return confirmPrep(readmodel.ScreenEdit, id, pv, err)
 }
 
 func ffPrep(id string, pv readmodel.FFPreview, err error) ffPrepMsg {

@@ -107,11 +107,11 @@ func openEdit(t *testing.T, m *Model) {
 	if cmd == nil {
 		t.Fatalf("E made no command: %q", m.status)
 	}
-	msg, ok := cmd().(editPrepMsg)
+	msg, ok := cmd().(confirmReadMsg)
 	if !ok {
 		t.Fatal("E did not read the screen")
 	}
-	m.gotEditPrep(msg)
+	m.gotConfirmRead(msg)
 }
 
 func editOf(m *Model) *editView { return viewOf[*editView](m) }
@@ -262,11 +262,11 @@ func TestEditDiscardAndApprove(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("y made no command")
 	}
-	msg := cmd().(editApprovedMsg)
+	msg := cmd().(confirmDoneMsg)
 	if len(pub.approved) != 1 || pub.approved[0].AfterBody != editPV().AfterBody {
 		t.Fatalf("approved %+v", pub.approved)
 	}
-	m.gotEditApproved(msg)
+	m.gotConfirmDone(msg)
 	if editOf(m) != nil || !strings.Contains(m.status, "承認しました") {
 		t.Errorf("after y: %q", m.status)
 	}

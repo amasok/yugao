@@ -59,7 +59,7 @@ func readings(cmd tea.Cmd) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case prepMsg, editPrepMsg:
+		case confirmReadMsg:
 			out = append(out, msg)
 		}
 	}
@@ -94,7 +94,7 @@ func pubConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 	pv.Local, pv.Unresolved = 3, 1
 	rec := &sendRec{pub: pv}
 	m.opt.Publish = rec
-	m.gotPrep(pubPrep(m.ov.ID, pv, nil))
+	m.gotConfirmRead(pubPrep(m.ov.ID, pv, nil))
 	if pubOf(m) == nil {
 		t.Fatalf("no confirmation screen: %q", m.status)
 	}
@@ -115,7 +115,7 @@ func editConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 		Warnings: []termsafe.Text{}, BodyThreads: unresolved}
 	rec := &sendRec{edit: pv}
 	m.opt.Publish = rec
-	m.gotEditPrep(editPrep(m.ov.ID, pv, nil))
+	m.gotConfirmRead(editPrep(m.ov.ID, pv, nil))
 	if editOf(m) == nil {
 		t.Fatalf("no screen of the rewrite: %q", m.status)
 	}

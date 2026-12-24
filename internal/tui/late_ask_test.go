@@ -256,7 +256,9 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 		"publish": {func() view {
 			return &pubView{confirmBase: confirmBase{busy: true}, pv: readmodel.PublishPreview{ChangeID: "chg_x"}}
 		},
-			func(m *Model, id string, err error) { m.gotApproved(approvedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenPublish, err: err})
+			},
 			func(v view) bool { return v.(*pubView).busy }},
 		"review": {func() view {
 			return &sendAllView{confirmBase: confirmBase{busy: true}, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
@@ -273,21 +275,27 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 			ev.pv.ChangeID = "chg_x"
 			return ev
 		},
-			func(m *Model, id string, err error) { m.gotEditApproved(editApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenEdit, err: err})
+			},
 			func(v view) bool { return v.(*editView).busy }},
 		"merge": {func() view {
 			ms := &mergeView{confirmBase: confirmBase{busy: true}}
 			ms.pv.ChangeID = "chg_x"
 			return ms
 		},
-			func(m *Model, id string, err error) { m.gotMergeApproved(mergeApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenMerge, err: err})
+			},
 			func(v view) bool { return v.(*mergeView).busy }},
 		"link": {func() view {
 			lv := &linkView{confirmBase: confirmBase{busy: true}}
 			lv.pv.ChangeID = "chg_x"
 			return lv
 		},
-			func(m *Model, id string, err error) { m.gotLinkApproved(linkApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenLink, err: err})
+			},
 			func(v view) bool { return v.(*linkView).busy }},
 	}
 	for name, s := range screens {

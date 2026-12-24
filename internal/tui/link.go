@@ -3,13 +3,13 @@ package tui
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The confirmation screen of an agent's proposal of linking the change to the user's own
@@ -26,18 +26,6 @@ type linkView struct {
 	pv      readmodel.LinkPreview
 	reasons []string // the screen did not open: why (none: it opened)
 }
-
-type (
-	linkPrepMsg struct {
-		prepAsk
-		late.Reply[changeTicket, prepRead[readmodel.LinkPreview]]
-	}
-	linkApprovedMsg struct {
-		id  string
-		res readmodel.SyncResult
-		err error
-	}
-)
 
 // linkProposed reports whether the open change has an agent's proposal of a link waiting.
 func (m *Model) linkProposed() bool {
@@ -57,46 +45,47 @@ func (m *Model) linkLine(w int) string {
 
 // prepareLink opens the screen link_pr of the open change.
 func (m *Model) prepareLink() tea.Cmd {
-	if m.opt.Sync == nil || m.ov == nil {
+	if m.opt.Sync == nil {
 		return nil
 	}
-	id, sy := m.ov.ID, m.opt.Sync
-	m.setStatus(tLinkReading.In(m.lang))
-	ask := prepAsk{id: id, at: askedFor[*linkView](m)}
-	return func() tea.Msg {
-		pv, err := sy.PrepareLink(m.ctx, me, id)
-		return linkPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.LinkPreview]{pv, err})}
-	}
+	return m.askConfirm(readmodel.ScreenLink, confirmAsk{})
 }
 
-func (m *Model) gotLinkPrep(msg linkPrepMsg) tea.Cmd {
-	got, ok := msg.Take(m.changeSlot())
-	if !ok {
-		m.notOpened(msg.at)
-		return nil
+// linkFlow is how the screen of a link goes (confirm_flow.go): never read again in place,
+// and its approval is a write waited for (linkView).
+func linkFlow() *confirmFlow {
+	return &confirmFlow{
+		view: reflect.TypeFor[*linkView](), reading: tLinkReading,
+		open: func(_ *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
+			var lb *app.LinkBlockedError
+			switch {
+			case errors.As(got.err, &lb):
+				return &linkView{reasons: lb.Reasons}, msg.note, nil
+			case errors.Is(got.err, app.ErrLinkUnregistered):
+				// Not to be fixed by waiting: the screen says why, and d discards.
+				return &linkView{reasons: []string{termsafe.ErrorText(got.err).String()}}, msg.note, nil
+			case got.err != nil:
+				return nil, "", got.err
+			}
+			return &linkView{pv: got.screen.(readmodel.LinkPreview)}, msg.note, nil
+		},
+		failed: func(m *Model, _ confirmScreen, err error) tea.Cmd {
+			if errors.Is(err, context.Canceled) {
+				m.status = ""
+				return nil
+			}
+			// Offline, GitHub's limit, a proposal gone: said only, not a reason to discard.
+			m.setErr(err)
+			return m.reload()
+		},
+		refuse: func(_ *Model, v confirmScreen) bool { return v.(*linkView).reasons != nil },
+		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
+			pv, sy := v.(*linkView).pv, m.opt.Sync
+			return func(ctx context.Context) (readmodel.SyncResult, error) { return sy.ApproveLink(ctx, me, pv) }
+		},
+		tracked: true,
+		ended:   linkEnded,
 	}
-	lv := &linkView{pv: got.pv}
-	var lb *app.LinkBlockedError
-	switch {
-	case errors.As(got.err, &lb):
-		lv = &linkView{reasons: lb.Reasons}
-	case errors.Is(got.err, app.ErrLinkUnregistered):
-		// Not to be fixed by waiting: the screen says why, and d discards.
-		lv = &linkView{reasons: []string{termsafe.ErrorText(got.err).String()}}
-	case errors.Is(got.err, context.Canceled):
-		m.status = ""
-		return nil
-	case got.err != nil:
-		// Offline, GitHub's limit, a proposal gone: said only, not a reason to discard.
-		m.setErr(got.err)
-		return m.reload()
-	}
-	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		reopen(m, confirmOn[*linkView](m, msg.id), lv)
-		m.opened(at, lv)
-		m.status = ""
-		return nil
-	})
 }
 
 func (lv *linkView) title(m *Model) string {
@@ -185,16 +174,7 @@ func (lv *linkView) key(m *Model, s string) tea.Cmd {
 	case "d":
 		return m.discardLink(lv)
 	case "y":
-		if lv.reasons != nil {
-			return nil
-		}
-		lv.busy = true
-		m.setStatus(tApproving.In(m.lang))
-		pv, sy := lv.pv, m.opt.Sync
-		return m.track(func() tea.Msg {
-			res, err := sy.ApproveLink(m.ctx, me, pv)
-			return linkApprovedMsg{id: pv.ChangeID, res: res, err: err}
-		})
+		return m.confirmYes(lv)
 	}
 	return nil
 }
@@ -212,10 +192,9 @@ func (m *Model) discardLink(lv *linkView) tea.Cmd {
 	return nil
 }
 
-func (m *Model) gotLinkApproved(msg linkApprovedMsg) tea.Cmd {
-	if lv := confirmOn[*linkView](m, msg.id); lv != nil {
-		lv.busy = false
-		m.drop(lv)
+func linkEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
+	if v != nil {
+		m.drop(v)
 	}
 	var ls *app.LinkedSyncError
 	switch {
