@@ -1048,6 +1048,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return c, nil
 		}
 		return c, c.wk.update(msg)
+	case tea.PasteMsg:
+		if c.inner == nil {
+			return c, c.pasted(msg)
+		}
 	case tea.KeyPressMsg:
 		if cmd, took := c.remoteKey(msg); took {
 			return c, cmd

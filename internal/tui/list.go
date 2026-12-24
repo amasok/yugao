@@ -191,11 +191,16 @@ func (l *listView) filterKey(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "esc":
 		l.filtering, l.filter = false, ""
 	default:
-		listFilterInput.key(&l.filter, k)
+		filterInput.key(&l.filter, k)
 	}
+	l.refiltered(m)
+	return nil
+}
+
+// refiltered puts the cursor on the first row after the filter changed.
+func (l *listView) refiltered(m *Model) {
 	l.cursor = 0
 	l.clamp(m)
-	return nil
 }
 
 // room is how many rows of the list show (lines' room when there are rows).
