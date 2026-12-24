@@ -330,11 +330,7 @@ func submitParts(o outbox.Op) (event string, lines int, body bool) {
 func FromOps(ops []outbox.Op) []PublishOp {
 	out := make([]PublishOp, 0, len(ops))
 	for _, o := range ops {
-		ak := o.ApprovalKind
-		if ak == "" {
-			ak = outbox.ApprovalPublish
-		}
-		p := PublishOp{ID: o.ID, Approval: string(ak), Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
+		p := PublishOp{ID: o.ID, Approval: string(o.ApprovalKind), Kind: string(o.Kind), State: string(o.State), Verify: o.Verify, Attempts: o.Attempts,
 			Message: termsafe.TextOf(o.Result.Message), Warning: termsafe.TextOf(o.Result.Warning),
 			PRNumber: o.Result.Number, PRURL: termsafe.TextOf(o.Result.URL)}
 		if o.Create != nil {

@@ -98,8 +98,8 @@ type Options struct {
 	OpenURL func(url string) error
 	// HomeMark is HomeMark of the environment the web runs with: a request of the socket
 	// whose mark differs (an opener with other folders of the tool's own files) is
-	// refused (other_home). Set it whenever the sockets are served; "" (the tests) takes
-	// every mark.
+	// refused (other_home). ServeSockets refuses a server without it; one that serves no
+	// socket needs none.
 	HomeMark string
 
 	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,

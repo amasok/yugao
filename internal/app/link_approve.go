@@ -179,7 +179,7 @@ func (s *Sync) syncLinked(ctx context.Context, by actor.Actor, id review.ChangeI
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: target})
+	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: onlyRepo(target)})
 	if err != nil {
 		return res, &LinkedSyncError{Err: err}
 	}

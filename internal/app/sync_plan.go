@@ -99,9 +99,9 @@ func (p *syncPlan) write(op syncOp) { p.before = append(p.before, op) }
 
 // syncGuard checks the change as the transaction reads it (c, of repository m) against the
 // one GitHub was read for (c0, link): it must still be published (another person's: open),
-// with the same link (signature, number, node id, role), of the repository expect names
-// ("" for any) and on the same head (errStaleHead: the positions are worked out again).
-func syncGuard(c0, c review.Change, m review.RepoMeta, link review.PRLink, expect string) error {
+// with the same link (signature, number, node id, role), of a repository expect allows and
+// on the same head (errStaleHead: the positions are worked out again).
+func syncGuard(c0, c review.Change, m review.RepoMeta, link review.PRLink, expect expectRepo) error {
 	if !c.Synced() || c.PRLinkSig != c0.PRLinkSig || review.LinkOf(c, m) != link {
 		return review.ErrLinkUnverified
 	}

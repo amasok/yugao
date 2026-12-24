@@ -162,13 +162,13 @@ func owedRevokes(ops []outbox.Op) []string {
 		switch {
 		case all:
 			out = append(out, a[0].ApprovalID)
-		case approvalOf(a[0]) == outbox.ApprovalPublish && request && created:
+		case a[0].ApprovalKind == outbox.ApprovalPublish && request && created:
 			for _, x := range a {
 				if x.State == outbox.Done && (x.Kind == outbox.KindPush || x.Kind == outbox.KindCreatePR) {
 					out = append(out, revokeID(x.ApprovalID, x.Seq))
 				}
 			}
-		case approvalOf(a[0]) == outbox.ApprovalMerge:
+		case a[0].ApprovalKind == outbox.ApprovalMerge:
 			for _, x := range a {
 				if x.State == outbox.Done && x.Kind == outbox.KindMerge {
 					out = append(out, revokeID(x.ApprovalID, x.Seq))

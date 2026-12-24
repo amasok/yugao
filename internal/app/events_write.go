@@ -160,14 +160,8 @@ func sendEvent(tx Tx, now time.Time, cur outbox.Op) error {
 	return tx.AddEvent(e)
 }
 
-// eventApproval is the event's name of approval kind k ("" is publish_pr, the first
-// stage's rows).
-func eventApproval(k outbox.ApprovalKind) review.EventApproval {
-	if k == "" {
-		return review.EventPublishPR
-	}
-	return review.EventApproval(k)
-}
+// eventApproval is the event's name of approval kind k.
+func eventApproval(k outbox.ApprovalKind) review.EventApproval { return review.EventApproval(k) }
 
 // turnApproval is the approval the user is asked for on change c when the turn comes to
 // the user: the review of another person's pull request, the publishing, or the response.

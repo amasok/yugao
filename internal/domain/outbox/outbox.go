@@ -57,7 +57,8 @@ const (
 )
 
 // KindOf reports whether an operation of kind k may be in an approval of kind a (the
-// store's CHECK of the pair).
+// store's CHECK of the pair). "" is the first stage's publish_pr, as SignedMessage has it;
+// the store reads no operation as "" and writes none, and the sender sends none.
 func KindOf(a ApprovalKind, k Kind) bool {
 	switch a {
 	case ApprovalPublish, "":
@@ -351,7 +352,8 @@ type Op struct {
 	ID         string
 	ChangeID   string
 	ApprovalID string
-	// ApprovalKind is the approval's kind ("" is publish_pr, the first stage's rows).
+	// ApprovalKind is the approval's kind, always given: the store reads the first stage's
+	// rows, which had none, as publish_pr's (their signed message is the same for both).
 	ApprovalKind ApprovalKind
 	Seq          int
 	Kind         Kind
@@ -484,7 +486,7 @@ func NewApproval(a Approval) ([]Op, error) {
 		return nil, ErrBadLang
 	}
 	d := v.Digest()
-	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, Digest: d, ApprovedBy: a.By, ApprovedAt: a.At,
+	base := Op{ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalPublish, Digest: d, ApprovedBy: a.By, ApprovedAt: a.At,
 		Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
 	push := base
 	push.ID, push.Seq, push.Kind = a.PushID, 1, KindPush
@@ -503,8 +505,7 @@ func NewApproval(a Approval) ([]Op, error) {
 	if a.RequestID == "" || a.RequestID == a.PushID || a.RequestID == a.CreateID {
 		return nil, errors.New("outbox: the review request has no id of its own")
 	}
-	req := base
-	req.ApprovalKind = ApprovalPublish // signed as v2, which has the approval's kind (the store reads it so)
+	req := base // signed as v2, which has the approval's kind
 	req.ID, req.Seq, req.Kind = a.RequestID, 3, KindRequest
 	req.Request = &RequestPayload{Owner: v.Owner, Name: v.Name, Users: users, Teams: teams}
 	req.Digest = RequestDigest(*req.Request, a.Viewer.ID)
