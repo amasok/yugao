@@ -259,10 +259,12 @@ update_description).`)
 	hfDescribeDiscard = i18n.New("PR の題と本文の書き換えの案を消す (--title・--body とは一緒に使えない)", "take away the proposal of rewriting the pull request's title and body (not with --title or --body)")
 	hbDescribeBody    = i18n.New("新しい説明", "the new description")
 
-	hReviewRequestShort = i18n.New("変更をユーザーに返してレビューを頼む (エージェントの番のときだけ)", "Hand the change back to the user for review (only on the agent's turn)")
+	hReviewRequestShort = i18n.New("変更をユーザーに返してレビューを頼む (エージェントの番のとき。全部に答えて番が戻ったあとも 1 回)", "Hand the change back to the user for review (on the agent's turn, or once after answering everything gave the turn back)")
 	hReviewRequestLong  = i18n.New(`エージェントの番を終えます: head を読み直し、修正コミットを Yugao-Thread の trailer で
 スレッドに結び、--message をエージェントのまとめとしてラウンドを終え、ユーザーの番に
-します。エージェントの番でないときは断ります。
+します。エージェントの番でないときは断ります。ただし、PR を出す前の自分の変更で、
+スレッドの全部に答えて番が自動で戻ったあとは、1 回だけ受けて、そのラウンドのまとめに
+します。そのあいだに次の指摘が渡されていれば、番はエージェントのままです。
 
 %s
 
@@ -271,7 +273,10 @@ review start --json と同じ形です。warnings は結べなかった Yugao-Th
 (例: 変更のスレッドを名指さないもの)。`,
 		`Finish the agent's turn: the head is read again, the fix commits are linked to their
 threads by their Yugao-Thread trailers, the round ends with --message as the agent's
-summary, and it becomes the user's turn. Refused when it is not the agent's turn.
+summary, and it becomes the user's turn. Refused when it is not the agent's turn. But when
+the turn came back by itself, every thread answered (one's own change before its pull
+request), it is taken once, as that round's summary; when new feedback was handed over
+meanwhile, it stays the agent's turn.
 
 %s
 

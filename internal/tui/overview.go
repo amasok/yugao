@@ -884,12 +884,12 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 			case ov.State != "open":
 				m.setStatus(tNotOpen.In(m.lang))
 				return nil
-			case ov.Turn == "agent":
-				m.setErr(app.ErrAgentTurnRespond)
-				return nil
 			case m.unfinishedOutbox() && !m.stuck():
 				m.setStatus(tOvSending.In(m.lang))
 				return nil
+			case ov.Turn == "agent":
+				return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
+					func(m *Model) tea.Cmd { return m.prepareReview(m.stuck(), "") })
 			}
 			return m.prepareReview(m.stuck(), "")
 		case "r", "x", "o":
@@ -970,11 +970,64 @@ func pasteLine(l i18n.Lang, ov *readmodel.Overview) string {
 	return tPasteLine.F(l, oneLine(ov.Head), ov.ID, oneLine(ov.Head))
 }
 
+// askTakeBack asks, on the agent's turn, before taking the turn back and going on to the
+// confirmation screen open brings up (openspec/changes/archive/2026-12-24-turn-return design.md
+// 1.2・4 章). timed and untimed are the question with and without how long ago it was handed
+// over. What came from the agent's side (a screen asked for from outside, an item of its
+// group) does not ask: refuse is said and the turn stays.
+func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*Model) tea.Cmd) tea.Cmd {
+	ov, l := m.ov, m.lang
+	if m.remoteConfirm != "" || m.fromGroup {
+		m.setErr(refuse)
+		return nil
+	}
+	waiting := ov.NeedsAgent
+	if ov.State == "published" || isTheirs(ov.BoardItem) {
+		for _, th := range m.ghThreads() {
+			if th.NeedsAgent {
+				waiting++
+			}
+		}
+	}
+	text := untimed.F(l, waiting)
+	if !ov.HandedOffAt.IsZero() {
+		text = timed.F(l, ago(l, m.opt.Now(), ov.HandedOffAt), waiting)
+	}
+	id, round, taken := ov.ID, ov.Round, tOvTookBack.In(l)
+	m.ask(text, func() tea.Cmd {
+		// The turn coming back is not the agent's request; marked before the write, as T does,
+		// for the list may be read again first.
+		m.tookBack[id] = true
+		at := m.askedHere()
+		return m.track(func() tea.Msg {
+			took, err := m.opt.Review.TakeBackRound(m.ctx, me, id, round)
+			if err != nil {
+				return doneMsg{err: err}
+			}
+			done := doneMsg{then: func(m *Model) tea.Cmd {
+				if m.changeID != id || m.ov == nil {
+					return nil // the user went on to another change
+				}
+				return m.askedFrom(at, open)
+			}}
+			if took {
+				done.status = taken
+			} else {
+				// It had come back already: the next request is told of again.
+				done.after = func(m *Model) { delete(m.tookBack, id) }
+			}
+			return done
+		})
+	})
+	return nil
+}
+
 // askHandOff asks before handing the drafts and the threads that wait for the agent
-// (design.md 3.6); for a published change, it lists the GitHub threads not handed too.
+// (design.md 3.6); for a published change, it lists the GitHub threads not handed too. On the
+// agent's turn it asks to take the turn back and hand them over again.
 func (m *Model) askHandOff() tea.Cmd {
 	ov := m.ov
-	if !m.localWritable() || ov.Turn != "user" {
+	if !m.localWritable() {
 		m.setStatus(tOvHandYourTurn.In(m.lang))
 		return nil
 	}
@@ -1020,15 +1073,33 @@ func (m *Model) askHandOff() tea.Cmd {
 	if own > 0 {
 		kept = append(kept, tKeptOwn.N(l, own, own))
 	}
-	text := tHandAsk.F(l, strings.Join(parts, tHandAnd.In(l)))
-	if len(kept) > 0 {
-		text = tHandAskKept.F(l, strings.Join(parts, tHandAnd.In(l)), strings.Join(kept, tHandKeptSep.In(l)))
+	what, left := strings.Join(parts, tHandAnd.In(l)), strings.Join(kept, tHandKeptSep.In(l))
+	again, since := ov.Turn == "agent", ago(l, m.opt.Now(), ov.HandedOffAt)
+	var text string
+	switch timed := !ov.HandedOffAt.IsZero(); {
+	case !again && left == "":
+		text = tHandAsk.F(l, what)
+	case !again:
+		text = tHandAskKept.F(l, what, left)
+	case timed && left == "":
+		text = tHandAgain.F(l, since, what)
+	case timed:
+		text = tHandAgainKept.F(l, since, what, left)
+	case left == "":
+		text = tHandAgainNoTime.F(l, what)
+	default:
+		text = tHandAgainKeptNoTime.F(l, what, left)
 	}
-	id, published := ov.ID, ov.State == "published"
+	id, round, published := ov.ID, ov.Round, ov.State == "published"
 	line := pasteLine(l, ov)
 	m.ask(text, func() tea.Cmd {
 		return m.write(tHandedOff.In(l), func(ctx context.Context) error {
-			_, err := m.opt.Review.HandOff(ctx, me, id)
+			var err error
+			if again {
+				_, err = m.opt.Review.HandOffAgain(ctx, me, id, round)
+			} else {
+				_, err = m.opt.Review.HandOff(ctx, me, id)
+			}
 			return err
 		}, func(m *Model) {
 			m.handedOff = m.status // the status this hand-off put (doneMsg sets it first)

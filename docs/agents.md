@@ -16,7 +16,7 @@
 - 実装はブランチで行い、コミットしたら `start_review` (CLI: `yugao review start --title <題> --body-file <説明のファイル>`) でレビューを始める。worktree で作業したときは `head` (`--head <ブランチ>`) を渡す。返った change の id (かブランチの名前) を、以降の呼び出しの `change` に渡す。
 - `wait_for_review` (`yugao review wait <change>`) で自分の番になるまで待つ。時間切れ (`status: "timeout"`、CLI は終了コード 3) ならもう一度待つ。`published`・`closed` なら終わり。
 - 番が来たら `list_threads` (`yugao thread list <change> --needs-agent`) で `needs_agent: true` のスレッドを読み、1 指摘 1 コミットで直す。コミットメッセージの最後の段落に `Yugao-Thread: <スレッドの id (th_…) を全部>` の trailer を書く (`Co-Authored-By` と同じ最後の段落にまとめるとよい。別の段落でも、行の頭からその行だけで書けば読む)。
-- 直したスレッドは `mark_addressed` (`yugao thread addressed <thread> --body <直したこと>`。trailer を書けなかったら `commits` (`--commit <oid>`)) で対応済みにする。直さないものは `reply` (`yugao thread reply`) でわけを書く。最後に `request_review` (`yugao review request <change> --message <まとめ>`) で番を戻す。
+- 直したスレッドは `mark_addressed` (`yugao thread addressed <thread> --body <直したこと>`。trailer を書けなかったら `commits` (`--commit <oid>`)) で対応済みにする。直さないものは `reply` (`yugao thread reply`) でわけを書く。最後に `request_review` (`yugao review request <change> --message <まとめ>`) で番を戻す。全部に答えた時点で番が自動で戻っていても、まとめを残すために 1 回呼ぶ (1 回は受ける)。
 - 返す結果の `next_action` (CLI は「次に:」の行) が次にすること。
 - `git push`・`gh pr create`・`gh pr edit`・`gh api` など、GitHub に書くことはしない。PR はユーザーが yugao の TUI で承認したときに出る。
 - GitHub に返す文は `draft_reply` (`yugao thread draft-reply`) で下書きするだけ。レビューを頼みたい人は `propose_reviewers` (`yugao review reviewers --reviewer <名前>`) で案を置くだけ。どちらも送るのはユーザー。

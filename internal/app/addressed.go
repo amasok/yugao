@@ -106,7 +106,10 @@ func (r *Review) MarkAddressed(ctx context.Context, by actor.Actor, threadRef st
 				return err
 			}
 		}
-		return tx.UpdateThread(th)
+		if err := tx.UpdateThread(th); err != nil {
+			return err
+		}
+		return returnTurn(tx, by, c.ID, now)
 	})
 	return th, err
 }

@@ -299,6 +299,39 @@ func TestAgentFlow(t *testing.T) {
 	}
 }
 
+// The last answer gives the turn back; request_review after it is taken once with the same
+// result as ever, and as the round before's summary when more was handed over since.
+func TestRequestAfterTheTurnReturned(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "x", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	turn := func() string {
+		var got readmodel.DetailResult
+		mustCall(t, f.cs, "get_review", map[string]any{"change": id}, &got)
+		return got.Change.Turn
+	}
+	mustCall(t, f.cs, "reply", map[string]any{"thread": f.handOff(t, "数字に"), "body": "しました"}, nil)
+	if got := turn(); got != "user" {
+		t.Fatalf("turn %s after the last answer", got)
+	}
+	var rq readmodel.RequestResult
+	mustCall(t, f.cs, "request_review", map[string]any{"change": id, "message": "一つ目"}, &rq)
+	if rq.Change.Turn != "user" || rq.Warnings == nil || !strings.Contains(rq.NextAction, "wait_for_review") {
+		t.Errorf("after the turn came back: %+v", rq)
+	}
+	mustCall(t, f.cs, "reply", map[string]any{"thread": f.handOff(t, "二つ目"), "body": "しました"}, nil)
+	f.handOff(t, "三つ目")
+	mustCall(t, f.cs, "request_review", map[string]any{"change": id, "message": "二つ目まで"}, &rq)
+	if rq.Change.Turn != "agent" || !strings.Contains(rq.NextAction, "needs_agent") {
+		t.Errorf("after the next round was handed over: %+v", rq)
+	}
+	var w readmodel.WaitResult
+	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 5}, &w)
+	if w.Status != "your_turn" || w.Round == nil || *w.Round != 3 {
+		t.Errorf("wait = %+v", w)
+	}
+}
+
 // The user's drafts are not shown to the agent.
 func TestDraftsAreHidden(t *testing.T) {
 	t.Parallel()

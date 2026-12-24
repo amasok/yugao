@@ -6,9 +6,12 @@ import "github.com/amasok/yugao/internal/i18n"
 // who wrote, a thread's state and place, and the heading of a draft to GitHub.
 var (
 	tBannerAsked = i18n.New("エージェントがレビューを頼みました (ラウンド %d) ─ %s", "the agent asked for a review (round %d) ─ %s")
-	tCancelled   = i18n.New("やめました", "cancelled")
-	tNoBrowser   = i18n.New("ブラウザを開く手段が渡されていません", "no way to open a browser was given")
-	tPulling     = i18n.New("取り込んでいます…", "pulling in…")
+	// The turn came back by itself: every thread was answered (tui.go's gotBoard).
+	tBannerReturned = i18n.New("エージェントの返事待ちが無くなりました。あなたの番です (ラウンド %d) ─ %s",
+		"nothing awaits the agent any more; it is your turn (round %d) ─ %s")
+	tCancelled = i18n.New("やめました", "cancelled")
+	tNoBrowser = i18n.New("ブラウザを開く手段が渡されていません", "no way to open a browser was given")
+	tPulling   = i18n.New("取り込んでいます…", "pulling in…")
 
 	// The input (input.go).
 	tInputPutLine       = i18n.New("%s の %d 行 (%s) に付けます", "on line %[2]d of %[1]s (%[3]s)")

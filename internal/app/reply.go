@@ -323,9 +323,18 @@ func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, b
 			}
 		}
 		if plan != "" {
-			return r.writePlanTx(tx, by, threadRef, plan, request)
+			if err := r.writePlanTx(tx, by, threadRef, plan, request); err != nil {
+				return err
+			}
 		}
-		return nil
+		if !by.IsAgent() {
+			return nil
+		}
+		_, c, err := loadThread(tx, threadRef)
+		if err != nil {
+			return err
+		}
+		return returnTurn(tx, by, c.ID, r.now())
 	})
 	return out, err
 }

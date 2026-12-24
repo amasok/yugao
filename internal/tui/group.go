@@ -664,7 +664,11 @@ func (g *groupView) enterItem(m *Model) tea.Cmd {
 	}
 	key := readmodel.ScreenKey(it.Kind)
 	g.opened[it.N] = true
-	open := func(m *Model) tea.Cmd { return m.oview.key(m, key) }
+	open := func(m *Model) tea.Cmd {
+		m.fromGroup = true // (the agent made the group: it does not bring up askTakeBack)
+		defer func() { m.fromGroup = false }()
+		return m.oview.key(m, key)
+	}
 	if m.changeID == it.ChangeID && m.ov != nil && m.ov.ID == it.ChangeID {
 		return open(m)
 	}

@@ -53,10 +53,10 @@ var (
 		"commits は変更の範囲 (base から head まで) の merge でないコミットだけ。解決にするのはユーザー。",
 		"Mark a thread addressed. Needs commits (the oids of fix commits without the trailer) or body (what was fixed). "+
 			"commits are only non-merge commits in the change's range (from base to head). The user resolves it.")
-	dRequestReview = i18n.New("直し終えて、ユーザーにレビューを頼む (あなたの番のときだけ)。head を読み直し、スレッドの位置と trailer の修正コミットを付け直してから番を戻す。"+
+	dRequestReview = i18n.New("直し終えて、ユーザーにレビューを頼む (あなたの番のとき。全部に答えて番が戻ったあとも 1 回呼べる)。head を読み直し、スレッドの位置と trailer の修正コミットを付け直してから番を戻す。"+
 		"trailer Yugao-Thread は Co-Authored-By と同じ最後の段落にまとめるとよい (別の段落でも、行の頭からその行だけなら読む)。"+
 		"warnings に結べなかった trailer が出る。push も PR の作成もしない。",
-		"Done fixing: ask the user for a review (only on your turn). head is read again, the threads' places and the trailers' fix commits are put on again, then the turn goes back. "+
+		"Done fixing: ask the user for a review (on your turn, or once after answering everything gave the turn back). head is read again, the threads' places and the trailers' fix commits are put on again, then the turn goes back. "+
 			"Put the Yugao-Thread trailer in the last paragraph with Co-Authored-By (it is read in another paragraph too, alone on its line from the start). "+
 			"warnings lists the trailers that could not be linked. It neither pushes nor creates a pull request.")
 	dWaitForReview = i18n.New("あなたの番になるまで待つ (timeout_sec、既定 300、1〜1800)。番になったら status: your_turn と、"+

@@ -464,7 +464,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 	}
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		r, ok, err := tx.LastClosedRound(c.ID)
-		if ok && r.ClosedBy == review.ClosedByRequest {
+		if ok && r.ClosedBy == review.ClosedByRequest && !r.Returned() {
 			d.LastRoundMessage = termsafe.TextOf(r.Message)
 		}
 		if err != nil {

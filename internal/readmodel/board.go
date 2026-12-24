@@ -20,6 +20,9 @@ type BoardItem struct {
 	PRNumber      int           `json:"pr_number,omitempty"`
 	UpdatedAt     time.Time     `json:"updated_at"`
 	HandedOffAt   time.Time     `json:"handed_off_at,omitzero"` // the open round's, while it is the agent's turn
+	// Returned: it is the user's turn, and the round now came back by itself with no request
+	// for review since (review.Round.Returned). The TUI's notice only.
+	Returned bool `json:"-"`
 	// GH is the pull request's side (published and closed changes with a pull request).
 	GH *GHBoard `json:"github,omitempty"`
 }

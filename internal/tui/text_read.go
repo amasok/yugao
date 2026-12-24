@@ -97,6 +97,26 @@ var (
 		"hand over %s (not handed: %s; n on a thread hands it)? (y/N)")
 	tHandedOff = i18n.New("エージェントに渡しました", "handed to the agent")
 
+	// The question before taking the turn back to go on (P, S and s on the agent's turn;
+	// openspec/changes/archive/2026-12-24-turn-return design.md 1.2). The ones without the
+	// time are for a change whose hand-off's time is not known.
+	tTakeBackPublish = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to publish? (y/N)")
+	tTakeBackPublishNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open the screen to publish? (y/N)")
+	tTakeBackSend = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to send? (y/N)")
+	tTakeBackSendNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open the screen to send? (y/N)")
+	tHandAgain = i18n.New("エージェントの番です (%sに渡した)。取り戻して、%sを渡し直しますか (y/N)",
+		"it is the agent's turn (handed over %s). Take it back and hand over %s again? (y/N)")
+	tHandAgainNoTime = i18n.New("エージェントの番です。取り戻して、%sを渡し直しますか (y/N)",
+		"it is the agent's turn. Take it back and hand over %s again? (y/N)")
+	tHandAgainKept = i18n.New("エージェントの番です (%sに渡した)。取り戻して、%sを渡し直しますか (渡さない: %s。渡すならスレッドで n) (y/N)",
+		"it is the agent's turn (handed over %s). Take it back and hand over %s again (not handed: %s; n on a thread hands it)? (y/N)")
+	tHandAgainKeptNoTime = i18n.New("エージェントの番です。取り戻して、%sを渡し直しますか (渡さない: %s。渡すならスレッドで n) (y/N)",
+		"it is the agent's turn. Take it back and hand over %s again (not handed: %s; n on a thread hands it)? (y/N)")
+
 	// The diff (diff.go) and the full list of its files.
 	tDiffSinceThread = i18n.New("スレッドを立てた %s から今の head %s まで (このファイルだけ)", "from %s, where the thread was started, to the head %s now (this file only)")
 	// tDiffFixNote is in the line above the fix commits' diff (and under the line of the diff

@@ -31,7 +31,8 @@ func (f *sendFix) planThread(t *testing.T, body string, accept bool) string {
 	if accept {
 		f.acceptPlan(t, string(th.ID))
 	}
-	if err := f.review.TakeBack(ctx, pubUser, f.change); err != nil {
+	// (it is already when no other thread awaits the agent)
+	if _, err := f.review.TakeBackRound(ctx, pubUser, f.change, f.turn(t).Round); err != nil {
 		t.Fatal(err)
 	}
 	return string(th.ID)

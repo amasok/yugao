@@ -14,6 +14,8 @@ This page follows the life of one change in yugao from start to finish. The deta
 
 A change (a review) always has a "turn". During your turn you read and write; when you hand it over with `s`, it becomes the agent's turn. The agent fixes things and gives the turn back with `request_review` (`yugao review request`).
 
+On your own change before its PR, the turn also comes back to you without a `request_review` once no thread awaits the agent any more (an answer in the talk alone, or a plan put on the thread, counts as an answer; what you wrote after handing it over counts too). The TUI then says "nothing awaits the agent any more; it is your turn". A `request_review` coming after that is taken once, as the summary. On a change with an opened PR and on other people's PRs, the turn does not come back by itself.
+
 ```mermaid
 sequenceDiagram
     participant A as Agent (CLI, MCP)
@@ -30,7 +32,7 @@ sequenceDiagram
 ```
 
 - **The agent's ways in cannot write to GitHub.** Pushes, creating PRs, replies, resolving, review requests and merges are sent only when you press `y` on a confirmation screen in the TUI. The most the agent can do is draft replies (`draft_reply`), propose reviewers (`propose_reviewers`), and propose the type and way to send of another person's PR's review (`propose_review`).
-- **What you write on your own change is seen by the agent as soon as you save it.** It is a talk with the agent. `s` hands over the turn, and an agent waiting with `wait_for_review` starts on `s`. What the agent cannot see until you hand it over is the drafts you write with `C` on another person's PR, and the GitHub threads not handed over yet. `T` takes the turn back.
+- **What you write on your own change is seen by the agent as soon as you save it.** It is a talk with the agent. `s` hands over the turn, and an agent waiting with `wait_for_review` starts on `s`. What the agent cannot see until you hand it over is the drafts you write with `C` on another person's PR, and the GitHub threads not handed over yet. `T` takes the turn back. When you press `P`, `s` or `S` while it is still the agent's turn, it asks whether to take the turn back and go on (`y` goes on). What you write after the turn came back, and a plan you accept, reach an agent waiting with `list_messages` at once, but an agent waiting with `wait_for_review` starts only when you hand over with `s`.
 - If the content (commits, body, what runs on push, the GitHub account) changes after you approved, yugao does not send it and marks it `⏸ held`. Approve again with the current content, or discard it ([Troubleshooting](troubleshooting.md#held)).
 
 ## Stage 1: self-review and open a PR
