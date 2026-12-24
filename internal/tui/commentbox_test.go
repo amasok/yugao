@@ -79,7 +79,7 @@ func TestCommentBoxNarrow(t *testing.T) {
 	m, _, _ := comModel(t, 80, 30, comThread("th_narw0000001", 3, me, "one\ntwo", time.Now()))
 	m.raw = true
 	th := *m.findThread("th_narw0000001")
-	out, spans := m.boxLines(th, boxMin-1, 0)
+	out, spans := m.boxLinesUpTo(th, boxMin-1, 0, commentCount(th))
 	all := ansi.Strip(strings.Join(out, "\n"))
 	if strings.ContainsAny(all, "╭┏│┃") || !strings.Contains(all, "one") || !strings.Contains(all, "two") || len(spans) != 1 {
 		t.Errorf("narrow:\n%s", all)
@@ -89,7 +89,7 @@ func TestCommentBoxNarrow(t *testing.T) {
 			t.Errorf("line of %d cells: %q", w, l)
 		}
 	}
-	out, _ = m.boxLines(th, boxMin, 0)
+	out, _ = m.boxLinesUpTo(th, boxMin, 0, commentCount(th))
 	if !strings.HasPrefix(ansi.Strip(out[0]), "┏━") {
 		t.Errorf("at boxMin: %q", ansi.Strip(out[0]))
 	}

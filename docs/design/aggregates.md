@@ -12,7 +12,7 @@ store (リポジトリごとの SQLite、ADR 0106) の中の集約:
 |---|---|---|---|---|
 | 変更 | 変更 (`chg_…`) | リポジトリ、役割 (`mine`・`theirs`)、base と head のブランチと oid、見た head、番、ラウンドの番号、題と説明、結び付いた PR とその署名 (`pr_link_sig`) | `review.Change` (review.go・github.go・theirs.go) | `StartReview`、`HandOff`、`RequestReview`、`Refresh`、`LinkPR`、`Close` |
 | ラウンド | (変更, 番号) | 渡した時刻と見た head、頼んだ時刻と head | `review.Round` (review.go) | `HandOff` (作る)、`RequestReview`・`TakeBack` (閉じる) |
-| スレッド | スレッド (`th_…`) | 位置 (元と今)、状態、コメントの列、修正コミットの結び付け、GitHub の写し (`GHThread`: node id・返事がまだ・渡さない)、返信の下書き (`gh_replies`) | `review.Thread`・`Comment`・`FixLink` (thread.go・addressed.go・fixlink.go・github.go・reply.go) | `AddComment`、`Reply`、`MarkAddressed`、`Resolve`、`WriteReply`、`SetHold` |
+| スレッド | スレッド (`th_…`) | 位置 (元と今)、状態、コメントの列、修正コミットの結び付け、GitHub の写し (`GHThread`: node id・返事がまだ・渡さない)、返信の下書き (`gh_replies`) | `review.Thread`・`Comment`・`FixLink` (thread.go・addressed.go・fixlink.go・github.go・reply.go) | `AddComment`、`Reply`、`MarkAddressed`、`Resolve`、`WriteDraft`、`SetHold` |
 | PR の写し | 変更 (`pr_snapshots` は変更ごとに 1 行) | PR の状態・draft・head・レビュー・checks。取り込みの休み (`gh_backoff`) は store に 1 行だけで、変更をまたぐ | `review.PRSnapshot` (github.go) | `SyncPR` の反映 (スレッドと一緒に書く) |
 | 承認と送り出しの操作 | 承認 (`approval_id`) と、その中の outbox の行 (`op_…`) | 承認の種類 (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`)、操作の種類・payload・状態・印・試した回数・結果、承認の署名、Web の承認の記録 (`web_approvals`) | `outbox.Op`・`Approval`・`New*Approval` (outbox.go・respond.go・review.go・merge.go・request.go・fastforward.go・tasklink.go・webapproval.go) | `Approve` (積む)、`BeginSend`、`Succeed`・`NotReached`・`Unknown`・`Refuse`・`Hold`、`Recover`・`FoundSent`、`Retry`、`Discard` |
 

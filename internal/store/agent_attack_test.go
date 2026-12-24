@@ -216,8 +216,12 @@ func TestInsertMessageRefusedWhenFullOfKeptAttack(t *testing.T) {
 	s := openAgentStore(t)
 	err := s.Update(ctx, func(tx *Tx) error {
 		for i := 0; i < review.MaxMessagesPerChange; i++ {
-			kind := []review.MessageKind{review.MessageDiscarded, review.MessageEdited, review.MessageRequest}[i%3]
-			if err := tx.InsertMessage(newMsg(i+1, chg1, actor.AgentMCP("c"), kind)); err != nil {
+			kind := []review.MessageKind{review.MessageDiscarded, review.MessageEdited, review.MessageRequest, review.MessageSay}[i%4]
+			by := actor.AgentMCP("c")
+			if kind == review.MessageSay {
+				by = actor.UserAuto // not an agent's
+			}
+			if err := tx.InsertMessage(newMsg(i+1, chg1, by, kind)); err != nil {
 				return err
 			}
 		}

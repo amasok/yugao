@@ -130,7 +130,7 @@ func sortWatchers(ws []readmodel.Watcher) {
 	})
 }
 
-// WithWatch makes the waits (Wait, WaitRequests, WaitMessages) write who waits in log, with
+// WithWatch makes the waits (Wait, WaitRequests, WaitThreadMessages) write who waits in log, with
 // the MCP server's lane serverLane ("" for none). nil writes nothing.
 func (q *Query) WithWatch(log WatchLog, serverLane review.Lane) *Query {
 	q.watch, q.watchLane = log, serverLane

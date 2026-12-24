@@ -478,7 +478,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	}
 	out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
 	// The notes come before the body, which may be long. The same words approval show prints
-	// (readmodel.ApprovalOf).
+	// (readmodel.ApprovalOfLinked).
 	out = append(out, confirmNoteLines(l, readmodel.PublishNotes(pv.BodyThreads, pv.Local, pv.Unresolved, pv.Unreviewed), pv.BodyThreads, w)...)
 	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
 		out = append(out, rule(tPubBodyRule.In(l), w), stDim.Render(tPubNoBody.In(l)))

@@ -60,11 +60,16 @@ func newReposFixture(t *testing.T) *reposFixture {
 	return f
 }
 
+// client makes the services ask f's fake GitHub.
+func (f *reposFixture) client() Option {
+	return WithGitHubClient(func(context.Context) (*github.Client, error) {
+		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
+	})
+}
+
 func (f *reposFixture) open(t *testing.T, opts ...Option) *ReposServices {
 	t.Helper()
-	all := append([]Option{WithGitHubClient(func(context.Context) (*github.Client, error) {
-		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}), func(o *options) { o.stateDir = f.state }}, opts...)
+	all := append([]Option{f.client(), func(o *options) { o.stateDir = f.state }}, opts...)
 	s, err := OpenRepos(context.Background(), WithEnv(tenv(t)), func(o *options) {
 		for _, opt := range all {
 			opt(o)
@@ -393,12 +398,20 @@ func TestReposSearchAgentLimit(t *testing.T) {
 // other).
 func TestCrossSearchSharesTheGate(t *testing.T) {
 	t.Parallel()
-	s, err := OpenCross(ctx, t.TempDir(), WithEnv(tenv(t)))
+	f := newReposFixture(t)
+	f.owners.Many("acme", 1)
+	f.owners.Remaining(10, 1) // of 5000: too few are left to ask again before they are reset
+	s, err := OpenCross(ctx, t.TempDir(), WithEnv(tenv(t)), f.client())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Search == nil || s.Search.Gate() != s.Cross.GitHubGate() {
-		t.Fatal("the search has a gate of its own")
+	if _, err := s.Search.Search(ctx, "acme", false); err != nil {
+		t.Fatal(err)
+	}
+	// (The view read nothing yet: only the pause can make it wait.)
+	var w *app.WaitError
+	if _, err := s.Cross.Others(ctx); !errors.As(err, &w) {
+		t.Fatalf("the view after the search = %v: the search has a gate of its own", err)
 	}
 }
 

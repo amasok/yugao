@@ -18,6 +18,9 @@ import (
 // Normal integration tests for reading the viewer's own PRs in status and get_status
 // (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2・7 章).
 
+// askReviews asks a status for the reviews too.
+var askReviews = app.StatusAsk{Reviews: true}
+
 func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	t.Parallel()
 	x := newReviewsFx(t)
@@ -33,7 +36,7 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stCLI, err := sCLI.ReadWithReviews(ctx)
+	stCLI, err := sCLI.ReadWith(ctx, askReviews)
 	if err != nil || stCLI.Reviews == nil {
 		t.Fatalf("cli status = %+v, err = %v", stCLI.Reviews, err)
 	}
@@ -48,7 +51,7 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer mcpSvc.Close()
-	stMCP, err := mcpSvc.Status.ReadWithReviews(ctx)
+	stMCP, err := mcpSvc.Status.ReadWith(ctx, askReviews)
 	if err != nil || stMCP.Reviews == nil {
 		t.Fatalf("mcp status = %+v, err = %v", stMCP.Reviews, err)
 	}
@@ -134,7 +137,7 @@ func TestStatusMineUnionAcrossClones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := s.ReadWithReviews(ctx)
+	st, err := s.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews == nil {
 		t.Fatalf("status = %+v, err = %v", st.Reviews, err)
 	}

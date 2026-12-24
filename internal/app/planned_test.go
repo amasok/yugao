@@ -63,7 +63,7 @@ func TestReadPlanned(t *testing.T) {
 	}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossOK, "web": readmodel.CrossNoData, "old": readmodel.CrossOlder},
 		mine: map[string]map[string]bool{"api": {"b": true}, "web": {"s": true}}}
-	p := ReadPlanned(context.Background(), f, h)
+	p := new(PlannedReads).Read(context.Background(), f, h)
 	want := `[{"repo":"api","branch":"a","worktree":".w/a"},{"repo":"api","branch":"c","worktree":".w/c"},{"repo":"web","branch":"s","worktree":".w/s"}]`
 	if p.State != readmodel.PlannedOK || rowsJSON(p) != want {
 		t.Errorf("planned = %s %s", p.State, rowsJSON(p))
@@ -81,7 +81,7 @@ func TestReadPlanned(t *testing.T) {
 	for _, reg := range []Registration{{Repos: f.reg.Repos}, {Worktrees: ".w", Refused: "だめ"}} {
 		f.reg = reg
 		h.asked = nil
-		if p := ReadPlanned(context.Background(), f, h); p.State != readmodel.PlannedUnavailable || len(h.asked) != 0 {
+		if p := new(PlannedReads).Read(context.Background(), f, h); p.State != readmodel.PlannedUnavailable || len(h.asked) != 0 {
 			t.Errorf("%+v: planned = %+v", reg, p)
 		}
 	}
@@ -92,10 +92,10 @@ func TestPlannedOfOneRepository(t *testing.T) {
 	f := &plannedFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}, {Name: "web"}}},
 		wts: map[string]Worktrees{"api": {List: []Worktree{{".w/a", "a"}}}, "web": {List: []Worktree{{".w/s", "s"}}}}}
 	h := &headsPeeker{status: map[string]string{"api": readmodel.CrossNoData, "web": readmodel.CrossNoData}}
-	if p := PlannedOf(context.Background(), f, h, "web"); rowsJSON(p) != `[{"repo":"web","branch":"s","worktree":".w/s"}]` {
+	if p := new(PlannedReads).Of(context.Background(), f, h, "web"); rowsJSON(p) != `[{"repo":"web","branch":"s","worktree":".w/s"}]` {
 		t.Errorf("planned = %s", rowsJSON(p))
 	}
-	if p := PlannedOf(context.Background(), f, h, "other"); p.State != readmodel.PlannedUnavailable {
+	if p := new(PlannedReads).Of(context.Background(), f, h, "other"); p.State != readmodel.PlannedUnavailable {
 		t.Errorf("planned = %+v", p)
 	}
 }
@@ -109,7 +109,7 @@ func TestReadPlannedHungStore(t *testing.T) {
 	defer close(h.block)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	p := ReadPlanned(ctx, f, h)
+	p := new(PlannedReads).Read(ctx, f, h)
 	if len(p.Rows) != 0 || len(p.Notes) != 1 || p.Notes[0].Text.String() != statusTimeout() {
 		t.Errorf("planned = %+v", p)
 	}

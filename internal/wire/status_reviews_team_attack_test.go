@@ -96,7 +96,7 @@ func TestAttackAgentOthersOrgRetryCountsOnceInAgentSyncFile(t *testing.T) {
 	}
 	defer s.Close()
 
-	st, err := s.Status.ReadWithReviews(ctx)
+	st, err := s.Status.ReadWith(ctx, askReviews)
 	if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsOK {
 		t.Fatalf("status = %+v, %v", st.Reviews, err)
 	}

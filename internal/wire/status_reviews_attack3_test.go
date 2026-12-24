@@ -41,7 +41,7 @@ func TestAttackStatusReviewsNoTokenBorrowedWithoutAPlace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := s.ReadWithReviews(ctx)
+		st, err := s.ReadWith(ctx, askReviews)
 		if err != nil || st.Reviews == nil {
 			t.Fatalf("%+v, %v", st.Reviews, err)
 		}
@@ -133,11 +133,11 @@ func TestAttackStatusReviewsMCPAndCLISaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := cli.ReadWithReviews(ctx)
+	a, err := cli.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := f.openMCP(t).Status.ReadWithReviews(ctx)
+	b, err := f.openMCP(t).Status.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -429,7 +429,7 @@ var (
 )
 
 // listApprovals is the server's repository's approvals, read only: no write is counted
-// (approval-list design.md 1 章). The list cuts itself to what fits (readmodel.ApprovalListOf).
+// (approval-list design.md 1 章). The list cuts itself to what fits (readmodel.ApprovalListInLane).
 func (s *Server) listApprovals(ctx context.Context, _ actor.Actor, in ListApprovalsInput) (readmodel.ApprovalList, error) {
 	// The lane narrows (the server's lane is no default: an agent sees the others' too).
 	if in.Lane != "" && !review.ValidLane(in.Lane) {

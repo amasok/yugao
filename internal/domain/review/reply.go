@@ -312,20 +312,6 @@ func (t Thread) CheckReplyable() error {
 	return nil
 }
 
-// WriteReply writes body as the thread's reply draft by `by` (design.md 4.4): cur is the
-// draft there is (nil: none, a new one with id is made). inFlight: an operation sending
-// cur is not finished, so it may not change. An agent may not replace the user's draft;
-// when it changes the body, the user's choices to send it and to resolve the thread are
-// taken back (what the user saw is not what would be sent), and an open thread becomes
-// addressed. The user's own edit keeps them. It returns the draft to save; t is changed
-// in place.
-func WriteReply(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
-	if err := t.CheckReplyable(); err != nil {
-		return GHReply{}, err
-	}
-	return writeDraft(t, cur, by, body, inFlight, id, now)
-}
-
 // The drafts of the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design-review.md 1 章): on a local line thread (sent as a line comment of the review, a
 // new GitHub thread), and on the conversation (sent as the review's body).
@@ -399,9 +385,9 @@ func NewLineDraftThread(id ThreadID, c Change, a anchor.Anchor, by actor.Actor, 
 		Current: &Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
 }
 
-// WriteDraft writes body as the draft to GitHub of thread t of change c (CheckDraftable),
-// as WriteReply does; a local line thread stays open (it has nothing to answer). The draft
-// is of c's head, written again too.
+// WriteDraft writes body as the draft to GitHub of thread t of change c (CheckDraftable) by
+// `by` (design.md 4.4), as writeDraft does; a local line thread stays open (it has nothing
+// to answer). The draft is of c's head, written again too.
 func WriteDraft(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
 	if err := t.CheckDraftable(c); err != nil {
 		return GHReply{}, err
@@ -417,6 +403,12 @@ func WriteDraft(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, 
 	return r, err
 }
 
+// writeDraft writes body as the draft of t: cur is the draft there is (nil: none, a new one
+// with id is made). inFlight: an operation sending cur is not finished, so it may not
+// change. An agent may not replace the user's draft; when it changes the body, the user's
+// choices to send it and to resolve the thread are taken back (what the user saw is not
+// what would be sent), and an open thread becomes addressed. The user's own edit keeps
+// them. It returns the draft to save; t is changed in place.
 func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
 	if err := ValidateReplyBody(body); err != nil {
 		return GHReply{}, err
@@ -461,20 +453,6 @@ func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	return r, nil
 }
 
-// SetPicked puts the draft in what to send, or takes it out (the user's a, design.md 4.5).
-func (r *GHReply) SetPicked(t Thread, on, inFlight bool, now time.Time) error {
-	if inFlight {
-		return ErrReplySending
-	}
-	if on {
-		if err := t.CheckReplyable(); err != nil {
-			return err
-		}
-	}
-	r.pick(on, now)
-	return nil
-}
-
 // pick puts r in what to send, or takes it out. Putting an agent's proposal in takes it
 // (design-agent.md 2 章: the user's a is accepting it).
 func (r *GHReply) pick(on bool, now time.Time) {
@@ -487,7 +465,8 @@ func (r *GHReply) pick(on bool, now time.Time) {
 	}
 }
 
-// SetPickedDraft is SetPicked for the draft of thread t of change c (CheckDraftable).
+// SetPickedDraft puts the draft of thread t of change c (CheckDraftable) in what to send,
+// or takes it out (the user's a, design.md 4.5).
 func (r *GHReply) SetPickedDraft(t Thread, c Change, on, inFlight bool, now time.Time) error {
 	if inFlight {
 		return ErrReplySending

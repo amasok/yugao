@@ -78,7 +78,7 @@ type unavailableError struct{ why string }
 
 func (e *unavailableError) Error() string { return e.why }
 
-// WithReviews gives the status the reader of its reviews (ReadWithReviews).
+// WithReviews gives the status the reader of its reviews (StatusAsk.Reviews).
 func (s *Status) WithReviews(r StatusReviewsReader) *Status {
 	s.reviews = r
 	return s

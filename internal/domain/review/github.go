@@ -80,12 +80,6 @@ func StarterRecorded(t Thread, firstID string, threads []Thread, replies []GHRep
 	return false
 }
 
-// BadPath reports whether a line thread has no position because GitHub's path or lines
-// were not of their form.
-func (t Thread) BadPath() bool {
-	return t.IsGitHub() && t.GH.Subject == SubjectLine && t.Anchor == nil
-}
-
 // The kinds of a GitHub comment.
 const (
 	KindReviewComment = "review_comment" // a comment of a review thread

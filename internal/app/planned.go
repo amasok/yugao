@@ -128,23 +128,9 @@ func (r *PlannedReads) end(name string) {
 	delete(r.reading, name)
 }
 
-// Read is ReadPlanned with r's marks.
-func (r *PlannedReads) Read(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
-	return readPlanned(ctx, r, reg, peeker)
-}
-
-// Of is PlannedOf with r's marks.
-func (r *PlannedReads) Of(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
-	return plannedOf(ctx, r, reg, peeker, name)
-}
-
-// ReadPlanned reads the planned branches of every registered repository (CrossPeekers at
-// once), in the registration's order.
-func ReadPlanned(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
-	return readPlanned(ctx, nil, reg, peeker)
-}
-
-func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
+// Read reads the planned branches of every registered repository (CrossPeekers at once), in
+// the registration's order, with r's marks.
+func (r *PlannedReads) Read(ctx context.Context, regPort PlannedRegistry, peeker HeadsPeeker) readmodel.StatusPlanned {
 	reg, err := regPort.Load(ctx)
 	if err != nil {
 		return readmodel.PlannedNotRead(err.Error())
@@ -159,16 +145,16 @@ func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 	}
 	var todos []todo
 	out := make([]readmodel.PlannedRepo, len(reg.Repos))
-	for i, r := range reg.Repos {
-		out[i] = readmodel.PlannedRepo{Key: r.RepoKey(), Name: r.Name}
-		if r.Duplicate || r.Form == FormMissing {
+	for i, repo := range reg.Repos {
+		out[i] = readmodel.PlannedRepo{Key: repo.RepoKey(), Name: repo.Name}
+		if repo.Duplicate || repo.Form == FormMissing {
 			continue
 		}
-		dir := plannedPlaces(reg, r)
+		dir := plannedPlaces(reg, repo)
 		if len(dir) == 0 {
 			continue
 		}
-		todos = append(todos, todo{idx: i, repo: r, dir: dir})
+		todos = append(todos, todo{idx: i, repo: repo, dir: dir})
 	}
 	sem := make(chan struct{}, CrossPeekers)
 	var wg sync.WaitGroup
@@ -178,20 +164,16 @@ func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			out[td.idx] = plannedRepo(ctx, reads, regPort, peeker, td.repo, td.dir)
+			out[td.idx] = plannedRepo(ctx, r, regPort, peeker, td.repo, td.dir)
 		}()
 	}
 	wg.Wait()
 	return readmodel.StatusPlannedOf(out)
 }
 
-// PlannedOf reads the planned branches of the one registered repository key/name (a status
-// run in the repository or one of its worktrees, the MCP server's).
-func PlannedOf(ctx context.Context, reg PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
-	return plannedOf(ctx, nil, reg, peeker, name)
-}
-
-func plannedOf(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
+// Of reads the planned branches of the one registered repository key/name (a status run in
+// the repository or one of its worktrees, the MCP server's), with r's marks.
+func (r *PlannedReads) Of(ctx context.Context, regPort PlannedRegistry, peeker HeadsPeeker, name string) readmodel.StatusPlanned {
 	reg, err := regPort.Load(ctx)
 	if err != nil {
 		return readmodel.PlannedNotRead(err.Error())
@@ -199,16 +181,16 @@ func plannedOf(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry
 	if why := plannedRefused(reg); why != "" {
 		return readmodel.PlannedNotRead(why)
 	}
-	for _, r := range reg.Repos {
-		if r.RepoKey() == name || r.Name == name {
-			if r.Duplicate || r.Form == FormMissing {
+	for _, repo := range reg.Repos {
+		if repo.RepoKey() == name || repo.Name == name {
+			if repo.Duplicate || repo.Form == FormMissing {
 				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
 			}
-			dir := plannedPlaces(reg, r)
+			dir := plannedPlaces(reg, repo)
 			if len(dir) == 0 {
 				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
 			}
-			return readmodel.StatusPlannedOf([]readmodel.PlannedRepo{plannedRepo(ctx, reads, regPort, peeker, r, dir)})
+			return readmodel.StatusPlannedOf([]readmodel.PlannedRepo{plannedRepo(ctx, r, regPort, peeker, repo, dir)})
 		}
 	}
 	return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())

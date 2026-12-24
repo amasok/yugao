@@ -175,20 +175,20 @@ func TestAttackThreadChoices(t *testing.T) {
 	noReply := ghThread()
 	noReply.GH.CanReply = false
 	r := GHReply{State: ReplyDraft}
-	if err := r.SetPicked(noReply, true, false, r0); err != ErrCannotReply {
+	if err := r.SetPickedDraft(noReply, Change{}, true, false, r0); err != ErrCannotReply {
 		t.Errorf("pick without reply: %v", err)
 	}
-	if err := r.SetPicked(noReply, false, false, r0); err != nil {
+	if err := r.SetPickedDraft(noReply, Change{}, false, false, r0); err != nil {
 		t.Errorf("unpick without reply: %v", err)
 	}
-	if err := r.SetPicked(line, true, true, r0); err != ErrReplySending {
+	if err := r.SetPickedDraft(line, Change{}, true, true, r0); err != ErrReplySending {
 		t.Errorf("pick while sending: %v", err)
 	}
 	if err := r.CheckDeletable(true); err != ErrReplySending {
 		t.Errorf("delete while sending: %v", err)
 	}
 	// A gone thread takes no reply.
-	if _, err := WriteReply(&gone, nil, actor.AgentCLI, "x", false, "rp_1", r0); err != ErrCannotReply {
+	if _, err := WriteDraft(&gone, Change{}, nil, actor.AgentCLI, "x", false, "rp_1", r0); err != ErrCannotReply {
 		t.Errorf("reply to a gone thread: %v", err)
 	}
 }

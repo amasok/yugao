@@ -67,7 +67,7 @@ func TestCrossAndStatusRunTheEnvsGH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = st.ReadWithReviews(ctx)
+	_, _ = st.ReadWith(ctx, askReviews)
 	if !ran() {
 		t.Error("OpenStatus(WithStatusReviews): the reading did not run the Env's gh")
 	}

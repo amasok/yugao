@@ -22,8 +22,8 @@ func laneItem(id string, lane review.Lane) readmodel.ApprovalItem {
 
 func listText(items ...readmodel.ApprovalItem) string {
 	var b bytes.Buffer
-	writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(readmodel.StatusFolder, time.Now(), "", items,
-		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK, Approvals: len(items)}}, 0), "")
+	writeApprovalList(&b, i18n.En, approvalListOf(readmodel.StatusFolder, time.Now(), items,
+		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK, Approvals: len(items)}}), "")
 	return b.String()
 }
 

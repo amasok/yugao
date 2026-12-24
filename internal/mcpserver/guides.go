@@ -59,46 +59,6 @@ var guideFields = map[fieldKey]bool{
 	field[readmodel.EventLine]("Summary"): true,
 }
 
-// keepFields are the fields whose JSON name looks like a guide's but that hold the
-// agent's, the user's or GitHub's words, or a fixed value, or that hold objects whose
-// own fields are in the tables: never through Text.
-var keepFields = map[fieldKey]bool{
-	// The agent's words.
-	field[readmodel.ReviewProposalItem]("Reason"):   true,
-	field[readmodel.ApprovalSend]("ProposedReason"): true,
-	// The conversation (the user's and the agents' words).
-	field[readmodel.Messages]("Messages"):     true,
-	field[readmodel.MessageResult]("Message"): true,
-	field[readmodel.Thread]("Messages"):       true, // a count
-	// The user's note on a request and the agent's own word on how it went.
-	field[readmodel.Request]("Note"):       true,
-	field[readmodel.Request]("ResultNote"): true,
-	// What is sent to GitHub, the code, the round's message.
-	field[readmodel.ApprovalSend]("Text"):             true,
-	field[readmodel.DiffLine]("Text"):                 true,
-	field[readmodel.OpenspecContent]("Text"):          true, // a file of the repository
-	field[readmodel.ChangeDetail]("LastRoundMessage"): true,
-	// What the sending recorded (GitHub's answers among them).
-	field[readmodel.ApprovalRecordedOp]("Message"): true,
-	field[readmodel.ApprovalRecordedOp]("Warning"): true,
-	// An approval's summary (of the change, its title among it).
-	field[readmodel.ApprovalItem]("Summary"): true,
-	// Fixed values.
-	field[readmodel.EventLine]("Reason"):             true, // failed or held
-	field[readmodel.EventLine]("Message"):            true, // a message's id
-	field[readmodel.StatusReviews]("DirectNoteKind"): true,
-	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
-	field[readmodel.TUIOpened]("Reason"):             true, // open_in_tui: not_running and the like
-	field[readmodel.TUIOpened]("HeldReason"):         true, // a word of the CLI's; always empty here
-	field[readmodel.GroupCreated]("ReasonKept"):      true, // whether the agent's reason was kept
-	field[readmodel.MergedStep]("Reason"):            true, // the kind of why a cleanup left something: dirty and the like
-	// Arrays of objects, whose fields are above.
-	field[readmodel.StatusPlanned]("Notes"):     true,
-	field[readmodel.StatusReviews]("MineNotes"): true,
-	field[readmodel.StatusReviews]("Notes"):     true,
-	field[readmodel.CrossRepo]("Summary"):       true, // counts only
-}
-
 // guideNode is where the guide fields are in the JSON of a type: the keys of an object
 // (a struct), or the elements of an array or the values of a map.
 type guideNode struct {

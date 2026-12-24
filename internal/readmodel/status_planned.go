@@ -93,8 +93,8 @@ func (n PlannedNote) RepoKey() string {
 	return n.Repo
 }
 
-// PlannedRepo is one repository's planned branches as read (app.PlannedOf), before they
-// are bounded and made safe to show.
+// PlannedRepo is one repository's planned branches as read (app.PlannedReads), before
+// they are bounded and made safe to show.
 type PlannedRepo struct {
 	Key                      string
 	Name                     string
