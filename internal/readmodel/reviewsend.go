@@ -219,6 +219,10 @@ type ReviewItem struct {
 	// outbox.MaxReviewLines at most. Left so, it is not the user's leaving out: the
 	// approval keeps it picked (it does not become a memo).
 	Capped bool `json:"-"`
+	// Suggested is the agent's suggestion to withdraw the draft (nil: none stands; a line
+	// comment's only, #318): the approval is refused when another stands then. Never in what
+	// an agent reads (approval show tells ApprovalSend.WithdrawSuggested alone).
+	Suggested *WithdrawSuggestion `json:"-"`
 	// Unpicked is set when UnpickBlocked put it out (the screen's memory only): a screen
 	// made again whose way of sending the user kept puts it back (RestoreUnpicked).
 	Unpicked bool `json:"-"`

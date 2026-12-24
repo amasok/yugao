@@ -146,6 +146,12 @@ func (m *Model) theirsLines(w int) []string {
 		// design-review.md 4.1: someone answered the threads the viewer started.
 		out = append(out, stWarn.Render(cut(tTheirsAnswered.F(l, g.Awaiting), w)))
 	}
+	if ov.Suggested > 0 {
+		// #318: the agent suggests withdrawing drafts accepted.
+		for _, s := range wrap("⚠ "+app.SuggestedNote(l, ov.Suggested), " ", w) {
+			out = append(out, stWarn.Render(s))
+		}
+	}
 	if ov.Withdrawn > 0 {
 		// #316: the agent withdrew drafts since the last review approved.
 		for _, s := range wrap("⚠ "+app.WithdrawnNote(l, ov.Withdrawn), " ", w) {

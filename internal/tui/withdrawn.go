@@ -5,11 +5,13 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The drafts an agent withdrew when it reviewed again (#316, openspec/changes/
@@ -25,7 +27,9 @@ var (
 	tWdWhy     = i18n.New("理由: %s", "why: %s")
 	tWdWhyHead = i18n.New("取り下げた理由 (agent の申告)", "why it was withdrawn (the agent says)")
 	tWdBy      = i18n.New("%[1]sに %[2]s が取り下げ", "withdrawn %[1]s by %[2]s")
-	tWdHeads   = i18n.New("書いたときの版 %s → 取り下げたときの版 %s", "written at %s, withdrawn at %s")
+	// tWdByYou is one the user withdrew as the agent suggested (suggested.go).
+	tWdByYou = i18n.New("%[1]sにあなたが取り下げ (%[2]s の提案)", "withdrawn %[1]s by you (suggested by %[2]s)")
+	tWdHeads = i18n.New("書いたときの版 %s → 取り下げたときの版 %s", "written at %s, withdrawn at %s")
 	// tWdOnThread is a thread's line where its draft was (threadcard.go).
 	tWdOnThread = i18n.New("取り下げた案 (agent タブの u で戻せます)", "withdrawn draft (u on the agent tab restores it)")
 	tWdRestored = i18n.New("戻した案", "restored")
@@ -120,10 +124,37 @@ func (m *Model) withdrawnRow(e agentEntry, open, tall bool, w int) []string {
 // withdrawnFlow are the right of a withdrawn draft: its heading, its thread's lines, its
 // text and why in grey frames, who withdrew it and when, and the heads then and now.
 func (t *agentTab) withdrawnFlow(m *Model, e agentEntry, w, room int) []string {
+	l, d := m.lang, e.wd
+	who := tWdBy.F(l, ago(l, m.opt.Now(), d.At), oneLine(d.WithdrawnBy))
+	if d.ByUser {
+		who = tWdByYou.F(l, ago(l, m.opt.Now(), d.At), oneLine(d.WithdrawnBy))
+	}
+	return t.reasonedFlow(m, e, reasonedDraft{thread: d.ThreadID, word: stHeader.Render(tWdRow.In(l)), by: d.WrittenBy, version: d.Version,
+		state: tWdRow.In(l), tone: stDim, body: d.Body, whyHead: tWdWhyHead.In(l), why: d.Reason,
+		foot: []string{who, tWdHeads.F(l, shortOID(d.Head), shortOID(d.WithdrawnHead))}}, w, room)
+}
+
+// reasonedDraft is a draft drawn with an agent's reason about it: one withdrawn, or one whose
+// withdrawing is suggested (suggested.go).
+type reasonedDraft struct {
+	thread, word string // its heading: the thread's id, and what it is (drawn)
+	by           termsafe.Text
+	version      int
+	state        string // the last words of its frame's heading
+	tone         lipgloss.Style
+	body         termsafe.Text
+	whyHead      string
+	why          termsafe.Text
+	foot         []string // under the frames
+}
+
+// reasonedFlow is d of row e drawn: its heading, its thread's lines, its text and why in a
+// frame each, and the lines under them.
+func (t *agentTab) reasonedFlow(m *Model, e agentEntry, d reasonedDraft, w, room int) []string {
 	l := m.lang
-	d := e.wd
 	sep := tSep.In(l)
-	head := []string{stHeader.Render(cut(" "+strings.Join([]string{m.entryWhere(e), short(d.ThreadID), tWdRow.In(l)}, sep), w))}
+	at := cut(" "+strings.Join([]string{m.entryWhere(e), short(d.thread), ""}, sep), w)
+	head := []string{stHeader.Render(at) + truncCells(d.word, max(w-cellWidth(at), 0), gl().Ellipsis)}
 	var body []string
 	if th := e.th; th != nil {
 		if isOutdated(*th) && th.Anchor != nil {
@@ -132,23 +163,22 @@ func (t *agentTab) withdrawnFlow(m *Model, e agentEntry, w, room int) []string {
 			body = m.codeLines(*th, w)
 		}
 	}
-	text := commentBlock{head: gl().Agent + " " + oneLine(d.WrittenBy) + " v" + itoa(max(d.Version, 1)) + sep + tWdRow.In(l), tone: stDim, mdWhole: true,
+	text := commentBlock{head: gl().Agent + " " + oneLine(d.by) + " v" + itoa(max(d.version, 1)) + sep + d.state, tone: d.tone, mdWhole: true,
 		body: func(indent string, width int) []string {
 			var b []string
-			if parts := review.HiddenParts(d.Body.String()); len(parts) > 0 {
+			if parts := review.HiddenParts(d.body.String()); len(parts) > 0 {
 				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(l, parts), width)))
 			}
-			return append(b, mdLinesWhole(m, d.Body, indent, width, m.raw)...)
+			return append(b, mdLinesWhole(m, d.body, indent, width, m.raw)...)
 		}}
-	why := commentBlock{head: tWdWhyHead.In(l), tone: stDim,
-		body: func(indent string, width int) []string { return wrap(d.Reason, indent, width) }}
+	why := commentBlock{head: d.whyHead, tone: stDim,
+		body: func(indent string, width int) []string { return wrap(d.why, indent, width) }}
 	for _, b := range []commentBlock{text, why} {
 		for _, s := range m.cardBlockLines(flowItem{block: b}, max(w-1, 1), 0, false) {
 			body = append(body, " "+s)
 		}
 	}
-	for _, s := range []string{tWdBy.F(l, ago(l, m.opt.Now(), d.At), oneLine(d.WithdrawnBy)),
-		tWdHeads.F(l, shortOID(d.Head), shortOID(d.WithdrawnHead))} {
+	for _, s := range d.foot {
 		body = append(body, " "+stDim.Render(cut(s, max(w-1, 1))))
 	}
 	return append(head, t.scrollFlow(body, max(room-1, 1), len(head), nil)...)

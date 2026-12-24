@@ -118,6 +118,9 @@ type DraftItem struct {
 	Proposal string `json:"proposal,omitempty"`
 	Picked   bool   `json:"picked"`
 	Memo     bool   `json:"memo,omitempty"`
+	// WithdrawSuggested is as ReplyDraft's: withdrawing the accepted draft is suggested and
+	// the user has not answered.
+	WithdrawSuggested bool `json:"withdraw_suggested,omitempty"`
 	// AcceptedAt is when the user accepted the plan, and Fixes are the thread's fix commits
 	// linked after it (a plan's only; design-thread.md 4.3). Fixes are left out with the body
 	// (BodyOmitted).

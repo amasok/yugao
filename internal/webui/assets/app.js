@@ -186,6 +186,7 @@
       yes_send: "送る",
       no_send: "送らない",
       cannot_send_k: "送れない",
+      withdraw_suggested: "取り下げの提案あり",
       why: "わけ",
       resolve_thread: "スレッドの解決",
       yes: "する",
@@ -410,6 +411,7 @@
       yes_send: "send",
       no_send: "do not send",
       cannot_send_k: "Cannot send",
+      withdraw_suggested: "withdrawal suggested",
       why: "Why",
       resolve_thread: "Resolve the thread",
       yes: "yes",
@@ -1223,6 +1225,7 @@
         const on = sd.selected === undefined || sd.selected === null || !!sd.selected;
         checkbox(line, sd.label || it.key, on, !on && !it.can_pick, (v) => choose(sc, { what: "item", key: it.key, on: v }));
         if (!it.can_pick && !on) line.appendChild(el("span", "  " + (sd.why || t("cannot_send")), "why"));
+        if (sd.withdraw_suggested) line.appendChild(el("span", "  ⚠ " + t("withdraw_suggested"), "warn-note"));
         if (it.key.indexOf("reply:") === 0) {
           checkbox(line, t("resolve_too"), !!sd.resolve, !sd.resolve && !it.can_resolve, (v) => choose(sc, { what: "resolve", key: it.key, on: v }));
         }
@@ -1290,6 +1293,10 @@
       dl(d, t("sends"), sd.label + (sd.label_external ? t("github_name") : ""));
       if (sd.author || sd.author_kind) dl(d, t("writer"), (sd.author || "?") + (sd.author_kind ? " (" + sd.author_kind + ")" : ""));
       if (sd.selected !== undefined && sd.selected !== null) dl(d, t("send_or"), sd.selected ? t("yes_send") : t("no_send"));
+      if (sd.withdraw_suggested) { // (why is on the TUI only, #318)
+        dl(d, t("note"), "⚠ " + t("withdraw_suggested"));
+        d.lastElementChild.classList.add("warn-note");
+      }
       if (sd.can_send === false) dl(d, t("cannot_send_k"), sd.why || t("cannot_send"));
       else if (sd.why) dl(d, t("why"), sd.why);
       if (sd.resolve !== undefined && sd.resolve !== null) dl(d, t("resolve_thread"), sd.resolve ? t("yes") : t("no"));

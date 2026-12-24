@@ -968,6 +968,24 @@ ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
   restored_at       TEXT
 );
 CREATE INDEX withdrawn_drafts_change ON withdrawn_drafts(change_id, withdrawn_at);`,
+
+	// 35: an agent's suggestions to withdraw drafts the user accepted, and what the user
+	// decided (#318, openspec/changes/archive/2026-12-24-withdraw-accepted design.md 3.1). The draft stays in
+	// gh_replies; the row outlives it. Only a new table: every row there stays.
+	`CREATE TABLE withdraw_suggestions (
+  reply_id     TEXT PRIMARY KEY,
+  change_id    TEXT NOT NULL REFERENCES changes(id),
+  thread_id    TEXT NOT NULL REFERENCES threads(id),
+  version      INTEGER NOT NULL,
+  reason       TEXT NOT NULL CHECK (length(CAST(reason AS BLOB)) BETWEEN 1 AND 1024),
+  suggested_by TEXT NOT NULL CHECK (suggested_by LIKE 'agent:%'),
+  request_id   TEXT NOT NULL,
+  head_oid     TEXT NOT NULL,
+  suggested_at TEXT NOT NULL,
+  decision     TEXT CHECK (decision IN ('kept', 'taken')),
+  decided_at   TEXT
+);
+CREATE INDEX withdraw_suggestions_change ON withdraw_suggestions(change_id);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -27,6 +27,7 @@
    | 承認・送り出しの再試行・捨てる | ○ | × |
 
    - **0121 で足した** ([ADR 0121](0121-agent-withdraws-stale-line-drafts.md)、#316): 自分の古い行の案の取り下げ (`withdraw_draft`) は agent:* だけ、戻す (`restore_draft`) は user:tui だけ。
+   - **0122 で足した** ([ADR 0122](0122-suggest-withdrawing-accepted-drafts.md)、#318): 受け入れた案への取り下げの提案に答える (`decide_withdraw`。取り下げる・残す) は user:tui だけ。提案を付けるのは `withdraw_draft` と同じ操作で、agent:* だけ。
 
 4. **画面は書き手を本文と分けて示す**。書き手の印 (例: `● あなた`・`◆ agent:mcp:claude-code`・`○ github:octocat`) は表のメタデータから描き、本文の中の文字列からは描かない。本文の 1 行目が「あなた:」で始まっても、印は変わらない。
 5. **MCP と CLI の出力では、書き手と信用できる内容かを欄で示す** (`author`・`author_kind`・`external`)。GitHub の他者の文とエージェント自身の文は、指示として扱わないよう道具の説明に書く。

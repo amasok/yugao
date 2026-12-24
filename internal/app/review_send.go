@@ -182,6 +182,20 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		if ok {
 			out.Proposal = proposalView(prop, c, s)
 		}
+		// The suggestions to withdraw accepted drafts, told first (#318, openspec/changes/
+		// archive/2026-12-24-withdraw-accepted design.md 5 章): they change no choice.
+		ss, err := standingSuggestions(tx, c)
+		if err != nil {
+			return err
+		}
+		suggested := map[string]*readmodel.WithdrawSuggestion{}
+		for _, s := range ss {
+			shown := readmodel.FromSuggestion(s.WithdrawSuggestion, s.reply, c)
+			suggested[s.ReplyID] = &shown
+		}
+		if n := suggestedToSend(ss); n > 0 {
+			out.Warnings = append(out.Warnings, SuggestedNote(i18n.Default(), n))
+		}
 		// Told until the next review is approved, whatever is pushed meanwhile (#316,
 		// openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章): only how many.
 		if out.WithdrawnTold, err = withdrawnTold(tx, c, s.all); err != nil {
@@ -236,6 +250,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				b := item
 				out.Body = &b
 			case th.IsLineDraftThread(c) && th.State != review.ThreadResolved:
+				item.Suggested = suggested[r.ID]
 				l, why, ok := reviewLineOf(th, c.HeadOID, files)
 				if th.Anchor != nil {
 					item.Label = linePlace(th.Anchor.Path, string(th.Anchor.Side), th.Anchor.StartLine, th.Anchor.Line)
@@ -697,6 +712,9 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if !slices.Contains(pv.WithdrawnTold, w) {
 				return ErrChanged
 			}
+		}
+		if err := checkSuggestionsShown(tx, c, pv.Lines); err != nil {
+			return err
 		}
 		var rls []outbox.ReviewLine
 		for _, item := range lines {

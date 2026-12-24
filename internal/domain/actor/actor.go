@@ -235,6 +235,10 @@ const (
 	// waiting: the user's only, the TUI's.
 	OpWithdrawDraft Op = "withdraw_draft"
 	OpRestoreDraft  Op = "restore_draft"
+	// OpDecideWithdraw answers an agent's suggestion to withdraw a draft the user accepted
+	// (#318, ADR 0122), withdrawing or keeping it: the user's only, the TUI's. Suggesting is
+	// OpWithdrawDraft's.
+	OpDecideWithdraw Op = "decide_withdraw"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -247,6 +251,7 @@ var Ops = []Op{
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
+	OpDecideWithdraw,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -301,6 +306,7 @@ var table = map[Op][]Kind{
 	OpAutoRequest:       {KindAuto},
 	OpWithdrawDraft:     {KindAgent},
 	OpRestoreDraft:      {KindUser},
+	OpDecideWithdraw:    {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -356,13 +362,14 @@ func MineOnly(op Op) bool { return mineOnly[op] }
 
 // theirsOnly are mineOnly's other side: the operations of another person's pull request
 // only (the review sent to it, an agent's proposal of that review's kind, #168
-// design.md 3.1, and the withdrawing and restoring of its line drafts, #316). They are
+// design.md 3.1, and the withdrawing and restoring of its line drafts, #316, #318). They are
 // refused on one's own, whoever the writer is.
 var theirsOnly = map[Op]bool{
-	OpApproveReview: true,
-	OpProposeReview: true,
-	OpWithdrawDraft: true,
-	OpRestoreDraft:  true,
+	OpApproveReview:  true,
+	OpProposeReview:  true,
+	OpWithdrawDraft:  true,
+	OpRestoreDraft:   true,
+	OpDecideWithdraw: true,
 }
 
 // TheirsOnly reports whether op is an operation of another person's pull request only (the

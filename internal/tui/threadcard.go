@@ -93,6 +93,7 @@ type flowItem struct {
 type flowNote struct {
 	id, text string
 	fix      bool
+	warn     bool // not grey: something waits for the user (suggested.go)
 }
 
 // threadFlow is th's flow (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.2): its
@@ -165,7 +166,11 @@ func flowOf(m *Model, th readmodel.Thread, plan bool) []flowItem {
 			continue
 		}
 		r := ghDraft(th)
-		tail = append(tail, flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting", tail: true})
+		it := flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting", tail: true}
+		if r != nil && r.WithdrawSuggested {
+			it.notes = []flowNote{{id: "suggested", text: tSugOnThread.In(m.lang), warn: true}}
+		}
+		tail = append(tail, it)
 	}
 	if th.Withdrawn && len(tail) == 0 {
 		// Where the draft the agent withdrew was: the agent tab has it (withdrawn.go).
@@ -534,7 +539,11 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 			if n.fix && opt.fixKey {
 				s += tFixLineKey.In(m.lang)
 			}
-			out = append(out, cardLine{text: stDim.Render(cut(s, opt.width)), block: n.id})
+			st := stDim
+			if n.warn {
+				st = stWarn
+			}
+			out = append(out, cardLine{text: st.Render(cut(s, opt.width)), block: n.id})
 		}
 	}
 	more("")

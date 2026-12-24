@@ -26,15 +26,17 @@ type WithdrawInput struct {
 // WithdrawDraft takes back by's own line draft, waiting for the user, on another person's
 // pull request (design.md 2 章): every condition is checked and the draft moved to the
 // withdrawn ones in one transaction, or nothing changes. The thread, its plan, its talk and
-// the turn stay as they are.
-func (r *Review) WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawInput) error {
+// the turn stay as they are. Of a draft the user accepted, nothing goes: withdrawing it is
+// only suggested to the user (suggested; openspec/changes/archive/2026-12-24-withdraw-accepted
+// design.md 2 章), as the draft read in the transaction decides.
+func (r *Review) WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawInput) (suggested bool, err error) {
 	if err := actor.Check(by, actor.OpWithdrawDraft); err != nil {
-		return err
+		return false, err
 	}
 	if err := review.ValidateWithdrawReason(in.Reason); err != nil {
-		return inputErr("reason", err)
+		return false, inputErr("reason", err)
 	}
-	return r.store.Update(ctx, func(tx Tx) error {
+	err = r.store.Update(ctx, func(tx Tx) error {
 		th, c, err := loadThread(tx, in.Thread)
 		if err != nil {
 			return err
@@ -73,11 +75,21 @@ func (r *Review) WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawI
 		if err != nil {
 			return err
 		}
-		if err := review.CheckWithdrawable(w); err != nil {
+		check := review.CheckWithdrawable
+		if suggested = w.Suggests(); suggested {
+			check = review.CheckSuggestable
+		}
+		if err := check(w); err != nil {
 			if req.CheckLink(by, c.ID) != nil || errors.Is(err, review.ErrWithdrawNotReview) {
 				return inputErr("request", err)
 			}
 			return inputErr("thread", err)
+		}
+		if suggested {
+			if err := tx.PutSuggestion(review.NewSuggestion(w, in.Reason, r.now())); err != nil {
+				return err
+			}
+			return r.touchRequest(tx, by, req.ID, c.ID)
 		}
 		if err := tx.KeepVersion(review.ReplyVersionOf(*w.Reply)); err != nil {
 			return err
@@ -100,10 +112,11 @@ func (r *Review) WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawI
 		}
 		return r.touchRequest(tx, by, req.ID, c.ID)
 	})
+	return suggested && err == nil, err
 }
 
-// withdrawalOf reads what review.CheckWithdrawable decides on for the draft of thread th of
-// change c (none: Reply nil), withdrawn by by in request req.
+// withdrawalOf reads what review.CheckWithdrawable and CheckSuggestable decide on for the
+// draft of thread th of change c (none: Reply nil), withdrawn by by in request req.
 func withdrawalOf(tx ReadTx, th review.Thread, c review.Change, req review.Request, by actor.Actor) (review.Withdrawal, error) {
 	w := review.Withdrawal{Thread: th, Change: c, Request: req, By: by}
 	cur, ok, err := tx.LiveReply(th.ID)
@@ -115,6 +128,12 @@ func withdrawalOf(tx ReadTx, th review.Thread, c review.Change, req review.Reque
 		return w, err
 	}
 	if w.ReplyRequest, err = tx.ReplyRequest(cur.ID); err != nil {
+		return w, err
+	}
+	if w.HasWithdrawn, err = tx.HasWithdrawnRow(cur.ID); err != nil {
+		return w, err
+	}
+	if w.Suggested, w.Kept, err = tx.HasSuggestionRow(cur.ID); err != nil {
 		return w, err
 	}
 	was, _, err := tx.Withdrawn(cur.ID)
@@ -182,7 +201,7 @@ func seenReply(tx ReadTx, th review.Thread, seen int) (review.GHReply, bool, err
 		return cur, false, werr
 	}
 	for _, w := range ws {
-		if w.ThreadID == th.ID && w.Version == seen && !w.Restored() {
+		if w.ThreadID == th.ID && w.Version == seen && !w.Restored() && !w.ByUser {
 			return cur, false, review.ErrDraftWithdrawn
 		}
 	}
@@ -204,7 +223,8 @@ func hasWithdrawn(tx ReadTx, th review.Thread) (bool, error) {
 // withdrawnTold are the ids of the drafts of change c, another person's pull request, an
 // agent withdrew since the user last approved sending its review (ops: the change's
 // operations) and the user did not put back: what the overview and the screen to send tell
-// the number of (design.md 5 章). A push of the author's does not move it.
+// the number of (design.md 5 章). A push of the author's does not move it. Those the user
+// withdrew, as the agent suggested, are not told: the user knows.
 func withdrawnTold(tx ReadTx, c review.Change, ops []outbox.Op) ([]string, error) {
 	if !c.IsTheirs() {
 		return nil, nil
@@ -216,7 +236,7 @@ func withdrawnTold(tx ReadTx, c review.Change, ops []outbox.Op) ([]string, error
 	approved := reviewApprovedAt(ops)
 	var out []string
 	for _, w := range ws {
-		if w.ToldAfter(approved) {
+		if w.ToldAfter(approved) && !w.ByUser {
 			out = append(out, w.ReplyID)
 		}
 	}
@@ -255,7 +275,8 @@ func (q *Query) WithdrawnDrafts(ctx context.Context, viewer actor.Actor, changeR
 }
 
 // oldDrafts are the drafts viewer may withdraw in the request req it took of change c, by
-// the conditions of WithdrawDraft (design.md 7.3): only told, checked again then.
+// the conditions of WithdrawDraft (design.md 7.3), and those accepted whose withdrawing it
+// may suggest: only told, checked again then.
 func oldDrafts(tx ReadTx, viewer actor.Actor, c review.Change, req review.Request) ([]readmodel.OldDraft, error) {
 	if !viewer.Can(actor.OpWithdrawDraft) || req.Kind != review.RequestReview || c.CheckOp(actor.OpWithdrawDraft) != nil ||
 		req.CheckLink(viewer, c.ID) != nil || checkLocal(tx, c) != nil {
@@ -278,10 +299,15 @@ func oldDrafts(tx ReadTx, viewer actor.Actor, c review.Change, req review.Reques
 		if err != nil {
 			return nil, err
 		}
-		if review.CheckWithdrawable(w) != nil {
+		old := readmodel.OldDraftOf(th)
+		check := review.CheckWithdrawable
+		if old.Accepted = w.Suggests(); old.Accepted {
+			check = review.CheckSuggestable
+		}
+		if check(w) != nil {
 			continue
 		}
-		if out = append(out, readmodel.OldDraftOf(th)); len(out) == review.MaxLineDrafts {
+		if out = append(out, old); len(out) == review.MaxLineDrafts {
 			break
 		}
 	}

@@ -81,14 +81,14 @@ var (
 		"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。"+
 		"plan はスレッドの対応案 (直し方の方針、GitHub に送らない) で、ローカルのスレッドにも置ける。body と plan のどちらかが要り、両方なら一緒に置く。"+
 		"PR の題・本文のスレッド (about) には、書き換え案だけを置ける: plan・base と、new_title・new_body。"+
-		"discard: true と reason・request で、頼まれた見直しの中で、前の版に書いた自分の行の案のうち要らなくなったものを取り下げる。%s",
+		"discard: true と reason・request で、頼まれた見直しの中で、前の版に書いた自分の行の案のうち要らなくなったものを取り下げる (ユーザーが受け入れた案なら、取り下げの提案になる)。%s",
 		"Write a draft reply to GitHub in a thread the user handed over (origin: github, the conversation included), replacing any draft there. "+
-			"Nothing is sent to GitHub until the user approves in the TUI. An open thread becomes addressed. A draft the user wrote or accepted cannot be replaced (tell the user with `reply`). "+
-			"On another person's pull request (role: theirs), a place (path, line, start_line, side) instead of thread drafts a line comment there (only a line in the diff); "+
+			"Nothing is sent until the user approves in the TUI. An open thread becomes addressed. A draft the user wrote or accepted cannot be replaced (tell them with `reply`). "+
+			"On another person's pull request (role: theirs), a place (path, line, start_line, side) instead of thread drafts a line comment there (a line in the diff); "+
 			"a draft in the conversation thread is the review's body. Only the user decides the review's kind. "+
 			"plan: how to fix the thread, never sent, on a local one too; give body, plan or both. "+
 			"A thread about the title or body (about) takes a rewrite only: plan, base, new_title, new_body. "+
-			"discard: true with reason and request: in a review asked of you, withdraw your own line proposal of an earlier head that is no longer needed.%s")
+			"discard: true, reason, request: in a review asked of you, withdraw your stale line proposal of an earlier head (an accepted one: only suggested to the user).%s")
 	dSyncReviews = i18n.New("PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。"+
 		"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。",
 		"Fetch the new reviews on GitHub of a published change (GitHub is only read). At most once in 60 seconds for the same change (sooner: fresh: false and retry_after_sec, without asking). "+
@@ -188,13 +188,13 @@ var (
 		"修正 (kind: fix) は yugao が作った worktree (worktree) とブランチ (branch) で直してコミットし、finish_request の commit に渡す (push はしない。push するのはユーザーの承認のあと yugao)。"+
 		"worktree の無い修正 (PR の前) は、変更のブランチ branch の上で直接コミットし、コミットごとに Yugao-Thread: <スレッドの id> の行を書き、commit なしで終える。"+
 		"messages のあるスレッドは、直す前に list_messages の thread で指摘を読む。review はスレッドなし (PR の前なら get_diff を読み、気づいたことを add_comment で)。ask もスレッドなし。"+
-		"old_drafts は前の版の自分の案。受け取ったあとの取り込みで head が動いたら、list_drafts で自分の前の案を見直す。%s",
+		"old_drafts は前の版の自分の案 (accepted: true はユーザーが受け入れたもの)。受け取ったあとの取り込みで head が動いたら、list_drafts で自分の前の案を見直す。%s",
 		"Take a request waiting. Refused if another agent took it first (only one takes it). "+
 			"Returns the request and its threads (only the comments the user handed over; with origin: auto, only those of the repository's people and the user). The writer is this server, not chosen by an argument. "+
 			"For a fix (kind: fix), fix and commit in the worktree (worktree) and branch (branch) yugao made, then pass the commit to finish_request's commit (do not push: yugao pushes after the user approves). "+
 			"A fix with no worktree (before the pull request): commit directly on the change's branch, branch, with a Yugao-Thread: <thread id> line in each commit, and finish without commit. "+
 			"For a thread with messages, read what was pointed out with list_messages' thread before fixing. review: no threads (before the pull request, read get_diff and write what you find with add_comment). ask: no threads. "+
-			"old_drafts: your proposals of an earlier head. When a sync after taking it moves the head, look over your earlier proposals with list_drafts.%s")
+			"old_drafts: your proposals of an earlier head (accepted: true: the user accepted it). When a sync after taking it moves the head, look over your earlier proposals with list_drafts.%s")
 	dFinishRequest = i18n.New("受け取った頼みごとを終える: result は done・failed・withdraw (取り下げる)。note (4 KiB まで) はユーザーに見せる一言。"+
 		"受け取ったあなただけが、作業中の間だけ終えられる。ユーザーが取り消した頼みごとは断る。受け入れ・承認・送るのはユーザーだけ。"+
 		"commit は worktree のある修正だけ (無い修正に付けると断り、作業中のまま)。"+
