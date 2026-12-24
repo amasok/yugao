@@ -183,6 +183,18 @@ func TestOverlayAnswers(t *testing.T) {
 	}
 }
 
+// The input takes no paste while its Markdown is drawn; the word after / does not either.
+func TestOverlayPasteUnderPreview(t *testing.T) {
+	t.Parallel()
+	m := searchModel()
+	m.openInput(inputState{})
+	m.mo.slash, m.input.preview = true, true
+	m.Update(tea.PasteMsg{Content: "x"})
+	if m.mo.word != "" {
+		t.Errorf("pasted under the input: %q", m.mo.word)
+	}
+}
+
 // Two at once stop what either stops: a late question over a screen typed in still leaves
 // the letters taken. (The two questions are one field, and two screens cover each other.)
 func TestOverlayAnswersOfTwo(t *testing.T) {

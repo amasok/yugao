@@ -16,7 +16,9 @@ type lineInput struct {
 	cut   bool                // what passes max is cut; else what comes on less than max is taken whole
 }
 
-// The entries. The differences between them are as they came to be, not all of them meant.
+// The entries. The differences between them are as they came to be, not all of them meant
+// (termsafe.Visible finds nothing left to show after termsafe.String: with or without it,
+// the text is the same).
 var (
 	filterInput     = lineInput{max: 100, clean: cleanVisible}    // of the cross-repo view's lists
 	listFilterInput = lineInput{max: 100, clean: termsafe.String} // of a repository's list
