@@ -20,7 +20,10 @@ import (
 //   - the check comes before the write, in the write's block or one around it, with the
 //     function's own writer, and a refusal returns.
 //
-// Which operation is checked is not looked at: the use cases' own tests do that.
+// Which operation is checked is not looked at: the use cases' own tests do that. Nor are
+// these followed: a write called through a function kept in a field or a map (opHandlers), a
+// refusal that a function on the way takes and does not return, and a second writer inside a
+// struct that is given.
 
 // loopCheckers are the functions taken as a check of their writer though they check it in a
 // loop (which may go round no times), and why that is enough.
@@ -66,7 +69,7 @@ func TestEveryWriterIsChecked(t *testing.T) {
 			out = append(out, name+": in loopCheckers, but it does not check its writer in a loop (take it out)")
 		}
 	}
-	report(t, out, "use cases that write to the store with a writer not checked (call actor.Check first, ADR 0101)")
+	report(t, out, "use cases that write to the store with a writer not checked (call actor.Check first: at the start of the function, with the parameter itself and not a copy, returning the refusal; ADR 0101)")
 }
 
 // writers is what is known of the functions of one package (internal/app).

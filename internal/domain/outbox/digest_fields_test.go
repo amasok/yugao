@@ -266,66 +266,145 @@ func constsOf(t *testing.T, typ string) []string {
 }
 
 // approvedOps are the operations of approvals made with everything they may hold: each kind
-// of each approval, as it is queued.
-func approvedOps(t *testing.T) []Op {
+// of each approval, as it is queued. The approvals are returned too:
+// TestApprovedOpsGiveEverything checks that nothing is missing in them.
+func approvedOps(t *testing.T) (out []Op, approvals []any) {
 	t.Helper()
 	at := time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC)
 	viewer := Viewer{ID: "U_me", Login: "me"}
 	token := strings.Repeat("a", TokenLen)
 	users, teams := []Reviewer{{ID: "U_a", Login: "alice"}}, []TeamReviewer{{ID: "T_a", Slug: "octo/core"}}
-	var out []Op
-	add := func(ops []Op, err error) {
+	add := func(approval any, ops []Op, err error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, ops...)
+		out, approvals = append(out, ops...), append(approvals, approval)
 	}
 
 	f := filled(t, Fingerprint{}).(Fingerprint)
 	f.TaskLink, f.Lang = TaskURL("1201"), "ja"
-	add(NewApproval(Approval{PushID: "op_1", CreateID: "op_2", RequestID: "op_3", Token: token, By: actor.UserTUI, At: at,
-		Remote: "origin", RepoID: "R_1", Viewer: viewer, Values: f, Users: users, Teams: teams}))
+	publish := Approval{ChangeID: "c_1", ApprovalID: "ap_1", PushID: "op_1", CreateID: "op_2", RequestID: "op_3", Token: token,
+		By: actor.UserTUI, At: at, Remote: "origin", RepoID: "R_1", Viewer: viewer, Values: f, Users: users, Teams: teams}
+	ops, err := NewApproval(publish)
+	add(publish, ops, err)
 
 	// Whole is filled in every field: the constructors must empty what is one operation's own.
 	for _, pending := range []bool{false, true} {
 		whole := filled(t, RespondPayload{}).(RespondPayload)
 		whole.Lang, whole.Mode = "ja", ""
-		talk := RespondOp{Kind: KindComment, ID: "op_4", Token: token, ReplyID: "r_2", Body: "talk"}
+		talk := RespondOp{Kind: KindComment, Target: "t_2", ID: "op_4", Token: token, ReplyID: "r_2", Body: "talk"}
 		if pending {
 			whole.Mode, talk.Kind = ModePending, KindReviewBody
 		}
-		add(NewRespondApproval(RespondApproval{By: actor.UserTUI, At: at, Viewer: viewer, Whole: whole, PushID: "op_1", PendingID: "op_2",
+		respond := RespondApproval{ChangeID: "c_1", ApprovalID: "ap_1", By: actor.UserTUI, At: at, Viewer: viewer, Whole: whole,
+			PushID: "op_1", PendingID: "op_2",
 			Ops: []RespondOp{
-				{Kind: KindReply, ID: "op_3", Token: token, ThreadNodeID: "PRRT_1", ReplyID: "r_1", Body: "done"}, talk,
-				{Kind: KindResolve, ID: "op_5", ThreadNodeID: "PRRT_1"},
+				{Kind: KindReply, Target: "t_1", ID: "op_3", Token: token, ThreadNodeID: "PRRT_1", ReplyID: "r_1", Body: "done"}, talk,
+				{Kind: KindResolve, Target: "t_1", ID: "op_5", ThreadNodeID: "PRRT_1"},
 				{Kind: KindRequest, ID: "op_6", Reviewers: users, Teams: teams},
-			}}))
+			}}
+		ops, err := NewRespondApproval(respond)
+		add(respond, ops, err)
 
-		review := filled(t, ReviewPayload{}).(ReviewPayload)
+		all := filled(t, ReviewPayload{}).(ReviewPayload)
 		event := EventComment
-		review.Mode = ModeSubmit
+		all.Mode = ModeSubmit
 		if pending {
-			review.Mode, event = ModePending, ""
+			all.Mode, event = ModePending, ""
 		}
-		add(NewReviewApproval(ReviewApproval{By: actor.UserTUI, At: at, Viewer: viewer, Whole: review, Event: event,
+		review := ReviewApproval{ChangeID: "c_1", ApprovalID: "ap_1", By: actor.UserTUI, At: at, Viewer: viewer, Whole: all, Event: event,
 			Body:     &ReviewBody{ThreadID: "t_1", ReplyID: "r_1", Body: "all"},
 			Lines:    []ReviewLine{{ThreadID: "t_2", ReplyID: "r_2", Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 2, Body: "here"}},
 			Replies:  []ReviewReply{{ThreadID: "t_3", ThreadNodeID: "PRRT_3", ReplyID: "r_3", Body: "yes", ID: "op_8", Token: token}},
 			Resolves: []ReviewResolve{{ThreadID: "t_3", ThreadNodeID: "PRRT_3", ID: "op_9"}},
-			OpIDs:    []string{"op_1", "op_2", "op_3"}, Tokens: []string{token, token}}))
+			OpIDs:    []string{"op_1", "op_2", "op_3"}, Tokens: []string{token, token}}
+		ops, err = NewReviewApproval(review)
+		add(review, ops, err)
 	}
 
 	hash := strings.Repeat("a", 64)
-	add(NewMergeApproval(MergeApproval{ID: "op_1", DeleteID: "op_2", By: actor.UserTUI, At: at, Viewer: viewer, Merge: MergePayload{
+	merge := MergeApproval{ChangeID: "c_1", ApprovalID: "ap_1", ID: "op_1", DeleteID: "op_2", By: actor.UserTUI, At: at, Viewer: viewer, Merge: MergePayload{
 		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", Branch: "feat/x", HeadOID: "bbb", BaseBranch: "main",
 		BaseRepo: "octo/hello", Method: MethodSquash, Cleanup: &MergeCleanup{GHBranch: true,
-			Base:   &CleanupBase{Branch: "main", OID: strings.Repeat("a", 40), URL: "https://github.com/octo/hello.git", Runs: hash},
-			Branch: "feat/x"}}}))
+			Base:     &CleanupBase{Branch: "main", OID: strings.Repeat("a", 40), Worktree: "/w/main", URL: "https://github.com/octo/hello.git", Runs: hash},
+			Fix:      &CleanupTree{Path: "/w/fix", Branch: "yugao/fix-3"},
+			Worktree: &CleanupTree{Path: "/w/x", Branch: "feat/x", Ignored: &CleanupIgnored{Count: 1, Digest: hash}},
+			Branch:   "feat/x"}}}
+	ops, err = NewMergeApproval(merge)
+	add(merge, ops, err)
 
-	add(NewEditApproval(EditApproval{ID: "op_1", By: actor.UserTUI, At: at, Viewer: viewer, Edit: EditPayload{
+	edit := EditApproval{ChangeID: "c_1", ApprovalID: "ap_1", ID: "op_1", By: actor.UserTUI, At: at, Viewer: viewer, Edit: EditPayload{
 		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", SetTitle: true, BeforeTitle: "a", AfterTitle: "b",
-		SetBody: true, BeforeBody: "c", AfterBody: "d", ProposedBy: "agent:cli"}}))
+		SetBody: true, BeforeBody: "c", AfterBody: "d", ProposedBy: "agent:cli"}}
+	ops, err = NewEditApproval(edit)
+	add(edit, ops, err)
+	return out, approvals
+}
+
+// Every field of the approvals of approvedOps, and of the package's structs in them, is set
+// in at least one value of its type. A new field that is not given there is empty in every
+// operation, and would be taken for another kind's: not looked for in the fingerprint.
+func TestApprovedOpsGiveEverything(t *testing.T) {
+	t.Parallel()
+	_, approvals := approvedOps(t)
+	for _, f := range neverSet(approvals...) {
+		t.Errorf("%s: no approval of approvedOps has it: give it a value there first, then see whether the fingerprint has it", f)
+	}
+}
+
+func TestNeverSetFinds(t *testing.T) {
+	t.Parallel()
+	got := neverSet(RespondApproval{ChangeID: "c", Ops: []RespondOp{{Kind: KindReply, ID: "a"}, {Target: "t", Body: "b"}}},
+		MergePayload{Cleanup: &MergeCleanup{Base: &CleanupBase{OID: "o"}}})
+	for _, f := range []string{"RespondApproval.ApprovalID", "RespondOp.Token", "RespondOp.Teams", "MergePayload.Owner", "MergeCleanup.Fix", "CleanupBase.URL"} {
+		if !slices.Contains(got, f) {
+			t.Errorf("%s: never set, but not found in %q", f, got)
+		}
+	}
+	for _, f := range []string{"RespondApproval.ChangeID", "RespondOp.Kind", "RespondOp.Target", "RespondOp.Body", "MergePayload.Cleanup", "CleanupBase.OID"} {
+		if slices.Contains(got, f) {
+			t.Errorf("%s: set, but found", f)
+		}
+	}
+}
+
+// neverSet are the fields ("Type.Field") of the package's structs in values that are empty in
+// every value of their type.
+func neverSet(values ...any) []string {
+	set := map[string]bool{}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type().PkgPath() != reflect.TypeFor[Op]().PkgPath() {
+				return // a time.Time: one value
+			}
+			for i := range v.NumField() {
+				name := v.Type().Name() + "." + v.Type().Field(i).Name
+				set[name] = set[name] || !v.Field(i).IsZero()
+				walk(v.Field(i))
+			}
+		}
+	}
+	for _, v := range values {
+		walk(reflect.ValueOf(v))
+	}
+	var out []string
+	for name, ok := range set {
+		if !ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -354,7 +433,8 @@ func emptyFieldsOf(t *testing.T, c digestCase) map[string]bool {
 	t.Helper()
 	empty := map[string]bool{}
 	n := 0
-	for _, o := range approvedOps(t) {
+	ops, _ := approvedOps(t)
+	for _, o := range ops {
 		a := o.ApprovalKind
 		if a == "" {
 			a = ApprovalPublish
@@ -414,7 +494,7 @@ func TestDigestFieldsOfAnotherKindAreEmpty(t *testing.T) {
 		slices.Sort(got)
 		slices.Sort(w)
 		if !slices.Equal(got, w) {
-			t.Errorf("%s: the fields left empty are %q, want %q", c.name(), got, w)
+			t.Errorf("%s: the fields left empty are %q, want %q (a new field: have approvedOps give it a value and the New*Approval put it in the payload; only one that is another kind's goes in want, and is then not looked for in this kind's fingerprint)", c.name(), got, w)
 		}
 	}
 }
