@@ -135,15 +135,6 @@ func (t *agentTab) suggestedFlow(m *Model, e agentEntry, w, room int) []string {
 	return t.reasonedFlow(m, e, d, w, room)
 }
 
-// suggestedKeys is the keys' line on a row of the section.
-func (t *agentTab) suggestedKeys(m *Model, e agentEntry) string {
-	items := []i18n.Text{tSugKeyAll, tSugKeyOne, tSugKeyKeep}
-	if e.th != nil {
-		items = append(items, tKeyEditIt, tAgentKeyDiff)
-	}
-	return hintJoin(m.lang, items...)
-}
-
 // suggestedKey takes the keys of a row of the section (design-screen.md 1.2); false: the key
 // is the tab's own.
 func (t *agentTab) suggestedKey(m *Model, es []agentEntry, at int, s string) (tea.Cmd, bool) {

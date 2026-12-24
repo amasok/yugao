@@ -34,7 +34,7 @@ var keyRoots = []struct {
 	{"commentsTab.key", &commentsTab{}, nil},
 	{"responseView.key", &responseView{}, []string{"n"}}, // n: do not hand
 	{"threadView.key", &threadView{}, nil},
-	{"agentTab.key", &agentTab{}, nil},
+	// The screens whose keys are a keyTable are in keyTables (key_table_test.go).
 	// The other screens' (stage 2) are keyRoots2 and crossKeyRoots (hints2_help_test.go).
 }
 
@@ -48,8 +48,6 @@ var keyAliases = map[string]string{
 // keyAllow are the keys taken without being in the list, with why.
 var keyAllow = map[string]string{
 	"backspace": "a letter deleted in a name typed (+, a): ? is a letter there (K7)",
-	"]p":        "the agent tab's next proposal: told with j/k in its list (]p/[p)",
-	"[p":        "the agent tab's previous proposal: told with j/k in its list (]p/[p)",
 }
 
 // keysMoved are the keys a screen takes only to say the key of now (openspec review-parity
