@@ -35,7 +35,7 @@ B が選ばれたら 0 はせず、段 1 で「5 種類は承認、`edit_pr` は
 
 - [ ] 3.1 `app/approval_kinds.go` に 2 つの表 (`screenKind`・`screenFlow`) と `kindOf`。`planOf`・`opOf`・`screenKinds`・`screenInOf`・`WebScreenAgain` を表から引く
 - [ ] 3.2 `webScreen` の準備・`ApplyWebPicks`・`groupMaterials`・組を捨てるとき (`groups.go`) を表から引く
-- [ ] 3.3 `review.GroupKinds`・`readmodel` の一覧・2 つの表・TUI の `discardText` がそろっていることのテスト
+- [ ] 3.3 `review.GroupKinds`・`readmodel` の一覧・2 つの表・TUI の `discardText` がそろっていることのテスト。app の表は非公開なので、`discardText` は app と tui の両方のテストに同じ期待を手で書く
 
 終わり: 1.2 節の app の行から、残すと書いたものと `screenFlow` を返す 1 つのほかに、種類の switch が消える。`GroupDigest` の値と画面の JSON が同じ。
 
