@@ -1,13 +1,13 @@
 <script setup>
 // The box above the key tables. The tables are the page's own (they are there without
 // scripts, too); this only hides the rows that are not looked for.
-import { nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vitepress'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vitepress'
 import { rowMatch } from '../../lib/search.mjs'
 import { useWords } from './state.js'
 
 const { w } = useWords()
-const route = useRoute()
+const router = useRouter()
 const root = ref()
 const query = ref('')
 const count = ref(0)
@@ -59,8 +59,28 @@ function fromAddress() {
     if (query.value) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()
   })
 }
-onMounted(fromAddress)
-watch(() => [route.path, route.query, route.hash], fromAddress)
+/** A heading chosen from the table of contents may be one the filter hides. */
+function toHeading() {
+  const h = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+  if (!h?.hidden) return
+  query.value = ''
+  nextTick(() => h.scrollIntoView())
+}
+// The page stays the same when another key is searched for from here, or on going back:
+// only the router tells of it.
+const before = router.onAfterRouteChange
+onMounted(() => {
+  router.onAfterRouteChange = async (to) => {
+    await before?.(to)
+    if (root.value) fromAddress()
+  }
+  addEventListener('hashchange', toHeading)
+  fromAddress()
+})
+onUnmounted(() => {
+  router.onAfterRouteChange = before
+  removeEventListener('hashchange', toHeading)
+})
 watch(query, narrow)
 </script>
 

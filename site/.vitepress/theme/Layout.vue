@@ -10,6 +10,11 @@ const picture = ref(null)
 const big = ref()
 
 function key(e) {
+  if (e.key === 'Enter' && e.target.matches?.('.vp-doc img[role=button]')) {
+    e.preventDefault()
+    click(e)
+    return
+  }
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
   if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
     e.preventDefault()

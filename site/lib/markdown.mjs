@@ -56,6 +56,9 @@ export function plugin(md) {
         }
         if (c.type === 'image') {
           const src = c.attrGet('src')
+          // Layout.vue shows it larger, by a click or by enter.
+          c.attrSet('tabindex', '0')
+          c.attrSet('role', 'button')
           if (/^[a-z]+:/i.test(src)) throw new Error(`docs/${file}: ${src}: a picture of another site`)
           const wh = size(path.resolve(docsDir, path.dirname(file), src))
           if (wh) {

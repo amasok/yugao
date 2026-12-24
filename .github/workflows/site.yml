@@ -48,6 +48,12 @@ jobs:
       - name: Links, search and nothing from outside
         run: npm test
         working-directory: site
+      # The browser playwright-core's version names (package-lock.json fixes it).
+      - run: npx --no-install playwright-core install --with-deps --only-shell chromium
+        working-directory: site
+      - name: The search and the cheat sheet in a browser
+        run: npm run test:page
+        working-directory: site
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

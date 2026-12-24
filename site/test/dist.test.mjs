@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import zlib from 'node:zlib'
-import { base, pageFiles, siteDir, urlOf } from '../lib/docs.mjs'
+import { base, pageFiles, repoDir, siteDir, urlOf } from '../lib/docs.mjs'
 
 const dist = path.join(siteDir, '.vitepress/dist')
 assert.ok(fs.existsSync(dist), 'run npm run build first')
@@ -72,6 +72,14 @@ test('the search index is read only when it is needed, and stays small', () => {
     assert.ok(size < 300 * 1024, `${f}: ${size} bytes`)
     for (const [url, { html }] of pages) assert.ok(!html.includes(path.basename(f)), `${url} reads ${f} at once`)
   }
+})
+
+test('the Go version told is the one go.mod asks for', () => {
+  const [, need] = fs.readFileSync(path.join(repoDir, 'go.mod'), 'utf8').match(/^go (\S+)$/m)
+  const from = ['README.md', 'README.ja.md', ...pageFiles().map((f) => 'docs/' + f)]
+  const told = from.flatMap((f) => [...fs.readFileSync(path.join(repoDir, f), 'utf8').matchAll(/\bGo (1\.\d+\.\d+)/g)].map((m) => `${f}: ${m[1]}`))
+  assert.ok(told.length > 0)
+  assert.deepEqual(told.filter((t) => !t.endsWith(': ' + need)), [])
 })
 
 test('the mermaid blocks are pictures', () => {

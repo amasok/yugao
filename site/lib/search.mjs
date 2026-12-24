@@ -40,6 +40,8 @@ const even = (text) => fold(text).s
 // What is said around the word looked for.
 const tails =
   /(?:の?(?:やり方|仕方|しかた|方法|使い方|手順|場所|意味|一覧)|とは(?:何)?|って(?:何)?|(?:を|が|に)?(?:したい|する|します|できない|できません|できず|られない|しない|出ない|出ません|変えたい|教えて)|なに|何)[??。]*$/
+// 書き方 → 書く: how to do it is in the text as doing it.
+const doing = { き: 'く', し: 'す', ち: 'つ', り: 'る', み: 'む', び: 'ぶ', い: 'う', げ: 'げる', え: 'える', め: 'める', け: 'ける', て: 'てる' }
 const stop = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'is', 'i', 'do', 'how', 'my', 'what', 'for', 'with', 'it', 'and', 'can'])
 
 const groups = same.map((g) => g.map(even))
@@ -53,6 +55,8 @@ function ways(word) {
   if (isCJK.test(w)) {
     for (let next; (next = short.replace(tails, '')) !== short && next; ) short = next
     if (short !== w) add(short, 0.8)
+    const way = short.match(/^(.+)([きしちりみびいげえめけて])方$/)
+    if (way) add(way[1] + doing[way[2]], 0.9)
   } else if (/^[a-z]{4,}s$/.test(w)) add(w.slice(0, -1), 0.9)
   for (const g of groups) if (g.includes(w) || g.includes(short)) for (const x of g) add(x, 0.6)
   return [...out]
@@ -60,7 +64,11 @@ function ways(word) {
 
 /** The words of a query: by spaces, and Japanese also by the particles between two nouns. */
 function split(query) {
-  const words = query.trim().split(/\s+/).filter(Boolean)
+  const words = query
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[をがにでへのはと](?=[\u30a0-\u30ff\u3400-\u9fffa-zA-Z0-9])/, ''))
+    .filter(Boolean)
   const kept = words.filter((w) => !stop.has(w.toLowerCase()) || words.length === 1)
   return (kept.length ? kept : words).flatMap((w) =>
     w.split(new RegExp(`(?<=[\\u30a0-\\u30ff\\u3400-\\u9fffa-zA-Z0-9])[をがにでへのはと](?=[\\u30a0-\\u30ff\\u3400-\\u9fffa-zA-Z0-9])`)),
@@ -96,10 +104,15 @@ export function open(index) {
   }
 }
 
-function score(it, page, terms, whole) {
-  let sum = 0
-  let hit = 0
-  for (const term of terms) {
+/** The sentences of a query that are long enough to be one the screen showed. */
+function sentences(query) {
+  const all = query.split(/[。！？!?;\n]|\.(?=\s|$)/).map((s) => even(s.trim()))
+  return all.filter((s) => (isCJK.test(s) ? s.length >= 6 : s.split(' ').length >= 4))
+}
+
+/** What each term adds to it, before how common the term is. */
+function parts(it, page, terms) {
+  return terms.map((term) => {
     let best = 0
     for (const [w, n] of term) {
       let v = 0
@@ -116,13 +129,28 @@ function score(it, page, terms, whole) {
       if (!v && found(page.s, w)) v = 1.5
       best = Math.max(best, v * n)
     }
-    if (best) hit++
-    sum += best
-  }
+    return best
+  })
+}
+
+function score(it, vs, common, whole, said) {
+  let sum = 0
+  let hit = 0
+  vs.forEach((v, i) => {
+    if (v) hit++
+    sum += v * common[i]
+  })
   // Several words together, as they are typed, say more than each of them.
-  if (terms.length > 1 && [it.fh, ...it.falso].some((h) => whole.some(([w]) => found(h, w) > 1))) {
+  if (vs.length > 1 && [it.fh, ...it.falso].some((h) => whole.some(([w]) => found(h, w) > 1))) {
     sum += 12
-    hit = terms.length
+    hit = vs.length
+  }
+  // A sentence of the screen, as it is: the entry about it is the one looked for.
+  const has = (s) => (it.fh.includes(s) || it.falso.some((a) => a.includes(s)) ? 24 : it.ft.includes(s) ? 14 : 0)
+  const told = Math.max(0, ...said.map(has))
+  if (told) {
+    sum += told
+    hit = vs.length
   }
   // The top of a page stands for all of it.
   if (sum && !it.id) sum += 0.5
@@ -137,9 +165,18 @@ function near(q, s) {
   return n / (q.length - 1)
 }
 
+const keyNames = { エンター: 'enter', return: 'enter', エスケープ: 'esc', escape: 'esc', スペース: 'space', タブキー: 'tab' }
+
+/** ctrl-s, Ctrl S, ^S and C-s are ctrl+s. */
+function keyName(query) {
+  const q = query.trim()
+  const m = q.match(/^(?:\^|C-|(?:ctrl|control|コントロール)\s*[-+ ]\s*)([a-z])$/i)
+  return m ? 'ctrl+' + m[1].toLowerCase() : (keyNames[q.toLowerCase()] ?? q)
+}
+
 /** Whether the query is a key's name: "P", "ctrl+s", "]u", "gg". Capitals matter. */
 export function keyMatch(keys, query) {
-  const q = query.trim()
+  const q = keyName(query)
   const one = (k) => (q.length <= 2 ? k === q : k.toLowerCase() === q.toLowerCase())
   return keys.some((k) => one(k) || k.split(/[・ ]/).some(one))
 }
@@ -152,10 +189,17 @@ export function search(ready, query, limit = 20) {
   if (!q) return []
   const terms = split(q).map(ways)
   const whole = ways(q)
+  const quoted = sentences(q)
   let hits = []
-  for (const it of ready.items) {
+  const vs = ready.items.map((it) => parts(it, ready.pages[it.p], terms))
+  // A word that is everywhere (PR) says less of what is looked for than the one beside it.
+  const common = terms.map((_, i) => {
+    const share = vs.filter((v) => v[i]).length / ready.items.length
+    return terms.length > 1 ? Math.max(0.25, 1 - share * 2.5) : 1
+  })
+  for (const [i, it] of ready.items.entries()) {
     const page = ready.pages[it.p]
-    let { sum, hit } = score(it, page, terms, whole)
+    let { sum, hit } = score(it, vs[i], common, whole, quoted)
     if (it.k && keyMatch(it.k, q)) {
       sum = 20
       hit = terms.length
@@ -167,8 +211,9 @@ export function search(ready, query, limit = 20) {
   if (!hits.length) {
     const f = even(q)
     hits = ready.items
-      .map((it) => ({ item: it, page: ready.pages[it.p], n: Math.max(near(f, it.fh) * 1.5, near(f, it.ft)) * weight[ready.pages[it.p].kind] }))
-      .filter((h) => h.n >= 0.7)
+      .map((it) => ({ item: it, page: ready.pages[it.p], n: Math.max(near(f, it.fh), near(f, it.ft)) }))
+      .filter((h) => h.n >= 0.75)
+      .map((h) => ({ ...h, n: h.n * weight[h.page.kind] }))
   }
   hits.sort((a, b) => b.n - a.n)
   // One page does not take the whole list, and the same key is said once for its meaning.

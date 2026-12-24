@@ -51,6 +51,8 @@ function key(e) {
   const n = hits.value.length
   if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) at.value = n ? (at.value + 1) % n : 0
   else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) at.value = n ? (at.value + n - 1) % n : 0
+  // A search box clears itself on the first esc.
+  else if (e.key === 'Escape') close()
   else if (e.key === 'Enter') hits.value[at.value] && go(hits.value[at.value])
   else return
   e.preventDefault()
