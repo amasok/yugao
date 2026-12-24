@@ -46,12 +46,14 @@ type fakePub struct {
 	approved []any
 	proofs   []*app.WebProof
 	sends    int
-	approve  func() error // what ApproveVerified answers (nil: ok)
-	link     bool         // the one screen is link_pr (a LinkPreview), not publish_pr
-	syncErr  error        // what SyncLinked answers (nil: ok)
-	synced   int          // SyncLinked's calls
-	draft    bool         // publish_pr's screen lets the draft be picked
-	lane     review.Lane  // the change's lane (#221)
+	approve  func() error              // what ApproveVerified answers (nil: ok)
+	link     bool                      // the one screen is link_pr (a LinkPreview), not publish_pr
+	edit     bool                      // the one screen is edit_pr (an EditPreview), not publish_pr
+	alter    func(in *app.WebScreenIn) // changes the screen made (nil: nothing); the fingerprint stays
+	syncErr  error                     // what SyncLinked answers (nil: ok)
+	synced   int                       // SyncLinked's calls
+	draft    bool                      // publish_pr's screen lets the draft be picked
+	lane     review.Lane               // the change's lane (#221)
 }
 
 func (p *fakePub) fp() string {
@@ -62,10 +64,27 @@ func (p *fakePub) fp() string {
 }
 
 func (p *fakePub) screen() app.WebScreenIn {
+	in := p.made()
+	p.mu.Lock()
+	alter := p.alter
+	p.mu.Unlock()
+	if alter != nil {
+		alter(&in)
+	}
+	return in
+}
+
+func (p *fakePub) made() app.WebScreenIn {
 	if p.link {
 		pv := readmodel.LinkPreview{ChangeID: crossChange, Repo: p.scope, Number: 3, Fingerprint: p.fp()}
 		return app.WebScreenIn{Change: crossChange, Head: "feat/x", Kind: readmodel.ScreenLink, Preview: pv,
 			Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenLink, Opens: true,
+				Repo: termsafe.TextOf(p.scope)}}}
+	}
+	if p.edit {
+		return app.WebScreenIn{Change: crossChange, Head: "feat/x", Kind: readmodel.ScreenEdit,
+			Preview: readmodel.EditPreview{ChangeID: crossChange, Repo: p.scope, Number: 3},
+			Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenEdit, Opens: true,
 				Repo: termsafe.TextOf(p.scope)}}}
 	}
 	pv := readmodel.PublishPreview{ChangeID: crossChange, Repo: termsafe.TextOf(p.scope)}
@@ -93,6 +112,9 @@ func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.Challe
 	kind := readmodel.ScreenPublish
 	if p.link {
 		kind = readmodel.ScreenLink
+	}
+	if p.edit {
+		kind = readmodel.ScreenEdit
 	}
 	return app.ChallengeItem{Change: crossChange, Kind: kind, Fingerprint: p.fp()}, nil
 }

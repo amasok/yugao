@@ -291,7 +291,15 @@ func (s *Server) stale() {
 // bind is in with what it is bound to, and whether the browser may approve it.
 func (s *Server) bind(ctx context.Context, pub Publisher, in app.WebScreenIn) (*bound, error) {
 	b := &bound{in: in}
-	shown, err := json.Marshal(in.Screen)
+	sc := in.Screen
+	if in.Kind == readmodel.ScreenEdit && sc.GitHub != nil {
+		// A rewrite's screen reads GitHub each time it is made: when it was read is another
+		// each time, with nothing changed (#357). All the rest is compared.
+		gh := *sc.GitHub
+		gh.ReadAt = nil
+		sc.GitHub = &gh
+	}
+	shown, err := json.Marshal(sc)
 	if err != nil {
 		return nil, err
 	}
