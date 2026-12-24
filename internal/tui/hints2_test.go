@@ -108,7 +108,7 @@ func hintCases2() []hintCase {
 			approved(m)
 			m.ov.Threads = sentThreads()
 			m.ov.Threads[0].ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "x", AuthorKind: "user", State: "draft", Picked: true}
-		})), []string{"M", "S", "d", "t", "o", "?"}, []i18n.Text{tKeyMerge}},
+		})), []string{"M", "S", "d", "t", "?"}, []i18n.Text{tKeyMerge}},
 		{"overview, after the PR, approved, not to be merged yet", ov(published(func(m *Model) { approved(m); m.ov.Merge = &readmodel.MergeState{Why: []termsafe.Text{"x"}} })),
 			[]string{"S", "enter", "d", "t", "s", "?"}, []i18n.Text{tKeySendReplies}},
 		{"overview, after the PR, sending", ov(published(func(m *Model) {

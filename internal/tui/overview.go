@@ -164,12 +164,11 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		}
 		if m.opt.Publish != nil && m.mergeApproved() {
 			// Approved and ready: what is left is the merge, and what was put in to send and
-			// is not sent (S without any, and enter, are in ?).
-			items := []i18n.Text{tKeyMerge}
+			// is not sent (in the room of o; S without any, and enter, are in ?).
+			items := append([]i18n.Text{tKeyMerge}, diff...)
 			if m.putInToSend() && !m.unfinishedOutbox() {
-				items = append(items, tKeySendReplies)
+				return slices.Insert(items, 1, tKeySendReplies)
 			}
-			items = append(items, diff...)
 			if m.paste[ov.ID] != "" {
 				return append(items, tKeyCopyPaste)
 			}

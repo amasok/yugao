@@ -208,14 +208,14 @@ func TestGuardRereading(t *testing.T) {
 	})
 }
 
-// Only the approval of a link counts as a write running (it writes the change; the others'
-// is told by the outbox), until what came of it is there.
+// Only the approval of a link and a fast-forward count as a write running (they write at
+// once; the others' is told by the outbox), until what came of it is there.
 func TestGuardInflight(t *testing.T) {
 	t.Parallel()
 	eachLate(t, func(t *testing.T, k lateKind) {
 		m, _ := guardModel(t, k)
 		want := 0
-		if k.name == "B" {
+		if k.name == "B" || k.name == "F" {
 			want = 1
 		}
 		_, cmd := m.Update(keyMsg("y"))
@@ -387,8 +387,8 @@ func TestGuardEndsOfScreenGone(t *testing.T) {
 			t.Fatal("not gone")
 		}
 		switch {
-		case k.name == "F":
-			want = guardEnd{} // the fast-forward's is of its screen only
+		case k.name == "F" && fail != nil: // (said with what it was: #347)
+			want = guardEnd{said: "GitHub のコミットを取り込めませんでした: " + i18n.Message(i18n.Ja, fail), isErr: true}
 		case want.again:
 			want = guardEnd{said: errGuardChanged, isErr: true}
 		}
