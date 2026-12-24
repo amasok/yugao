@@ -49,10 +49,10 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 		"--git-dir="+gitDir, "-c", "core.attributesFile="+os.DevNull, "-c", "core.bigFileThreshold=2g",
 		"diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
-		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and
-		// diff.indentHeuristic say; no order file (diff.orderFile could name a missing file
-		// or a FIFO).
-		"--inter-hunk-context=0", "--diff-algorithm=myers", "--indent-heuristic", "-O"+os.DevNull,
+		// The hunks as GitHub cuts them (two with one line between them are joined), whatever
+		// diff.interHunkContext, diff.algorithm and diff.indentHeuristic say; no order file
+		// (diff.orderFile could name a missing file or a FIFO).
+		"--inter-hunk-context=1", "--diff-algorithm=myers", "--indent-heuristic", "-O"+os.DevNull,
 		base, head, "--")
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrDiffTooLarge

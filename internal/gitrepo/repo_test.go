@@ -188,7 +188,7 @@ func TestDiff(t *testing.T) {
 	for _, f := range files {
 		byPath[f.Path] = f
 	}
-	if f := byPath["keep.txt"]; f.Status != anchor.Modified || len(f.Hunks) != 2 || f.Additions != 2 || f.Deletions != 1 {
+	if f := byPath["keep.txt"]; f.Status != anchor.Modified || len(f.Hunks) != 1 || f.Additions != 2 || f.Deletions != 1 {
 		t.Errorf("keep.txt = %+v", f)
 	} else {
 		h := f.Hunks[0]

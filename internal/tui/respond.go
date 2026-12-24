@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -32,10 +33,27 @@ type (
 		err error
 	}
 	respDiffMsg struct {
+		of  diffOf // the screen's it was asked for (sendAllView.diffOf)
 		d   readmodel.Diff
 		err error
 	}
 )
+
+// diffOf is what the diff d shows on a confirmation screen is of: the change, and the
+// commits it goes from and to.
+type diffOf struct{ change, base, head string }
+
+// refused is why d, read for of, is not to be shown ("" when it is): the reading failed, or
+// the commits moved meanwhile, so that it is not what the screen approves.
+func (of diffOf) refused(d readmodel.Diff, err error) string {
+	if err == nil && (d.BaseOID != of.base || d.HeadOID != of.head) {
+		err = app.ErrChanged
+	}
+	if err == nil {
+		return ""
+	}
+	return termsafe.ErrorText(err).String()
+}
 
 // prepareRespond opens (or reads again) the screen to send of the open change.
 func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
@@ -105,17 +123,29 @@ func (m *Model) gotSendApproved(id string, err error) tea.Cmd {
 	return tea.Batch(m.reload(), m.send())
 }
 
+// diffOf is what the diff of one's own pull request's screen (d) is of.
+func (ss *sendAllView) diffOf() diffOf {
+	pv := ss.resp
+	switch {
+	case pv == nil:
+		return diffOf{}
+	case pv.Fix != nil:
+		return diffOf{pv.ChangeID, pv.Fix.HeadOID, pv.Fix.OID}
+	}
+	return diffOf{pv.ChangeID, pv.UnreviewedOf, pv.LocalOID}
+}
+
+// gotRespDiff shows the diff read on the screen it was asked for; another change's, or the
+// same change's of other commits, does not take it.
 func (m *Model) gotRespDiff(msg respDiffMsg) {
-	ss := viewOf[*sendAllView](m)
-	if ss == nil {
+	ss := m.sendShown(msg.of.change)
+	if ss == nil || ss.diffOf() != msg.of {
 		return
 	}
-	if msg.err != nil {
-		ss.diffErr = termsafe.ErrorText(msg.err).String()
-		return
+	if ss.diffErr = msg.of.refused(msg.d, msg.err); ss.diffErr == "" {
+		d := msg.d
+		ss.diff = &d
 	}
-	d := msg.d
-	ss.diff = &d
 }
 
 func check(on bool) string {
