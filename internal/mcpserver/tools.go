@@ -183,6 +183,15 @@ var draftRefusals = map[app.DraftRefusal]error{
 	app.DraftPlanAndPlace:   errPlanAndPlace,
 }
 
+// draftRefused is the error of a refusal (not app.DraftTaken), never nil: one without its
+// words in draftRefusals is app.ErrDraftRefused.
+func draftRefused(why app.DraftRefusal) error {
+	if err := draftRefusals[why]; err != nil {
+		return err
+	}
+	return app.ErrDraftRefused
+}
+
 type UpdateDescriptionInput struct {
 	RepoArg
 	LaneArg
@@ -733,7 +742,7 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 		Rewrite: in.NewTitle != nil || in.NewBody != nil || in.Base != "",
 		Discard: in.Discard, Reason: in.Reason != "", Request: in.Request != ""})
 	if why != app.DraftTaken {
-		return repoCall[readmodel.ThreadResult]{}, draftRefusals[why]
+		return repoCall[readmodel.ThreadResult]{}, draftRefused(why)
 	}
 	return inRepo(Target{Change: in.Change, Thread: in.Thread}, func(f Face) (readmodel.ThreadResult, error) {
 		thread := in.Thread
