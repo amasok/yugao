@@ -361,7 +361,7 @@ func (r *Review) draftReplyTx(tx Tx, by actor.Actor, threadRef, body string, see
 		return review.GHReply{}, err
 	}
 	if seen != nil {
-		cur, busy, err := liveReply(tx, th)
+		cur, busy, err := seenReply(tx, th, *seen)
 		if err != nil {
 			return review.GHReply{}, err
 		}

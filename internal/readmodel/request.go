@@ -144,6 +144,11 @@ type RequestTaken struct {
 	Request        Request  `json:"request"`
 	Threads        []Thread `json:"threads"`
 	ThreadsOmitted bool     `json:"threads_omitted,omitempty"`
+	// OldDrafts are, of a review of another person's pull request, where the taker's
+	// proposals of an earlier head are that it may withdraw (#316), and OldDraftsHint what to
+	// do with them. Neither is there when there are none, or they could not be read.
+	OldDrafts     []OldDraft `json:"old_drafts,omitempty"`
+	OldDraftsHint string     `json:"old_drafts_hint,omitempty"`
 }
 
 // CrossRequest is a request to the agents as the dashboard shows it (section 4, design-agent.md

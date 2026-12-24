@@ -406,6 +406,9 @@ func ghDraftHead(l i18n.Lang, th readmodel.Thread) string {
 		if r.Proposal != "" && r.Version > 0 {
 			mark += " v" + itoa(r.Version) // the proposal's version (design-thread.md 3 章)
 		}
+		if restoredDraft(r) {
+			mark += tSep.In(l) + tWdRestored.In(l)
+		}
 		if r.Picked {
 			return "✎ " + mark + " " + gl().Rule + " " + tDraftUnsentPicked.F(l, what)
 		}

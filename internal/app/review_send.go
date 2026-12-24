@@ -181,6 +181,13 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		if ok {
 			out.Proposal = proposalView(prop, c, s)
 		}
+		// Told until the next review is approved, whatever is pushed meanwhile (#316,
+		// openspec/changes/withdraw-proposals design.md 5 章): only how many.
+		if n, err := withdrawnCount(tx, c, s.all); err != nil {
+			return err
+		} else if n > 0 {
+			out.Warnings = append(out.Warnings, WithdrawnNote(i18n.Default(), n))
+		}
 		ths, err := tx.Threads(c.ID)
 		if err != nil {
 			return err

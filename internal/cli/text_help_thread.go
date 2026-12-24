@@ -113,6 +113,10 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
       ほかの人の PR へのあなたのレビューの、行のコメント。差分の hunk の中の行に付く。
       pr:<番号> (か変更の id) を渡す: 省くと今のブランチの変更になり、それはほかの人の
       PR の変更ではない。
+  draft-reply <thread> --discard (--reason R | --reason-file F) --request <id>
+      頼まれたレビュー (kind: review) の中で、前の版 (今の頼みごとより前) に書いた、
+      受け入れ待ちの自分の行のコメントの案を取り下げる。1 回に 1 件。文と理由は残り、
+      ユーザーは TUI で戻せる。戻した案は取り下げられない。
 
 %s
 
@@ -140,6 +144,11 @@ TUI's confirmation screen.
       a line comment in your review of another person's pull request, on lines inside
       a hunk of the diff. Give pr:<number> (or the change's id): without it, the change
       of the current branch is taken, which is never another person's pull request.
+  draft-reply <thread> --discard (--reason R | --reason-file F) --request <id>
+      in a review asked of you (kind: review), withdraw your own line comment's draft,
+      still waiting and written at an earlier head (before this request). One at a time.
+      Its text and the reason stay, and the user may restore it in the TUI; a restored
+      draft cannot be withdrawn.
 
 %s
 
@@ -154,7 +163,11 @@ in reply_draft.`)
 	hfDraftReplyNewTitle = i18n.New("書き換え案の題 (1 行・256 字まで)", "the title a rewrite puts (one line, up to 256 characters)")
 	hfDraftReplyNewBody  = i18n.New("書き換え案の本文の全文 (65,000 バイトまで) をこのファイルから読む (- で標準入力)",
 		"read the whole body a rewrite puts (up to 65,000 bytes) from this file (- for stdin)")
-	hfDraftReplyBase = i18n.New("書き換え案のもとにした題と本文の指紋 (thread list --thread <id> --json の about.base)",
+	hfDraftReplyDiscard = i18n.New("前の版に書いた自分の行の案を取り下げる (--reason か --reason-file と --request が要る)",
+		"withdraw your own line draft of an earlier head (needs --reason or --reason-file, and --request)")
+	hfDraftReplyReason     = i18n.New("取り下げる理由 (1,024 バイトまで)。ユーザーに見せる", "why it is withdrawn (up to 1,024 bytes), shown to the user")
+	hfDraftReplyReasonFile = i18n.New("取り下げる理由をこのファイルから読む (- で標準入力)", "read why it is withdrawn from this file (- for stdin)")
+	hfDraftReplyBase       = i18n.New("書き換え案のもとにした題と本文の指紋 (thread list --thread <id> --json の about.base)",
 		"the digest of the title and body the rewrite is made on (about.base of thread list --thread <id> --json)")
 
 	hThreadCommentShort = i18n.New("差分の行 (--path のとき) か変更の全体にスレッドを始める", "Start a thread on lines of the diff (with --path) or on the whole change")

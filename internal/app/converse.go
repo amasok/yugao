@@ -410,7 +410,7 @@ func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen
 		if err != nil {
 			return err
 		}
-		cur, busy, err := liveReply(tx, th)
+		cur, busy, err := seenReply(tx, th, seenVersion)
 		if err != nil {
 			return err
 		}
@@ -453,7 +453,7 @@ func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string, 
 		if err != nil {
 			return err
 		}
-		cur, busy, err := liveReply(tx, th)
+		cur, busy, err := seenReply(tx, th, seenVersion)
 		if err != nil {
 			return err
 		}

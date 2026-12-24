@@ -600,6 +600,18 @@ func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string)
 		}
 		out.Threads = append(out.Threads, t)
 	}
+	// The request is taken already: old drafts that cannot be read are left out.
+	var old []readmodel.OldDraft
+	if err := q.store.View(ctx, func(tx ReadTx) error {
+		cur, err := tx.Change(req.ChangeID)
+		if err != nil {
+			return err
+		}
+		old, err = oldDrafts(tx, viewer, cur, req)
+		return err
+	}); err == nil && len(old) > 0 {
+		out.OldDrafts, out.OldDraftsHint = old, readmodel.OldDraftsHint(i18n.Default(), viewer)
+	}
 	return out, nil
 }
 

@@ -41,6 +41,8 @@ type ThreadOps interface {
 	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error)
 	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error)
 	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
+	// RestoreDraft puts back a line draft the agent withdrew (withdrawn.go), as it was.
+	RestoreDraft(ctx context.Context, by actor.Actor, replyID string) (review.GHReply, error)
 	// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3), as the
 	// version read, from the TUI's lane (Options.Lane).
 	AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef, seen string, seenVersion int) (review.ThreadPlan, error)
@@ -119,6 +121,8 @@ type Reads interface {
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
+	// WithdrawnDrafts are the line drafts the agents withdrew and the user did not put back.
+	WithdrawnDrafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.WithdrawnDrafts, error)
 	// ProposalVersions are the versions kept of a thread's proposals (the thread screen's,
 	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)

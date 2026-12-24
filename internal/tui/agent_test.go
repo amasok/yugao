@@ -64,6 +64,11 @@ func (w *convWrites) Discard(_ context.Context, by actor.Actor, th string, _ int
 	return nil
 }
 
+func (w *convWrites) RestoreDraft(_ context.Context, by actor.Actor, id string) (review.GHReply, error) {
+	w.rec("restore " + string(by) + " " + id)
+	return review.GHReply{}, nil
+}
+
 // lane records the lane a plan was accepted from.
 func (w *convWrites) lane(l review.Lane) {
 	w.mu.Lock()

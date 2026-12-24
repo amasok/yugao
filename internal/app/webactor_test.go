@@ -94,6 +94,8 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		},
 		"EditAccept":          func() error { _, err := rv.EditAccept(ctx, by, "t", "b", 1); return err },
 		"DiscardProposal":     func() error { return rv.Discard(ctx, by, "t", 1) },
+		"WithdrawDraft":       func() error { return rv.WithdrawDraft(ctx, by, WithdrawInput{Thread: "t", Reason: "r", Request: "q"}) },
+		"RestoreDraft":        func() error { _, err := rv.RestoreDraft(ctx, by, "rp"); return err },
 		"AcceptSeen":          func() error { _, err := rv.AcceptSeen(ctx, by, "t", "b", 1); return err },
 		"DraftReplyFor":       func() error { _, err := rv.DraftReplyFor(ctx, by, "t", "b", "p", "r"); return err },
 		"AcceptPlan":          func() error { _, err := rv.AcceptPlan(ctx, by, "", "t", "b", 1); return err },
@@ -124,7 +126,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}
 		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal", "Take", "Finish",
-			"GroupApprovals", "Create":
+			"GroupApprovals", "Create", "WithdrawDraft":
 			if !errors.Is(err, actor.ErrAgentOnly) {
 				t.Errorf("%s: %v, want ErrAgentOnly", name, err)
 			}
