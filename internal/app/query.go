@@ -35,10 +35,8 @@ type changeView struct {
 	resolved map[string]string                     // who resolved GitHub's threads, by node id (PRSnapshot.ResolvedBy)
 	arrived  map[string]bool                       // the texts of the line drafts sent that GitHub gave back (arrivedLines)
 	body     *bodyFollow                           // where the threads about the title and body are now (nil: none)
-	// withdrawn are the line drafts an agent withdrew, without their texts (nil on one's own).
-	withdrawn []review.WithdrawnDraft
-	// suggested are the threads whose draft an agent suggests withdrawing (nil on one's own).
-	suggested map[review.ThreadID]bool
+	// drafts are the marks on each thread's draft (loadDrafts; nil on one's own).
+	drafts map[review.ThreadID]draftMarks
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -188,34 +186,8 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	if out.GitHub != nil && out.GitHub.Resolved {
 		out.GitHub.ResolvedBy = termsafe.TextOf(v.resolved[th.GH.NodeID])
 	}
-	if viewer.IsUser() {
-		markWithdrawn(&out, v.withdrawn)
-	}
-	markSuggested(&out, v.suggested[th.ID])
+	v.drafts[th.ID].mark(&out, viewer)
 	return out
-}
-
-// markSuggested marks thread out's draft, for the agents too, as one whose withdrawing is
-// suggested and not answered (only that: never the reason).
-func markSuggested(out *readmodel.Thread, on bool) {
-	if out.ReplyDraft != nil {
-		out.ReplyDraft.WithdrawSuggested = on
-	}
-}
-
-// markWithdrawn marks the user's thread out that has one of ws not put back, and its draft
-// that is one put back, of the version then.
-func markWithdrawn(out *readmodel.Thread, ws []review.WithdrawnDraft) {
-	for _, w := range ws {
-		if string(w.ThreadID) != out.ID {
-			continue
-		}
-		if !w.Restored() {
-			out.Withdrawn = true
-		} else if d := out.ReplyDraft; d != nil && d.ID == w.ReplyID && d.Version == w.Version {
-			d.Restored = true
-		}
-	}
 }
 
 // visible are the threads viewer reaches (agentReaches), and those every viewer reads
@@ -344,10 +316,8 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	// A question only thread takes no draft and no plan. An older yugao, which does not know
 	// it, may have written one: not shown, not counted, never sent (IsLineDraftThread).
-	question := map[review.ThreadID]bool{}
 	for _, th := range ths {
 		if th.Question {
-			question[th.ID] = true
 			delete(v.plans, th.ID)
 		}
 	}
@@ -367,25 +337,8 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i := range rps {
-		if rps[i].State == review.ReplyDraft && !question[rps[i].ThreadID] {
-			v.replies[rps[i].ThreadID] = &rps[i]
-		}
-	}
-	if c.IsTheirs() {
-		if v.withdrawn, err = tx.WithdrawnMarks(c.ID); err != nil {
-			return nil, err
-		}
-		v.suggested = map[review.ThreadID]bool{}
-		for _, th := range ths {
-			if r := v.replies[th.ID]; r != nil {
-				s, err := standingSuggestion(tx, c, th, *r)
-				if err != nil {
-					return nil, err
-				}
-				v.suggested[th.ID] = s != nil
-			}
-		}
+	if v.replies, v.drafts, err = loadDrafts(tx, c, ths, rps); err != nil {
+		return nil, err
 	}
 	v.stacked, v.lost = stackedOf(rps)
 	v.posted = postedOf(rps)
@@ -892,20 +845,15 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 			// (as changeView.thread: how many says there are to read with list_messages)
 			out.Messages = side.Talk.Says()
 		}
-		if viewer.IsUser() && c.IsTheirs() {
-			ws, err := tx.WithdrawnMarks(c.ID)
-			if err != nil {
-				return err
-			}
-			markWithdrawn(&out, ws)
-		}
+		var draft []review.GHReply
 		if side.Reply != nil {
-			s, err := standingSuggestion(tx, c, th, *side.Reply)
-			if err != nil {
-				return err
-			}
-			markSuggested(&out, s != nil)
+			draft = append(draft, *side.Reply)
 		}
+		_, marks, err := loadDrafts(tx, c, []review.Thread{th}, draft)
+		if err != nil {
+			return err
+		}
+		marks[th.ID].mark(&out, viewer)
 		links, err = tx.FixLinks(th.ID)
 		return err
 	})

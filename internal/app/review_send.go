@@ -182,18 +182,21 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		if ok {
 			out.Proposal = proposalView(prop, c, s)
 		}
-		// The suggestions to withdraw accepted drafts, told first (#318, openspec/changes/
-		// archive/2026-12-24-withdraw-accepted design.md 5 章): they change no choice.
-		ss, err := standingSuggestions(tx, c)
+		ths, err := tx.Threads(c.ID)
 		if err != nil {
 			return err
 		}
-		suggested := map[string]*readmodel.WithdrawSuggestion{}
-		for _, s := range ss {
-			shown := readmodel.FromSuggestion(s.WithdrawSuggestion, s.reply, c)
-			suggested[s.ReplyID] = &shown
+		replies, err := tx.RepliesOfChange(c.ID)
+		if err != nil {
+			return err
 		}
-		if n := suggestedToSend(ss); n > 0 {
+		live, marks, err := loadDrafts(tx, c, ths, replies)
+		if err != nil {
+			return err
+		}
+		// The suggestions to withdraw accepted drafts, told first (#318, openspec/changes/
+		// archive/2026-12-24-withdraw-accepted design.md 5 章): they change no choice.
+		if n := suggestedToSend(live, marks); n > 0 {
 			out.Warnings = append(out.Warnings, SuggestedNote(i18n.Default(), n))
 		}
 		// Told until the next review is approved, whatever is pushed meanwhile (#316,
@@ -204,27 +207,13 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		if n := len(out.WithdrawnTold); n > 0 {
 			out.Warnings = append(out.Warnings, WithdrawnNote(i18n.Default(), n))
 		}
-		ths, err := tx.Threads(c.ID)
-		if err != nil {
-			return err
-		}
-		replies, err := tx.RepliesOfChange(c.ID)
-		if err != nil {
-			return err
-		}
-		live := map[review.ThreadID]review.GHReply{}
-		for _, r := range replies {
-			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
-				live[r.ThreadID] = r
-			}
-		}
 		picked := 0
 		for _, th := range ths {
-			r, ok := live[th.ID]
-			if !ok {
+			r := live[th.ID]
+			if r == nil {
 				continue
 			}
-			body := draftBody(r)
+			body := draftBody(*r)
 			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.String(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Body: body, Hidden: review.HiddenParts(body), CanSend: true,
 				Memo: r.Memo, Proposal: r.IsProposal()}
@@ -250,7 +239,10 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				b := item
 				out.Body = &b
 			case th.IsLineDraftThread(c) && th.State != review.ThreadResolved:
-				item.Suggested = suggested[r.ID]
+				if s := marks[th.ID].suggestion; s != nil {
+					shown := readmodel.FromSuggestion(*s, *r, c)
+					item.Suggested = &shown
+				}
 				l, why, ok := reviewLineOf(th, c.HeadOID, files)
 				if th.Anchor != nil {
 					item.Label = linePlace(th.Anchor.Path, string(th.Anchor.Side), th.Anchor.StartLine, th.Anchor.Line)
