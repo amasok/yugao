@@ -26,7 +26,9 @@ const (
 	ruleMark   = "\x1b[3z" // the next glyph is a table's rule or a quote's bar, not text
 )
 
-// marked is s with ruleMark before the rules and the bars.
+// marked is s with ruleMark before the rules and the bars, and tableClose after a table (and
+// after the texts of its cells, which the library ends with the same suffix: the last one
+// before the next table is the table's).
 func marked(s ansi.StyleConfig) ansi.StyleConfig {
 	rule := func(p *string, fallback string) *string {
 		if p != nil {
@@ -42,24 +44,21 @@ func marked(s ansi.StyleConfig) ansi.StyleConfig {
 	if s.BlockQuote.IndentToken != nil {
 		s.BlockQuote.IndentToken = rule(s.BlockQuote.IndentToken, "")
 	}
+	s.Table.BlockSuffix = tableClose + s.Table.BlockSuffix
 	return s
 }
 
-// markTables puts the marks around tables in their tree: each in a block of text of its own,
-// which the library writes as it is, with no line break. src is the source the tree is drawn
-// with; it returns that with the marks after it.
+// markTables puts tableOpen before each of tables in their tree, in a block of text, which the
+// library writes as it is, with no line break. (One after the table would add a line to a
+// quote that ends with it.) src is the source the tree is drawn with; it returns that with the
+// mark after it.
 func markTables(tables []checkedTable, src []byte) []byte {
-	mark := func(s string) ast.Node {
-		start := len(src)
-		src = append(src, s...)
+	start := len(src)
+	src = append(src, tableOpen...)
+	for _, t := range tables {
 		b := ast.NewTextBlock()
 		b.AppendChild(b, ast.NewTextSegment(gtext.NewSegment(start, len(src))))
-		return b
-	}
-	for _, t := range tables {
-		parent := t.node.Parent()
-		parent.InsertBefore(parent, t.node, mark(tableOpen))
-		parent.InsertAfter(parent, t.node, mark(tableClose))
+		t.node.Parent().InsertBefore(t.node.Parent(), t.node, b)
 	}
 	return src
 }
@@ -92,8 +91,8 @@ func pointsAway(n ast.Node, src []byte) bool {
 		switch v := n.(type) {
 		case *ast.Link, *ast.Image, *ast.AutoLink, *ast.RawHTML:
 			found = true
-		case *ast.Text:
-			s := html.UnescapeString(string(v.Segment.Value(src)))
+		case *east.TableCell: // its text in one piece: a URL with marks inside is no link, but reads as one
+			s := strings.ReplaceAll(plainText(v, src, true), `\`, "")
 			found = found || strings.Contains(s, commentOpen) || strings.Contains(s, commentClose) || strings.Contains(s, "://")
 		}
 		if found {
@@ -108,13 +107,15 @@ func pointsAway(n ast.Node, src []byte) bool {
 // with the marks of the tree in src. The order is not compared, as the cells of a row are
 // drawn side by side: a glyph left out, or a "…" put in, changes how many there are.
 func cutsTable(drawn string, tables []checkedTable, src []byte) bool {
-	for _, t := range tables {
-		_, after, opened := strings.Cut(drawn, tableOpen)
-		table, rest, closed := strings.Cut(after, tableClose)
-		if !opened || !closed || t.check && !sameGlyphs(table, t.node, src) {
+	parts := strings.Split(drawn, tableOpen)
+	if len(parts) != len(tables)+1 {
+		return true
+	}
+	for i, t := range tables {
+		end := strings.LastIndex(parts[i+1], tableClose)
+		if end < 0 || t.check && !sameGlyphs(parts[i+1][:end], t.node, src) {
 			return true
 		}
-		drawn = rest
 	}
 	return false
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// tableOf is a table of a header and rows.
+// rowsTable is a table of a header and rows.
 func rowsTable(rows ...[]string) string {
 	var b strings.Builder
 	for i, r := range rows {
@@ -62,6 +62,9 @@ func TestTableCut(t *testing.T) {
 		{"a header's image", rowsTable([]string{"![" + long + "](" + url + ")", "b"}, []string{"c", "d"}), []string{"⟨" + url + "⟩"}, true, 80, 200},
 		{"a header's bare URL", rowsTable([]string{long + url, "b"}, []string{"c", "d"}), []string{url}, true, 80, 200},
 		{"a header's URL as code", rowsTable([]string{long + "`" + url + "`", "b"}, []string{"c", "d"}), []string{url}, true, 80, 200},
+		{"a header's URL with emphasis inside", rowsTable([]string{long + "https:*//docs.example.com/gui*de", "b"}, []string{"c", "d"}), []string{url}, true, 80, 200},
+		{"a header's URL with a strike inside", rowsTable([]string{long + "https:~~//docs.example.com/gui~~de", "b"}, []string{"c", "d"}), []string{url}, true, 80, 200},
+		{"a header's URL with a mark in its slashes", rowsTable([]string{long + "https:/*/docs.example.com/gui*de", "b"}, []string{"c", "d"}), []string{url}, true, 80, 200},
 		{"a header of words", rowsTable([]string{long + "END", "b"}, []string{"c", "d"}), []string{"END"}, false, 80, 200},
 		{"30 columns", rowsTable(numbered("h", 30), numbered("c", 30)), []string{"h30", "c30"}, false, 60, 200},
 		{"30 columns and a link", rowsTable(numbered("h", 30), append(numbered("c", 29), "[x]("+url+")")), nil, true, 60, 300},
@@ -144,7 +147,8 @@ func TestTableMarks(t *testing.T) {
 				rows[r] = append(rows[r], cell)
 			}
 		}
-		body := "x\n\n" + rowsTable(rows...) + "\ny\n"
+		body := strings.TrimSpace(rowsTable(rows...))
+		body = []string{"", "x\n\n", "# x\n", body + "\n\n"}[rnd.Intn(4)] + body + []string{"", "\n\ny", "\n\n# y", "\n\n- y"}[rnd.Intn(4)]
 		if i%3 == 1 {
 			body = "> " + strings.ReplaceAll(body, "\n", "\n> ")
 		} else if i%3 == 2 {
