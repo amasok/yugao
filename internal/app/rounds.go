@@ -34,7 +34,7 @@ func sendingsOf(ops []outbox.Op) []sending {
 	at := map[string]int{}
 	var all []sending
 	for _, o := range ops {
-		publish := o.ApprovalKind == outbox.ApprovalPublish || o.ApprovalKind == ""
+		publish := o.ApprovalKind == outbox.ApprovalPublish
 		if !publish && o.ApprovalKind != outbox.ApprovalRespond {
 			continue
 		}
@@ -80,7 +80,7 @@ func headsSent(ops []outbox.Op) []headSent {
 			if p.Push {
 				h.oid = p.HeadOID
 			}
-		case o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "":
+		case o.ApprovalKind != outbox.ApprovalPublish:
 		case o.Push != nil:
 			h.before, h.oid = o.Push.OID, o.Push.OID
 		case o.Create != nil:

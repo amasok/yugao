@@ -181,7 +181,7 @@ func (p *sender) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendRe
 	if !ok {
 		// Not a kind the table sends: refused before anything is looked for or sent.
 		why := tUnknownOp
-		if !p.approvalKnown(approvalOf(o)) {
+		if !p.approvalKnown(o.ApprovalKind) {
 			why = tUnknownApproval
 		}
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: why.In(i18n.Default())}, res)
@@ -344,17 +344,10 @@ type opKey struct {
 // opHandlers is every kind of operation that is sent: the pairs outbox.KindOf allows.
 var opHandlers = newOpHandlers()
 
-// approvalOf is o's approval kind ("" is publish_pr, the first stage's rows).
-func approvalOf(o outbox.Op) outbox.ApprovalKind {
-	if o.ApprovalKind == "" {
-		return outbox.ApprovalPublish
-	}
-	return o.ApprovalKind
-}
-
-// handlerOf is the handler of o's kind; false: it is not sent.
+// handlerOf is the handler of o's kind; false: it is not sent (one of no approval kind
+// among them: the store reads the first stage's rows as publish_pr's).
 func (p *sender) handlerOf(o outbox.Op) (opHandler, bool) {
-	h, ok := p.handlers[opKey{approvalOf(o), o.Kind}]
+	h, ok := p.handlers[opKey{o.ApprovalKind, o.Kind}]
 	return h, ok
 }
 

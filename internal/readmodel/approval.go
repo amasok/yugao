@@ -827,9 +827,6 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 		return nil
 	}
 	kind := string(ops[0].ApprovalKind)
-	if kind == "" {
-		kind = string(outbox.ApprovalPublish)
-	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, kindsAt(version)...), ApprovedAt: ops[0].ApprovedAt.UTC(),
 		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
 	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
