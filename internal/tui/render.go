@@ -20,14 +20,18 @@ import (
 var (
 	stHeader = lipgloss.NewStyle().Bold(true)
 	stDim    = lipgloss.NewStyle().Faint(true)
-	// stTitle is the overview's title, stAuthor who started the change when not an agent
-	// (#313).
+	// stTitle is the overview's title (#313), stAuthor what another person wrote.
 	stTitle  = lipgloss.NewStyle().Foreground(darkPalette.Accent).Bold(true)
 	stAuthor = lipgloss.NewStyle().Foreground(darkPalette.Author)
 	stAdd    = lipgloss.NewStyle().Foreground(darkPalette.Add)
 	stDel    = lipgloss.NewStyle().Foreground(darkPalette.Del)
 	stHunk   = lipgloss.NewStyle().Foreground(darkPalette.Hunk)
 	stThread = lipgloss.NewStyle().Foreground(darkPalette.Warn)
+	// The colours of the marks, the counts and the names (theme.go, #363): stNew is
+	// something new, stYou what the user wrote; the user's turn is stThread, an agent's
+	// words stProposal, another person's stAuthor.
+	stNew = lipgloss.NewStyle().Foreground(darkPalette.Mark)
+	stYou = stAdd
 	// stCursor marks a single mark or label, not a list's item: the tab shown, the diff's
 	// cursor mark, the preview's line. A list's item under the cursor is marked by selLine
 	// (rowlist.go, #206).
@@ -218,12 +222,66 @@ func whoMade(l i18n.Lang, it readmodel.BoardItem) string {
 	return "? " + tStartedBy.F(l, oneLine(it.CreatedBy))
 }
 
-// whoStyle is the color of whoMade on the overview: an agent's apart from a person's.
-func whoStyle(it readmodel.BoardItem) lipgloss.Style {
-	if it.CreatedByKind == "agent" {
+// whoStyle is the color of whoMade on the overview.
+func whoStyle(it readmodel.BoardItem) lipgloss.Style { return kindStyle(it.CreatedByKind) }
+
+// kindStyle is the color of what a writer of the kind (an author column's) wrote: the
+// user, an agent, or another person; none for what yugao asked by itself.
+func kindStyle(kind string) lipgloss.Style {
+	switch kind {
+	case "user":
+		return stYou
+	case "agent":
 		return stProposal
+	case kindAuto:
+		return lipgloss.NewStyle()
 	}
 	return stAuthor
+}
+
+// writerStyle is the color of the name of c's writer, as its frame's (boxTone): a bot's has
+// none.
+func writerStyle(c readmodel.Comment) lipgloss.Style {
+	switch g := c.GitHub; {
+	case c.Draft || g != nil && g.Mine:
+		return stYou
+	case c.AuthorKind == "github" && g != nil && g.AuthorType == "Bot":
+		return lipgloss.NewStyle()
+	}
+	return kindStyle(c.AuthorKind)
+}
+
+// draftStyle is the color of the draft to GitHub r: its writer's, an agent's or the user's.
+func draftStyle(r *readmodel.ReplyDraft) lipgloss.Style {
+	if r.AuthorKind == "agent" {
+		return stProposal
+	}
+	return stYou
+}
+
+// threadStyle is the color of a thread's mark and state in a list: whose the draft is of a
+// thread of drafts alone, a proposal to accept, not resolved (the user's turn); none when
+// nothing is asked of the user now.
+func threadStyle(th readmodel.Thread) lipgloss.Style {
+	switch {
+	case onlyGHDraft(th) && th.Lost() != nil:
+		return stThread
+	case onlyGHDraft(th):
+		return draftStyle(ghDraft(th))
+	case onlyDrafts(th):
+		return stYou
+	case th.State != "open" || th.Sent:
+		return lipgloss.NewStyle()
+	case th.Talk == nil:
+		return stThread
+	}
+	switch th.Talk.State {
+	case "plan_waiting":
+		return stProposal
+	case "awaiting_agent", "resolved":
+		return lipgloss.NewStyle()
+	}
+	return stThread
 }
 
 // stateWord is a thread's state in words.
@@ -456,7 +514,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		header = c + " " + header
 	}
 	var top []string
-	top = append(top, stHeader.Render(cut(header, w)), rule("", w))
+	top = append(top, redrawn(cut(header, w), stHeader, stHeader), rule("", w))
 	if b := m.topBand(); b != "" {
 		top = append(top, stBanner.Render(fit(" "+b, w)))
 	}

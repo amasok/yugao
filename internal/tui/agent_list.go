@@ -525,11 +525,18 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 			}
 			continue
 		}
-		mark, at := " "+agentMark(e.stage)+" ", m.entryWhere(e)
+		mark, at := agentMark(e.stage), m.entryWhere(e)
+		switch e.stage {
+		case stagePlan:
+			mark = stProposal.Render(mark)
+		case stageOpen:
+			mark = stThread.Render(mark) // (not resolved: the user's turn)
+		}
+		mark = " " + mark + " "
 		right, second := e.right, m.entrySecond(e)
 		if e.th != nil && e.th.Unread > 0 {
 			// How many words are not read: after the last move, or on the second line.
-			unread := tConvUnread.F(m.lang, unreadCount(e.th.Unread))
+			unread := stNew.Render(tConvUnread.F(m.lang, unreadCount(e.th.Unread)))
 			if with := right + tSep.In(m.lang) + unread; !tall || cellWidth(mark+at)+2+cellWidth(with) <= w {
 				right = with
 			} else {

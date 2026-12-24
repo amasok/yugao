@@ -284,7 +284,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		{"th_SENT", shapeSent, "", []string{"th_SENT ・ 3 行目 ・ agent ・ ●! 未対応 ・ 1 件", "agent:mcp:x", "送った"}},
 		{"th_DRFT", shapeDraft, "", []string{"✎ あなた (下書き)", "まだ"}},
 		{"th_PROP", shapeProposal, "┏", []string{"未送信", "案です"}},
-		{"th_TOOK", shapeDraft, "╭", []string{"受けた案"}},
+		{"th_TOOK", shapeTaken, "╭", []string{"受けた案"}},
 	} {
 		rows := rowsOf(c.id)
 		if len(rows) == 0 {

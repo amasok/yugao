@@ -188,7 +188,7 @@ func TestLocalTitleNarrows(t *testing.T) {
 		w          int
 		oid, draft bool
 	}{{full, true, true}, {full - 1, false, true}, {50, false, false}, {30, false, false}} {
-		s := m.localTitle(head, tc.w)
+		s := ansi.Strip(m.localTitle(head, tc.w))
 		if strings.Contains(s, "head 9999999") != tc.oid || strings.Contains(s, "下書き 1") != tc.draft ||
 			!strings.HasSuffix(s, "あなたの番 (ラウンド 2)") || cellWidth(s) > tc.w {
 			t.Errorf("%d: %q", tc.w, s)

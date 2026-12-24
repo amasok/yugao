@@ -28,8 +28,10 @@ var (
 const boxMin = 24
 
 // The tones of a frame, by who wrote the comment: made from the theme's table by setStyles
-// (theme.go, #209), on the panel's ground.
-var toneYou, toneAuthor, toneAgent, toneDraft, toneBot, toneOther lipgloss.Style
+// (theme.go, #209), on the panel's ground. toneOther is another person's (the pull request's
+// author's too, whose part the heading says); toneWarn is not a writer's: the frame of a
+// draft that GitHub no longer has, or that an agent suggests to withdraw (#363).
+var toneYou, toneAgent, toneOther, toneBot, toneWarn lipgloss.Style
 
 // commentBlock is one comment of a thread to draw: its heading, its tone, and its body at
 // a width after an indent.
@@ -120,7 +122,14 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 		if restoredDraft(r) {
 			grey = tWdRestored.In(m.lang)
 		}
-		out = append(out, commentBlock{head: head, grey: grey, tone: toneDraft, mdWhole: true, body: func(indent string, width int) []string {
+		tone := toneYou
+		switch {
+		case th.Lost() != nil:
+			tone = toneWarn
+		case r.AuthorKind == "agent":
+			tone = toneAgent
+		}
+		out = append(out, commentBlock{head: head, grey: grey, tone: tone, mdWhole: true, body: func(indent string, width int) []string {
 			var b []string
 			if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(m.lang, parts), width)))
@@ -328,16 +337,12 @@ func (m *Model) isPRAuthor(c readmodel.Comment) bool {
 // boxTone is the colour of c's frame, from who wrote it.
 func (m *Model) boxTone(c readmodel.Comment) lipgloss.Style {
 	switch {
-	case c.Draft:
-		return toneDraft
-	case c.AuthorKind == "user" || (c.GitHub != nil && c.GitHub.Mine):
+	case c.Draft || c.AuthorKind == "user" || (c.GitHub != nil && c.GitHub.Mine):
 		return toneYou
 	case c.AuthorKind == "agent":
 		return toneAgent
 	case c.GitHub != nil && c.GitHub.AuthorType == "Bot":
 		return toneBot
-	case m.isPRAuthor(c):
-		return toneAuthor
 	}
 	return toneOther
 }

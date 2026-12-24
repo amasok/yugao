@@ -16,6 +16,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -130,10 +131,28 @@ func (c *commentsTab) shownThreads(m *Model) []*readmodel.Thread {
 	return out
 }
 
-// comEntry is one entry of the list: a group's heading, or a thread.
+// comEntry is one entry of the list: a group's heading, or a thread (the other is nil).
 type comEntry struct {
+	*comGroup
+	th *readmodel.Thread
+}
+
+// comGroup is a group's heading. (Apart from comEntry: a list may have thousands of those.)
+type comGroup struct {
 	head string
-	th   *readmodel.Thread
+	mark review.StatusMark // the group's mark, whose color the heading has ("": none)
+}
+
+// markStyle is the color of the mark mk with its name (#363): a new reply and the user's
+// turn, the others with none.
+func markStyle(mk review.StatusMark) lipgloss.Style {
+	switch mk {
+	case review.StatusNew:
+		return stNew
+	case review.StatusUnreplied:
+		return stThread
+	}
+	return lipgloss.NewStyle()
 }
 
 // entries are the list's entries in the order chosen: by state, the line threads in their
@@ -149,7 +168,7 @@ func (c *commentsTab) entries(m *Model) []comEntry {
 		return out
 	}
 	done := make([]bool, len(ths))
-	group := func(head string, keep func(*readmodel.Thread) bool) {
+	group := func(mk review.StatusMark, head string, keep func(*readmodel.Thread) bool) {
 		n := 0
 		for i, th := range ths {
 			if !done[i] && th.Anchor != nil && keep(th) {
@@ -159,7 +178,7 @@ func (c *commentsTab) entries(m *Model) []comEntry {
 		if n == 0 {
 			return
 		}
-		out = append(out, comEntry{head: head + " (" + itoa(n) + ")"})
+		out = append(out, comEntry{comGroup: &comGroup{head + " (" + itoa(n) + ")", mk}})
 		for i, th := range ths {
 			if !done[i] && th.Anchor != nil && keep(th) {
 				done[i] = true
@@ -168,9 +187,9 @@ func (c *commentsTab) entries(m *Model) []comEntry {
 		}
 	}
 	for _, mk := range stateGroups {
-		group(markNames[mk].In(m.lang), func(th *readmodel.Thread) bool { return hasMark(*th, mk) })
+		group(mk, markNames[mk].In(m.lang), func(th *readmodel.Thread) bool { return hasMark(*th, mk) })
 	}
-	group(tComRest.In(m.lang), func(*readmodel.Thread) bool { return true })
+	group("", tComRest.In(m.lang), func(*readmodel.Thread) bool { return true })
 	n := 0
 	for _, th := range ths {
 		if th.Anchor == nil {
@@ -178,7 +197,7 @@ func (c *commentsTab) entries(m *Model) []comEntry {
 		}
 	}
 	if n > 0 {
-		out = append(out, comEntry{head: tComNoLine.In(m.lang) + " (" + itoa(n) + ")"})
+		out = append(out, comEntry{comGroup: &comGroup{head: tComNoLine.In(m.lang) + " (" + itoa(n) + ")"}})
 		for _, th := range ths {
 			if th.Anchor == nil {
 				out = append(out, comEntry{th: th})
@@ -372,7 +391,11 @@ func (c *commentsTab) filterBar(m *Model, w int) []string {
 	}
 	parts := []string{tComFilter.In(m.lang), label(c.filter == "", tComAll.F(m.lang, len(m.ov.Threads)))}
 	for _, mk := range review.StatusMarks {
-		parts = append(parts, label(c.filter == mk, markNames[mk].In(m.lang)+" "+itoa(counts[mk])))
+		s := markNames[mk].In(m.lang) + " " + itoa(counts[mk])
+		if c.filter != mk && counts[mk] > 0 {
+			s = markStyle(mk).Render(s)
+		}
+		parts = append(parts, label(c.filter == mk, s))
 	}
 	sort := tComSortState
 	if c.byTime {
@@ -497,7 +520,7 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 // selected framed so), then a blank line; and where each comment's lines are.
 func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]string, [][2]int) {
 	if e.th == nil {
-		return []string{stHeader.Render(cut(" "+e.head, w-1))}, nil
+		return []string{markStyle(e.mark).Bold(true).Render(cut(" "+e.head, w-1))}, nil
 	}
 	var out []string
 	if c.tall {
@@ -572,22 +595,22 @@ func (c *commentsTab) stepComment(m *Model, ths []*readmodel.Thread, d int) {
 // markCols are a thread's marks in their three columns (new, reply, fix), drawn from its
 // status: the same cells whatever its comments say.
 func markCols(th readmodel.Thread) string {
-	cell := func(on bool, s string) string {
-		if on {
-			return s + " "
+	cell := func(mk review.StatusMark, s string) string {
+		if hasMark(th, mk) {
+			return markStyle(mk).Render(s) + " "
 		}
 		return "  "
 	}
 	reply := "  "
 	switch {
 	case hasMark(th, review.StatusUnreplied):
-		reply = "! "
+		reply = cell(review.StatusUnreplied, "!")
 	case hasMark(th, review.StatusWaiting):
 		reply = gl().Waiting + " "
 	case hasMark(th, review.StatusResolved):
 		reply = "✓ "
 	}
-	return cell(hasMark(th, review.StatusNew), gl().New) + " " + reply + " " + cell(hasMark(th, review.StatusFixed), "+")
+	return cell(review.StatusNew, gl().New) + " " + reply + " " + cell(review.StatusFixed, "+")
 }
 
 // threadPlace is where a thread is, as its row says it.
@@ -601,19 +624,21 @@ func threadPlace(m *Model, th readmodel.Thread) string {
 	return tComNoLine.In(m.lang)
 }
 
-// threadWho is who started th (with their part) and who spoke last.
+// threadWho is who started th (with their part) and who spoke last, the names in their
+// writers' colors.
 func threadWho(m *Model, th readmodel.Thread) string {
 	who := ""
 	if len(th.Comments) > 0 {
-		who = writerName(m.lang, th.Comments[0])
-		if r := roleWord(m.lang, th.Role); r != "" && r != who {
+		name := writerName(m.lang, th.Comments[0])
+		who = paint(writerStyle(th.Comments[0]), name)
+		if r := roleWord(m.lang, th.Role); r != "" && r != name {
 			who += "(" + r + ")"
 		}
 	} else if f := firstSay(th); f != nil {
-		who = sayWriter(m.lang, *f) // a thread made by a say (design-local.md 6.1)
+		who = paint(kindStyle(f.AuthorKind), sayWriter(m.lang, *f)) // a thread made by a say (design-local.md 6.1)
 	}
 	if last := lastWord(th); last != nil && len(th.Comments) > 1 {
-		who += " " + gl().RightArrow + " " + writerName(m.lang, *last)
+		who += " " + gl().RightArrow + " " + paint(writerStyle(*last), writerName(m.lang, *last))
 	}
 	if th.Question {
 		who += tSep.In(m.lang) + tQuestionOnlyShort.In(m.lang)
@@ -631,8 +656,8 @@ func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
 	}
 	if last != nil {
 		s += fit(ago(m.lang, m.opt.Now(), commentTime(*last)), 9) + " " + tComCount.N(m.lang, len(th.Comments), len(th.Comments))
-	} else if ghDraft(th) != nil {
-		s += fit("", 9) + " ✎"
+	} else if r := ghDraft(th); r != nil {
+		s += fit("", 9) + " " + draftStyle(r).Render("✎")
 	}
 	return cut(s, w-1)
 }
@@ -645,8 +670,8 @@ func (c *commentsTab) tallRow(m *Model, th readmodel.Thread, w int) []string {
 	if last := lastWord(th); last != nil {
 		when = ago(m.lang, m.opt.Now(), commentTime(*last))
 		count = tComCount.N(m.lang, len(th.Comments), len(th.Comments))
-	} else if ghDraft(th) != nil {
-		count = "✎"
+	} else if r := ghDraft(th); r != nil {
+		count = draftStyle(r).Render("✎")
 	}
 	return []string{head, metaLine(strings.Repeat(" ", 11), w-1, threadWho(m, th), when, count)}
 }
@@ -658,6 +683,19 @@ const maxPeople = 6
 type person struct {
 	name string
 	role review.ThreadRole
+}
+
+// style is the color of p's name, as writerStyle's.
+func (p person) style() lipgloss.Style {
+	switch p.role {
+	case review.RoleYou:
+		return stYou
+	case review.RoleAgent:
+		return stProposal
+	case review.RoleBot:
+		return lipgloss.NewStyle()
+	}
+	return stAuthor
 }
 
 // people are those who wrote on the open change's threads, in the order met, maxPeople at
@@ -712,7 +750,7 @@ func (c *commentsTab) sideLines(m *Model, th *readmodel.Thread, w int) []string 
 	// The parts in one column; long names are cut for the longest of them.
 	names = min(names, max(w-1-2-2-roles, 1))
 	for _, p := range people {
-		out = append(out, cut("  "+fit(p.name, names)+"  "+stDim.Render(roleWord(m.lang, string(p.role))), w-1))
+		out = append(out, cut("  "+paint(p.style(), fit(p.name, names))+"  "+stDim.Render(roleWord(m.lang, string(p.role))), w-1))
 	}
 	out = append(out, "", stHeader.Render(cut(" "+tComSelected.In(m.lang), w-1)))
 	if th == nil {
@@ -726,7 +764,7 @@ func (c *commentsTab) sideLines(m *Model, th *readmodel.Thread, w int) []string 
 			if mk == review.StatusFixed && th.Touched != "" {
 				s += " " + shortOID(th.Touched)
 			}
-			marks = append(marks, s)
+			marks = append(marks, markStyle(mk).Render(s))
 		}
 	}
 	if len(marks) > 0 {
