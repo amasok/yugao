@@ -124,7 +124,9 @@ func (o Options) checkProgram(path string) (end string, group bool, err error) {
 		if perm&0o002 != 0 && (holds[s.path] || s.path == last.path) {
 			return "", false, i18n.Errorf(tAnyone, shown(s.path))
 		}
-		if perm&0o020 != 0 {
+		// Passing /tmp is no way in for the group either: with the sticky bit only the owner
+		// puts another thing in the place of the next step.
+		if perm&0o020 != 0 && (s.fi.Mode()&fs.ModeSticky == 0 || holds[s.path] || s.path == last.path) {
 			group = true
 		}
 	}

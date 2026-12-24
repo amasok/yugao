@@ -256,6 +256,20 @@ func TestPrograms(t *testing.T) {
 	b.chmod(b.bin, 0o777|fs.ModeSticky)
 	b.refused("a folder anyone may add to")
 	b.chmod(b.bin, 0o755)
+	b.chmod(b.dir, 0o775)
+	if p := b.plan(); !p.Git.Group {
+		t.Error("no mark of the group for a folder on the way")
+	}
+	b.chmod(b.dir, 0o777|fs.ModeSticky) // as /tmp
+	if p := b.plan(); p.Git.Group || p.Yugao.Group {
+		t.Errorf("a mark for /tmp: %+v %+v", p.Git, p.Yugao)
+	}
+	b.chmod(b.bin, 0o775|fs.ModeSticky)
+	if p := b.plan(); !p.Git.Group {
+		t.Error("no mark of the group for the program's own folder")
+	}
+	b.chmod(b.bin, 0o755)
+	b.chmod(b.dir, 0o755)
 	git := filepath.Join(b.bin, "git")
 	b.chmod(git, 0o777)
 	b.refused("a git anyone may write")
