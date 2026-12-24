@@ -830,13 +830,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case revLookupMsg:
 		m.gotLookup(msg)
 		return m, nil
-	case respApprovedMsg:
-		return m, m.gotRespApproved(msg)
 	case reviewPrepMsg:
 		m.outsideRead(msg.at)
 		return m, m.gotReviewPrep(msg)
-	case reviewApprovedMsg:
-		return m, m.gotReviewApproved(msg)
 	case respDiffMsg:
 		m.gotRespDiff(msg)
 		return m, nil

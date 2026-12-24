@@ -16,16 +16,12 @@ import (
 // Sending the replies, the resolves and the review request of one's own pull request
 // (openspec/changes/archive/2026-12-04-review-response design.md 5.4): S on the overview
 // reads it (the sync it runs when it opens) into the screen to send (sendall.go,
-// openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.3), whose y approves what it shows.
+// openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.3), whose y approves what it shows (sendall.go's sendFlow).
 
 type (
 	respPrepMsg struct {
 		prepAsk
 		late.Reply[changeTicket, prepRead[readmodel.RespondPreview]]
-	}
-	respApprovedMsg struct {
-		id  string
-		err error
 	}
 	respDiffMsg struct {
 		change string // the screen's it was asked for
@@ -107,35 +103,6 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	}
 	pv.UnpickBlocked()
 	return m.gotSendPrep(msg.prepAsk, &sendAllView{resp: &pv}, got.err)
-}
-
-func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
-	return m.gotSendApproved(msg.id, msg.err)
-}
-
-// gotSendApproved closes the screen to send of the change id once its approval is in (or
-// reads it again when what it showed changed). Another change's screen, on show or kept, is
-// left as it is.
-func (m *Model) gotSendApproved(id string, err error) tea.Cmd {
-	ss := confirmOn[*sendAllView](m, id)
-	if ss != nil {
-		ss.busy = false
-	}
-	if ss != nil && id == m.changeID && shownAgain(err) {
-		return ss.again(m, againNote(m.lang, err))
-	}
-	if ss != nil {
-		m.drop(ss)
-	}
-	if k := m.sendKept; k != nil && k.changeID() == id {
-		m.sendKept = nil
-	}
-	if err != nil {
-		m.setErr(err)
-		return m.reload()
-	}
-	m.setStatus(tApprovedSending.In(m.lang))
-	return tea.Batch(m.reload(), m.send())
 }
 
 // diffOf is what the diff of one's own pull request's screen (d) is of.

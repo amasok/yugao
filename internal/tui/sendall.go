@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -1037,7 +1038,12 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 	case "w":
 		return ss.withdraw(m)
 	case "y":
-		return ss.approve(m)
+		if !slices.Contains(held, "y") {
+			// The wait was y's alone, for the agent's APPROVE the user left since (yOnly):
+			// no key waits for it any more, nor does the frame's y.
+			delete(m.waits, ss)
+		}
+		return m.confirmYes(ss)
 	}
 	return nil
 }
@@ -1056,70 +1062,118 @@ func (ss *sendAllView) holdAsIs(m *Model) {
 	m.holdY(ss)
 }
 
-// approve approves what the screen shows (the checks before are those of the screens it
-// replaces).
-func (ss *sendAllView) approve(m *Model) tea.Cmd { return ss.approveAll(m, false) }
+// sendFlow is how the approval of the screen to send goes, of the review and of the replies
+// alike (confirm_flow.go). Only its y and the end of its approval go through there
+// (openspec/changes/approval-flow design-tui.md 4 章): it is read its own way (prepareReview,
+// prepareRespond, gotSendPrep), also while it is left for the diff (sendKept), where the
+// frame looks for no screen. So the fields of the reading are empty.
+func sendFlow() *confirmFlow {
+	return &confirmFlow{
+		view:   reflect.TypeFor[*sendAllView](),
+		refuse: func(m *Model, v confirmScreen) bool { return v.(*sendAllView).refuses(m) },
+		ask: func(m *Model, v confirmScreen, yes func() tea.Cmd) tea.Cmd {
+			ss := v.(*sendAllView)
+			if ss.rev == nil {
+				return yes()
+			}
+			_, n := ss.rev.SuggestionsSeen()
+			if n == 0 {
+				return yes()
+			}
+			// Once the user said yes to sending the drafts whose withdrawing is suggested,
+			// what the screen shows by then is checked again.
+			ss.askSuggested(m, n, func() tea.Cmd {
+				if ss.refuses(m) {
+					return nil
+				}
+				return yes()
+			})
+			return nil
+		},
+		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
+			ss, p := v.(*sendAllView), m.opt.Publish
+			if ss.rev != nil {
+				pv := *ss.rev
+				return func(ctx context.Context) (readmodel.SyncResult, error) {
+					_, err := p.ApproveReview(ctx, me, pv)
+					return readmodel.SyncResult{}, err
+				}
+			}
+			pv := *ss.resp
+			return func(ctx context.Context) (readmodel.SyncResult, error) {
+				_, err := p.ApproveRespond(ctx, me, pv)
+				return readmodel.SyncResult{}, err
+			}
+		},
+		ended: sendEnded,
+	}
+}
 
-// approveAll is approve; asked: the user said yes to sending the drafts whose withdrawing is
-// suggested (askSuggested).
-func (ss *sendAllView) approveAll(m *Model, asked bool) tea.Cmd {
+// refuses reports whether y does not approve what the screen shows, having said why (the
+// checks are those of the screens it replaces). loading is its own reading again, which
+// confirmBase does not know of: w sets it with no read on its way.
+func (ss *sendAllView) refuses(m *Model) bool {
 	if ss.loading {
 		m.setStatus(tReadingAgain.In(m.lang))
-		return nil
+		return true
 	}
-	p := m.opt.Publish
 	if pv := ss.rev; pv != nil {
 		lines, _ := pv.Picked()
 		replies, resolves := pv.PickedThreads()
 		switch {
 		case pv.SubmitBlocked():
 			m.setErr(app.ErrPendingExists)
-			return nil
+			return true
 		case lines > outbox.MaxReviewLines:
 			m.setErr(outbox.ErrTooManyLines)
-			return nil
+			return true
 		case !pv.HasReview() && (replies+resolves == 0 || (!pv.IsPending() && pv.Event != readmodel.ReviewComment)):
 			m.setErr(outbox.ErrReviewEmpty)
-			return nil
+			return true
 		}
 		if ss.asProposed() {
 			drawn := ss.cramped // as the user saw it; then as it is now
 			if m.renderView(ss); drawn || ss.cramped {
 				m.setStatus(tProposalNoRoom.In(m.lang))
-				return nil
+				return true
 			}
 		}
-		if _, n := pv.SuggestionsSeen(); n > 0 && !asked {
-			ss.askSuggested(m, n)
-			return nil
-		}
-		v := *pv
-		ss.busy = true
-		m.setStatus(tApproving.In(m.lang))
-		return func() tea.Msg {
-			_, err := p.ApproveReview(m.ctx, me, v)
-			return reviewApprovedMsg{id: v.ChangeID, err: err}
-		}
+		return false
 	}
 	pv := ss.resp
 	switch {
 	case pv.SubmitBlocked():
 		m.setErr(app.ErrPendingExists)
-		return nil
 	case pv.Ops() > outbox.MaxRespondOps:
 		m.setErr(outbox.ErrTooManyOps)
-		return nil
 	case !pv.Push && pv.Ops() == 0:
 		m.setErr(outbox.ErrNothingToSend)
-		return nil
+	default:
+		return false
 	}
-	v := *pv
-	ss.busy = true
-	m.setStatus(tApproving.In(m.lang))
-	return func() tea.Msg {
-		_, err := p.ApproveRespond(m.ctx, me, v)
-		return respApprovedMsg{id: v.ChangeID, err: err}
+	return true
+}
+
+// sendEnded closes the screen to send (v; nil: gone meanwhile) of the change once its
+// approval is in, or reads it again when what it showed changed. Another change's screen,
+// on show or kept, is left as it is.
+func sendEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
+	ss, _ := v.(*sendAllView)
+	if ss != nil && msg.id == m.changeID && shownAgain(msg.err) {
+		return ss.again(m, againNote(m.lang, msg.err))
 	}
+	if ss != nil {
+		m.drop(ss)
+	}
+	if k := m.sendKept; k != nil && k.changeID() == msg.id {
+		m.sendKept = nil
+	}
+	if msg.err != nil {
+		m.setErr(msg.err)
+		return m.reload()
+	}
+	m.setStatus(tApprovedSending.In(m.lang))
+	return tea.Batch(m.reload(), m.send())
 }
 
 // carry keeps on the screen read again (nv) the choices made on old: the rows put in or out

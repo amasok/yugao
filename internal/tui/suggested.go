@@ -290,7 +290,7 @@ func (m *Model) withdrewOnSend(change, told string, err error) tea.Cmd {
 // askSuggested asks once before y sends the drafts put in whose withdrawing is suggested
 // (n of them): yes approves the screen the question was asked on, never one read again
 // meanwhile, which the user is to look at first.
-func (ss *sendAllView) askSuggested(m *Model, n int) {
+func (ss *sendAllView) askSuggested(m *Model, n int, yes func() tea.Cmd) {
 	text := tSugSendAsk
 	if ss.pending() {
 		text = tSugStackAsk
@@ -304,7 +304,7 @@ func (ss *sendAllView) askSuggested(m *Model, n int) {
 			m.setStatus(tSugReread.In(m.lang))
 			return nil
 		}
-		return ss.approveAll(m, true)
+		return yes()
 	})
 }
 
