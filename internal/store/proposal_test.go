@@ -13,13 +13,14 @@ import (
 // review_proposals.
 
 func TestMigration15AddsReviewProposals(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 15 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:14])
+	o := under(all[:14])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +32,8 @@ func TestMigration15AddsReviewProposals(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,13 +56,14 @@ func TestMigration15AddsReviewProposals(t *testing.T) {
 // A store of an older version (12, before link_proposals and review_proposals) is moved
 // through 13 and 14 to the last in one Open, and review_proposals is there to use (#168 low).
 func TestMigrationFrom12AddsReviewProposals(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 15 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:12])
+	o := under(all[:12])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +80,8 @@ func TestMigrationFrom12AddsReviewProposals(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

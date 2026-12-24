@@ -14,13 +14,14 @@ import (
 // is accepted then (its updated_at); the others are not, whoever wrote them or in whatever
 // state; the user's own never.
 func TestMigration18AcceptsPickedAgentDraftsAttack(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 18 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:17])
+	o := under(all[:17])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,8 @@ func TestMigration18AcceptsPickedAgentDraftsAttack(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestMigration18AcceptsPickedAgentDraftsAttack(t *testing.T) {
 	}
 	// A second open changes nothing.
 	s.Close()
-	s, err = Open(ctx, path)
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

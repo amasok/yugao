@@ -22,13 +22,14 @@ func headRepoColumn(t *testing.T, s *Store) bool {
 }
 
 func TestMigration12AddsHeadRepoAndKeepsTheChanges(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 12 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:11])
+	o := under(all[:11])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +47,8 @@ func TestMigration12AddsHeadRepoAndKeepsTheChanges(t *testing.T) {
 	before := changeRow(t, s, chg1)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +102,11 @@ func TestSetHeadRepoOnlyOfTheirs(t *testing.T) {
 
 // An older yugao (version 11) refuses the store of version 12.
 func TestMigration12StoreRefusedByAnOlderBuild(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
 	s := openNew(t, path)
 	s.Close()
-	withMigrations(t, migrations[:11])
-	if s, err := Open(ctx, path); !errors.Is(err, ErrNewerSchema) {
+	if s, err := under(migrations[:11]).openPath(ctx, path); !errors.Is(err, ErrNewerSchema) {
 		if err == nil {
 			s.Close()
 		}

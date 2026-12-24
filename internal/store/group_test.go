@@ -236,13 +236,14 @@ func TestPruneGroups(t *testing.T) {
 }
 
 func TestMigration23AddsGroups(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 23 {
 		t.Fatalf("%d migrations: this test knows 23", len(all))
 	}
-	withMigrations(t, all[:22])
+	o := under(all[:22])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,8 +252,8 @@ func TestMigration23AddsGroups(t *testing.T) {
 	}
 	before := rowsDump(t, s, `SELECT * FROM changes`)
 	s.Close()
-	migrations = all[:23]
-	s, err = Open(ctx, path)
+	o.migs = all[:23]
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +274,8 @@ func TestMigration23AddsGroups(t *testing.T) {
 
 // A store of the version before is older to the list of approvals, as it was.
 func TestApprovalCandidatesRefusesTheStoreBeforeGroups(t *testing.T) {
-	c := gitDirAt(t, 22) // not in parallel: it sets the migrations for a moment
+	t.Parallel()
+	c := gitDirAt(t, 22)
 	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		var ve *VersionError

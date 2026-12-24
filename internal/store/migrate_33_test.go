@@ -13,13 +13,14 @@ import (
 // Migration 33 (openspec/changes/chrome-ask design.md 3.2): no thread there is a question
 // only one, and the line draft on it and what was approved stay as they were.
 func TestMigration33Question(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 33 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:32])
+	o := under(all[:32])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +40,8 @@ func TestMigration33Question(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

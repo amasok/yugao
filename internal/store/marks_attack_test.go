@@ -17,10 +17,11 @@ import (
 // (a thread with no comment at all included); and the other rows are not touched, a
 // second opening does not give the rest one.
 func TestAttackMigration16SeenAtRules(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:15])
+	o := under(all[:15])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,8 +55,8 @@ func TestAttackMigration16SeenAtRules(t *testing.T) {
 	add(ids["userDraftUnseen"], "user:tui", "draft", 0)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func TestAttackMigration16SeenAtRules(t *testing.T) {
 		}
 	}
 	s.Close()
-	s, err = Open(ctx, path) // a second opening runs nothing
+	s, err = o.openPath(ctx, path) // a second opening runs nothing
 	if err != nil {
 		t.Fatal(err)
 	}

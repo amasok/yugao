@@ -76,8 +76,8 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
 	if err := noViewsOrTriggers(ctx, tx); err != nil {
 		return out, err
 	}
-	if v != len(migrations) {
-		return out, &VersionError{Have: v, Want: len(migrations)}
+	if want := len(r.o.migrations()); v != want {
+		return out, &VersionError{Have: v, Want: want}
 	}
 	for table, cols := range approvalColumns {
 		if err := hasColumns(ctx, tx, table, cols); err != nil {

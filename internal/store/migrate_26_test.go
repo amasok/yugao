@@ -17,9 +17,8 @@ func store25(t *testing.T, dropTop bool) (*Store, string) {
 	if len(all) < 26 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:25])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,11 +63,12 @@ func store25(t *testing.T, dropTop bool) (*Store, string) {
 // The rows of both tables, their seq and the next one, the epoch and the indexes stay;
 // ask goes in and another kind does not; message_reads holds each change's last message.
 func TestMigration26KeepsRows(t *testing.T) {
+	t.Parallel()
 	for _, dropTop := range []bool{false, true} {
 		t.Run(map[bool]string{false: "kept", true: "top seq deleted"}[dropTop], func(t *testing.T) {
 			all := migrations
 			_, path := store25(t, dropTop)
-			s, err := Open(ctx, path)
+			s, err := under(all[:25]).openPath(ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,8 +79,7 @@ func TestMigration26KeepsRows(t *testing.T) {
 			seq := rowsDump(t, s, `SELECT seq FROM sqlite_sequence WHERE name = 'events'`)
 			s.Close()
 
-			migrations = all[:26]
-			s, err = Open(ctx, path)
+			s, err = under(all[:26]).openPath(ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}

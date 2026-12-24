@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -20,12 +24,77 @@ var sample = []string{
 	`ALTER TABLE notes ADD COLUMN title TEXT NOT NULL DEFAULT '';`,
 }
 
-// withMigrations makes Open use migs for the rest of the test.
-func withMigrations(t *testing.T, migs []string) {
-	t.Helper()
-	old := migrations
-	migrations = migs
-	t.Cleanup(func() { migrations = old })
+// under is osOpening with migs in place of the package's migrations: another build's, for
+// this opening only. A test that opens again with others sets its migs.
+func under(migs []string) *opening {
+	o := osOpening()
+	o.migs = migs
+	return o
+}
+
+// The program opens stores with the package's migrations only: osOpening, which the
+// exported functions use, sets no others, and nothing but the tests sets opening.migs.
+func TestOnlyTheTestsSetMigrations(t *testing.T) {
+	t.Parallel()
+	for name, o := range map[string]*opening{"osOpening": osOpening(), "no opening": nil} {
+		if o != nil && o.migs != nil {
+			t.Errorf("%s sets migs", name)
+		}
+		if got := o.migrations(); len(got) != len(migrations) || &got[0] != &migrations[0] {
+			t.Errorf("%s: not the package's migrations", name)
+		}
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	found := map[string]int{} // the function (or "field") of each use of the name migs of an opening
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			in := name
+			if fn, ok := d.(*ast.FuncDecl); ok {
+				in = fn.Name.Name
+			}
+			ast.Inspect(d, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.SelectorExpr:
+					if n.Sel.Name == "migs" {
+						found[in]++
+					}
+				case *ast.KeyValueExpr:
+					if k, ok := n.Key.(*ast.Ident); ok && k.Name == "migs" {
+						t.Errorf("%s: migs set in a literal", fset.Position(n.Pos()))
+					}
+				case *ast.CompositeLit:
+					// opening{uid, …} without the names would set it unseen.
+					if id, ok := n.Type.(*ast.Ident); ok && id.Name == "opening" && len(n.Elts) > 0 {
+						if _, ok := n.Elts[0].(*ast.KeyValueExpr); !ok {
+							t.Errorf("%s: an opening made without the names of its fields", fset.Position(n.Pos()))
+						}
+					}
+				case *ast.AssignStmt:
+					for _, l := range n.Lhs {
+						if id, ok := l.(*ast.Ident); ok && id.Name == "migrations" {
+							t.Errorf("%s: the package's migrations are replaced", fset.Position(n.Pos()))
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	// Read (compared with nil, returned) by opening.migrations and by nothing else.
+	if len(found) != 1 || found["migrations"] != 2 {
+		t.Errorf("opening.migs is used in %v, want only in migrations (2 readings)", found)
+	}
 }
 
 func userVersion(t *testing.T, s *Store) int {
@@ -39,10 +108,11 @@ func userVersion(t *testing.T, s *Store) int {
 
 // A new file is made with 0600 (and its folder with 0700), and every migration is applied.
 func TestOpenCreatesAndMigrates(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
+	o := under(sample)
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "sub", "store.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,10 +146,11 @@ func TestOpenCreatesAndMigrates(t *testing.T) {
 
 // A store made with fewer migrations gets only the new ones, and its rows are kept.
 func TestOpenAppliesOnlyNewMigrations(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	withMigrations(t, sample[:1])
-	s, err := Open(ctx, path)
+	o := under(sample[:1])
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +159,8 @@ func TestOpenAppliesOnlyNewMigrations(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = sample
-	s, err = Open(ctx, path)
+	o.migs = sample
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,10 +176,11 @@ func TestOpenAppliesOnlyNewMigrations(t *testing.T) {
 
 // A store written by a newer build is refused, and left as it was.
 func TestOpenNewerSchemaFails(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
+	o := under(sample)
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +188,7 @@ func TestOpenNewerSchemaFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	if _, err := Open(ctx, path); !errors.Is(err, ErrNewerSchema) {
+	if _, err := o.openPath(ctx, path); !errors.Is(err, ErrNewerSchema) {
 		t.Fatalf("Open = %v, want ErrNewerSchema", err)
 	}
 	db, err := sql.Open("sqlite", path)
@@ -133,13 +205,14 @@ func TestOpenNewerSchemaFails(t *testing.T) {
 // A migration that fails is rolled back with the ones applied before it in the same open
 // (they are one transaction, #86): the version stays, and nothing of them is left.
 func TestFailedMigrationRollsBack(t *testing.T) {
-	withMigrations(t, []string{
+	t.Parallel()
+	o := under([]string{
 		sample[0],
 		`CREATE TABLE half (id INTEGER); SELECT * FROM no_such_table;`,
 	})
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
-	if _, err := Open(ctx, path); err == nil {
+	if _, err := o.openPath(ctx, path); err == nil {
 		t.Fatal("Open succeeded")
 	}
 	db, err := sql.Open("sqlite", path)
@@ -160,7 +233,9 @@ func TestFailedMigrationRollsBack(t *testing.T) {
 // exactly once. They wait for the one that migrates as long as the test runs (heldBusy),
 // whatever the load.
 func TestConcurrentOpenMigratesOnce(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
+	o := heldBusy(t)
+	o.migs = sample
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "store.db")
 	var wg sync.WaitGroup
@@ -169,7 +244,7 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s, err := heldBusy(t).openPath(ctx, path)
+			s, err := o.openPath(ctx, path)
 			if err != nil {
 				errs <- err
 				return
@@ -184,7 +259,7 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,9 +285,10 @@ func TestOpenWithTheRealMigrations(t *testing.T) {
 // Text is read out of the store without terminal control characters, however it got in;
 // tx commits, and rolls back on an error.
 func TestReadsAreTerminalSafeAndTx(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
+	o := under(sample)
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	s, err := o.openPath(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

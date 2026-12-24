@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/storefile"
 )
 
 // The migration done by the way into a repository (design.md 8.5) refuses what it was not
@@ -40,15 +41,7 @@ func oldStore(t *testing.T) migRepo {
 		t.Fatal(err)
 	}
 	m := migRepo{dir: dir, common: common, db: filepath.Join(common, "yugao", "yugao.db"), env: tenv(t)}
-	// The last migration is taken out too, so that migrating it again would succeed: a
-	// test that the store is not migrated cannot pass by an error of SQL (change-refs
-	// design.md 9.2).
-	if v := StoreVersion(); v != 35 {
-		t.Fatalf("the store's migrations are %d, oldStore knows 35: take out the last one again", v)
-	}
-	// 35: the suggestions to withdraw drafts (withdraw-accepted).
-	m.sql(t, `DROP TABLE withdraw_suggestions;`)
-	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()-1))
+	m.sql(t, storefile.Previous(t, StoreVersion()))
 	if err := os.RemoveAll(filepath.Join(common, "yugao", "backups")); err != nil {
 		t.Fatal(err)
 	}

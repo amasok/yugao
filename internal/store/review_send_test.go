@@ -16,13 +16,14 @@ import (
 // Migration 9 (openspec/changes/archive/2026-12-06-review-others design-review.md 3.4) copies every outbox row
 // as it is, lets the kinds of review_pr in, and still refuses them elsewhere.
 func TestMigration9KeepsOutbox(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 9 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:8])
+	o := under(all[:8])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +49,8 @@ func TestMigration9KeepsOutbox(t *testing.T) {
 	idx := rowsOf(t, s.db, `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='outbox' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

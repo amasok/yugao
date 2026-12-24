@@ -21,6 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/storefile"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -263,33 +264,13 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (undoneMigration: 35, the
-// suggestions to withdraw drafts, withdraw-accepted) added, so that one set to the version
-// before migrates again.
-const undoLastMigration = `DROP TABLE withdraw_suggestions;`
-
-// undoneMigration is the migration undoLastMigration knows.
-const undoneMigration = 35
-
-// knowsLastMigration stops a test that makes an older store when a migration was added
-// since undoLastMigration was written (change-refs design.md 9.2): it would fail later
-// with an error of SQL that does not say where to look.
-func knowsLastMigration(t *testing.T) {
-	t.Helper()
-	if v := wire.StoreVersion(); v != undoneMigration {
-		t.Fatalf("the store's migrations are %d, undoLastMigration knows %d: write undoLastMigration and undoneMigration again", v, undoneMigration)
-	}
-}
-
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).
 func TestCrossMigratesAfterConfirming(t *testing.T) {
 	t.Parallel()
-	knowsLastMigration(t)
 	cf := newCrossFolder(t)
 	want := wire.StoreVersion()
-	cf.setVersion(t, want-1)
-	cf.exec(t, undoLastMigration)
+	cf.exec(t, storefile.Previous(t, want))
 	// The copies taken while the fixture's store was made are not the test's.
 	if err := os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao", "backups")); err != nil {
 		t.Fatal(err)

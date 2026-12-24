@@ -44,15 +44,12 @@ func gitDir(t testing.TB, withStore bool) string {
 // gitDirAt is gitDir with a store of version v (the first v migrations).
 func gitDirAt(t *testing.T, v int) string {
 	t.Helper()
-	all := migrations
 	c := gitDir(t, false)
-	migrations = all[:min(v, len(all))]
-	s, err := OpenInRepo(bg, foundAt(c))
-	migrations = all
+	s, err := under(migrations[:min(v, len(migrations))]).openRepoStore(bg, foundAt(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v > len(all) {
+	if v > len(migrations) {
 		if _, err := s.db.Exec("PRAGMA user_version = " + itoa(v)); err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +201,7 @@ func TestReadOnlyNoDataMakesNothing(t *testing.T) {
 }
 
 func TestReadOnlyOtherVersionsAreNotMigrated(t *testing.T) {
+	t.Parallel()
 	for _, v := range []int{4, len(migrations) + 1} {
 		c := gitDirAt(t, v)
 		before := sum(t, Path(c))
@@ -482,6 +480,7 @@ func TestOpenExistingRefusesARollbackJournal(t *testing.T) {
 }
 
 func TestOpenMigrateFrom(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 4)
 	s, err := OpenMigrateFrom(bg, foundAt(c), 4)
 	if err != nil {
@@ -498,6 +497,7 @@ func TestOpenMigrateFrom(t *testing.T) {
 }
 
 func TestOpenMigrateFromRefuses(t *testing.T) {
+	t.Parallel()
 	t.Run("another version", func(t *testing.T) {
 		c := gitDirAt(t, 3)
 		before := sum(t, Path(c))
@@ -566,6 +566,7 @@ func TestOpenMigrateFromRefuses(t *testing.T) {
 // yugao.db made a link to another store only for the moment SQLite opens it: the Lstat
 // checks before and after pass, and SQLite's own name of the file it opened finds it.
 func TestOpenedFileIsTheCheckedOne(t *testing.T) {
+	t.Parallel()
 	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
 		c := gitDirAt(t, 4)
 		if way != "migrate" {
@@ -649,7 +650,7 @@ func forSwaps(t *testing.T, swap func(t *testing.T, way string, at commonMaker, 
 // checks, put back before the checks after opening) is found too: the path SQLite says it
 // opened is compared with the checked names, not with their links resolved.
 func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
-	// Not parallel: gitDirAt swaps the package's migrations while it makes a store.
+	t.Parallel()
 	forSwaps(t, func(t *testing.T, way string, at commonMaker, open swapOpener) {
 		c := gitDir(t, true)
 		if way == "migrate" {
@@ -681,17 +682,16 @@ func TestOpenedGitFolderIsTheCheckedOne(t *testing.T) {
 }
 
 func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 3)
-	all := migrations
-	withMigrations(t, append(append([]string{}, all[:4]...), "CREATE TABLE broken (", "SELECT 1"))
-	_, err := OpenMigrateFrom(bg, foundAt(c), 3)
+	o := under(append(append([]string{}, migrations[:4]...), "CREATE TABLE broken (", "SELECT 1"))
+	_, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 3 || me.Step != 5 || !strings.HasPrefix(me.Backup, "yugao-v3-") {
 		t.Fatalf("err = %#v", err)
 	}
 	// The migrations are one transaction (#86): migration 4, applied before 5 failed, is
 	// not kept either, and the store is at version 3 as it was.
-	withMigrations(t, all)
 	var ve *VersionError
 	if _, err := OpenExisting(bg, foundAt(c)); !errors.As(err, &ve) || ve.Have != 3 {
 		t.Fatalf("after the failure: err = %v, want the store at version 3", err)
@@ -702,6 +702,7 @@ func TestOpenMigrateFromReportsAFailedStep(t *testing.T) {
 // between the one migrated from and the last (#86): a read sees the version it had, and
 // the default way of opening takes no copy of an in-between version.
 func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
+	t.Parallel()
 	if len(migrations) < 5 {
 		t.Skip("needs two migrations after version 3")
 	}
@@ -726,13 +727,14 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 		} else {
 			t.Errorf("read during the migration: %v", err)
 		}
+		// It waits for the migration as long as the test runs, whatever the load.
+		held := heldBusy(t)
 		go func() {
-			s, err := OpenInRepo(bg, foundAt(c))
+			s, err := held.openRepoStore(bg, foundAt(c), false)
 			other <- opened{s, err}
 		}()
-		// The other open waits for the write lock (or was told that it is busy).
 		await.Until(t, "the other open waiting", func() bool {
-			return len(other) > 0 || await.Blocked(busyCallback, "store.OpenInRepo(", "store.TestOpenMigrateFromIsOneTransaction")
+			return len(other) > 0 || await.Blocked(busyCallback, ".openRepoStore(", "store.TestOpenMigrateFromIsOneTransaction")
 		})
 	}
 	s, err := o.openMigrateFrom(bg, foundAt(c), 3)
@@ -745,7 +747,7 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 	}
 	if o := <-other; o.err == nil {
 		o.s.Close()
-	} else if !errors.Is(o.err, ErrBusy) {
+	} else {
 		t.Errorf("the other open: %v", o.err)
 	}
 	if v := userVersion(t, s); v != Version() {

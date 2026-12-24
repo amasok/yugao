@@ -15,13 +15,14 @@ import (
 // foreign_key_check is empty, the foreign keys are on again, the live head branch is still
 // unique among one's own changes, and an open theirs change is one per pull request.
 func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 8 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:7])
+	o := under(all[:7])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,8 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 	snap := rowsOf(t, s.db, `SELECT * FROM pr_snapshots`)
 	s.Close()
 
-	migrations = all[:9] // up to 9: 10 adds a column to threads
-	s, err = Open(ctx, path)
+	o.migs = all[:9] // up to 9: 10 adds a column to threads
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,8 +88,8 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 	// The checks below use this build's reads and writes, of the last version (12 adds
 	// changes.head_repo); the constraints of 8 are still there.
 	s.Close()
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
@@ -142,23 +143,24 @@ func TestMigration8KeepsTheRowsAndTheForeignKeys(t *testing.T) {
 // A migration whose rows would refer to nothing is not committed: foreign_key_check is run
 // before the version moves.
 func TestForeignKeysOffMigrationChecksTheKeys(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:7])
+	o := under(all[:7])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
 	bad := fkOff + `INSERT INTO threads (id, change_id, state, created_by, created_at, updated_at) VALUES
   ('th_x', 'chg_nothere', 'open', 'user:tui', 'x', 'x');`
-	migrations = append(append([]string{}, all[:7]...), bad)
-	if s, err := Open(ctx, path); err == nil {
+	o.migs = append(append([]string{}, all[:7]...), bad)
+	if s, err := o.openPath(ctx, path); err == nil {
 		s.Close()
 		t.Fatal("a migration leaving a dangling key was committed")
 	}
-	migrations = all[:7]
-	s, err = Open(ctx, path)
+	o.migs = all[:7]
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

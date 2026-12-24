@@ -12,9 +12,9 @@ import (
 // BLOB edges (#52): NULL and the empty BLOB stay as they are, invalid UTF-8 and a Cf
 // character are made safe, and the value read as any, NullString or RawBytes is safe too.
 func TestAttackBlobEdges(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	s, err := under(sample).openPath(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

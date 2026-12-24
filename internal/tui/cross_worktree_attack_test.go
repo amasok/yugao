@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/storefile"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -261,12 +262,10 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 	})
 	t.Run("older: migrates only after y", func(t *testing.T) {
 		t.Parallel()
-		knowsLastMigration(t)
 		v := newBareView(t, gitfixture.FormNameGit)
 		v.withStore(t)
 		db := filepath.Join(v.storeDir(), "yugao.db")
-		setStoreVersion(t, db, wire.StoreVersion()-1)
-		execStore(t, db, undoLastMigration)
+		execStore(t, db, storefile.Previous(t, wire.StoreVersion()))
 		r := startCross(t, v.options())
 		r.waitFor(filepath.Base(v.b.Dir))
 		r.firstRowEnter(v.b.Dir)

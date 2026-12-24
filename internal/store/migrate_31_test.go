@@ -13,13 +13,14 @@ import (
 // rows before the last time known: of a proposal waiting, kept as a version or thrown away
 // when it was written, of one taken when it was taken. The user's own count for nothing.
 func TestMigration31ProposedAt(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 31 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:30])
+	o := under(all[:30])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,8 +69,8 @@ func TestMigration31ProposedAt(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all[:31]
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all[:31]
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
@@ -94,8 +95,8 @@ func TestMigration31ProposedAt(t *testing.T) {
 	// From now on the agents' writing alone moves it, and only forward (on the schema the
 	// writing is of).
 	s.Close()
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

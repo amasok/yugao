@@ -11,13 +11,14 @@ import (
 // comment the store has of it; a local thread and the conversation get none. The sync
 // writes it afterwards only while it is empty (UpdateGHThread).
 func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 10 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:9])
+	o := under(all[:9])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +59,8 @@ func TestMigration10RecordsTheFirstCommentAndKeepsIt(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,24 +11,25 @@ import (
 // Migration 34 that fails midway leaves the store at 33 with its drafts, and goes through
 // the next time.
 func TestWithdrawnAttackMigration34FailsWhole(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:33])
+	o := under(all[:33])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := putDraft(t, s, wdReply)
 	s.Close()
 
-	migrations = append(append([]string(nil), all[:33]...), all[33]+"\nINSERT INTO no_such_table VALUES (1);")
-	if s, err = Open(ctx, path); err == nil {
+	o.migs = append(append([]string(nil), all[:33]...), all[33]+"\nINSERT INTO no_such_table VALUES (1);")
+	if s, err = o.openPath(ctx, path); err == nil {
 		s.Close()
 		t.Fatal("a broken migration went through")
 	}
 
-	migrations = all[:33]
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all[:33]
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatalf("not at 33 any more: %v", err)
 	}
 	if v := userVersion(t, s); v != 33 {
@@ -40,8 +41,8 @@ func TestWithdrawnAttackMigration34FailsWhole(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

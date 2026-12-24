@@ -179,9 +179,9 @@ func (s *Store) migrateWithin(ctx context.Context, wait time.Duration) (err erro
 		return err
 	}
 	if s.fresh {
-		return migrateNew(ctx, conn, migrations)
+		return migrateNew(ctx, conn, s.o.migrations())
 	}
-	return migrateWith(ctx, conn, migrations, s.backup)
+	return migrateWith(ctx, conn, s.o.migrations(), s.backup)
 }
 
 // migrateNew applies every migration to the store OpenNew just made, under the write lock
