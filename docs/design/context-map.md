@@ -86,7 +86,7 @@ adapter は app を import できない (archtest) ので、adapter の型・エ
 ### 送り出し・PR の同期 → GitHub 連携: 腐敗防止層
 
 - 翻訳は 2 段。`internal/github` が GraphQL の JSON を github パッケージの型 (`PullRequest`・`ReviewThread` など) に読み、`internal/ghsync` がそれを内側の型 (`review.PRRead`・`review.OpenPR`・`outbox.Report`・`outbox.Lookup`) に写す。app は github の型を知らない。adapter で `github` と `gitrepo` を両方 import してよいのは ghsync だけ。
-- app のポート: 送る側は `Remote` (publish.go。`RespondRemote`・`ReviewRemote`・`MergeRemote`・`ReviewerRemote` を埋め込む)、読む側は `PRReader` (sync.go)・`TheirsReader`・`OthersPRs`・`StatusReviewsReader`・`FFRemote`。
+- app のポート: 送る側は `RemoteSender` (publish.go。`RespondRemote`・`ReviewRemote`・`MergeRemote`・`EditRemote` を埋め込む。持てるのは app の `sender` だけ、#338)、読む側は `RemoteReader` (publish.go。確認の画面と、送る前の確かめが読む。`ReviewerRemote` を埋め込む)・`PRReader` (sync.go)・`TheirsReader`・`OthersPRs`・`StatusReviewsReader`・`FFRemote`。
 - GraphQL だけを使い、クエリは固定の文字列、値は変数で渡す。トークンは `gh auth token` から借りて保存しない。リダイレクトを拒み、応答の大きさに上限を置く ([ADR 0103](adr/0103-github-api.md))。
 - 送れたか分からないときの見分け (届いていない / 断られた / 分からない) は `internal/github` のエラーの型で返し、ghsync が `outbox.Report` に写す。照合の判断は `internal/domain/outbox`、照合のための検索は ghsync。
 
@@ -113,7 +113,7 @@ adapter は app を import できない (archtest) ので、adapter の型・エ
 | git の出力 ⇔ 差分・コミットの型 | `internal/gitrepo` | `Git`・`PublishGit`・`FFGit`・`TheirsGit`・`WorktreeFinder` |
 | 差分の hunk ⇔ 位置の当て直し | `internal/domain/anchor` (`Map`) | (domain の関数) |
 | GitHub の JSON ⇔ github の型 | `internal/github` | — (app は使わない) |
-| github の型 ⇔ review・outbox の型、GitHub のエラー ⇔ 送り出しの結果 | `internal/ghsync` | `Remote`・`PRReader`・`TheirsReader`・`OthersPRs`・`StatusReviewsReader`・`FFRemote` |
+| github の型 ⇔ review・outbox の型、GitHub のエラー ⇔ 送り出しの結果 | `internal/ghsync` | `RemoteReader`・`RemoteSender`・`PRReader`・`TheirsReader`・`OthersPRs`・`StatusReviewsReader`・`FFRemote` |
 | GitHub のスレッド ⇔ ローカルのスレッド | `app.Sync` の反映 (`apply`) と `internal/domain/review` (github.go) | — |
 | repos.toml・folders.toml ⇔ 登録の型 | `internal/workspace` (と、今は `internal/wire/cross.go` の adapter) | `Registry`・`PlannedRegistry`・`RepoRegistry` |
 | 鍵のファイル ⇔ 署名・取り消し・回数 | `internal/approvalkey` | `Signer`・`LinkVerifier`・`LinkSigner`・`TheirsSigner`・`WebCredentials`・`AgentSyncCounter`・`OthersGate` |

@@ -84,7 +84,7 @@ func (f *pubFix) on(s *store.Store) pubServices {
 	st := testStore{s}
 	links := fakeLinks{}
 	rv, q := New(st, f.git, f.clock, links)
-	p := NewPublish(st, f.git, f.clock, f.remote, f.lock, f.signer).WithLinkSigner(links)
+	p := NewPublish(st, f.git, f.clock, f.remote, f.remote, f.lock, f.signer).WithLinkSigner(links)
 	return pubServices{review: rv, query: q, publish: p}
 }
 

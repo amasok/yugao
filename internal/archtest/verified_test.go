@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The Remote's methods take an outbox.Verified (Issue #141): an operation reaches GitHub
+// app.RemoteSender's methods take an outbox.Verified (Issue #141): an operation reaches GitHub
 // only once its signature and its revocations were checked with the key only the host
 // has. outbox.Verify takes the checker it is given, so the one production call of it is
 // app's approval core, which hands it the Signer.

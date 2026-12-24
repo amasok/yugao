@@ -11,7 +11,6 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The search of the diff (/, #299): a word typed on the footer's line (motionState.slash) is
@@ -390,20 +389,12 @@ func (m *Model) slashKey(k tea.KeyPressMsg) tea.Cmd {
 	case "esc":
 		m.mo.slash, m.mo.word = false, ""
 	case "backspace":
-		if rs := []rune(m.mo.word); len(rs) > 0 {
-			m.mo.word = string(rs[:len(rs)-1])
-		} else {
-			m.mo.slash = false
-		}
+		m.mo.slash = m.mo.word != "" // (on nothing typed, it ends the typing)
+		m.mo.word = dropLast(m.mo.word)
 	}
 	return nil
 }
 
 // slashText adds what was typed or pasted to the word: its first line (a line of the diff
-// has no line break; many terminals paste one as \r, which termsafe drops).
-func (m *Model) slashText(s string) {
-	s = strings.ReplaceAll(s, "\r", "\n")
-	s, _, _ = strings.Cut(strings.Trim(termsafe.String(s), "\n"), "\n")
-	rs := []rune(m.mo.word + s)
-	m.mo.word = string(rs[:min(len(rs), searchMax)])
-}
+// has no line break).
+func (m *Model) slashText(s string) { searchInput.add(&m.mo.word, s) }

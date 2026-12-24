@@ -79,7 +79,7 @@ func TestAttackSendReadsTheRowsAgainAfterDrain(t *testing.T) {
 			f := newPubFix(t)
 			f.approve(t)
 			st := &afterViewStore{Store: testStore{f.st}}
-			p := NewPublish(st, f.git, f.clock, f.remote, f.lock, f.signer).WithLinkSigner(fakeLinks{})
+			p := NewPublish(st, f.git, f.clock, f.remote, f.remote, f.lock, f.signer).WithLinkSigner(fakeLinks{})
 			st.after = func() {
 				if tc.sql != "" {
 					f.exec(t, tc.sql)

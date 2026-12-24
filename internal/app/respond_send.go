@@ -281,7 +281,7 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	}
 	// GitHub's branch: the head approved on GitHub until the push is done, the local head
 	// approved after it (the push itself may find it there already).
-	gh, found, err := p.remote.RemoteBranch(ctx, u, c.HeadBranch)
+	gh, found, err := p.reads.RemoteBranch(ctx, u, c.HeadBranch)
 	if err != nil {
 		return cur, termsafe.String(tCannotReadBranch.F(i18n.Default(), i18n.Message(i18n.Default(), err))), nil
 	}

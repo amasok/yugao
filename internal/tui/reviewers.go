@@ -60,10 +60,7 @@ func (in *nameInput) key(s string) (submit string, closed bool) {
 		}
 		return t, false
 	case "backspace", "ctrl+h":
-		if in.text != "" {
-			in.text = in.text[:len(in.text)-1]
-		}
-		in.err = ""
+		in.text, in.err = dropLast(in.text), ""
 	default:
 		if nameChar(s) && len(in.text) < maxTypedName {
 			in.text += s

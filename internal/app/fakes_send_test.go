@@ -1420,7 +1420,7 @@ func (s *sendFix) on(st *store.Store) (pubServices, *Sync) {
 	q.WithSendMode(s.sendMode)
 	sy := NewSync(ts, s.hgit, s.clock, hubReader{h: s.hub}, links).WithSigner(links).WithTheirs(s.hgit, hubReader{h: s.hub}, links, s.lock)
 	rv.WithPRRefs(s.hgit, s.lock)
-	p := NewPublish(ts, s.hgit, s.clock, s.hub, s.lock, s.signer).WithLinkSigner(links).WithResponding(sy).
+	p := NewPublish(ts, s.hgit, s.clock, s.hub, s.hub, s.lock, s.signer).WithLinkSigner(links).WithResponding(sy).
 		WithReviewers(s.reviewers).WithSendMode(s.sendMode)
 	return pubServices{review: rv, query: q, publish: p}, sy
 }

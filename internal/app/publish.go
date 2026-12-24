@@ -21,8 +21,9 @@ import (
 // approved (Send), with the user's ways out of a held or failed operation (Retry, Discard,
 // and Approve again). Nothing reaches GitHub but an approved operation (ADR 0100).
 
-// Remote is GitHub and the remote pushed to (ghsync.Sender).
-type Remote interface {
+// RemoteReader is what the confirmation screens, and the sender's checks, read of GitHub
+// and of the remote pushed to (ghsync.Sender). Nothing in it sends (#338).
+type RemoteReader interface {
 	// Viewer is the token's account. outbox.ErrNoGH, ErrNotLoggedIn, ErrOffline.
 	Viewer(ctx context.Context) (outbox.Viewer, error)
 	RepositoryID(ctx context.Context, owner, name string) (string, error)
@@ -30,8 +31,14 @@ type Remote interface {
 	RemoteBranch(ctx context.Context, url, branch string) (oid string, found bool, err error)
 	// CommitExists is whether GitHub has commit oid in repository owner/name.
 	CommitExists(ctx context.Context, owner, name, oid string) (bool, error)
-	// The methods that read or write GitHub for an operation take it verified (approvalCore):
-	// an operation whose signature was not checked, or that was revoked, cannot reach them.
+	ReviewerRemote
+}
+
+// RemoteSender is GitHub and the remote pushed to, as an approved operation is sent, and
+// looked for (ghsync.Sender). Only the sender holds it (archtest/remote_test.go, #338). The
+// methods that read or write GitHub for an operation take it verified (approvalCore): an
+// operation whose signature was not checked, or that was revoked, cannot reach them.
+type RemoteSender interface {
 	// Push sends v's payload (outbox.Verified.PushPayload).
 	Push(ctx context.Context, v outbox.Verified) outbox.Report
 	Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report
@@ -42,7 +49,6 @@ type Remote interface {
 	ReviewRemote
 	MergeRemote
 	EditRemote
-	ReviewerRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
 	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
@@ -145,8 +151,8 @@ func (e *pushRunsError) Unwrap() error               { return e.err }
 type Publish struct {
 	deps
 	git    PublishGit
-	remote Remote
-	lock   SendLock
+	remote RemoteReader
+	out    *sender // sends what was approved: only sender() uses it
 	signer Signer
 	linker LinkSigner   // signs the link to a pull request a create made (nil: none)
 	home   string       // the user's home folder, shown as ~
@@ -234,11 +240,14 @@ func (p *Publish) WithHome(home string) *Publish {
 	return p
 }
 
-// NewPublish makes the publishing use cases. lock and signer are required.
-func NewPublish(store Store, git PublishGit, clock Clock, remote Remote, lock SendLock, signer Signer) *Publish {
+// NewPublish makes the publishing use cases: the screens read with remote, and only the
+// sender gets out. lock and signer are required.
+func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, out RemoteSender, lock SendLock, signer Signer) *Publish {
 	mustHave("NewPublish", "the send lock", lock)
 	mustHave("NewPublish", "the signer", signer)
-	return &Publish{deps: newDeps(store, git, clock), git: git, remote: remote, lock: lock, signer: signer}
+	d := newDeps(store, git, clock)
+	return &Publish{deps: d, git: git, remote: remote, signer: signer,
+		out: &sender{deps: d, git: git, reads: remote, remote: out, lock: lock, signer: signer, handlers: opHandlers}}
 }
 
 // unfinished tells a change's operations apart: any being sent or ready to be sent
@@ -492,7 +501,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 // fetch behind); else GitHub is asked whether it has the base's commit (GitHub's base at a
 // commit not fetched). refuse is ErrBaseNotOnGitHub when GitHub has not; err is GitHub or
 // git not read.
-func githubBase(ctx context.Context, r Remote, g PublishGit, m review.RepoMeta, pushURL, branch, base string) (refuse, err error) {
+func githubBase(ctx context.Context, r RemoteReader, g PublishGit, m review.RepoMeta, pushURL, branch, base string) (refuse, err error) {
 	gh, found, err := r.RemoteBranch(ctx, pushURL, branch)
 	if err != nil {
 		return nil, err

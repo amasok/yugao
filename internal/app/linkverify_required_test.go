@@ -85,8 +85,8 @@ func TestSafetyDependenciesAreRequired(t *testing.T) {
 			r, _ := New(nil, nil, nil, NoLinkKey{})
 			r.WithPRRefs(nil, nil)
 		},
-		"NewPublish without a lock":     func() { NewPublish(nil, nil, nil, nil, nil, &fakeSigner{}) },
-		"NewPublish without a signer":   func() { NewPublish(nil, nil, nil, nil, &fakeLock{}, nil) },
+		"NewPublish without a lock":     func() { NewPublish(nil, nil, nil, nil, nil, nil, &fakeSigner{}) },
+		"NewPublish without a signer":   func() { NewPublish(nil, nil, nil, nil, nil, &fakeLock{}, nil) },
 		"NewFastForward without a lock": func() { NewFastForward(nil, nil, nil, nil, nil, nil, nil, "") },
 	}
 	for name, f := range cases {
@@ -126,8 +126,8 @@ func TestSafetyDependenciesTypedNilAreRequired(t *testing.T) {
 			r, _ := New(nil, nil, nil, NoLinkKey{})
 			r.WithPRRefs(nil, lock)
 		},
-		"NewPublish with a nil lock":     func() { NewPublish(nil, nil, nil, nil, lock, &fakeSigner{}) },
-		"NewPublish with a nil signer":   func() { NewPublish(nil, nil, nil, nil, &fakeLock{}, signer) },
+		"NewPublish with a nil lock":     func() { NewPublish(nil, nil, nil, nil, nil, lock, &fakeSigner{}) },
+		"NewPublish with a nil signer":   func() { NewPublish(nil, nil, nil, nil, nil, &fakeLock{}, signer) },
 		"NewFastForward with a nil lock": func() { NewFastForward(nil, nil, nil, nil, nil, nil, lock, "") },
 		"a nil func":                     func() { mustHave("F", "the hook", (func())(nil)) },
 	}

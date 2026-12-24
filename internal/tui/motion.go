@@ -155,11 +155,8 @@ func (m *Model) colonKey(s string) tea.Cmd {
 			m.noteJump(before, had)
 		}
 	case s == "backspace":
-		if m.mo.digits == "" {
-			m.mo.colon = false
-		} else {
-			m.mo.digits = m.mo.digits[:len(m.mo.digits)-1]
-		}
+		m.mo.colon = m.mo.digits != "" // (on nothing typed, it ends the typing)
+		m.mo.digits = dropLast(m.mo.digits)
 	case len(s) == 1 && s[0] >= '0' && s[0] <= '9':
 		if len(m.mo.digits) < colonMax {
 			m.mo.digits += s

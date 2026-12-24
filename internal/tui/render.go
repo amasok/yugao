@@ -574,21 +574,7 @@ func (m *Model) keyLines(keys string) []string {
 
 // helpReachable reports whether ? opens the key list now (key, tui.go): no dialog, entry
 // or picker is open and the screen on top is not taking the keys (K7).
-func (m *Model) helpReachable() bool {
-	if m.help || m.wk != nil || m.confirm != nil || m.input != nil || m.gh.pick != nil || m.others != nil {
-		return false
-	}
-	if m.mo.slash {
-		return false // (? is a letter of the word)
-	}
-	if len(m.stack) == 0 {
-		return true
-	}
-	if v, ok := m.top().(grabView); ok && v.grabbing() {
-		return false
-	}
-	return true
-}
+func (m *Model) helpReachable() bool { return !m.stopped(stopsHelp) }
 
 // frameRoom is how many body lines frame has room for with keys.
 func (m *Model) frameRoom(keys string) int {
