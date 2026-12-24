@@ -12,11 +12,7 @@ import (
 
 // talkOf is thread th's talk of change c out of talks (by thread), with Local set.
 func talkOf(talks map[review.ThreadID]review.ThreadTalk, th review.Thread, c review.Change) review.ThreadTalk {
-	t := talks[th.ID]
-	t.Local = th.IsTalkThread(c)
-	if th.Question {
-		t = t.WithoutPlan()
-	}
+	t := talks[th.ID].OfKind(th.Kind(c))
 	if t.First != nil {
 		first := *t.First
 		first.OnSideOf(th)

@@ -68,7 +68,7 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 	}
 	type change struct {
 		viewer, prAuthor string
-		theirs           bool
+		of               review.Change // its id and role, for the threads' kinds
 		order            []string
 		threads          map[string]*thread
 	}
@@ -92,7 +92,8 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 		if len(threads) > review.MaxDashThreads || read > maxDashRows {
 			return nil, true, nil
 		}
-		if _, err := changeID(cid); err != nil {
+		chg, err := changeID(cid)
+		if err != nil {
 			continue // not of a change's id: none of its threads is read as one
 		}
 		ch := changes[cid]
@@ -105,7 +106,8 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 			} else if !review.ValidLogin(prAuthor) {
 				prAuthor = ""
 			}
-			ch = &change{viewer: viewer, prAuthor: prAuthor, threads: map[string]*thread{}, theirs: role == string(review.RoleTheirs)}
+			ch = &change{viewer: viewer, prAuthor: prAuthor, threads: map[string]*thread{},
+				of: review.Change{ID: chg, Role: review.Role(role)}}
 			changes[cid] = ch
 			order = append(order, cid)
 		}
@@ -115,7 +117,7 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 			if err != nil {
 				continue // a row not of a thread's: not counted
 			}
-			t = &thread{th: review.Thread{ID: id, State: review.ThreadState(state), Origin: review.Origin(origin),
+			t = &thread{th: review.Thread{ID: id, ChangeID: chg, State: review.ThreadState(state), Origin: review.Origin(origin),
 				CreatedBy: actor.Actor(by), UpdatedAt: parseTime(thUpdated)}, cmIDs: map[string]bool{}, drafts: drafts, proposals: replies + plans, plans: plans}
 			t.th.GH.Subject, t.th.GH.Gone = review.GHSubject(subject), gone
 			if t.th.Question = question && !t.th.IsGitHub(); t.th.Question { // (as scanThread)
@@ -171,11 +173,9 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 		var n review.DashCount
 		for _, tid := range ch.order {
 			t := ch.threads[tid]
-			talk := talks[t.th.ID]
-			talk.Local = !t.th.IsGitHub() && (!ch.theirs || t.th.Question)
-			if t.th.Question {
-				talk = talk.WithoutPlan()
-			}
+			// (The threads' places are not read: a line draft's thread reads as a note, no talk
+			// either.)
+			talk := talks[t.th.ID].OfKind(t.th.Kind(ch.of))
 			n.States.Add(review.StatusWithTalk(t.th, t.cms, t.mark, ch.viewer, ch.prAuthor, talk))
 			n.Drafts += t.drafts
 			n.Proposals += t.proposals

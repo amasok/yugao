@@ -332,9 +332,7 @@ var (
 // IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
 // to GitHub as a line comment of the review: on another person's pull request, with a
 // position, and not made to ask the agent (Question: nothing of it is ever sent).
-func (t Thread) IsLineDraftThread(c Change) bool {
-	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID && !t.Question
-}
+func (t Thread) IsLineDraftThread(c Change) bool { return t.Kind(c) == ThreadLineDraft }
 
 // ErrQuestionThread is why a question only thread takes no draft, plan, comment nor mark of
 // being dealt with, whoever writes: it is a talk with the agent and never sent.

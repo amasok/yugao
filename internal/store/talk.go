@@ -15,7 +15,7 @@ import (
 // a writer of no known kind is no one's word, and a time that does not read is none.
 
 // ThreadTalks are the talks of change changeID's threads, by thread (a thread with none is
-// not in it). Local is left to the caller (review.Thread.IsTalkThread).
+// not in it), before review.ThreadTalk.OfKind: a thread's kind is not read here.
 func (t *ReadTx) ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error) {
 	return threadTalks(t.ctx, t.tx, []string{string(changeID)})
 }
