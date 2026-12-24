@@ -44,7 +44,7 @@ GitHub の HTML に頼らない側を先に作る。この段だけで、TUI で
 
 ## 5. 毎日の確認と仕上げ (design-page.md 5.2)
 
-- [ ] 5.1 `.github/workflows/chrome-github.yml`
-- [ ] 5.2 リリースの前にログイン中の画面で人が確かめる一覧 (`docs/chrome.md`)
-- [ ] 5.3 残る課題の Issue: パネルで行を選んで聞く (Q2)、TUI からほかの人の PR に質問だけのスレッドを作るキー
-- [ ] 5.4 archive (`.claude/agents/yugao-coder.md` の 6.)
+- [x] 5.1 `.github/workflows/chrome-github.yml`
+- [x] 5.2 リリースの前にログイン中の画面で人が確かめる一覧 (`docs/design/chrome-release-check.md`。`docs/chrome.md` は使う人向けでサイトにも載るので、分けた)
+- [ ] 5.3 残る課題の Issue: パネルで行を選んで聞く (Q2)、TUI からほかの人の PR に質問だけのスレッドを作るキー (Issue はリーダーが作る)
+- [x] 5.4 archive (`.claude/agents/yugao-coder.md` の 6.)

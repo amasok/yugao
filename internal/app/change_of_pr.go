@@ -25,7 +25,7 @@ var (
 )
 
 // ChangeOfPR is the change of pull request number of repo ("owner/name", of no case;
-// openspec/changes/chrome-ask design.md 3.3): one's own open or published one, else the open
+// openspec/changes/archive/2026-12-24-chrome-ask design.md 3.3): one's own open or published one, else the open
 // one of another person's pull request, else the newest closed one, only to read.
 // ErrChangeNotFound when there is none or the store is of another repository.
 func (q *Query) ChangeOfPR(ctx context.Context, repo string, number int) (PRChange, error) {

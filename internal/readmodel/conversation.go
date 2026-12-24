@@ -27,7 +27,7 @@ type Message struct {
 	Path termsafe.Text `json:"path,omitempty"`
 	Line int           `json:"line,omitempty"`
 	// Side is LEFT when Line is of the file before the change (a question on a line
-	// deleted), and not there otherwise (openspec/changes/chrome-ask design.md 3.1).
+	// deleted), and not there otherwise (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.1).
 	Side    string `json:"side,omitempty"`
 	Thread  string `json:"thread,omitempty"`
 	Request string `json:"request,omitempty"`

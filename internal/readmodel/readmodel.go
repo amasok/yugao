@@ -128,7 +128,7 @@ type Thread struct {
 	Messages int `json:"messages,omitempty"`
 	// Question: a question only thread, on a line of another person's pull request: a talk
 	// that takes no draft and is never sent, answered with post_message's thread
-	// (openspec/changes/chrome-ask design.md 3.2). Not there for any other thread.
+	// (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.2). Not there for any other thread.
 	Question bool `json:"question,omitempty"`
 	// Talk is a local thread's talk with the agent, on one's own change or question only
 	// (nil for another thread; openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章). The screens' only: the

@@ -1,5 +1,5 @@
 // Package chromeinstall puts, and takes away, what Chrome needs to run `yugao chrome host`
-// (openspec/changes/chrome-ask design-bridge.md 4 章, ADR 0120): the extension's folder
+// (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 4 章, ADR 0120): the extension's folder
 // (embedded, ext/), the small shell script that starts yugao with the environment decided
 // now, and the JSON Chrome reads to find that script. What Chrome will run, outside any
 // agent's sandbox, is decided here: the places are checked (place.go), and the caller shows

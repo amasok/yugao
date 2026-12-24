@@ -8,7 +8,7 @@ import (
 )
 
 // ChromeWriteFile is the file that counts the writes of `yugao chrome host`
-// (openspec/changes/chrome-ask design-bridge.md 2 章), in yugao's state folder: Chrome may
+// (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 2 章), in yugao's state folder: Chrome may
 // run more than one host, and they count together. Times only.
 const ChromeWriteFile = "chrome-writes.json"
 

@@ -280,7 +280,7 @@ var (
 // (aboutPlace), and the change's other such threads are moved onto them.
 //
 // On another person's pull request it makes a question only thread (review.Thread.Question,
-// openspec/changes/chrome-ask design.md 3.2), on lines of the diff only, always a new one:
+// openspec/changes/archive/2026-12-24-chrome-ask design.md 3.2), on lines of the diff only, always a new one:
 // a line draft's thread there is what is sent, and no question goes in it.
 func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Message, error) {
 	if err := actor.Check(by, actor.OpStartThread); err != nil {

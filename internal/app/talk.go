@@ -7,7 +7,7 @@ import (
 
 // The local threads as talks with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md
 // 3〜6 章): on one's own change (and on the question only threads of another person's pull
-// request, openspec/changes/chrome-ask design.md 3.2), a word the user says on a local thread reaches the agent at
+// request, openspec/changes/archive/2026-12-24-chrome-ask design.md 3.2), a word the user says on a local thread reaches the agent at
 // once, and the thread's state is worked out from who moved last (review.TalkStateOf).
 
 // talkOf is thread th's talk of change c out of talks (by thread), with Local set.
