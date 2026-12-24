@@ -178,10 +178,19 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       await frame.type('畳んだ書きかけ');
       await frame.click('button', '畳む');
       await sleep(1500);
-      const off = () => frame.eval(`document.querySelector('button.p').disabled`);
+      // Told by the frame itself, from when the button is in sight: a slow machine sees it late.
+      await frame.eval(`(() => {
+        const seen = globalThis.seen = [];
+        new MutationObserver(() => {
+          const b = document.querySelector('button.p');
+          if (b.offsetParent) seen.push([performance.now(), b.disabled]);
+        }).observe(document.body, { subtree: true, childList: true, attributes: true });
+      })()`);
       await frame.click('button.bar');
-      assert.equal(await off(), true);
-      assert.ok(await until(async () => !await off(), 3000));
+      assert.ok(await until(() => frame.eval(`seen.some(([, off]) => !off)`), 10000));
+      const seen = await frame.eval(`seen`);
+      assert.equal(seen[0][1], true);
+      assert.ok(seen.find(([, off]) => !off)[0] - seen[0][0] >= 900, JSON.stringify(seen));
       // Opened anew, too.
       await page.reload();
       const again = await browser.frame(page, '日本語でも');
