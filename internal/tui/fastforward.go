@@ -28,7 +28,7 @@ type ffView struct {
 type (
 	ffPrepMsg struct {
 		prepAsk
-		again *ffView // the screen that asked to be read again (reread; else nil)
+		again *ffView // the screen that asked to be read again (nil exactly when not reread)
 		late.Reply[changeTicket, prepRead[readmodel.FFPreview]]
 	}
 	ffDoneMsg struct {

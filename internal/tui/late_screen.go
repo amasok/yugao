@@ -80,7 +80,8 @@ func (a prepAsk) replaces(there bool) bool { return a.reread || a.at == nil && t
 
 // prepSlot takes the reading asked for with a: to be opened, on its change (openLate then
 // holds it against its place too); to replace a screen (again), wherever the user is, as
-// long as that waits for it.
+// long as that waits for it (the screen was looked for by the change of a: waits is what
+// guards it, not the ticket).
 func (m *Model) prepSlot(a prepAsk, again, waits bool) late.Slot[changeTicket] {
 	if again {
 		return late.At(a.ticket()).If(waits)
