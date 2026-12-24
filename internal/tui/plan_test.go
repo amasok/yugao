@@ -315,7 +315,7 @@ func TestPlanInTheAgentList(t *testing.T) {
 	restage(m, c)
 	navPump(m, m.loadConv())
 	var e *agentEntry
-	for _, x := range agentEntries(m) {
+	for _, x := range agentEntries(m, false) {
 		if x.id == "th_plan" {
 			e = &x
 		}

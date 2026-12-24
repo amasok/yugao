@@ -632,6 +632,10 @@ func (r *Review) DeleteDraft(ctx context.Context, by actor.Actor, commentRef str
 		if talks[th.ID].Says() > 0 {
 			return nil
 		}
+		// So does one with a draft an agent withdrew: the user may put it back.
+		if has, err := hasWithdrawn(tx, th); err != nil || has {
+			return err
+		}
 		threadDeleted = true
 		return tx.DeleteThread(cm.ThreadID)
 	})

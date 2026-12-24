@@ -153,6 +153,8 @@ draft-reply --request <id> で答え、yugao agent finish で終えます。一�
 コミットごとに Yugao-Thread: <スレッドの id> の行を書いて、--commit なしで終えます。
 messages のあるスレッドは、直す前に yugao agent messages --thread <id> で指摘を読みます。
 PR の前のレビュー (kind: review) は、気づいたことを yugao thread comment で書きます。
+ほかの人の PR の見直しでは、前の版に書いた自分の案の場所を --json の old_drafts に出します。
+要らなくなったものだけ yugao thread draft-reply --discard で取り下げます。
 
 --json は MCP の道具 take_request と同じ形を出します。`,
 		`Take a request the user queued. When another agent took it first, it is refused. It
@@ -166,7 +168,9 @@ finish's --commit. One with no worktree (a change before its pull request) is co
 directly on branch, with a Yugao-Thread: <thread id> line in each commit, and ended without
 --commit. For a thread with messages, read what was pointed out with
 yugao agent messages --thread <id> before fixing. In a review (kind: review) before the
-pull request, write what you find with yugao thread comment.
+pull request, write what you find with yugao thread comment. When another person's pull
+request is reviewed again, old_drafts of --json tells where your drafts of an earlier head
+are: withdraw only those no longer needed, with yugao thread draft-reply --discard.
 
 --json prints the same shape as the MCP tool take_request.`)
 

@@ -167,6 +167,11 @@ func flowOf(m *Model, th readmodel.Thread, plan bool) []flowItem {
 		r := ghDraft(th)
 		tail = append(tail, flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting", tail: true})
 	}
+	if th.Withdrawn && len(tail) == 0 {
+		// Where the draft the agent withdrew was: the agent tab has it (withdrawn.go).
+		tail = append(tail, flowItem{id: "withdrawn", line: true, tail: true,
+			block: commentBlock{head: tWdOnThread.In(m.lang), tone: stDim}})
+	}
 	if says := m.threadSays(th); len(says) > 0 {
 		for _, s := range says {
 			out = append(out, m.sayItem(th, s.msg, s.pointed))
@@ -614,7 +619,8 @@ func (m *Model) cardBlock(it flowItem, w, limit int, selected bool) (lines []str
 	if it.proposal || selected {
 		e, tone = gl().Heavy, tone.Bold(true)
 	}
-	return frameRows(e, tone, stHeader.Inherit(b.tone), b.head, rows, w, len(rows)+2, true), short
+	st, title := b.title(w)
+	return frameRows(e, tone, st, title, rows, w, len(rows)+2, true), short
 }
 
 // cardWhere is the line a thread is on, in words: "7 行目", "41〜42 行目", "5246227 の 7 行目"

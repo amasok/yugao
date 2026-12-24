@@ -943,6 +943,31 @@ ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
 	// (openspec/changes/chrome-ask design.md 3.2): never sent to GitHub, and never changed
 	// after it is made. Every row before is 0, and means what it did.
 	`ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (question IN (0,1));`,
+
+	// 34: the line drafts an agent withdrew while it reviewed another person's pull request
+	// again (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3.1): the gh_replies row as it
+	// was, with why, by whom and when, and when the user put it back. Out of gh_replies, so
+	// that nothing that reads the drafts can send or count one. Only a new table: every row
+	// there stays.
+	`CREATE TABLE withdrawn_drafts (
+  reply_id          TEXT PRIMARY KEY,
+  change_id         TEXT NOT NULL REFERENCES changes(id),
+  thread_id         TEXT NOT NULL REFERENCES threads(id),
+  body              TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) <= 65000),
+  written_by        TEXT NOT NULL CHECK (written_by LIKE 'agent:%'),
+  version           INTEGER NOT NULL,
+  head_oid          TEXT NOT NULL,
+  request_id        TEXT,
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL,
+  reason            TEXT NOT NULL CHECK (length(CAST(reason AS BLOB)) BETWEEN 1 AND 1024),
+  withdrawn_by      TEXT NOT NULL CHECK (withdrawn_by LIKE 'agent:%'),
+  withdrawn_request TEXT NOT NULL,
+  withdrawn_head    TEXT NOT NULL,
+  withdrawn_at      TEXT NOT NULL,
+  restored_at       TEXT
+);
+CREATE INDEX withdrawn_drafts_change ON withdrawn_drafts(change_id, withdrawn_at);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -154,6 +154,13 @@ type ReadTx interface {
 	RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, error)
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
+	// The line drafts an agent withdrew (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3
+	// 章): one, put back or not; a change's, all of them without their texts; and those not put
+	// back, the newest first, at most limit, with how many there are. Not trusted: a row not
+	// of its form is none.
+	Withdrawn(replyID string) (review.WithdrawnDraft, bool, error)
+	WithdrawnMarks(changeID review.ChangeID) ([]review.WithdrawnDraft, error)
+	WithdrawnOfChange(changeID review.ChangeID, limit int) ([]review.WithdrawnDraft, int, error)
 
 	// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
@@ -287,6 +294,11 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
+	// An agent's withdrawn draft kept, marked put back by the user (once), and put among the
+	// drafts again as it was.
+	PutWithdrawn(w review.WithdrawnDraft) error
+	MarkRestored(replyID string, at time.Time) error
+	PutBackReply(w review.WithdrawnDraft) error
 	// A thread's plan put, written over and removed, and a version of a proposal kept (the
 	// oldest past review.MaxProposalVersions go).
 	InsertPlan(p review.ThreadPlan) error

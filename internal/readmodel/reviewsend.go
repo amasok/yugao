@@ -58,6 +58,9 @@ type ReviewPreview struct {
 	// ReviewApprove is there to use ("" when it is used, or just not set). Only for the
 	// user's screens (the TUI and the browser): never in what an agent reads.
 	ApproveProposalRefused string `json:"-"`
+	// WithdrawnTold are the drafts an agent withdrew that Warnings tells the number of
+	// (#316): the approval is refused when another was withdrawn since.
+	WithdrawnTold []string `json:"-"`
 }
 
 // AsProposed reports whether approving the screen would send at once an APPROVE that an

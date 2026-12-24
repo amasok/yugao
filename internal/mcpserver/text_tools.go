@@ -76,23 +76,19 @@ var (
 			"discard: true removes the proposal. A proposal the user wrote cannot be replaced. Not for another person's pull request. "+
 			"Refused while the title or body has an unresolved thread (about): put a rewrite on it with draft_reply's new_title, new_body and base.")
 	dDraftReply = i18n.New("ユーザーが渡した GitHub のスレッド (origin: github、会話を含む) に、GitHub への返信を下書きする (あれば置き換える)。"+
-		"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (`reply` でユーザーに伝える)。"+
-		"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。"+
+		"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きと受け入れた案は置き換えられない (`reply` でユーザーに伝える)。"+
 		"ほかの人の PR (role: theirs) では、thread の代わりに位置 (path・line・start_line・side) を渡すと、その行にレビューの行のコメントの下書きを作る (差分の中の行だけ)。"+
 		"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。"+
 		"plan はスレッドの対応案 (直し方の方針、GitHub に送らない) で、ローカルのスレッドにも置ける。body と plan のどちらかが要り、両方なら一緒に置く。"+
-		"受け入れ待ちの自分の案を書き直すと版が上がる。ユーザーが受け入れた案は書き換えられない。"+
-		"PR の題・本文のスレッド (about) には、書き換え案だけを置ける: plan に何をどう直したか、new_title・new_body に全文、base に list_threads の thread で一緒に読んだ about.base を渡す (body とは一緒に渡せない)。"+
-		"受け入れた時点で題・本文に入るので、コミットも update_description もしない。plan.rewrite.stale: true は、案のあとに題か本文が変わって受け入れられない印: 読み直して置き直す。受け入れたあとユーザーがスレッドを開き直せば、次の案を置ける。%s",
-		"Write a draft reply to GitHub in a GitHub thread the user handed over (origin: github, the conversation included), replacing any draft there. "+
-			"Nothing is sent to GitHub: it is sent when the user approves in the TUI. An open thread becomes addressed. A draft the user wrote cannot be replaced (tell the user with `reply`). "+
-			"Links to the fix commits are added by yugao: no need to write them in the body. "+
-			"On another person's pull request (role: theirs), giving a place (path, line, start_line, side) instead of thread drafts a line comment of the review there (only a line in the diff). "+
-			"A draft in the conversation thread becomes the review's body. Only the user sends it and decides the review's kind (comment, approve, request changes). "+
-			"plan is the thread's plan (how to fix it, never sent to GitHub), which a local thread takes too. body or plan is needed; with both, both are put together. "+
-			"Rewriting your proposal while it waits makes its next version. A proposal the user accepted cannot be rewritten. "+
-			"A thread about the pull request's title or body (about) takes a rewrite only: plan tells what changes, new_title and new_body are the whole texts, base is about.base as read with them (list_threads' thread); not with body. "+
-			"Accepted, it is in the title and body already: make no commit and no update_description. plan.rewrite.stale: true: they changed since and it cannot be accepted; read again and put it anew. Once accepted, another can be put when the user reopens the thread.%s")
+		"PR の題・本文のスレッド (about) には、書き換え案だけを置ける: plan・base と、new_title・new_body。"+
+		"discard: true と reason・request で、頼まれた見直しの中で、前の版に書いた自分の行の案のうち要らなくなったものを取り下げる。%s",
+		"Write a draft reply to GitHub in a thread the user handed over (origin: github, the conversation included), replacing any draft there. "+
+			"Nothing is sent to GitHub until the user approves in the TUI. An open thread becomes addressed. A draft the user wrote or accepted cannot be replaced (tell the user with `reply`). "+
+			"On another person's pull request (role: theirs), a place (path, line, start_line, side) instead of thread drafts a line comment there (only a line in the diff); "+
+			"a draft in the conversation thread is the review's body. Only the user decides the review's kind. "+
+			"plan: how to fix the thread, never sent, on a local one too; give body, plan or both. "+
+			"A thread about the title or body (about) takes a rewrite only: plan, base, new_title, new_body. "+
+			"discard: true with reason and request: in a review asked of you, withdraw your own line proposal of an earlier head that is no longer needed.%s")
 	dSyncReviews = i18n.New("PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。"+
 		"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。",
 		"Fetch the new reviews on GitHub of a published change (GitHub is only read). At most once in 60 seconds for the same change (sooner: fresh: false and retry_after_sec, without asking). "+
@@ -191,12 +187,14 @@ var (
 		"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ。origin: auto では、リポジトリの関係者とユーザーのコメントだけ)。書き手はこのサーバーで、引数では選べない。"+
 		"修正 (kind: fix) は yugao が作った worktree (worktree) とブランチ (branch) で直してコミットし、finish_request の commit に渡す (push はしない。push するのはユーザーの承認のあと yugao)。"+
 		"worktree の無い修正 (PR の前) は、変更のブランチ branch の上で直接コミットし、コミットごとに Yugao-Thread: <スレッドの id> の行を書き、commit なしで終える。"+
-		"messages のあるスレッドは、直す前に list_messages の thread で指摘を読む。review はスレッドなし (PR の前なら get_diff を読み、気づいたことを add_comment で)。ask もスレッドなし。%s",
+		"messages のあるスレッドは、直す前に list_messages の thread で指摘を読む。review はスレッドなし (PR の前なら get_diff を読み、気づいたことを add_comment で)。ask もスレッドなし。"+
+		"old_drafts は前の版の自分の案。受け取ったあとの取り込みで head が動いたら、list_drafts で自分の前の案を見直す。%s",
 		"Take a request waiting. Refused if another agent took it first (only one takes it). "+
 			"Returns the request and its threads (only the comments the user handed over; with origin: auto, only those of the repository's people and the user). The writer is this server, not chosen by an argument. "+
 			"For a fix (kind: fix), fix and commit in the worktree (worktree) and branch (branch) yugao made, then pass the commit to finish_request's commit (do not push: yugao pushes after the user approves). "+
 			"A fix with no worktree (before the pull request): commit directly on the change's branch, branch, with a Yugao-Thread: <thread id> line in each commit, and finish without commit. "+
-			"For a thread with messages, read what was pointed out with list_messages' thread before fixing. review: no threads (before the pull request, read get_diff and write what you find with add_comment). ask: no threads.%s")
+			"For a thread with messages, read what was pointed out with list_messages' thread before fixing. review: no threads (before the pull request, read get_diff and write what you find with add_comment). ask: no threads. "+
+			"old_drafts: your proposals of an earlier head. When a sync after taking it moves the head, look over your earlier proposals with list_drafts.%s")
 	dFinishRequest = i18n.New("受け取った頼みごとを終える: result は done・failed・withdraw (取り下げる)。note (4 KiB まで) はユーザーに見せる一言。"+
 		"受け取ったあなただけが、作業中の間だけ終えられる。ユーザーが取り消した頼みごとは断る。受け入れ・承認・送るのはユーザーだけ。"+
 		"commit は worktree のある修正だけ (無い修正に付けると断り、作業中のまま)。"+

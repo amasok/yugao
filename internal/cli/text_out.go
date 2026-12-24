@@ -79,9 +79,16 @@ var (
 		"--new-title, --new-body-file and --base go with --plan-file on a thread about the title or the body: not with --body, --body-file, --path or --line")
 	tRewriteNeeds = i18n.New("書き換え案には、スレッドの id・--plan-file (何をどう直したか)・--base と、--new-title か --new-body-file が要ります",
 		"a rewrite needs a thread's id, --plan-file (what it changes), --base, and --new-title or --new-body-file")
-	tRewriteStdin   = i18n.New("--plan-file と --new-body-file の両方を標準入力から読むことはできません", "--plan-file and --new-body-file cannot both be read from stdin")
-	tPlanFix        = i18n.New("     この案のあとの修正: %s %s (%s)%s", "     fix linked after this plan: %s %s (%s)%s")
-	tThreadOrPlace  = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
+	tRewriteStdin  = i18n.New("--plan-file と --new-body-file の両方を標準入力から読むことはできません", "--plan-file and --new-body-file cannot both be read from stdin")
+	tPlanFix       = i18n.New("     この案のあとの修正: %s %s (%s)%s", "     fix linked after this plan: %s %s (%s)%s")
+	tThreadOrPlace = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
+	tReasonAlone   = i18n.New("--reason・--reason-file は --discard と一緒に使います", "--reason and --reason-file go with --discard")
+	tReasonBoth    = i18n.New("--reason と --reason-file は一緒に使えません", "--reason and --reason-file cannot be used together")
+	tDiscardAlone  = i18n.New("--discard は、下書きや対応案を書くフラグ・位置 (--path・--line) とは一緒に使えません",
+		"--discard cannot be used with the flags that write a draft or a plan, nor with a place (--path, --line)")
+	tDiscardNeeds = i18n.New("--discard には、スレッドの id・--reason か --reason-file・--request が要ります",
+		"--discard needs the thread's id, --reason or --reason-file, and --request")
+	tDraftWithdrawn = i18n.New("案を取り下げました: %s (ユーザーは agent タブで読んで戻せます)", "Withdrew the draft: %s (the user can read and restore it on the agent tab)")
 	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
 	tThreadMade     = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
 	tReplied        = i18n.New("返信しました: %s", "Replied: %s")
