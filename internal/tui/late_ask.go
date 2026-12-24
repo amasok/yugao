@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // A question (y/N) that comes once work behind the screen ended, not by the key just
@@ -35,18 +36,25 @@ type lateSpot struct {
 	stay   int
 }
 
-func (m *Model) spot() *lateSpot { return &lateSpot{change: m.changeID, stay: m.stay} }
+func (m *Model) spot() lateSpot { return lateSpot{change: m.changeID, stay: m.stay} }
 
-// askLate runs run, which may bring up a question: at once, or once the typing ended (the
-// last one come wins, as on the screen). at is where it was asked for (nil: here): left
-// since, it is dropped. err is said at once.
-func (m *Model) askLate(at *lateSpot, err error, run func() tea.Cmd) tea.Cmd {
+// askRead asks (askLate) about what was read, r, when it was asked for here: left since, it
+// is dropped. err, why it was not read, is said at once wherever the user is.
+func askRead[T any](m *Model, err error, r late.Reply[lateSpot, T], ask func(T) tea.Cmd) tea.Cmd {
 	if err != nil {
-		return run()
-	}
-	if at != nil && *at != *m.spot() {
+		m.setErr(err)
 		return nil
 	}
+	v, ok := r.Take(late.At(m.spot()))
+	if !ok {
+		return nil
+	}
+	return m.askLate(func() tea.Cmd { return ask(v) })
+}
+
+// askLate runs run, which may bring up a question: at once, or once the typing ended (the
+// last one come wins, as on the screen).
+func (m *Model) askLate(run func() tea.Cmd) tea.Cmd {
 	if !m.lettersTaken() {
 		m.late = nil
 		return m.runLate(run)

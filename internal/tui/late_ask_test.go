@@ -18,11 +18,12 @@ import (
 
 // The questions that come once work behind the screen ended (#299, late_ask.go).
 
-func lateMsgs() map[string]tea.Msg {
+// lateMsgs are the answers asked for at the place m is at.
+func lateMsgs(m *Model) map[string]tea.Msg {
 	return map[string]tea.Msg{
-		"link":     findLinkMsg{cand: app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}},
-		"start":    candidatesMsg{prs: []review.OpenPR{{Number: 12, Title: "t"}}},
-		"settings": theirsSettingsMsg{number: 12, shown: []string{"core.hooksPath"}},
+		"link":     findLinkMsg{Reply: late.Of(m.spot(), app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}})},
+		"start":    candidatesMsg{Reply: late.Of(m.spot(), []review.OpenPR{{Number: 12, Title: "t"}})},
+		"settings": theirsSettingsMsg{Reply: late.Of(m.spot(), theirsSettings{number: 12, shown: []string{"core.hooksPath"}})},
 	}
 }
 
@@ -30,9 +31,9 @@ func lateMsgs() map[string]tea.Msg {
 // typed is a letter. It comes once the typing ended.
 func TestLateAskWaitsForTyping(t *testing.T) {
 	t.Parallel()
-	for name, msg := range lateMsgs() {
+	for _, name := range []string{"link", "start", "settings"} {
 		m, _ := keysInput(t, i18n.Ja, nil)
-		m.Update(msg)
+		m.Update(lateMsgs(m)[name])
 		press(m, "y")
 		if m.confirm != nil || m.input == nil || !strings.Contains(m.input.ta.Value(), "aby") {
 			t.Fatalf("%s: over the input: confirm %v", name, m.confirm)
@@ -46,7 +47,7 @@ func TestLateAskWaitsForTyping(t *testing.T) {
 		for _, keys := range [][2]string{{"/", "enter"}, {"/", "esc"}, {":", "esc"}} {
 			m = diffModel([]readmodel.DiffFile{sampleFile()})
 			press(m, keys[0])
-			m.Update(msg)
+			m.Update(lateMsgs(m)[name])
 			if m.confirm != nil || !m.mo.typing() {
 				t.Fatalf("%s: asked over %s", name, keys[0])
 			}
@@ -75,7 +76,7 @@ func TestLateAskWaitsForFilter(t *testing.T) {
 	if !m.lettersTaken() {
 		t.Fatal("/ on the list is no filter")
 	}
-	m.Update(lateMsgs()["start"])
+	m.Update(lateMsgs(m)["start"])
 	press(m, "y")
 	if m.confirm != nil {
 		t.Fatal("asked over the filter")
@@ -95,7 +96,7 @@ func TestLateAskDropped(t *testing.T) {
 	} {
 		m := diffModel([]readmodel.DiffFile{sampleFile()})
 		press(m, "/")
-		m.Update(lateMsgs()["link"])
+		m.Update(lateMsgs(m)["link"])
 		leave(m)
 		press(m, "esc")
 		m.Update(tickMsg{})
@@ -120,10 +121,10 @@ func TestLateAskLeftBeforeItCame(t *testing.T) {
 			if typed {
 				press(m, "/")
 			}
-			m.Update(findLinkMsg{at: at})
-			m.Update(candidatesMsg{at: at, prs: []review.OpenPR{{Number: 1}}})
-			m.Update(theirsSettingsMsg{at: at, shown: []string{"x"}})
-			m.Update(othersReadMsg{at: at, o: readmodel.Others{PRs: []readmodel.OtherPR{{Number: 1}}}})
+			m.Update(findLinkMsg{Reply: late.Of(at, app.LinkCandidate{})})
+			m.Update(candidatesMsg{Reply: late.Of(at, []review.OpenPR{{Number: 1}})})
+			m.Update(theirsSettingsMsg{Reply: late.Of(at, theirsSettings{shown: []string{"x"}})})
+			m.Update(othersReadMsg{Reply: late.Of(at, readmodel.Others{PRs: []readmodel.OtherPR{{Number: 1}}})})
 			if typed {
 				press(m, "esc")
 			}
@@ -134,7 +135,7 @@ func TestLateAskLeftBeforeItCame(t *testing.T) {
 	}
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	press(m, "/")
-	m.Update(findLinkMsg{at: m.spot(), err: errors.New("offline")})
+	m.Update(findLinkMsg{err: errors.New("offline"), Reply: late.Of(m.spot(), app.LinkCandidate{})})
 	if !m.isErr || m.late != nil {
 		t.Error("the error waited")
 	}
@@ -147,7 +148,8 @@ func TestLateAskLeftBeforeItCame(t *testing.T) {
 	} {
 		for _, typed := range []bool{false, true} {
 			c, _, _ := remoteModel(t, nil)
-			msg := fetchPeekMsg{at: c.spot(), key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: &fetchFollow{}}
+			msg := fetchedOf(c, "web", readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, &fetchFollow{})
+			msg.at = c.spot()
 			if typed {
 				c.mig = &migState{name: "api"}
 				c.Update(msg)
@@ -179,7 +181,7 @@ func TestLateAskHereLeft(t *testing.T) {
 	c.inner = in
 	at := in.spot()
 	c.leaveHere()
-	c.Update(hereMsg{msg: candidatesMsg{at: at, prs: []review.OpenPR{{Number: 1}}}})
+	c.Update(hereMsg{msg: candidatesMsg{Reply: late.Of(at, []review.OpenPR{{Number: 1}})}})
 	if in.confirm != nil || in.late != nil {
 		t.Error("asked behind the view")
 	}
@@ -191,7 +193,7 @@ func TestLateAskWaitsForOwnQuestion(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	yes := 0
 	m.ask("own (y/N)", func() tea.Cmd { yes++; return nil })
-	m.Update(lateMsgs()["link"])
+	m.Update(lateMsgs(m)["link"])
 	press(m, "y")
 	if yes != 1 || m.confirm == nil || !m.confirm.late {
 		t.Errorf("yes %d, then %+v", yes, m.confirm)
@@ -209,7 +211,7 @@ func TestLateAskWaitsWithoutTheView(t *testing.T) {
 			press(m, "/")
 		}
 		yes := 0
-		m.askLate(nil, nil, func() tea.Cmd {
+		m.askLate(func() tea.Cmd {
 			m.ask("late (y/N)", func() tea.Cmd { yes++; return nil })
 			return nil
 		})
@@ -234,7 +236,7 @@ func TestLateAskWaitsWithoutTheView(t *testing.T) {
 		if yes != 2 {
 			t.Errorf("typed %v: the user's own question waited", typed)
 		}
-		m.Update(lateMsgs()["link"])
+		m.Update(lateMsgs(m)["link"])
 		press(m, "n")
 		if m.confirm != nil {
 			t.Errorf("typed %v: n waited", typed)
@@ -308,7 +310,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 			c.Update(keyMsg("/"))
 		}
 		k.add(time.Minute)
-		giveInner(c, lateMsgs()["link"])
+		giveInner(c, lateMsgs(m)["link"])
 		if typed {
 			c.Update(keyMsg("y"))
 			k.add(time.Minute)
@@ -332,7 +334,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 	// The user's own, right after a late one was declined.
 	c, _, _, m, _ := innerInput(t, settings.InputPreview)
 	m.input = nil
-	giveInner(c, lateMsgs()["link"])
+	giveInner(c, lateMsgs(m)["link"])
 	c.Update(keyMsg("n"))
 	c.Update(keyMsg("X"))
 	if m.confirm == nil {
@@ -352,10 +354,10 @@ func TestLateAskOnTheView(t *testing.T) {
 		return map[string]tea.Msg{
 			"row":     rowLookMsg{key: "/r/web", Reply: late.Of(c.ticket(), rowLook{gh: "acme/web", look: app.RepoLook{GitHub: "acme/web", Places: []app.RepoPlace{{Path: "/r/web", Shown: "~/r/web"}}}})},
 			"get":     rowLookMsg{key: "/r/web", Reply: late.Of(c.ticket(), rowLook{gh: "acme/web", plan: &getPlan{row: true}})},
-			"fetched": fetchPeekMsg{key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: &fetchFollow{}},
+			"fetched": fetchedOf(c, "web", readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, &fetchFollow{}),
 			"migrate": migPeekMsg{name: "web", Reply: late.Of(c.ticket(), readmodel.CrossRepo{Name: "web", Status: readmodel.CrossOlder})},
-			"worktree": wtListMsg{gen: c.gen, key: "web", list: readmodel.RepoWorktrees{Name: "web",
-				Store: readmodel.CrossRepo{Status: readmodel.CrossNoData}, Rows: []readmodel.WorktreeRow{{}}}},
+			"worktree": wtListMsg{key: "web", Reply: late.Of(c.ticket(), wtRead{list: readmodel.RepoWorktrees{Name: "web",
+				Store: readmodel.CrossRepo{Status: readmodel.CrossNoData}, Rows: []readmodel.WorktreeRow{{}}}})},
 		}
 	}
 	names := []string{"row", "get", "fetched", "migrate", "worktree"}

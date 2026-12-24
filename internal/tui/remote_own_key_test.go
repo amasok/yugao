@@ -135,7 +135,7 @@ func TestRemoteApprovalWithOwnKeyBeforeOverview(t *testing.T) {
 		t.Fatal("no overview is being read")
 	}
 	in := h.kept[0].(innerMsg)
-	ov := readOf(in).(overviewMsg).ov
+	ov := readOf(readOf(in).(overviewMsg)).ov
 	c.inner.ov = &ov // (an earlier reading's, on show)
 	k.add(3 * time.Second)
 	h.hold = isRespPrep

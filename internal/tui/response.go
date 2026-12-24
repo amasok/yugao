@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The response screen (openspec/changes/archive/2026-12-04-review-response design.md 5.3): one GitHub thread
@@ -93,11 +94,13 @@ func (m *Model) newResponse(id string) *responseView {
 	return rv
 }
 
-type touchedMsg struct {
-	key string
-	d   readmodel.TouchedDiff
-	err error
-}
+type (
+	touchedMsg  = late.Reply[keyTicket, touchedRead]
+	touchedRead struct {
+		d   readmodel.TouchedDiff
+		err error
+	}
+)
 
 // touchedKeyOf is what the commit that changed th's lines is read for ("" none).
 func (m *Model) touchedKeyOf(th readmodel.Thread) string {
@@ -122,23 +125,23 @@ func (rv *responseView) loadTouched(m *Model) tea.Cmd {
 	id, q := th.ID, m.opt.Query
 	return func() tea.Msg {
 		d, err := q.TouchedDiff(m.ctx, me, id)
-		return touchedMsg{key: key, d: d, err: err}
+		return late.Of(keyTicket(key), touchedRead{d: d, err: err})
 	}
 }
 
 // gotTouched keeps what was read on the response screens that asked for it.
 func (m *Model) gotTouched(msg touchedMsg) tea.Cmd {
 	for _, rv := range m.responseViews() {
-		if rv.touchedBusy != msg.key {
+		read, ok := msg.Take(keySlot(rv.touchedBusy))
+		if !ok {
 			continue
 		}
-		rv.touchedBusy, rv.touchedKey = "", msg.key
-		if msg.err != nil {
-			rv.touched, rv.touchedErr = nil, termsafe.ErrorText(msg.err).String()
+		rv.touchedBusy, rv.touchedKey = "", rv.touchedBusy
+		if read.err != nil {
+			rv.touched, rv.touchedErr = nil, termsafe.ErrorText(read.err).String()
 			continue
 		}
-		d := msg.d
-		rv.touched, rv.touchedErr = &d, ""
+		rv.touched, rv.touchedErr = &read.d, ""
 	}
 	return nil
 }
@@ -227,11 +230,13 @@ func (rv *responseView) under(m *Model, w, room int) []string {
 	return out
 }
 
-type fixDiffMsg struct {
-	key  string
-	diff readmodel.Diff
-	err  error
-}
+type (
+	fixDiffMsg  = late.Reply[keyTicket, fixDiffRead]
+	fixDiffRead struct {
+		diff readmodel.Diff
+		err  error
+	}
+)
 
 // openResponse opens the response screen of the GitHub thread id, marking its comments
 // seen.
@@ -241,11 +246,13 @@ func (m *Model) openResponse(id string) tea.Cmd {
 	return rv.reads(m)
 }
 
-type originMsg struct {
-	id   string // the thread
-	code readmodel.OriginCode
-	err  error
-}
+type (
+	originMsg  = late.Reply[keyTicket, originRead] // (of the thread)
+	originRead struct {
+		code readmodel.OriginCode
+		err  error
+	}
+)
 
 // loadOrigin reads the code the open thread was made on, at the commit it was made on
 // (design.md 5.3).
@@ -257,7 +264,7 @@ func (rv *responseView) loadOrigin(m *Model) tea.Cmd {
 	id, q := th.ID, m.opt.Query
 	return func() tea.Msg {
 		code, err := q.OriginCode(m.ctx, me, id)
-		return originMsg{id: id, code: code, err: err}
+		return late.Of(keyTicket(id), originRead{code: code, err: err})
 	}
 }
 
@@ -276,15 +283,15 @@ func (m *Model) responseViews() []*responseView {
 // the stack (none: it is dropped).
 func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 	for _, rv := range m.responseViews() {
-		if rv.thread != msg.id {
+		read, ok := msg.Take(keySlot(rv.thread))
+		if !ok {
 			continue
 		}
-		if msg.err != nil {
-			rv.origin = &readmodel.OriginCode{Missing: tRespOriginErr.F(m.lang, termsafe.ErrorText(msg.err).String())}
+		if read.err != nil {
+			rv.origin = &readmodel.OriginCode{Missing: tRespOriginErr.F(m.lang, termsafe.ErrorText(read.err).String())}
 			continue
 		}
-		code := msg.code
-		rv.origin = &code
+		rv.origin = &read.code
 	}
 	return nil
 }
@@ -374,7 +381,7 @@ func (rv *responseView) loadFix(m *Model) tea.Cmd {
 	q := m.opt.Query
 	return func() tea.Msg {
 		d, err := q.DiffRange(m.ctx, me, in)
-		return fixDiffMsg{key: key, diff: d, err: err}
+		return late.Of(keyTicket(key), fixDiffRead{diff: d, err: err})
 	}
 }
 
@@ -382,17 +389,17 @@ func (rv *responseView) loadFix(m *Model) tea.Cmd {
 // wherever they are on the stack; a screen moved to another thread (]) or closed meanwhile
 // does not take it.
 func (m *Model) gotFixDiff(msg fixDiffMsg) tea.Cmd {
-	d := msg.diff
 	for _, rv := range m.responseViews() {
-		if rv.fixBusy != msg.key {
+		read, ok := msg.Take(keySlot(rv.fixBusy))
+		if !ok {
 			continue
 		}
-		rv.fixBusy, rv.fixKey = "", msg.key
-		if msg.err != nil {
-			rv.fix, rv.fixErr = nil, termsafe.ErrorText(msg.err).String()
+		rv.fixBusy, rv.fixKey = "", rv.fixBusy
+		if read.err != nil {
+			rv.fix, rv.fixErr = nil, termsafe.ErrorText(read.err).String()
 			continue
 		}
-		rv.fix, rv.fixErr = &d, ""
+		rv.fix, rv.fixErr = &read.diff, ""
 	}
 	return nil
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // specState is what the open change's openspec tab read: the changes found (for key, the
@@ -33,13 +34,13 @@ type specState struct {
 }
 
 type (
-	specMsg struct {
-		key string
+	specMsg  = late.Reply[keyTicket, specRead]
+	specRead struct {
 		res readmodel.Openspec
 		err error
 	}
-	specFileMsg struct {
-		key string
+	specFileMsg  = late.Reply[keyTicket, specFileRead]
+	specFileRead struct {
 		res readmodel.OpenspecContent
 		err error
 	}
@@ -81,26 +82,25 @@ func (m *Model) loadSpec() tea.Cmd {
 	id, q := m.changeID, m.opt.Query
 	return func() tea.Msg {
 		res, err := q.FindOpenspec(m.ctx, me, id)
-		return specMsg{key: key, res: res, err: err}
+		return late.Of(keyTicket(key), specRead{res: res, err: err})
 	}
 }
 
 // gotSpec keeps the changes read, when they are of the change open now.
 func (m *Model) gotSpec(msg specMsg) tea.Cmd {
-	if m.spec.busy == msg.key {
-		m.spec.busy = ""
-	}
-	if msg.key != m.specKey() {
+	readEnded(&m.spec.busy, msg)
+	key := m.specKey()
+	read, ok := msg.Take(keySlot(key))
+	if !ok {
 		return m.loadSpec()
 	}
-	m.spec.key, m.spec.res, m.spec.err = msg.key, nil, ""
+	m.spec.key, m.spec.res, m.spec.err = key, nil, ""
 	m.spec.file, m.spec.fileKey, m.spec.fileErr = nil, "", ""
-	if msg.err != nil {
-		m.spec.err = errText(msg.err)
+	if read.err != nil {
+		m.spec.err = errText(read.err)
 		return nil
 	}
-	res := msg.res
-	m.spec.res = &res
+	m.spec.res = &read.res
 	return nil
 }
 
@@ -438,24 +438,22 @@ func (t *openspecTab) openFile(m *Model) tea.Cmd {
 	id, q, name, path := m.changeID, m.opt.Query, r.change.Name, r.file.Path
 	return func() tea.Msg {
 		res, err := q.OpenspecFile(m.ctx, me, id, name, path)
-		return specFileMsg{key: key, res: res, err: err}
+		return late.Of(keyTicket(key), specFileRead{res: res, err: err})
 	}
 }
 
 // gotSpecFile keeps the file read, when it is still the one asked for.
 func (m *Model) gotSpecFile(msg specFileMsg) {
-	if m.spec.fileBusy == msg.key {
-		m.spec.fileBusy = ""
-	}
-	if msg.key != m.spec.fileKey {
+	readEnded(&m.spec.fileBusy, msg)
+	read, ok := msg.Take(keySlot(m.spec.fileKey))
+	if !ok {
 		return
 	}
-	if msg.err != nil {
-		m.spec.fileErr = errText(msg.err)
+	if read.err != nil {
+		m.spec.fileErr = errText(read.err)
 		return
 	}
-	res := msg.res
-	m.spec.file = &res
+	m.spec.file = &read.res
 }
 
 func (t *openspecTab) key(m *Model, s string) tea.Cmd {

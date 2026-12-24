@@ -526,7 +526,7 @@ func TestCrossMissingMineFetchesThenAsks(t *testing.T) {
 	if c.getAsk.follow == nil || c.getAsk.follow.mine == nil {
 		t.Fatal("the pull request does not follow the fetch")
 	}
-	c.gotFetchPeek(fetchPeekMsg{key: "/r/github.com/acme/web", repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}, follow: c.getAsk.follow})
+	c.gotFetchPeek(fetchedOf(c, "/r/github.com/acme/web", readmodel.CrossRepo{Status: readmodel.CrossNoData}, c.getAsk.follow))
 	if c.mineAsk == nil || !c.mineAsk.create || c.mineAsk.pr.Number != 7 || c.mineAsk.expect != "acme/web" {
 		t.Fatalf("mineAsk = %+v", c.mineAsk)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The results of the requests in the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
@@ -69,14 +70,18 @@ type dashRes struct {
 	notOpen    bool // the repository's store is not to be opened (peekable)
 }
 
-// dashResMsg is the end of reading a change's results.
-type dashResMsg struct {
-	gen     int
-	k, mark string
-	items   map[string][]readmodel.DashResultItem
-	more    map[string]int
-	err     error
-}
+type (
+	// dashResMsg is the end of the reading mark of a change's results (k: resKey).
+	dashResMsg struct {
+		k, mark string
+		late.Reply[crossTicket, dashResRead]
+	}
+	dashResRead struct {
+		items map[string][]readmodel.DashResultItem
+		more  map[string]int
+		err   error
+	}
+)
 
 // resKey is the key of change id of repository key among dashRes.
 func resKey(key, id string) string { return key + "\x00" + id }
@@ -171,30 +176,27 @@ func (c *CrossModel) dashResLoad(key, id, mark string) tea.Cmd {
 	if c.isHere(key) && c.opt.Here.Options.Query != nil {
 		q = c.opt.Here.Options.Query
 	}
-	peek, ctx, gen := c.opt.Peek, c.bg, c.gen
-	return func() tea.Msg {
-		msg := dashResMsg{gen: gen, k: resKey(key, id), mark: mark}
+	peek, ctx, at := c.opt.Peek, c.bg, c.ticket()
+	read := func() (r dashResRead) {
 		if q == nil {
 			if peek == nil {
-				msg.err = errDashResNoRead
-				return msg
+				return dashResRead{err: errDashResNoRead}
 			}
 			opt, closeFn, err := peek(ctx, key)
 			if err != nil {
-				msg.err = err
-				return msg
+				return dashResRead{err: err}
 			}
 			if closeFn != nil {
 				defer closeFn()
 			}
 			if q = opt.Query; q == nil {
-				msg.err = errDashResNoRead
-				return msg
+				return dashResRead{err: errDashResNoRead}
 			}
 		}
-		msg.items, msg.more, msg.err = dashReadResults(ctx, q, id)
-		return msg
+		r.items, r.more, r.err = dashReadResults(ctx, q, id)
+		return r
 	}
+	return func() tea.Msg { return dashResMsg{k: resKey(key, id), mark: mark, Reply: late.Of(at, read())} }
 }
 
 // dashReadResults are the results of change id's requests, by request, and how many of
@@ -294,13 +296,14 @@ func (c *CrossModel) gotDashRes(msg dashResMsg) {
 		return
 	}
 	s.busy = ""
-	if msg.gen != c.gen {
+	read, ok := msg.Take(c.genSlot())
+	if !ok {
 		// Read before a repository was gone into (and stopped): read again when wanted.
 		return
 	}
-	s.mark, s.items, s.more, s.err = msg.mark, msg.items, msg.more, ""
-	if msg.err != nil {
-		s.items, s.more, s.err = nil, nil, termsafe.ErrorText(msg.err).String()
+	s.mark, s.items, s.more, s.err = msg.mark, read.items, read.more, ""
+	if read.err != nil {
+		s.items, s.more, s.err = nil, nil, termsafe.ErrorText(read.err).String()
 	}
 }
 

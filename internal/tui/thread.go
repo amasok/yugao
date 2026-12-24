@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // findThread is the open change's thread id (nil when it is gone).
@@ -77,11 +78,16 @@ func (m *Model) seeCard() tea.Cmd {
 }
 
 // versionsMsg is the versions kept of a thread's proposals as read.
-type versionsMsg struct {
-	change, thread string
-	vs             []readmodel.ProposalVersion
-	err            error
-}
+type (
+	versionsMsg struct {
+		thread string
+		late.Reply[changeTicket, versionsRead]
+	}
+	versionsRead struct {
+		vs  []readmodel.ProposalVersion
+		err error
+	}
+)
 
 // loadVersions reads the versions kept of the proposals of the thread whose screen is on
 // top (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章); nil when none is.
@@ -97,27 +103,28 @@ func (m *Model) readVersions(id string) tea.Cmd {
 	if m.opt.Query == nil {
 		return nil
 	}
-	q, ctx, change := m.opt.Query, m.ctx, m.changeID
+	q, ctx, at := m.opt.Query, m.ctx, changeTicket(m.changeID)
 	return func() tea.Msg {
 		vs, err := q.ProposalVersions(ctx, me, id)
-		return versionsMsg{change: change, thread: id, vs: vs, err: err}
+		return versionsMsg{thread: id, Reply: late.Of(at, versionsRead{vs: vs, err: err})}
 	}
 }
 
 // gotVersions keeps the versions read (none shown when the read failed: the thread's flow
 // is whole without them).
 func (m *Model) gotVersions(msg versionsMsg) {
-	if msg.change != m.changeID {
+	read, ok := msg.Take(m.changeSlot())
+	if !ok {
 		return
 	}
 	if m.versions == nil {
 		m.versions = map[string][]readmodel.ProposalVersion{}
 	}
-	if msg.err != nil {
+	if read.err != nil {
 		delete(m.versions, msg.thread)
 		return
 	}
-	m.versions[msg.thread] = msg.vs
+	m.versions[msg.thread] = read.vs
 }
 
 // screenFlow is th's flow on its screen: threadFlow with the versions kept of its proposals

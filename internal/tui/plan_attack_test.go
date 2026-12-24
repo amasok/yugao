@@ -267,12 +267,12 @@ func TestAttackPlanVersionsLate(t *testing.T) {
 	t.Parallel()
 	m, _ := viewModel(t, nil)
 	v := []readmodel.ProposalVersion{{Kind: "plan", Version: 1}}
-	m.gotVersions(versionsMsg{change: "chg_other", thread: "th", vs: v})
+	m.gotVersions(versionsOf("chg_other", v, nil))
 	if len(m.versions["th"]) != 0 {
 		t.Errorf("another change's versions kept")
 	}
-	m.gotVersions(versionsMsg{change: m.changeID, thread: "th", vs: v})
-	m.gotVersions(versionsMsg{change: m.changeID, thread: "th", err: errors.New("x")})
+	m.gotVersions(versionsOf(m.changeID, v, nil))
+	m.gotVersions(versionsOf(m.changeID, nil, errors.New("x")))
 	if len(m.versions["th"]) != 0 {
 		t.Errorf("versions kept after a failed read")
 	}
