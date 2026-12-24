@@ -58,7 +58,8 @@ func (r rowKeys) each() []string {
 
 // A screen's switch and its table have the same keys: one taken is in the table (or told
 // for every screen), and one in the table is taken by the screen's own functions (what they
-// hand the key on to does not count: it may take keys the screen never gives it). A key is
+// hand the key on to does not count: it may take keys the screen never gives it; that one
+// of them takes it is all that is seen, not which). A key is
 // in one row, and a word of the keys' line begins with a key of its row.
 func TestKeyTables(t *testing.T) {
 	t.Parallel()
@@ -103,6 +104,15 @@ func TestKeyTables(t *testing.T) {
 					t.Errorf("%s: two words at %d", tc.fn, r.ats[i])
 				}
 				ats[r.ats[i]] = true
+			}
+		}
+		for _, k := range tc.anywhere {
+			taken := all[k]
+			for from, to := range keyAliases {
+				taken = taken || to == k && all[from]
+			}
+			if !taken {
+				t.Errorf("%s: %q is in anywhere, not taken", tc.fn, k)
 			}
 		}
 		for k := range all {

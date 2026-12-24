@@ -14,8 +14,12 @@ import (
 // two together. P is the screen's place: what the foot's conditions are told by.
 //
 // To move a screen: its table and texts in a file of its own (agent_keys.go), help and keys
-// from it, its row in keyTables (key_table_test.go) in place of the one in keyRoots, and
-// the table's name in screens of scripts/helpkeys.
+// from it, its row in keyTables (key_table_test.go) in place of the one in keyRoots or
+// keyRoots2, and the table's name in screens of scripts/helpkeys.
+//
+// Not to be said yet, for no screen moved needs it (widen this and its test with the first
+// that does): a key in two rows, the key "/", a word of the keys' line whose key has no row
+// (the vim motions) or that is of two keys ("j/k"), a heading midway ("With a PR").
 type keyTable[P any] struct {
 	name  i18n.Text // the screen's name, at the head of the key list's first line
 	col   int       // the column the keys begin at
@@ -53,7 +57,7 @@ func (t keyTable[P]) help(l i18n.Lang) []string {
 			}
 			items = append(items, s)
 		}
-		out = append(out, head+strings.Repeat(" ", max(t.col-cellWidth(head), 0))+strings.Join(items, "  "))
+		out = append(out, head+strings.Repeat(" ", max(t.col-cellWidth(head), 1))+strings.Join(items, "  "))
 		head = ""
 	}
 	return out
