@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/ratewindow"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
@@ -164,15 +165,8 @@ func answerError(code, msg string) *SocketError {
 // allowSocket counts a request of the socket: false past socketCallsPerMinute in the
 // last minute.
 func (s *Server) allowSocket() bool {
-	s.sockMu.Lock()
-	defer s.sockMu.Unlock()
-	now := s.opt.Now()
-	s.sockCalls = slices.DeleteFunc(s.sockCalls, func(t time.Time) bool { d := now.Sub(t); return d >= time.Minute || d < 0 })
-	if len(s.sockCalls) >= socketCallsPerMinute {
-		return false
-	}
-	s.sockCalls = append(s.sockCalls, now)
-	return true
+	_, ok := s.sockCalls.Take(s.opt.Now(), ratewindow.Limit{N: socketCallsPerMinute, Per: time.Minute})
+	return ok
 }
 
 // SocketRequest does one request of the socket (design-open.md 2.3): the path checked as

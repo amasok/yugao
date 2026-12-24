@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/ratewindow"
 )
 
 // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 3・5
@@ -36,21 +37,11 @@ type pickResponse struct {
 	Screen screenJSON `json:"screen"`
 }
 
-// pickTooOftenLocked reports whether a pick now is past PickRate in the last second, and counts
-// it. s.mu is held.
-func (s *Server) pickTooOftenLocked(now time.Time) bool {
-	keep := s.pickCalls[:0]
-	for _, t := range s.pickCalls {
-		if d := now.Sub(t); d >= 0 && d < time.Second {
-			keep = append(keep, t)
-		}
-	}
-	s.pickCalls = keep
-	if len(s.pickCalls) >= PickRate {
-		return true
-	}
-	s.pickCalls = append(s.pickCalls, now)
-	return false
+// pickTooOften reports whether a pick now is past PickRate in the last second, and counts
+// it when not.
+func (s *Server) pickTooOften() bool {
+	_, ok := s.pickCalls.Take(s.opt.Now(), ratewindow.Limit{N: PickRate, Per: time.Second})
+	return !ok
 }
 
 func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
@@ -60,10 +51,7 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
-	s.mu.Lock()
-	tooOften := s.pickTooOftenLocked(s.opt.Now())
-	s.mu.Unlock()
-	if tooOften {
+	if s.pickTooOften() {
 		fail(w, http.StatusTooManyRequests, tPickTooOften.In(l))
 		return
 	}

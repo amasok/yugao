@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/safefile"
+	"github.com/amasok/yugao/internal/strictjson"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -162,15 +162,8 @@ func readGroupFile(cmd *cobra.Command, file string) (app.GroupInput, error) {
 		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, i18n.Errorf(tJSONBadUTF8))
 	}
 	var g groupFile
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&g); err != nil {
+	if err := strictjson.Bytes(data, &g); err != nil {
 		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, jsonWhy(err))
-	}
-	// Nothing but space after the object: not another value, nor a ] or } that More
-	// would not see.
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, i18n.Errorf(tJSONTrailing))
 	}
 	in := app.GroupInput{Items: make([]review.GroupItemIn, len(g.Items)), Reason: g.Reason}
 	for i, it := range g.Items {
@@ -185,6 +178,8 @@ func jsonWhy(err error) error {
 	var se *json.SyntaxError
 	var te *json.UnmarshalTypeError
 	switch {
+	case errors.Is(err, strictjson.ErrTrailing):
+		return i18n.Errorf(tJSONTrailing)
 	case errors.As(err, &se):
 		return i18n.Errorf(tJSONSyntax, se.Offset)
 	case errors.As(err, &te):

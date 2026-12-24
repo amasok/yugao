@@ -1,15 +1,13 @@
 package outbox
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // The Asana task's link in a pull request's body (openspec/changes/archive/2026-12-05-asana-task-link
@@ -61,12 +59,7 @@ func TaskGID(data []byte) (gid, why string) {
 		Section *string `json:"section"`
 		Task    *string `json:"task"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
-		return "", TaskBadForm.In(i18n.Default())
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	if err := strictjson.Bytes(data, &c); err != nil {
 		return "", TaskBadForm.In(i18n.Default())
 	}
 	if c.Task == nil {

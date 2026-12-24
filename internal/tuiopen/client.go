@@ -4,9 +4,7 @@ package tuiopen
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +20,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // The caller's side (design.md 2.3・3.3・4 章).
@@ -219,11 +218,11 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 		return answer{}, errBadAnswer
 	}
 	var a answer
-	dec := json.NewDecoder(bytes.NewReader(line))
-	if !req.newerOK() {
-		dec.DisallowUnknownFields()
+	read := strictjson.Bytes
+	if req.newerOK() {
+		read = strictjson.BytesNewer
 	}
-	if err := dec.Decode(&a); err != nil {
+	if err := read(line, &a); err != nil {
 		return answer{}, errBadAnswer
 	}
 	return a, nil

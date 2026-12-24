@@ -6,11 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/ratewindow"
 )
 
 // AgentSyncFile is the file that counts the agents' syncs (openspec/changes/archive/2026-12-04-review-response
@@ -81,14 +81,7 @@ func (a *AgentSyncs) Check() error {
 
 func (a *AgentSyncs) take(n int, consume bool) error {
 	return a.update(func(now time.Time, kept []time.Time, ahead bool) ([]time.Time, bool, error) {
-		if len(kept)+n > AgentSyncsPerHour {
-			// The time the oldest of those that must leave the hour for n more to fit leaves
-			// it (an hour when n never fits).
-			slices.SortFunc(kept, func(x, y time.Time) int { return x.Compare(y) })
-			retry := agentSyncWindow
-			if i := len(kept) + n - AgentSyncsPerHour - 1; n <= AgentSyncsPerHour && i < len(kept) {
-				retry = agentSyncWindow - now.Sub(kept[i])
-			}
+		if retry, ok := ratewindow.Room(kept, now, n, ratewindow.Limit{N: AgentSyncsPerHour, Per: agentSyncWindow}); !ok {
 			return kept, ahead, &ErrAgentSyncLimit{RetryAfter: retry}
 		}
 		if !consume {
@@ -131,19 +124,17 @@ func (a *AgentSyncs) update(fn func(now time.Time, kept []time.Time, ahead bool)
 		return err
 	}
 	now := a.now()
-	var kept []time.Time
 	ahead := false
-	for _, t := range times {
+	for i, t := range times {
 		// A time in the future (a clock set back) counts as now: it is not dropped, and it
-		// is written back as now, so that it leaves the hour an hour later.
+		// is written back as now, so that it leaves the hour an hour later. (Kept as it is, as
+		// the counts in memory keep theirs, it would stop the syncs for as long as it is ahead:
+		// this one is on disk, of the wall clock, and outlives the process.)
 		if t.After(now) {
-			t, ahead = now, true
-		}
-		if now.Sub(t) < agentSyncWindow {
-			kept = append(kept, t)
+			times[i], ahead = now, true
 		}
 	}
-	out, write, fnErr := fn(now, kept, ahead)
+	out, write, fnErr := fn(now, ratewindow.Recent(times, now, agentSyncWindow), ahead)
 	if write {
 		if err := a.write(out); err != nil {
 			return err

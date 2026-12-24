@@ -32,6 +32,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/ratewindow"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -459,7 +460,8 @@ type wrappedSafe struct{ err error }
 func (e wrappedSafe) Error() string { return termsafe.ErrorText(e.err).String() }
 func (e wrappedSafe) Unwrap() error { return e.err }
 
-// callWindow counts calls in the last hour.
+// callWindow counts calls in the last hour, by ratewindow's rule. It is not a
+// ratewindow.Window since the tests of many tools look at the calls counted.
 type callWindow struct {
 	mu    sync.Mutex
 	calls []time.Time
@@ -469,8 +471,8 @@ type callWindow struct {
 func (w *callWindow) take(now time.Time, limit int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.calls = slices.DeleteFunc(w.calls, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
-	if len(w.calls) >= limit {
+	w.calls = ratewindow.Recent(w.calls, now, time.Hour)
+	if _, ok := ratewindow.Room(w.calls, now, 1, ratewindow.Limit{N: limit, Per: time.Hour}); !ok {
 		return false
 	}
 	w.calls = append(w.calls, now)

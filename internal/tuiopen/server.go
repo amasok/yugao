@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -17,7 +16,9 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/ratewindow"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // Supported reports whether this system has the TUI's socket.
@@ -71,7 +72,7 @@ type Server struct {
 	mu    sync.Mutex
 	socks *localsock.Sockets
 	ln    *localsock.Listener
-	rate  map[string][]time.Time
+	rate  map[string]*ratewindow.Window // by the kind of from (fromKind: two)
 	// folder is where the TUI runs now ("": self.Folder; SetFolder).
 	folder string
 
@@ -98,7 +99,7 @@ func serve(ctx context.Context, dir string, self Self, desk Desk, t timing) (*Se
 	if err := EnsureDir(dir); err != nil {
 		return nil, err
 	}
-	s := &Server{dir: dir, self: self, desk: desk, t: t, ctx: ctx, rate: map[string][]time.Time{},
+	s := &Server{dir: dir, self: self, desk: desk, t: t, ctx: ctx, rate: map[string]*ratewindow.Window{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 	s.path = pidSock(dir, self.PID)
 	if self.Lane != "" {
@@ -406,12 +407,7 @@ func placeOf(req request) (Place, string) {
 // mcp:<name>; until goes with quit only.
 func decodeRequest(line []byte) (request, bool) {
 	var req request
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		return request{}, false
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	if err := strictjson.Bytes(line, &req); err != nil {
 		return request{}, false
 	}
 	switch {
@@ -435,19 +431,14 @@ func decodeRequest(line []byte) (request, bool) {
 // minute.
 func (s *Server) count(kind string, now time.Time) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	kept := s.rate[kind][:0]
-	for _, t := range s.rate[kind] {
-		if now.Sub(t) < openWindow {
-			kept = append(kept, t)
-		}
+	w := s.rate[kind]
+	if w == nil {
+		w = &ratewindow.Window{}
+		s.rate[kind] = w
 	}
-	if len(kept) >= openRate {
-		s.rate[kind] = kept
-		return false
-	}
-	s.rate[kind] = append(kept, now)
-	return true
+	s.mu.Unlock()
+	_, ok := w.Take(now, ratewindow.Limit{N: openRate, Per: openWindow})
+	return ok
 }
 
 // SetFolder is the folder the TUI runs in from now on (its real path): it left the one it

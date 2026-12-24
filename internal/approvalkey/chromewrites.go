@@ -1,10 +1,10 @@
 package approvalkey
 
 import (
-	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/ratewindow"
 )
 
 // ChromeWriteFile is the file that counts the writes of `yugao chrome host`
@@ -40,19 +40,8 @@ func NewChromeWrites(path string, in []Inside) *ChromeWrites {
 // without a count.
 func (c *ChromeWrites) Take() error {
 	return c.times.update(func(now time.Time, kept []time.Time, ahead bool) ([]time.Time, bool, error) {
-		slices.SortFunc(kept, func(x, y time.Time) int { return x.Compare(y) })
-		var wait time.Duration
-		for _, b := range []struct {
-			n      int
-			within time.Duration
-		}{{ChromeWritesPerMinute, time.Minute}, {ChromeWritesPerHour, time.Hour}} {
-			if len(kept) < b.n {
-				continue
-			}
-			// The n-th newest must leave first.
-			wait = max(wait, b.within-now.Sub(kept[len(kept)-b.n]))
-		}
-		if wait > 0 {
+		if wait, ok := ratewindow.Room(kept, now, 1, ratewindow.Limit{N: ChromeWritesPerMinute, Per: time.Minute},
+			ratewindow.Limit{N: ChromeWritesPerHour, Per: time.Hour}); !ok {
 			return kept, ahead, &ErrChromeWriteLimit{RetryAfter: wait}
 		}
 		return append(kept, now), true, nil
