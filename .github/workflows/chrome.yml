@@ -45,6 +45,8 @@ jobs:
       - run: npm ci --ignore-scripts
       # The browser playwright-core's version names (package-lock.json fixes it).
       - run: npx --no-install playwright-core install --with-deps --no-shell chromium
+      # The Go tests have a cache folder of their own (testguard): tell where the browser is.
+      - run: node -p "'YUGAO_CHROME_PATH=' + require('playwright-core').chromium.executablePath()" >> "$GITHUB_ENV"
       # The rules the extension's files keep. ci.yml does not run for ext/ alone.
       - run: go test ./internal/chromeinstall ./internal/chromehost
       - run: npm run chrome:test
