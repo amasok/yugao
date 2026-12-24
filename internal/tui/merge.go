@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"context"
 	"errors"
+	"reflect"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,7 +13,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // The screen to merge the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5):
@@ -29,23 +30,6 @@ type mergeView struct {
 	follow   bool
 }
 
-type (
-	mergePrepMsg struct {
-		prepAsk
-		late.Reply[changeTicket, mergeRead]
-	}
-	mergeRead struct {
-		pv  readmodel.MergePreview
-		err error
-		// cleanErr is why what may be cleaned up was not read: the merge goes on without.
-		cleanErr error
-	}
-	mergeApprovedMsg struct {
-		id  string
-		err error
-	}
-)
-
 // mergeMethods are the keys of the methods, in the order the screen shows them.
 var mergeMethods = []struct{ key, method, word string }{
 	{"1", outbox.MethodMerge, "merge commit"},
@@ -55,40 +39,44 @@ var mergeMethods = []struct{ key, method, word string }{
 
 // prepareMerge opens the screen to merge of the open change.
 func (m *Model) prepareMerge() tea.Cmd {
-	if m.opt.Publish == nil || m.ov == nil {
+	if m.opt.Publish == nil {
 		return nil
 	}
-	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus(tPullingGitHub.In(m.lang))
-	ask := prepAsk{id: id, at: askedFor[*mergeView](m)}
-	return func() tea.Msg {
-		pv, err := p.PrepareMerge(m.ctx, me, id)
-		got := mergeRead{pv: pv, err: err}
-		if err == nil {
-			got.pv.Cleanup, got.cleanErr = m.prepareClean(m.ctx, pv)
-		}
-		return mergePrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), got)}
-	}
+	return m.askConfirm(readmodel.ScreenMerge, confirmAsk{})
 }
 
-func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
-	got, ok := msg.Take(m.changeSlot())
-	if !ok {
-		m.notOpened(msg.at)
-		return nil
+// mergeFlow is how the screen to merge goes (confirm_flow.go): never read again in place,
+// it is opened again.
+func mergeFlow() *confirmFlow {
+	return &confirmFlow{
+		view: reflect.TypeFor[*mergeView](), reading: tPullingGitHub, reloads: true,
+		more: func(ctx context.Context, m *Model, got confirmRead) confirmRead {
+			pv := got.screen.(readmodel.MergePreview)
+			pv.Cleanup, got.cleanErr = m.prepareClean(ctx, pv)
+			got.screen = pv
+			return got
+		},
+		open: func(_ *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
+			if got.err != nil {
+				return nil, "", got.err
+			}
+			ms := &mergeView{pv: got.screen.(readmodel.MergePreview), cleanErr: got.cleanErr}
+			ms.firstClean()
+			return ms, msg.note, nil
+		},
+		failed: func(m *Model, _ confirmScreen, err error) tea.Cmd {
+			m.setErr(err)
+			return m.reload()
+		},
+		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
+			pv, p := v.(*mergeView).pv, m.opt.Publish
+			return func(ctx context.Context) (readmodel.SyncResult, error) {
+				_, err := p.ApproveMerge(ctx, me, pv)
+				return readmodel.SyncResult{}, err
+			}
+		},
+		ended: mergeEnded,
 	}
-	if got.err != nil {
-		m.setErr(got.err)
-		return m.reload()
-	}
-	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		ms := &mergeView{pv: got.pv, cleanErr: got.cleanErr}
-		ms.firstClean()
-		reopen(m, confirmOn[*mergeView](m, msg.id), ms)
-		m.opened(at, ms)
-		m.status = ""
-		return m.reload()
-	})
 }
 
 func (ms *mergeView) title(m *Model) string {
@@ -226,21 +214,13 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 			ms.pv.Method = x.method
 		}
 	case "y":
-		pv := ms.pv
-		ms.busy = true
-		m.setStatus(tApproving.In(m.lang))
-		p := m.opt.Publish
-		return func() tea.Msg {
-			_, err := p.ApproveMerge(m.ctx, me, pv)
-			return mergeApprovedMsg{id: pv.ChangeID, err: err}
-		}
+		return m.confirmYes(ms)
 	}
 	return nil
 }
 
-func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
-	if ms := confirmOn[*mergeView](m, msg.id); ms != nil {
-		ms.busy = false
+func mergeEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
+	if ms, ok := v.(*mergeView); ok {
 		m.drop(ms)
 		if msg.err == nil {
 			m.merged = sentOf(ms.pv)

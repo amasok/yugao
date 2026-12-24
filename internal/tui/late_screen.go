@@ -286,13 +286,6 @@ func confirmOn[T interface {
 	confirmScreen
 	comparable
 }](m *Model, id string) T {
-	for _, v := range slices.Backward(m.stack) {
-		if t, ok := v.(T); ok {
-			if change, _ := t.screenOf(); change == id || change == "" && id == m.changeID {
-				return t
-			}
-		}
-	}
-	var none T
-	return none
+	v, _ := m.confirmOfType(reflect.TypeFor[T](), id).(T)
+	return v
 }

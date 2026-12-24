@@ -144,8 +144,8 @@ func TestAttackEditDoubleY(t *testing.T) {
 	if second := ev.key(m, "y"); second != nil {
 		second()
 	}
-	msg := first().(editApprovedMsg)
-	m.gotEditApproved(msg)
+	msg := first().(confirmDoneMsg)
+	m.gotConfirmDone(msg)
 	if len(pub.approved) != 1 {
 		t.Fatalf("approved %d times", len(pub.approved))
 	}
@@ -163,7 +163,7 @@ func TestAttackEditApproveFails(t *testing.T) {
 	t.Parallel()
 	m := editModel(&fakeRewriter{pv: editPV()}, &fakeProposals{})
 	openEdit(t, m)
-	m.gotEditApproved(editApprovedMsg{id: "c1", err: app.ErrChanged})
+	m.gotConfirmDone(confirmDoneMsg{id: "c1", kind: readmodel.ScreenEdit, err: app.ErrChanged})
 	if !m.isErr || !strings.Contains(m.status, "E で開き直してください") || editOf(m) != nil {
 		t.Errorf("status = %q (err %v)", m.status, m.isErr)
 	}
@@ -350,7 +350,7 @@ func TestAttackEditDiscardDeclined(t *testing.T) {
 func TestAttackEditPrepForOtherChange(t *testing.T) {
 	t.Parallel()
 	m := editModel(&fakeRewriter{pv: editPV()}, &fakeProposals{})
-	m.gotEditPrep(editPrep("other", editPV(), nil))
+	m.gotConfirmRead(editPrep("other", editPV(), nil))
 	if editOf(m) != nil {
 		t.Error("a screen of another change opened")
 	}

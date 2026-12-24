@@ -264,7 +264,7 @@ func approveHere(t *testing.T, w, h int) (*hereView, *fakeCleaner) {
 		t.Fatal("not on the change")
 	}
 	c.here.pushView(mergeCleaning(mergedID, nil))
-	c.here.gotMergeApproved(mergeApprovedMsg{id: mergedID})
+	c.here.gotConfirmDone(confirmDoneMsg{id: mergedID, kind: readmodel.ScreenMerge})
 	return v, cl
 }
 
