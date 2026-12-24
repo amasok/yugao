@@ -154,5 +154,28 @@ func TestScreenMovedReview(t *testing.T) {
 	// The diff the lines are placed in was read of the change's base: another one since, in
 	// the approval's transaction, is another diff.
 	a.st.late = true
-	a.refuses(t, pv, []movedCase{{"the base", movedRows{change: func(c *review.Change) { c.BaseOID = w.first }}, ErrChanged}})
+	a.refuses(t, pv, []movedCase{
+		{"the base", movedRows{change: func(c *review.Change) { c.BaseOID = w.first }}, ErrChanged},
+		{"the head", movedRows{change: func(c *review.Change) { c.HeadOID = w.first }}, ErrChanged},
+	})
+}
+
+// A review's body answers the conversation, its replies and resolves the threads of lines:
+// a thread of the other sort is not what the screen had.
+func TestScreenMovedReviewSubject(t *testing.T) {
+	t.Parallel()
+	w, pv := reviewScreen(t)
+	a := tryOn(w.pubFix, w.publish, w.id, approver((*Publish).ApproveReview))
+	now := func(row, id string, subject review.GHSubject) movedCase {
+		return movedCase{row, movedRows{thread: func(th *review.Thread) {
+			if string(th.ID) == id {
+				th.GH.Subject = subject
+			}
+		}}, ErrChanged}
+	}
+	a.refuses(t, pv, []movedCase{
+		now("the body's on a line", pv.Body.ThreadID, review.SubjectLine),
+		now("the reply's in the conversation", pv.Replies[0].ThreadID, review.SubjectConversation),
+		now("the resolve's in the conversation", pv.Resolves[0].ThreadID, review.SubjectConversation),
+	})
 }
