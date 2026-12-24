@@ -2,14 +2,12 @@
 
 1 段 = 1 PR。順に取り込む。どの段も、段 1 のテストの期待する値を変えずに通すこと、`go build ./... && go vet ./...` と変えたパッケージのテストが通ること、セキュリティの観点を入れたレビューが承認することを、終わりの条件に含める。
 
-0 は、決めること 1 (design.md 6 章) で A が選ばれたときの、この変更の外の修正。
+0 は、この変更の外の修正 (#357)。
 
-## 0. ブラウザで `edit_pr` を承認できない不具合 (別の Issue、`fix-<Issue>`)
+## 0. ブラウザで `edit_pr` を承認できない不具合 (#357、`fix-357`)
 
 - [ ] 0.1 `webui/approve.go` の `repoOf` に `EditPreview` を足す
 - [ ] 0.2 HTTP の `begin` → `finish` で 6 種類を承認するテスト。終わり: 直す前は `edit_pr` だけ失敗する
-
-B が選ばれたら 0 はせず、段 1 で「5 種類は承認、`edit_pr` は断る」を HTTP の道のテストで固め、段 2 でもその形を保つ。
 
 ## 1. 今の動きをテストで固める (本番のコードは変えない)
 
@@ -79,10 +77,13 @@ B が選ばれたら 0 はせず、段 1 で「5 種類は承認、`edit_pr` は
 
 - [ ] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
 - [ ] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
-- [ ] 9.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
 
 終わり: 読み直し・選びの引き継ぎ・題と本文の画面からの戻りのテスト (`body_confirm*_test.go`・`late_*_test.go`) が、期待を変えずに通る。差分が大きければ、9.1 と 9.2 を別の PR に分ける。
 
-## 10. しない案: 送る画面 (`sendAllView`) を骨組みに
+## 10. 送る画面 (`sendAllView`) を骨組みに
 
-design-tui.md 4 章のわけで、しない。ユーザーが選んだときだけ、返信とレビューを 1 つの PR で乗せる。そのときは 9.3 をこの段の最後に移す。
+- [ ] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
+- [ ] 10.2 返信とレビュー (`gotSendPrep`・`gotSendApproved`) を骨組みに乗せる
+- [ ] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
+
+終わり: 送る画面のテストが、期待を変えずに通る。骨組みの中に種類の分岐が無い。

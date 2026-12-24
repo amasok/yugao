@@ -159,7 +159,7 @@ type screenFlow struct {
 | 3. 照合 | `TestRespondChangedAfterOpening`・`TestAttackTamperedPreview`・`TestAttackMergeApproveWithStalePreview`・`TestApproveSuggested` など | 2.3 (a) の欄の表 |
 | 4. 1 つのトランザクションで全部か何も無し・取り消しの順 | `TestApproveGroupAllOrNone`・`TestAttackGroupRollbackLeavesNothing`・`TestApproveGroupRevokesOnlyWhenAllPass`・`TestDiscardOpRevokesFirst` | なし |
 | 5. 承認できる入り口 | `archtest/publish_test`・`webactor_test`・`verified_test` | なし |
-| 6. ブラウザの本人確認 (Touch ID / 鍵) | `web_approve_test`・`web_approve_attack_test`・`webprover_test`・webui の `page_test`・`groups_test` | HTTP の道で 6 種類すべてを承認する (段 0。6 章の 1 で B なら、段 1 で「5 種類は承認、`edit_pr` は断る」) |
+| 6. ブラウザの本人確認 (Touch ID / 鍵) | `web_approve_test`・`web_approve_attack_test`・`webprover_test`・webui の `page_test`・`groups_test` | HTTP の道で 6 種類すべてを承認する (段 0、#357) |
 | 7. ブラウザで見せた後に変わったら始めない (`postBegin` の 4 つの比べ) | `TestCrossOneScreenChangedAfterShown`・`TestCleanupChangedSinceShown` | 指紋は同じで注意書きだけ変わった・最後の承認だけ変わった → 外す |
 | 8. TUI の守り (1 秒・貼り付け・busy・開き直し・聞き直し・読み直し中) | design-tui.md 3 章 | design-tui.md 3 章 |
 | 9. 画面・キー・文・JSON | 種類ごとの画面のテスト、`approval_show_test`、`scripts/helpkeys -check` | なし |
@@ -179,14 +179,9 @@ type screenFlow struct {
 - 段 1〜4 (固める・型・表・照合) は、写し漏れを機械で見つけるようにする段で、効き目が大きい。
 - 段 5・6 (`termsafe.Text`) は型を替えるだけで、危険が小さい。
 - 段 7〜9 (TUI) は写しを減らす段。#344 で危ない部分は共通になっているので、効き目は中くらい。
-- 段 10 (送る画面を骨組みに乗せる) は**しない案**。わけは design-tui.md 4 章。
+- 段 10 (送る画面を骨組みに乗せる) は、効き目に比べて危険が大きい。最後に単独の PR で行い、守り方は design-tui.md 4 章。
 
-## 6. 決めてほしいこと
+## 6. 決めたこと (2026-12-25 ユーザー)
 
-1. **1.4 の不具合 (ブラウザで `edit_pr` を承認できない)**
-   - A (おすすめ): 仕様どおり承認できるように、段 1 より前に別の Issue で直す。
-   - B: 今のまま承認できない形にそろえ、仕様・文書・画面の案内を直す。
-2. **TUI の骨組みをどこまでやるか**
-   - A (おすすめ): 段 9 まで。送る画面 (`sendAllView`) は今の流れのまま残す。
-   - B: 段 10 までやり、送信箱に入る種類とリンクの画面をすべて骨組みに乗せる。
-   - C: 段 7 まで (switch の掃除)。流れはまとめない。
+1. 1.4 の不具合 (ブラウザで `edit_pr` を承認できない) は、仕様どおり承認できるように、段 1 より前に別の Issue (#357) で直す。
+2. TUI の骨組みは**段 10 まで**やる。送る画面 (`sendAllView`) も含め、送信箱に入る種類とリンクの画面をすべて乗せる。設計のおすすめは段 9 までだった。
