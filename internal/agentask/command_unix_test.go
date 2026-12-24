@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The tests of asagao's internal/agentask/command_unix_test.go, for yugao (design-entry.md
@@ -173,14 +174,19 @@ func TestCommandTimeoutStopsGroup(t *testing.T) {
 
 func TestCommandCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &command{argv: []string{script(t, "sleep 60")}, timeout: time.Minute, grace: time.Second, env: env.OS()}
-	go func() { time.Sleep(200 * time.Millisecond); cancel() }()
-	start := time.Now()
+	began := filepath.Join(t.TempDir(), "began")
+	a := &command{argv: []string{script(t, ": > "+began+"\nsleep 60")}, timeout: time.Minute, grace: time.Second, env: env.OS()}
+	stopped := make(chan time.Time, 1)
+	go func() {
+		await.Poll(func() bool { _, err := os.Lstat(began); return err == nil })
+		stopped <- time.Now()
+		cancel()
+	}()
 	_, err := a.Ask(ctx, "")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
-	if time.Since(start) > 5*time.Second {
+	if time.Since(<-stopped) > 5*time.Second {
 		t.Fatal("took too long to stop")
 	}
 }

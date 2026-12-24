@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/workspace"
 )
@@ -200,12 +201,15 @@ func crossRowFinished(t *testing.T, cs *CrossServices, name string) readmodel.Cr
 		"読めません: 時間切れ":                         true,
 		"読んでいます":                              true,
 	}
-	r := crossRow(t, cs, name)
-	for end := time.Now().Add(time.Minute); r.Status == readmodel.CrossUnreadable && again[r.Reason.String()] && time.Now().Before(end); {
-		t.Logf("the reading of %s did not finish (%s): read again", name, r.Reason)
-		time.Sleep(100 * time.Millisecond)
+	var r readmodel.CrossRepo
+	await.Poll(func() bool {
 		r = crossRow(t, cs, name)
-	}
+		if r.Status == readmodel.CrossUnreadable && again[r.Reason.String()] {
+			t.Logf("the reading of %s did not finish (%s): read again", name, r.Reason)
+			return false
+		}
+		return true
+	})
 	return r
 }
 

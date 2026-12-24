@@ -20,13 +20,7 @@ func (f *fixture) waitsRunning() int {
 
 func (f *fixture) waitForWaits(t *testing.T, want int) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for f.waitsRunning() != want {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits running, want %d", f.waitsRunning(), want)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	seats(t, f.srv, want)
 }
 
 // Cancelling the calls gives the places back, and refused calls (a fifth, bad input) never

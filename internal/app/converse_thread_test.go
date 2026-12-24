@@ -156,32 +156,21 @@ func TestWaitThreadMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type answer struct {
-		res readmodel.Messages
-		err error
-	}
-	ch := make(chan answer, 1)
-	go func() {
-		res, err := f.query.WaitThreadMessages(ctx, pubMCP, f.change, string(th1.ID), "", 10*time.Second)
-		ch <- answer{res, err}
-	}()
-	time.Sleep(300 * time.Millisecond)
+	a := startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitThreadMessages(ctx, pubMCP, f.change, string(th1.ID), "", 20*time.Second)
+	})
 	if _, err := f.review.Say(ctx, pubUser, SayInput{Thread: string(th2.ID), Body: "別のスレッド"}); err != nil {
 		t.Fatal(err)
 	}
 	f.say(t, "user", "会話")
-	time.Sleep(300 * time.Millisecond)
-	select {
-	case a := <-ch:
+	if a.looked(t); !a.running() {
 		t.Fatalf("woke on another thread: %+v %v", a.res, a.err)
-	default:
 	}
 	q, err := f.review.Say(ctx, pubUser, SayInput{Thread: string(th1.ID), Body: "このスレッド"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := <-ch
-	if a.err != nil {
+	if a.end(t).err != nil {
 		t.Fatal(a.err)
 	}
 	if g := ids(a.res.Messages); a.res.Status != readmodel.MessagesSaid || len(g) != 1 || g[0] != q.ID || a.res.Cursor != q.ID {

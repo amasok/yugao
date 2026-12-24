@@ -3,6 +3,7 @@ package ghsync
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -168,7 +169,7 @@ func TestAttackConcurrentWritesWhileSwitching(t *testing.T) {
 				g.loggedIn = !g.loggedIn
 				g.mu.Unlock()
 			}
-			time.Sleep(200 * time.Microsecond)
+			runtime.Gosched()
 		}
 	}()
 	var wg sync.WaitGroup

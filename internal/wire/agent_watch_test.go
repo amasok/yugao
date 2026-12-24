@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -48,16 +49,7 @@ func TestAgentWatchThroughTheWiring(t *testing.T) {
 		done <- err
 	}()
 	file := filepath.Join(xdg.StateDir(tenv(t)), approvalkey.AgentWatchFile)
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Lstat(file); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("agent-watch.json was not written")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	await.Until(t, "agent-watch.json", func() bool { _, err := os.Lstat(file); return err == nil })
 	if fi, err := os.Lstat(file); err != nil || fi.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Errorf("file: %v %v", fi, err)
 	}
@@ -136,16 +128,7 @@ func TestAgentWatchUnregisteredRepo(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 	file := filepath.Join(xdg.StateDir(tenv(t)), approvalkey.AgentWatchFile)
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Lstat(file); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("agent-watch.json was not written")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	await.Until(t, "agent-watch.json", func() bool { _, err := os.Lstat(file); return err == nil })
 	cli, err := OpenStatus(ctx, f.repo.Dir, WithEnv(tenv(t)))
 	if err != nil {
 		t.Fatal(err)

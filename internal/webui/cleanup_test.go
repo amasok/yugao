@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -202,17 +203,16 @@ func TestCleanupLookedAtAgain(t *testing.T) {
 	c := newCross(t, func(o *Options) { o.CleanupPoll = 5 * time.Millisecond })
 	c.api.clean, c.web.clean = &fakeCleaner{}, &fakeCleaner{}
 	c.open("acme/api")
-	for end := time.Now().Add(10 * time.Second); c.api.clean.ran() < 2; time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("not looked at again")
-		}
-	}
+	await.Until(t, "a second look", func() bool { return c.api.clean.ran() >= 2 })
 	if c.web.clean.ran() != 0 {
 		t.Error("a closed section was cleaned up")
 	}
 	c.srv.Close()
 	n := c.api.clean.ran()
-	time.Sleep(30 * time.Millisecond)
+	// The loop ends at the stop: one begun now returns, with no look.
+	ended := make(chan struct{})
+	go func() { defer close(ended); c.srv.cleanAgain() }()
+	await.Closed(t, "the end of the looks after the stop", ended)
 	if c.api.clean.ran() != n {
 		t.Error("cleaned up after the stop")
 	}

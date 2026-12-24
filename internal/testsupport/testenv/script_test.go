@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"syscall"
 	"testing"
-	"time"
 
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
@@ -41,13 +41,15 @@ func TestWriteFileWaitsForAFork(t *testing.T) {
 	syscall.ForkLock.Lock()
 	done := make(chan error, 1)
 	go func() { done <- testenv.WriteFile(p, []byte("x"), 0o755) }()
-	time.Sleep(50 * time.Millisecond)
+	held := await.Poll(func() bool {
+		return len(done) > 0 || await.Blocked("sync.(*RWMutex).RLock(", "testenv.WriteFile(", "TestWriteFileWaitsForAFork")
+	})
 	_, statErr := os.Lstat(p)
 	syscall.ForkLock.Unlock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if statErr == nil {
+	if statErr == nil || !held {
 		t.Error("the file was made while ForkLock was held")
 	}
 }

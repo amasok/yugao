@@ -292,8 +292,7 @@ func TestSocketConnectionsBounded(t *testing.T) {
 		}
 		held = append(held, h)
 	}
-	// The held ones are being served: the server reads their lines.
-	time.Sleep(200 * time.Millisecond)
+	// Connections are accepted, and take their places, in the order they were made.
 	extra, err := net.Dial("unix", ss.Paths()[0])
 	if err != nil {
 		t.Fatal(err)

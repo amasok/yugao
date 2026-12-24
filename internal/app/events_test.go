@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -337,11 +338,15 @@ func TestEventsWaitAndFollow(t *testing.T) {
 	st.set("acme/api", api)
 	ev := NewEvents(st, evClock{})
 	ev.poll = 10 * time.Millisecond
-	go func() {
-		time.Sleep(50 * time.Millisecond)
+	var p EventPage
+	var err error
+	synctest.Test(t, func(t *testing.T) {
+		done := make(chan struct{})
+		go func() { defer close(done); p, err = ev.Wait(ctx, "", 10, 5*time.Second) }()
+		synctest.Sleep(5 * ev.poll) // it has looked, and waits
 		api.add(evT0, review.EventApprovalQueued)
-	}()
-	p, err := ev.Wait(ctx, "", 10, 5*time.Second)
+		<-done
+	})
 	if err != nil || len(p.Lines) != 1 {
 		t.Fatalf("wait: %v %v", evKinds(p), err)
 	}

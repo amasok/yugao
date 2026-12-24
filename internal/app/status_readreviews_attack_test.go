@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Status.ReadReviews and the get_status reading (readReviews) share one bounded reader
@@ -66,20 +67,21 @@ func TestAttackReadReviewsBoundsTheReaderCtx(t *testing.T) {
 func TestAttackReadReviewsCancelWhileStuck(t *testing.T) {
 	t.Parallel()
 	s := &Status{reviewsMax: time.Hour}
-	stuck := make(chan struct{})
+	reading, stuck := make(chan struct{}), make(chan struct{})
 	defer close(stuck)
-	s.WithReviews(ReviewsReaderFunc(func(context.Context) (readmodel.Others, error) { <-stuck; return readmodel.Others{}, nil }))
+	s.WithReviews(ReviewsReaderFunc(func(context.Context) (readmodel.Others, error) {
+		close(reading)
+		<-stuck
+		return readmodel.Others{}, nil
+	}))
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
+	defer cancel()
 	done := make(chan error, 1)
 	go func() { _, err := s.ReadReviews(ctx); done <- err }()
-	select {
-	case err := <-done:
-		if err == nil || reviewsNotRead(err).State != readmodel.ReviewsFailed {
-			t.Fatalf("err = %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("not given back")
+	await.Closed(t, "the reading's start", reading)
+	cancel()
+	if err := await.Recv(t, "the cancelled reading given back", done); err == nil || reviewsNotRead(err).State != readmodel.ReviewsFailed {
+		t.Fatalf("err = %v", err)
 	}
 }
 

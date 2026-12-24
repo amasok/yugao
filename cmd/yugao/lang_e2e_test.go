@@ -25,6 +25,8 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mcpserver"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/tui"
@@ -205,33 +207,31 @@ func (s *screens) screen() string {
 	return *s.last
 }
 
-// waitFor waits until the screen has want (a minute: the package's tests run under -race).
+// waitFor waits until the screen has want.
 func (s *screens) waitFor(want string) {
 	s.t.Helper()
-	deadline := time.Now().Add(time.Minute)
-	for time.Now().Before(deadline) {
-		if strings.Contains(s.screen(), want) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !await.Poll(func() bool { return strings.Contains(s.screen(), want) }) {
+		s.t.Fatalf("the screen did not show %q:\n%s", want, s.screen())
 	}
-	s.t.Fatalf("the screen did not show %q:\n%s", want, s.screen())
 }
 
-// keyUntil presses k every second until the screen has want (a minute at most).
+// keyUntil presses k every second until the screen has want.
 func (s *screens) keyUntil(k, want string) {
 	s.t.Helper()
-	deadline := time.Now().Add(time.Minute)
-	for time.Now().Before(deadline) {
-		s.key(k)
-		for range 100 {
-			if strings.Contains(s.screen(), want) {
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
+	s.key(k)
+	pressed := time.Now()
+	if !await.Poll(func() bool {
+		if strings.Contains(s.screen(), want) {
+			return true
 		}
+		if time.Since(pressed) >= time.Second {
+			s.key(k)
+			pressed = time.Now()
+		}
+		return false
+	}) {
+		s.t.Fatalf("the screen did not show %q after %s:\n%s", want, k, s.screen())
 	}
-	s.t.Fatalf("the screen did not show %q after %s:\n%s", want, k, s.screen())
 }
 
 func (s *screens) key(keys ...string) {
@@ -525,12 +525,10 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 		i18n.SetDefault(i18n.En)
 		defer i18n.SetDefault(i18n.Ja)
 		en := x.open(t, false)
-		res, err := en.Publish.Send(ctx)
+		var res readmodel.SendResult
+		var err error
 		// The TUI's send lets go of its lock a moment after it recorded its try.
-		for end := time.Now().Add(time.Minute); err == nil && res.Busy && time.Now().Before(end); {
-			time.Sleep(10 * time.Millisecond)
-			res, err = en.Publish.Send(ctx)
-		}
+		await.Poll(func() bool { res, err = en.Publish.Send(ctx); return err != nil || !res.Busy })
 		if err != nil || res.Stopped != "" || res.Busy {
 			t.Fatalf("send in English: %+v, %v", res, err)
 		}
@@ -620,9 +618,8 @@ func writeE2ETask(t *testing.T, dir string) {
 // and another process sends nothing (#127).
 func waitPending(t *testing.T, s *wire.Services, kind string) {
 	t.Helper()
-	deadline := time.Now().Add(time.Minute)
 	var last string
-	for time.Now().Before(deadline) {
+	if !await.Poll(func() bool {
 		ov, err := s.Query.Overview(context.Background(), actor.UserTUI, "feat/x")
 		if err != nil {
 			t.Fatal(err)
@@ -631,10 +628,11 @@ func waitPending(t *testing.T, s *wire.Services, kind string) {
 		for _, o := range ov.Outbox {
 			last += o.Approval + "/" + o.Kind + ":" + o.State + " "
 			if o.Approval == kind && o.State == "pending" && o.Message.String() != "" {
-				return
+				return true
 			}
 		}
-		time.Sleep(20 * time.Millisecond)
+		return false
+	}) {
+		t.Fatalf("no pending %s: %s", kind, last)
 	}
-	t.Fatalf("no pending %s: %s", kind, last)
 }

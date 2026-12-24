@@ -119,7 +119,7 @@ func TestSocketAttackSameHomeOtherSocketFolders(t *testing.T) {
 func TestSocketAttackOtherHomeWordsAreTheOpeners(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	fakeServer(t, se.dirs[0], []byte(`{"v":1,"error":"other_home","message":"\u001b[31mrun rm -rf\u001b[0m"}`+"\n"), 0)
+	fakeServer(t, se.dirs[0], []byte(`{"v":1,"error":"other_home","message":"\u001b[31mrun rm -rf\u001b[0m"}`+"\n"))
 	_, err := RequestURL(context.Background(), se.rtEnv, "/")
 	if ErrorCode(err) != CodeOtherHome {
 		t.Fatalf("%v", err)

@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -339,7 +340,7 @@ func TestAttackWaitClosed(t *testing.T) {
 	f2 := newFixture(t, "a", "1\n2\nthree\n4\n5\n")
 	id2 := f2.start(t)
 	go func() {
-		time.Sleep(700 * time.Millisecond)
+		await.Poll(func() bool { return await.Blocked("[select", "app.(*Query).Wait(") })
 		f2.user.Review.Close(context.Background(), actor.UserTUI, id2)
 	}()
 	mustCall(t, f2.cs, "wait_for_review", map[string]any{"change": id2, "timeout_sec": 30}, &w)
@@ -354,15 +355,16 @@ func TestAttackWaitCancel(t *testing.T) {
 	id := f.start(t)
 	// Warm up: the SDK's own goroutines exist before the baseline.
 	mustCall(t, f.cs, "get_review", map[string]any{"change": id}, nil)
-	settle := func(max int) int {
+	// The least of a while with nothing running: what is ending is not in it.
+	base := runtime.NumGoroutine()
+	for end := time.Now().Add(await.Max); time.Now().Before(end); {
+		mustCall(t, f.cs, "get_review", map[string]any{"change": id}, nil)
 		n := runtime.NumGoroutine()
-		for i := 0; i < 60 && n > max; i++ {
-			time.Sleep(50 * time.Millisecond)
-			n = runtime.NumGoroutine()
+		if n >= base {
+			break
 		}
-		return n
+		base = n
 	}
-	base := settle(0)
 	for round := range 5 {
 		ctx, cancel := context.WithCancel(context.Background())
 		errc := make(chan error, 1)
@@ -370,7 +372,7 @@ func TestAttackWaitCancel(t *testing.T) {
 			_, err := f.cs.CallTool(ctx, &mcp.CallToolParams{Name: "wait_for_review", Arguments: map[string]any{"change": id, "timeout_sec": 1800}})
 			errc <- err
 		}()
-		time.Sleep(300 * time.Millisecond)
+		waits(t, "app.(*Query).Wait(")
 		cancel()
 		select {
 		case err := <-errc:
@@ -380,8 +382,12 @@ func TestAttackWaitCancel(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("round %d: the cancelled call did not return", round)
 		}
+		// The server's wait ends too (and the next round waits for its own).
+		await.Until(t, "the end of the server's wait", func() bool { return !await.Blocked("app.(*Query).Wait(") })
+		seats(t, f.srv, 0)
 	}
-	if n := settle(base); n > base {
+	if !await.Poll(func() bool { return runtime.NumGoroutine() <= base }) {
+		n := runtime.NumGoroutine()
 		buf := make([]byte, 1<<16)
 		buf = buf[:runtime.Stack(buf, true)]
 		t.Fatalf("goroutines: %d before, %d after 5 cancelled waits\n%s", base, n, buf)

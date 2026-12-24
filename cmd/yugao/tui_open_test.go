@@ -130,14 +130,14 @@ func TestTUIOpenHeldAndRefused(t *testing.T) {
 	}
 }
 
-// slowDesk answers after wait.
-type slowDesk struct {
+// heldDesk answers once free is closed.
+type heldDesk struct {
 	openDesk
-	wait time.Duration
+	free chan struct{}
 }
 
-func (d slowDesk) Deliver(tuiopen.Place, string, time.Time) (string, string, string) {
-	time.Sleep(d.wait)
+func (d heldDesk) Deliver(tuiopen.Place, string, time.Time) (string, string, string) {
+	<-d.free
 	return tuiopen.StateOpened, "", ""
 }
 
@@ -172,16 +172,17 @@ func TestTUIOpenCodeOne(t *testing.T) {
 	}
 	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Lane: "slow", Accepts: true, Home: localsock.HomeMark(e),
 		Folder: "/tmp", Started: time.Now()}
-	srv, err := tuiopen.Serve(context.Background(), tuiopen.Dir(xdg.StateDir(e)), self, slowDesk{wait: 6 * time.Second})
+	free := make(chan struct{})
+	srv, err := tuiopen.Serve(context.Background(), tuiopen.Dir(xdg.StateDir(e)), self, heldDesk{free: free})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(free); srv.Close() })
 	start := time.Now()
 	if out, _, code := runTUIOpen(t, e, "--json", "--lane", "slow", "acme/api#1"); code != 1 || out != "" {
 		t.Errorf("slow: %d %q", code, out)
 	}
-	if d := time.Since(start); d < 5*time.Second || d > 6*time.Second {
+	if d := time.Since(start); d < 5*time.Second || d >= 10*time.Second {
 		t.Errorf("waited %v, want 5s", d)
 	}
 }

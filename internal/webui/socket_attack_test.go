@@ -7,12 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2 章).
@@ -159,7 +162,7 @@ func TestSocketAttackConnectionLimit(t *testing.T) {
 		}
 		idle = append(idle, conn)
 	}
-	time.Sleep(100 * time.Millisecond) // the server has accepted them
+	// Connections are accepted, and take their places, in the order they were made.
 	line, d := rawAsk(t, ss.Paths()[0], []byte(`{"v":1,"op":"url","path":"/"}`+"\n"))
 	if line != "" || d > time.Second {
 		t.Errorf("the 5th got %q after %v", line, d)
@@ -167,16 +170,12 @@ func TestSocketAttackConnectionLimit(t *testing.T) {
 	for _, conn := range idle {
 		conn.Close()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		_, err := RequestURL(context.Background(), se.stEnv, "/")
-		if err == nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not served after the others closed: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
+	var err error
+	if !await.Poll(func() bool {
+		_, err = RequestURL(context.Background(), se.stEnv, "/")
+		return err == nil
+	}) {
+		t.Fatalf("not served after the others closed: %v", err)
 	}
 }
 
@@ -304,8 +303,9 @@ func TestSocketAttackStaleButNotRefused(t *testing.T) {
 	}
 }
 
-// fakeServer answers the opener with fixed bytes, after reading its request's line.
-func fakeServer(t *testing.T, dir string, reply []byte, hold time.Duration) {
+// fakeServer answers the opener with fixed bytes (nil: nothing, until the opener gives up),
+// after reading its request's line.
+func fakeServer(t *testing.T, dir string, reply []byte) {
 	t.Helper()
 	p := filepath.Join(dir, SocketFile)
 	ln, err := net.Listen("unix", p)
@@ -323,7 +323,9 @@ func fakeServer(t *testing.T, dir string, reply []byte, hold time.Duration) {
 			go func() {
 				defer conn.Close()
 				_, _ = bufio.NewReader(conn).ReadString('\n')
-				time.Sleep(hold)
+				if reply == nil {
+					_, _ = io.Copy(io.Discard, conn)
+				}
 				_, _ = conn.Write(reply)
 			}()
 		}
@@ -353,7 +355,7 @@ func TestSocketAttackBadAnswers(t *testing.T) {
 		{"empty code with message", `{"v":1,"message":"x"}` + "\n"},
 	} {
 		se := newSockEnv(t)
-		fakeServer(t, se.dirs[0], []byte(tc.reply), 0)
+		fakeServer(t, se.dirs[0], []byte(tc.reply))
 		u, err := RequestURL(context.Background(), se.rtEnv, "/")
 		if err == nil || u != "" {
 			t.Errorf("%s: URL %q, err %v", tc.name, u, err)
@@ -362,7 +364,7 @@ func TestSocketAttackBadAnswers(t *testing.T) {
 	// open: no URL may come back, and a bare reply is not an opened page.
 	for _, reply := range []string{`{"v":1,"opened":true,"url":"http://localhost:1/?t=a"}` + "\n", `{"v":1}` + "\n"} {
 		se := newSockEnv(t)
-		fakeServer(t, se.dirs[0], []byte(reply), 0)
+		fakeServer(t, se.dirs[0], []byte(reply))
 		if err := RequestOpen(context.Background(), se.rtEnv, "/"); ErrorCode(err) != CodeBadAnswer {
 			t.Errorf("open %q: %v", reply, err)
 		}
@@ -371,7 +373,7 @@ func TestSocketAttackBadAnswers(t *testing.T) {
 	se := newSockEnv(t)
 	msg := "a\u001b[31m\nb" + strings.Repeat("x", 500)
 	b, _ := json.Marshal(socketAnswer{V: 1, Error: CodeBusy, Message: msg})
-	fakeServer(t, se.dirs[0], append(b, '\n'), 0)
+	fakeServer(t, se.dirs[0], append(b, '\n'))
 	_, err := RequestURL(context.Background(), se.rtEnv, "/")
 	var sock *SocketError
 	if !errors.As(err, &sock) || sock.Code != CodeBusy || strings.ContainsAny(sock.Message, "\x1b\n") || len(sock.Message) > 400 {
@@ -383,7 +385,7 @@ func TestSocketAttackBadAnswers(t *testing.T) {
 func TestSocketAttackSlowAnswer(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	fakeServer(t, se.dirs[0], []byte(`{"v":1,"url":"http://localhost:1/?t=a"}`+"\n"), 20*time.Second)
+	fakeServer(t, se.dirs[0], nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()

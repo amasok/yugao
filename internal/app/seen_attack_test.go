@@ -79,52 +79,31 @@ func TestAttackWaitThreadPlanAndGone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	q := *f.query
-	q.waitPoll = 20 * time.Millisecond
-	ch := make(chan waitAnswer, 1)
-	go func() {
-		res, err := q.WaitThreadMessages(ctx, pubMCP, f.change, string(th.ID), "", 20*time.Second)
-		ch <- waitAnswer{res, err}
-	}()
-	time.Sleep(200 * time.Millisecond)
+	a := startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitThreadMessages(ctx, pubMCP, f.change, string(th.ID), "", 20*time.Second)
+	})
 	if _, err := f.review.AcceptPlan(ctx, pubUser, "", string(other.ID), "直します", 1); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
-	select {
-	case a := <-ch:
+	if a.looked(t); !a.running() {
 		t.Fatalf("woke by another thread's plan: %+v %v", a.res, a.err)
-	default:
 	}
 	if _, err := f.review.AcceptPlan(ctx, pubUser, "", string(th.ID), "直します", 1); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case a := <-ch:
-		if a.err != nil || a.res.Status != readmodel.MessagesSaid {
-			t.Fatalf("the plan accepted: %+v %v", a.res, a.err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the plan accepted did not end the wait")
+	if a.end(t); a.err != nil || a.res.Status != readmodel.MessagesSaid {
+		t.Fatalf("the plan accepted: %+v %v", a.res, a.err)
 	}
 
-	gone := make(chan waitAnswer, 1)
-	go func() {
-		res, err := q.WaitThreadMessages(ctx, pubMCP, f.change, string(other.ID), "", 20*time.Second)
-		gone <- waitAnswer{res, err}
-	}()
-	time.Sleep(200 * time.Millisecond)
+	gone := startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitThreadMessages(ctx, pubMCP, f.change, string(other.ID), "", 20*time.Second)
+	})
 	f.exec(t, `DELETE FROM thread_plans WHERE thread_id = '`+string(other.ID)+`'`)
 	f.exec(t, `DELETE FROM agent_messages WHERE thread_id = '`+string(other.ID)+`'`)
 	f.exec(t, `DELETE FROM comments WHERE thread_id = '`+string(other.ID)+`'`)
 	f.exec(t, `DELETE FROM threads WHERE id = '`+string(other.ID)+`'`)
 	f.say(t, "agent", "書き込み")
-	select {
-	case a := <-gone:
-		if a.err == nil {
-			t.Fatalf("the thread gone: %+v", a.res)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the wait on a thread gone runs on")
+	if gone.end(t).err == nil {
+		t.Fatalf("the thread gone: %+v", gone.res)
 	}
 }

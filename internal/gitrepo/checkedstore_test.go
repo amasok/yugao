@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
@@ -82,7 +83,11 @@ func newStoreDir(t *testing.T, name string) string {
 // once its last user is through, and not before.
 func TestStoreCacheExpires(t *testing.T) {
 	t.Parallel()
-	c := newStoreCache(100*time.Millisecond, 4)
+	synctest.Test(t, testStoreCacheExpires)
+}
+
+func testStoreCacheExpires(t *testing.T) {
+	c := newStoreCache(time.Minute, 4)
 	k := storeKey{common: "c", base: "b", head: "h"}
 	dir := newStoreDir(t, "s")
 	_, done1 := c.put(k, dir)
@@ -95,7 +100,13 @@ func TestStoreCacheExpires(t *testing.T) {
 	}
 	done2()
 	done2() // twice is once
-	time.Sleep(300 * time.Millisecond)
+	synctest.Sleep(time.Minute - time.Second)
+	if _, done, ok := c.get(k); !ok {
+		t.Error("get before the time = nothing")
+	} else {
+		done()
+	}
+	synctest.Sleep(time.Second)
 	if _, _, ok := c.get(k); ok {
 		t.Error("get after the time = ok, want nothing")
 	}

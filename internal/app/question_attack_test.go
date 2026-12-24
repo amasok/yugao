@@ -423,22 +423,16 @@ func TestAttackLeftAskedDuringAWait(t *testing.T) {
 	ctx := context.Background()
 	w := newTheirsFix(t, changedLine("b.go"))
 	id := w.start(t)
-	done := make(chan readmodel.Messages, 1)
-	go func() {
-		got, err := w.query.WaitMessages(ctx, pubMCP, id, "", 10*time.Second)
-		if err != nil {
-			t.Error(err)
-		}
-		done <- got
-	}()
-	time.Sleep(200 * time.Millisecond)
+	wait := startWait(t, w.query, w.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitMessages(ctx, pubMCP, id, "", 10*time.Second)
+	})
 	th, _, err := w.review.StartThread(ctx, actor.UserChrome, CommentInput{Change: id, Path: "b.go", Line: 2, Side: "LEFT", Body: "なぜ消した?"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := <-done
-	if len(got.Messages) != 1 || got.Messages[0].Side != "LEFT" {
-		t.Fatalf("wait = %+v", got)
+	got := wait.end(t).res
+	if wait.err != nil || len(got.Messages) != 1 || got.Messages[0].Side != "LEFT" {
+		t.Fatalf("wait = %+v, %v", got, wait.err)
 	}
 	one, err := w.query.ThreadMessages(ctx, pubMCP, id, string(th.ID), "")
 	if err != nil || len(one.Messages) != 1 || one.Messages[0].Side != "LEFT" {

@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -500,13 +501,7 @@ func TestCrossVersionChangeClosesOnlyThatSection(t *testing.T) {
 	idAPI, idWeb := c.openBoth()
 	_, b := c.begin(idAPI, idWeb)
 	c.api.setChanged(readmodel.CrossOlder)
-	deadline := time.Now().Add(10 * time.Second)
-	for !c.api.Closed() {
-		if time.Now().After(deadline) {
-			t.Fatal("the section was not closed")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "the section closed", c.api.Closed)
 	// Its pin does not keep it open past the version change; the session is still there.
 	_, out := c.finish(b)
 	r := resultOf(t, out, "acme/api")
@@ -531,9 +526,7 @@ func TestCrossVersionChangeClosesOnlyThatSection(t *testing.T) {
 	}
 	// A newer store has its own words.
 	c.web.setChanged(readmodel.CrossNewer)
-	for !c.web.Closed() {
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "the other section closed", c.web.Closed)
 	if sec := c.section("acme/web"); sec.Status != readmodel.CrossNewer || !strings.Contains(sec.Reason, "新しい") {
 		t.Errorf("web's section = %+v", sec)
 	}
@@ -820,19 +813,11 @@ func TestCrossOpenFinishingAfterStopIsReleased(t *testing.T) {
 		resp.Body.Close()
 		done <- resp.StatusCode
 	}()
-	for c.src.openCalls() == 0 {
-		time.Sleep(time.Millisecond)
-	}
+	await.Until(t, "the open", func() bool { return c.src.openCalls() > 0 })
 	c.srv.Close()
 	close(gate)
 	<-done
-	deadline := time.Now().Add(5 * time.Second)
-	for !c.api.Closed() {
-		if time.Now().After(deadline) {
-			t.Fatal("the repository opened after the stop was kept")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "the repository opened after the stop let go", c.api.Closed)
 }
 
 // Stopping the server lets every open repository go.

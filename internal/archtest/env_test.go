@@ -744,6 +744,7 @@ var serialTests = map[string]map[string]string{
 		"TestAttackWaitBadTimeouts":                   "a time measured: 2 seconds",
 		"TestAttackWaitClosed":                        "a time measured: 900 ms",
 		"TestAttackWaitCancel":                        "runtime.NumGoroutine",
+		"TestEventsAttackWaitWithoutSince":            "await.Blocked: another test's call may wait in the same function",
 	},
 	"internal/app": {
 		// The default language (i18n.SetDefaultForTests: the texts made in it).

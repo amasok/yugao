@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // `yugao tui quit`'s way (#308, openspec/changes/archive/2026-12-24-tui-quit design.md 2・4・5 章).
@@ -254,8 +256,8 @@ func TestQuitConnections(t *testing.T) {
 	}
 }
 
-// TestQuitHelperTUI is a TUI's process for TestQuitProcess: it ends some time after it
-// answered closing, letting its lane go first, as cmd/yugao does.
+// TestQuitHelperTUI is a TUI's process for TestQuitProcess: once it answered closing it lets
+// its lane go, as cmd/yugao does, says LETGO, and ends when its standard input does.
 func TestQuitHelperTUI(t *testing.T) {
 	dir := os.Getenv("YUGAO_TEST_QUIT_DIR")
 	if dir == "" {
@@ -275,19 +277,58 @@ func TestQuitHelperTUI(t *testing.T) {
 		os.Exit(4)
 	}
 	srv.Close()
-	wait, _ := time.ParseDuration(os.Getenv("YUGAO_TEST_QUIT_WAIT"))
-	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		runtime.GC() // (closes a connection nothing holds)
+	// A connection nothing holds is closed by its finalizer: it has run once those of what
+	// was dropped after it have, twice over.
+	for range 2 {
+		ran := make(chan struct{})
+		runtime.SetFinalizer(new([16]byte), func(*[16]byte) { close(ran) })
+		await.Until(t, "a finalizer", func() bool {
+			runtime.GC()
+			select {
+			case <-ran:
+				return true
+			default:
+				return false
+			}
+		})
 	}
+	fmt.Println("LETGO")
+	_, _ = io.Copy(io.Discard, os.Stdin)
 	os.Exit(0)
 }
 
-// quitHelper starts a TUI's process of lane, which ends wait after it is asked to.
-func quitHelper(t *testing.T, dir, lane string, wait time.Duration) *exec.Cmd {
+// quitTUI is a process of quitHelper.
+type quitTUI struct {
+	pid int
+	out *bufio.Scanner
+	end func() // lets it end
+}
+
+// says waits until the process says word.
+func (q quitTUI) says(t *testing.T, word string) {
+	t.Helper()
+	for q.out.Scan() {
+		if strings.Contains(q.out.Text(), word) {
+			return
+		}
+		if strings.Contains(q.out.Text(), "ERR") {
+			t.Fatal(q.out.Text())
+		}
+	}
+	t.Fatalf("the helper ended without %s", word)
+}
+
+// quitHelper starts a TUI's process of lane, which ends once it was asked to and end is
+// called (or with the test).
+func quitHelper(t *testing.T, dir, lane string) quitTUI {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestQuitHelperTUI$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "YUGAO_TEST_QUIT_DIR="+dir, "YUGAO_TEST_QUIT_LANE="+lane, "YUGAO_TEST_QUIT_WAIT="+wait.String())
+	cmd.Env = append(os.Environ(), "YUGAO_TEST_QUIT_DIR="+dir, "YUGAO_TEST_QUIT_LANE="+lane)
 	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,16 +336,9 @@ func quitHelper(t *testing.T, dir, lane string, wait time.Duration) *exec.Cmd {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	for s := bufio.NewScanner(out); s.Scan(); {
-		if strings.Contains(s.Text(), "READY") {
-			return cmd
-		}
-		if strings.Contains(s.Text(), "ERR") {
-			t.Fatal(s.Text())
-		}
-	}
-	t.Fatal("the helper did not start")
-	return nil
+	q := quitTUI{pid: cmd.Process.Pid, out: bufio.NewScanner(out), end: func() { in.Close() }}
+	q.says(t, "READY")
+	return q
 }
 
 // closed is said once the process is gone and the lane free: the same lane can be taken at
@@ -312,20 +346,32 @@ func quitHelper(t *testing.T, dir, lane string, wait time.Duration) *exec.Cmd {
 func TestQuitProcess(t *testing.T) {
 	t.Parallel()
 	dir := sockDir(t)
-	const wait = 300 * time.Millisecond
 	for range 3 {
-		cmd := quitHelper(t, dir, "prj", wait)
+		tui := quitHelper(t, dir, "prj")
 		r, out, ok, err := QuitLane(context.Background(), dir, "prj", testHome)
-		if !ok || err != nil || r.PID != cmd.Process.Pid {
+		if !ok || err != nil || r.PID != tui.pid {
 			t.Fatalf("%+v %+v %v", r, out, err)
 		}
-		start := time.Now()
-		out, err = Quit(context.Background(), r)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			out, err = Quit(context.Background(), r)
+		}()
+		// The lane is free, and only the process is left: Quit waits for its end.
+		tui.says(t, "LETGO")
+		await.Until(t, "Quit waits for the process's end", func() bool {
+			select {
+			case <-done:
+				t.Fatalf("said %+v (%v) before the process ended", out, err)
+				return true
+			default:
+				return await.Blocked("tuiopen.ended(", "tuiopen.TestQuitProcess")
+			}
+		})
+		tui.end()
+		await.Closed(t, "Quit's answer", done)
 		if err != nil || out != (readmodel.TUIQuit{V: 1, State: QuitClosed, PID: r.PID, Lane: "prj"}) {
 			t.Fatalf("%+v %v", out, err)
-		}
-		if d := time.Since(start); d < wait {
-			t.Errorf("said closed after %v, before the process ended", d)
 		}
 		srv, err := Serve(context.Background(), dir, self("prj"), &fakeDesk{})
 		if err != nil {
@@ -334,7 +380,7 @@ func TestQuitProcess(t *testing.T) {
 		srv.Close()
 	}
 	// With no lane; one that takes too long is closing, and its socket is gone meanwhile.
-	quitHelper(t, dir, "", 10*time.Second)
+	quitHelper(t, dir, "")
 	list := List(context.Background(), dir, testHome)
 	if len(list) != 1 {
 		t.Fatalf("list %+v", list)

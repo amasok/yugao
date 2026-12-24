@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
@@ -66,16 +66,17 @@ func TestCloseWaitsForTheFastForward(t *testing.T) {
 		defer close(ended)
 		_, _ = s.FastForward.RunFastForward(ctx, user, pv)
 	}()
-	for {
+	await.Until(t, "the file being written", func() bool {
 		if _, err := os.Stat(begun); err == nil {
-			break
+			return true
 		}
 		select {
 		case <-ended:
 			t.Fatal("the fast-forward ended without writing the file")
-		case <-time.After(10 * time.Millisecond):
+		default:
 		}
-	}
+		return false
+	})
 	s.Close()
 	if got := w.repo.OID("feat/x"); got != w.remote {
 		t.Errorf("feat/x = %s, want %s", got, w.remote)

@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
@@ -76,22 +77,22 @@ func TestReposAttackWriteLimitIsOne(t *testing.T) {
 	mustCall(t, cs, "get_review", map[string]any{"repo": "acme/web", "change": f.webID}, nil)
 }
 
-// seats waits until n wait_for_review are running.
+// seats waits until n waits (wait_for_review and the like) are running.
 func seats(t *testing.T, s *Server, n int) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
+	await.Until(t, fmt.Sprintf("%d waits running", n), func() bool {
 		s.busy.mu.Lock()
-		got := s.busy.n[waitsKey]
-		s.busy.mu.Unlock()
-		if got == n {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits running, want %d", got, n)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		defer s.busy.mu.Unlock()
+		return s.busy.n[waitsKey] == n
+	})
+}
+
+// waits waits until a call waits in fn (of app), between two looks: what is written now
+// comes in the middle of its wait. Only for a test that runs alone (not t.Parallel): it may
+// be any test's call.
+func waits(t *testing.T, fn string) {
+	t.Helper()
+	await.Until(t, "a call waiting in "+fn, func() bool { return await.Blocked("[select", fn) })
 }
 
 // Two waits on each of two repositories hold the server's four seats: the fifth is

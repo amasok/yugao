@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
@@ -280,7 +282,7 @@ func TestServeBoundsAndClose(t *testing.T) {
 		}
 		conns = append(conns, c)
 	}
-	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return served == 2 })
+	await.Until(t, "two served", func() bool { mu.Lock(); defer mu.Unlock(); return served == 2 })
 	// A third is closed at once.
 	c3, err := net.Dial("unix", p)
 	if err != nil {
@@ -383,18 +385,7 @@ func TestServeStopsWithContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
 	cancel()
-	waitFor(t, func() bool { return !exists(p) })
-}
-
-func waitFor(t *testing.T, ok func() bool) {
-	t.Helper()
-	for range 200 {
-		if ok() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("not in time")
+	await.Until(t, "the socket's removal", func() bool { return !exists(p) })
 }
 
 func TestDial(t *testing.T) {
