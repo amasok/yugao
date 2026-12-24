@@ -21,10 +21,10 @@ import (
 // groupSend is sendRec that approves groups too.
 type groupSend struct {
 	*sendRec
-	groups [][]any
+	groups [][]readmodel.Screen
 }
 
-func (p *groupSend) ApproveGroup(_ context.Context, _ actor.Actor, _ string, _ int, pvs []any) ([]outbox.Op, error) {
+func (p *groupSend) ApproveGroup(_ context.Context, _ actor.Actor, _ string, _ int, pvs []readmodel.Screen) ([]outbox.Op, error) {
 	p.groups = append(p.groups, pvs)
 	return nil, nil
 }
@@ -66,7 +66,7 @@ func groupConfirm(t *testing.T, kind string) (*Model, *groupSend, *groupClock) {
 }
 
 // approveGroup presses y twice on the group's screen and gives back what was approved.
-func approveGroup(t *testing.T, m *Model, pub *groupSend, clk *groupClock) any {
+func approveGroup(t *testing.T, m *Model, pub *groupSend, clk *groupClock) readmodel.Screen {
 	t.Helper()
 	if !onTop[*groupView](m) {
 		t.Fatalf("on %T, not the group's screen", m.top())

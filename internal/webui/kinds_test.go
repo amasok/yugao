@@ -437,7 +437,7 @@ func TestEditScreenComparedButItsReadTime(t *testing.T) {
 }
 
 // A rewrite in a section is approved with the section's part; one whose own repository is
-// not the section's is left out (repoOf names EditPreview's).
+// not the section's is left out (EditPreview.ScreenRepo).
 func TestEditInASection(t *testing.T) {
 	t.Parallel()
 	open := func(t *testing.T) (*crossFixture, string) {

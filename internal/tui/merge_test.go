@@ -40,7 +40,7 @@ func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *
 	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
 	r.key("ctrl+r")
 	r.waitFor("取り込みました")
-	r.waitFor("S 返信を送る") // (M is in ?: openspec key-hints design-screens.md 2.4)
+	r.settle() // (the keys begin with M only when edit left it ready)
 	return r, h, id
 }
 

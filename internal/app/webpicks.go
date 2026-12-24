@@ -250,14 +250,14 @@ func hasPrefix(key string, prefixes ...string) bool {
 	return false
 }
 
-// ApplyWebPicks is preview (a readmodel.PublishPreview, RespondPreview, MergePreview or
-// ReviewPreview, as a value) with w put on a copy of it (design-web.md 2.2). A pick that
-// cannot be put makes the whole an ErrBadPick, and nothing is put: preview is never
-// changed. Picks win over the screen's first values (an agent's proposal among them):
-// what the user touched is put as they picked it. A pick of what the way of sending
-// cannot stack is put out, as the TUI's p puts it out; a new pick of it is refused before
-// (CheckWebPick), as the TUI's space refuses it.
-func ApplyWebPicks(preview any, w WebPicks) (any, error) {
+// ApplyWebPicks is preview with w put on a copy of it (design-web.md 2.2; edit_pr and
+// link_pr have nothing to pick). A pick that cannot be put makes the whole an ErrBadPick
+// and gives nil, and nothing is put: preview is never changed. Picks win over the
+// screen's first values (an agent's proposal among them): what the user touched is put as
+// they picked it. A pick of what the way of sending cannot stack is put out, as the TUI's
+// p puts it out; a new pick of it is refused before (CheckWebPick), as the TUI's space
+// refuses it.
+func ApplyWebPicks(preview readmodel.Screen, w WebPicks) (readmodel.Screen, error) {
 	if w.Empty() {
 		return preview, nil
 	}
@@ -277,7 +277,7 @@ func ApplyWebPicks(preview any, w WebPicks) (any, error) {
 	return nil, badPick("")
 }
 
-func applyPublish(pv readmodel.PublishPreview, w WebPicks) (any, error) {
+func applyPublish(pv readmodel.PublishPreview, w WebPicks) (readmodel.Screen, error) {
 	if len(w.Items) > 0 || len(w.Resolve) > 0 || w.Event != "" || w.SendMode != "" || w.Method != "" {
 		return nil, badPick("")
 	}
@@ -310,7 +310,7 @@ func applyPublish(pv readmodel.PublishPreview, w WebPicks) (any, error) {
 	return pv, nil
 }
 
-func applyRespond(pv readmodel.RespondPreview, w WebPicks) (any, error) {
+func applyRespond(pv readmodel.RespondPreview, w WebPicks) (readmodel.Screen, error) {
 	if w.Event != "" || w.Method != "" || w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
 	}
@@ -347,7 +347,7 @@ func applyRespond(pv readmodel.RespondPreview, w WebPicks) (any, error) {
 	return pv, nil
 }
 
-func applyMerge(pv readmodel.MergePreview, w WebPicks) (any, error) {
+func applyMerge(pv readmodel.MergePreview, w WebPicks) (readmodel.Screen, error) {
 	if len(w.Items) > 0 || len(w.Resolve) > 0 || len(w.Reviewers) > 0 || w.Event != "" || w.SendMode != "" ||
 		w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
@@ -380,7 +380,7 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (any, error) {
 	return pv, nil
 }
 
-func applyReview(pv readmodel.ReviewPreview, w WebPicks) (any, error) {
+func applyReview(pv readmodel.ReviewPreview, w WebPicks) (readmodel.Screen, error) {
 	if len(w.Reviewers) > 0 || w.Method != "" || w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
 	}

@@ -286,13 +286,13 @@ func TestAttackApproveProposalGroupRewritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == control {
-				if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, rpv}); err != nil {
+				if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, rpv}); err != nil {
 					t.Errorf("nothing changed: %v", err)
 				}
 				return
 			}
 			before := w.dumpDB(t)
-			if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, rpv}); !errors.Is(err, ErrChanged) {
+			if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, rpv}); !errors.Is(err, ErrChanged) {
 				t.Errorf("group: %v", err)
 			}
 			if after := w.dumpDB(t); after != before {

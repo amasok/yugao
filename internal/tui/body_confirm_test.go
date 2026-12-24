@@ -371,7 +371,7 @@ func TestBodyConfirmGroupGist(t *testing.T) {
 	m, rec := pubConfirm(t, 100, 40, 2)
 	e, _ := editConfirm(t, 100, 40, 2)
 	ev := editOf(e).pv
-	for pre, pv := range map[string]any{"[1] 題・本文に未解決 2 ・ PR「": rec.pub, "[1] #13 題・本文に未解決 2 ・ 「": ev} {
+	for pre, pv := range map[string]readmodel.Screen{"[1] 題・本文に未解決 2 ・ PR「": rec.pub, "[1] #13 題・本文に未解決 2 ・ 「": ev} {
 		if got := groupGist(m.lang, 1, pv); !strings.HasPrefix(got, pre) {
 			t.Errorf("%q, want %q first", got, pre)
 		}

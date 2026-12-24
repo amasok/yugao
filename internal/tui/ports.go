@@ -178,7 +178,7 @@ type Rewriter interface {
 // GroupApprover approves an agent's group of approvals at once (group.go, #213,
 // openspec/changes/archive/2026-12-19-approval-groups design-approve.md 2.1).
 type GroupApprover interface {
-	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any) ([]outbox.Op, error)
+	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen) ([]outbox.Op, error)
 }
 
 // Publisher is Options.Publish (*app.Publish).

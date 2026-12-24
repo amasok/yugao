@@ -204,7 +204,7 @@ func (c *countCreds) RaiseSignCount(id []byte, n uint32) error {
 }
 
 // screenFor is the approvable publish screen of f's change and its challenge item.
-func screenFor(t *testing.T, f *pubFixture) (any, app.ChallengeItem) {
+func screenFor(t *testing.T, f *pubFixture) (readmodel.Screen, app.ChallengeItem) {
 	t.Helper()
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {

@@ -147,11 +147,11 @@ type Publisher interface {
 	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks app.WebPicks) (app.WebScreenIn, error)
 	// WebScreenPicked is base with the browser's picks put on it, GitHub not read (#168).
 	WebScreenPicked(ctx context.Context, by actor.Actor, base app.WebScreenIn, picks app.WebPicks) (app.WebScreenIn, error)
-	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
-	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
+	ApprovalDigests(ctx context.Context, by actor.Actor, preview readmodel.Screen) (app.ChallengeItem, error)
+	ApproveVerified(ctx context.Context, by actor.Actor, preview readmodel.Screen, proof *app.WebProof) ([]outbox.Op, error)
 	// ApproveVerifiedGroup approves an agent's group at rev with the screens of the items
 	// its approval takes, all or none, in one transaction (#213).
-	ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any,
+	ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen,
 		proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
 	// SyncLinked syncs a change right after its link_pr was approved (#169).

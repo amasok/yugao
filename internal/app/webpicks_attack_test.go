@@ -79,7 +79,7 @@ func TestWebPicksWithCountBound(t *testing.T) {
 // screen is refused even when it is "off".
 func TestApplyWebPicksEmptyAndUnknown(t *testing.T) {
 	t.Parallel()
-	for _, pv := range []any{pickPublish(), pickRespond(), pickMerge(), pickReview()} {
+	for _, pv := range []readmodel.Screen{pickPublish(), pickRespond(), pickMerge(), pickReview()} {
 		got, err := ApplyWebPicks(pv, WebPicks{})
 		if err != nil || !reflect.DeepEqual(got, pv) {
 			t.Errorf("%T: empty picks: %v", pv, err)
@@ -90,7 +90,8 @@ func TestApplyWebPicksEmptyAndUnknown(t *testing.T) {
 			t.Errorf("%T: empty maps: %v", pv, err)
 		}
 	}
-	for _, pv := range []any{nil, 3, "x", readmodel.EditPreview{}, readmodel.LinkPreview{}, &readmodel.MergePreview{}} {
+	for _, pv := range []readmodel.Screen{nil, readmodel.EditPreview{}, readmodel.LinkPreview{}, &readmodel.MergePreview{},
+		(*readmodel.MergePreview)(nil)} {
 		if _, err := ApplyWebPicks(pv, picks(t, WebPick{What: PickMethod, Value: "MERGE"})); !errors.Is(err, ErrBadPick) {
 			t.Errorf("%T: %v", pv, err)
 		}
@@ -107,7 +108,7 @@ func TestApplyWebPicksEmptyAndUnknown(t *testing.T) {
 	}
 	// Kinds of a screen that does not have them.
 	for _, tc := range []struct {
-		pv any
+		pv readmodel.Screen
 		p  WebPick
 	}{
 		{pickMerge(), WebPick{What: PickDraft, On: true}},

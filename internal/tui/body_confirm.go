@@ -124,7 +124,7 @@ func bodyGist(l i18n.Lang, n int) string {
 type pickAgain struct{ keep *pubKeep }
 
 // on is pv, an item's screen just made, with the choices.
-func (p pickAgain) on(pv any) (any, error) {
+func (p pickAgain) on(pv readmodel.Screen) (readmodel.Screen, error) {
 	pub, ok := pv.(readmodel.PublishPreview)
 	if !ok || p.keep == nil {
 		return pv, nil
@@ -134,5 +134,5 @@ func (p pickAgain) on(pv any) (any, error) {
 	if ps.lostTyped(p.keep.typed) {
 		return nil, errGroupLostTyped
 	}
-	return ps.screenPreview(), nil
+	return ps.chosenPreview(), nil
 }

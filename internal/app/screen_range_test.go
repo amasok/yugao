@@ -80,7 +80,7 @@ type rangeFix struct {
 	f      *sendFix
 	sync   *Sync
 	change string
-	pv     any
+	pv     readmodel.Screen
 	alone  func(ctx context.Context) error
 }
 
@@ -118,9 +118,12 @@ func TestScreenRange(t *testing.T) {
 				t.Fatal(err)
 			}
 			// (WithGroups' store is its own: the group is written.)
-			try(inTUIGroup, func() error { _, err := p.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{r.pv}); return err })
+			try(inTUIGroup, func() error {
+				_, err := p.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{r.pv})
+				return err
+			})
 			try(inWebGroup, func() error {
-				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, out.GroupID, 0, []any{r.pv}, key.proof(t, item))
+				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, out.GroupID, 0, []readmodel.Screen{r.pv}, key.proof(t, item))
 				return err
 			})
 			// While it waits in the group it is not approved alone.
@@ -140,27 +143,64 @@ func TestScreenRange(t *testing.T) {
 	}
 }
 
+// A screen that does not open has no values to approve: nil, not a screen of zero values.
+func TestScreenNotMadeIsNil(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	open, published := newSendFix(t), mergeable(t)
+	for kind, f := range map[string]*sendFix{
+		readmodel.ScreenPublish: published,
+		readmodel.ScreenRespond: open,
+		readmodel.ScreenMerge:   open,
+		readmodel.ScreenReview:  open,
+		readmodel.ScreenEdit:    open,
+		readmodel.ScreenLink:    open,
+	} {
+		in, err := f.publish.WebScreenAgain(ctx, actor.UserWeb, f.change, kind, WebPicks{})
+		if err != nil || in.Screen.Opens || in.Preview != nil || in.Base != nil {
+			t.Errorf("%s: opens %v with %#v of %#v, %v", kind, in.Screen.Opens, in.Preview, in.Base, err)
+		}
+	}
+}
+
+// What is of no screen's type is not even passed (it does not compile).
+func TestScreenRangeOtherTypes(t *testing.T) {
+	t.Parallel()
+	for name, v := range map[string]any{
+		"the input of an approval":  ApproveInput{},
+		"the fast-forward's screen": readmodel.FFPreview{},
+		"a kind's name":             readmodel.ScreenPublish,
+	} {
+		if _, ok := v.(readmodel.Screen); ok {
+			t.Errorf("%s is a screen", name)
+		}
+	}
+}
+
 // What is not one of the six screens is refused as such, before anything else is looked at.
 func TestScreenRangeRefusesOthers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	p := newPubFix(t).publish
 	proof := newSoftKey(t).proof(t, ChallengeItem{Change: "chg_1", Kind: readmodel.ScreenPublish, Fingerprint: strings.Repeat("a", 64)})
-	for name, pv := range map[string]any{
-		"nil":                       nil,
-		"a pointer to a screen":     &readmodel.PublishPreview{},
-		"a nil pointer to a screen": (*readmodel.LinkPreview)(nil),
-		"the input of an approval":  ApproveInput{},
-		"the fast-forward's screen": readmodel.FFPreview{},
-		"a kind's name":             readmodel.ScreenPublish,
+	for name, pv := range map[string]readmodel.Screen{
+		"nil":                        nil,
+		"a pointer to a screen":      &readmodel.PublishPreview{},
+		"a pointer to respond_pr's":  &readmodel.RespondPreview{},
+		"a pointer to merge_pr's":    &readmodel.MergePreview{},
+		"a pointer to review_pr's":   &readmodel.ReviewPreview{},
+		"a pointer to edit_pr's":     &readmodel.EditPreview{},
+		"a pointer to link_pr's":     &readmodel.LinkPreview{},
+		"a nil pointer to a screen":  (*readmodel.LinkPreview)(nil),
+		"a type that holds a screen": struct{ readmodel.MergePreview }{},
 	} {
 		want := i18n.Errorf(tBadScreen, pv).Error()
 		for way, approve := range map[string]func() error{
 			"ApprovalDigests": func() error { _, err := p.ApprovalDigests(ctx, actor.UserWeb, pv); return err },
 			"ApproveVerified": func() error { _, err := p.ApproveVerified(ctx, actor.UserWeb, pv, proof); return err },
-			"ApproveGroup":    func() error { _, err := p.ApproveGroup(ctx, pubUser, "grp_1", 0, []any{pv}); return err },
+			"ApproveGroup":    func() error { _, err := p.ApproveGroup(ctx, pubUser, "grp_1", 0, []readmodel.Screen{pv}); return err },
 			"ApproveVerifiedGroup": func() error {
-				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, "grp_1", 0, []any{pv}, proof)
+				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, "grp_1", 0, []readmodel.Screen{pv}, proof)
 				return err
 			},
 		} {

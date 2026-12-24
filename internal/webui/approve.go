@@ -55,7 +55,7 @@ type sessionItem struct {
 	change  string
 	head    string
 	kind    string
-	preview any
+	preview readmodel.Screen
 	// rev is the screen's picks' rev begin made it of: finish approves it only while the
 	// screen in the list is still of it (design-web.md 3 章の 3).
 	rev int
@@ -165,7 +165,7 @@ func (it beginItem) withPoints(lang i18n.Lang, sc readmodel.WebScreen) beginItem
 }
 
 // withReview is it with the review's kind and way of sending when preview is a review's.
-func (it beginItem) withReview(preview any) beginItem {
+func (it beginItem) withReview(preview readmodel.Screen) beginItem {
 	pv, ok := preview.(readmodel.ReviewPreview)
 	if !ok {
 		return it
@@ -403,8 +403,9 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		// The part is the section's scope (the registration's owner/name); the one
-		// repository's is its store's. The screen's own repository must be it.
-		pr := repoOf(again.Preview)
+		// repository's is its store's. The screen's own repository must be it. (Preview is a
+		// screen here: nb is approvable only when ApprovalDigests took it.)
+		pr := again.Preview.ScreenRepo()
 		part := scopeOf(b)
 		if part == "" {
 			part = pr
@@ -532,25 +533,6 @@ func (s *Server) postCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, struct{}{})
-}
-
-// repoOf is the repository (owner/name) of a screen's data.
-func repoOf(preview any) string {
-	switch pv := preview.(type) {
-	case readmodel.PublishPreview:
-		return string(pv.Repo)
-	case readmodel.RespondPreview:
-		return pv.Repo
-	case readmodel.MergePreview:
-		return pv.Repo
-	case readmodel.ReviewPreview:
-		return pv.Repo
-	case readmodel.EditPreview:
-		return pv.Repo
-	case readmodel.LinkPreview:
-		return pv.Repo
-	}
-	return ""
 }
 
 type finishRequest struct {

@@ -99,7 +99,7 @@ func TestAttackGroupRollbackLeavesNothing(t *testing.T) {
 	before := w.dumpDB(t)
 	revoked0 := len(w.signer.revoked)
 	w.failing(`update_pr`)
-	_, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []any{rpv, epv})
+	_, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, epv})
 	if !errors.Is(err, errSignInjected) {
 		t.Fatalf("approve: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestAttackGroupRollbackLeavesNothing(t *testing.T) {
 	}
 	// The same group goes through with a signer that works.
 	w.reopen(t)
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []any{rpv, epv}); err != nil {
+	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, epv}); err != nil {
 		t.Fatalf("approve again: %v", err)
 	}
 }
@@ -153,17 +153,17 @@ func TestAttackApproveGroupWriters(t *testing.T) {
 	rpv, epv := w.reviewPicked(t, id), w.prepareEdit(t)
 	before := w.dumpDB(t)
 	for _, by := range []actor.Actor{pubAgent, actor.AgentCLI, actor.AgentMCP("claude"), actor.UserWeb, "user:root", "github:me", "user:tui ", "USER:TUI", ""} {
-		if _, err := w.publish.ApproveGroup(ctx, by, gid, 0, []any{rpv, epv}); err == nil {
+		if _, err := w.publish.ApproveGroup(ctx, by, gid, 0, []readmodel.Screen{rpv, epv}); err == nil {
 			t.Errorf("%q approved a group", by)
 		}
 	}
 	// ApproveVerifiedGroup is the browser's only.
 	for _, by := range []actor.Actor{pubUser, pubAgent, actor.AgentCLI, "user:web2", ""} {
-		if _, err := w.publish.ApproveVerifiedGroup(ctx, by, gid, 0, []any{rpv, epv}, nil); err == nil {
+		if _, err := w.publish.ApproveVerifiedGroup(ctx, by, gid, 0, []readmodel.Screen{rpv, epv}, nil); err == nil {
 			t.Errorf("%q approved a group verified", by)
 		}
 	}
-	if _, err := w.publish.ApproveVerifiedGroup(ctx, actor.UserWeb, gid, 0, []any{rpv, epv}, nil); !errors.Is(err, ErrWebProof) {
+	if _, err := w.publish.ApproveVerifiedGroup(ctx, actor.UserWeb, gid, 0, []readmodel.Screen{rpv, epv}, nil); !errors.Is(err, ErrWebProof) {
 		t.Errorf("no proof: %v", err)
 	}
 	if after := w.dumpDB(t); after != before {
@@ -182,17 +182,17 @@ func TestAttackApproveGroupForgedRows(t *testing.T) {
 	// A digest of a screen the contents of which differ: the item is changed, not taken.
 	w.exec(t, `UPDATE approval_group_items SET digest = '`+strings.Repeat("0", 64)+`' WHERE group_id = '`+gid+`' AND n = 2`)
 	before := w.dumpDB(t)
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []any{rpv, epv}); !errors.Is(err, review.ErrGroupChanged) {
+	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, epv}); !errors.Is(err, review.ErrGroupChanged) {
 		t.Errorf("forged digest: %v", err)
 	}
 	// A group that is not there, a malformed id.
 	for _, g := range []string{"grp_aaaaaaaaaaaaaaaaaaaa", "", "x", gid + "x"} {
-		if _, err := w.publish.ApproveGroup(ctx, pubUser, g, 0, []any{rpv, epv}); err == nil {
+		if _, err := w.publish.ApproveGroup(ctx, pubUser, g, 0, []readmodel.Screen{rpv, epv}); err == nil {
 			t.Errorf("group %q approved", g)
 		}
 	}
 	// Past the limit.
-	many := make([]any, review.MaxGroupItems+1)
+	many := make([]readmodel.Screen, review.MaxGroupItems+1)
 	for i := range many {
 		many[i] = epv
 	}
@@ -215,7 +215,7 @@ func TestAttackApproveGroupDiscarded(t *testing.T) {
 	}
 	before := w.dumpDB(t)
 	for _, rev := range []int{0, 1} {
-		if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, rev, []any{rpv, epv}); err == nil {
+		if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, rev, []readmodel.Screen{rpv, epv}); err == nil {
 			t.Errorf("a discarded group approved at rev %d", rev)
 		}
 	}
@@ -236,7 +236,7 @@ func TestAttackGroupReapproveAfterHeld(t *testing.T) {
 	f := editable(t)
 	f.proposeAdding(t, pubAgent, "Refs: x")
 	out := f.groupOne(t, readmodel.ScreenEdit, "")
-	if _, err := f.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{f.prepareEdit(t)}); err != nil {
+	if _, err := f.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{f.prepareEdit(t)}); err != nil {
 		t.Fatal(err)
 	}
 	old := f.query1(t, `SELECT approval_id FROM approval_group_items WHERE group_id = ?`, out.GroupID)
@@ -278,7 +278,7 @@ func TestAttackGroupItemGoneAfterDiscard(t *testing.T) {
 	f := editable(t)
 	f.proposeAdding(t, pubAgent, "Refs: x")
 	out := f.groupOne(t, readmodel.ScreenEdit, "")
-	if _, err := f.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{f.prepareEdit(t)}); err != nil {
+	if _, err := f.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{f.prepareEdit(t)}); err != nil {
 		t.Fatal(err)
 	}
 	f.exec(t, `UPDATE outbox SET payload = replace(payload, 'Refs: x', 'Refs: y') WHERE kind = 'update_pr'`)

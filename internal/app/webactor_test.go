@@ -120,8 +120,11 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
 		// The TUI's approval of a group: the browser approves one with its proof only.
-		"ApproveGroup": func() error { _, err := pb.ApproveGroup(ctx, by, "g", 0, []any{readmodel.EditPreview{}}); return err },
-		"Create":       func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
+		"ApproveGroup": func() error {
+			_, err := pb.ApproveGroup(ctx, by, "g", 0, []readmodel.Screen{readmodel.EditPreview{}})
+			return err
+		},
+		"Create": func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {
 		err := call()

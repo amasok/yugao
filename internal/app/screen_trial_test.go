@@ -207,7 +207,7 @@ type trial struct {
 }
 
 // approving is a way to approve screens of type P, on a trialStore.
-type approving[P any] struct {
+type approving[P readmodel.Screen] struct {
 	d       *deps // of the use case that approves
 	st      *trialStore
 	approve func(ctx context.Context, pv P) error
@@ -219,7 +219,7 @@ type approving[P any] struct {
 // tryOn is an approving of change id's screens on f's store: the time stands still, and
 // the ids are the same every time, so that the operations of two trials differ only by
 // what the screens differ by.
-func tryOn[P any](f *pubFix, p *Publish, id string, approve func(p *Publish, ctx context.Context, pv P) error) approving[P] {
+func tryOn[P readmodel.Screen](f *pubFix, p *Publish, id string, approve func(p *Publish, ctx context.Context, pv P) error) approving[P] {
 	f.clock.tick = 0
 	st := &trialStore{Store: testStore{f.st}, change: review.ChangeID(id)}
 	p.store = st
@@ -393,13 +393,13 @@ type handlings map[string]handling
 
 // fieldTrials changes each field of a screen that goes through, one at a time, and
 // compares what becomes of its approval with the rows.
-type fieldTrials[P any] struct {
+type fieldTrials[P readmodel.Screen] struct {
 	rows handlings
 	used map[string]bool // the rows read
 	seen map[string]bool // the fields changed, without the slices' indexes
 }
 
-func newFieldTrials[P any](rows handlings) *fieldTrials[P] {
+func newFieldTrials[P readmodel.Screen](rows handlings) *fieldTrials[P] {
 	return &fieldTrials[P]{rows: rows, used: map[string]bool{}, seen: map[string]bool{}}
 }
 
