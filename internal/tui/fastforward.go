@@ -81,8 +81,11 @@ func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
 	case !ok && !reread:
 		m.notOpened(msg.at)
 		return nil
-	case !ok:
-		return nil // closed meanwhile
+	case !ok: // closed meanwhile: only that it was not done is left to tell
+		if msg.note != "" {
+			m.status, m.isErr = tFFFailed.F(m.lang, msg.note), true
+		}
+		return nil
 	case got.err != nil:
 		if reread {
 			m.drop(msg.again)

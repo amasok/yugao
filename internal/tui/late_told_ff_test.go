@@ -130,6 +130,21 @@ func TestFastForwardReadsItsOwnChangeAgain(t *testing.T) {
 	}
 }
 
+// Closed while it is read again for the settings that changed, the fast-forward not done is
+// told all the same.
+func TestFastForwardClosedWhileReadAgainIsTold(t *testing.T) {
+	t.Parallel()
+	m, got := ffTaking(t, &ffEnds{res: ffGuide(string(outbox.FFRunsChanged))})
+	_, cmd := m.Update(got[0])
+	preps := ffPreps(cmd)
+	m.pop()
+	m.setStatus("before")
+	hand(m, preps)
+	if want := "GitHub のコミットを取り込めませんでした: why not"; len(preps) != 1 || m.status != want || !m.isErr {
+		t.Errorf("read again %d times, said %q (error %v)", len(preps), m.status, m.isErr)
+	}
+}
+
 // ffPreps are the readings of the fast-forward's screen among what cmd brings (cmd alone:
 // it is no batch then).
 func ffPreps(cmd tea.Cmd) (out []tea.Msg) {
