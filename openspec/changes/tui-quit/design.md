@@ -115,7 +115,7 @@ yugao tui (prj-a, pid 48213) は、書きかけか確認の途中のものがあ
 | 横断の画面の入力・問い・選択 (`unfinished()`: `confirm`・`mig`・`planAsk`・`mineAsk`・`getAsk`・`wtPick`・`place`・`places`・`ghReg`・`pick`・`filtering`・`remoteAsk`・`dash.typing`・`dash.pick`・下見の入力・`editorOpen`)、鍵の登録 (`wk`) | 見る | 選び・登録の途中が消える | `writing` |
 | 確認画面 (`busyView`・`sendAllView`)。承認を送り始めた直後 (`busy`) も画面が残る | 見る | 選びが消える。承認の書き込みが止まる | `writing` |
 | 組の画面 (`groupView`) | **漏れ** (`--approval` のときだけ見る) | 中の件の選びが消える | `writing` |
-| まとめて送る画面から差分へ飛んだ間 (`Model.sendKept`。`H` で戻る) | **漏れ** | 送るものの選びが消える | 入っている画面にあれば `writing` (`esc` で一覧に戻っても `H` で戻れるので、変更は問わない) |
+| まとめて送る画面から差分へ飛んだ間 (`Model.sendKept`。`H` で戻る) | **漏れ** | 送るものの選びが消える | 入っている画面か裏の `c.here` にあれば `writing` (変更は問わない。裏に残った入力・問いも同じ) |
 | 字を打ち終わるのを待つ問いと確認画面 (`late`・`lateScr`) | **漏れ** (待つ元はふつう見る) | 出るはずの問いが消える | `writing` |
 | 入っている画面の送信・取り込み・書き込み (`working()`) | 見る | 途中で止まる | `busy` |
 | 起動したリポジトリの画面が、ダッシュボードの裏で送信・取り込み・書き込み (`c.here`、`c.inner` でないとき) | **漏れ** | 途中で止まる | `busy` |

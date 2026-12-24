@@ -68,6 +68,8 @@ var parity = []parityRow{
 	{useCase: "read the stores' events with a cursor", cli: "events", mcp: "list_events", tui: "none: the dashboard's approvals and the agent tab show the same (#197 design.md 5 章)"},
 	{useCase: "have a running TUI open a change or a PR", cli: "tui open", mcp: "open_in_tui",
 		why: "TUI: it is what is opened (ctrl+o goes to a place kept; openspec/changes/archive/2026-12-18-tui-open/ design-tui.md 6 章)"},
+	{useCase: "close a running TUI with nothing being written in it (#308)", cli: "tui quit", tui: "q",
+		why: "MCP: starting the TUI again is a launcher's, not an agent's (openspec/changes/tui-quit/ design.md 6 章)"},
 	{useCase: "set or clear a change's references (key=value, #216)", cli: "review refs", mcp: "set_change_refs",
 		tui: "R (overview: the references' band)"},
 	{useCase: "open an approval's screen in the browser", cli: "web open",

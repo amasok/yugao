@@ -342,6 +342,10 @@ type CrossModel struct {
 	settleUntil time.Time
 	editorOpen  bool
 	remoteGone  string
+	// The closing from outside (remote_quit.go): when the user last did something, and
+	// whether the view decided to close (every message after it is dropped).
+	lastUse  time.Time
+	quitting bool
 	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
 	// before a y/N's text (a key refused); a y/N not brought up at once by a key of the
 	// user's takes no y till askAfter (guardAsk; 5 章の 7).
@@ -728,6 +732,13 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	defer c.noteActivity() // on every way out (before the unlock)
+	if c.quitting {
+		return c, nil
+	}
+	if q, ok := msg.(quitMsg); ok {
+		// Before all else: startDue or moveDue would begin something in the same message.
+		return c, c.quit(q)
+	}
 	if _, key := msg.(tea.KeyPressMsg); key {
 		// Also one dropped or taken before the screen gone into sees it.
 		c.pressed++

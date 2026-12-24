@@ -104,6 +104,49 @@ func knownActivity(a string) string {
 	return ""
 }
 
+// What a TUI answers to quit (#308, openspec/changes/tui-quit design.md 1.1・2 章), and what
+// `yugao tui quit` says besides: a caller may start a TUI again on closed only.
+const (
+	QuitClosing    = "closing"     // it ends (its process may still be there)
+	QuitKept       = "kept"        // it stays, nothing of it changed
+	QuitClosed     = "closed"      // its process ended
+	QuitNotRunning = "not_running" // there is none
+)
+
+// Why a TUI stayed (kept), with the Activity words writing and busy.
+const (
+	QuitRecentInput  = "recent_input"  // the user did something just before
+	QuitOff          = RefOff          // [ui] remote_open = false
+	QuitNotAnswering = "not_answering" // it did not answer in time
+	QuitOldTUI       = DetailOldTUI    // too old to know quit
+	QuitAmbiguous    = "ambiguous"     // more than one it may be
+)
+
+// knownQuitWhy is why when it is one a TUI answers to quit, else "".
+func knownQuitWhy(why string) string {
+	switch why {
+	case ActivityWriting, ActivityBusy, QuitRecentInput, QuitNotAnswering:
+		return why
+	}
+	return ""
+}
+
+// QuitCode is `yugao tui quit`'s exit code of state.
+func QuitCode(state string) int {
+	switch state {
+	case QuitClosed:
+		return 0
+	case QuitKept:
+		return 2
+	case QuitNotRunning:
+		return 3
+	}
+	return 1
+}
+
+// quitUntilMax is how far ahead quit's until may be.
+const quitUntilMax = 5 * time.Second
+
 // versionRE is a version as a build has it: no control character, no space, at most 64.
 var versionRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$`)
 
@@ -144,6 +187,10 @@ type Desk interface {
 	// Activity is what the TUI is doing, one of the Activity words, as its view last noted
 	// it: read at once, without waiting for the view.
 	Activity() string
+	// Quit asks the TUI to end as q does, when nothing would be lost, and waits for its
+	// decision till until, past which it must not end for this request: closing once the
+	// ending began, else why it stays (writing, busy, recent_input, not_answering).
+	Quit(until time.Time) (closing bool, why string)
 	// Remade says once that the lane's socket was replaced and made again; GaveUp that it
 	// could not be, and the lane was let go.
 	Remade(lane string)
@@ -179,12 +226,15 @@ type request struct {
 	// Why asks why the place was only kept (open-approval-move design.md 4.3); it means
 	// something from cli only. A TUI too old to know it refuses the request as with Tab.
 	Why bool `json:"why,omitempty"`
+	// Until is quit's: the time (Unix milliseconds) past which the TUI must not end for it
+	// (tui-quit design.md 2・3.3 章). nil: not given.
+	Until *int64 `json:"until,omitempty"`
 }
 
-// newerOK reports whether a key not known in the answer to r is passed over: for the op
+// newerOK reports whether a key not known in the answer to r is passed over: for the ops
 // added with it (tui-quit design.md 2 章), so that a key added later needs no op of its own.
 // The answers to the ops of before are refused whole, as they always were.
-func (r request) newerOK() bool { return r.Op == "status" }
+func (r request) newerOK() bool { return r.Op == "status" || r.Op == "quit" }
 
 // Info is what a TUI answers to info (design.md 3.2). No key is added: a caller of a former
 // version refuses an answer with one it does not know (a new op says more: status).

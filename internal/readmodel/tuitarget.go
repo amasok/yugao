@@ -188,6 +188,20 @@ type TUIOpened struct {
 	Via string `json:"via,omitempty"`
 }
 
+// TUIQuit is what `yugao tui quit --json` answers (#308, openspec/changes/tui-quit design.md
+// 1.1): whether the TUI closed, and why not.
+type TUIQuit struct {
+	V     int    `json:"v"`
+	State string `json:"state"` // closed, kept, closing, not_running
+	// Reason of kept: writing, busy, recent_input, off, not_answering, old_tui, ambiguous (""
+	// when the TUI said another); of not_running: lane_mismatch, other_home, or "".
+	Reason string `json:"reason,omitempty"`
+	PID    int    `json:"pid,omitempty"` // of the TUI, once it is one
+	Lane   string `json:"lane"`
+	// Candidates is how many TUIs it may have been (ambiguous only).
+	Candidates int `json:"candidates,omitempty"`
+}
+
 // TUIList is `yugao tui open --list --json`: the running TUIs, the last used first.
 type TUIList struct {
 	V    int       `json:"v"`

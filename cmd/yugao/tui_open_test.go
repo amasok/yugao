@@ -31,6 +31,7 @@ func (d openDesk) Deliver(tuiopen.Place, string, time.Time) (string, string, str
 func (openDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (openDesk) Where() []string                 { return nil }
 func (openDesk) Activity() string                { return tuiopen.ActivityWriting }
+func (openDesk) Quit(time.Time) (bool, string)   { return false, tuiopen.ActivityWriting }
 func (openDesk) Remade(string)                   {}
 func (openDesk) GaveUp(string)                   {}
 
