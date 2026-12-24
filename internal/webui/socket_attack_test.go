@@ -113,7 +113,7 @@ func TestSocketAttackBadFormsMakeNothing(t *testing.T) {
 		if line == "" {
 			continue
 		}
-		if a := answerOf(t, line); a.Error == "" || a.URL != "" || a.Opened {
+		if a := answerOf(t, line); a.Error == "" || a.Error == CodeOldOpener || a.Error == CodeOtherHome || a.URL != "" || a.Opened {
 			t.Errorf("%q: answered %q", req, line)
 		}
 	}

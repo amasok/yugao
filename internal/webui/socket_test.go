@@ -62,14 +62,14 @@ func newSockEnv(t *testing.T) *sockEnv {
 // mark gives a server the mark of se's folders, which its openers send.
 func (se *sockEnv) mark(opt *Options) { opt.HomeMark = HomeMark(se.rtEnv) }
 
-// raw is the request req (a JSON object with a path) with the mark of se's folders, so that
-// it is not refused for lacking it; any other line is as it is.
+// raw is the request req with the mark of se's folders put in its JSON object, so that it is
+// not refused for lacking it; a line with no object, or one without a version, is as it is.
 func (se *sockEnv) raw(req string) string {
-	head, ok := strings.CutSuffix(req, "}")
-	if !ok || !strings.Contains(head, `"path"`) {
+	end := strings.LastIndex(req, "}")
+	if end < 0 || !strings.Contains(req, `"v"`) {
 		return req
 	}
-	return head + `,"home":"` + HomeMark(se.rtEnv) + `"}`
+	return req[:end] + `,"home":"` + HomeMark(se.rtEnv) + `"` + req[end:]
 }
 
 // opened is the URLs the web's process opened (no real browser).

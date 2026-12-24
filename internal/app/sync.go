@@ -178,8 +178,8 @@ type SyncOptions struct {
 	// and mark stored (a new one gets none, marked as changed locally).
 	NoPlace bool
 	// ExpectRepo: the repository (owner/name) the change must be of, compared, ignoring
-	// case, before GitHub is read and again in the write transaction. "": the caller has
-	// opened this repository itself and has no registration to compare it with.
+	// case, before GitHub is read and again in the write transaction. "": not compared
+	// (SyncPR says who leaves it so).
 	ExpectRepo string
 }
 
@@ -214,8 +214,10 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	// Any: a sync inside the repository the TUI or the MCP server has open, of a change whose
-	// link is signed; only the cross-repo view picks it from a registration, and names it.
+	// Any: "" is a caller that has opened the repository and gives no name to compare: the
+	// TUI's own screens, and the MCP server (also for a repository it opened by its `repo`
+	// argument). The change's signed link is checked all the same. The cross-repo view names
+	// its registration.
 	expect := anyRepo()
 	if opt.ExpectRepo != "" {
 		expect = onlyRepo(opt.ExpectRepo)
