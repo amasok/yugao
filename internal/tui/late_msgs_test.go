@@ -173,7 +173,7 @@ func TestLateMsgsAreListed(t *testing.T) {
 	for _, f := range pkgs["tui"].Files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			ts, ok := n.(*ast.TypeSpec)
-			if !ok || !strings.HasSuffix(ts.Name.Name, "Msg") {
+			if !ok || !strings.HasSuffix(ts.Name.Name, "Msg") && !holdsReply(ts.Type) {
 				return true
 			}
 			name := ts.Name.Name

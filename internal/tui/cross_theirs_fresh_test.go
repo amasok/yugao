@@ -60,7 +60,8 @@ func TestCrossTheirsNoDataAsksAndMakes(t *testing.T) {
 		t.Fatalf("confirmation = %+v", c.confirm)
 	}
 	_, cmd := c.Update(keyMsg("y"))
-	em, ok := enteredOf(runTheirsCmd(cmd))
+	msg := runTheirsCmd(cmd)
+	em, ok := enteredOf(msg)
 	if !ok {
 		t.Fatal("y did not go in")
 	}
@@ -70,7 +71,7 @@ func TestCrossTheirsNoDataAsksAndMakes(t *testing.T) {
 	if len(f.created) != 1 || len(f.entered) != 0 {
 		t.Fatalf("created %v entered %v", f.created, f.entered)
 	}
-	giveView(c, em)
+	c.Update(msg)
 	if c.inner == nil {
 		t.Fatalf("not gone in (status %q)", c.status)
 	}
@@ -97,11 +98,11 @@ func TestCrossTheirsNoDataStoreMadeMeanwhile(t *testing.T) {
 	f.err = errors.New("web には既に yugao のデータがあります")
 	c.enterItem(otherRow("web", 34, "octocat", "Fix parser"))
 	_, cmd := c.Update(keyMsg("y"))
-	em, ok := enteredOf(runTheirsCmd(cmd))
-	if !ok {
+	msg := runTheirsCmd(cmd)
+	if _, ok := msg.(enteredMsg); !ok {
 		t.Fatal("y did not try")
 	}
-	giveView(c, em)
+	c.Update(msg)
 	if c.inner != nil || !c.isErr || !strings.Contains(c.status, "既に") {
 		t.Fatalf("inner %v status %q", c.inner != nil, c.status)
 	}

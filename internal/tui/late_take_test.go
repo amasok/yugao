@@ -13,6 +13,32 @@ import (
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
+// Places checked for a text changed since, or for another repository's entry, are not written.
+func TestPlacesCheckedForAnotherEntryAreDropped(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		now  placeInput
+		want bool // written
+	}{
+		{"the same", placeInput{key: "api", text: "wt"}, true},
+		{"another text", placeInput{key: "api", text: "wt2"}, false},
+		{"another repository", placeInput{key: "web", text: "wt"}, false},
+		{"closed", placeInput{}, false},
+	} {
+		c := backModel(t)
+		c.place = &placeInput{key: "api", text: "wt"}
+		msg := late.Of(c.placeTicket(c.place), placeChecked{places: []string{"wt"}})
+		c.place = &tc.now
+		if tc.now.key == "" {
+			c.place = nil
+		}
+		if _, cmd := c.Update(msg); (cmd != nil) != tc.want {
+			t.Errorf("%s: a write %v, want %v", tc.name, cmd != nil, tc.want)
+		}
+	}
+}
+
 // When the view takes what was read behind it (late_msgs_test.go): asked for now, before it
 // went into a repository or came back, and now while a repository's screen is on show.
 func TestViewTakesOnlyItsReplies(t *testing.T) {
@@ -83,6 +109,14 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 		{name: "regPlanMsg", inside: true, set: func(c *CrossModel) { c.ghReg = &ghRegState{busy: true} },
 			msg:  func(at crossTicket) tea.Msg { return late.Of(at, regPlanned{plan: &getPlan{}}) },
 			took: func(c *CrossModel) bool { return !c.ghReg.busy }},
+		{name: "regLookMsg", inside: true, set: func(c *CrossModel) { c.ghReg = &ghRegState{busy: true} },
+			msg:  func(at crossTicket) tea.Msg { return late.Of(at, regLooks{err: err}) },
+			took: func(c *CrossModel) bool { return !c.ghReg.busy }},
+		{name: "placeCheckedMsg", inside: true, set: func(c *CrossModel) { c.place = &placeInput{key: "api", text: "wt"} },
+			msg: func(at crossTicket) tea.Msg {
+				return late.Of(placeTicket{view: at, key: "api", text: "wt"}, placeChecked{err: err})
+			},
+			took: said},
 	} {
 		for _, when := range []struct {
 			name   string
