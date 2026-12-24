@@ -35,11 +35,11 @@
 
 ## 4. 画面 (design-screen.md)
 
-- [ ] 4.1 `internal/tui/ports.go`・`fake_test.go`、`agent.go` の `loadConv`・`gotConv`・`askThread`・`current` (スレッドの id から提案の行を選ぶ)
+- [ ] 4.1 `internal/tui/ports.go`・`fake_test.go`、`agent.go` の `loadConv`・`gotConv`・`askThread`・`current` (スレッドの id から提案の行を選ぶ。開いたときの 1 度だけ)
 - [ ] 4.2 `internal/tui/suggested.go` (新): 段の行・右の流れ・キー (`withdrawn.go` の形に合わせる)。`agent_list.go` の `stageSuggested`・`agentEntries`・`sectionTitle`・`agentMark`・`threadListLines`・`flowLines`、`agent.go` の `key`・`keys`・`tConvHelp`、`withdrawn.go` の `withdrawnFlow` (あなたが取り下げ)、`tui.go` の `doneMsg` の読み直すエラー
 - [ ] 4.3 `internal/tui/sendall.go`: `listLines`・`textLines`・`keys`・`key` (`w`・待つキー)・`approve` (確かめ)・`dropFailed` (知らせを残す)・`ErrSuggestionMoved` での `again`、`help_screens_text.go` の `tSendAllHelp`。`group.go` の `preparedLines` と `cramped` の判定
 - [ ] 4.4 `internal/tui/theirs.go` の `theirsLines`、`threadcard.go` の 1 行
-- [ ] 4.5 テスト: `internal/tui` `-run TestSuggested`: 幅 120・80 と日英の画面、`w`・`x`・`u`・`e` と、押したあとの選んだ行、ほかの行の `w`、受け入れ待ちの案もある変更に `A` で来ると提案の行が選ばれる、`reqFilter` の `w` が見えている分だけに効く、古い画面の `w` は何も変えずに読み直す、送る前の確認の `w` のあとも入れ外し・送り方・種類が残る、古い `w` と読み直しの失敗、低い画面で本文が残る、概要の `r` の断り、`y` の確かめ (入れたときだけ・ほかのキーで戻る・待ち時間・低い画面・途中で増えたとき)、組の 1 回目の `y`、理由の制御文字と「あなた:」・長い 1 行、プレビューで段が出ない、提案 0 件で段も注意も出ない。キーの案内の全部の場所のテスト (幅 80 で 1 行)
+- [ ] 4.5 テスト: `internal/tui` `-run TestSuggested`: 幅 120・80 と日英の画面、`w`・`x`・`u`・`e` と、押したあとの選んだ行、ほかの行の `w`、受け入れ待ちの案もある変更に `A` で来ると提案の行が選ばれる、提案の行とふつうの行が両方あるスレッドを `j` で通り抜けられる、`reqFilter` の `w` が見えている分だけに効く、古い画面の `w` は何も変えずに読み直す、送る前の確認の `w` のあとも入れ外し・送り方・種類が残る、古い `w` と読み直しの失敗、低い画面で本文が残る、概要の `r` の断り、`y` の確かめ (入れたときだけ・ほかのキーで戻る・待ち時間・低い画面・途中で増えたとき)、組の 1 回目の `y`、理由の制御文字と「あなた:」・長い 1 行、プレビューで段が出ない、提案 0 件で段も注意も出ない。キーの案内の全部の場所のテスト (幅 80 で 1 行)
 
 ## 5. 文書と仕上げ
 
