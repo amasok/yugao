@@ -49,28 +49,20 @@ func TestWaitMessagesReadsTheChangeOnlyForAWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	views := &atomic.Int64{}
-	q := *f.query
-	q.store, q.waitPoll = viewCountStore{testStore{f.st}, views}, 20*time.Millisecond
-	ch := make(chan waitAnswer, 1)
-	go func() {
-		res, err := q.WaitThreadMessages(ctx, pubMCP, f.change, string(th.ID), "", 20*time.Second)
-		ch <- waitAnswer{res, err}
-	}()
-	waitUntil := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatal(what)
-			}
-		}
+	counted := *f.query
+	counted.store = viewCountStore{testStore{f.st}, views}
+	a := startWait(t, &counted, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitThreadMessages(ctx, pubMCP, f.change, string(th.ID), "", 20*time.Second)
+	})
+	if n := views.Load(); n != 1 {
+		t.Fatalf("the whole change was read %d times as the wait started, want 1", n)
 	}
-	waitUntil("the wait did not start", func() bool { return views.Load() == 1 })
 	for range 3 {
 		f.say(t, "agent", "agent の発言")
 		if _, err := f.review.Say(ctx, pubUser, SayInput{Thread: string(other.ID), Body: "別のスレッド"}); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(60 * time.Millisecond)
+		a.looked(t)
 	}
 	if n := views.Load(); n != 1 {
 		t.Errorf("the whole change was read %d times before a word, want 1", n)
@@ -79,8 +71,7 @@ func TestWaitMessagesReadsTheChangeOnlyForAWord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := <-ch
-	if a.err != nil || a.res.Status != readmodel.MessagesSaid || a.res.Cursor != said.ID {
+	if a.end(t); a.err != nil || a.res.Status != readmodel.MessagesSaid || a.res.Cursor != said.ID {
 		t.Fatalf("the word: %+v %v", a.res, a.err)
 	}
 }
@@ -95,18 +86,14 @@ func TestWaitMessagesThreadShownLater(t *testing.T) {
 	first := f.say(t, "agent", "待ちます")
 	f.exec(t, `INSERT INTO agent_messages (id, change_id, author, kind, body, thread_id, created_at)
 		VALUES ('msg_01J00000000000000000000HX3', '`+f.change+`', 'user:tui', 'say', '見せる前の質問', '`+line.ID+`', '2031-05-05T12:00:01Z')`)
-	ch := f.waitAsync(first.ID, 20*time.Second)
-	time.Sleep(300 * time.Millisecond)
-	select {
-	case a := <-ch:
+	a := f.waitAsync(t, first.ID, 20*time.Second)
+	if !a.running() {
 		t.Fatalf("woke before the thread was handed over: %+v %v", a.res, a.err)
-	default:
 	}
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
 		t.Fatal(err)
 	}
-	a := <-ch
-	if a.err != nil || a.res.Status != readmodel.MessagesSaid {
+	if a.end(t); a.err != nil || a.res.Status != readmodel.MessagesSaid {
 		t.Fatalf("after the hand-off: %+v %v", a.res, a.err)
 	}
 	found := false

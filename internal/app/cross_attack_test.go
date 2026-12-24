@@ -8,11 +8,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the cross-repo view's use case (cross-repo-view design.md 5.4, 6.3, 7 章).
@@ -20,22 +22,26 @@ import (
 // An asking of GitHub's others at once many times reads once.
 func TestAttackCrossOthersConcurrentReadsOnce(t *testing.T) {
 	t.Parallel()
-	c, _, _, _, _ := crossFixture(1)
-	var calls atomic.Int32
-	c.others = funcOthers(func() (review.OthersRead, review.GitHubRate, error) {
-		calls.Add(1)
-		time.Sleep(50 * time.Millisecond)
-		return review.OthersRead{}, review.GitHubRate{}, nil
+	synctest.Test(t, func(t *testing.T) {
+		c, _, _, _, _ := crossFixture(1)
+		var calls atomic.Int32
+		release := make(chan struct{})
+		c.others = funcOthers(func() (review.OthersRead, review.GitHubRate, error) {
+			calls.Add(1)
+			<-release
+			return review.OthersRead{}, review.GitHubRate{}, nil
+		})
+		var wg sync.WaitGroup
+		for range 12 {
+			wg.Go(func() { c.Others(context.Background()) })
+		}
+		synctest.Wait() // every asking came while the first reads
+		close(release)
+		wg.Wait()
+		if n := calls.Load(); n != 1 {
+			t.Errorf("GitHub was read %d times", n)
+		}
 	})
-	var wg sync.WaitGroup
-	for range 12 {
-		wg.Add(1)
-		go func() { defer wg.Done(); c.Others(context.Background()) }()
-	}
-	wg.Wait()
-	if n := calls.Load(); n != 1 {
-		t.Errorf("GitHub was read %d times", n)
-	}
 }
 
 type funcOthers func() (review.OthersRead, review.GitHubRate, error)
@@ -152,55 +158,62 @@ func TestAttackCrossOthersResult(t *testing.T) {
 // read twice at once.
 func TestAttackCrossPeekConcurrency(t *testing.T) {
 	t.Parallel()
-	c, _, _, _, _ := crossFixture(40)
-	var now, peak atomic.Int32
-	per := map[string]*atomic.Int32{}
-	var mu sync.Mutex
-	c.peeker = funcPeeker(func(name string) (readmodel.CrossRepo, error) {
-		n := now.Add(1)
-		for {
-			p := peak.Load()
-			if n <= p || peak.CompareAndSwap(p, n) {
-				break
+	synctest.Test(t, func(t *testing.T) {
+		c, _, _, _, _ := crossFixture(40)
+		var mu sync.Mutex
+		now := map[string]int{} // the readings held, by name
+		next := make(chan struct{})
+		c.peeker = funcPeeker(func(name string) (readmodel.CrossRepo, error) {
+			mu.Lock()
+			if now[name]++; now[name] > 1 {
+				t.Errorf("%s read twice at once", name)
 			}
+			mu.Unlock()
+			<-next
+			mu.Lock()
+			if now[name]--; now[name] == 0 {
+				delete(now, name)
+			}
+			mu.Unlock()
+			return readmodel.CrossRepo{Name: name, Status: readmodel.CrossOK}, nil
+		})
+		// peak runs n Rows at once, holding every reading until no other begins, and is the
+		// most held at once.
+		peak := func(n int) int {
+			var wg sync.WaitGroup
+			for range n {
+				wg.Go(func() {
+					rows, _, err := c.Rows(context.Background())
+					if err != nil || len(rows) != 40 {
+						t.Errorf("rows = %d, %v", len(rows), err)
+					}
+				})
+			}
+			most := 0
+			for {
+				synctest.Wait()
+				mu.Lock()
+				held := len(now)
+				mu.Unlock()
+				if held == 0 {
+					break
+				}
+				most = max(most, held)
+				for range held {
+					next <- struct{}{}
+				}
+			}
+			wg.Wait()
+			return most
 		}
-		mu.Lock()
-		if per[name] == nil {
-			per[name] = &atomic.Int32{}
+		// Three Rows at once may each have 4 in flight; one alone 4, never more.
+		if n := peak(3); n > 3*CrossPeekers {
+			t.Errorf("peak = %d", n)
 		}
-		p := per[name]
-		mu.Unlock()
-		if p.Add(1) > 1 {
-			t.Errorf("%s read twice at once", name)
+		if n := peak(1); n != CrossPeekers {
+			t.Errorf("one Rows peaked at %d", n)
 		}
-		time.Sleep(5 * time.Millisecond)
-		p.Add(-1)
-		now.Add(-1)
-		return readmodel.CrossRepo{Name: name, Status: readmodel.CrossOK}, nil
 	})
-	var wg sync.WaitGroup
-	for range 3 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			rows, _, err := c.Rows(context.Background())
-			if err != nil || len(rows) != 40 {
-				t.Errorf("rows = %d, %v", len(rows), err)
-			}
-		}()
-	}
-	wg.Wait()
-	// Three Rows at once may each have 4 in flight; one alone never more than 4.
-	if peak.Load() > 3*CrossPeekers {
-		t.Errorf("peak = %d", peak.Load())
-	}
-	peak.Store(0)
-	if _, _, err := c.Rows(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if peak.Load() > CrossPeekers {
-		t.Errorf("one Rows peaked at %d", peak.Load())
-	}
 }
 
 type funcPeeker func(name string) (readmodel.CrossRepo, error)
@@ -258,12 +271,9 @@ func TestAttackCrossSyncConcurrently(t *testing.T) {
 			}
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
 	// The total is set after the targets are read, and the store is opened after
 	// that; wait for the open too, or a loaded machine reads the progress too early.
-	for (running.Load() < 7 || opens.Load() == 0) && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "7 refused and a store opened", func() bool { return running.Load() >= 7 && opens.Load() > 0 })
 	if d, total := c.SyncProgress(); total == 0 || d > total {
 		t.Errorf("progress = %d/%d", d, total)
 	}

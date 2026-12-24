@@ -237,11 +237,9 @@ func TestAutoRequestAfterSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	said := make(chan waitAnswer, 1)
-	go func() {
-		res, err := f.query.WaitMessages(ctx, pubMCP, f.change, first.ID, 10*time.Second)
-		said <- waitAnswer{res, err}
-	}()
+	said := startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitMessages(ctx, pubMCP, f.change, first.ID, 10*time.Second)
+	})
 	turn := func() string {
 		o, err := f.query.Overview(ctx, pubUser, f.change)
 		if err != nil {
@@ -272,10 +270,10 @@ func TestAutoRequestAfterSync(t *testing.T) {
 		t.Errorf("turn and round %s, was %s", now, was)
 	}
 	// list_messages' wait ends on it.
-	a := <-said
+	a := said.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 1 || a.res.Messages[0].Kind != "request" ||
 		a.res.Messages[0].AuthorKind == "user" || a.res.Messages[0].AuthorKind == "agent" {
-		t.Errorf("the wait for a message = %+v", a)
+		t.Errorf("the wait for a message = %+v, %v", a.res, a.err)
 	}
 	w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, time.Second)
 	if err != nil || len(w.Requests) != 1 || w.Requests[0].Origin != readmodel.OriginAuto {

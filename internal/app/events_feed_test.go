@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -168,40 +170,46 @@ func TestReviewsFeedGoesThroughDiffReviews(t *testing.T) {
 
 func TestReviewsFeedConcurrentReads(t *testing.T) {
 	t.Parallel()
-	f := NewReviewsFeed(fixedClock{reviewsAt}, nil)
-	ctx := context.Background()
-	o := othersOf([]readmodel.OtherPR{otherPR("acme/web", 1, "direct")}, nil, "acme/web")
-	id := f.Read(ctx, "", "", readOthers(o)).GitHub
-	if !readmodel.ValidFeedID(id) {
-		t.Fatalf("random id = %q", id)
-	}
-	var inside, most int
-	var mu sync.Mutex
-	read := func(context.Context) (readmodel.Others, error) {
-		mu.Lock()
-		inside++
-		most = max(most, inside)
-		mu.Unlock()
-		time.Sleep(time.Millisecond)
-		mu.Lock()
-		inside--
-		mu.Unlock()
-		return o, nil
-	}
-	var wg sync.WaitGroup
-	for i := range 16 {
-		wg.Go(func() {
-			scope := ""
-			if i%2 == 1 {
-				scope = "acme/web"
+	synctest.Test(t, func(t *testing.T) {
+		f := NewReviewsFeed(fixedClock{reviewsAt}, nil)
+		ctx := context.Background()
+		o := othersOf([]readmodel.OtherPR{otherPR("acme/web", 1, "direct")}, nil, "acme/web")
+		id := f.Read(ctx, "", "", readOthers(o)).GitHub
+		if !readmodel.ValidFeedID(id) {
+			t.Fatalf("random id = %q", id)
+		}
+		var inside atomic.Int32
+		next := make(chan struct{})
+		read := func(context.Context) (readmodel.Others, error) {
+			inside.Add(1)
+			defer inside.Add(-1)
+			<-next
+			return o, nil
+		}
+		var wg sync.WaitGroup
+		const each = 8 // readings of each of the two scopes
+		for i := range 2 * each {
+			wg.Go(func() {
+				scope := ""
+				if i%2 == 1 {
+					scope = "acme/web"
+				}
+				f.Read(ctx, scope, id, read)
+			})
+		}
+		// One reading of each scope at a time, the others waiting for their turn.
+		for i := range each {
+			synctest.Wait()
+			if n := inside.Load(); n != 2 {
+				t.Errorf("turn %d: %d readings at once for two scopes", i, n)
+				break
 			}
-			f.Read(ctx, scope, id, read)
-		})
-	}
-	wg.Wait()
-	if most > 2 {
-		t.Fatalf("%d readings at once for two scopes", most)
-	}
+			next <- struct{}{}
+			next <- struct{}{}
+		}
+		close(next)
+		wg.Wait()
+	})
 }
 
 func TestReviewsFeedWaitingTurnEndsWithContext(t *testing.T) {

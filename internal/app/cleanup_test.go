@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3 章): what
@@ -472,10 +473,16 @@ func TestCleanupHalfRemoved(t *testing.T) {
 	f.g.half = func() {
 		stop()
 		close(begun)
-		select {
-		case <-waited:
-			t.Error("Wait returned while the worktree was being removed")
-		case <-time.After(50 * time.Millisecond):
+		if !await.Poll(func() bool {
+			select {
+			case <-waited:
+				t.Error("Wait returned while the worktree was being removed")
+				return true
+			default:
+				return await.Blocked("app.(*Cleanup).Wait", "app.TestCleanupHalfRemoved(")
+			}
+		}) {
+			t.Error("Wait was not called")
 		}
 	}
 	f.exec(t, `UPDATE merge_cleanups SET state='done' WHERE step='fix'`)

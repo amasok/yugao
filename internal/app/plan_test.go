@@ -295,8 +295,7 @@ func TestPlanAcceptWakesWait(t *testing.T) {
 			if _, err := f.review.DraftReplyFor(ctx, pubMCP, id, "", "案", ""); err != nil {
 				t.Fatal(err)
 			}
-			ch := f.waitAsync("", 10*time.Second)
-			time.Sleep(200 * time.Millisecond)
+			ch := f.waitAsync(t, "", 10*time.Second)
 			var err error
 			if edit {
 				_, err = f.review.EditPlan(ctx, pubUser, "", id, 1, "直した案")
@@ -306,7 +305,7 @@ func TestPlanAcceptWakesWait(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a := <-ch
+			a := ch.end(t)
 			if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 1 {
 				t.Fatalf("wait = %+v %v", a.res, a.err)
 			}
@@ -326,12 +325,11 @@ func TestPlanAcceptWakesWait(t *testing.T) {
 		if _, err := f.review.DraftReplyFor(ctx, pubMCP, id, "", "案", ""); err != nil {
 			t.Fatal(err)
 		}
-		ch := f.waitAsync("", 1500*time.Millisecond)
-		time.Sleep(200 * time.Millisecond)
+		ch := f.waitAsync(t, "", 1500*time.Millisecond)
 		if err := f.review.DiscardPlan(ctx, pubUser, id, 1); err != nil {
 			t.Fatal(err)
 		}
-		a := <-ch
+		a := ch.end(t)
 		if a.err != nil || a.res.Status != readmodel.MessagesTimeout {
 			t.Fatalf("wait after a discard = %+v %v", a.res, a.err)
 		}
