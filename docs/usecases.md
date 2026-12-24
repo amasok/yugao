@@ -79,14 +79,14 @@ sequenceDiagram
         U->>Y: s で渡す
         A->>Y: 気づいたことを add_comment (ローカル)・draft_reply (GitHub に送る案) → request_review
     end
-    U->>Y: 差分 W で行のコメント、「会話」のスレッドに本文を下書き
+    U->>Y: 差分 c で行のコメント、「会話」のスレッドに本文を下書き
     U->>G: 概要 S → v で種類 (コメント・承認・変更を求める) → y
 ```
 
 | すること | TUI | MCP | CLI |
 |---|---|---|---|
 | 始める | 一覧 `O` (横断の画面の行からも) | `start_review` に `pr` (横断の画面で登録したリポジトリだけ) | (始められない。始めたあとは `pr:<番号>` で指す) |
-| GitHub に送るコメントを下書きする | 差分 `W` (行)・「会話」のスレッドへの返信 (本文) | `draft_reply` に `path`・`line` (行のコメント)、「会話」のスレッドへの `draft_reply` (本文)。送るのはあなた | `yugao thread draft-reply pr:<番号> --path … --line …` (送るのはあなた) |
+| GitHub に送るコメントを下書きする | 差分 `c` (行)・「会話」のスレッドへの返信 (本文) | `draft_reply` に `path`・`line` (行のコメント)、「会話」のスレッドへの `draft_reply` (本文)。送るのはあなた | `yugao thread draft-reply pr:<番号> --path … --line …` (送るのはあなた) |
 | ローカルで読みあう | `c`・`C` → `s` で渡す | `add_comment`・`request_review` | `yugao thread comment`・`yugao review request` |
 | 作者が直したあとの見直しで、要らなくなった案を片付ける | `@` で見直しを頼む。取り下げられた案は agent タブで読み、`u` で戻す | `draft_reply` の `discard: true` (自分の前の版の案だけ) | `yugao thread draft-reply <thread> --discard …` (同じ) |
 | 送る | 概要 `S` → `v`・`p`・`space` → `y` | (できない) | (できない) |

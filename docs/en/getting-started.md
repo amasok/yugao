@@ -90,7 +90,7 @@ yugao
 
 1. Press `3` to show the section `3 local changes`, press `enter` on the line of the change on `feat/greet`, then `d` in the overview.
 2. On the line `+ func main() …`, press `c`, write something like "add an exclamation mark too", and press `ctrl+s`. What you write is a talk with the agent, and the agent sees it as soon as you save it.
-3. Press `q` to go back to the overview, then `s` → `y` to hand it to the agent. The turn moves to the agent.
+3. Press `1` to go back to the overview, then `s` → `y` to hand it to the agent. The turn moves to the agent.
 
 In another terminal, play the agent.
 
