@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -64,11 +65,9 @@ func atSay(data string) func(net.Conn) {
 	}
 }
 
-// atMute reads the request and never answers (a stopped process).
-func atMute(c net.Conn) {
-	_, _ = bufio.NewReader(c).ReadString('\n')
-	time.Sleep(10 * time.Second)
-}
+// atMute reads the request and never answers (a stopped process), until the caller or the
+// test closes the connection.
+func atMute(c net.Conn) { _, _ = io.Copy(io.Discard, c) }
 
 // atGoodInfo is an info a TUI of this process would answer.
 func atGoodInfo(name string) Info {
@@ -180,9 +179,14 @@ func TestAttackSendToLink(t *testing.T) {
 	dir := sockDir(t)
 	other := sockDir(t)
 	real := filepath.Join(other, "real.sock")
-	var got int
-	var mu sync.Mutex
-	atListen(t, other, real, func(c net.Conn) { mu.Lock(); got++; mu.Unlock(); c.Close() })
+	if err := EnsureDir(other); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: real, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
 	path := pidSock(dir, 4242)
 	if err := EnsureDir(dir); err != nil {
 		t.Fatal(err)
@@ -197,11 +201,20 @@ func TestAttackSendToLink(t *testing.T) {
 	if _, _, err := Send(context.Background(), atRunning(dir, real), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
 		t.Error("sent to a path outside the folder")
 	}
-	time.Sleep(50 * time.Millisecond)
-	mu.Lock()
-	defer mu.Unlock()
-	if got != 0 {
-		t.Errorf("the link's target got %d connections", got)
+	// Connections are accepted in the order they were made: the first is this one.
+	c, err := net.Dial("unix", real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = c.Write([]byte("mark"))
+	c.Close()
+	first, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if b, err := io.ReadAll(first); string(b) != "mark" {
+		t.Errorf("the link's target got a connection: %q %v", b, err)
 	}
 }
 
