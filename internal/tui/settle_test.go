@@ -122,8 +122,10 @@ func (w *work) settle(t *testing.T, held string, screen func() string) {
 	var left []string
 	if !await.PollFor(screenWait, func() bool {
 		reply := make(chan []string, 1)
-		w.prog.Send(settledMsg{reply})
+		go w.prog.Send(settledMsg{reply}) // (it does not come back from a program that is stuck)
 		select {
+		case <-time.After(screenWait):
+			return false
 		case left = <-reply:
 			if held == "" {
 				return len(left) == 0

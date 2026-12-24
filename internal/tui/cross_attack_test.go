@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -129,11 +130,10 @@ func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
 	cf := newCrossFolder(t)
 	opt := cf.options()
 	enter := opt.Enter
+	var aside atomic.Bool // (seen below: this may run on after a test that failed)
 	opt.Enter = func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
 		// The load, a slow machine: it opens only once pump gave up on it.
-		if !await.Poll(func() bool { return pumpWaits("TestCrossPumpWaitsForSlowEnter") }) {
-			t.Error("pump did not set the slow command aside")
-		}
+		aside.Store(await.Poll(func() bool { return pumpWaits("TestCrossPumpWaitsForSlowEnter") }))
 		return enter(ctx, name, migrate, from)
 	}
 	cf.register(t, "repo", "web")
@@ -143,6 +143,9 @@ func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
 	crossPress(c, "home", "enter")
 	if c.inner == nil {
 		t.Fatalf("did not go in:\n%s", crossScreen(c))
+	}
+	if !aside.Load() {
+		t.Error("pump did not set the slow command aside")
 	}
 }
 

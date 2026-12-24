@@ -87,7 +87,8 @@ func (w fixedWait) at(rel string) string {
 //     with others: it is a sleep;
 //   - time.After (as a case too), time.AfterFunc and time.NewTimer of a time written in
 //     milliseconds or less, under a second: no bound of a wait is that short, so it is a
-//     wait for nothing to happen, or for something to have happened.
+//     wait for nothing to happen, or for something to have happened;
+//   - await.PollFor of such a time, for the same reason.
 //
 // A case of a select with a longer time is the bound of a wait, and is right. Not found,
 // for the review: a longer one used to see that nothing happens, a time in a variable or a
@@ -171,6 +172,9 @@ func fixedWaits(fset *token.FileSet, f *ast.File) []fixedWait {
 				if len(n.Args) > 0 && underASecond(n.Args[0], of) {
 					add(n, "time."+what+" of under a second")
 				}
+			}
+			if s, ok := n.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "PollFor" && len(n.Args) > 0 && underASecond(n.Args[0], of) {
+				add(n, "PollFor of under a second")
 			}
 		case *ast.SelectorExpr:
 			if of(n) == "Sleep" {
@@ -257,6 +261,7 @@ func TestFixedWaitsFindsThem(t *testing.T) {
 		{"sleep in a short timer", `"time"`, `time.AfterFunc(time.Millisecond, func() { time.Sleep(1) })`, 2},
 		{"bound", `"time"`, `select { case <-ch: case <-time.After(10 * time.Second): }`, 0},
 		{"bound in milliseconds", `"time"`, `select { case v := <-ch: use(v); case <-time.After(1500 * time.Millisecond): }`, 0},
+		{"short PollFor", `"time"`, `await.PollFor(300*time.Millisecond, no); await.PollFor(2*time.Second, ok); await.PollFor(screenWait, ok)`, 1},
 		{"synctest", `"testing/synctest"`, `synctest.Sleep(1)`, 0},
 		{"another's Sleep", `"time"`, `x.Sleep(1); x.time.Sleep(1); time.Now()`, 0},
 		{"of another package", `"example.com/time2"`, `time2.Sleep(1)`, 0},

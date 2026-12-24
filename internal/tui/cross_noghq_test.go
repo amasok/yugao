@@ -66,17 +66,18 @@ func TestCrossPumpEndsWhenTheCommandsDo(t *testing.T) {
 	if took := time.Since(start); took > slow(d/2) {
 		t.Errorf("pump of the registration took %v", took)
 	}
-	end := make(chan struct{})
+	end, aside := make(chan struct{}), false
 	go func() { // it ends once pump set it aside
 		defer close(end)
-		if !await.Poll(func() bool { return pumpWaits("TestCrossPumpEndsWhenTheCommandsDo") }) {
-			t.Error("pump did not wait for the command it set aside")
-		}
+		aside = await.Poll(func() bool { return pumpWaits("TestCrossPumpEndsWhenTheCommandsDo") })
 	}()
 	start = time.Now()
 	pump(c, func() tea.Msg { <-end; return nil }, d)
 	select {
 	case <-end:
+		if !aside {
+			t.Error("pump did not wait for the command it set aside")
+		}
 	default:
 		t.Error("pump came back before the command ended")
 	}

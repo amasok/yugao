@@ -229,7 +229,7 @@ func TestQuitRace(t *testing.T) {
 		"at once":                           {0, 0, true},
 		"just before its time":              {wait - 1, 0, true},
 		"decided before, answered after":    {wait - 1, wait, true},
-		"at its time":                       {wait, 0, false}, // (taken or withdrawn, as the two run)
+		"at its time":                       {wait, 0, false}, // (the bubble's Sleep comes back after Quit withdrew it)
 		"after its time":                    {wait + 1, 0, false},
 		"long after, answered longer after": {5 * wait, wait, false},
 	} {
