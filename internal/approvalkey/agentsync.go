@@ -79,7 +79,32 @@ func (a *AgentSyncs) Check() error {
 	return a.take(1, false)
 }
 
-func (a *AgentSyncs) take(n int, consume bool) (err error) {
+func (a *AgentSyncs) take(n int, consume bool) error {
+	return a.update(func(now time.Time, kept []time.Time, ahead bool) ([]time.Time, bool, error) {
+		if len(kept)+n > AgentSyncsPerHour {
+			// The time the oldest of those that must leave the hour for n more to fit leaves
+			// it (an hour when n never fits).
+			slices.SortFunc(kept, func(x, y time.Time) int { return x.Compare(y) })
+			retry := agentSyncWindow
+			if i := len(kept) + n - AgentSyncsPerHour - 1; n <= AgentSyncsPerHour && i < len(kept) {
+				retry = agentSyncWindow - now.Sub(kept[i])
+			}
+			return kept, ahead, &ErrAgentSyncLimit{RetryAfter: retry}
+		}
+		if !consume {
+			return kept, ahead, nil
+		}
+		for range n {
+			kept = append(kept, now)
+		}
+		return kept, true, nil
+	})
+}
+
+// update gives fn the times of the last hour under the file's lock, and writes back what it
+// returns when it says so, then returns its error (one of the writing first). ahead is
+// whether a time was in the future.
+func (a *AgentSyncs) update(fn func(now time.Time, kept []time.Time, ahead bool) ([]time.Time, bool, error)) (err error) {
 	defer func() { err = hidePath(err) }()
 	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
@@ -118,31 +143,13 @@ func (a *AgentSyncs) take(n int, consume bool) (err error) {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept)+n > AgentSyncsPerHour {
-		// The time the oldest of those that must leave the hour for n more to fit leaves
-		// it (an hour when n never fits).
-		slices.SortFunc(kept, func(x, y time.Time) int { return x.Compare(y) })
-		retry := agentSyncWindow
-		if i := len(kept) + n - AgentSyncsPerHour - 1; n <= AgentSyncsPerHour && i < len(kept) {
-			retry = agentSyncWindow - now.Sub(kept[i])
+	out, write, fnErr := fn(now, kept, ahead)
+	if write {
+		if err := a.write(out); err != nil {
+			return err
 		}
-		if ahead {
-			if err := a.write(kept); err != nil {
-				return err
-			}
-		}
-		return &ErrAgentSyncLimit{RetryAfter: retry}
 	}
-	if !consume {
-		if ahead {
-			return a.write(kept)
-		}
-		return nil
-	}
-	for range n {
-		kept = append(kept, now)
-	}
-	return a.write(kept)
+	return fnErr
 }
 
 type agentSyncDoc struct {

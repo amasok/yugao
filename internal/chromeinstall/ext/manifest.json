@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "yugao",
+  "description": "Ask your local agent about a line of a pull request, in yugao on this computer.",
+  "version": "0.0.1",
+  "version_name": "dev",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9DGXTx5VOKwG7bNPW4p8fBlyGPzfLWzAip0pF6KWvAvNV5kPJqiIin4suexbB459GN//7J5HBo0XikLzaQEKeJ1mwgeSuXKjgJvqszij5RDW2rmrOlKmgPb2KSwUm7yAFp2wcUoaJbqh1q6ljSED4CmPco0vtDWYAvtMtbhcSG/WFakHExBKR8CQL4EJMduQUb203YNgobxOt7Z/S8xzAAXC6BF4fF+ulfBA0WOVuGn/paGNVNBI0e5T7DoLevNojome7xEXAxhCXvM+U2ybsr1EMmejeH0wogGRNY5ZsOjcJTpxCDQF5nD0kMI45iuOMydVabnTStoLBem1IXfLwIDAQAB",
+  "permissions": ["nativeMessaging", "storage", "sidePanel"],
+  "minimum_chrome_version": "130",
+  "incognito": "not_allowed",
+  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_title": "yugao", "default_icon": { "16": "icon16.png", "32": "icon32.png" } },
+  "background": { "service_worker": "worker.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "content_scripts": [
+    { "matches": ["https://github.com/*"], "js": ["where.js"], "run_at": "document_start" }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'"
+  }
+}

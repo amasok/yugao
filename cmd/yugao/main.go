@@ -288,6 +288,7 @@ func newRootEnv(out, errOut io.Writer, e env.Env) *cobra.Command {
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))
 	root.AddCommand(webCommand(e))
+	root.AddCommand(chromeCommand(e, processChrome()))
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
 	root.AddCommand(hVersion.set(&cobra.Command{
 		Use:     "version",

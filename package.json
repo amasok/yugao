@@ -8,10 +8,13 @@
   },
   "scripts": {
     "spec:validate": "OPENSPEC_TELEMETRY=0 openspec validate --all --strict --no-interactive && bash scripts/check_design_size.sh",
-    "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs"
+    "spec:list": "OPENSPEC_TELEMETRY=0 openspec list --specs",
+    "chrome:test": "node internal/chromeinstall/testdata/browser/cases.mjs",
+    "chrome:attack": "node internal/chromeinstall/testdata/browser/cases_attack.mjs"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "2.4.1"
+    "@fission-ai/openspec": "2.4.1",
+    "playwright-core": "1.66.1"
   },
   "overrides": {
     "cross-spawn": "7.1.2",

@@ -1,0 +1,55 @@
+name: Chrome
+
+# Chrome の拡張と受け口の試験 (openspec/changes/chrome-ask)。Chrome for Testing を落として動かすので重く、
+# 拡張か受け口に関わるファイルを変えた PR だけで回す。GitHub のページは作り物で、秘密の値を使わない。
+on:
+  pull_request:
+    paths:
+      - 'internal/chromeinstall/**'
+      - 'internal/chromehost/**'
+      - 'internal/wire/chrome*.go'
+      - 'cmd/yugao/chrome*.go'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/chrome.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-ci-${{ runner.os }}-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The browser playwright-core's version names (package-lock.json fixes it).
+      - run: npx --no-install playwright-core install --with-deps --no-shell chromium
+      # The rules the extension's files keep. ci.yml does not run for ext/ alone.
+      - run: go test ./internal/chromeinstall ./internal/chromehost
+      - run: npm run chrome:test
+      - run: npm run chrome:attack
+      # What install puts in place, with the real host, store and git.
+      - run: go test ./internal/wire -run '^TestChromeBrowser$' -v
+        env:
+          YUGAO_CHROME_TEST: '1'

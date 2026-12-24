@@ -587,6 +587,10 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 `yugao web` はエージェント向けではなく、人がブラウザで承認するためのコマンドです。起動したリポジトリの確認の画面を手元のブラウザで見せ、Touch ID などの本人確認つきで承認します (書き手は `user:web`)。既定は無効で、設定の `[web_approval] enabled = true` と、TUI の `W` で登録した鍵が要ります。`--print-url` でブラウザを開かずに URL を出します。くわしくは [web.md](web.md)。起動できないときは終了コード 2 です。エージェントが動かしても、本人確認がなければ何も承認できません。
 
+## chrome (人が使う)
+
+`yugao chrome install` は、GitHub の PR のページから手元の会話を読んで続けるための Chrome の拡張と、Chrome が yugao を動かすための設定を置きます。`yugao chrome uninstall` はそれを消します。どちらも端末で動かすものを見せて `y` を待ち、端末でなければ何もせずに終了コード 2 で終わります (確認を省くフラグはありません)。使い方は [chrome.md](chrome.md)。
+
 ## tui (人が使う)
 
 `yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。ルートの `--lane <レーン>` でレーンを付けて起動すると、4 承認待ちをそのレーンで絞って始まり、下の `yugao tui open --lane` で選べます (同じレーンの TUI が動いていれば終了コード 4。`YUGAO_LANE` は読まない)。前の版の `--name` は無くなりました (別名も無く、`unknown flag` で終了コード 1)。`open`・`quit` という名前の変更は `yugao tui <owner/name>:open`・`yugao tui <owner/name>:quit` と書きます。

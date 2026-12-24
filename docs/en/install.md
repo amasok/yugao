@@ -68,6 +68,10 @@ The review data (the store) is in each repository's `.git/yugao/yugao.db`. When 
 - To go back, stop every yugao (the TUI and MCP servers), go back to the older version, move `yugao.db` and the `yugao.db-wal` and `yugao.db-shm` next to it out of the way, and put the copy from `backups/` in place under the name `yugao.db` (anything written after the migration is lost).
 - Do not install a different version of yugao inside an sbx sandbox and open the same store with it ([mcp.md](mcp.md#caution)).
 
+## The Chrome extension (only if you use it)
+
+To read the talks on this computer from GitHub's pull request pages, run `yugao chrome install` on your terminal and load the folder it prints into Chrome once. Run it again after upgrading, and reload the extension. See [chrome.md](chrome.md).
+
 ## Registering for the cross-repository screen (`folders.toml`)
 
 The [cross-repository screen](tui.md#cross-repository-screen), which you get when you run `yugao` in a folder that is not a repository, keeps the registered repositories in `$XDG_CONFIG_HOME/yugao/folders.toml` (usually `~/.config/yugao/folders.toml`, mode 0600). It holds only the folder's real path, and the names and GitHub `owner/name` of the repositories directly under it; nothing is put inside the folder or the repositories.

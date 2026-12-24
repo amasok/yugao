@@ -128,6 +128,11 @@ var entryOnly = map[string]string{
 	"mcp":     "runs the MCP server itself",
 	"web":     "approves in the browser: only the user approves, never the CLI or MCP (ADR 0100)",
 	"version": "prints the binary's version",
+	// openspec/changes/chrome-ask design-bridge.md 3・4 章: what Chrome runs outside every
+	// sandbox is decided by the user on a terminal, never by an agent.
+	"chrome install":   "makes Chrome run yugao: only the user, on a terminal (ADR 0120)",
+	"chrome uninstall": "takes that away: only the user, on a terminal (ADR 0120)",
+	"chrome host":      "is run by Chrome for the extension: the entry point itself (hidden)",
 }
 
 // cliCommands are the paths of the root's runnable commands, without cobra's own help
