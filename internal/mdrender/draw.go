@@ -138,16 +138,25 @@ func draw(text string, width int, theme Theme) Result {
 	if dropsComment(doc, src) || theme&wholeTheme != 0 && dropsText(doc, src) {
 		return Result{Text: text, Reason: Dropped}
 	}
+	tables := tablesOf(doc, src, theme&wholeTheme != 0) // (before makeSafe takes the links out)
 	hidden, ext := makeSafe(doc, src, theme, clampWidth(width))
 	ext = colorDiffs(doc, src, ext, theme)
+	style := styleFor(theme)
+	if len(tables) > 0 {
+		style, ext = marked(style), markTables(tables, ext)
+	}
 	r := renderer.NewRenderer(renderer.WithNodeRenderers(
-		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: styleFor(theme)}), 1000),
+		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: style}), 1000),
 	))
 	var buf bytes.Buffer
 	if err := r.Render(&buf, ext, doc); err != nil {
 		return Result{Text: text, Reason: Failed}
 	}
-	return Result{Text: plainPadding(sgrOnly(strings.Trim(buf.String(), "\n")), theme), Reason: Rendered, Hidden: hidden}
+	drawn := buf.String()
+	if cutsTable(drawn, tables, ext) {
+		return Result{Text: text, Reason: Dropped}
+	}
+	return Result{Text: plainPadding(strings.Trim(sgrOnly(drawn), "\n"), theme), Reason: Rendered, Hidden: hidden}
 }
 
 // lineEnd is what is after the last glyph of a line: spaces and sequences.
