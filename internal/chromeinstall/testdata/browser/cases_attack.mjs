@@ -152,7 +152,6 @@ const cases = {
     await panel.click('.row', '32 行目');
     assert.ok(await panel.has('xxxxxxxx', '.talk'));
     assert.deepEqual(browser.said.filter(s => s.includes('exception')), []);
-    browser.said.length = 0; // an error of the worker's own would still be here
   },
 
   async 'the link down: a tab moved to another pull request does not keep the count'({ panel, host, page }) {
