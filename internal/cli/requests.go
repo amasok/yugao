@@ -26,6 +26,7 @@ var (
 	tRequestTook       = i18n.New("受け取りました: %s", "took %s")
 	tRequestFinished   = i18n.New("終えました: %s (%s)", "finished %s (%s)")
 	tThreadsOmitted    = i18n.New("(スレッドは多すぎて省きました: yugao thread list --state all で読みます)", "(threads left out: read them with yugao thread list --state all)")
+	tOldDrafts         = i18n.NewN("前の版に書いた自分の案 %d 件 (場所と取り下げ方は --json の old_drafts)", "%d draft of yours of an earlier head (where, and how to withdraw it: old_drafts of --json)", "%d drafts of yours of an earlier head (where, and how to withdraw them: old_drafts of --json)")
 	tAgentSaid         = i18n.New("agent の申告:", "the agent says:")
 	tRequestReleasedBy = i18n.New("戻した: %s", "released by %s")
 	tMoreRequests      = i18n.New("ほかにもあります (省きました)", "there are more (left out)")
@@ -181,6 +182,9 @@ func (c *commands) agentTake() *cobra.Command {
 				}
 				if res.ThreadsOmitted {
 					fmt.Fprintln(w, tThreadsOmitted.In(l))
+				}
+				if n := len(res.OldDrafts); n > 0 {
+					fmt.Fprintln(w, tOldDrafts.N(l, n, n))
 				}
 				return nil
 			})

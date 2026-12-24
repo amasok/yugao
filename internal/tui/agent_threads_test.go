@@ -109,7 +109,7 @@ func setStages(m *Model, c *fakeChange) {
 func entryIDs(m *Model) []string {
 	names := map[agentStage]string{stagePlan: "plan", stageOpen: "open", stageAwaiting: "await", stageResolved: "res", stageWhole: "whole"}
 	var out []string
-	for _, e := range agentEntries(m) {
+	for _, e := range agentEntries(m, false) {
 		out = append(out, names[e.stage]+":"+e.id)
 	}
 	return out
@@ -156,7 +156,7 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	t.Parallel()
 	m, c, _ := agentThreadsModel(t)
 	stageOf := func(id string) agentStage {
-		for _, e := range agentEntries(m) {
+		for _, e := range agentEntries(m, false) {
 			if e.id == id {
 				return e.stage
 			}

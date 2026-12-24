@@ -55,6 +55,10 @@ type AgentReview interface {
 	// (#253, openspec/changes/archive/2026-12-23-body-threads design.md 4 章): it waits for the user, who alone
 	// accepts it. It writes neither.
 	DraftRewrite(ctx context.Context, by actor.Actor, in RewriteInput) error
+	// WithdrawDraft takes back the agent's own line draft of an earlier head, still waiting,
+	// in a review it took (#316, ADR 0121): the user reads it on and puts it back. Putting it
+	// back (RestoreDraft) is not here: the user's.
+	WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawInput) error
 	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)
 	Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error)
 	// GroupApprovals puts a group of screens to approve together with the reason the agent

@@ -38,6 +38,7 @@ var guideFields = map[fieldKey]bool{
 	field[readmodel.AddressedResult]("NextAction"): true,
 	field[readmodel.WaitResult]("NextAction"):      true,
 	field[readmodel.GroupCreated]("NextAction"):    true,
+	field[readmodel.RequestTaken]("OldDraftsHint"): true,
 	// yugao's notes, warnings and why a thing cannot be read.
 	field[readmodel.RequestResult]("Warnings"):   true,
 	field[readmodel.Diff]("Note"):                true,

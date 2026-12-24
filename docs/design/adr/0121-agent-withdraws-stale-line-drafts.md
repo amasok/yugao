@@ -1,6 +1,6 @@
 # ADR 0121: 見直しの中でだけ、エージェントが自分の古い行の案を取り下げられる
 
-- 状態: 提案 (`openspec/changes/withdraw-proposals/`。利用者の承認を待つ)
+- 状態: 採用 (Issue #316、`openspec/changes/archive/2026-12-24-withdraw-proposals/`。設計は利用者が承認した)
 - 日付: 2026-12-24
 - 関係: [ADR 0101](0101-actor-by-entry-point.md) (書き手の表に 2 行足す)・[0104](0104-agent-interface.md) (エージェントに渡さない道具)・[0100](0100-local-first-approval-gate.md) (送るものは人が決める)
 

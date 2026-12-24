@@ -283,18 +283,39 @@ func fixLost(l i18n.Lang, f readmodel.FixCommit) string {
 
 func (c *commands) threadDraftReply() *cobra.Command {
 	var body bodyFlags
-	var planFile, newTitle, newBodyFile, base string
-	var asJSON bool
+	var planFile, newTitle, newBodyFile, base, reason, reasonFile string
+	var asJSON, discard bool
 	var at app.DraftAtInput
 	cmd := hThreadDraftReply.set(&cobra.Command{
-		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply <thread> --plan-file P [--new-title T] [--new-body-file F] --base B\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply <thread> --plan-file P [--new-title T] [--new-body-file F] --base B\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F\n  yugao thread draft-reply <thread> --discard (--reason R | --reason-file F) --request <id>",
 		Example: `  yugao thread draft-reply K7W2QX --body "Fixed in 3c9e1f2: it retries only on 503 now."
   yugao thread draft-reply K7W2QX --plan-file plan.md
   yugao thread draft-reply K7W2QX --plan-file note.md --new-body-file body.md --base <about.base>
   yugao thread draft-reply pr:123 --path internal/app/wait.go --line 42 --body-file comment.md
-  yugao thread draft-reply pr:123 --path README.md --start-line 3 --line 5 --side LEFT --body "Why remove this?"`,
+  yugao thread draft-reply pr:123 --path README.md --start-line 3 --line 5 --side LEFT --body "Why remove this?"
+  yugao thread draft-reply K7W2QX --discard --reason "The new version returns the error" --request req_01J00000000000000000000000`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if discard || cmd.Flags().Changed("reason") || cmd.Flags().Changed("reason-file") {
+				why, err := withdrawReason(cmd, args, discard, reason, reasonFile, at.Request)
+				if err != nil {
+					return err
+				}
+				return c.run(cmd, func(s *Services) error {
+					if err := s.Review.WithdrawDraft(cmd.Context(), by, app.WithdrawInput{Thread: args[0], Reason: why, Request: at.Request}); err != nil {
+						return err
+					}
+					view, err := s.Query.Thread(cmd.Context(), by, args[0])
+					if err != nil {
+						return err
+					}
+					if asJSON {
+						return writeJSON(cmd, readmodel.ThreadResult{Thread: view})
+					}
+					fmt.Fprintln(out(cmd), tDraftWithdrawn.F(Lang(cmd), view.ID))
+					return nil
+				})
+			}
 			b, set, err := body.read(cmd)
 			if err != nil {
 				return err
@@ -392,7 +413,35 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	cmd.Flags().StringVar(&newTitle, "new-title", "", hl(hfDraftReplyNewTitle))
 	cmd.Flags().StringVar(&newBodyFile, "new-body-file", "", hl(hfDraftReplyNewBody))
 	cmd.Flags().StringVar(&base, "base", "", hl(hfDraftReplyBase))
+	cmd.Flags().BoolVar(&discard, "discard", false, hl(hfDraftReplyDiscard))
+	cmd.Flags().StringVar(&reason, "reason", "", hl(hfDraftReplyReason))
+	cmd.Flags().StringVar(&reasonFile, "reason-file", "", hl(hfDraftReplyReasonFile))
 	return cmd
+}
+
+// withdrawReason checks the flags of draft-reply --discard (#316: a thread, a reason, the
+// request and nothing else, as the MCP tool's discard) and returns the reason.
+func withdrawReason(cmd *cobra.Command, args []string, discard bool, reason, file, request string) (string, error) {
+	if !discard {
+		return "", i18n.Errorf(tReasonAlone)
+	}
+	for _, f := range []string{"body", "body-file", "plan-file", "new-title", "new-body-file", "base", "path", "line", "start-line", "side"} {
+		if cmd.Flags().Changed(f) {
+			return "", i18n.Errorf(tDiscardAlone)
+		}
+	}
+	byText, byFile := cmd.Flags().Changed("reason"), cmd.Flags().Changed("reason-file")
+	switch {
+	case byText && byFile:
+		return "", i18n.Errorf(tReasonBoth)
+	case len(args) == 0 || request == "" || !byText && !byFile:
+		return "", i18n.Errorf(tDiscardNeeds)
+	case byText:
+		return reason, nil
+	}
+	s, err := readTextFile(cmd, "--reason-file", file)
+	// (the end of the file's last line is no part of the reason)
+	return strings.TrimRight(s, "\r\n"), err
 }
 
 func (c *commands) threadComment() *cobra.Command {

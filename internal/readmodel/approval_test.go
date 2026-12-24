@@ -69,7 +69,7 @@ var previewFields = map[string]map[string]string{
 		"Proposal": fieldOut,
 		// Whether the kind is the proposal's (the kind itself is printed), and why the user's
 		// setting is not used: the user's own setting is not told to the agents (#303).
-		"FromProposal": fieldScreen, "ApproveProposalRefused": fieldSecret,
+		"FromProposal": fieldScreen, "ApproveProposalRefused": fieldSecret, "WithdrawnTold": fieldSecret,
 		// Said in Warnings, printed.
 		"OldBody": fieldScreen},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,

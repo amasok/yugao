@@ -229,6 +229,12 @@ const (
 	// OpAutoRequest asks an agent for replies to the new comments of a sync, by the user's
 	// setting (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.3): UserAuto's only.
 	OpAutoRequest Op = "auto_request"
+	// OpWithdrawDraft takes away a line draft the agent wrote at an earlier head, while it
+	// reviews another person's pull request again (#316, ADR 0121): the agents' only (the
+	// user discards: OpDiscardProposal). OpRestoreDraft puts it back among the proposals
+	// waiting: the user's only, the TUI's.
+	OpWithdrawDraft Op = "withdraw_draft"
+	OpRestoreDraft  Op = "restore_draft"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -240,7 +246,7 @@ var Ops = []Op{
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
-	OpAcceptPlan, OpDiscardPlan, OpAutoRequest,
+	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -293,6 +299,8 @@ var table = map[Op][]Kind{
 	OpAcceptPlan:        {KindUser},
 	OpDiscardPlan:       {KindUser},
 	OpAutoRequest:       {KindAuto},
+	OpWithdrawDraft:     {KindAgent},
+	OpRestoreDraft:      {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -347,11 +355,14 @@ var mineOnly = map[Op]bool{
 func MineOnly(op Op) bool { return mineOnly[op] }
 
 // theirsOnly are mineOnly's other side: the operations of another person's pull request
-// only (the review sent to it and an agent's proposal of that review's kind, #168
-// design.md 3.1). They are refused on one's own, whoever the writer is.
+// only (the review sent to it, an agent's proposal of that review's kind, #168
+// design.md 3.1, and the withdrawing and restoring of its line drafts, #316). They are
+// refused on one's own, whoever the writer is.
 var theirsOnly = map[Op]bool{
 	OpApproveReview: true,
 	OpProposeReview: true,
+	OpWithdrawDraft: true,
+	OpRestoreDraft:  true,
 }
 
 // TheirsOnly reports whether op is an operation of another person's pull request only (the

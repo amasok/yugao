@@ -145,7 +145,21 @@ type DraftReplyInput struct {
 	StartLine int    `json:"start_line,omitempty" jsonschema:"draft_start_line"`
 	Side      string `json:"side,omitempty" jsonschema:"draft_side"`
 	Request   string `json:"request,omitempty" jsonschema:"request_draft"`
+	// Discard withdraws the caller's own line draft of an earlier head, for Reason, in the
+	// review Request (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 7.1).
+	Discard bool   `json:"discard,omitempty" jsonschema:"withdraw_draft"`
+	Reason  string `json:"reason,omitempty" jsonschema:"withdraw_reason"`
 }
+
+var (
+	tDiscardNeeds   = i18n.New("discard には thread・reason・request が要ります", "discard needs thread, reason and request")
+	errDiscardNeeds = i18n.Errorf(tDiscardNeeds)
+	tDiscardAlone   = i18n.New("discard は、body・plan・new_title・new_body・base や位置 (path・line) とは一緒に渡せません",
+		"discard cannot be given with body, plan, new_title, new_body, base or a place (path, line)")
+	errDiscardAlone = i18n.Errorf(tDiscardAlone)
+	tReasonAlone    = i18n.New("reason は discard: true と一緒に渡します", "reason goes with discard: true")
+	errReasonAlone  = i18n.Errorf(tReasonAlone)
+)
 
 var (
 	tThreadAndPlace = i18n.New("thread と位置 (path・line) は一緒に渡せません。どちらか 1 つにしてください",
@@ -653,7 +667,8 @@ func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequ
 }
 
 // takeRequest takes a queued request as the server's writer and answers it with its
-// threads as the agent may read them; when they do not fit, without them.
+// threads as the agent may read them; when they do not fit, without them, and then without
+// its old drafts.
 func (s *Server) takeRequest(ctx context.Context, by actor.Actor, in TakeRequestInput) (readmodel.RequestTaken, error) {
 	f, release, err := s.face(ctx, in.Repo, Target{}, true)
 	if err != nil {
@@ -669,6 +684,9 @@ func (s *Server) takeRequest(ctx context.Context, by actor.Actor, in TakeRequest
 	}
 	if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
 		out.Threads, out.ThreadsOmitted = []readmodel.Thread{}, true
+		if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+			out.OldDrafts, out.OldDraftsHint = nil, ""
+		}
 	}
 	return out, nil
 }
@@ -747,6 +765,14 @@ func nextAction(c readmodel.ChangeSummary) string {
 func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
 	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
 	rewrite := in.NewTitle != nil || in.NewBody != nil || in.Base != ""
+	switch {
+	case !in.Discard && in.Reason != "":
+		return readmodel.ThreadResult{}, errReasonAlone
+	case in.Discard && (placed || rewrite || in.Body != "" || in.Plan != ""):
+		return readmodel.ThreadResult{}, errDiscardAlone
+	case in.Discard && (in.Thread == "" || in.Reason == "" || in.Request == ""):
+		return readmodel.ThreadResult{}, errDiscardNeeds
+	}
 	if rewrite && (placed || in.Body != "") {
 		return readmodel.ThreadResult{}, errRewriteAlone
 	}
@@ -763,7 +789,11 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 	}
 	defer release()
 	thread := in.Thread
-	if placed {
+	if in.Discard {
+		if err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
+			return readmodel.ThreadResult{}, err
+		}
+	} else if placed {
 		th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
 			StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
 		if err != nil {

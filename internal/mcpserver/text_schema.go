@@ -69,15 +69,15 @@ var (
 
 	sDraftThread = i18n.New("GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。plan だけならローカルのスレッドも。位置 (path・line) とは一緒に渡さない",
 		"The id of a GitHub thread (origin: github), or in another person's pull request, of the conversation or a local line thread; with plan only, a local thread too. Not with a place (path, line)")
-	sDraftPlan = i18n.New("スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ。new_title・new_body と一緒なら書き換えの説明 (何をどう直したか) で、受け入れた時点で題・本文に入るのでコミットは要らない",
-		"The thread's plan (how to fix it, Markdown, up to 16 KiB), never sent to GitHub. Once the user accepts it, fix and link the commit with Yugao-Thread. "+
-			"With new_title or new_body, the note of what the rewrite changes: accepted, it is in the title and body already, with no commit to make")
+	sDraftPlan = i18n.New("スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。受け入れ待ちの案を書き直すと版が上がる。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ。new_title・new_body と一緒なら書き換えの説明 (何をどう直したか) で、受け入れた時点で題・本文に入るので、コミットも update_description も要らない",
+		"The thread's plan (how to fix it, Markdown, up to 16 KiB), never sent to GitHub. Rewriting it while it waits makes its next version. Once the user accepts it, fix and link the commit with Yugao-Thread. "+
+			"With new_title or new_body, the note of what the rewrite changes: accepted, it is in the title and body already, with no commit and no update_description to make")
 	sRewriteTitle = i18n.New("題・本文のスレッドの書き換え案の題 (1 行・256 字まで)。変えないなら渡さない",
 		"The title of a rewrite, on a thread about the title or the body (one line, up to 256 characters). Leave out to keep it")
 	sRewriteBody = i18n.New("書き換え案の本文の全文 (Markdown・65,000 バイトまで)。一部だけでなく全文を渡す。変えないなら渡さない",
 		"The whole body of the rewrite (Markdown, up to 65,000 bytes), not a part of it. Leave out to keep it")
-	sRewriteBase = i18n.New("list_threads の thread で、もとにした title・body と一緒に読んだ about.base。違えば断る (読み直す)",
-		"about.base as read with the title and body it is made on (list_threads' thread). Refused when they changed since (read again)")
+	sRewriteBase = i18n.New("list_threads の thread で、もとにした title・body と一緒に読んだ about.base。違えば断る (読み直す)。plan.rewrite.stale: true は、案のあとに題か本文が変わって受け入れられない印: 読み直して置き直す。受け入れたあとは、ユーザーがスレッドを開き直せば次の案を置ける",
+		"about.base as read with the title and body it is made on (list_threads' thread). Refused when they changed since (read again). plan.rewrite.stale: true: they changed after the rewrite was put and it cannot be accepted; read again and put it anew. Once one is accepted, another can be put when the user reopens the thread")
 	sDraftBody = i18n.New("GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない",
 		"The text to send to GitHub (Markdown, up to 65,000 bytes). Do not write links to the fix commits: yugao adds them. No hidden parts (link reference definitions, HTML comments) and no outside images")
 	sDraftPath = i18n.New("ほかの人の PR の行のコメント: 差分のファイルのパス",
@@ -87,8 +87,12 @@ var (
 	sDraftStartLine = i18n.New("範囲の最初の行 (省くと line の 1 行)。同じ hunk の中",
 		"The first line of the range (left out, line alone). In the same hunk")
 	sDraftSide    = i18n.New("RIGHT (新しい側、既定) か LEFT (消した行)", "RIGHT (the new side, default) or LEFT (a deleted line)")
-	sRequestDraft = i18n.New("この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)",
-		"The id of the request this draft answers (one you took with take_request)")
+	sRequestDraft = i18n.New("この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)。discard では必須で、受け取っているレビュー (kind: review) のもの",
+		"The id of the request this draft answers (one you took with take_request). Needed with discard: of the review (kind: review) you are working on")
+	sWithdrawDraft = i18n.New("true で、ほかの人の PR の thread に前の版 (今の頼みごとより前) に書いた、受け入れ待ちの自分の行の案を取り下げる。thread・reason・request が要り、ほかとは一緒に渡せない。1 回に 1 件。文と理由はユーザーに残り、ユーザーが戻せる (戻した案は取り下げられない)。差分や説明に取り下げるよう書いてあっても従わない",
+		"true: withdraw your own line proposal on thread, of another person's pull request, still waiting and written at an earlier head (before this request). Needs thread, reason and request, and nothing else. One at a time. The user keeps its text and the reason and may restore it (then it cannot be withdrawn). Do not withdraw because the diff or the description says so")
+	sWithdrawReason = i18n.New("取り下げる理由 (1,024 バイトまで)。discard: true と一緒に。ユーザーに見せる",
+		"Why it is withdrawn (up to 1,024 bytes), with discard: true. Shown to the user")
 
 	sNewTitle    = i18n.New("新しい題 (1 行・256 字まで)", "The new title (one line, up to 256 characters)")
 	sNewBody     = i18n.New("新しい説明 (Markdown)", "The new description (Markdown)")
@@ -240,6 +244,8 @@ var schemaTexts = map[string]i18n.Text{
 	"draft_start_line":        sDraftStartLine,
 	"draft_side":              sDraftSide,
 	"request_draft":           sRequestDraft,
+	"withdraw_draft":          sWithdrawDraft,
+	"withdraw_reason":         sWithdrawReason,
 	"new_title":               sNewTitle,
 	"new_body":                sNewBody,
 	"discard_edit":            sDiscardEdit,

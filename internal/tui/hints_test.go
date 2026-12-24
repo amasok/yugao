@@ -166,6 +166,19 @@ func hintCases() []hintCase {
 			return m
 		}
 	}
+	withdrawn := func(open bool, sel string) func(t *testing.T, l i18n.Lang, w, h int) *Model {
+		return func(t *testing.T, l i18n.Lang, w, h int) *Model {
+			th := fakeLineThread("th_wdn", "a.go", "RIGHT", 3, 3)
+			th.Withdrawn = true
+			m := tab(tabAgent, func(m *Model) {
+				m.conv = convState{key: "k", change: m.changeID, withdrawn: readmodel.WithdrawnDrafts{Total: 1,
+					Drafts: []readmodel.WithdrawnDraft{{ID: "rp_1", ThreadID: th.ID, Body: "案", WrittenBy: "agent:cli", WithdrawnBy: "agent:cli", Version: 1, Reason: "直った"}}}}
+			}, th)(t, l, w, h)
+			at := viewOf[*agentTab](m)
+			at.wdOpen, at.sel = open, sel
+			return m
+		}
+	}
 	draftOnly := hintThread("th_d", 0)
 	draftOnly.Comments[0].Draft = true
 	withDraft := hintThread("th_wd", 1)
@@ -285,6 +298,10 @@ func hintCases() []hintCase {
 		// 1.8
 		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "enter", "?"}, nil},
 		{"agent tab, none", tab(tabAgent, pane()), []string{"i", "?"}, nil},
+		{"agent tab, withdrawn drafts folded", withdrawn(false, wdFoldID), []string{"enter", "?"}, []i18n.Text{tWdKeyOpen}},
+		{"agent tab, withdrawn drafts open", withdrawn(true, wdFoldID), []string{"enter", "?"}, []i18n.Text{tWdKeyClose}},
+		{"agent tab, a withdrawn draft", withdrawn(true, wdPrefix+"rp_1"), []string{"u", "enter", "z", "?"},
+			[]i18n.Text{tWdKeyRestore, tAgentKeyDiff, tWdKeyFold}},
 	}
 }
 

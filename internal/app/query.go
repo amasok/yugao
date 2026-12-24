@@ -35,6 +35,8 @@ type changeView struct {
 	resolved map[string]string                     // who resolved GitHub's threads, by node id (PRSnapshot.ResolvedBy)
 	arrived  map[string]bool                       // the texts of the line drafts sent that GitHub gave back (arrivedLines)
 	body     *bodyFollow                           // where the threads about the title and body are now (nil: none)
+	// withdrawn are the line drafts an agent withdrew, without their texts (nil on one's own).
+	withdrawn []review.WithdrawnDraft
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -184,7 +186,25 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	if out.GitHub != nil && out.GitHub.Resolved {
 		out.GitHub.ResolvedBy = termsafe.TextOf(v.resolved[th.GH.NodeID])
 	}
+	if viewer.IsUser() {
+		markWithdrawn(&out, v.withdrawn)
+	}
 	return out
+}
+
+// markWithdrawn marks the user's thread out that has one of ws not put back, and its draft
+// that is one put back, of the version then.
+func markWithdrawn(out *readmodel.Thread, ws []review.WithdrawnDraft) {
+	for _, w := range ws {
+		if string(w.ThreadID) != out.ID {
+			continue
+		}
+		if !w.Restored() {
+			out.Withdrawn = true
+		} else if d := out.ReplyDraft; d != nil && d.ID == w.ReplyID && d.Version == w.Version {
+			d.Restored = true
+		}
+	}
 }
 
 // visible are the threads viewer reaches (agentReaches), and those every viewer reads
@@ -339,6 +359,11 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	for i := range rps {
 		if rps[i].State == review.ReplyDraft && !question[rps[i].ThreadID] {
 			v.replies[rps[i].ThreadID] = &rps[i]
+		}
+	}
+	if c.IsTheirs() {
+		if v.withdrawn, err = tx.WithdrawnMarks(c.ID); err != nil {
+			return nil, err
 		}
 	}
 	v.stacked, v.lost = stackedOf(rps)
@@ -845,6 +870,13 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if viewer.IsUser() || draftReachable(th, c, cms, side.Talk, viewer) {
 			// (as changeView.thread: how many says there are to read with list_messages)
 			out.Messages = side.Talk.Says()
+		}
+		if viewer.IsUser() && c.IsTheirs() {
+			ws, err := tx.WithdrawnMarks(c.ID)
+			if err != nil {
+				return err
+			}
+			markWithdrawn(&out, ws)
 		}
 		links, err = tx.FixLinks(th.ID)
 		return err

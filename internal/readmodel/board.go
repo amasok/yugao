@@ -75,6 +75,10 @@ type Overview struct {
 	// local changes have them (openspec/changes/local-canvas design-review.md 1.2).
 	UnreadAt      DashPlace  `json:"-"`
 	LocalAwaiting *time.Time `json:"-"`
+	// Withdrawn is how many line drafts of another person's pull request an agent withdrew
+	// since the user last approved sending its review and the user did not put back, as the
+	// screen to send counts them (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章).
+	Withdrawn int `json:"-"`
 	// TextTitle, TextBody and TextBase are, of one's own change, the title and body its
 	// threads about them are on (the proposal's of rewriting them, else GitHub's, else the
 	// change's; openspec/changes/archive/2026-12-23-body-threads design.md 3.1) and their digest, of the same
