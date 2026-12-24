@@ -18,7 +18,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `yugao chrome` (openspec/changes/chrome-ask design-bridge.md 3・4 章, ADR 0120): install and
+// `yugao chrome` (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 3・4 章, ADR 0120): install and
 // uninstall on the user's terminal, and host, which Chrome runs.
 
 // chromeSetup is what install reads of the process (the tests give their own).

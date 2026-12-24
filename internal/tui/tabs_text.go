@@ -47,7 +47,7 @@ var (
 
 	tRoleAuthor = i18n.New("作成者", "author")
 	tRoleYou    = i18n.New("あなた", "you")
-	// tRoleYouChrome is the user in the Chrome extension (openspec/changes/chrome-ask
+	// tRoleYouChrome is the user in the Chrome extension (openspec/changes/archive/2026-12-24-chrome-ask
 	// design.md 3.5).
 	tRoleYouChrome = i18n.New("あなた (Chrome)", "you (Chrome)")
 	tRoleReviewer  = i18n.New("レビュアー", "reviewer")

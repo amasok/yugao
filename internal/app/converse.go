@@ -91,7 +91,7 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 	}
 	if in.Show && by.IsChrome() {
 		// What a page of GitHub's asks for shows no comment and hands no draft to the agent
-		// (openspec/changes/chrome-ask design.md 3.4): the TUI does.
+		// (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.4): the TUI does.
 		return review.Message{}, actor.ErrNotFromChrome
 	}
 	if err := checkUserLane(by, in.Lane); err != nil {

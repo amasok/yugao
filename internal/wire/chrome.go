@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The repositories of `yugao chrome host` (openspec/changes/chrome-ask design-bridge.md 3 章,
+// The repositories of `yugao chrome host` (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 3 章,
 // ADR 0120): every one the user registered with an owner/name, whatever [mcp] repos says
 // (that is for the agents). What the page named is only compared with the registration's
 // names, never made a path. Stores are opened only when they are there and of this version;

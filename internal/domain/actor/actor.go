@@ -24,7 +24,7 @@ const (
 	// Only internal/webui may use it, and it may do only webOps.
 	UserWeb Actor = "user:web"
 	// UserChrome is the user, asking the agent from the Chrome extension
-	// (openspec/changes/chrome-ask design.md 3.4). Only internal/chromehost may use it, and it
+	// (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.4). Only internal/chromehost may use it, and it
 	// may do only chromeOps.
 	UserChrome Actor = "user:chrome"
 	// AgentCLI is an agent (or a script) writing through the CLI.
@@ -329,7 +329,7 @@ var webOps = map[Op]bool{
 	OpDiscardGroup:     true,
 }
 
-// chromeOps are all user:chrome may do (openspec/changes/chrome-ask design.md 3.4): ask the
+// chromeOps are all user:chrome may do (openspec/changes/archive/2026-12-24-chrome-ask design.md 3.4): ask the
 // agent on a line, and go on with the conversation. It approves, sends, accepts, resolves
 // and syncs nothing, and shows no comment to the agent (app's Say refuses its Show).
 var chromeOps = map[Op]bool{

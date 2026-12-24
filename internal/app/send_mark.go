@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The mark of a sending (openspec/changes/chrome-ask design.md 2.5): who sends across a
+// The mark of a sending (openspec/changes/archive/2026-12-24-chrome-ask design.md 2.5): who sends across a
 // connection that may be cut before the answer comes (the Chrome extension) makes 128
 // random bits, and sends the same words again with the same mark. The message's id is made
 // of the mark, so the first sending that came through late and the second one, in whatever
