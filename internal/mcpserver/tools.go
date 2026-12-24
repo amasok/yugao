@@ -173,6 +173,16 @@ var (
 	errRewriteAlone = i18n.Errorf(tRewriteAlone)
 )
 
+// draftRefusals are draft_reply's words for each refusal of app.DraftUseOf.
+var draftRefusals = map[app.DraftRefusal]error{
+	app.DraftReasonAlone:    errReasonAlone,
+	app.DraftDiscardAlone:   errDiscardAlone,
+	app.DraftDiscardNeeds:   errDiscardNeeds,
+	app.DraftRewriteAlone:   errRewriteAlone,
+	app.DraftThreadAndPlace: errThreadAndPlace,
+	app.DraftPlanAndPlace:   errPlanAndPlace,
+}
+
 type UpdateDescriptionInput struct {
 	RepoArg
 	LaneArg
@@ -718,48 +728,38 @@ func nextAction(c readmodel.ChangeSummary) string {
 }
 
 func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (repoCall[readmodel.ThreadResult], error) {
-	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
-	rewrite := in.NewTitle != nil || in.NewBody != nil || in.Base != ""
-	switch {
-	case !in.Discard && in.Reason != "":
-		return repoCall[readmodel.ThreadResult]{}, errReasonAlone
-	case in.Discard && (placed || rewrite || in.Body != "" || in.Plan != ""):
-		return repoCall[readmodel.ThreadResult]{}, errDiscardAlone
-	case in.Discard && (in.Thread == "" || in.Reason == "" || in.Request == ""):
-		return repoCall[readmodel.ThreadResult]{}, errDiscardNeeds
-	}
-	if rewrite && (placed || in.Body != "") {
-		return repoCall[readmodel.ThreadResult]{}, errRewriteAlone
-	}
-	if placed && in.Thread != "" {
-		return repoCall[readmodel.ThreadResult]{}, errThreadAndPlace
-	}
-	if placed && in.Plan != "" {
-		// A plan is a thread's: a new line draft's thread takes its plan in a second call.
-		return repoCall[readmodel.ThreadResult]{}, errPlanAndPlace
+	use, why := app.DraftUseOf(app.DraftGiven{Thread: in.Thread != "", Body: in.Body != "", Plan: in.Plan != "",
+		Place:   in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != "",
+		Rewrite: in.NewTitle != nil || in.NewBody != nil || in.Base != "",
+		Discard: in.Discard, Reason: in.Reason != "", Request: in.Request != ""})
+	if why != app.DraftTaken {
+		return repoCall[readmodel.ThreadResult]{}, draftRefusals[why]
 	}
 	return inRepo(Target{Change: in.Change, Thread: in.Thread}, func(f Face) (readmodel.ThreadResult, error) {
 		thread := in.Thread
-		if in.Discard {
+		switch use {
+		case app.DraftUseWithdraw:
 			// Withdrawn or only suggested: the thread's reply_draft tells (null, or
 			// withdraw_suggested).
 			if _, err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
 				return readmodel.ThreadResult{}, err
 			}
-		} else if placed {
+		case app.DraftUsePlace:
 			th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
 				StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
 			if err != nil {
 				return readmodel.ThreadResult{}, err
 			}
 			thread = string(th.ID)
-		} else if rewrite {
+		case app.DraftUseRewrite:
 			if err := f.Agent.Review.DraftRewrite(ctx, by, app.RewriteInput{Thread: in.Thread, Plan: in.Plan, NewTitle: in.NewTitle,
 				NewBody: in.NewBody, Base: in.Base, Request: in.Request}); err != nil {
 				return readmodel.ThreadResult{}, err
 			}
-		} else if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
-			return readmodel.ThreadResult{}, err
+		default:
+			if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
+				return readmodel.ThreadResult{}, err
+			}
 		}
 		view, err := f.Agent.Query.Thread(ctx, by, thread)
 		return readmodel.ThreadResult{Thread: view}, err
