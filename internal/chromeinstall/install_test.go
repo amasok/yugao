@@ -43,6 +43,10 @@ func newBox(t *testing.T) *box {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Whatever the umask is: with 002 (CI's) the group may write the folder TempDir makes.
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	b := &box{t: t, dir: dir, bin: filepath.Join(dir, "my bin's"), vars: testenv.Vars(t)}
 	b.vars["HOME"] = filepath.Join(dir, "home")
 	b.vars["XDG_DATA_HOME"] = filepath.Join(dir, "da ta'")
