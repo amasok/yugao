@@ -1,0 +1,101 @@
+/* The look of the talks, in light and dark. Nothing is loaded from elsewhere. */
+
+:root {
+  color-scheme: light;
+  --bg: #fff; --sf: #f7f5fb; --ln: #dfdbea; --ink: #201d33; --mu: #625d78;
+  --ac: #5a47c4; --acb: #ece8fb; --on: #fff;
+  --gn: #1a7044; --gnb: #e2f3e8; --am: #855200; --amb: #fdf0d2; --bl: #1b5cb0; --blb: #e3edfb; --tl: #0b6a80; --tlb: #dff1f5;
+  --talk: #faf9ff; --talkln: #cdc5ee; --talksep: #ddd8f0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #17152a; --sf: #1f1c36; --ln: #3a3558; --ink: #ebe8f7; --mu: #aaa4c6;
+    --ac: #b9a7ff; --acb: #342d5c; --on: #17152a;
+    --gn: #7fd99a; --gnb: #1b3327; --am: #edc873; --amb: #3b3018; --bl: #9bbcff; --blb: #222f50; --tl: #7fd6ea; --tlb: #18323b;
+    --talk: #1f1c36; --talkln: #4a4370; --talksep: #3a3558;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; font: 14px/1.6 'IBM Plex Sans JP', 'Hiragino Sans', 'Noto Sans CJK JP', system-ui, sans-serif;
+  color: var(--ink); background: var(--bg);
+}
+p, h1, h2 { margin: 0; font-size: inherit; }
+.m { font-family: 'IBM Plex Mono', ui-monospace, Menlo, 'IBM Plex Sans JP', 'Hiragino Sans', monospace; font-size: 13px; }
+.s { font-size: 12.5px; }
+.mu { color: var(--mu); }
+.f { display: flex; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.el { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+::placeholder { color: var(--mu); opacity: 1; }
+.path { overflow-wrap: anywhere; min-width: 0; } /* whole: its end is the file's name */
+
+button {
+  font: inherit; font-weight: 600; font-size: 13px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--ln);
+  background: var(--bg); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; flex: none;
+}
+button.p { background: var(--ac); border-color: var(--ac); color: var(--on); }
+button.q { border-color: transparent; background: transparent; padding: 0 6px; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--ac); outline-offset: 1px; }
+kbd { font: 500 11.5px/18px 'IBM Plex Mono', ui-monospace, Menlo, monospace; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .72; }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px;
+  font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--sf); color: var(--mu);
+}
+.gn { background: var(--gnb); color: var(--gn); }
+.am { background: var(--amb); color: var(--am); }
+.bl { background: var(--blb); color: var(--bl); }
+.tl { background: var(--tlb); color: var(--tl); }
+.ac { background: var(--acb); color: var(--ac); }
+
+/* A talk */
+.talk { border: 1px solid var(--talkln); border-radius: 8px; background: var(--talk); overflow: hidden; flex: none; }
+.item { padding: 10px 14px; border-bottom: 1px solid var(--talksep); display: flex; flex-direction: column; gap: 3px; }
+.item:last-child { border-bottom: 0; }
+.item .f { flex-wrap: wrap; row-gap: 0; }
+.item b { overflow-wrap: anywhere; }
+.item .body { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.note { padding: 0 2px; }
+
+/* The field under a talk */
+.field { display: flex; flex-direction: column; gap: 8px; }
+textarea {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--ln); border-radius: 8px;
+  padding: 10px 12px; width: 100%; resize: none; display: block; max-height: 40vh; field-sizing: content; min-height: 88px;
+}
+textarea:read-only { color: var(--mu); }
+.status { overflow-wrap: anywhere; }
+.status.bad { color: var(--am); }
+
+/* The side panel */
+.panel { display: flex; flex-direction: column; min-width: 0; }
+.panel .where { padding: 12px 16px 0; flex: none; overflow-wrap: anywhere; }
+.panel main { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel footer { flex: none; padding: 12px 16px; border-top: 1px solid var(--ln); background: var(--sf); }
+.head { flex: none; min-height: 30px; }
+.head .m { font-weight: 600; display: flex; gap: 8px; }
+.head .m span + span { flex: none; }
+
+.card { border: 1px solid var(--ln); border-radius: 10px; background: var(--bg); overflow: hidden; flex: none; }
+.card h2 { padding: 10px 14px; border-bottom: 1px solid var(--ln); font-weight: 600; }
+.card button.row {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; height: auto; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--ln);
+  border-radius: 0; text-align: left; font-weight: 400; font-size: 14px; white-space: normal;
+}
+.card button.row:last-child { border-bottom: 0; }
+.card button.row:hover { background: var(--sf); }
+.card button.row:focus-visible { outline-offset: -2px; }
+.card button.row .el { display: block; }
+
+.state { padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
+.state .chip { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.state b { font-size: 16px; }
+.state p { overflow-wrap: anywhere; }
+.state button { margin-top: 6px; }
