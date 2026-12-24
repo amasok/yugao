@@ -8,10 +8,10 @@
 
 ## 1. Open the pull request
 
-1. Run `yugao` in the repository's folder. `1`, "1 to review", lists the pull requests you were asked to review.
+1. Run `yugao` in the repository's folder. `1`, "1 to review", lists the open pull requests of other people. To see only those you were asked to review, press `/` and type `to:@me`.
 2. Press `enter` on a row, then `y`. yugao fetches it and opens its overview. Your branch and your files do not change.
 
-For one you were not asked to review: `R`, `enter` on the repository's row, then `O`. If you know its number and [the repository is registered](many-repos.md), open it straight from the terminal.
+If you know its number and [the repository is registered](many-repos.md), open it straight from the terminal.
 
 ```sh
 yugao tui <owner/name>#<number>
@@ -46,7 +46,8 @@ Press `@` on the overview, choose `v` (review the whole PR) and press `ctrl+s`. 
 
 ## If it does not work
 
-- **It is not in "1 to review"**: read GitHub again with `g` (once in 60 seconds). If your team was asked, or nobody was, choose it from `O`.
+- **It is not in "1 to review"**: drop the filter with `F`, and read GitHub again with `g` (once in 60 seconds).
+- **A pull request your team was asked to review is not in the `to:` filter**: gh lacks a permission. Run `gh auth refresh -s read:org`.
 - **Not logged in to GitHub**: run `gh auth login`.
 - **The PR is too large**: it is over a limit, such as 1,000 commits. Read it on GitHub.
 

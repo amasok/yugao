@@ -48,6 +48,6 @@ The rest is the same as [Read a change before the PR](self-review.md). Only what
 
 - **It says the names of tools collide**: another MCP server has a tool of the same name. Add it again with `--args "mcp,--tool-prefix,yugao_"`.
 - **A change of another branch shows**: yugao looks at the branch of the `--dir` folder. Ask the agent to give the branch's name (`head`) when it starts a review.
-- **It says the store was created by a newer version**: another version runs in the sandbox. See "Please do not" above.
+- **It says the store was made by a newer version**: another version runs in the sandbox. See "Please do not" above.
 
 In detail: [Using it in Docker Sandboxes (sbx)](../agents.md#using-it-in-docker-sandboxes-sbx), [What is protected from the sandbox](../agents.md#what-is-protected-from-the-sandbox)

@@ -42,7 +42,7 @@ If you change your mind, `T` on the overview takes the turn back.
 
 When the turn comes back, the overview says "your turn" and shows the agent's summary.
 
-1. Open the diff with `d` and press `R` until it says "since last time". Only what changed after you handed it over is left.
+1. Open the diff with `d` and press `R` until "range" at the top says `[since last time]`. Only what changed after you handed it over is left.
 
    ![The diff narrowed to "since last time"](../../images/en/tui-diff.png)
 2. Press `2` for the comments tab, and `enter` on a thread's row. You can read the agent's reply and the commit with the fix. `F` shows the diff of that commit alone.

@@ -181,6 +181,8 @@ var clearer = [2]map[string]string{
 		"p 送り方":                           "送り方を切り替える (すぐ送る / GitHub の下書きのレビューに積む)",
 		"v 種類":                            "レビューの種類を切り替える (コメント / 承認 / 変更を求める)",
 		"tab 欄":                           "次の欄へ",
+		"r/f/a 何を頼むか":                     "頼むことを選ぶ: `r` 返信の案 (PR を出す前はレビュー)・`f` 指摘を直す・`a` 一言で頼む",
+		"v/a 何を頼むか":                       "ほかの人の PR で頼むことを選ぶ: `v` PR 全体のレビュー・`a` 一言で頼む",
 	},
 	{
 		"j/k one":                                    "one down / up",
@@ -216,6 +218,8 @@ var clearer = [2]map[string]string{
 		"p how to send":                              "switch how to send (now / to a pending review on GitHub)",
 		"v kind":                                     "switch the kind of review (comment / approve / request changes)",
 		"tab field":                                  "to the next field",
+		"r/f/a what to ask":                          "pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line",
+		"v/a what to ask":                            "on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line",
 	},
 }
 

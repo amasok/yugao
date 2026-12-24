@@ -9,7 +9,7 @@ One straight path: install, go once through your first self-review in a reposito
 yugao runs on macOS and Linux (amd64, arm64).
 
 ```sh
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 or later
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 or later
 yugao version
 ```
 

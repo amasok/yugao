@@ -9,7 +9,7 @@
 macOS と Linux (amd64・arm64) で動きます。
 
 ```sh
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 以上
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 以上
 yugao version
 ```
 

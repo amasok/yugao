@@ -3,7 +3,7 @@
 [English](../en/guide/chrome.md)
 
 > [!NOTE]
-> 次の版で出る機能です。v0.24.0 までの yugao には入っていません。`yugao chrome --help` が出れば使えます。
+> v0.24.0 より新しい版の機能です。v0.24.0 までの yugao には入っていません。`yugao chrome --help` が出れば使えます。
 
 **できること**: GitHub の PR のページを開いたまま、差分の行についてエージェントに聞きます。答えはその行の下に出ます。GitHub には何も書きません。
 

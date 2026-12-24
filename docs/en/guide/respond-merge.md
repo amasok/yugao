@@ -51,7 +51,7 @@ You can use one opened in the browser or with `gh pr create`, too.
 
 ## If it does not work
 
-- **`M` does not open**: mend what it lists. If GitHub is still working it out, wait a little.
+- **`M` does not open**: mend what it lists. If it says "GitHub is still computing", wait a little.
 - **It says it is the agent's turn**: take it back with `T` on the overview.
 - **There is a commit only on GitHub**: this happens after "Commit suggestion" in the browser. Bring it here with `F` on the overview.
 - **`⏸ held`**: something changed, so it was stopped. Look at it again with `S` or `M` and approve again.

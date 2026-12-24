@@ -15,7 +15,7 @@ gh auth status
 
 If you have no `gh`, install the [GitHub CLI](https://cli.github.com/).
 
-## "Run this inside a git repository"
+## "run it inside a git repository"
 
 Commands such as `yugao review`, and `yugao mcp`, run inside a repository. `cd` to it and try again.
 
@@ -39,7 +39,7 @@ Read the reason on the overview. To send it, press `P` (the PR), `S` (replies) o
 
 You need not do anything. yugao looks at GitHub to find out, and does not send the same thing twice. To hurry it, press `ctrl+r`.
 
-## "The local store was created by a newer version than this yugao"
+## "the local store was made by a newer version of yugao"
 
 An old version is still running. Restart the TUI and the agent. Check with `yugao version`, and upgrade if it is old.
 
@@ -63,8 +63,9 @@ Run `yugao chrome install` in your terminal again, then press "Check again". For
 ## I handed over or wrote something by mistake
 
 - Handed over: take it back with `T` on the overview.
+- Want to delete a comment: open its thread with `enter`. `D` deletes a [draft](glossary.md#draft-reply) not sent yet. What you said to the agent cannot be deleted, so add to it with `r`.
 - Opened a confirmation screen: leave with `esc`. Nothing is sent.
-- Want to drop the change itself: close it with `X` on the overview. The branch stays.
+- Want to drop the change itself (before its PR): close it with `X` on the overview. The branch stays.
 
 ## Still not working
 

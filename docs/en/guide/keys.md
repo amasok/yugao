@@ -2,7 +2,7 @@
 
 [日本語](../../guide/keys.md)
 
-Every key of the TUI, screen by screen. In the TUI itself, `?` shows the keys of the screen you are on.
+The TUI's key list (`?`), screen by screen. In the TUI itself, `?` shows the keys of the screen you are on.
 
 - A capital and a small letter are different keys. `P` is `p` with `shift`.
 - `gg` is `g` twice, and `]u` is `]` and then `u`.
@@ -331,11 +331,11 @@ Tab `5`, or `A`.
 | Key | What it does |
 |---|---|
 | `tab` | to the next field |
-| `r` / `f` / `a` | what to ask |
+| `r` / `f` / `a` | pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
 | `space` | put in/out |
 | `ctrl+s` | ask |
 | `esc` | cancel |
-| `v` / `a` | what to ask |
+| `v` / `a` | on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line |
 
 ## Thread
 

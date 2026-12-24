@@ -60,7 +60,7 @@ A single Go binary that runs on macOS and Linux (amd64, arm64).
 
 ```sh
 brew install --cask amasok/tap/yugao                  # Homebrew (macOS, Linux)
-go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.4 or later
+go install github.com/amasok/yugao/cmd/yugao@latest   # Go 1.27.5 or later
 ```
 
 If Homebrew refuses because it does not trust the tap, run `brew trust --cask amasok/tap/yugao` and install again. Release binaries and how to verify them are in [Install](docs/en/install.md). To open PRs and pull in reviews, log in with [`gh`](https://cli.github.com/) (yugao borrows the token from `gh auth token`).

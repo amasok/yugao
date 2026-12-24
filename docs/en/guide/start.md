@@ -6,7 +6,7 @@ You go through one review in a practice folder. You play the agent yourself, so 
 
 **What you get**: you see the whole round: read a change → comment → have it fixed → read only what was fixed.
 
-**What you need**: macOS or Linux, git, and [Homebrew](https://brew.sh/) (or Go 1.27.4 or later).
+**What you need**: macOS or Linux, git, and [Homebrew](https://brew.sh/) (or Go 1.27.5 or later).
 
 ## 1. Install
 
@@ -86,7 +86,7 @@ Usually Claude Code or another agent does this part.
 
 Go back to yugao's terminal. The overview shows the agent's summary and the commit with the fix.
 
-1. Open the diff with `d` and press `R` until it says "since last time". Only what changed after you handed it over is left.
+1. Open the diff with `d` and press `R` until "range" at the top says `[since last time]`. Only what changed after you handed it over is left.
 
    ![The diff narrowed to "since last time"](../../images/en/tui-diff.png)
 2. Press `2` for the comments tab, and `enter` on the thread's row.

@@ -2,7 +2,7 @@
 
 [English](../en/guide/many-repos.md)
 
-**できること**: 登録したリポジトリの変更・自分の PR・頼まれたレビューを、1 つの一覧で見ます。
+**できること**: 登録したリポジトリの変更・自分の PR・ほかの人の PR を、1 つの一覧で見ます。
 
 **要るもの**: `gh auth login` のログイン (GitHub の PR を読むため)。[ghq](https://github.com/x-motemen/ghq) があると、場所を自動で見つけます。
 
