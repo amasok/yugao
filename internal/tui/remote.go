@@ -92,6 +92,11 @@ type Remote struct {
 	ch    chan remoteMsg
 	notes chan remoteNoteMsg
 	wait  time.Duration
+	// quits are the requests to close (remote_quit.go), handed over only when the view waits;
+	// ending is closed once it decided to.
+	quits   chan quitMsg
+	ending  chan struct{}
+	endOnce sync.Once
 
 	mu     sync.Mutex // the replacing of what waits in ch; and the fields below
 	inside bool
@@ -135,7 +140,8 @@ func (r *Remote) Where() []string {
 
 // NewRemote makes the TUI's side of its socket.
 func NewRemote() *Remote {
-	return &Remote{ch: make(chan remoteMsg, 1), notes: make(chan remoteNoteMsg, 4), wait: remoteAnswer}
+	return &Remote{ch: make(chan remoteMsg, 1), notes: make(chan remoteNoteMsg, 4), wait: remoteAnswer,
+		quits: make(chan quitMsg), ending: make(chan struct{})}
 }
 
 // RemotePlace is a place given through the socket (tuiopen's Place, which cmd/yugao hands
@@ -234,12 +240,14 @@ func (r *Remote) input(t time.Time) {
 	r.mu.Unlock()
 }
 
-// next waits for the next place or note (nil when ctx ends).
+// next waits for the next place, request to close or note (nil when ctx ends).
 func (r *Remote) next(ctx context.Context) tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case m := <-r.ch:
 			return m
+		case q := <-r.quits:
+			return q
 		case n := <-r.notes:
 			return n
 		case <-ctx.Done():
@@ -509,6 +517,7 @@ func (c *CrossModel) notePlace() {
 // It reports whether msg is to be dropped: a key or a click in remoteSettle after going to
 // a place given.
 func (c *CrossModel) noteInput(msg tea.Msg) (drop bool) {
+	c.noteUse(msg)
 	switch msg.(type) {
 	case tea.KeyPressMsg:
 		now := c.opt.Now()

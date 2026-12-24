@@ -422,6 +422,7 @@ sequenceDiagram
 | `approval show` | `--lane` は無い。変更のレーンを見出しの `レーン <レーン>` と `--json` の `lane` に出す |
 | `yugao` (コマンドなし)・`tui` | その TUI のレーン ([tui.md](tui.md#レーン-lane))。4 承認待ちをそのレーンで絞って始まり、`tui open --lane` で選べる。`YUGAO_LANE` は読まない |
 | `tui open` | 渡す TUI を選ぶ (そのレーンで起動した TUI だけ)。`YUGAO_LANE` は読まない |
+| `tui quit` | 閉じる TUI を選ぶ (そのレーンで起動した TUI だけ)。`YUGAO_LANE` は読まない |
 | `web open` | 横断の web の一覧をそのレーンで絞って開く (`/l/<レーン>`、[web.md](web.md#レーンで絞る))。開く先の引数とは一緒に使えない (終了コード 2)。`YUGAO_LANE` は読まない |
 | ほか | `--lane` を断る (終了コード 2)。`YUGAO_LANE` は読まない |
 
@@ -587,7 +588,7 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 ## tui (人が使う)
 
-`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。ルートの `--lane <レーン>` でレーンを付けて起動すると、4 承認待ちをそのレーンで絞って始まり、下の `yugao tui open --lane` で選べます (同じレーンの TUI が動いていれば終了コード 4。`YUGAO_LANE` は読まない)。前の版の `--name` は無くなりました (別名も無く、`unknown flag` で終了コード 1)。`open` という名前の変更は `yugao tui <owner/name>:open` と書きます。
+`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。ルートの `--lane <レーン>` でレーンを付けて起動すると、4 承認待ちをそのレーンで絞って始まり、下の `yugao tui open --lane` で選べます (同じレーンの TUI が動いていれば終了コード 4。`YUGAO_LANE` は読まない)。前の版の `--name` は無くなりました (別名も無く、`unknown flag` で終了コード 1)。`open`・`quit` という名前の変更は `yugao tui <owner/name>:open`・`yugao tui <owner/name>:quit` と書きます。
 
 ### tui open (動いている TUI に開く先を渡す)
 
@@ -648,14 +649,61 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | 3 | TUI が動いていない (レーンの TUI・`--to` の pid も)・レーンのソケットが別のレーン (`lane_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
 | 1 | そのほか (答えの形が違う・5 秒で答えない) |
 
+### tui quit (動いている TUI を、書きかけが無ければ閉じる)
+
+```sh
+yugao tui quit [--lane <レーン> | --to <pid>] [--json]
+```
+
+動いている `yugao tui` を、その画面で `q` を押したのと同じに閉じ、プロセスが終わるのを待ちます。yugao を新しい版にしたあと、古いまま動いている TUI を起こし直すためのものです。書きかけ・問い・選びかけ・確認画面があるとき、送信・取り込み・書き込みの途中のとき、最後の操作 (キー・貼り付け・クリック・ホイール) から 2 秒たっていないときは閉じません。そのとき TUI は何も変わらず、あとで閉じることもありません。無理に閉じる方法はありません。
+
+- 選ばれる TUI: `--lane` (ルートのフラグ。`YUGAO_LANE` は読まない) はそのレーンで起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (レーンのある TUI も)。どちらも無ければ、レーンの無い TUI が 1 つだけ動いているときにそれ。2 つ以上なら (答えない TUI も数える)、どれも閉じずに断ります (`ambiguous`)。`tui open` のように最後に操作したものを選ぶことはしません。
+- 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-a, pid 48213) を閉じました` など)。`--json` は標準出力に 1 行です。
+
+```json
+{"v":1,"state":"closed","pid":48213,"lane":"prj-a"}
+{"v":1,"state":"kept","reason":"writing","pid":48213,"lane":"prj-a"}
+{"v":1,"state":"kept","reason":"ambiguous","lane":"","candidates":2}
+{"v":1,"state":"not_running","lane":"prj-a"}
+```
+
+| `state` | 意味 | 終了コード |
+|---|---|---|
+| `closed` | 閉じて、プロセスが終わり、レーンも空いた。**同じレーンで起こし直してよいのは、このときだけ** | 0 |
+| `kept` | 閉じなかった。わけは `reason` | 2 |
+| `not_running` | 閉じる TUI が動いていない (レーンのソケットが別のレーンか別の設定で答えたら `reason` に `lane_mismatch`・`other_home`)。Windows でも | 3 |
+| `closing` | 終わり始めたが、10 秒たってもプロセスが残っている | 1 |
+
+| `kept` の `reason` | 意味 | すること |
+|---|---|---|
+| `writing` | 書きかけ・問い・選びかけ・確認画面がある (`--list --json` の `activity` と同じ) | 利用者が終えるのを待つ |
+| `busy` | 送信・取り込み・書き込み・画面の移動の途中 | 少し待って打ち直す |
+| `recent_input` | 最後の操作から 2 秒たっていない | 少し待って打ち直す |
+| `off` | `[ui] remote_open = false` で外からの頼みを断っている | その画面で `q` を押す |
+| `not_answering` | 時間のうちに答えない。閉じたかどうかは分からない | 少し待って `tui quit` を打ち直す。`closed` か `not_running` になるまで、閉じたとみなさない (`tui open --list` に、答えない TUI は出ない) |
+| `old_tui` | 外から閉じられない古い版 | その画面で `q` を押す。次からは外から閉じられる |
+| `ambiguous` | あてはまる TUI が 2 つ以上 (`candidates`) | `--lane` か `--to` で選ぶ |
+| (無い) | 知らないわけ | 閉じていないものとして扱う |
+
+そのほかの終了コード: 形の誤り (引数がある・知らないフラグ・`--lane` と `--to` の両方・正の数でない `--to`) は 2、答えの形が違うなどは 1 で、どちらも標準出力には何も出しません。
+
+```sh
+# レーンの TUI を新しい版で起こし直す (閉じられたときだけ)
+yugao tui quit --lane prj-a && yugao tui --lane prj-a
+```
+
+- 閉じると決めたあとに打った字は TUI に入らず、戻ったシェルに入ることがあります。
+- 承認したがまだ GitHub に送っていない操作は、`q` で閉じたときと同じく残り、次に TUI を起動したときに送ります。
+- 前の版の CLI では、`yugao tui quit` は `quit` という名前の変更を開く意味になります。外のツールから呼ぶときは、先に `yugao version` を確かめてください。
+
 ## 終了コード
 
 | コード | わけ |
 |---|---|
 | 0 | できた |
-| 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `--lane`・`YUGAO_LANE` の形の誤り、`--lane` を持たないコマンドの `--lane` (何もしていない)。`review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・レーンの TUI が答えない・`--approvals` と開く先の両方 |
-| 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
+| 1 | できなかった (メッセージに、わけとすることが出ます)。`tui quit` の `closing` (終わる途中のまま 10 秒たった) |
+| 2 | `--lane`・`YUGAO_LANE` の形の誤り、`--lane` を持たないコマンドの `--lane` (何もしていない)。`review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・レーンの TUI が答えない・`--approvals` と開く先の両方。`tui quit` で閉じなかった (`kept`)・形の誤り |
+| 3 | `review wait` の時間切れ。`tui open`・`tui quit` の TUI が動いていない |
 | 4 | `yugao tui --lane` のレーンの TUI がもう動いている (端末を取っていない) |
 
 ## PR を出すこと

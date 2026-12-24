@@ -27,6 +27,7 @@ func (d *fromDesk) Deliver(_ tuiopen.Place, from string, _ time.Time) (string, s
 func (*fromDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (*fromDesk) Where() []string                 { return nil }
 func (*fromDesk) Activity() string                { return tuiopen.ActivityIdle }
+func (*fromDesk) Quit(time.Time) (bool, string)   { return false, "" }
 func (*fromDesk) Remade(string)                   {}
 func (*fromDesk) GaveUp(string)                   {}
 

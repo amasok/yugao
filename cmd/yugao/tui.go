@@ -61,7 +61,7 @@ func tuiCommand(e env.Env) *cobra.Command {
 	hTUI.set(cmd)
 	cmd.Flags().BoolVar(&approvals, "approvals", false, hl(hTUIApprovals))
 	cli.MarkLane(cmd, cli.LaneFlag) // the TUI's lane (#221): --lane only, YUGAO_LANE not read
-	cmd.AddCommand(tuiOpenCommand(e))
+	cmd.AddCommand(tuiOpenCommand(e), tuiQuitCommand(e))
 	return cmd
 }
 

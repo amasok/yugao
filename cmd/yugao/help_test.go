@@ -89,12 +89,12 @@ func checkRootCommandsHelp(t *testing.T, l i18n.Lang) {
 	}
 }
 
-// Every command cmd/yugao makes (the root, version, tui, tui open, mcp, web, web open)
+// Every command cmd/yugao makes (the root, version, tui, tui open, tui quit, mcp, web, web open)
 // and cobra's help and completion print their --help in the language (Issue #46,
 // openspec/changes/archive/2026-12-20-i18n/design.md 4.7): in English with no Japanese; in Japanese with the
 // Japanese Short, Long and flags' usage, cobra's headings and -h in Japanese.
 func TestHelpOfEveryRootCommandInBothLanguages(t *testing.T) {
-	paths := [][]string{{}, {"version"}, {"tui"}, {"tui", "open"}, {"mcp"}, {"web"}, {"web", "open"},
+	paths := [][]string{{}, {"version"}, {"tui"}, {"tui", "open"}, {"tui", "quit"}, {"mcp"}, {"web"}, {"web", "open"},
 		{"help"}, {"completion"}, {"completion", "bash"}, {"completion", "zsh"}}
 	// help renders path's --help with a new root, in the language of the test.
 	help := func(t *testing.T, path []string) (*cobra.Command, string) {

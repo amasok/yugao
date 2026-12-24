@@ -2,7 +2,7 @@ package tui
 
 import tea "charm.land/bubbletea/v2"
 
-// What the TUI is doing, told to a caller of its socket (Issue #309, openspec/changes/tui-quit
+// What the TUI is doing, told to a caller of its socket (Issue #309, openspec/changes/archive/2026-12-24-tui-quit
 // design.md 3.1・3.2 章): whether closing it now would lose something. It looks at more than
 // typing() does (which only decides whether to go to a place given), and changes nothing of
 // it.
@@ -27,9 +27,12 @@ func (c *CrossModel) activity() string {
 }
 
 // writing reports whether something the user has not finished would be gone with the TUI:
-// typed, asked, chosen, or on its way to be asked.
+// typed, asked, chosen, or on its way to be asked. The screen of the repository started in
+// is looked at behind the dashboard too: it is left as it was, and what was chosen on its
+// screen to send (sendKept), or an input opened by a key right after the one that left it, is
+// there when the user goes back.
 func (c *CrossModel) writing() bool {
-	return c.unfinished() || c.late != nil || c.inner != nil && c.inner.unsaved()
+	return c.unfinished() || c.late != nil || c.inner != nil && c.inner.unsaved() || c.here != nil && c.here.unsaved()
 }
 
 // unsaved is writing of the screen gone into: also a group's screen (what was chosen for

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What the TUI is doing, told to its socket (#309, openspec/changes/tui-quit design.md
+// What the TUI is doing, told to its socket (#309, openspec/changes/archive/2026-12-24-tui-quit design.md
 // 3.1・3.2 章). The fields typing() looks at are in TestRemoteTypingFields.
 
 func bareModel() *Model {
@@ -40,11 +40,18 @@ func TestActivityRows(t *testing.T) {
 		set  func(c *CrossModel)
 		want string
 	}{
-		"a group's screen":           {inner(func(m *Model) { m.pushView(&groupView{}) }), activityWriting},
-		"the screen to send left":    {inner(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
-		"a late question":            {func(c *CrossModel) { c.late = &crossLate{} }, activityWriting},
-		"a late question inside":     {inner(func(m *Model) { m.late = &lateAsk{} }), activityWriting},
-		"a late screen inside":       {inner(func(m *Model) { m.lateScr = &lateScreen{at: &asked{}} }), activityWriting},
+		"a group's screen":        {inner(func(m *Model) { m.pushView(&groupView{}) }), activityWriting},
+		"the screen to send left": {inner(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
+		"a late question":         {func(c *CrossModel) { c.late = &crossLate{} }, activityWriting},
+		"a late question inside":  {inner(func(m *Model) { m.late = &lateAsk{} }), activityWriting},
+		"a late screen inside":    {inner(func(m *Model) { m.lateScr = &lateScreen{at: &asked{}} }), activityWriting},
+		"left behind to send":     {here(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
+		"an input left behind":    {here(func(m *Model) { m.input = &inputState{} }), activityWriting},
+		"a question left behind":  {here(func(m *Model) { m.confirm = &confirmState{} }), activityWriting},
+		"behind another repository's": {func(c *CrossModel) {
+			inner(func(*Model) {})(c)
+			here(func(m *Model) { m.sendKept = &sendAllView{} })(c)
+		}, activityWriting},
 		"read again inside":          {inner(func(m *Model) { m.refreshing = 1 }), activityBusy},
 		"sending behind":             {here(func(m *Model) { m.sending = true }), activityBusy},
 		"syncing behind":             {here(func(m *Model) { m.gh.syncing = map[string]bool{"chg": true} }), activityBusy},

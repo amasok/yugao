@@ -422,6 +422,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
 | `yugao` (no command), `tui` | the TUI's lane ([tui.md](tui.md#lanes-lane)). Section 4 starts narrowed to it, and `tui open --lane` chooses the TUI by it. `YUGAO_LANE` is not read |
 | `tui open` | chooses the TUI to give it to (only the one started with that lane). `YUGAO_LANE` is not read |
+| `tui quit` | chooses the TUI to close (only the one started with that lane). `YUGAO_LANE` is not read |
 | `web open` | opens the cross-repo web's list narrowed to the lane (`/l/<lane>`, [web.md](web.md#narrowing-by-lane)). Not given with a place to open (exit code 2). `YUGAO_LANE` is not read |
 | others | refuse `--lane` (exit code 2) and do not read `YUGAO_LANE` |
 
@@ -587,7 +588,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 ## tui (for people)
 
-`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with the root's `--lane <lane>`, its section 4 starts narrowed to that lane and `yugao tui open --lane` below can choose it (exit code 4 when a TUI of that lane runs already; `YUGAO_LANE` is not read). The `--name` of before is gone (no alias: `unknown flag`, exit code 1). A change named `open` is pointed at as `yugao tui <owner/name>:open`.
+`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with the root's `--lane <lane>`, its section 4 starts narrowed to that lane and `yugao tui open --lane` below can choose it (exit code 4 when a TUI of that lane runs already; `YUGAO_LANE` is not read). The `--name` of before is gone (no alias: `unknown flag`, exit code 1). A change named `open` or `quit` is pointed at as `yugao tui <owner/name>:open` or `yugao tui <owner/name>:quit`.
 
 ### tui open (giving a running TUI a place to open)
 
@@ -648,14 +649,61 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | 3 | no TUI runs (the one of the lane, the one of `--to` too), the lane's socket answers with another lane (`lane_mismatch`) or other settings (`other_home`), Windows |
 | 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 
+### tui quit (closing a running TUI when nothing is being written)
+
+```sh
+yugao tui quit [--lane <lane> | --to <pid>] [--json]
+```
+
+It closes a running `yugao tui` as pressing `q` in it does, and waits for its process to end: for starting again a TUI still running the old version after yugao was updated. The TUI stays when something is being written, asked, chosen or confirmed in it, when it is sending, syncing or writing, and within 2 seconds of its last use (a key, a paste, a click, the wheel). Nothing of it changes then, and it does not close later. There is no way to force it.
+
+- The TUI chosen: `--lane` (the root's flag; `YUGAO_LANE` is not read) only the TUI started with that lane. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (TUIs with a lane too). Without either, the TUI with no lane when only one runs. With more than one (a TUI that does not answer counts), none is closed (`ambiguous`): the last used is not chosen, as `tui open` does.
+- Output: without `--json`, one line on the standard error (`closed yugao tui (prj-a, pid 48213)` and so on). With `--json`, one line on the standard output.
+
+```json
+{"v":1,"state":"closed","pid":48213,"lane":"prj-a"}
+{"v":1,"state":"kept","reason":"writing","pid":48213,"lane":"prj-a"}
+{"v":1,"state":"kept","reason":"ambiguous","lane":"","candidates":2}
+{"v":1,"state":"not_running","lane":"prj-a"}
+```
+
+| `state` | Meaning | Exit code |
+|---|---|---|
+| `closed` | it closed, its process ended and its lane is free. **Start a TUI again on the same lane after this only** | 0 |
+| `kept` | it stayed; why is in `reason` | 2 |
+| `not_running` | there is no TUI to close (`reason` is `lane_mismatch` or `other_home` when the lane's socket answers with another lane or other settings). Also on Windows | 3 |
+| `closing` | it began to end, and its process is still there after 10 seconds | 1 |
+
+| `reason` of `kept` | Meaning | What to do |
+|---|---|---|
+| `writing` | something is being written, asked or chosen, or a confirmation screen is open (as `activity` of `--list --json`) | wait for the user to finish |
+| `busy` | something is being sent, synced or written, or a screen is being opened | try again a little later |
+| `recent_input` | it was used within the last 2 seconds | try again a little later |
+| `off` | `[ui] remote_open = false`: it takes nothing from outside | press `q` in it |
+| `not_answering` | it did not answer in time: whether it closed is not known | run `tui quit` again a little later, and do not take it as closed until `closed` or `not_running` (`tui open --list` leaves out a TUI that does not answer) |
+| `old_tui` | an older version that cannot be closed from outside | press `q` in it; from the next one on it can be |
+| `ambiguous` | more than one TUI it may be (`candidates`) | choose with `--lane` or `--to` |
+| (none) | a reason not known | take it as not closed |
+
+Other exit codes: 2 for a wrong form (an argument, an unknown flag, both `--lane` and `--to`, a `--to` not a positive number), 1 for an answer of a wrong form and the like; both print nothing on the standard output.
+
+```sh
+# start the TUI of a lane again with the new version (only when it closed)
+yugao tui quit --lane prj-a && yugao tui --lane prj-a
+```
+
+- What is typed after it decided to close does not go into the TUI, and may go into the shell that comes back.
+- Operations approved but not yet sent to GitHub stay, as when closing with `q`, and are sent when a TUI is started next.
+- With a CLI of a former version, `yugao tui quit` means opening a change named `quit`. An outside tool looks at `yugao version` first.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | Could not be done (the message says why and what to do) |
-| 2 | `--lane` or `YUGAO_LANE` not of the form, or `--lane` given to a command that does not take it (nothing was done); `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository (the TUI did not open); `tui open` was refused by the TUI, got a wrong form or `--approvals` with a place, or the TUI of its lane does not answer |
-| 3 | `review wait` timed out; `tui open` found no TUI running |
+| 1 | Could not be done (the message says why and what to do); `closing` of `tui quit` (still ending after 10 seconds) |
+| 2 | `--lane` or `YUGAO_LANE` not of the form, or `--lane` given to a command that does not take it (nothing was done); `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository (the TUI did not open); `tui open` was refused by the TUI, got a wrong form or `--approvals` with a place, or the TUI of its lane does not answer; `tui quit` did not close the TUI (`kept`) or got a wrong form |
+| 3 | `review wait` timed out; `tui open` or `tui quit` found no TUI running |
 | 4 | a TUI of the lane of `yugao tui --lane` runs already (the terminal was not taken) |
 
 ## Opening PRs

@@ -156,7 +156,7 @@ type TUIInfo struct {
 	Folder      string `json:"folder"`
 	LastInputAt string `json:"last_input_at"`
 	// Version and Activity (idle, writing, busy) are in --list --json only, and left out of
-	// a TUI that did not say them (#309, openspec/changes/tui-quit design.md 1.2).
+	// a TUI that did not say them (#309, openspec/changes/archive/2026-12-24-tui-quit design.md 1.2).
 	Version  string `json:"version,omitempty"`
 	Activity string `json:"activity,omitempty"`
 }
@@ -186,6 +186,20 @@ type TUIOpened struct {
 	// web: true only (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1.3). The CLI leaves
 	// it empty.
 	Via string `json:"via,omitempty"`
+}
+
+// TUIQuit is what `yugao tui quit --json` answers (#308, openspec/changes/archive/2026-12-24-tui-quit design.md
+// 1.1): whether the TUI closed, and why not.
+type TUIQuit struct {
+	V     int    `json:"v"`
+	State string `json:"state"` // closed, kept, closing, not_running
+	// Reason of kept: writing, busy, recent_input, off, not_answering, old_tui, ambiguous (""
+	// when the TUI said another); of not_running: lane_mismatch, other_home, or "".
+	Reason string `json:"reason,omitempty"`
+	PID    int    `json:"pid,omitempty"` // of the TUI, once it is one
+	Lane   string `json:"lane"`
+	// Candidates is how many TUIs it may have been (ambiguous only).
+	Candidates int `json:"candidates,omitempty"`
 }
 
 // TUIList is `yugao tui open --list --json`: the running TUIs, the last used first.

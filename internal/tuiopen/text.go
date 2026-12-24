@@ -38,7 +38,28 @@ var (
 		"--approvals and --approvals-lane cannot be used with a place to open or --approval")
 	TextBadApprovalsLane = i18n.New("--approvals-lane の形が違います: %s (英数字で始まり、英数字と - _ . の 64 字まで)",
 		"--approvals-lane is not of the form: %s (a letter or digit first, then letters, digits and - _ . up to 64 characters)")
-	TextBadTo    = i18n.New("--to は pid (正の数) です", "--to is a pid (a positive number)")
-	TextFailed   = i18n.New("yugao tui とやりとりできませんでした: %s", "could not talk with yugao tui: %s")
+	TextBadTo  = i18n.New("--to は pid (正の数) です", "--to is a pid (a positive number)")
+	TextFailed = i18n.New("yugao tui とやりとりできませんでした: %s", "could not talk with yugao tui: %s")
+	// `yugao tui quit` (openspec/changes/archive/2026-12-24-tui-quit design.md 1.3).
+	TextQuitClosed  = i18n.New("yugao tui (%s) を閉じました", "closed yugao tui (%s)")
+	TextQuitWriting = i18n.New("yugao tui (%s) は、書きかけか確認の途中のものがあるので閉じませんでした",
+		"did not close yugao tui (%s): something is being written or confirmed in it")
+	TextQuitBusy = i18n.New("yugao tui (%s) は、送信・取り込み・書き込みなどの途中なので閉じませんでした",
+		"did not close yugao tui (%s): it is sending, syncing or writing")
+	TextQuitRecentInput = i18n.New("yugao tui (%s) は、2 秒以内に操作されたので閉じませんでした",
+		"did not close yugao tui (%s): it was used within the last 2 seconds")
+	TextQuitOff = i18n.New("yugao tui (%s) は、外からの頼みを断っています ([ui] remote_open = false)",
+		"yugao tui (%s) takes nothing from outside ([ui] remote_open = false)")
+	TextQuitNotAnswering = i18n.New("yugao tui (%s) が答えません。閉じたか分かりません",
+		"yugao tui (%s) does not answer: whether it closed is not known")
+	TextQuitOldTUI = i18n.New("yugao tui (%s) は古い版で、外から閉じられません。その画面で q を押して閉じてください",
+		"yugao tui (%s) is an older version that cannot be closed from outside: press q in it")
+	TextQuitAmbiguous = i18n.New("yugao tui が %d 個動いています。--lane か --to で選んでください",
+		"%d yugao tui are running: choose one with --lane or --to")
+	TextQuitKept    = i18n.New("yugao tui (%s) は閉じませんでした", "did not close yugao tui (%s)")
+	TextQuitClosing = i18n.New("yugao tui (%s) は終わる途中ですが、まだ残っています",
+		"yugao tui (%s) is closing but has not ended yet")
+	TextQuitArgs = i18n.New("yugao tui quit は引数を取りません (--lane か --to で選びます)",
+		"yugao tui quit takes no argument (choose with --lane or --to)")
 	TextListHead = i18n.New("レーン\tpid\t範囲\tフォルダ\t最後の操作", "LANE\tPID\tSCOPE\tFOLDER\tLAST USED")
 )

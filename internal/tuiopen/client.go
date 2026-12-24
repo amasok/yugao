@@ -29,6 +29,15 @@ import (
 // errBadAnswer: the TUI's answer is not of the form (exit code 1).
 var errBadAnswer = errors.New("the TUI's answer is not of a known form")
 
+// errCut: the connection ended before anything was answered. It is an errBadAnswer, said as
+// one, but for those that ask again (quit.go).
+var errCut error = cutError{}
+
+type cutError struct{}
+
+func (cutError) Error() string        { return errBadAnswer.Error() }
+func (cutError) Is(target error) bool { return target == errBadAnswer }
+
 // List reads the TUIs running with the sockets of dir, home's (design.md 2.3): at most
 // listRead sockets, listAtOnce at a time, for listWait in all; at most listKeep that
 // answered. A socket of a TUI with no lane whose process is gone is removed.
@@ -139,7 +148,7 @@ func peerOf(conn *net.UnixConn) int {
 }
 
 // Statuses asks each TUI of list for its version and what it is doing (#309,
-// openspec/changes/tui-quit design.md 1.2・2 章), and puts them in list: listAtOnce at a
+// openspec/changes/archive/2026-12-24-tui-quit design.md 1.2・2 章), and puts them in list: listAtOnce at a
 // time, for listWait in all. A TUI too old to know status, one that does not answer in time
 // and a value not of its form leave the field "": not known.
 func Statuses(ctx context.Context, list []Running) {
@@ -200,6 +209,9 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {
 			return answer{}, fmt.Errorf("%w: %w", errTimeout, err)
+		}
+		if len(line) == 0 {
+			return answer{}, errCut
 		}
 		return answer{}, errBadAnswer
 	}
@@ -320,7 +332,7 @@ func askLane(ctx context.Context, dir, lane, home string) (Running, error) {
 	defer conn.Close()
 	peer := peerOf(conn)
 	if peer <= 0 {
-		return Running{}, errBadAnswer
+		return Running{}, errCut
 	}
 	a, err := exchange(ctx, conn, request{V: 1, Op: "info", Home: home}, dialWait*3)
 	if err != nil {

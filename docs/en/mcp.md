@@ -68,6 +68,8 @@ The tools are in groups. To keep the client's list of tools (and the description
 | `watch` | not listed | `list_events`, `get_status` |
 | `openspec` | not listed | `get_openspec` |
 
+There is no tool to close a running TUI (a person or a launcher uses `yugao tui quit`: [cli.md](cli.md#tui-quit-closing-a-running-tui-when-nothing-is-being-written)).
+
 Choose the groups with `yugao mcp`'s flag `--tools`, or with `[mcp] tools` in the settings file.
 
 ```sh
