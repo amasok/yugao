@@ -3,7 +3,7 @@
 //
 //   npm run chrome:test [-- <part of a case's name>]
 import assert from 'node:assert/strict';
-import { FakeHost, launch, sleep, until, word } from './lib.mjs';
+import { FakeHost, launch, until, within, word } from './lib.mjs';
 
 const URL42 = 'https://github.com/acme/tasknote/pull/42/files', URL7 = 'https://github.com/acme/tasknote/pull/7';
 const MAC = process.platform === 'darwin';
@@ -70,19 +70,25 @@ const cases = {
     await key({});
     await key({ ...mod, isComposing: true });
     await key({ ...mod, keyCode: 229 });
-    await sleep(200);
-    assert.equal(host.of('say').length, 0);
-    // Twice at once is once.
-    host.hook = async q => { if (q.cmd === 'say') await sleep(300); };
+    // A word in another talk goes the same way, after them: it is the only one that came.
+    await panel.eval(`ask({ type: 'say', repo: 'acme/tasknote', pr: 42, thread: 'th_b', text: '目印' })`);
+    assert.deepEqual(host.of('say').map(q => q.thread), ['th_b']);
+    const asked = () => host.of('say').filter(q => q.thread === 'th_a');
+    // Twice at once is once: all three have come to the worker before the first is answered.
+    const go = host.hold('say');
     await key(mod);
+    assert.ok(await host.until(() => asked().length === 1));
     await panel.eval(`document.querySelector('button.p').click()`);
-    await panel.eval(`ask({ type: 'say', repo: 'acme/tasknote', pr: 42, thread: 'th_a', text: 'それも一致させるには?' })`);
+    const third = panel.eval(`ask({ type: 'say', repo: 'acme/tasknote', pr: 42, thread: 'th_a', text: 'それも一致させるには?' })`);
+    await panel.heard();
+    await go();
+    await third;
     assert.ok(await panel.has('それも一致させるには?', '.talk'));
-    const says = host.of('say');
+    const says = asked();
     assert.equal(says.length, 1);
     assert.deepEqual({ ...says[0], id: 0, mark: '' }, { id: 0, cmd: 'say', repo: 'acme/tasknote', pr: 42, thread: 'th_a', body: 'それも一致させるには?', mark: '' });
     assert.match(says[0].mark, /^[0-9a-f]{32}$/);
-    assert.ok(await until(async () => await panel.value() === ''));
+    assert.ok(await panel.valued(''));
     assert.ok(await panel.has('見張り中: claude-code ・ 返事待ち', '.status'));
     // The answer comes while the talk is in sight: shown, and not told as new.
     host.say('acme/tasknote', 42, 'th_a', 'agent:mcp:claude-code', 'cases.Fold() を使います');
@@ -90,11 +96,10 @@ const cases = {
     assert.ok(await panel.has('cases.Fold()', '.talk'));
     assert.ok(await until(async () => (await page.badge())[0] === ''));
     // The same words again are another question.
-    host.hook = null;
     await panel.setValue('それも一致させるには?');
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 2));
-    assert.notEqual(host.of('say')[1].mark, says[0].mark);
+    assert.ok(await host.until(() => asked().length === 2));
+    assert.notEqual(asked()[1].mark, says[0].mark);
   },
 
   async 'the mark counts the talks answered since shown'({ panel, host, page }) {
@@ -133,14 +138,14 @@ const cases = {
     assert.deepEqual(host.of('sent').map(q => q.mark), [first.mark]);
     assert.equal(host.of('say').length, 1); // nothing is sent again by itself
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 2));
+    assert.ok(await host.until(() => host.of('say').length === 2));
     assert.equal(host.of('say')[1].mark, first.mark);
     // Another text is another sending.
     assert.ok(await panel.has('送れていませんでした', '.status'));
     host.hook = null;
     await panel.setValue('書き直した質問');
     await panel.click('button.p');
-    assert.ok(await until(() => host.of('say').length === 3));
+    assert.ok(await host.until(() => host.of('say').length === 3));
     assert.notEqual(host.of('say')[2].mark, first.mark);
     assert.ok(await panel.has('書き直した質問', '.talk'));
   },
@@ -156,7 +161,7 @@ const cases = {
     };
     await panel.click('button.p');
     assert.ok(await panel.has('届いていた質問', '.talk'));
-    assert.ok(await until(async () => await panel.value() === ''));
+    assert.ok(await panel.valued(''));
     assert.equal(host.of('say').length, 1);
   },
 
@@ -173,7 +178,7 @@ const cases = {
     assert.equal(new Set(marks).size, 1);
     host.hook = null;
     await panel.click('button.p'); // the mark refused as used is not used again
-    assert.ok(await until(() => host.of('say').length === 6));
+    assert.ok(await host.until(() => host.of('say').length === 6));
     assert.notEqual(host.of('say')[5].mark, marks[0]);
     await panel.setValue('あ'.repeat(5462)); // 16,386 bytes
     assert.ok(await panel.has('長すぎます', '.status'));
@@ -196,31 +201,34 @@ const cases = {
     host.changed('acme/tasknote', 42);
     assert.ok(await until(async () => (await page.badge())[0] === '1'));
     const starts = host.starts;
-    const { targetInfos } = await browser.cdp.send('Target.getTargets');
-    await browser.cdp.send('Target.closeTarget', { targetId: targetInfos.find(t => t.type === 'service_worker').targetId });
-    await sleep(500);
+    await browser.stopWorker(host);
     await panel.click('.row', '14 行目');
-    assert.ok(await until(async () => await panel.value() === '書きかけ'));
-    assert.ok(await until(() => host.starts > starts));
-    const again = await until(() => browser.context.serviceWorkers().at(-1));
+    assert.ok(await panel.valued('書きかけ'));
+    assert.ok(await host.until(() => host.starts > starts));
+    const again = browser.context.serviceWorkers().at(-1);
     assert.ok(await until(() => again.evaluate(async () => (await Promise.all(Object.keys(kept.tabs).map(id => chrome.action.getBadgeText({ tabId: Number(id) })))).includes('1'))));
   },
 
   async 'two panels write one draft, and send it once'({ browser, panel, host }) {
+    const opened = browser.context.waitForEvent('page');
     const { targetId } = await browser.cdp.send('Target.createTarget', { url: `${URL42}?w=1`, newWindow: true });
-    const second = await until(() => browser.context.pages().find(p => p.url().endsWith('?w=1')));
+    const second = await opened;
+    await second.waitForURL(u => u.search === '?w=1');
     await second.waitForLoadState();
     const right = await browser.openPanel(second);
     await panel.click('.row', '14 行目');
     await right.click('.row', '14 行目');
     await right.eval(`document.querySelector('textarea').blur()`);
     await panel.type('なぜ');
-    assert.ok(await until(async () => await right.value() === 'なぜ'));
-    host.hook = async q => { if (q.cmd === 'say') await sleep(300); };
-    await Promise.all([panel.eval(`document.querySelector('button.p').click()`), right.eval(`document.querySelector('button.p').click()`)]);
+    assert.ok(await right.valued('なぜ'));
+    const go = host.hold('say');
+    await Promise.all([panel, right].map(p => p.eval(`document.querySelector('button.p').click()`)));
+    await Promise.all([panel.heard(), right.heard()]);
+    assert.ok(await host.until(() => host.of('say').length === 1));
+    await go();
     for (const p of [panel, right]) {
       assert.ok(await p.has('なぜ', '.talk'));
-      assert.ok(await until(async () => await p.value() === ''));
+      assert.ok(await p.valued(''));
     }
     assert.equal(host.of('say').length, 1);
     await browser.cdp.send('Target.closeTarget', { targetId });
@@ -233,7 +241,7 @@ const cases = {
     // Without loading a page, as GitHub moves.
     await page.evaluate(u => history.pushState({}, '', u), URL7);
     assert.ok(await panel.has('別の PR'));
-    assert.deepEqual(await until(() => host.of('watch').at(-1).prs.some(p => p.pr === 7) && host.of('watch').at(-1).prs), [{ repo: 'acme/tasknote', pr: 7 }]);
+    assert.deepEqual(await host.until(() => host.of('watch').at(-1).prs.some(p => p.pr === 7) && host.of('watch').at(-1).prs), [{ repo: 'acme/tasknote', pr: 7 }]);
     await page.evaluate(() => history.back());
     assert.ok(await panel.has('filter_test.go'));
     await page.goto('https://github.com/acme/tasknote/pulls');
@@ -271,7 +279,7 @@ const cases = {
     pr.places.th_b.refuse = 'not_shown';
     pr.places.th_b.proposal = true;
     host.changed('acme/tasknote', 42);
-    await sleep(300);
+    assert.ok(await panel.when(`view.talks?.talks.find(t => t.thread === 'th_b')?.proposal`));
     await open('14 行目', 'TUI で下書きを渡して');
     await panel.click('.row', '32 行目');
     assert.ok(await panel.has('案があります。TUI で開いてください', 'main'));
@@ -294,36 +302,53 @@ const cases = {
     }
   },
 
-  async 'no host: a few tries, then the user\'s button'({ panel, host }) {
+  'no host: a few tries, then the user\'s button': { clock: true, async f({ browser, panel, host }) {
     assert.ok(await panel.has('filter_test.go'));
+    await browser.worker.evaluate(() => clock.stop());
+    // ahead gives whether the worker has a host, or is starting one, after ms.
+    const ahead = ms => browser.worker.evaluate(ms => clock.ahead(ms).then(() => !!port), ms);
     host.up = false;
     const starts = host.starts;
     host.cut();
-    assert.ok(await panel.has('yugao につながりません。端末で yugao chrome install', '#foot'));
-    assert.ok(await until(() => host.starts === starts + 5));
-    await sleep(500);
+    for (const [i, wait] of [1000, 5000, 30000, 30000, 30000].entries()) {
+      assert.ok(await browser.working(`kept.link.state === 'retry' && kept.link.fails === ${i + 1}`), String(i));
+      assert.ok(await panel.has('yugao につながりません。端末で yugao chrome install', '#foot'));
+      assert.equal(await ahead(wait - 1), false, `before ${wait}`);
+      assert.equal(await ahead(1), true, `after ${wait}`);
+      assert.ok(await host.until(() => host.starts === starts + i + 1));
+    }
+    // Given up, however long it is.
+    assert.ok(await browser.working(`kept.link.state === 'down'`));
+    assert.equal(await ahead(600000), false);
     assert.equal(host.starts, starts + 5);
+    assert.ok(await panel.has('yugao につながりません。端末で yugao chrome install', '#foot'));
     assert.ok((await panel.text()).includes('filter_test.go')); // what was read stays
     host.up = true;
     await panel.click('button', 'もう一度確かめる');
     assert.ok(await panel.has('手元に残っています', '#foot'));
+    assert.ok(await browser.working(`kept.link.state === 'ok'`)); // the panel shows it from when it is tried
     assert.equal(host.starts, starts + 6);
     // What was written meanwhile is read.
     host.cut();
     host.say('acme/tasknote', 42, 'th_b', 'user:tui', '切れている間に');
-    assert.ok(await panel.click('.row', '32 行目') ?? true);
+    assert.ok(await browser.working(`kept.link.state === 'retry'`));
+    assert.equal(await ahead(1000), true);
+    await panel.click('.row', '32 行目');
     assert.ok(await panel.has('切れている間に', '.talk'));
-  },
+  } },
 
-  async 'another version stops'({ panel, host }) {
+  'another version stops': { clock: true, async f({ browser, panel, host }) {
     assert.ok(await panel.has('filter_test.go'));
+    await browser.worker.evaluate(() => clock.stop());
     host.match = false;
     const starts = host.starts;
     host.cut();
+    assert.ok(await browser.working(`kept.link.state === 'retry'`));
+    await browser.worker.evaluate(() => clock.ahead(1000));
     assert.ok(await panel.has('版が違います。yugao chrome install のあと', '#foot'));
-    await sleep(400);
+    assert.equal(await browser.worker.evaluate(() => clock.ahead(600000).then(() => !!port)), false);
     assert.equal(host.starts, starts + 1);
-  },
+  } },
 
   async 'a page gets nothing'({ browser, panel, page, host }) {
     assert.ok(await panel.has('filter_test.go'));
@@ -332,8 +357,9 @@ const cases = {
     assert.equal(await page.evaluate(async id => {
       const f = document.createElement('iframe');
       f.src = `chrome-extension://${id}/panel.html`;
+      const over = new Promise(r => { f.onload = r; });
       document.body.append(f);
-      await new Promise(r => setTimeout(r, 500));
+      await over; // refused, or not
       return fetch(`chrome-extension://${id}/words.js`).then(() => 'read', () => 'no');
     }, id), 'no');
     // Whom the worker answers, by what Chrome says of the sender.
@@ -358,18 +384,20 @@ const cases = {
   },
 };
 
-// run runs one case in a browser of its own, with the waits before a new connection cut short.
-async function run(name, f) {
+// run runs one case in a browser of its own, with the waits before a new connection cut short;
+// or, with clock, as they are, and the case moves the clock on.
+async function run(name, c) {
+  const { f, clock } = typeof c === 'function' ? { f: c } : c;
   const host = await new FakeHost().start();
   host.prs['acme/tasknote#42'] = sample();
-  const browser = await launch({ native: host.script });
+  const browser = await launch({ native: host.script, clock });
   try {
-    await browser.worker.evaluate(() => { WAITS.fill(50); });
+    if (!clock) await browser.worker.evaluate(() => { WAITS.fill(50); });
     const p = await browser.openPage(URL42);
     const panel = await browser.openPanel(p);
     const page = { badge: () => browser.badge(p), front: () => p.bringToFront(), evaluate: (...a) => p.evaluate(...a), goto: u => p.goto(u), reload: () => p.reload() };
     assert.ok(await panel.has('filter_test.go'), 'the list, in Japanese');
-    await f({ host, browser, page, panel });
+    assert.ok(await within(120000, f({ host, browser, page, panel }).then(() => true)), 'the case does not end');
     // Nothing of the talks, nor an error, is in any console.
     assert.deepEqual(browser.said.filter(s => !s.includes('chrome-extension://') || s.includes('exception')), []);
   } catch (e) {
