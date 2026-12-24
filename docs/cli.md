@@ -680,7 +680,7 @@ yugao tui quit [--lane <レーン> | --to <pid>] [--json]
 | `busy` | 送信・取り込み・書き込み・画面の移動の途中 | 少し待って打ち直す |
 | `recent_input` | 最後の操作から 2 秒たっていない | 少し待って打ち直す |
 | `off` | `[ui] remote_open = false` で外からの頼みを断っている | その画面で `q` を押す |
-| `not_answering` | 時間のうちに答えない。閉じたかどうかは分からない | `tui open --list` で確かめる |
+| `not_answering` | 時間のうちに答えない。閉じたかどうかは分からない | 少し待って `tui quit` を打ち直す。`closed` か `not_running` になるまで、閉じたとみなさない (`tui open --list` に、答えない TUI は出ない) |
 | `old_tui` | 外から閉じられない古い版 | その画面で `q` を押す。次からは外から閉じられる |
 | `ambiguous` | あてはまる TUI が 2 つ以上 (`candidates`) | `--lane` か `--to` で選ぶ |
 | (無い) | 知らないわけ | 閉じていないものとして扱う |

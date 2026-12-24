@@ -680,7 +680,7 @@ It closes a running `yugao tui` as pressing `q` in it does, and waits for its pr
 | `busy` | something is being sent, synced or written, or a screen is being opened | try again a little later |
 | `recent_input` | it was used within the last 2 seconds | try again a little later |
 | `off` | `[ui] remote_open = false`: it takes nothing from outside | press `q` in it |
-| `not_answering` | it did not answer in time: whether it closed is not known | look with `tui open --list` |
+| `not_answering` | it did not answer in time: whether it closed is not known | run `tui quit` again a little later, and do not take it as closed until `closed` or `not_running` (`tui open --list` leaves out a TUI that does not answer) |
 | `old_tui` | an older version that cannot be closed from outside | press `q` in it; from the next one on it can be |
 | `ambiguous` | more than one TUI it may be (`candidates`) | choose with `--lane` or `--to` |
 | (none) | a reason not known | take it as not closed |

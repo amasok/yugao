@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -275,7 +276,9 @@ func TestQuitHelperTUI(t *testing.T) {
 	}
 	srv.Close()
 	wait, _ := time.ParseDuration(os.Getenv("YUGAO_TEST_QUIT_WAIT"))
-	time.Sleep(wait)
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		runtime.GC() // (closes a connection nothing holds)
+	}
 	os.Exit(0)
 }
 
