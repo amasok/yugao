@@ -125,7 +125,9 @@ func TestGuardBusy(t *testing.T) {
 		was, id := m.top(), m.changeID
 		for _, s := range []string{"y", "esc", "H", "L", "g", "h", "q", "y"} {
 			_, cmd := m.Update(keyMsg(s))
-			hand(m, msgsOf(cmd))
+			if s != "g" { // (its command only forgets it when no second letter comes)
+				hand(m, msgsOf(cmd))
+			}
 			if p.n != 0 {
 				t.Fatalf("%s approved again", s)
 			}

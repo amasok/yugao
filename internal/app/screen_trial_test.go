@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -98,8 +99,10 @@ type movedRows struct {
 	reply    func(r *review.GHReply)
 	edit     func(e *review.PREdit)
 	link     func(p *review.LinkProposal)
-	noReply  string // the draft with this id is gone
-	noEdit   bool   // the rewrite proposed is gone
+	noReply  string               // the draft with this id is gone
+	noEdit   bool                 // the rewrite proposed is gone
+	op       *outbox.Op           // one more operation of the change
+	newLink  *review.LinkProposal // a link proposed
 }
 
 // movedTx reads the rows as movedRows has them.
@@ -161,7 +164,20 @@ func (tx movedTx) LinkProposal(id review.ChangeID) (review.LinkProposal, bool, e
 	if tx.moved.link != nil {
 		tx.moved.link(&p)
 	}
+	if tx.moved.newLink != nil {
+		return *tx.moved.newLink, true, err
+	}
 	return p, ok, err
+}
+
+func (tx movedTx) OpsOfChange(id review.ChangeID) ([]outbox.Op, error) {
+	ops, err := tx.Tx.OpsOfChange(id)
+	if tx.moved.op != nil {
+		o := *tx.moved.op
+		o.ChangeID = string(id)
+		ops = append(ops, o)
+	}
+	return ops, err
 }
 
 func asJSON(v any) string {
