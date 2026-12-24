@@ -21,10 +21,10 @@ import (
 func TestSocketAttackLineFormsAfterTheMove(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[:1])
 	p := ss.Paths()[0]
-	good := `{"v":1,"op":"url","path":"/"}`
+	good := se.raw(`{"v":1,"op":"url","path":"/"}`)
 
 	t.Run("bytes after the newline", func(t *testing.T) {
 		before := tokenCount(c)
@@ -68,7 +68,7 @@ func TestSocketAttackLineFormsAfterTheMove(t *testing.T) {
 func TestSocketAttackCloseRacesAndContext(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ctx, cancel := context.WithCancel(context.Background())
 	ss, err := ServeSockets(ctx, se.dirs, c.srv)
 	if err != nil {
@@ -99,7 +99,7 @@ func TestSocketAttackCloseRacesAndContext(t *testing.T) {
 func TestSocketAttackContextRemovesSockets(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ctx, cancel := context.WithCancel(context.Background())
 	ss, err := ServeSockets(ctx, se.dirs, c.srv)
 	if err != nil {

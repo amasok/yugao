@@ -55,10 +55,10 @@ func tokenCount(c *crossFixture) int {
 func TestSocketAttackRequestSizeBoundary(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[:1])
 	p := ss.Paths()[0]
-	base := `{"v":1,"op":"url","path":"/"}`
+	base := se.raw(`{"v":1,"op":"url","path":"/"}`)
 	pad := func(total int) []byte { return []byte(base + strings.Repeat(" ", total-len(base)-1) + "\n") }
 	line, _ := rawAsk(t, p, pad(maxSocketRequest))
 	if a := answerOf(t, line); a.Error != "" || a.URL == "" {
@@ -80,7 +80,7 @@ func TestSocketAttackRequestSizeBoundary(t *testing.T) {
 func TestSocketAttackStalledRequest(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[:1])
 	line, d := rawAsk(t, ss.Paths()[0], []byte(`{"v":1,"op":"url"`))
 	if d > 5*time.Second {
@@ -99,7 +99,7 @@ func TestSocketAttackBadFormsMakeNothing(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
 	o := &opened{}
-	c := newCross(t, func(opt *Options) { opt.OpenURL = o.open })
+	c := newCross(t, se.mark, func(opt *Options) { opt.OpenURL = o.open })
 	ss := serveSockets(t, c, se.dirs[:1])
 	for _, req := range []string{
 		``, `{}`, `null`, `[]`, `"url"`, `{"v":1}`, `{"v":0,"op":"url","path":"/"}`, `{"v":"1","op":"url","path":"/"}`,
@@ -109,7 +109,7 @@ func TestSocketAttackBadFormsMakeNothing(t *testing.T) {
 		`{"v":1,"op":"open","path":"/\u0000"}`, `{"v":1,"op":"open","path":"/\n"}`,
 		`{"v":1,"op":"open","path":"http://localhost:1/"}`, `{"v":1,"op":"approve","path":"/"}`,
 	} {
-		line, _ := rawAsk(t, ss.Paths()[0], []byte(req+"\n"))
+		line, _ := rawAsk(t, ss.Paths()[0], []byte(se.raw(req)+"\n"))
 		if line == "" {
 			continue
 		}
@@ -126,7 +126,7 @@ func TestSocketAttackBadFormsMakeNothing(t *testing.T) {
 func TestSocketAttackRateCountsRefusalsAndEdge(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	serveSockets(t, c, se.dirs[1:])
 	bad := "/c/acme/api/" + crossChange
 	for i := range socketCallsPerMinute {
@@ -152,7 +152,7 @@ func TestSocketAttackRateCountsRefusalsAndEdge(t *testing.T) {
 func TestSocketAttackConnectionLimit(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[1:])
 	var idle []net.Conn
 	for range maxSocketConns {
@@ -163,7 +163,7 @@ func TestSocketAttackConnectionLimit(t *testing.T) {
 		idle = append(idle, conn)
 	}
 	// Connections are accepted, and take their places, in the order they were made.
-	line, d := rawAsk(t, ss.Paths()[0], []byte(`{"v":1,"op":"url","path":"/"}`+"\n"))
+	line, d := rawAsk(t, ss.Paths()[0], []byte(se.raw(`{"v":1,"op":"url","path":"/"}`)+"\n"))
 	if line != "" || d > time.Second {
 		t.Errorf("the 5th got %q after %v", line, d)
 	}
@@ -184,7 +184,7 @@ func TestSocketAttackConnectionLimit(t *testing.T) {
 func TestSocketAttackSymlinkedSocket(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	ss := serveSockets(t, c, se.dirs[:1])
 	link := filepath.Join(se.dirs[1], SocketFile)
 	if err := os.Symlink(ss.Paths()[0], link); err != nil {
@@ -209,7 +209,7 @@ func TestSocketAttackSymlinkedSocket(t *testing.T) {
 func TestSocketAttackFolderModes(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	for _, m := range []os.FileMode{0o770, 0o750, 0o710, 0o701, 0o704, 0o707, 0o755, 0o777} {
 		if err := os.Chmod(se.dirs[0], m); err != nil {
 			t.Fatal(err)
@@ -242,7 +242,7 @@ func TestSocketAttackFolderModes(t *testing.T) {
 func TestSocketAttackOneBadFolderOneGood(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	if err := os.Chmod(se.dirs[0], 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestSocketAttackOneBadFolderOneGood(t *testing.T) {
 func TestSocketAttackPathLengthEdge(t *testing.T) {
 	t.Parallel()
 	se := newSockEnv(t)
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	mk := func(total int) string {
 		n := total - len(SocketFile) - 1 - len(se.base) - 1
 		d := filepath.Join(se.base, strings.Repeat("d", n))
@@ -294,7 +294,7 @@ func TestSocketAttackStaleButNotRefused(t *testing.T) {
 	if err := os.Chmod(p, 0); err != nil { // connecting then fails with EACCES, not ECONNREFUSED
 		t.Fatal(err)
 	}
-	c := newCross(t)
+	c := newCross(t, se.mark)
 	if _, err := ServeSockets(context.Background(), se.dirs[:1], c.srv); err == nil {
 		t.Error("served over a socket that did not answer ECONNREFUSED")
 	}
@@ -404,7 +404,7 @@ func TestSocketAttackTokensNotInTheLog(t *testing.T) {
 	se := newSockEnv(t)
 	var log syncBuffer
 	o := &opened{err: errors.New("no display")}
-	c := newCross(t, func(opt *Options) { opt.Log = &log; opt.OpenURL = o.open })
+	c := newCross(t, se.mark, func(opt *Options) { opt.Log = &log; opt.OpenURL = o.open })
 	serveSockets(t, c, se.dirs[1:])
 	var toks []string
 	for _, p := range []string{"/", tokenTestPath} {
