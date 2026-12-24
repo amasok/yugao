@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,9 +22,10 @@ import (
 // The agents' entry points (the CLI and the MCP server) hold only the agents' side of the
 // use cases (#143, app/agent.go): no approval, no confirmation screen (Prepare*), no send
 // and no operation only the user may make (ReadForSend, LinkPR, Close, …) can be reached
-// from them. It is checked by type, not by the methods' names: an app type whose methods
-// take a context.Context is a use case, and the entry points may name only those of
-// agentFace, whose methods are pinned here.
+// from them. It is checked by type, not by the methods' names: an app type with an exported
+// method is a use case, whether the method takes a context.Context or not (a key that signs,
+// WithSigner), and the entry points may name only those of agentFace, and the values of
+// agentValues, whose methods are pinned here.
 
 // agentEntryPoints are the agents' entry points (module-relative).
 var agentEntryPoints = []string{"internal/cli", "internal/mcpserver"}
@@ -59,6 +61,15 @@ var agentFace = map[string][]string{
 	// The GitHub news of list_events {reviews: true} (#215): it reads with the reader it is
 	// given and keeps its lists in memory only.
 	"ReviewsFeed": {"Read"},
+}
+
+// agentValues are the app types with methods that the agents' entry points may hold besides
+// agentFace, with all their exported methods: errors, and the clock. They do nothing.
+var agentValues = map[string][]string{
+	"InputError":      {"Error", "Localize", "Unwrap"},
+	"UsageError":      {"Error", "Localize", "Unwrap"},
+	"AgentLimitError": {"Error"},
+	"Clock":           {"Now"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
@@ -111,7 +122,12 @@ func TestMCPServerFaceIsPinned(t *testing.T) {
 
 func TestAgentFaceIsPinned(t *testing.T) {
 	l := loadAgentEntryPoints(t)
-	for name, want := range agentFace {
+	pinned := maps.Clone(agentFace)
+	maps.Copy(pinned, agentValues)
+	if len(pinned) != len(agentFace)+len(agentValues) {
+		t.Error("a type is in both agentFace and agentValues")
+	}
+	for name, want := range pinned {
 		tn, ok := l.app.Scope().Lookup(name).(*types.TypeName)
 		if !ok {
 			t.Errorf("app.%s: not a type", name)
@@ -223,6 +239,20 @@ type holder struct{ reader }
 func f(ctx context.Context, h holder) { var by actor.Actor; h.ReadForSend(ctx, by, "c") }`, true},
 		{"a method found by reflection", `func f(r app.AgentReview) { reflect.ValueOf(r).MethodByName("Close") }`, true},
 		{"a constructor of a use case", `func f() { _ = app.NewPublish }`, true},
+		{"a type whose methods take no context", `func f(s app.Signer) {}`, true},
+		{"a method that takes no context through a local interface", `type signer interface{ Sign(msg []byte) (string, error) }
+
+func f(x any) { x.(signer).Sign(nil) }`, true},
+		{"a method that takes no context through an embedded interface", `type revoker interface{ RevokedNearFull() bool }
+
+type holder struct{ revoker }
+
+func f(h holder) { h.RevokedNearFull() }`, true},
+		{"the same name on another module's interface", `func f(ctx context.Context, x interface{ Err() error }, v reflect.Type) {
+	_ = x.Err().Error()
+	_ = v.String()
+	_ = v.Elem().Name()
+}`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, err := parser.ParseFile(l.fset, "x.go", head+c.src, parser.SkipObjectResolution)
@@ -244,15 +274,17 @@ func f(ctx context.Context, h holder) { var by actor.Actor; h.ReadForSend(ctx, b
 
 // agentFaceProblems are where files (type checked into info) reach past the agents' side
 // of app's use cases:
-//   - a type that is or holds an app use case not in agentFace (a field, a parameter, a
-//     constructor, a conversion or an assertion to it);
+//   - a type that is or holds an app use case not in agentFace or agentValues (a field, a
+//     parameter, a constructor, a conversion or an assertion to it);
 //   - a type assertion or a type switch on a value of an app type (the way back from the
 //     agent's side to the whole use case);
 //   - a call, through any interface, of a method that takes a context and has the name of
-//     a method of a use case not in agentFace (a wider interface asserted through any);
+//     a method of a use case not in agentFace (a wider interface asserted through any), and
+//     the same of one that takes no context, through an interface the entry point declares
+//     (io.Closer's Close is no use case's);
 //   - a method of reflect that finds methods (Method, MethodByName, NumMethod).
 func agentFaceProblems(fset *token.FileSet, files []*ast.File, info *types.Info, app *types.Package) []string {
-	forbidden := forbiddenMethods(app)
+	forbidden, plain := forbiddenMethods(app), forbiddenPlainMethods(app)
 	var bad []string
 	at := func(p token.Pos, what string) {
 		pos := fset.Position(p)
@@ -261,7 +293,7 @@ func agentFaceProblems(fset *token.FileSet, files []*ast.File, info *types.Info,
 	seen := map[string]bool{}
 	flagType := func(p token.Pos, t types.Type) {
 		eachNamed(t, map[types.Type]bool{}, func(n *types.Named) {
-			if inApp(n) && isUseCase(n) && agentFace[n.Obj().Name()] == nil {
+			if inApp(n) && isUseCase(n) && agentFace[n.Obj().Name()] == nil && agentValues[n.Obj().Name()] == nil {
 				what := "uses app." + n.Obj().Name()
 				pos := fset.Position(p)
 				k := fmt.Sprintf("%s:%d:%s", pos.Filename, pos.Line, what)
@@ -293,7 +325,10 @@ func agentFaceProblems(fset *token.FileSet, files []*ast.File, info *types.Info,
 		}
 		// The method's own receiver, not the selected value's: an interface's method stays
 		// the interface's when it is promoted through a struct that embeds it.
-		if forbidden[f.Name()] && takesContext(f) && interfaceMethod(f) {
+		if !interfaceMethod(f) {
+			continue
+		}
+		if takesContext(f) && forbidden[f.Name()] || !takesContext(f) && plain[f.Name()] && declaredIn(f, info) {
 			at(sel.Sel.Pos(), "calls "+f.Name()+" through an interface")
 		}
 	}
@@ -322,11 +357,18 @@ func agentFaceProblems(fset *token.FileSet, files []*ast.File, info *types.Info,
 
 // forbiddenMethods are the names of the context-taking methods of app's use cases that
 // are not in agentFace, less the names of agentFace's methods.
-func forbiddenMethods(app *types.Package) map[string]bool {
+func forbiddenMethods(app *types.Package) map[string]bool { return forbiddenNames(app, true) }
+
+// forbiddenPlainMethods is forbiddenMethods for the methods that take no context.
+func forbiddenPlainMethods(app *types.Package) map[string]bool { return forbiddenNames(app, false) }
+
+func forbiddenNames(app *types.Package, context bool) map[string]bool {
 	allowed := map[string]bool{}
-	for _, ms := range agentFace {
-		for _, m := range ms {
-			allowed[m] = true
+	for _, face := range []map[string][]string{agentFace, agentValues} {
+		for _, ms := range face {
+			for _, m := range ms {
+				allowed[m] = true
+			}
 		}
 	}
 	out := map[string]bool{}
@@ -341,7 +383,7 @@ func forbiddenMethods(app *types.Package) map[string]bool {
 			continue
 		}
 		for _, f := range methodsOf(n) {
-			if f.Exported() && takesContext(f) && !allowed[f.Name()] {
+			if f.Exported() && takesContext(f) == context && !allowed[f.Name()] {
 				out[f.Name()] = true
 			}
 		}
@@ -359,9 +401,26 @@ func inApp(n *types.Named) bool {
 	return n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == appPkgPath
 }
 
-// isUseCase is a named type with a method that takes a context.Context.
+// isUseCase is a named type with an exported method.
 func isUseCase(n *types.Named) bool {
-	return slices.ContainsFunc(methodsOf(n), takesContext)
+	return slices.ContainsFunc(methodsOf(n), (*types.Func).Exported)
+}
+
+// declaredIn reports whether f is of an interface written in this module: the package info
+// is of, or another of the module's.
+func declaredIn(f *types.Func, info *types.Info) bool {
+	if f.Pkg() == nil {
+		return false // error's Error
+	}
+	if _, ok := moduleRel(f.Pkg().Path()); ok {
+		return true
+	}
+	for _, obj := range info.Defs {
+		if obj == types.Object(f) {
+			return true
+		}
+	}
+	return false
 }
 
 // methodsOf are the methods of n (of *n for a concrete type).
@@ -459,6 +518,12 @@ type agentEntryLoad struct {
 // source, with their imports read from the go command's export data.
 func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 	t.Helper()
+	return loadSources(t, agentEntryPoints)
+}
+
+// loadSources is loadAgentEntryPoints for the packages of dirs (module-relative).
+func loadSources(t *testing.T, dirs []string) agentEntryLoad {
+	t.Helper()
 	gocmd, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go command")
@@ -468,7 +533,7 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 		t.Fatal(err)
 	}
 	args := []string{"list", "-deps", "-export", "-json=ImportPath,Dir,GoFiles,IgnoredGoFiles,Export"}
-	for _, d := range agentEntryPoints {
+	for _, d := range dirs {
 		args = append(args, "./"+d)
 	}
 	cmd := exec.Command(gocmd, args...)
@@ -495,17 +560,18 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 			t.Fatal(err)
 		}
 		exports[p.ImportPath] = p.Export
-		if rel, ok := moduleRel(p.ImportPath); ok && slices.Contains(agentEntryPoints, rel) {
+		if rel, ok := moduleRel(p.ImportPath); ok && slices.Contains(dirs, rel) {
 			// Only the files built for this GOOS and these tags are checked: a file left out
-			// (a build tag) would not be.
-			if len(p.IgnoredGoFiles) > 0 {
-				t.Errorf("%s: files left out of the build are not checked: %v", rel, p.IgnoredGoFiles)
+			// (a build tag) would not be. The other systems build the same files
+			// (TestCheckedSourcesAreTheSameOnEverySystem).
+			if left := leftOut(p.IgnoredGoFiles); len(left) > 0 {
+				t.Errorf("%s: files left out of the build are not checked: %v", rel, left)
 			}
 			own = append(own, p)
 		}
 	}
-	if len(own) != len(agentEntryPoints) {
-		t.Fatalf("go list found %d of the entry points %v", len(own), agentEntryPoints)
+	if len(own) != len(dirs) {
+		t.Fatalf("go list found %d of the packages %v", len(own), dirs)
 	}
 	l := agentEntryLoad{fset: token.NewFileSet()}
 	l.imp = importer.ForCompiler(l.fset, "gc", func(path string) (io.ReadCloser, error) {
@@ -534,6 +600,55 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 		l.pkgs = append(l.pkgs, checkedPkg{files: files, info: info})
 	}
 	return l
+}
+
+// leftOut are ignored (go list's IgnoredGoFiles) but the test files.
+func leftOut(ignored []string) []string {
+	return slices.DeleteFunc(slices.Clone(ignored), func(f string) bool { return strings.HasSuffix(f, "_test.go") })
+}
+
+// TestCheckedSourcesAreTheSameOnEverySystem checks that the packages loadSources reads
+// (the agents' entry points and internal/app) are the same files on linux, darwin and
+// windows: what is checked by type on this computer is all there is.
+func TestCheckedSourcesAreTheSameOnEverySystem(t *testing.T) {
+	gocmd, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go command")
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"list", "-json=ImportPath,GoFiles,IgnoredGoFiles"}
+	for _, d := range append([]string{"internal/app"}, agentEntryPoints...) {
+		args = append(args, "./"+d)
+	}
+	for _, goos := range threeSystems {
+		cmd := exec.Command(gocmd, args...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOWORK=off", "CGO_ENABLED=0")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("GOOS=%s go list: %v: %s", goos, err, stderr.String())
+		}
+		n := 0
+		for dec := json.NewDecoder(bytes.NewReader(out)); ; n++ {
+			var p listedPackage
+			if err := dec.Decode(&p); err == io.EOF {
+				break
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if left := leftOut(p.IgnoredGoFiles); len(left) > 0 {
+				t.Errorf("GOOS=%s %s: files left out of the build: %v (put what differs by the system in another package)", goos, p.ImportPath, left)
+			}
+		}
+		if n != len(args)-2 {
+			t.Errorf("GOOS=%s: go list found %d packages, want %d", goos, n, len(args)-2)
+		}
+	}
 }
 
 // TestAgentFaceHasNoLinkApproval checks that the screen link_pr, its approval and the

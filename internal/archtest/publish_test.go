@@ -5,8 +5,10 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,8 +51,6 @@ var selectorRules = []selectorRule{
 		why: "only the TUI approves sending the replies (the user)"},
 	// openspec/changes/archive/2026-12-07-web-approval design.md 7 章: the browser's server makes the same
 	// confirmation screens (it approves them only through ApproveVerified).
-	// (Prepare itself is a name database/sql has too; the agents' entry points are kept from
-	// it by type, agentface_test.go.)
 	{pkg: "", names: []string{"PrepareRespond", "PrepareMerge", "PrepareReview", "ReadForSend"},
 		allowed: []string{"internal/tui", "internal/webui", "internal/app"},
 		why:     "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
@@ -100,6 +100,19 @@ var selectorRules = []selectorRule{
 	// gets it as a port (and saves a key only on the user's y), the MCP server not at all.
 	{pkg: "internal/approvalkey", names: []string{"NewWebCredentials"}, allowed: []string{"internal/wire", "internal/approvalkey"},
 		why: "the passkeys' file is built by the wiring for the TUI and yugao web only"},
+	// #326: every exported Approve* and Prepare* of internal/app is in this table
+	// (TestEveryApprovalIsInTheTable). Prepare alone is a name database/sql has too, so it is
+	// looked for in the files that import internal/app.
+	{pkg: "internal/app", names: []string{"Prepare"}, allowed: []string{"internal/tui", "internal/webui", "internal/app"},
+		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
+	{pkg: "", names: []string{"PrepareLink"}, allowed: []string{"internal/tui", "internal/webui", "internal/app"},
+		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
+	{pkg: "", names: []string{"PrepareFastForward", "PrepareRetry"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI moves the branch forward and cleans up again (the user)"},
+	{pkg: "", names: []string{"ApproveLink"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves linking a pull request (the browser through ApproveVerified)"},
+	{pkg: "", names: []string{"ApproveLinkProposal"}, allowed: []string{"internal/app", "internal/store"},
+		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
 }
@@ -143,6 +156,130 @@ func TestOnlyTheSenderWritesAndOnlyTheTUIApproves(t *testing.T) {
 		t.Fatal(err)
 	}
 	report(t, bad, "calls past the approval gate")
+}
+
+// TestEveryApprovalIsInTheTable checks that selectorRules names every exported method of
+// internal/app (of a type or of an interface) that starts with Approve or Prepare, and lets
+// no entry point but the user's call it: a new approval is not left out of the table (#326).
+func TestEveryApprovalIsInTheTable(t *testing.T) {
+	names, err := approvalNames(filepath.Join("..", "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) < 15 {
+		t.Errorf("found only %v: the check looks at too little", names)
+	}
+	report(t, approvalsNotInTable(names, selectorRules), "approvals and confirmation screens the table selectorRules does not keep")
+}
+
+// approvalNames are the exported methods starting with Approve or Prepare in the production
+// files of dir, whatever system they are built for.
+func approvalNames(dir string) ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range approvalMethods(f) {
+			found[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(found)), nil
+}
+
+// approvalMethods are the methods starting with Approve or Prepare that f declares.
+func approvalMethods(f *ast.File) []string {
+	var out []string
+	add := func(id *ast.Ident) {
+		if strings.HasPrefix(id.Name, "Approve") || strings.HasPrefix(id.Name, "Prepare") {
+			out = append(out, id.Name)
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncDecl:
+			if x.Recv != nil {
+				add(x.Name)
+			}
+		case *ast.InterfaceType:
+			for _, m := range x.Methods.List {
+				if _, ok := m.Type.(*ast.FuncType); ok {
+					for _, id := range m.Names {
+						add(id)
+					}
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// approvalsNotInTable are the names no rule of rules has, or one lets an entry point other
+// than the user's (the TUI, the browser's server) call.
+func approvalsNotInTable(names []string, rules []selectorRule) []string {
+	user := []string{"internal/tui", "internal/webui", "internal/app", "internal/store", "internal/domain/outbox"}
+	var bad []string
+	for _, name := range names {
+		kept := false
+		for _, r := range rules {
+			if !slices.Contains(r.names, name) || r.pkg != "" && r.pkg != "internal/app" {
+				continue
+			}
+			kept = true
+			for _, a := range r.allowed {
+				if !slices.Contains(user, a) {
+					bad = append(bad, name+": the table lets "+a+" call it")
+				}
+			}
+		}
+		if !kept {
+			bad = append(bad, name+": not in the table (add who may call it)")
+		}
+	}
+	return bad
+}
+
+// The check finds what it should, on a made-up file.
+func TestApprovalsNotInTableFinds(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package app
+type P struct{}
+type port interface {
+	PreparePort()
+	other
+}
+func (p *P) ApproveNew()  {}
+func (p P) ApproveKept()  {}
+func (p P) ApproveLoose() {}
+func (p P) approveOwn()   {}
+func (p P) Close()        {}
+func ApproveInputOf()     {}
+`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := approvalMethods(f)
+	if want := []string{"PreparePort", "ApproveNew", "ApproveKept", "ApproveLoose"}; !slices.Equal(names, want) {
+		t.Errorf("methods %q, want %q", names, want)
+	}
+	got := approvalsNotInTable(names, []selectorRule{
+		{names: []string{"ApproveKept"}, allowed: []string{"internal/tui", "internal/app"}},
+		{names: []string{"ApproveLoose"}, allowed: []string{"internal/tui", "internal/cli"}},
+		{pkg: "internal/github", names: []string{"ApproveNew"}, allowed: []string{"internal/ghsync"}},
+	})
+	want := []string{"PreparePort: not in the table (add who may call it)", "ApproveNew: not in the table (add who may call it)",
+		"ApproveLoose: the table lets internal/cli call it"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
 }
 
 func selectorViolations(root string, rules []selectorRule) ([]string, error) {

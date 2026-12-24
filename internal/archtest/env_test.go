@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1762,8 +1763,9 @@ func TestGoneVarsMadeAgainAreRefused(t *testing.T) {
 }
 
 // funcAndDurationVars are "package.name" for each package variable of the production code
-// (for the host's GOOS) whose type is a function or a time.Duration. The packages are type
-// checked from their source, with their imports read from the go command's export data.
+// (for linux, darwin and windows) whose type is a function or a time.Duration. The packages
+// are type checked from their source, with their imports read from the go command's export
+// data.
 func funcAndDurationVars(t *testing.T) []string {
 	t.Helper()
 	gocmd, err := exec.LookPath("go")
@@ -1783,24 +1785,23 @@ func funcAndDurationVars(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("go list: %v: %s", err, stderr.String())
 	}
-	type listed struct {
+	type listedVars struct {
 		ImportPath, Dir, Export string
 		GoFiles                 []string
 		Standard                bool
 	}
 	exports := map[string]string{}
-	var own []listed
+	var own []listedVars
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for {
-		var p listed
+		var p listedVars
 		if err := dec.Decode(&p); err == io.EOF {
 			break
 		} else if err != nil {
 			t.Fatal(err)
 		}
 		exports[p.ImportPath] = p.Export
-		if rel, ok := moduleRel(p.ImportPath); ok && !p.Standard &&
-			!strings.HasPrefix(rel, "internal/testsupport") && rel != "internal/testguard" && !strings.HasPrefix(rel, "scripts") {
+		if _, ok := varsChecked(p.ImportPath); ok && !p.Standard {
 			own = append(own, p)
 		}
 	}
@@ -1833,12 +1834,87 @@ func funcAndDurationVars(t *testing.T) []string {
 		rel, _ := moduleRel(p.ImportPath)
 		vars = append(vars, varsOf(pkg, rel)...)
 	}
+	// The packages with other files on the other systems (#128, #326). There is no export data
+	// of those systems, so what they alone have (a package, a name of syscall) is not known:
+	// a variable whose type is left unknown by that is found too (varsOf).
+	for _, goos := range threeSystems {
+		if goos == runtime.GOOS {
+			continue
+		}
+		listed, err := goList(gocmd, root, goos)
+		if err != nil {
+			t.Fatalf("GOOS=%s: %v", goos, err)
+		}
+		for _, p := range listed {
+			rel, ok := varsChecked(p.ImportPath)
+			if !ok || slices.ContainsFunc(own, func(o listedVars) bool {
+				return o.ImportPath == p.ImportPath && slices.Equal(o.GoFiles, p.GoFiles)
+			}) {
+				continue
+			}
+			var files []*ast.File
+			for _, name := range p.GoFiles {
+				f, err := parser.ParseFile(fset, filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+				if err != nil {
+					t.Fatal(err)
+				}
+				files = append(files, f)
+			}
+			vars = append(vars, varsOnAnotherSystem(p.ImportPath, rel, fset, files, imp)...)
+		}
+	}
 	slices.Sort(vars)
-	return vars
+	return slices.Compact(vars)
+}
+
+// varsChecked is the module-relative path of a package of the production code.
+func varsChecked(importPath string) (string, bool) {
+	rel, ok := moduleRel(importPath)
+	return rel, ok && !strings.HasPrefix(rel, "internal/testsupport") && rel != "internal/testguard" && !strings.HasPrefix(rel, "scripts")
+}
+
+// varsOnAnotherSystem is varsOf for files of a system other than the host's, whose own
+// names imp does not know.
+func varsOnAnotherSystem(path, rel string, fset *token.FileSet, files []*ast.File, imp types.Importer) []string {
+	conf := types.Config{Importer: imp, IgnoreFuncBodies: true, Error: func(error) {}}
+	pkg, _ := conf.Check(path, fset, files, nil) // the errors are the names not known
+	return varsOf(pkg, rel)
+}
+
+// A variable of another system's files is found, by its type when it can be told and also
+// when it cannot.
+func TestVarsOnAnotherSystemFindsThem(t *testing.T) {
+	const src = `package p
+
+import (
+	"golang.org/x/sys/other"
+	"time"
+)
+
+var (
+	poll  = time.Second
+	flock = other.Lock
+	hook  = func() { other.Lock() }
+	name  = "x"
+)
+
+const access = other.Read
+
+func f() { other.Lock() }
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p_other.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := varsOnAnotherSystem("p", "p", fset, []*ast.File{f}, importer.Default())
+	if want := []string{"p.flock", "p.hook", "p.poll"}; !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
 }
 
 // varsOf are "rel.name" for the package variables of pkg whose type is a function or a
-// time.Duration.
+// time.Duration, or is not known.
 func varsOf(pkg *types.Package, rel string) []string {
 	var out []string
 	scope := pkg.Scope()
@@ -1847,7 +1923,7 @@ func varsOf(pkg *types.Package, rel string) []string {
 		if !ok {
 			continue
 		}
-		if _, fn := v.Type().Underlying().(*types.Signature); fn || isDuration(v.Type()) {
+		if _, fn := v.Type().Underlying().(*types.Signature); fn || isDuration(v.Type()) || v.Type() == types.Typ[types.Invalid] {
 			out = append(out, rel+"."+name)
 		}
 	}

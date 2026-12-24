@@ -275,6 +275,9 @@ type listedPackage struct {
 	Module         *struct{ Path string }
 }
 
+// threeSystems are the GOOS yugao is built for.
+var threeSystems = []string{"linux", "darwin", "windows"}
+
 // loadModule runs `go list -deps -json ./...` at the module's root for linux, darwin and
 // windows, and merges what they say.
 func loadModule(t *testing.T) *graph {
@@ -290,8 +293,8 @@ func loadModule(t *testing.T) *graph {
 	g := &graph{imports: map[string]map[string]bool{}, deps: map[string]map[string]bool{}, std: map[string]bool{}, pkgs: map[string]*pkgInfo{}}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	errs := make([]error, 3)
-	for i, goos := range []string{"linux", "darwin", "windows"} {
+	errs := make([]error, len(threeSystems))
+	for i, goos := range threeSystems {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
