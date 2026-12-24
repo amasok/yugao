@@ -50,13 +50,14 @@ func rowsOf(t *testing.T, db *sql.DB, query string) []string {
 // Migration 6 copies every outbox row as it is, lets ('publish_pr','request_reviews') in,
 // still refuses ('merge_pr','request_reviews'), and gives a change '[]' proposals.
 func TestAttackMigration6KeepsOutbox(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 6 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:5])
+	o := under(all[:5])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,8 +106,8 @@ func TestAttackMigration6KeepsOutbox(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

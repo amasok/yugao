@@ -450,8 +450,8 @@ func (s *Store) checkOpened(ctx context.Context, version bool) error {
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return openErr(err)
 	}
-	if v != len(migrations) {
-		return &VersionError{Have: v, Want: len(migrations)}
+	if want := len(s.o.migrations()); v != want {
+		return &VersionError{Have: v, Want: want}
 	}
 	return noViewsOrTriggers(ctx, tx)
 }
@@ -527,7 +527,7 @@ func OpenMigrateFrom(ctx context.Context, common repopath.Common, from int) (*St
 }
 
 func (o *opening) openMigrateFrom(ctx context.Context, common repopath.Common, from int) (*Store, error) {
-	if from < 0 || from >= len(migrations) {
+	if from < 0 || from >= len(o.migrations()) {
 		return nil, ErrVersionChanged
 	}
 	p, err := o.checkExisting(common)
@@ -558,7 +558,8 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 		return openErr(err)
 	}
 	defer conn.Close()
-	if anyFKOff(migrations[from:]) {
+	migs := s.o.migrations()
+	if anyFKOff(migs[from:]) {
 		restore, err := foreignKeysOff(ctx, conn)
 		if err != nil {
 			return openErr(err)
@@ -590,11 +591,11 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 	failed := func(step int, err error) error {
 		return &MigrateError{Reached: from, Step: step, Backup: backup, Err: err}
 	}
-	for i := from; i < len(migrations); i++ {
-		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+	for i := from; i < len(migs); i++ {
+		if _, err := tx.ExecContext(ctx, migs[i]); err != nil {
 			return failed(i+1, err)
 		}
-		if isFKOff(migrations[i]) {
+		if isFKOff(migs[i]) {
 			if err := fkCheck(ctx, tx); err != nil {
 				return failed(i+1, err)
 			}
@@ -603,11 +604,11 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 			s.o.migrateStep(i + 1)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations))); err != nil {
-		return failed(len(migrations), err)
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migs))); err != nil {
+		return failed(len(migs), err)
 	}
 	if err := tx.Commit(); err != nil {
-		return failed(len(migrations), openErr(err))
+		return failed(len(migs), openErr(err))
 	}
 	return nil
 }

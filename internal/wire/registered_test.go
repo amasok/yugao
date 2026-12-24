@@ -122,7 +122,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			}
 			defer m.Close()
 
-			st, err := m.Status.ReadWithReviews(ctx)
+			st, err := m.Status.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -144,7 +144,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			}
 			defer m2.Close()
 
-			st2, err := m2.Status.ReadWithReviews(ctx)
+			st2, err := m2.Status.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +172,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer mUnreg.Close()
-			stUnreg, err := mUnreg.Status.ReadWithReviews(ctx)
+			stUnreg, err := mUnreg.Status.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -217,7 +217,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 		}
 		defer m.Close()
 
-		st, err := m.Status.ReadWithReviews(ctx)
+		st, err := m.Status.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +266,7 @@ func TestMCPRegisteredFoldersTOMLFallback(t *testing.T) {
 	}
 	defer m.Close()
 
-	st, err := m.Status.ReadWithReviews(ctx)
+	st, err := m.Status.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestStatusGlobalReviewsLimitAndQueryCounting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := s.ReadWithReviews(ctx)
+	st, err := s.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestStatusGlobalReviewsLimitAndQueryCounting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st2, err := s2.ReadWithReviews(ctx)
+	st2, err := s2.ReadWith(ctx, askReviews)
 	if err != nil {
 		t.Fatal(err)
 	}

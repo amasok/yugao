@@ -11,9 +11,9 @@ import (
 // A value written as a BLOB (by hand, or by a process that can write the file) is read out
 // without control characters too, whether it is scanned as a string or as bytes (#52).
 func TestAttackBlobIsTerminalSafe(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "store.db"))
+	s, err := under(sample).openPath(ctx, filepath.Join(t.TempDir(), "store.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

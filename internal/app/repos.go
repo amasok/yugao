@@ -52,9 +52,6 @@ type RepoSearch struct {
 	check func() error
 }
 
-// Gate is the pause s shares (the cross-repo view's, when it was given it).
-func (s *RepoSearch) Gate() *GitHubGate { return s.gate }
-
 // WithGapFile makes s keep, in file (repos-read.json, design-github.md 2 章), when each
 // owner (lower case) was last read and GitHub's pause, so that the same owner is read at
 // most once a minute across processes (the CLI's `yugao repos search`). check (nil: none)

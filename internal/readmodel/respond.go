@@ -160,11 +160,6 @@ func PendingBodyWhy(pr *RespondPending) string {
 	return outbox.ErrPendingNoBody.In(i18n.Default())
 }
 
-// MsgPendingHasBody is, in Japanese, why a body cannot be stacked on a pending review whose
-// body is not empty (PendingBodyWhy writes it in i18n.Default()). It is kept for the tests,
-// which run in Japanese.
-var MsgPendingHasBody = tPendingHasBody.In(i18n.Ja)
-
 // SubmitBlocked reports whether the replies cannot be sent at once: the viewer has a pending
 // review, and GitHub adds a reply sent without a review's id to it (the reply would wait for
 // the Submit, unseen). Only when a reply to a review thread is picked: a comment, a resolve
@@ -191,30 +186,14 @@ type RespondPending struct {
 
 // RespondItem is one reply (or the conversation's comment), or one resolve without a reply.
 type RespondItem struct {
-	ThreadID string `json:"thread_id"`
-	NodeID   string `json:"node_id,omitempty"` // the review thread's on GitHub ("" for the conversation)
-	Kind     string `json:"kind"`              // reply_thread, comment_pr, resolve_thread
-	Label    string `json:"label"`             // "a.go:2 (octocat)", "会話 (octocat)"
-	ReplyID  string `json:"reply_id,omitempty"`
-	// WrittenBy is who wrote the draft last; AuthorKind user or agent.
-	WrittenBy  string `json:"written_by,omitempty"`
-	AuthorKind string `json:"author_kind,omitempty"`
-	// Body is what is sent but the marker: the draft and the links to the fix commits.
-	Body string `json:"body,omitempty"`
-	// Hidden are the parts GitHub does not show, and the images it fetches from elsewhere.
-	Hidden     []string `json:"hidden,omitempty"`
-	CanSend    bool     `json:"can_send"`
-	Why        string   `json:"why,omitempty"` // why it cannot be sent
-	Selected   bool     `json:"selected"`
-	CanResolve bool     `json:"can_resolve"`
-	Resolve    bool     `json:"resolve"` // a reply's: resolve the thread too
+	SendItem          // Label: "a.go:2 (octocat)", "会話 (octocat)"; Body: with the links to the fix commits
+	NodeID     string `json:"node_id,omitempty"` // the review thread's on GitHub ("" for the conversation)
+	Kind       string `json:"kind"`              // reply_thread, comment_pr, resolve_thread
+	CanResolve bool   `json:"can_resolve"`
+	Resolve    bool   `json:"resolve"` // a reply's: resolve the thread too
 	// Mine: the viewer started the thread, as GitHub's reading says (only then is it
 	// resolved; the others' are resolved by who started them).
 	Mine bool `json:"mine"`
-	// Memo: a reply's draft is a local memo (left out at a past approval, design-send.md
-	// 1.2); Proposal: an agent's draft not taken yet. Neither is selected at first.
-	Memo     bool `json:"memo,omitempty"`
-	Proposal bool `json:"proposal,omitempty"`
 }
 
 // RespondReviewer is one user or team who may be asked to review (again): the pull

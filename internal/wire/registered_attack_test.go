@@ -134,7 +134,7 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 			}
 			defer m.Close()
 
-			st, err := m.Status.ReadWithReviews(ctx)
+			st, err := m.Status.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -191,7 +191,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		}
 
 		before := len(fake.Queries())
-		st, err := m.Status.ReadWithReviews(ctx)
+		st, err := m.Status.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,7 +254,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 			t.Fatal(err)
 		}
 		defer m.Close()
-		st, err := m.Status.ReadWithReviews(ctx)
+		st, err := m.Status.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,7 +315,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		}
 		defer m.Close()
 
-		st, err := m.Status.ReadWithReviews(ctx)
+		st, err := m.Status.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -355,7 +355,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st, err := mUnreg.Status.ReadWithReviews(ctx)
+			st, err := mUnreg.Status.ReadWith(ctx, askReviews)
 			if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("unregistered bare worktree reviews = %+v, %v", st.Reviews, err)
 			}
@@ -373,7 +373,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st2, err := mWtPath.Status.ReadWithReviews(ctx)
+			st2, err := mWtPath.Status.ReadWith(ctx, askReviews)
 			if err != nil || st2.Reviews == nil || st2.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("worktree-path-registered reviews = %+v, %v", st2.Reviews, err)
 			}
@@ -391,7 +391,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st3, err := mNoGH.Status.ReadWithReviews(ctx)
+			st3, err := mNoGH.Status.ReadWith(ctx, askReviews)
 			if err != nil || st3.Reviews == nil || st3.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("no-github bare reviews = %+v, %v", st3.Reviews, err)
 			}
@@ -545,7 +545,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st100, err := s100.ReadWithReviews(ctx)
+		st100, err := s100.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -570,7 +570,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st101, err := s101.ReadWithReviews(ctx)
+		st101, err := s101.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -636,7 +636,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := s.ReadWithReviews(ctx)
+		st, err := s.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -658,7 +658,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st2, err := s2.ReadWithReviews(ctx)
+		st2, err := s2.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -698,7 +698,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st, err := s.ReadWithReviews(ctx)
+			st, err := s.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -763,7 +763,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := s.ReadWithReviews(ctx)
+		st, err := s.ReadWith(ctx, askReviews)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -799,7 +799,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			st, err := s.ReadWithReviews(ctx)
+			st, err := s.ReadWith(ctx, askReviews)
 			if err != nil {
 				t.Fatal(err)
 			}

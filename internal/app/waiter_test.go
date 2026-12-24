@@ -6,9 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/await"
 )
+
+// WaitMessages is WaitThreadMessages of the whole conversation, as the entry points ask for
+// it when no thread is given.
+func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error) {
+	return q.WaitThreadMessages(ctx, viewer, changeRef, "", after, timeout)
+}
 
 // waiter is a wait of a Query (Wait, WaitMessages, WaitRequests) that runs in a goroutine
 // and tells when it looked at the store, so that a test need not guess with time (ADR 0123).

@@ -97,6 +97,7 @@ func TestOpeningUIDOwnerIsNotRefused(t *testing.T) {
 // A Store with no opening (not made by an Open function) does not panic where a test's
 // hook would have run: in the migration and in the backup.
 func TestStoreWithoutOpeningDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 4)
 	p, err := osOpening().checkExisting(foundAt(c))
 	if err != nil {

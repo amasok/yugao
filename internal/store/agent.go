@@ -24,8 +24,8 @@ const messageCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT
   CASE WHEN typeof(proposal_version) = 'integer' AND proposal_version BETWEEN 1 AND 1000000000 THEN proposal_version ELSE 0 END`
 
 // InsertMessage adds message m. Past review.MaxMessagesPerChange of its change, the oldest
-// an agent said goes first (review.Message.Removable); when there is none, it is refused
-// with review.ErrTooManyMessages.
+// an agent said goes first (never one of the user's nor user:auto's, nor of another kind);
+// when there is none, it is refused with review.ErrTooManyMessages.
 func (t *Tx) InsertMessage(m review.Message) error {
 	var n int
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT count(*) FROM agent_messages WHERE change_id = ?`, m.ChangeID).Scan(&n); err != nil {

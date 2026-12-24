@@ -1,7 +1,7 @@
 package tui
 
 // A thread drawn as its flow of frames (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2 章,
-// 5 章): each comment in a frame of its writer's tone (boxLines' frames), the plan where it
+// 5 章): each comment in a frame of its writer's tone (boxLinesUpTo's frames), the plan where it
 // was written and the draft to GitHub last, a proposal waiting for the user in a heavy frame.
 // Under a diff's line the long threads are cut: the first comment, the last two, the last
 // one by someone other than the user, the proposal, and a line for the rest (D4).

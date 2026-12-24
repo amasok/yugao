@@ -17,10 +17,11 @@ import (
 // set to a value of its own (and the nullable ones NULL in half of them): all of it is
 // there, as it was, after 13.
 func TestMigration13KeepsEveryKindAndStateAttack(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:12])
+	o := under(all[:12])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,8 +62,8 @@ func TestMigration13KeepsEveryKindAndStateAttack(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

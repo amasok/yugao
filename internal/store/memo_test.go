@@ -10,13 +10,14 @@ import (
 // memo 0 and keeps every other column; the column takes 0 and 1 only, and a reply's memo is
 // read and written back.
 func TestMigration17Memo(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 17 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:16])
+	o := under(all[:16])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +39,8 @@ func TestMigration17Memo(t *testing.T) {
 	before := rowsOf(t, s.db, `SELECT * FROM gh_replies ORDER BY id`)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

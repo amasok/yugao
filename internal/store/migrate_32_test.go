@@ -14,13 +14,14 @@ import (
 // Migration 32 (#253): the threads and the plans there are read the same after it, and none
 // is about the title or the body.
 func TestMigration32BodyThreads(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 32 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:31])
+	o := under(all[:31])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +45,8 @@ func TestMigration32BodyThreads(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all // (this build reads the columns added after 32 too)
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all // (this build reads the columns added after 32 too)
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

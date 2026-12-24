@@ -112,8 +112,3 @@ func NewMessage(id string, c ChangeID, by actor.Actor, kind MessageKind, body st
 func (m *Message) OnSideOf(th Thread) {
 	m.Left = m.Line > 0 && m.ThreadID == th.ID && th.Anchor != nil && th.Anchor.Side == anchor.Left
 }
-
-// Removable reports whether m may go to make room for a new message: said by an agent.
-func (m Message) Removable() bool {
-	return m.Kind == MessageSay && !m.Author.IsUser() && m.Author != actor.UserAuto
-}

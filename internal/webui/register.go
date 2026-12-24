@@ -212,39 +212,22 @@ func (g *Registration) finish(cred webauthn.Credential, err error) bool {
 }
 
 func (g *Registration) handler() http.Handler {
-	return g.serve(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		switch path {
-		case "/", "/register.js", "/app.css":
-			if r.Method != http.MethodGet {
-				methodNotAllowed(w, http.MethodGet)
-				return
-			}
-			name := path[1:]
-			if name == "" {
-				name = "register.html"
-			}
-			g.serveAsset(w, name)
-		case "/api/register/begin", "/api/register/create", "/api/register/proof":
-			if r.Method != http.MethodPost {
-				methodNotAllowed(w, http.MethodPost)
-				return
-			}
-			if !g.allowPost(w, r, tRegName.In(g.opt.Lang)) {
-				return
-			}
-			switch path {
-			case "/api/register/begin":
-				g.postBegin(w, r)
-			case "/api/register/create":
-				g.postCreate(w, r)
-			default:
-				g.postProof(w, r)
-			}
-		default:
-			http.NotFound(w, r)
-		}
-	})
+	routes := g.routes()
+	use := routeUse{name: tRegName.In(g.opt.Lang)}
+	return g.serve(func(w http.ResponseWriter, r *http.Request) { g.serveRoute(w, r, routes, use) })
+}
+
+// routes are the paths of a registration: a path not here is not found.
+func (g *Registration) routes() []route {
+	const get, post = http.MethodGet, http.MethodPost
+	return []route{
+		{path: "/", method: get, handler: g.getAsset("register.html")},
+		{path: "/register.js", method: get, handler: g.getAsset("register.js")},
+		{path: "/app.css", method: get, handler: g.getAsset("app.css")},
+		{path: "/api/register/begin", method: post, handler: g.postBegin},
+		{path: "/api/register/create", method: post, handler: g.postCreate},
+		{path: "/api/register/proof", method: post, handler: g.postProof},
+	}
 }
 
 // step moves from want to next; any other step is a second registration (or one out of

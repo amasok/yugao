@@ -13,13 +13,14 @@ import (
 // row as it is, lets ('respond_pr','pending_review') and ('respond_pr','review_body') in,
 // still refuses them elsewhere, and gives the replies on_pending 0.
 func TestMigration7KeepsOutboxAndReplies(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 7 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:6])
+	o := under(all[:6])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,8 @@ func TestMigration7KeepsOutboxAndReplies(t *testing.T) {
 	replies := rowsOf(t, s.db, `SELECT * FROM gh_replies ORDER BY id`)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

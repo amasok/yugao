@@ -302,34 +302,19 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 	return it
 }
 
-// ApprovalListOf is the list: the items in their order (those awaiting approval first,
+// ApprovalListInLane is the list: the items in their order (those awaiting approval first,
 // then the longest waiting first, then by scope and id), at most MaxApprovalListItems of them
 // and as many as fit MaxApprovalOutput as JSON (those cut are counted in More); the
-// repositories by scope.
-func ApprovalListOf(mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem, repos []ApprovalListRepo,
-	unscoped int) ApprovalList {
-	return ApprovalListAt(ApprovalListSchemaVersion, mode, readAt, note, items, repos, unscoped)
-}
-
-// ApprovalListAt is ApprovalListOf of schema version (1 or 2; anything else is the
-// latest): an item of a kind the version does not have is left out before the bounds,
-// counted in Hidden and not in its repository's approvals.
-func ApprovalListAt(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
-	repos []ApprovalListRepo, unscoped int) ApprovalList {
-	return ApprovalListWithGroups(version, mode, readAt, note, items, repos, unscoped, nil, 0)
-}
-
-// ApprovalListWithGroups is ApprovalListAt with the groups of approvals listed (of any
-// version: they only add fields), the newest first, and how many more there are.
-func ApprovalListWithGroups(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
-	repos []ApprovalListRepo, unscoped int, groups []ApprovalGroupSummary, groupsMore int) ApprovalList {
-	return ApprovalListInLane(version, "", mode, readAt, note, items, repos, unscoped, groups, groupsMore)
-}
-
-// ApprovalListInLane is ApprovalListWithGroups narrowed to lane (#221, design.md 5.2; ""
-// narrows nothing): the items whose lane is lane exactly and the groups of lane. The
-// repositories' approvals stay the counts before it is narrowed; Hidden counts the items
-// of lane only.
+// repositories by scope; the groups of approvals listed (of any version: they only add
+// fields), the newest first, and how many more there are.
+//
+// It is of schema version (1 or 2; anything else is the latest): an item of a kind the
+// version does not have is left out before the bounds, counted in Hidden and not in its
+// repository's approvals.
+//
+// It is narrowed to lane (#221, design.md 5.2; "" narrows nothing): the items whose lane is
+// lane exactly and the groups of lane. The repositories' approvals stay the counts before
+// it is narrowed; Hidden counts the items of lane only.
 func ApprovalListInLane(version int, lane review.Lane, mode string, readAt time.Time, note termsafe.Text,
 	items []ApprovalItem, repos []ApprovalListRepo, unscoped int, groups []ApprovalGroupSummary, groupsMore int) ApprovalList {
 	version = versionOf(version)

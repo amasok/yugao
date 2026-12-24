@@ -51,7 +51,7 @@ func TestAttackStatusReviewsNoTokenNeverWaits(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					st, err := s.ReadWithReviews(ctx)
+					st, err := s.ReadWith(ctx, askReviews)
 					if err != nil || st.Reviews == nil {
 						t.Fatalf("%v %+v", err, st.Reviews)
 					}

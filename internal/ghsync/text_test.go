@@ -84,7 +84,8 @@ func TestKeptTextsInEnglish(t *testing.T) {
 	if !strings.Contains(msg, "@alice") || !strings.Contains(msg, "@me") || !strings.Contains(msg, "@bob") || !strings.Contains(note, "@core") {
 		t.Errorf("dropped = %q, %q", msg, note)
 	}
-	noJapanese(t, "whyMissing", whyMissing("FORBIDDEN", true))
+	why, _ := whyMissingKind("FORBIDDEN", true)
+	noJapanese(t, "whyMissingKind", why)
 	noJapanese(t, "report", writeReport(errors.New("boom")).Message, clientReport(errors.New("x")).Message)
 	for _, txt := range []i18n.Text{tNoCreate, tNoReview, tNoLineComment, tNoPending, tNoPendingBody, tNoMerge, tNoReply,
 		tNoResolve, tNoRerequest, tNoRequest, tNoPushURL, tUnsure, tPushNotThere, tUpstreamRunsMove, tRunsChanged,

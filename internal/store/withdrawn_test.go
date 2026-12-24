@@ -20,21 +20,22 @@ const (
 // Migration 34 (openspec/changes/archive/2026-12-24-withdraw-proposals design.md 3.1) only adds a table: the
 // drafts of a store of 33 stay as they were, and none is withdrawn.
 func TestMigrate34(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 34 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:33])
+	o := under(all[:33])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := putDraft(t, s, wdReply)
 	s.Close()
 
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

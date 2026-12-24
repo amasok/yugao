@@ -12,10 +12,10 @@ import (
 // Migration 12 failing on the cross view's way leaves the store at version 11 as it was,
 // with a copy made before it. (Off Windows: gitDir is in existing_test.go.)
 func TestMigration12FailureLeavesVersion11(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:11])
 	c := gitDir(t, false)
-	s, err := OpenInRepo(ctx, foundAt(c))
+	s, err := under(all[:11]).openRepoStore(ctx, foundAt(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,14 +24,12 @@ func TestMigration12FailureLeavesVersion11(t *testing.T) {
 	s.Close()
 	os.RemoveAll(filepath.Join(c, DirName, BackupDir))
 	// 12 runs, then a step after it fails: 12 is undone with it.
-	migrations = append(append([]string{}, all...), "CREATE TABLE broken (")
-	_, err = OpenMigrateFrom(ctx, foundAt(c), 11)
+	_, err = under(append(append([]string{}, all...), "CREATE TABLE broken (")).openMigrateFrom(ctx, foundAt(c), 11)
 	var me *MigrateError
 	if !errors.As(err, &me) || me.Reached != 11 || me.Step != len(all)+1 {
 		t.Fatalf("err = %#v", err)
 	}
-	migrations = all[:11]
-	s, err = OpenInRepo(ctx, foundAt(c))
+	s, err = under(all[:11]).openRepoStore(ctx, foundAt(c), false)
 	if err != nil {
 		t.Fatal(err)
 	}

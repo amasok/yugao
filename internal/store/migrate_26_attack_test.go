@@ -6,14 +6,12 @@ import (
 )
 
 // Migration 26's edges (#243): no events left, none ever, the longest notes, and the reads
-// of the conversation. The migrations variable is replaced: no t.Parallel (archtest's
-// storeMigrations table).
+// of the conversation.
 
-// migrate26 opens path with all the migrations (26 included).
+// migrate26 opens path with the migrations up to 26.
 func migrate26(t *testing.T, all []string, path string) *Store {
 	t.Helper()
-	migrations = all[:26]
-	s, err := Open(ctx, path)
+	s, err := under(all[:26]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,9 +25,10 @@ func migrate26(t *testing.T, all []string, path string) *Store {
 // sqlite_sequence has events' next seq only while the events table is empty: the next event
 // is 4, not 1, and there is one row for events (not events_v2); the epoch stays.
 func TestMigration26EmptyEventsKeepNextSeq(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	_, path := store25(t, false)
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +65,10 @@ func TestMigration26EmptyEventsKeepNextSeq(t *testing.T) {
 // A store that never had an event: no sqlite_sequence row of events, and the first event is 1
 // with one row only after it.
 func TestMigration26NoEventsEver(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:25])
 	path := t.TempDir() + "/s.db"
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +103,10 @@ func TestMigration26NoEventsEver(t *testing.T) {
 // Rows at the edges of their CHECKs are copied as they are: a note of 2048 bytes in 3-byte
 // letters, a result of 4096 bytes, NULLs kept NULL, the threads' JSON as written.
 func TestMigration26CopiesTheEdges(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	_, path := store25(t, false)
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,9 +148,10 @@ func TestMigration26CopiesTheEdges(t *testing.T) {
 // message_reads: only the changes with a message, the latest by the time (not by the id or
 // the order written), and the table refers to changes.
 func TestMigration26ReadsAreTheLastMessage(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	_, path := store25(t, false)
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,9 +186,10 @@ func TestMigration26ReadsAreTheLastMessage(t *testing.T) {
 // characters, not text) is skipped, not a rolled back migration that leaves the store
 // unopenable: a change with only such messages gets no read, and the others' max ignores it.
 func TestMigration26SkipsBadMessageTimes(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	_, path := store25(t, false)
-	s, err := Open(ctx, path)
+	s, err := under(all[:25]).openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

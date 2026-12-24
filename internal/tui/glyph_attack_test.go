@@ -130,7 +130,7 @@ func TestASCIIGlyphsFrameEdgesAlign(t *testing.T) {
 				m.raw = raw
 				for _, sel := range []int{0, 1} {
 					for _, tt := range []readmodel.Thread{th, th2} {
-						out, _ := m.boxLines(tt, w-4, sel)
+						out, _ := m.boxLinesUpTo(tt, w-4, sel, commentCount(tt))
 						// As the terminal counts: a glyph of ambiguous width (the data's,
 						// kept) is two cells on a terminal that gets the ASCII set.
 						width := func(l string) int {

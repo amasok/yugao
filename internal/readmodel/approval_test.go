@@ -92,8 +92,11 @@ func TestApprovalFieldsAreSorted(t *testing.T) {
 		typ := reflect.TypeOf(v)
 		table := previewFields[typ.Name()]
 		var have []string
-		for i := 0; i < typ.NumField(); i++ {
-			name := typ.Field(i).Name
+		for _, f := range reflect.VisibleFields(typ) {
+			if f.Anonymous {
+				continue // its fields are the type's (SendItem)
+			}
+			name := f.Name
 			have = append(have, name)
 			if _, ok := table[name]; !ok {
 				t.Errorf("%s.%s: not sorted into what approval show prints and what it does not", typ.Name(), name)

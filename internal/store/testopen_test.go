@@ -14,13 +14,19 @@ import (
 )
 
 // newFile writes at path (which must not exist) the store Open makes of an empty path,
-// copied from one made once for the migrations as they are now. A test of how a new store
-// is made or migrated calls Open on an empty path instead.
+// copied from one made once. A test of how a new store is made or migrated calls Open on an
+// empty path instead.
 func newFile(tb testing.TB, path string) {
 	tb.Helper()
-	sum := sha256.Sum256([]byte(strings.Join(migrations, "\x00")))
+	osOpening().newFile(tb, path)
+}
+
+// newFile is newFile of the store o makes: copied from one made once for its migrations.
+func (o *opening) newFile(tb testing.TB, path string) {
+	tb.Helper()
+	sum := sha256.Sum256([]byte(strings.Join(o.migrations(), "\x00")))
 	storefile.Copy(tb, "store:"+hex.EncodeToString(sum[:]), path, func(path string) error {
-		s, err := Open(context.Background(), path)
+		s, err := o.openPath(context.Background(), path)
 		if err != nil {
 			return err
 		}
@@ -32,8 +38,14 @@ func newFile(tb testing.TB, path string) {
 // closed when the test ends.
 func openNew(tb testing.TB, path string) *Store {
 	tb.Helper()
-	newFile(tb, path)
-	s, err := Open(context.Background(), path)
+	return osOpening().openNew(tb, path)
+}
+
+// openNew is openNew of the store o makes.
+func (o *opening) openNew(tb testing.TB, path string) *Store {
+	tb.Helper()
+	o.newFile(tb, path)
+	s, err := o.openPath(context.Background(), path)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -59,16 +71,15 @@ func heldBusy(tb testing.TB) *opening {
 // The wait for the write lock: busyTimeout, in the DSN and after a migration, unless a
 // test set another (heldBusy).
 func TestBusyWait(t *testing.T) {
-	withMigrations(t, sample)
 	if d := osOpening().busyWait(); d != busyTimeout {
 		t.Errorf("busyWait = %v, want %v", d, busyTimeout)
 	}
 	if d := (*opening)(nil).busyWait(); d != busyTimeout {
 		t.Errorf("busyWait of no opening = %v, want %v", d, busyTimeout)
 	}
-	held := osOpening()
+	held := under(sample)
 	held.busy = 7 * time.Second
-	for o, want := range map[*opening]int{osOpening(): int(busyTimeout / time.Millisecond), held: 7000} {
+	for o, want := range map[*opening]int{under(sample): int(busyTimeout / time.Millisecond), held: 7000} {
 		s, err := o.openPath(context.Background(), filepath.Join(t.TempDir(), "s.db"))
 		if err != nil {
 			t.Fatal(err)
@@ -98,9 +109,7 @@ func TestBusyWait(t *testing.T) {
 	// another connection for good, a wait of 200 ms ends as busy long before busyTimeout.
 	// The store is one migration behind, so that opening it must take the write lock.
 	path := filepath.Join(t.TempDir(), "locked.db")
-	migrations = sample[:1]
-	s, err := Open(context.Background(), path)
-	migrations = sample
+	s, err := under(sample[:1]).openPath(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +124,7 @@ func TestBusyWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	short := osOpening()
+	short := under(sample)
 	short.busy = 200 * time.Millisecond
 	start := time.Now()
 	s, err = short.openPath(context.Background(), path)
@@ -131,12 +140,32 @@ func TestBusyWait(t *testing.T) {
 	}
 }
 
+// storefile.Previous (the older stores of the tests of tui and wire) leaves what the
+// migrations but the last make: a migration added here changes it too.
+func TestPreviousIsTheStoreBefore(t *testing.T) {
+	t.Parallel()
+	const schema = `SELECT type, name, sql FROM sqlite_master ORDER BY type, name`
+	n := len(migrations)
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	if _, err := s.db.Exec(storefile.Previous(t, n)); err != nil {
+		t.Fatal(err)
+	}
+	before := under(migrations[:n-1]).openNew(t, filepath.Join(t.TempDir(), "before.db"))
+	if got, want := userVersion(t, s), userVersion(t, before); got != want {
+		t.Errorf("user_version = %d, want %d", got, want)
+	}
+	if got, want := rowsDump(t, s, schema), rowsDump(t, before, schema); got != want {
+		t.Errorf("schema:\n%s\nwant\n%s", got, want)
+	}
+}
+
 // A store copied by storefile opens at the same version as one Open makes.
 func TestOpenNewFromTemplate(t *testing.T) {
-	withMigrations(t, sample)
+	t.Parallel()
+	o := under(sample)
 	dir := t.TempDir()
-	a := openNew(t, filepath.Join(dir, "a.db"))
-	b := openNew(t, filepath.Join(dir, "b.db"))
+	a := o.openNew(t, filepath.Join(dir, "a.db"))
+	b := o.openNew(t, filepath.Join(dir, "b.db"))
 	if userVersion(t, a) != len(sample) || userVersion(t, b) != len(sample) {
 		t.Errorf("versions = %d, %d", userVersion(t, a), userVersion(t, b))
 	}

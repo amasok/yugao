@@ -131,6 +131,7 @@ func TestAttackReadOnlyWhileWriting(t *testing.T) {
 // A store that holds the write lock for good (an agent's open transaction) does not
 // block a reading, and a migration waits only its busy time and says busy.
 func TestAttackWriteLockHeld(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 4)
 	db, err := sql.Open("sqlite", "file:"+Path(c)+"?_txlock=immediate")
 	if err != nil {
@@ -364,6 +365,7 @@ func (u *urlFile) dsn() string { return dsnOf(u.path, "mode=rw") }
 // Two migrations of the same store at once: one migrates, one copy is taken, the others
 // are told the version changed (or that it is busy).
 func TestAttackMigrateConcurrently(t *testing.T) {
+	t.Parallel()
 	c := gitDirAt(t, 4)
 	var wg sync.WaitGroup
 	var mu sync.Mutex

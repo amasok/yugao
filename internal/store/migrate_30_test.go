@@ -11,13 +11,14 @@ import (
 // Migration 30 (#278, openspec/changes/archive/2026-12-23-review-parity design.md 3.5): the drafts keep their
 // rows and get no head; a head written comes back, and what is no oid is read as none.
 func TestMigration30HeadOfADraft(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 30 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:29])
+	o := under(all[:29])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +39,8 @@ func TestMigration30HeadOfADraft(t *testing.T) {
 	before := rowsOf(t, s.db, `SELECT * FROM gh_replies`)
 	s.Close()
 
-	migrations = all // (writing a draft needs the columns of now)
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all // (writing a draft needs the columns of now)
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

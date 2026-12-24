@@ -15,13 +15,14 @@ import (
 // whole and takes approved_by 'user:web' besides 'user:tui', nothing else; web_approvals
 // exists for the browser's passkey results.
 func TestMigration11TakesUserWebAndKeepsTheOutbox(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 11 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:10])
+	o := under(all[:10])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +51,8 @@ func TestMigration11TakesUserWebAndKeepsTheOutbox(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

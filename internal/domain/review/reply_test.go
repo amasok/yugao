@@ -95,50 +95,51 @@ func TestHoldReason(t *testing.T) {
 }
 
 // The agent writes a draft (the thread becomes addressed); it cannot replace the user's;
-// rewriting takes it out of what to send; nothing changes while it is being sent.
+// rewriting takes it out of what to send; nothing changes while it is being sent. (On
+// one's own pull request, the zero Change: the reply of a GitHub thread.)
 func TestWriteReply(t *testing.T) {
 	th := ghThread()
-	r, err := WriteReply(&th, nil, actor.AgentCLI, "直しました", false, "rp_1", r0)
+	r, err := WriteDraft(&th, Change{}, nil, actor.AgentCLI, "直しました", false, "rp_1", r0)
 	if err != nil || r.Body != "直しました" || th.State != ThreadAddressed || r.State != ReplyDraft {
 		t.Fatalf("write = %+v, %v (thread %s)", r, err, th.State)
 	}
 	th.ResolveOnSend = true
-	r2, err := WriteReply(&th, &r, actor.AgentCLI, "直しました (2)", false, "rp_2", r0)
+	r2, err := WriteDraft(&th, Change{}, &r, actor.AgentCLI, "直しました (2)", false, "rp_2", r0)
 	if err != nil || r2.Picked || th.ResolveOnSend || r2.ID != "rp_1" {
 		t.Errorf("rewrite = %+v, %v (resolve %v)", r2, err, th.ResolveOnSend)
 	}
 	// Putting the proposal in accepts it (tui-redesign design-agent.md 2 章): the agent may
 	// no longer rewrite it.
 	picked := r2
-	if err := picked.SetPicked(th, true, false, r0); err != nil || !picked.Picked || picked.AcceptedAt.IsZero() {
+	if err := picked.SetPickedDraft(th, Change{}, true, false, r0); err != nil || !picked.Picked || picked.AcceptedAt.IsZero() {
 		t.Fatalf("pick: %v", err)
 	}
-	if _, err := WriteReply(&th, &picked, actor.AgentCLI, "直しました (3)", false, "", r0); !errors.Is(err, ErrAcceptedReply) {
+	if _, err := WriteDraft(&th, Change{}, &picked, actor.AgentCLI, "直しました (3)", false, "", r0); !errors.Is(err, ErrAcceptedReply) {
 		t.Errorf("agent over an accepted draft: %v", err)
 	}
-	user, err := WriteReply(&th, &r2, actor.UserTUI, "ユーザー", false, "", r0)
+	user, err := WriteDraft(&th, Change{}, &r2, actor.UserTUI, "ユーザー", false, "", r0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := WriteReply(&th, &user, actor.AgentCLI, "上書き", false, "", r0); !errors.Is(err, ErrUserReply) {
+	if _, err := WriteDraft(&th, Change{}, &user, actor.AgentCLI, "上書き", false, "", r0); !errors.Is(err, ErrUserReply) {
 		t.Errorf("agent over the user's: %v", err)
 	}
-	if _, err := WriteReply(&th, &user, actor.UserTUI, "送っている", true, "", r0); !errors.Is(err, ErrReplySending) {
+	if _, err := WriteDraft(&th, Change{}, &user, actor.UserTUI, "送っている", true, "", r0); !errors.Is(err, ErrReplySending) {
 		t.Errorf("while sending: %v", err)
 	}
 	if err := user.CheckDeletable(true); !errors.Is(err, ErrReplySending) {
 		t.Errorf("delete while sending: %v", err)
 	}
-	if _, err := WriteReply(&th, nil, actor.AgentCLI, strings.Repeat("a", MaxReplyBytes+1), false, "rp_3", r0); !errors.Is(err, ErrReplyTooLong) {
+	if _, err := WriteDraft(&th, Change{}, nil, actor.AgentCLI, strings.Repeat("a", MaxReplyBytes+1), false, "rp_3", r0); !errors.Is(err, ErrReplyTooLong) {
 		t.Errorf("too long: %v", err)
 	}
 	local := Thread{ID: "th_2", State: ThreadOpen}
-	if _, err := WriteReply(&local, nil, actor.AgentCLI, "x", false, "rp_4", r0); !errors.Is(err, ErrNotGitHubThread) {
+	if _, err := WriteDraft(&local, Change{}, nil, actor.AgentCLI, "x", false, "rp_4", r0); !errors.Is(err, ErrNotGitHubThread) {
 		t.Errorf("local thread: %v", err)
 	}
 	noReply := ghThread()
 	noReply.GH.CanReply = false
-	if _, err := WriteReply(&noReply, nil, actor.AgentCLI, "x", false, "rp_5", r0); !errors.Is(err, ErrCannotReply) {
+	if _, err := WriteDraft(&noReply, Change{}, nil, actor.AgentCLI, "x", false, "rp_5", r0); !errors.Is(err, ErrCannotReply) {
 		t.Errorf("cannot reply: %v", err)
 	}
 }

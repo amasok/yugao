@@ -11,13 +11,14 @@ import (
 // proposal_versions, gh_replies.version and agent_messages' proposal_kind and
 // proposal_version. The rows before it read as version 1 and as no kind.
 func TestMigration27KeepsTheRows(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 27 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:26])
+	o := under(all[:26])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +41,8 @@ func TestMigration27KeepsTheRows(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

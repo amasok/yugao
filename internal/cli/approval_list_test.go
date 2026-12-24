@@ -113,10 +113,10 @@ func TestApprovalListTextReview(t *testing.T) {
 		t.Errorf("out:\n%s\nwant:\n%s", out, want)
 	}
 	var b bytes.Buffer
-	l := readmodel.ApprovalListOf(readmodel.StatusRepo, at, "", []readmodel.ApprovalItem{readmodel.ApprovalItemOf(readmodel.ApprovalItemIn{
+	l := approvalListOf(readmodel.StatusRepo, at, []readmodel.ApprovalItem{readmodel.ApprovalItemOf(readmodel.ApprovalItemIn{
 		ChangeID: string(id), Kind: readmodel.ScreenReview, Summary: "T", CreatedBy: "agent:cli", CreatedAt: at, Lane: "prj-a",
 		Review: readmodel.ReviewMarksIn{Drafts: review.ReviewDrafts{Waiting: 2}}})},
-		[]readmodel.ApprovalListRepo{{Status: readmodel.CrossOK, Approvals: 1}}, 0)
+		[]readmodel.ApprovalListRepo{{Status: readmodel.CrossOK, Approvals: 1}})
 	writeApprovalList(&b, i18n.En, l, "")
 	if !strings.Contains(b.String(), "\n  [prj-a]  S  send review  T  agent:cli  12/23 01:00\n"+
 		"              no proposal · 0 to accept · 0 ready · 2 other drafts\n") {
@@ -126,8 +126,8 @@ func TestApprovalListTextReview(t *testing.T) {
 
 func TestApprovalListTextEnglishAndNone(t *testing.T) {
 	var b bytes.Buffer
-	writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(readmodel.StatusFolder, time.Now(), "", nil,
-		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}, 0), "")
+	writeApprovalList(&b, i18n.En, approvalListOf(readmodel.StatusFolder, time.Now(), nil,
+		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}), "")
 	if !strings.Contains(b.String(), "nothing awaits approval (1 registered)") || strings.Contains(b.String(), "lane") {
 		t.Errorf("out = %q", b.String())
 	}
@@ -137,14 +137,14 @@ func TestApprovalListTextEnglishAndNone(t *testing.T) {
 func TestApprovalListTextLaneWithNone(t *testing.T) {
 	for _, mode := range []string{readmodel.StatusFolder, readmodel.StatusRepo} {
 		var b bytes.Buffer
-		writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(mode, time.Now(), "", nil,
-			[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}, 0), "prj-a")
+		writeApprovalList(&b, i18n.En, approvalListOf(mode, time.Now(), nil,
+			[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}), "prj-a")
 		if !strings.Contains(b.String(), "narrowed to lane prj-a (--lane)") {
 			t.Errorf("%s: out = %q", mode, b.String())
 		}
 	}
 	var b bytes.Buffer
-	writeApprovalList(&b, i18n.Ja, readmodel.ApprovalListOf(readmodel.StatusRepo, time.Now(), "", nil, nil, 0), "prj-a")
+	writeApprovalList(&b, i18n.Ja, approvalListOf(readmodel.StatusRepo, time.Now(), nil, nil), "prj-a")
 	if !strings.Contains(b.String(), "レーン prj-a で絞っています") {
 		t.Errorf("ja: out = %q", b.String())
 	}

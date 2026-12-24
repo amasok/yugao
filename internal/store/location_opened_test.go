@@ -14,6 +14,7 @@ import (
 // opens it (#27): the Lstat checks before and after opening pass, and the file SQLite says
 // it opened is found to be another one before anything is migrated in it.
 func TestOpenInRepoRefusesFileSwappedWhileOpening(t *testing.T) {
+	t.Parallel()
 	c := gitDir(t, true)
 	other := gitDirAt(t, 4)
 	otherSum := sum(t, Path(other))

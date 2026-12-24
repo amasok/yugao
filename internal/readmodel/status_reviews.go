@@ -105,16 +105,11 @@ func ReviewsNotRead(state, reason string, retryAfter time.Duration) StatusReview
 	return r
 }
 
-// ReviewsOf is others read, each row given the change reviewing it of repos (the status's
+// ReviewsWithMine is others read, each row given the change reviewing it of repos (the status's
 // repositories, by their names): at most MaxReviewPRs rows in total (at most
 // MaxReviewMine in Mine) within MaxReviewsJSON bytes, Mine first then PRs in others'
 // order (asked of the viewer, of a team, of neither), the rest counted in More.
-func ReviewsOf(others Others, repos []CrossRepo) StatusReviews {
-	mine, mineNotes := UnlinkedMine(others, repos)
-	return ReviewsWithMine(others, repos, mine, mineNotes)
-}
-
-// ReviewsWithMine is ReviewsOf using the already computed unlinked mine PRs and notes.
+// mine and mineNotes are UnlinkedMine's.
 func ReviewsWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes []RepoNote) StatusReviews {
 	out := ReviewsNotRead(ReviewsOK, "", 0)
 	out.ReadAt = others.ReadAt.UTC()

@@ -76,26 +76,23 @@ func TestAttackMessageEventRowsTampered(t *testing.T) {
 }
 
 // openAt opens the store at path with the first n migrations.
-func openAt(t *testing.T, all []string, n int, path string) (*Store, error) {
-	t.Helper()
-	migrations = all[:n]
-	return Open(ctx, path)
+func openAt(n int, path string) (*Store, error) {
+	return under(migrations[:n]).openPath(ctx, path)
 }
 
 // A store of 27 that never had an event: the first of the new version is seq 1, and the epoch
 // stays.
 func TestAttackMigration28NeverHadEvents(t *testing.T) {
-	all := migrations
-	withMigrations(t, all[:27])
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := openAt(t, all, 27, path)
+	s, err := openAt(27, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const metaQ = `SELECT * FROM event_meta`
 	meta := rowsDump(t, s, metaQ)
 	s.Close()
-	if s, err = openAt(t, all, 28, path); err != nil {
+	if s, err = openAt(28, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
@@ -113,16 +110,15 @@ func TestAttackMigration28NeverHadEvents(t *testing.T) {
 // A migration 28 that fails half way (a row the new table refuses, or a table in the way)
 // leaves the store at 27 with its events, its next seq and its epoch.
 func TestAttackMigration28FailsKeepsStore(t *testing.T) {
+	t.Parallel()
 	for name, spoil := range map[string]string{
 		"a row the new table refuses": `PRAGMA ignore_check_constraints = ON;
   INSERT INTO events (at, kind, change_id, by) VALUES ('x','nonsense','` + chg1 + `','user')`,
 		"events_v3 is there": `CREATE TABLE events_v3 (x)`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			all := migrations
-			withMigrations(t, all[:27])
 			path := filepath.Join(t.TempDir(), "s.db")
-			s, err := openAt(t, all, 27, path)
+			s, err := openAt(27, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -152,11 +148,11 @@ func TestAttackMigration28FailsKeepsStore(t *testing.T) {
 			}
 			s.Close()
 
-			if s2, err := openAt(t, all, 28, path); err == nil {
+			if s2, err := openAt(28, path); err == nil {
 				s2.Close()
 				t.Fatal("migrated")
 			}
-			if s, err = openAt(t, all, 27, path); err != nil {
+			if s, err = openAt(27, path); err != nil {
 				t.Fatal(err)
 			}
 			defer s.Close()
@@ -175,10 +171,9 @@ func TestAttackMigration28FailsKeepsStore(t *testing.T) {
 // A cursor of the old version reads on through Events after the migration: the rows after it,
 // and nothing twice; one at the last seq gets only what is added since.
 func TestAttackMigration28CursorReadsOn(t *testing.T) {
-	all := migrations
-	withMigrations(t, all[:27])
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := openAt(t, all, 27, path)
+	s, err := openAt(27, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +188,7 @@ func TestAttackMigration28CursorReadsOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	if s, err = openAt(t, all, 28, path); err != nil {
+	if s, err = openAt(28, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

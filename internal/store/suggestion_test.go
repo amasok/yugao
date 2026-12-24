@@ -12,13 +12,14 @@ import (
 // Migration 35 (openspec/changes/archive/2026-12-24-withdraw-accepted design.md 3.1) only adds a table:
 // the drafts and the withdrawn ones of a store of 34 stay as they were.
 func TestMigrate35(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 35 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:34])
+	o := under(all[:34])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +31,8 @@ func TestMigrate35(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
-	if s, err = Open(ctx, path); err != nil {
+	o.migs = all
+	if s, err = o.openPath(ctx, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()

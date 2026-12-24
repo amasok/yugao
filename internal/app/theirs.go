@@ -157,18 +157,6 @@ func (s *Sync) TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, 
 	return shown, runs, nil
 }
 
-// FindTheirs is the open change of another person's pull request number, if there is one.
-func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error) {
-	var id string
-	var ok bool
-	err := s.store.View(ctx, func(tx ReadTx) error {
-		c, found, err := tx.LiveTheirs(number)
-		id, ok = string(c.ID), found
-		return err
-	})
-	return id, ok, err
-}
-
 // StartTheirs starts reviewing another person's pull request number (design-theirs.md 2
 // 章): read from GitHub (open, not the viewer's, of the repository), fetched (confirm:
 // the user's confirmation of the repository's settings, nil for none), and made a change

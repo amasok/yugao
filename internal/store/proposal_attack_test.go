@@ -44,10 +44,11 @@ func dumpAll(t *testing.T, s *Store, skip ...string) string {
 
 // Every row a store of version 14 has stays the same in 15, and the foreign keys hold.
 func TestMigration15KeepsEveryRowAttack(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:14])
+	o := under(all[:14])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +78,8 @@ func TestMigration15KeepsEveryRowAttack(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all[:15] // 15 alone: the later ones add columns of their own
-	s, err = Open(ctx, path)
+	o.migs = all[:15] // 15 alone: the later ones add columns of their own
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestMigration15KeepsEveryRowAttack(t *testing.T) {
 	}
 	// Opened again, nothing more is done.
 	s.Close()
-	s, err = Open(ctx, path)
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +105,8 @@ func TestMigration15KeepsEveryRowAttack(t *testing.T) {
 	}
 	// A build of 14 refuses the store of 15 (it would not know the table).
 	s.Close()
-	withMigrations(t, all[:14])
-	if s2, err := Open(ctx, path); !errors.Is(err, ErrNewerSchema) {
+	o.migs = all[:14]
+	if s2, err := o.openPath(ctx, path); !errors.Is(err, ErrNewerSchema) {
 		if err == nil {
 			s2.Close()
 		}

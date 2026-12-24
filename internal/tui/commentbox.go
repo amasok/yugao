@@ -189,12 +189,6 @@ func sayWriter(l i18n.Lang, m readmodel.Message) string {
 	return oneLine(m.Author.String())
 }
 
-// boxLines are th's comments drawn in w cells, the sel-th framed as selected (-1: none),
-// and where each comment's lines are (start, end).
-func (m *Model) boxLines(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {
-	return m.boxLinesUpTo(th, w, sel, commentCount(th))
-}
-
 // tabThreadBytes is how much of one thread's comments the comments' tab draws: a thread of
 // hundreds of comments of 64 KiB is not drawn whole each time a key is pressed (the thread
 // screen, opened with enter, has it all).
@@ -227,7 +221,8 @@ func tabCommentCount(th readmodel.Thread) int {
 	return n
 }
 
-// boxLinesUpTo is boxLines with th's first n comments only, and a line for the rest.
+// boxLinesUpTo are th's first n comments drawn in w cells, the sel-th framed as selected
+// (-1: none), with a line for the rest, and where each comment's lines are (start, end).
 func (m *Model) boxLinesUpTo(th readmodel.Thread, w, sel, n int) (out []string, spans [][2]int) {
 	blocks := m.commentBlocks(th)
 	if rest := len(blocks) - n; rest > 0 {

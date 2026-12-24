@@ -63,13 +63,14 @@ const snapshotCols12Names = `change_id, number, node_id, state, is_draft, head_o
 const snapshotCols12 = `SELECT ` + snapshotCols12Names + ` FROM pr_snapshots ORDER BY change_id`
 
 func TestMigration13KeepsTheOutboxAndSnapshots(t *testing.T) {
+	t.Parallel()
 	all := migrations
 	if len(all) < 13 {
 		t.Fatalf("%d migrations", len(all))
 	}
-	withMigrations(t, all[:12])
+	o := under(all[:12])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +112,8 @@ func TestMigration13KeepsTheOutboxAndSnapshots(t *testing.T) {
 	ops, snaps := rowsDump(t, s, outboxCols12), rowsDump(t, s, snapshotCols12)
 	s.Close()
 
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

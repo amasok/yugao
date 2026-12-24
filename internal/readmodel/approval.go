@@ -482,20 +482,16 @@ func opsAt(v int) []string {
 	return approvalOpsV2
 }
 
-// ApprovalOf writes change c's screens and its latest approval (recorded: its operations)
+// ApprovalOfLinked writes change c's screens and its latest approval (recorded: its operations)
 // as the output of schema version (1 or 2; anything else is the latest), showing only the
 // threads visible lists (those every agent may read, design.md 4.1): an item or an
 // operation of another thread is only counted. A screen of a kind the version does not
 // have is only counted (HiddenScreens). The whole is kept within MaxApprovalOutput as
 // JSON.
-func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op,
-	version int) Approval {
-	return ApprovalOfLinked(readAt, c, screens, visible, recorded, nil, RecordedPlace{}, version)
-}
-
-// ApprovalOfLinked is ApprovalOf with the change's link proposal (nil for none): when it
-// was approved after the latest approval of recorded, recorded is it (link_pr, version 2
-// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5). place places the
+//
+// link is the change's link proposal (nil for none): when it was approved after the latest
+// approval of recorded, recorded is it (link_pr, version 2 only:
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5). place places the
 // recorded operations on GitHub (its Number is c's pull request's, whatever it says).
 func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool,
 	recorded []outbox.Op, link *review.LinkProposal, place RecordedPlace, version int) Approval {

@@ -14,10 +14,11 @@ import (
 // comments seen and handed to the agents as before, and a published change has no signed
 // link (it is not synced until L links it again).
 func TestMigration3KeepsTheFirstStage(t *testing.T) {
+	t.Parallel()
 	all := migrations
-	withMigrations(t, all[:2])
+	o := under(all[:2])
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := Open(ctx, path)
+	s, err := o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,8 +38,8 @@ func TestMigration3KeepsTheFirstStage(t *testing.T) {
 		}
 	}
 	s.Close()
-	migrations = all
-	s, err = Open(ctx, path)
+	o.migs = all
+	s, err = o.openPath(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
