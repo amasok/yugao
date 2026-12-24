@@ -9,12 +9,16 @@
 - [ ] 0.1 `webui/approve.go` の `repoOf` に `EditPreview` を足す
 - [ ] 0.2 HTTP の `begin` → `finish` で 6 種類を承認するテスト。終わり: 直す前は `edit_pr` だけ失敗する
 
+B が選ばれたら 0 はせず、段 1 で「5 種類は承認、`edit_pr` は断る」を HTTP の道のテストで固め、段 2 でもその形を保つ。
+
 ## 1. 今の動きをテストで固める (本番のコードは変えない)
 
 - [ ] 1.1 `internal/app/screen_fields_test.go`: 6 つの Preview の欄の扱いの表 (design.md 2.3 (a))
 - [ ] 1.2 `internal/app/screen_range_test.go`: 種類 × 組・ブラウザ・権限の表。期待は手で書く
 - [ ] 1.3 指紋の値の固定: `internal/domain/outbox/digest_golden_test.go`、`domain/review/link_test.go`、`internal/app/groups_test.go`
-- [ ] 1.4 `internal/tui/confirm_guard_test.go`: 貼り付け・`busy`・結果ごとの終わり方 (design-tui.md 3 章)
+- [ ] 1.4 `internal/tui/confirm_guard_test.go`: 貼り付け・`busy`・結果ごとの終わり方 (画面を閉じた後も)・`cleanErr` (design-tui.md 3 章)
+- [ ] 1.5 `internal/tui/publish_view_test.go`: `pubView` が渡す入力が `ApproveInputOf` と同じ
+- [ ] 1.6 `internal/webui/begin_changed_test.go`: 指紋が同じでも、注意書き・最後の承認が変われば外す
 
 終わり: 照合の条件と `y` の守りを 1 つずつ外すと、どれかのテストが落ちる (`/mutation`)。照合の抜けが見つかったら、ここでは直さず別の Issue にする。
 
@@ -23,16 +27,17 @@
 - [ ] 2.1 `readmodel/screen.go` と 6 つの Preview のメソッド
 - [ ] 2.2 app: `WebScreenIn`・`planOf`・`opOf`・`ApprovalDigests`・`ApproveVerified`・`ApproveGroup`・`ApproveVerifiedGroup`・`ApplyWebPicks`・`screenInOf`
 - [ ] 2.3 webui: `sessionItem.preview`・`withReview`・`repoOf` (`ScreenRepo` に)。tui: `ports.go`・`groupPrepared.pv`・`prepareItem`・`groupGist`
+- [ ] 2.4 テスト: nil・ポインタは `tBadScreen`、準備の失敗は nil を返す
 
-終わり: 確認の画面の値を運ぶ `any` が、tui の `picks` (段 7 で消す) のほかに無い。
+終わり: 確認の画面の値を運ぶ `any` が、app と webui に無い。tui に残るのは、組へ選びを返す道 (`picks`・`screenPreview`・`pickAgain.on`・`approve` の `job.pick`) だけ (段 7 で消す)。画面の JSON が同じ。
 
 ## 3. app の種類の表
 
-- [ ] 3.1 `app/approval_kinds.go` に表と `kindOf`。`planOf`・`opOf`・`screenKinds`・`screenInOf`・`WebScreenAgain` を表から引く
+- [ ] 3.1 `app/approval_kinds.go` に 2 つの表 (`screenKind`・`screenFlow`) と `kindOf`。`planOf`・`opOf`・`screenKinds`・`screenInOf`・`WebScreenAgain` を表から引く
 - [ ] 3.2 `webScreen` の準備・`ApplyWebPicks`・`groupMaterials`・組を捨てるとき (`groups.go`) を表から引く
-- [ ] 3.3 `review.GroupKinds`・`readmodel` の一覧・表がそろっていることのテスト
+- [ ] 3.3 `review.GroupKinds`・`readmodel` の一覧・2 つの表・TUI の `discardText` がそろっていることのテスト
 
-終わり: 1.2 節の app の行から、種類の switch が消える。`GroupDigest` の値が同じ。
+終わり: 1.2 節の app の行から、残すと書いたものと `screenFlow` を返す 1 つのほかに、種類の switch が消える。`GroupDigest` の値と画面の JSON が同じ。
 
 ## 4. 照合の部品
 
@@ -40,7 +45,7 @@
 - [ ] 4.2 `sameDraft` (レビュー 3・返信 1) と `liveDrafts` (画面を作る 2 か所)
 - [ ] 4.3 材料を足すときの決まりを `approvalPlan` のコメントに書く
 
-終わり: 触るのは app の 5 ファイルまで。`/mutation` で各条件を外すと落ちる。
+終わり: 触るのは app の `approval_match.go`・`respond.go`・`review_send.go`・`merge.go`・`edit.go` と、コメントだけの `approval_core.go`。`/mutation` で各条件を外すと落ちる。
 
 ## 5. `termsafe.Text`: マージ・リンク・題と本文・PR を出す・早送り
 
@@ -61,7 +66,7 @@
 - [ ] 7.1 `confirm.go`: `confirmScreen`・`confirmBase`・`choice`。`laneTitle`・`approvalOpen`・`approvingOnTop`・`rereadCmd` を替える
 - [ ] 7.2 `confirm_kinds.go`: `prepareItem`・`groupGist`・`groupKindWord` を表から引く
 
-終わり: `picks` の `any` が消える。流れとメッセージは変わらない。
+終わり: 段 2 で残した tui の `any` が消える。流れとメッセージは変わらない。
 
 ## 8. TUI の骨組み + マージ・リンク
 
@@ -72,7 +77,7 @@
 
 ## 9. PR を出す・題と本文を骨組みに
 
-- [ ] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)
+- [ ] 9.1 `publish.go` (`prepare`・`gotPrep`・`approve`・`gotApproved`)。承認の入力は `ApproveInputOf` で作る
 - [ ] 9.2 `edit.go` (`prepareEdit`・`gotEditPrep`・`approve`・`gotEditApproved`)
 - [ ] 9.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
 
