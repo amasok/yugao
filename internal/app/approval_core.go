@@ -87,16 +87,7 @@ func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl app
 	}
 	for _, o := range s.all {
 		if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-			// Revoked first: should the transaction fail, the approval is held, not sent.
-			for _, id := range discardRevokes(o) {
-				if err := revoke(id); err != nil {
-					return nil, err
-				}
-			}
-			if err := o.Discard(now); err != nil {
-				return nil, err
-			}
-			if err := tx.UpdateOp(o); err != nil {
+			if _, err := discardOp(tx, o, false, revoke, now); err != nil {
 				return nil, err
 			}
 		}
@@ -291,6 +282,28 @@ func (a approvalCore) verify(o outbox.Op, approval []outbox.Op) (outbox.Verified
 		}
 	}
 	return outbox.Verified{}, errNotInApproval
+}
+
+// discardOp throws away operation o in tx, and gives it as it was written: the one place an
+// operation is discarded (archtest/discard_test.go). What it revokes (discardRevokes; with
+// keepCleanup its approval only, so that what is cleaned up here after its merge goes on) is
+// given to revoke first: a revocation is written to a file and is not rolled back with the
+// transaction, so that, should the transaction fail, the approval is held, not sent. (A
+// group's approval keeps them, and revokes them before its commit: queueGroup.)
+func discardOp(tx Tx, o outbox.Op, keepCleanup bool, revoke func(approvalID string) error, now time.Time) (outbox.Op, error) {
+	revokes := discardRevokes(o)
+	if keepCleanup {
+		revokes = []string{o.ApprovalID}
+	}
+	for _, id := range revokes {
+		if err := revoke(id); err != nil {
+			return o, err
+		}
+	}
+	if err := o.Discard(now); err != nil {
+		return o, err
+	}
+	return o, tx.UpdateOp(o)
 }
 
 // discardRevokes are what throwing away operation o revokes: its approval, and for a merge
