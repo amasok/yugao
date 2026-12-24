@@ -84,11 +84,10 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 }
 
 // screenPlan is the approval of one confirmation screen: its kind (readmodel.Screen*),
-// the change's id, the operation the writer must be allowed, and its plan.
+// the change's id and its plan. Whether the writer may approve it is asked before (opOf).
 type screenPlan struct {
 	kind   string
 	change string
-	op     actor.Op
 	plan   approvalPlan
 }
 
@@ -102,31 +101,31 @@ func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenPublish, string(pl.id), actor.OpApprove, pl}, nil
+		return screenPlan{readmodel.ScreenPublish, string(pl.id), pl}, nil
 	case readmodel.RespondPreview:
 		pl, err := p.planRespond(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenRespond, string(pl.id), actor.OpApproveRespond, pl}, nil
+		return screenPlan{readmodel.ScreenRespond, string(pl.id), pl}, nil
 	case readmodel.MergePreview:
 		pl, err := p.planMerge(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenMerge, string(pl.id), actor.OpApproveMerge, pl}, nil
+		return screenPlan{readmodel.ScreenMerge, string(pl.id), pl}, nil
 	case readmodel.ReviewPreview:
 		pl, err := p.planReview(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenReview, string(pl.id), actor.OpApproveReview, pl}, nil
+		return screenPlan{readmodel.ScreenReview, string(pl.id), pl}, nil
 	case readmodel.EditPreview:
 		pl, err := p.planEdit(ctx, pv)
 		if err != nil {
 			return screenPlan{}, err
 		}
-		return screenPlan{readmodel.ScreenEdit, string(pl.id), actor.OpApproveEdit, pl}, nil
+		return screenPlan{readmodel.ScreenEdit, string(pl.id), pl}, nil
 	}
 	return screenPlan{}, i18n.Errorf(tBadScreen, preview)
 }

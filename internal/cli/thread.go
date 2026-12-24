@@ -340,7 +340,7 @@ func (c *commands) threadDraftReply() *cobra.Command {
 				Body: set, Plan: plan != "", Place: placed, Rewrite: anyChanged(cmd, "new-title", "new-body-file", "base"),
 				Request: at.Request != ""})
 			if no != app.DraftTaken {
-				return i18n.Errorf(draftRefusals[no])
+				return draftRefused(no)
 			}
 			rw := app.RewriteInput{Plan: plan, Base: base, Request: at.Request}
 			rewrite := use == app.DraftUseRewrite
@@ -435,6 +435,15 @@ var draftRefusals = map[app.DraftRefusal]i18n.Text{
 	app.DraftPlanAndPlace:   tPlanAndPlace,
 }
 
+// draftRefused is the error of a refusal (not app.DraftTaken), never without words: one
+// not in draftRefusals is app.ErrDraftRefused.
+func draftRefused(no app.DraftRefusal) error {
+	if t, ok := draftRefusals[no]; ok {
+		return i18n.Errorf(t)
+	}
+	return app.ErrDraftRefused
+}
+
 // anyChanged reports whether one of the flags was given, empty or not.
 func anyChanged(cmd *cobra.Command, flags ...string) bool {
 	return slices.ContainsFunc(flags, cmd.Flags().Changed)
@@ -452,7 +461,7 @@ func withdrawReason(cmd *cobra.Command, args []string, discard bool, reason, fil
 	case byText && byFile && (no == app.DraftTaken || no == app.DraftDiscardNeeds):
 		return "", i18n.Errorf(tReasonBoth)
 	case no != app.DraftTaken:
-		return "", i18n.Errorf(draftRefusals[no])
+		return "", draftRefused(no)
 	case byText:
 		return reason, nil
 	}

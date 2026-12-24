@@ -104,15 +104,9 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 //
 // For the bare forms Head is the branch G/HEAD names (design-bare.md 3 章). A place not
 // there has no worktree, and is no error; one of the wrong form, a link, another's or
-// unreadable is left out and counted in Unusable. Its errors spell no path. home (the
-// user's home folder) and configDir (the settings' folder) are refused as an absolute
+// unreadable is left out and counted in Unusable. Its errors spell no path. r's home
+// folder, settings' folder and state folder (WithStateDir) are refused as an absolute
 // place, and so is one that holds them ("": none).
-func RepoWorktrees(dir string, places Places, home, configDir string) (Worktrees, error) {
-	w, err := osProbe().findWorktrees(dir, places, home, configDir, "")
-	return w, worktreesErr(err)
-}
-
-// RepoWorktrees is RepoWorktrees with r's home folder, settings' folder and state folder.
 func (r *Registry) RepoWorktrees(dir string, places Places) (Worktrees, error) {
 	w, err := r.p.findWorktrees(dir, places, r.home, r.dir, r.state)
 	return w, worktreesErr(err)

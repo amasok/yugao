@@ -84,15 +84,6 @@ func GroupOf(tool string) (string, bool) {
 	return "", false
 }
 
-// AllTools is every tool, list_repos too.
-func AllTools() *ToolSet {
-	t := &ToolSet{tools: map[string]bool{}}
-	for _, g := range toolGroups {
-		t.addGroup(g.name)
-	}
-	return t
-}
-
 // defaultTools is the tools of DefaultGroups.
 func defaultTools() *ToolSet {
 	t := &ToolSet{tools: map[string]bool{}}

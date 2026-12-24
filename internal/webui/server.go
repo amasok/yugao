@@ -324,15 +324,6 @@ func (s *Server) Origin() string { return s.origin }
 // Port is the port it listens on.
 func (s *Server) Port() int { return s.port }
 
-// Addrs are the addresses it listens on.
-func (s *Server) Addrs() []net.Addr {
-	out := make([]net.Addr, 0, len(s.lns))
-	for _, ln := range s.lns {
-		out = append(out, ln.Addr())
-	}
-	return out
-}
-
 // Done is closed when the server has stopped and dropped what it held.
 func (s *Server) Done() <-chan struct{} { return s.done }
 

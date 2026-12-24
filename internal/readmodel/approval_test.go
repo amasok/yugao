@@ -201,7 +201,7 @@ func TestApprovalOfBounds(t *testing.T) {
 		len(x.Text.Body) > MaxApprovalBody || !strings.HasSuffix(x.Text.Body.String(), "あ") || x.Text.Bytes != len(big) {
 		t.Errorf("send = %+v (%d bytes)", x, len(x.Text.Body))
 	}
-	if n := ApprovalSize(a); n > MaxApprovalOutput {
+	if n := jsonSize(a); n > MaxApprovalOutput {
 		t.Errorf("size = %d", n)
 	}
 	// "<" is written as <: 4 KiB of them is 24 KiB of JSON; 50 of them do not fit.
@@ -210,7 +210,7 @@ func TestApprovalOfBounds(t *testing.T) {
 		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "reply_thread", Label: "x", Body: strings.Repeat("<", 4096)})
 	}
 	a = ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil, ApprovalSchemaVersion)
-	if n := ApprovalSize(a); n > MaxApprovalOutput {
+	if n := jsonSize(a); n > MaxApprovalOutput {
 		t.Fatalf("size = %d", n)
 	}
 	omitted := 0
@@ -245,7 +245,7 @@ func TestApprovalOfBoundsRecordAndWarnings(t *testing.T) {
 		screens = append(screens, in)
 	}
 	a := ApprovalOf(approvalAt, mine(), screens, map[string]bool{"t_seen": true}, ops, ApprovalSchemaVersion)
-	if n := ApprovalSize(a); n > MaxApprovalOutput {
+	if n := jsonSize(a); n > MaxApprovalOutput {
 		t.Fatalf("size = %d", n)
 	}
 	if r := a.Recorded; r == nil || len(r.Ops)+r.MoreOps != 300 || len(r.Ops) > MaxApprovalItems {

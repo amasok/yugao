@@ -25,7 +25,7 @@ func TestAttackRecordedPlacesFitTheBound(t *testing.T) {
 	}
 	for _, v := range []int{1, 2} {
 		a := ApprovalOfLinked(approvalAt, mine(), nil, nil, ops, nil, placeAcme(), v)
-		if n := ApprovalSize(a); n > MaxApprovalOutput {
+		if n := jsonSize(a); n > MaxApprovalOutput {
 			t.Fatalf("version %d: size = %d", v, n)
 		}
 		r := a.Recorded
