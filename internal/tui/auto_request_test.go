@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
@@ -70,7 +72,7 @@ func TestDashAutoRequest(t *testing.T) {
 	rows := c.dashRows()
 	k := c.dashColumns(rows, 100)
 	for _, r := range rows {
-		got := k.line(c, r, reposNow)
+		got := ansi.Strip(k.line(c, r, reposNow))
 		if want := r.Number == 31; strings.Contains(got, "◆3 ◉") != want || strings.Contains(got, watchMark) != want {
 			t.Errorf("#%d: %q", r.Number, got)
 		}

@@ -89,7 +89,7 @@ func (c *CrossModel) mineGitHubLines(r readmodel.DashRow, w int, now time.Time) 
 		if len(g.ChangesBy) > 0 && (g.ReviewDecision == "" || g.ReviewDecision == "CHANGES_REQUESTED") {
 			names := make([]string, len(g.ChangesBy))
 			for i, s := range g.ChangesBy {
-				names[i] = oneLine(s)
+				names[i] = paint(stAuthor, oneLine(s))
 			}
 			state = tPrevChangesBy.F(l, strings.Join(names, ", "))
 		}
@@ -115,10 +115,10 @@ func (c *CrossModel) mineGitHubLines(r readmodel.DashRow, w int, now time.Time) 
 		out = append(out, previewLine(tPrevGitHub.In(l), state+rest, w))
 	}
 	if n := r.States.New; !r.Many && n > 0 {
-		s := tPrevNewCount.F(l, gl().New, unreadCount(n))
+		s := stNew.Render(tPrevNewCount.F(l, gl().New, unreadCount(n)))
 		if !g.NewAt.IsZero() {
 			if g.NewBy != "" {
-				s += " " + oneLine(g.NewBy)
+				s += " " + paint(stAuthor, oneLine(g.NewBy))
 			}
 			s += sep + ago(l, now, g.NewAt)
 		}
@@ -161,7 +161,7 @@ func (c *CrossModel) mineAgentLines(r readmodel.DashRow, w int, now time.Time) [
 		if plans > 0 {
 			parts = append(parts, tAutoPlans.F(l, unreadCount(plans)))
 		}
-		out = append(out, previewLine(tPrevPlans.In(l), gl().Agent+" "+strings.Join(parts, tSep.In(l)), w))
+		out = append(out, previewLine(tPrevPlans.In(l), stProposal.Render(gl().Agent+" "+strings.Join(parts, tSep.In(l))), w))
 	}
 	if c.opt.AutoRequest != nil && !c.autoRequest {
 		for _, s := range wrap(tAutoHint.In(l), " ", w) {

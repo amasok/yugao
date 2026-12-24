@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -50,7 +52,7 @@ func TestTreeMarksLocalThreads(t *testing.T) {
 		{"GitHub's", []readmodel.Thread{gh, ghPlan}, "●2 ◆1"},
 	} {
 		m := diffModel([]readmodel.DiffFile{sampleFile()}, tc.ths...)
-		if got := m.fileMarks(m.diff.Files[0]); got != tc.want {
+		if got := ansi.Strip(m.fileMarks(m.diff.Files[0])); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}

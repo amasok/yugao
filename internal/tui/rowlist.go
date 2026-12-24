@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 	"unicode/utf8"
 
@@ -145,7 +146,8 @@ func firstBodyLine(s string) string {
 	return ""
 }
 
-// metaLine is an item's second line: the parts that go with it, dim, after indent.
+// metaLine is an item's second line: the parts that go with it, dim, after indent. What has
+// a colour of its own in them (a name, #363) keeps it, not dim.
 func metaLine(indent string, w int, parts ...string) string {
 	var keep []string
 	for _, p := range parts {
@@ -153,7 +155,7 @@ func metaLine(indent string, w int, parts ...string) string {
 			keep = append(keep, p)
 		}
 	}
-	return stDim.Render(cut(indent+strings.Join(keep, " "+gl().Dot+" "), w))
+	return redrawn(cut(indent+strings.Join(keep, " "+gl().Dot+" "), w), stDim, lipgloss.NewStyle())
 }
 
 // scrollSpan is the first line to show of n lines so that lines s..e-1 show in room
@@ -173,13 +175,207 @@ func scrollSpan(off, s, e, room, n int) int {
 // selLine is line as a line of the item under the cursor, w cells: its first cell the
 // bar, the rest on the cursor's ground (head: the item's first line). The line's own
 // styles are taken off first: cutting the first byte of a styled line would leave the rest
-// of its escape sequence as text.
+// of its escape sequence as text. Of them only the theme's text colours are put back
+// (inkRuns, #363).
 func selLine(line string, w int, head bool) string {
-	plain := ansi.Strip(line)
+	runs := inkRuns(line)
+	var b strings.Builder
+	for _, r := range runs {
+		b.WriteString(r.text)
+	}
+	plain := b.String()
 	_, size := utf8.DecodeRuneInString(plain)
 	st := stRowSel
 	if head {
 		st = stRowSelHead
 	}
-	return stRowBar.Render(gl().Bar) + st.Render(fit(plain[size:], max(w-1, 0)))
+	runs[0].text = runs[0].text[size:]
+	return stRowBar.Render(gl().Bar) + drawInks(fitRuns(runs, fit(plain[size:], max(w-1, 0))), st, st)
+}
+
+// inkRun is a piece of a line in one of the theme's text colours (nil: none).
+type inkRun struct {
+	ink  color.Color
+	text string
+}
+
+// inkRuns is line as its text (ansi.Strip's, whatever line holds) in pieces by their
+// colour, one at least. Only the text colours of the theme in use are told, those yugao
+// puts on; every other sequence and attribute is dropped, so that what comes from outside
+// never reaches the terminal through here.
+func inkRuns(line string) []inkRun {
+	plain := ansi.Strip(line)
+	if !strings.Contains(line, "\x1b[") {
+		return []inkRun{{text: plain}}
+	}
+	runs := make([]inkRun, 0, strings.Count(line, "\x1b[")+1)
+	var ink color.Color
+	add := func(s string) {
+		if strings.Contains(s, "\x1b") {
+			s = ansi.Strip(s)
+		}
+		if s == "" {
+			return
+		}
+		if n := len(runs); n > 0 && runs[n-1].ink == ink {
+			runs[n-1].text += s
+			return
+		}
+		runs = append(runs, inkRun{ink, s})
+	}
+	from := 0
+	for i := 0; i < len(line); i++ {
+		if !strings.HasPrefix(line[i:], "\x1b[") {
+			continue
+		}
+		// (a sequence of digits and semicolons that ends in m sets the text's attributes)
+		end := i + 2
+		for end < len(line) && (line[end] == ';' || '0' <= line[end] && line[end] <= '9') {
+			end++
+		}
+		if end == len(line) || line[end] != 'm' {
+			continue
+		}
+		add(line[from:i])
+		ink, from, i = inkAfter(line[i+2:end], ink), end+1, end
+	}
+	add(line[from:])
+	// The pieces are the line's text, or (a sequence inside another) it is drawn plain.
+	rest := plain
+	for _, r := range runs {
+		s, ok := strings.CutPrefix(rest, r.text)
+		if !ok {
+			return []inkRun{{text: plain}}
+		}
+		rest = s
+	}
+	if rest != "" || len(runs) == 0 {
+		return []inkRun{{text: plain}}
+	}
+	return runs
+}
+
+// inkAfter is the text colour after a sequence of the parameters params: a colour that is
+// not the theme's is none.
+func inkAfter(params string, ink color.Color) color.Color {
+	// The two yugao writes most, without a split.
+	if params == "" {
+		return nil
+	}
+	if rgb, ok := strings.CutPrefix(params, "38;2;"); ok {
+		if c := th().inks[rgb]; c != nil {
+			return c
+		}
+	}
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		switch p := ps[i]; {
+		case p == "", p == "0", p == "39":
+			ink = nil
+		case p == "38" || p == "48":
+			n := 0 // how many parameters the colour takes
+			var c color.Color
+			switch {
+			case i+4 < len(ps) && ps[i+1] == "2":
+				n, c = 4, th().inks[strings.Join(ps[i+2:i+5], ";")]
+			case i+2 < len(ps) && ps[i+1] == "5":
+				n = 2
+			default:
+				return nil
+			}
+			if i += n; p == "38" {
+				ink = c
+			}
+		case len(p) == 2 && (p[0] == '3' || p[0] == '9'):
+			ink = nil // one of the terminal's own colours
+		}
+	}
+	return ink
+}
+
+// fitRuns is fitted, the text of runs cut or padded by fit, in the colours of runs: what
+// fit put after the text has none.
+func fitRuns(runs []inkRun, fitted string) []inkRun {
+	out := make([]inkRun, 0, len(runs)+1)
+	for _, r := range runs {
+		n, text := 0, oneLine(r.text)
+		for n < len(text) {
+			_, size := utf8.DecodeRuneInString(text[n:])
+			if !strings.HasPrefix(fitted[n:], text[n:n+size]) {
+				break
+			}
+			n += size
+		}
+		if n > 0 {
+			out = append(out, inkRun{r.ink, fitted[:n]})
+			fitted = fitted[n:]
+		}
+		if n < len(text) {
+			break
+		}
+	}
+	if fitted == "" {
+		return out
+	}
+	if n := len(out); n > 0 && out[n-1].ink == nil {
+		out[n-1].text += fitted
+		return out
+	}
+	return append(out, inkRun{text: fitted})
+}
+
+// drawInks is runs drawn: a piece with a colour in it over inked, the others in base.
+func drawInks(runs []inkRun, base, inked lipgloss.Style) string {
+	var b strings.Builder
+	for _, r := range runs {
+		if r.ink == nil {
+			b.WriteString(paint(base, r.text))
+			continue
+		}
+		b.WriteString(paint(inked.Foreground(r.ink), r.text))
+	}
+	return b.String()
+}
+
+// redrawn is line in base, its pieces in the theme's colours kept in them over inked: a
+// style around a line with colours in it would end at the first of them.
+func redrawn(line string, base, inked lipgloss.Style) string {
+	runs := inkRuns(line)
+	if len(runs) == 1 && runs[0].ink == nil {
+		return base.Render(line)
+	}
+	return drawInks(runs, base, inked)
+}
+
+// paint is s in st ("" stays "").
+func paint(st lipgloss.Style, s string) string {
+	if s == "" {
+		return ""
+	}
+	return st.Render(s)
+}
+
+// paintTo is s with what comes before end in st (all of it when it has no end).
+func paintTo(st lipgloss.Style, s, end string) string {
+	head, _, _ := strings.Cut(s, end)
+	return paint(st, head) + s[len(head):]
+}
+
+// inkMark is a mark of a legend and its style.
+type inkMark struct {
+	mark string
+	st   lipgloss.Style
+}
+
+// dimLegend is s, a legend of yugao's own, dim but for marks: each the first after the one
+// before it.
+func dimLegend(s string, marks ...inkMark) string {
+	var b strings.Builder
+	for _, k := range marks {
+		if pre, rest, ok := strings.Cut(s, k.mark); ok {
+			b.WriteString(paint(stDim, pre) + k.st.Render(k.mark))
+			s = rest
+		}
+	}
+	return b.String() + paint(stDim, s)
 }

@@ -127,7 +127,7 @@ func (m *Model) suggestedRow(e agentEntry, tall bool, w int) []string {
 func (t *agentTab) suggestedFlow(m *Model, e agentEntry, w, room int) []string {
 	l, s := m.lang, e.sug
 	d := reasonedDraft{thread: s.ThreadID, word: stWarn.Render(tSugWord.In(l)), by: s.WrittenBy, version: s.Version, state: tSugTaken.In(l),
-		tone: toneDraft, body: s.Body, whyHead: tSugWhyHead.In(l), why: s.Reason,
+		tone: toneWarn, body: s.Body, whyHead: tSugWhyHead.In(l), why: s.Reason,
 		foot: []string{tSugBy.F(l, ago(l, m.opt.Now(), s.At), oneLine(s.SuggestedBy)), tSugHeads.F(l, shortOID(s.Head), shortOID(s.SuggestedHead))}}
 	if s.Moved {
 		d.foot = append(d.foot, tSugMoved.In(l))
