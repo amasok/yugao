@@ -13,7 +13,7 @@ import (
 )
 
 // Attacks on the turn coming back by itself, the request after it and the two ways of
-// taking it back (#254, openspec/changes/turn-return).
+// taking it back (#254, openspec/changes/archive/2026-12-24-turn-return).
 
 // roundsLine is every round of the store as "number:closed_by:requested".
 func (f *sendFix) roundsLine(t *testing.T) string {

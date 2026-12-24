@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the question that takes the turn back (#254, openspec/changes/turn-return):
+// Attacks on the question that takes the turn back (#254, openspec/changes/archive/2026-12-24-turn-return):
 // what happens between the question, its y and the screen.
 
 // The dashboard's S, the user's own, asks too, and y brings the screen up.
