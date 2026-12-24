@@ -84,11 +84,15 @@ func (t *ReadTx) Withdrawn(replyID string) (review.WithdrawnDraft, bool, error) 
 }
 
 // WithdrawnMarks are all of change id's withdrawn drafts, those put back too, without their
-// texts: what the counts and the marks are made of.
+// texts: what the counts and the marks are made of. The newest maxWithdrawnMarks at most.
 func (t *ReadTx) WithdrawnMarks(id review.ChangeID) ([]review.WithdrawnDraft, error) {
 	return t.withdrawnRows(`SELECT `+withdrawnCols+`, `+withdrawnNoTexts+` FROM withdrawn_drafts WHERE change_id = ?
-  ORDER BY withdrawn_at DESC, reply_id DESC`, false, id)
+  ORDER BY withdrawn_at DESC, reply_id DESC LIMIT ?`, false, id, maxWithdrawnMarks)
 }
+
+// maxWithdrawnMarks bounds what each reading of a change goes through: far more than agents
+// withdraw, but rows can be written into the store from the sandbox.
+const maxWithdrawnMarks = 10_000
 
 // WithdrawnOfChange are change id's withdrawn drafts not put back, the newest first, at most
 // limit of them, and how many there are in all.
