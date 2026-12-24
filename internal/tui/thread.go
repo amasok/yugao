@@ -46,7 +46,7 @@ func (m *Model) openThread(id string) tea.Cmd {
 // all of its words, so that it was read (openspec/changes/local-canvas design-dash.md 2.1).
 // A folded one is not. Update runs it after every message; each thread is written once.
 func (m *Model) seeCard() tea.Cmd {
-	if m.opt.Seen == nil || m.ov == nil || m.input != nil || m.confirm != nil || m.help {
+	if m.opt.Seen == nil || m.ov == nil || m.stopped(stopsSeen) {
 		return nil
 	}
 	v, ok := topAs[rowsView](m)

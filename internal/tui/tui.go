@@ -872,7 +872,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
 		}
-		if m.mo.slash && m.input == nil && m.wk == nil && m.confirm == nil && onTop[*diffView](m) {
+		if m.mo.slash && !m.stopped(stopsPaste) && onTop[*diffView](m) {
 			m.slashText(msg.Content)
 			return m, nil
 		}
@@ -949,7 +949,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
 		return tea.Quit
 	}
-	if m.wk != nil || m.confirm != nil || m.input != nil || m.help || m.gh.pick != nil || m.others != nil {
+	if m.stopped(stopsScreen) {
 		// A dialog takes the key: a first letter begun under it does not wait past it.
 		m.mo.prefix, m.mo.colon, m.mo.slash = "", false, false
 	}

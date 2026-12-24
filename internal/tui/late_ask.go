@@ -26,13 +26,7 @@ type lateAsk struct {
 
 // lettersTaken reports whether the keys go to something typed or asked already, so that a
 // question coming now would take a letter as its answer.
-func (m *Model) lettersTaken() bool {
-	if m.input != nil || m.wk != nil || m.help || m.mo.typing() || m.confirm != nil && !m.confirm.late {
-		return true
-	}
-	g, ok := m.top().(grabView)
-	return ok && g.grabbing()
-}
+func (m *Model) lettersTaken() bool { return m.stopped(stopsLetters) }
 
 // lateSpot is where the user was when the work behind a question was asked for: the change
 // open, and the stay on the screen (one kept behind the view is left and gone into again).

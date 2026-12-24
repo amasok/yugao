@@ -1345,7 +1345,7 @@ func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 // esc there goes back to the cross-repo view.
 func (m *Model) atTop() bool {
 	l, ok := m.top().(*listView)
-	return ok && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil && l.atTop()
+	return ok && !m.stopped(stopsScreen) && l.atTop()
 }
 
 // atOverview reports whether the list and the review screen are the only screens, with
@@ -1364,7 +1364,7 @@ func (m *Model) atOverview() bool {
 		d := v.diff
 		ov = v.cur == tabOverview || v.cur == tabComments || (v.cur == tabDiff && d.anchor < 0 && d.rng.mode != app.RangeThread)
 	}
-	return list && ov && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil
+	return list && ov && !m.stopped(stopsScreen)
 }
 
 // sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an

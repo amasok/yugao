@@ -624,14 +624,4 @@ func (m *Model) typing() bool { return m.asking() || m.working() }
 func (m *Model) working() bool { return m.sendingNow() || m.syncingNow() || m.inflight > 0 }
 
 // asking is typing without the work going on by itself.
-func (m *Model) asking() bool {
-	if m.input != nil || m.confirm != nil || m.wk != nil || m.gh.pick != nil || m.others != nil || m.mo.typing() {
-		return true
-	}
-	for _, v := range m.stack {
-		if g, ok := v.(grabView); ok && g.grabbing() {
-			return true
-		}
-	}
-	return m.approvalOpen(false)
-}
+func (m *Model) asking() bool { return m.stopped(stopsOutside) }

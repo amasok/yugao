@@ -385,18 +385,12 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		c.place = nil
 		return c.writePlace(dir, tPlaceSet.F(c.lang, termsafe.Visible(dir)))
-	case "backspace":
-		if r := []rune(p.text); len(r) > 0 {
-			p.text = string(r[:len(r)-1])
-		}
 	default:
-		limit := maxPlaceRunes
+		in := placeEntry
 		if p.form != placeNormal {
-			limit = maxAbsPlaceRunes
+			in = absPlaceEntry
 		}
-		if k.Text != "" && len([]rune(p.text)) < limit {
-			p.text += termsafe.Visible(termsafe.String(k.Text))
-		}
+		in.key(&p.text, k)
 	}
 	return nil
 }

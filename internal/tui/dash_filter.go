@@ -515,18 +515,8 @@ func (c *CrossModel) dashTypeKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		d.typing, d.input, d.bad = false, "", nil
 		c.dashSetFilter(f)
-	case "backspace":
-		if r := []rune(d.input); len(r) > 0 {
-			d.input = string(r[:len(r)-1])
-		}
-		d.bad = nil
 	default:
-		if k.Text != "" && len([]rune(d.input)) < maxDashInput {
-			d.input += oneLine(termsafe.Visible(termsafe.String(k.Text)))
-			if r := []rune(d.input); len(r) > maxDashInput {
-				d.input = string(r[:maxDashInput])
-			}
-		}
+		dashWordsInput.key(&d.input, k)
 		d.bad = nil
 	}
 	return nil
@@ -807,14 +797,8 @@ func (c *CrossModel) dashPickKey(k tea.KeyPressMsg) tea.Cmd {
 			if s == "esc" {
 				p.search[p.col] = ""
 			}
-		case "backspace":
-			if r := []rune(p.search[p.col]); len(r) > 0 {
-				p.search[p.col] = string(r[:len(r)-1])
-			}
 		default:
-			if k.Text != "" && len([]rune(p.search[p.col])) < 40 {
-				p.search[p.col] += oneLine(termsafe.Visible(termsafe.String(k.Text)))
-			}
+			dashPickInput.key(&p.search[p.col], k)
 		}
 		p.cur[p.col] = 0
 		return nil
