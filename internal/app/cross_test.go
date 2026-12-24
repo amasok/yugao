@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -247,6 +248,69 @@ func TestCrossPeekKeepsTheLastReading(t *testing.T) {
 	if again.Status != readmodel.CrossOK || !again.Stale || len(again.Rows) != 4 {
 		t.Errorf("again = %+v", again)
 	}
+}
+
+// A reading asked for while another of the repository runs (the view's own and the sync's,
+// both begun when the view opens or on g) waits for it and reads: it does not come back as
+// "reading", which the view would show until the store changed (#127).
+func TestCrossPeekWaitsForTheRunningReading(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c, _, peek, _, _ := crossFixture(1)
+		release := make(chan struct{})
+		peek.block["r00"] = release
+		got := make(chan readmodel.CrossRepo, 3)
+		for range 3 {
+			go func() { got <- c.Peek(context.Background(), "r00") }()
+		}
+		synctest.Wait()
+		select {
+		case r := <-got:
+			t.Errorf("came back while the reading ran: %+v", r)
+			got <- r
+		default:
+		}
+		if n := peek.calls["r00"]; n != 1 {
+			t.Errorf("%d readings at once", n)
+		}
+		close(release)
+		for range 3 {
+			if r := <-got; r.Status != readmodel.CrossOK || r.Stale {
+				t.Errorf("r = %+v", r)
+			}
+		}
+	})
+}
+
+// The wait for a running reading is bounded as a reading is, and one that ran out of it is
+// not waited for again.
+func TestCrossPeekWaitIsBounded(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c, _, peek, _, _ := crossFixture(1)
+		release := make(chan struct{})
+		defer close(release)
+		peek.block["r00"] = release
+		go c.Peek(context.Background(), "r00")
+		synctest.Wait()
+		// Canceled while it waits: back at once.
+		ctx, cancel := context.WithCancel(context.Background())
+		canceled := make(chan readmodel.CrossRepo, 1)
+		begun := time.Now()
+		go func() { canceled <- c.Peek(ctx, "r00") }()
+		synctest.Wait()
+		cancel()
+		if r := <-canceled; time.Since(begun) != 0 || r.Status != readmodel.CrossUnreadable {
+			t.Errorf("canceled: %v, %+v", time.Since(begun), r)
+		}
+		for i, want := range []time.Duration{crossPeekWait, 0} {
+			start := time.Now()
+			r := c.Peek(context.Background(), "r00")
+			if d := time.Since(start); d != want || r.Status != readmodel.CrossUnreadable {
+				t.Errorf("%d: %v, %+v", i, d, r)
+			}
+		}
+	})
 }
 
 // The registration's own writes are the user's.

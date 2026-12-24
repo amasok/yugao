@@ -526,7 +526,12 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 		defer i18n.SetDefault(i18n.Ja)
 		en := x.open(t, false)
 		res, err := en.Publish.Send(ctx)
-		if err != nil || res.Stopped != "" {
+		// The TUI's send lets go of its lock a moment after it recorded its try.
+		for end := time.Now().Add(time.Minute); err == nil && res.Busy && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+			res, err = en.Publish.Send(ctx)
+		}
+		if err != nil || res.Stopped != "" || res.Busy {
 			t.Fatalf("send in English: %+v, %v", res, err)
 		}
 	}
@@ -609,8 +614,10 @@ func writeE2ETask(t *testing.T, dir string) {
 	gitfixture.At(t, dir).Write(".asana.json", `{"task": "1203455468597469"}`)
 }
 
-// waitPending waits until an operation of the change's approval of kind waits to be sent
-// (it did not reach GitHub), or fails.
+// waitPending waits until an operation of the change's approval of kind was tried and waits
+// to be sent again (it did not reach GitHub, and says why), or fails. One only approved is
+// pending too, before its send begins: the TUI stopped then may still hold the send's lock,
+// and another process sends nothing (#127).
 func waitPending(t *testing.T, s *wire.Services, kind string) {
 	t.Helper()
 	deadline := time.Now().Add(time.Minute)
@@ -623,7 +630,7 @@ func waitPending(t *testing.T, s *wire.Services, kind string) {
 		last = ""
 		for _, o := range ov.Outbox {
 			last += o.Approval + "/" + o.Kind + ":" + o.State + " "
-			if o.Approval == kind && o.State == "pending" {
+			if o.Approval == kind && o.State == "pending" && o.Message.String() != "" {
 				return
 			}
 		}

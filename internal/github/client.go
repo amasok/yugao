@@ -19,8 +19,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -425,19 +423,5 @@ func (c *Client) clip(s string, n int) string {
 	return clip(s, n)
 }
 
-// clip makes s terminal-safe, folds its line breaks and tabs into spaces, and cuts it to
-// at most n characters (never inside a character), with "…" when it was cut.
-func clip(s string, n int) string {
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return ' '
-		}
-		return r
-	}, termsafe.String(s))
-	s = strings.TrimSpace(s)
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	r := []rune(s)
-	return string(r[:n-1]) + "…"
-}
+// clip is termsafe.Clip, for a text that cannot have the token (else Client.clip).
+func clip(s string, n int) string { return termsafe.Clip(s, n) }

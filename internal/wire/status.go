@@ -2,7 +2,6 @@ package wire
 
 import (
 	"context"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
@@ -80,14 +79,16 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 // (design.md 6a 章). scope is the row's owner/name (readmodel.CrossRepo.Scope, "" for
 // none; nil: none is read), openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2.
 func RepoStatus(common repopath.Common, scope func(context.Context) string) *app.Status {
-	one := oneRepo{name: repoName(common.String()), common: common, scope: scope}
-	return app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})
+	clock := app.SystemClock{}
+	one := oneRepo{name: repoName(common.String()), common: common, clock: clock, scope: scope}
+	return app.NewStatus(readmodel.StatusRepo, one, one, clock)
 }
 
 // oneRepo is one repository as the status's registration and reader.
 type oneRepo struct {
 	name   string
 	common repopath.Common
+	clock  app.Clock // the row's ReadAt
 	scope  func(context.Context) string
 	// fixed makes the reasons of a store not read words of a fixed set (listReason): the
 	// MCP server's rows of another repository (mcp_repos.go) hold no path.
@@ -99,7 +100,7 @@ func (o oneRepo) Load(context.Context) (app.Registration, error) {
 }
 
 func (o oneRepo) Peek(ctx context.Context, _ string) (readmodel.CrossRepo, error) {
-	out := readmodel.CrossRepo{Name: o.name, ReadAt: time.Now()}
+	out := readmodel.CrossRepo{Name: o.name, ReadAt: o.clock.Now()}
 	if o.scope != nil {
 		out.Scope = o.scope(ctx)
 	}

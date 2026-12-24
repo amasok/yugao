@@ -172,7 +172,8 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 }
 
 // StartCandidates are the open pull requests N may start from (design.md 2.5): the
-// viewer's, from a branch of the repository that is here, linked to no change.
+// viewer's, from a branch whose name may be used, linked to no change. Whether the branch
+// is here is checked when it is started from, not here.
 func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.OpenPR, error) {
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
 		return nil, err

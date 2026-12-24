@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
@@ -16,6 +17,22 @@ import (
 )
 
 // The status, only read (openspec/changes/archive/2026-12-05-status-jsondesign.md 2・3・8 章).
+
+// fixedClock is a clock that stands still.
+type fixedClock time.Time
+
+func (c fixedClock) Now() time.Time { return time.Time(c) }
+
+// The row of the one repository's status was read at its clock's time, as the registered
+// repositories' rows are (#128).
+func TestStatusOneRepoReadsItsClock(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	r, err := oneRepo{name: "hello", common: foundCommon(t.TempDir()), clock: fixedClock(at)}.Peek(ctx, "")
+	if err != nil || r.Status != readmodel.CrossNoData || !r.ReadAt.Equal(at) {
+		t.Errorf("status %q read at %v (%v), want %v", r.Status, r.ReadAt, err, at)
+	}
+}
 
 func readStatus(t *testing.T, dir string) readmodel.Status {
 	t.Helper()

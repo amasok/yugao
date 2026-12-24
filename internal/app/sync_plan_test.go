@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The rules of the sync, checked on planSync's writes with no store (#145).
@@ -313,6 +314,18 @@ func TestPlanSyncIDError(t *testing.T) {
 		func(string) (string, error) { return "", boom })
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want boom", err)
+	}
+}
+
+// A write of a kind writeOps does not know is an error, in both languages (#128).
+func TestWriteOpsUnknownKind(t *testing.T) {
+	t.Parallel()
+	err := (&Sync{}).writeOps(nil, []syncOp{{kind: -1}})
+	if err == nil {
+		t.Fatal("an unknown write was taken")
+	}
+	if en, ja := i18n.Message(i18n.En, err), i18n.Message(i18n.Ja, err); i18n.HasJapanese(en) || !i18n.HasJapanese(ja) {
+		t.Errorf("en %q, ja %q", en, ja)
 	}
 }
 
