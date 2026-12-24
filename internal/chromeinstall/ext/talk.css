@@ -1,21 +1,19 @@
 /* The look of the talks, in light and dark. Nothing is loaded from elsewhere. */
 
 :root {
-  color-scheme: light;
-  --bg: #fff; --sf: #f7f5fb; --ln: #dfdbea; --ink: #201d33; --mu: #625d78;
-  --ac: #5a47c4; --acb: #ece8fb; --on: #fff;
-  --gn: #1a7044; --gnb: #e2f3e8; --am: #855200; --amb: #fdf0d2; --bl: #1b5cb0; --blb: #e3edfb; --tl: #0b6a80; --tlb: #dff1f5;
-  --talk: #faf9ff; --talkln: #cdc5ee; --talksep: #ddd8f0;
+  color-scheme: light dark;
+  --sw: light-dark(#5a47c4, #7a66e0); --off: light-dark(#8f89a8, #5b5578);
+  --bg: light-dark(#fff, #17152a); --sf: light-dark(#f7f5fb, #1f1c36); --ln: light-dark(#dfdbea, #3a3558);
+  --ink: light-dark(#201d33, #ebe8f7); --mu: light-dark(#625d78, #aaa4c6); --ac: light-dark(#5a47c4, #b9a7ff);
+  --acb: light-dark(#ece8fb, #342d5c); --on: light-dark(#fff, #17152a); --gn: light-dark(#1a7044, #7fd99a);
+  --gnb: light-dark(#e2f3e8, #1b3327); --am: light-dark(#855200, #edc873); --amb: light-dark(#fdf0d2, #3b3018);
+  --bl: light-dark(#1b5cb0, #9bbcff); --blb: light-dark(#e3edfb, #222f50); --tl: light-dark(#0b6a80, #7fd6ea);
+  --tlb: light-dark(#dff1f5, #18323b); --talk: light-dark(#faf9ff, #1f1c36); --talkln: light-dark(#cdc5ee, #4a4370);
+  --talksep: light-dark(#ddd8f0, #3a3558);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #17152a; --sf: #1f1c36; --ln: #3a3558; --ink: #ebe8f7; --mu: #aaa4c6;
-    --ac: #b9a7ff; --acb: #342d5c; --on: #17152a;
-    --gn: #7fd99a; --gnb: #1b3327; --am: #edc873; --amb: #3b3018; --bl: #9bbcff; --blb: #222f50; --tl: #7fd6ea; --tlb: #18323b;
-    --talk: #1f1c36; --talkln: #4a4370; --talksep: #3a3558;
-  }
-}
+/* A frame goes by the page it is in. */
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -73,11 +71,37 @@ textarea {
 textarea:read-only { color: var(--mu); }
 .status { overflow-wrap: anywhere; }
 /* Words with a button of their own go over the buttons. */
-.field .f:has(> span > button) { flex-wrap: wrap; justify-content: space-between; }
+.field .f:has(> span > button) { flex-wrap: wrap; }
+.field .f > span:has(> button) { margin-right: auto; }
 .field .f:has(> span > button) .status { flex: 1 0 100%; }
 .status.bad { color: var(--am); }
 
+/* The frame under a line of GitHub's diff. Its height is what is in it: no vh here. */
+.frame { background: transparent; height: auto; overflow: hidden; }
+.box { border: 1px solid var(--talkln); border-radius: 10px; background: var(--talk); overflow: hidden; }
+.box > .bar { padding: 8px 14px; min-height: 40px; }
+.box > .bar b { overflow-wrap: anywhere; min-width: 0; }
+.box > div.bar { border-bottom: 1px solid var(--talksep); }
+.flower { width: 22px; height: 22px; border-radius: 6px; background: #2b2450; stroke: none; }
+.box .talk { border: 0; border-bottom: 1px solid var(--talksep); border-radius: 0; background: none; max-height: 480px; overflow-y: auto; }
+.box > .note { padding: 8px 14px; }
+.box .field { padding: 12px 14px; }
+.box textarea { max-height: 240px; min-height: 44px; }
+.box.new textarea { min-height: 88px; }
+.box button.bar { width: 100%; height: auto; border: 0; border-radius: 0; background: none; font-weight: 400; font-size: 14px; text-align: left; }
+.box button.bar b { flex: none; }
+.box button.bar:focus-visible { outline-offset: -2px; }
+
 /* The side panel */
+.panel > header { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--sf); border-bottom: 1px solid var(--ln); }
+button.switch { width: 44px; height: 24px; padding: 2px; border: 0; border-radius: 12px; background: var(--off); }
+button.switch::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .12s; }
+button.switch[aria-checked=true] { background: var(--sw); }
+button.switch[aria-checked=true]::before { transform: translateX(20px); }
+@media (forced-colors: active) { button.switch { border: 1px solid; } button.switch::before { background: CanvasText; } }
+.notice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border: 1px solid light-dark(#e6c582, #6b5524); border-radius: 10px; background: var(--amb); color: var(--am); flex: none; }
+.notice .grow { color: var(--ink); }
+.notice svg { margin-top: 2px; }
 .panel { display: flex; flex-direction: column; min-width: 0; }
 .panel .where { padding: 12px 16px 0; flex: none; overflow-wrap: anywhere; }
 .panel main { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }

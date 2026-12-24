@@ -5,11 +5,16 @@
 (() => {
   const PR = /^\/([A-Za-z0-9][\w-]{0,99}\/[\w.-]{1,100})\/pull\/([1-9]\d{0,9})(?:\/|$)/;
   const DIFF = /^\/[^/]+\/[^/]+\/pull\/\d+\/(?:files|changes)\/?$/;
+  // The diff of one commit, or of some: its lines are not those of the diff here.
+  const PART = /^\/[^/]+\/[^/]+\/pull\/\d+\/(?:files|changes|commits)\/[^/]/;
 
   const here = () => {
     const path = location.pathname, m = PR.exec(path);
-    return m ? { type: 'where', repo: m[1], pr: Number(m[2]), diff: DIFF.test(path) } : { type: 'where' };
+    return m ? { type: 'where', repo: m[1], pr: Number(m[2]), diff: DIFF.test(path), part: PART.test(path) } : { type: 'where' };
   };
+  // For github.js, which runs in the same world of the extension's own (the page's scripts
+  // have another).
+  globalThis.yugaoHere = here;
 
   let told = '';
   const tell = () => {

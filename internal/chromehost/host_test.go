@@ -112,18 +112,57 @@ func frame(s string) string {
 	return string(binary.NativeEndian.AppendUint32(nil, uint32(len(s)))) + s
 }
 
+// answers is the host's output, which tells of each message (writeFrame writes one at once).
+type answers struct {
+	bytes.Buffer
+	wrote chan struct{}
+}
+
+func (a *answers) Write(b []byte) (int, error) {
+	n, err := a.Buffer.Write(b)
+	a.wrote <- struct{}{}
+	return n, err
+}
+
+// framesIn is how many whole messages in has.
+func framesIn(in string) int {
+	n := 0
+	for r := strings.NewReader(in); r.Len() > 0; n++ {
+		var h [4]byte
+		if _, err := io.ReadFull(r, h[:]); err != nil {
+			break
+		}
+		size := int64(binary.NativeEndian.Uint32(h[:]))
+		if size > int64(r.Len()) {
+			break
+		}
+		r.Seek(size, io.SeekCurrent)
+	}
+	return n
+}
+
 // runHost gives the host in and returns what it wrote, message by message.
 func runHost(t *testing.T, f *fakeRepo, in string) ([]string, error) {
 	t.Helper()
-	var out bytes.Buffer
+	out := answers{wrote: make(chan struct{}, 1024)}
 	// The input stays open until the answers are out: a closed one stops what runs.
 	r, w := io.Pipe()
+	ended := make(chan struct{})
 	go func() {
+		defer w.Close()
 		io.WriteString(w, in)
-		time.Sleep(200 * time.Millisecond)
-		w.Close()
+		for range framesIn(in) {
+			select {
+			case <-out.wrote:
+			case <-ended:
+				return
+			case <-time.After(time.Minute):
+				return
+			}
+		}
 	}()
 	err := Run(context.Background(), Options{In: r, Out: &out, Version: "1", Repos: f, Writes: f})
+	close(ended)
 	r.Close()
 	var got []string
 	for out.Len() > 0 {
@@ -519,7 +558,7 @@ func TestTalksList(t *testing.T) {
 	if len(s) > maxOut || !a.Result.More || open != 200 || len(a.Result.Talks) <= 200 {
 		t.Errorf("%d bytes, more %v, %d open of %d", len(s), a.Result.More, open, len(a.Result.Talks))
 	}
-	if x := a.Result.Talks[0]; x.First != "a b" || x.Hash != "" || !x.Outdated || x.Side != "L" {
+	if x := a.Result.Talks[0]; x.First != "a b" || x.Hash != "" || !x.Outdated || x.Side != "L" || x.Local {
 		t.Errorf("a talk: first %q hash %q outdated %v side %s", x.First, x.Hash, x.Outdated, x.Side)
 	}
 }

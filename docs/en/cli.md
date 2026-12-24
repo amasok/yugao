@@ -589,7 +589,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 ## chrome (for people)
 
-`yugao chrome install` puts in place the Chrome extension that reads and continues the talks on this computer from GitHub's pull request pages, and the setting for Chrome to run yugao. `yugao chrome uninstall` deletes them. Both show what they do and wait for `y` on a terminal; without a terminal they do nothing and end with exit code 2 (there is no flag to leave the question out). See [chrome.md](chrome.md).
+`yugao chrome install` puts in place the Chrome extension that asks the agent on this computer about the lines of a diff on GitHub's pull request pages, and the setting for Chrome to run yugao. `yugao chrome uninstall` deletes them. Both show what they do and wait for `y` on a terminal; without a terminal they do nothing and end with exit code 2 (there is no flag to leave the question out). See [chrome.md](chrome.md).
 
 ## tui (for people)
 

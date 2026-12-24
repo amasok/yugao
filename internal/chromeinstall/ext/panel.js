@@ -30,7 +30,7 @@ function card(pic, tone, title, words, b) {
 
 // placeOf is where a talk is: [its path, the words for the line].
 function placeOf(t) {
-  if (t.path && t.line) return [t.path, say(t.side === 'L' ? 'lineBefore' : 'line', t.line)];
+  if (t.path && t.line) return [t.path, placeWords(t)];
   return ['', say({ title: 'aboutTitle', body: 'aboutBody' }[t.about] ?? (t.outdated ? 'outdated' : 'whole'))];
 }
 
@@ -40,6 +40,7 @@ function chipOf(t) {
     const s = t.waiting_since && span(t.waiting_since);
     return el('span', 'chip am', s ? say('waitingFor', s) : say('waiting'));
   }
+  if (view.fresh?.includes(t.thread ?? '')) return el('span', 'chip ac', say('newAnswer'));
   return t.last_answer ? el('span', 'chip gn', say('answered')) : null;
 }
 
@@ -64,7 +65,7 @@ function list(talks) {
   }
   if (talks.whole) rest.push(row(talks.whole, say('whole')));
   const out = [...files.keys()].sort().map(path =>
-    rows(path, files.get(path).sort((a, b) => a.line - b.line).map(t => row(t, placeOf(t)[1]))));
+    rows(path, files.get(path).sort((a, b) => a.line - b.line).map(t => row(t, [placeOf(t)[1], view.unfit?.includes(t.thread) && say('unfit')].filter(Boolean).join(say('sep'))))));
   if (rest.length) out.push(rows('', rest));
   if (!out.length) out.push(card('talk', '', say('empty')));
   if (talks.more) out.push(el('p', 'note s mu', say('more')));
@@ -99,7 +100,33 @@ function focusRow(thread) {
   [...$('main').querySelectorAll('.row')].find(b => b.dataset.thread === thread)?.focus();
 }
 
+// The switch of what is put in GitHub's pages, all of them.
+const knob = button('switch', '', () => ask({ type: 'show', on: view.visible === false })); // as it is drawn, before the first look too
+knob.setAttribute('role', 'switch');
+knob.setAttribute('aria-labelledby', 'show');
+const under = el('p', 's mu'), kbd = el('kbd');
+$('top').append(el('div', 'grow', Object.assign(el('b', '', say('show')), { id: 'show' }), under), kbd, knob);
+
+// readKeys shows the shortcut, which the user may choose, or Chrome not give.
+async function readKeys() {
+  const keys = (await chrome.commands.getAll()).find(c => c.name === 'toggle-visible')?.shortcut ?? '';
+  kbd.textContent = keys;
+  kbd.hidden = !keys;
+}
+
+// notices are what the page of the tab cannot do now.
+function notices() {
+  if (view.unread) {
+    return [el('section', 'notice', icon('warn', 18), el('div', 'grow', el('b', '', say('unread')), el('p', '', say('unreadDo')),
+      el('p', 's', say('unreadAlso'))))];
+  }
+  return view.part && view.visible ? [el('p', 'note s mu', say('part'))] : [];
+}
+
 function draw() {
+  const on = view.visible !== false;
+  knob.setAttribute('aria-checked', String(on));
+  under.textContent = say(on ? 'showOn' : 'showOff');
   const pr = view.repo ? `${view.repo} #${view.pr}` : '';
   if (pr !== last) { // another pull request: its list, not the talk of the one before
     last = pr;
@@ -119,7 +146,7 @@ function draw() {
 
 function body() {
   if (!view.repo) return [card('talk', '', say('noPR'), view.github ? '' : say('reload'))];
-  if (view.talks) return list(view.talks);
+  if (view.talks) return [...notices(), ...list(view.talks)];
   if (off()) return [trouble(off())];
   if (view.error) return [trouble(troubleOf(view.error))];
   return [el('p', 'note mu', say(view.link === 'ok' ? 'reading' : 'connecting'))];
@@ -131,7 +158,7 @@ function foot() {
   if (off()) {
     return el('div', 'f', el('span', 'status s bad grow', say(`${off()}Foot`)), button('', say('again'), () => ask({ type: 'again' })));
   }
-  return el('span', 's mu', say(view.talks.read_only ? 'closed' : view.talks.theirs ? 'footTheirs' : 'footMine'));
+  return el('span', 's mu', say(view.talks.read_only ? 'closed' : !view.visible ? 'footHidden' : view.unread ? 'footUnread' : 'foot'));
 }
 
 // ---- When it is drawn again ------------------------------------------------------------------
@@ -151,15 +178,17 @@ async function look() {
 
 chrome.tabs.onActivated.addListener(async t => { if (t.windowId === await windowID) look(); });
 chrome.runtime.onMessage.addListener((m, s) => {
-  if (s.id !== chrome.runtime.id || m?.to !== 'panel') return;
+  if (s.id !== chrome.runtime.id || m?.to !== 'pages') return;
   if (m.type === 'changed') look();
   else open?.hear(m);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   look();
+  readKeys();
   open?.shown();
 });
 setInterval(() => open ? open.tick() : draw(), 30000);
 draw();
+readKeys();
 look();

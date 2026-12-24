@@ -1,9 +1,10 @@
-// Takes pictures of the side panel (light and dark, Japanese and English) into a folder, to
-// look at beside the design:
+// Takes pictures of the side panel and of the frames in GitHub's page (light and dark,
+// Japanese and English) into a folder, to look at beside the design:
 //
 //   node internal/chromeinstall/testdata/browser/shots.mjs <folder>
 import fs from 'node:fs';
 import path from 'node:path';
+import { hashOf } from './github.mjs';
 import { FakeHost, launch, sleep, word } from './lib.mjs';
 
 const out = process.argv[2];
@@ -88,6 +89,87 @@ for (const lang of ['ja', 'en']) {
       await shot('state-lost-first');
       await page.goto('https://github.com/acme/tasknote');
       await shot('no-pr');
+    } finally {
+      await browser.close();
+      host.close();
+    }
+  }
+}
+
+// ---- GitHub's page, with what is put in it, and the panel beside it ----------------------------
+
+const F = hashOf('filter.go'), G = hashOf('filter_test.go'), at = `td[data-line-anchor="diff-${F}R12"], tr:has(> [id="diff-${F}R12"]) > td.blob-code`;
+const onPage = () => ({
+  places: {
+    th_a: { path: 'filter.go', hash: F, line: 14, side: 'R', local: true }, th_b: { path: 'filter_test.go', hash: G, line: 32, side: 'R', local: true },
+    th_o: { path: 'old.go', line: 9, side: 'L', outdated: true },
+  },
+  items: {
+    th_a: [word('user:tui', '日本語やドイツ語の名前でも、これで正しく比べられる?', 2), word('agent:mcp:claude-code', '日本語は問題ありません。ドイツ語の ß は、大文字だと SS と書きますが、ToLower では同じになりません。\n\n  match(Task{Name: "Straße"}, "STRASSE") → false', 1),
+      word('user:chrome', 'それも一致させるには?', 1), word('agent:mcp:claude-code', 'cases.Fold() を使うと、ß と SS も同じものとして比べられます。ただし依存が 1 つ増えます。', 0)],
+    th_b: [word('user:tui', 'このテストで足りている?', 2)],
+    th_o: [word('user:tui', '前の版の 9 行目を消した理由は?', 90), word('agent:cli', 'はい', 80)],
+    '': [word('user:tui', 'どこから読むとよい?', 60), word('agent:cli', 'filter.go から', 50)],
+  },
+});
+
+for (const lang of ['ja', 'en']) {
+  for (const dark of [false, true]) {
+    const host = await new FakeHost().start();
+    host.prs['acme/tasknote#42'] = onPage();
+    const browser = await launch({ native: host.script, dark, lang });
+    const name = n => path.join(out, `${n}-${lang}${dark ? '-dark' : ''}.png`), url = q => `https://github.com/acme/tasknote/pull/42/files?dark=${dark ? 1 : 0}${q}`;
+    const shot = async (page, n) => {
+      await sleep(700);
+      await page.screenshot({ path: name(n) });
+    };
+    const words = lang === 'ja' ? { line: '12 行目', first: 'このテストで', fold: '畳む', again: 'もう一度確かめる' } : { line: 'Line 12', first: 'このテストで', fold: 'Fold', again: 'Check again' };
+    try {
+      // High enough for all of it: Chrome does not draw a frame that is out of sight.
+      let page = await browser.openPage(url(''));
+      await page.setViewportSize({ width: 1440, height: 1600 });
+      await (await browser.frame(page, words.first)).click('button', words.fold);
+      await shot(page, 'page-talks');
+      await browser.flower(page, at);
+      const q = await browser.frame(page, words.line);
+      await q.type('空の文字列を渡すとどうなる?');
+      await browser.point(page, at);
+      await shot(page, 'page-new');
+      host.hook = m => m.cmd === 'ask' ? { error: 'near' } : undefined;
+      await q.click('button.p');
+      await shot(page, 'page-refused');
+      host.hook = null;
+      await q.f.locator('textarea').fill('');
+      await q.press('Escape');
+      host.prs['acme/tasknote#42'].watch = { state: 'none', names: [] };
+      host.changed('acme/tasknote', 42);
+      await (await browser.frame(page, words.first)).click('button.bar');
+      await shot(page, 'page-unwatched');
+      host.prs['acme/tasknote#42'].watch = undefined;
+      host.changed('acme/tasknote', 42);
+      await page.goto(url('&ui=new&split=1'));
+      await browser.frame(page, 'cases.Fold');
+      await shot(page, 'page-new-two-columns');
+      const panel = await browser.openPanel(page);
+      await panel.click('[role=switch]');
+      host.say('acme/tasknote', 42, 'th_b', 'agent:mcp:claude-code', '空の文字列の場合が抜けています');
+      host.changed('acme/tasknote', 42);
+      await sleep(500);
+      await shot(page, 'page-hidden');
+      await panel.shot(name('panel-hidden'), { width: 420, height: 820 });
+      await panel.click('[role=switch]');
+      await page.goto(url('&marks=none'));
+      await sleep(11500);
+      await panel.shot(name('panel-unread'), { width: 420, height: 820 });
+      await page.goto('https://github.com/acme/tasknote/pull/42/changes/0123456');
+      await sleep(500);
+      await panel.shot(name('panel-part'), { width: 420, height: 820 });
+      host.prs = {};
+      host.changed('acme/tasknote', 42);
+      page = await browser.openPage(url(''));
+      await browser.flower(page, at);
+      await browser.frame(page, 'yugao tui');
+      await shot(page, 'page-no-change');
     } finally {
       await browser.close();
       host.close();

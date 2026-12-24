@@ -33,6 +33,10 @@ func newChromeBox(t *testing.T) *chromeBox {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Whatever the umask is: with 002 (CI's) the group may write the folder TempDir makes.
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	b := &chromeBox{vars: testenv.Vars(t), exe: filepath.Join(dir, "bin", "yugao")}
 	b.home = b.vars["HOME"]
 	if err := os.Mkdir(filepath.Dir(b.exe), 0o755); err != nil {

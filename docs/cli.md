@@ -589,7 +589,7 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 ## chrome (人が使う)
 
-`yugao chrome install` は、GitHub の PR のページから手元の会話を読んで続けるための Chrome の拡張と、Chrome が yugao を動かすための設定を置きます。`yugao chrome uninstall` はそれを消します。どちらも端末で動かすものを見せて `y` を待ち、端末でなければ何もせずに終了コード 2 で終わります (確認を省くフラグはありません)。使い方は [chrome.md](chrome.md)。
+`yugao chrome install` は、GitHub の PR のページで、差分の行について手元の agent に聞くための Chrome の拡張と、Chrome が yugao を動かすための設定を置きます。`yugao chrome uninstall` はそれを消します。どちらも端末で動かすものを見せて `y` を待ち、端末でなければ何もせずに終了コード 2 で終わります (確認を省くフラグはありません)。使い方は [chrome.md](chrome.md)。
 
 ## tui (人が使う)
 

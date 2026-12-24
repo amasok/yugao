@@ -9,6 +9,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { check, CSP, diffPage, FILES } from './github.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const EXT = path.join(here, '..', '..', 'ext');
@@ -26,7 +27,7 @@ export async function until(f, ms = 15000) {
   }
 }
 
-const page = url => `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${path.basename(new URL(url).pathname)}</title></head>
+const page = (url, files) => /\/pull\/\d+\/(files|changes)$/.test(new URL(url).pathname) ? diffPage(url, files) : `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${path.basename(new URL(url).pathname)}</title></head>
 <body style="font:14px sans-serif;margin:24px"><h1>GitHub のページ (略図)</h1><p>${new URL(url).pathname}</p></body></html>`;
 
 export function tempDir() {
@@ -42,7 +43,8 @@ export function putNative(dir, script) {
 }
 
 // launch starts the browser with the extension in the folder ext.
-export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 'ja', native } = {}) {
+// files is the diff GitHub's page shows.
+export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 'ja', native, files } = {}) {
   if (native) putNative(dir, native);
   const home = path.join(dir, 'home');
   fs.mkdirSync(home, { recursive: true });
@@ -54,8 +56,11 @@ export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--enable-unsafe-extension-debugging', `--lang=${lang}`,
       '--window-size=1440,900', ...(dark ? ['--force-dark-mode'] : [])],
   });
-  await context.route('**/*', r => r.request().url().startsWith('https://github.com/')
-    ? r.fulfill({ contentType: 'text/html; charset=utf-8', body: page(r.request().url()) }) : r.abort());
+  // macOS: Chrome takes the system's language, in the frames as in the panel (Panel.start).
+  await context.addInitScript(lang => { if (globalThis.chrome?.i18n) chrome.i18n.getUILanguage = () => lang; }, lang);
+  // The extension's own files, in the frames, are not of the network.
+  await context.route(u => u.protocol !== 'chrome-extension:', r => r.request().url().startsWith('https://github.com/')
+    ? r.fulfill({ headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP }, body: page(r.request().url(), files) }) : r.abort());
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const said = []; // what the extension and the pages wrote in their consoles
   worker.on('console', m => said.push(m.text()));
@@ -87,11 +92,51 @@ export async function launch({ dir = tempDir(), ext = EXT, dark = false, lang = 
     await panel.start(dark, lang);
     return panel;
   };
+  // frames are the frames under the lines of p; frame waits for the one with words in it.
+  const frames = p => p.frames().filter(f => /\/frame\.html/.test(f.url()));
+  const texts = p => Promise.all(frames(p).map(f => f.evaluate(() => document.body.innerText).catch(() => '')));
+  const frame = async (p, words, ms) => {
+    const f = await until(async () => frames(p)[(await texts(p)).findIndex(t => t.includes(words))], ms);
+    if (!f) throw new Error(`no frame with ${words}: ${JSON.stringify(await texts(p))}`);
+    return new Frame(f);
+  };
+  // point has the pointer on the line's code (a selector of its cell), and gives where the
+  // flower is; flower presses it.
+  const point = async (p, sel) => {
+    const cell = p.locator(sel).first();
+    await cell.scrollIntoViewIfNeeded();
+    return until(async () => {
+      const b = await cell.boundingBox();
+      await p.mouse.move(5, 5);
+      await p.mouse.move(b.x + b.width / 2, b.y + 5);
+      return p.evaluate(() => {
+        const r = document.getElementById('yugao-ask')?.getBoundingClientRect();
+        return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+    }, 3000);
+  };
+  const flower = async (p, sel) => {
+    const at = await point(p, sel);
+    if (!at) throw new Error(`no flower on ${sel}`);
+    await p.mouse.click(at.x, at.y);
+  };
   const close = async () => {
     await context.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   };
-  return { context, worker, cdp, said, go, openPage, openPanel, badge, close, dir };
+  return { context, worker, cdp, said, go, openPage, openPanel, badge, frames, texts, frame, point, flower, close, dir };
+}
+
+// Frame is a frame under a line, read and used as the panel is.
+class Frame {
+  constructor(f) { this.f = f; }
+  eval(expression) { return this.f.evaluate(expression); }
+  text(sel = 'body') { return this.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`); }
+  has(words, sel) { return until(async () => (await this.text(sel).catch(() => '')).includes(words)); }
+  click(sel, words = '') { return this.f.locator(`${sel}:visible`, { hasText: words }).first().click({ timeout: 5000 }); }
+  type(text) { return this.f.locator('textarea').pressSequentially(text, { timeout: 5000 }); }
+  press(key) { return this.f.locator('textarea').press(key, { timeout: 5000 }); }
+  value() { return this.f.locator('textarea').inputValue({ timeout: 5000 }); }
 }
 
 // Panel is the side panel, which Playwright does not give as a page.
@@ -167,6 +212,7 @@ export class FakeHost {
     this.starts = 0;
     this.match = true;
     this.up = true;
+    this.files = FILES; // the diff here
     this.dir = tempDir();
     this.sock = path.join(this.dir, 's');
     this.script = path.join(this.dir, 'host');
@@ -206,6 +252,16 @@ export class FakeHost {
     if (!pr) return { error: 'no_change' };
     if (typeof pr === 'string') return { error: pr };
     if (q.cmd === 'talks') return { result: talksOf(pr) };
+    if (q.cmd === 'check') return { result: { places: q.places.map(p => check(this.files, p)) } };
+    const sent = Object.entries(pr.items).find(([, items]) => items.some(x => x.mark && x.mark === q.mark));
+    if (q.cmd === 'ask') {
+      const at = check(this.files, q.place);
+      if (at.refused) return { error: at.refused };
+      if (at.head_oid !== q.head_oid) return { error: 'moved' };
+      const thread = sent?.[0] ?? `th_new${++words}`;
+      pr.places[thread] ??= { path: at.path, line: q.place.line, side: q.place.side, hash: q.place.hash, local: true };
+      return { result: { thread, message: this.say(q.repo, q.pr, thread, 'user:chrome', q.body, q.mark) } };
+    }
     const items = pr.items[q.thread ?? ''] ?? [];
     if (q.cmd === 'read') {
       const i = q.after ? items.findIndex(x => x.id === q.after) : -1;
@@ -215,7 +271,7 @@ export class FakeHost {
       const id = this.say(q.repo, q.pr, q.thread, 'user:chrome', q.body, q.mark);
       return { result: { thread: q.thread, message: id } };
     }
-    if (q.cmd === 'sent') return { result: { sent: Object.values(pr.items).flat().some(x => x.mark === q.mark) } };
+    if (q.cmd === 'sent') return { result: sent ? { sent: true, thread: sent[0], message: sent[1].find(x => x.mark === q.mark).id } : { sent: false } };
     return { error: 'bad_request' };
   }
 

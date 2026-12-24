@@ -38,8 +38,6 @@ const cases = {
       ['filter_test.go', '32 行目 | このテストで足りている? | 返事待ち 2 分'],
       ['', '今の差分に無い行 | 前の版の話 | 答えあり', 'PR の題 | 題はこれでよい? | 答えあり', '変更全体 | どこから読むとよい? | 答えあり'],
     ]);
-    // Nothing that does not work yet is offered.
-    assert.equal(await panel.eval(`document.querySelectorAll('[role=switch]').length`), 0);
     // Watched first, then read; and what was there before is not told as new.
     const order = host.heard.map(q => q.cmd);
     assert.ok(order.indexOf('watch') < order.indexOf('talks'), String(order));
@@ -341,10 +339,13 @@ const cases = {
     // Whom the worker answers, by what Chrome says of the sender.
     const table = s => browser.worker.evaluate(s => Object.keys(askable({ id: chrome.runtime.id, ...s }) ?? {}).join(), s);
     const web = { origin: 'https://github.com', url: 'https://github.com/x', frameId: 0, tab: { id: 1 } };
-    assert.equal(await table(web), 'where');
-    assert.equal(await table({ url: `chrome-extension://${id}/panel.html`, origin: `chrome-extension://${id}` }), 'view,read,draft,write,say,shown,again');
+    const frame = { url: `chrome-extension://${id}/frame.html`, origin: `chrome-extension://${id}`, frameId: 3, tab: { id: 1 }, documentId: 'd' };
+    assert.equal(await table(web), 'where,page,rows,fit,flower,ticket');
+    assert.equal(await table({ url: `chrome-extension://${id}/panel.html`, origin: `chrome-extension://${id}` }), 'view,show,read,draft,write,say,shown,again');
+    assert.equal(await table(frame), 'redeem,view,check,fold,close,height,read,draft,write,say,shown,again');
     for (const s of [{ ...web, frameId: 1 }, { ...web, origin: 'https://github.com.example.com' }, { ...web, origin: 'null' }, { ...web, tab: undefined }, { ...web, documentLifecycle: 'prerender' },
-      { ...web, id: 'a'.repeat(32) }, { url: `chrome-extension://${id}/other.html` }, { url: `https://example.com/panel.html` }, {}]) {
+      { ...web, id: 'a'.repeat(32) }, { url: `chrome-extension://${id}/other.html` }, { url: `https://example.com/panel.html` }, {},
+      { ...frame, tab: undefined }, { ...frame, documentId: undefined }, { ...frame, origin: 'null' }, { ...frame, url: `chrome-extension://${id}/frame.htmlx` }]) {
       assert.equal(await table(s), '', JSON.stringify(s));
     }
     // A URL that is not of the form is no pull request, and is asked of nobody.

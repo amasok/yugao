@@ -34,7 +34,7 @@ key: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9DGXTx5VOKwG7bNPW4p8fBlyGPzfLW
 | 命令 | 入力 | 返すもの | 書くか・git |
 |---|---|---|---|
 | `hello` | 拡張の版 | yugao の版・合うか | — |
-| `talks` | `repo`・`pr` | PR の様子 (design.md 2.2 の種類)・見張り・会話の一覧 (id・`hash`・側・行・手元のパス・状態・返事待ち・最後の答えの id・初めの 1 行) | 読むだけの store |
+| `talks` | `repo`・`pr` | PR の様子 (design.md 2.2 の種類)・見張り・手元の差分の `base_oid`・`head_oid` (変わると `changed` が届き、合わなかった行を比べ直す)・会話の一覧 (id・`hash`・側・行・手元のパス・状態・返事待ち・最後の答えの id・初めの 1 行・`local`) | 読むだけの store |
 | `check` | `repo`・`pr`・位置 (20 個まで) | 位置ごとに、手元のパス・`head_oid` か断りの種類 | git の差分を読む |
 | `read` | `repo`・`pr`・スレッド (空は変更全体)・`after` | 発言とローカルのコメント・`more` | 読むだけの store |
 | `ask` | `repo`・`pr`・位置・`head_oid`・本文・送信の印 | スレッドと発言の id | 書く (`StartThread`)・差分を読む |
@@ -43,6 +43,7 @@ key: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu9DGXTx5VOKwG7bNPW4p8fBlyGPzfLW
 | `watch` | PR の一覧 (8 つまで。前の一覧を置き換える) | 変わるたびに `changed` | 読むだけの store |
 
 - `say`・`read` は、スレッドが `pr` の変更のものかを確かめる。
+- `local` は、手元の会話のスレッド (自分の変更のものか、質問だけのもの) の印。花を押したとき、同じ行の `local` の会話があれば続きにし、GitHub のスレッドや行の下書きしか無ければ新しいスレッドを始める (design.md 3.1)。
 - パスは、リポジトリの中のファイルのパスだけを返す。リポジトリの場所・worktree・ほかの登録の名前は返さず、失敗は決まった種類で返す (エラーの文をそのまま返さない)。
 - 返す文字列は `readmodel` の型 (termsafe を通ったもの) から作る。
 

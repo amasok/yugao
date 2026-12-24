@@ -70,7 +70,7 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 
 ## Chrome の拡張 (使うときだけ)
 
-GitHub の PR のページから手元の会話を読むには、端末で `yugao chrome install` を動かし、出てきたフォルダを Chrome に 1 回読み込ませます。版を上げたあとも、もう一度動かして拡張を読み直します。くわしくは [chrome.md](chrome.md)。
+GitHub の PR のページから、差分の行について手元の agent に聞くには、端末で `yugao chrome install` を動かし、出てきたフォルダを Chrome に 1 回読み込ませます。版を上げたあとも、もう一度動かして拡張を読み直します。くわしくは [chrome.md](chrome.md)。
 
 ## 横断の画面の登録 (`folders.toml`)
 

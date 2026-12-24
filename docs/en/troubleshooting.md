@@ -162,6 +162,17 @@ How to use it is in [chrome.md](chrome.md).
 - `yugao chrome install` copies the `XDG_*` of the terminal it runs on. Run it again when you change them.
 - It is for Google Chrome. The setting is not put in place for Chromium, Brave, Edge and others.
 
+### The flower does not show on a line
+
+- If the icon says `off`, it is hidden. Turn on "Show on GitHub's pages" in the panel.
+- If the icon has a `!`, the lines cannot be read ([When GitHub changes its screens](chrome.md#when-github-changes-its-screens)).
+- The flower shows only on the screen of the pull request's whole diff, not on that of a single commit.
+- Reload a page that was open before the extension was installed (or reloaded).
+
+### "This line is not the same as in the diff here"
+
+GitHub's screen and the diff here differ. Most often the pull request has moved on: bring it in again in the TUI, then press "Check again". If you hide whitespace changes on GitHub, show them. Your text is kept.
+
 ### "yugao and the extension are of different versions"
 
 Run `yugao chrome install`, press yugao's reload button in `chrome://extensions`, and reload the GitHub pages.
