@@ -53,7 +53,7 @@ const (
 	maxWatched = 8
 	maxBody    = 16 << 10
 	maxRepo    = 256
-	maxVersion = 64
+	maxVersion = 256     // "<version> (commit …, <date>)": 81 characters from go install
 	maxID      = 1 << 53 // JavaScript's integers
 )
 

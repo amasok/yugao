@@ -68,6 +68,10 @@ type item struct {
 	AuthorKind string        `json:"author_kind"`
 	Body       termsafe.Text `json:"body"`
 	At         time.Time     `json:"at"`
+	// The line a word said on no thread was about, in the file as it was then (which version
+	// that was is not known, so it is only to read).
+	Path termsafe.Text `json:"path,omitempty"`
+	Line int           `json:"line,omitempty"`
 }
 
 // maxFirst is how many characters of a talk's first item the list has.
@@ -81,7 +85,11 @@ func itemsByThread(ms []readmodel.Message, ths []readmodel.Thread) map[string][]
 		if m.Kind != string(review.MessageSay) {
 			continue // a proposal's record, a request
 		}
-		out[m.Thread] = append(out[m.Thread], item{ID: m.ID, Kind: "say", Author: m.Author, AuthorKind: m.AuthorKind, Body: m.Body, At: m.CreatedAt})
+		it := item{ID: m.ID, Kind: "say", Author: m.Author, AuthorKind: m.AuthorKind, Body: m.Body, At: m.CreatedAt}
+		if m.Thread == "" { // a thread's own place is the list's (talk)
+			it.Path, it.Line = m.Path, m.Line
+		}
+		out[m.Thread] = append(out[m.Thread], it)
 	}
 	for _, th := range ths {
 		n := len(out[th.ID])

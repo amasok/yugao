@@ -524,6 +524,32 @@ func TestTalksList(t *testing.T) {
 	}
 }
 
+// A word on a line but on no thread tells the line it was about; one on a thread does not.
+func TestReadWholeTellsTheLine(t *testing.T) {
+	f := &fakeRepo{threads: []readmodel.Thread{{ID: "th_1", Stage: "open", Messages: 1, Reached: true}}}
+	onLine := say("m1", "", "user:tui", "user", "why?", 1)
+	onLine.Path, onLine.Line = termsafe.PathText("a/b.go"), 14
+	inThread := say("m2", "th_1", "user:tui", "user", "here?", 2)
+	inThread.Path, inThread.Line = termsafe.PathText("a/b.go"), 15
+	f.messages = []readmodel.Message{onLine, inThread, say("m3", "", "agent:cli", "agent", "so", 3)}
+	ths, _ := f.Threads(context.Background(), "", "", app.ThreadFilter{})
+	its := itemsByThread(f.messages, ths)
+	if w := its[""]; len(w) != 2 || w[0].Path != "a/b.go" || w[0].Line != 14 || w[1].Path != "" || w[1].Line != 0 {
+		t.Errorf("the whole change's = %+v", w)
+	}
+	if x := its["th_1"]; len(x) != 1 || x[0].Path != "" || x[0].Line != 0 {
+		t.Errorf("the thread's = %+v", x)
+	}
+}
+
+// The version of a yugao go install built is taken.
+func TestHelloLongVersion(t *testing.T) {
+	v := "0.23.1-0.20261224051838-f562acc16969+dirty (commit f562acc16969, 2026-12-24T05:18:38Z)"
+	if got := one(t, &fakeRepo{}, `{"id":1,"cmd":"hello","version":"`+v+`"}`); got != `{"id":1,"result":{"version":"1","match":false}}` {
+		t.Errorf("hello = %s", got)
+	}
+}
+
 // An error nobody expected goes out as a kind alone.
 func TestErrorsHoldNoWords(t *testing.T) {
 	if k := refusalOf(errors.New("/home/someone/secret")).Kind; k != KindFailed {
