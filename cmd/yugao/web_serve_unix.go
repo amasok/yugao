@@ -103,7 +103,7 @@ func readyWriter(e env.Env) io.WriteCloser {
 	return f
 }
 
-// openWebLog opens web.log in dir to add to: as privfile opens (no link followed, the
+// openWebLog opens web.log in dir to add to (no link followed, the
 // user's own regular file, 0600), begun again past maxWebLog. Tokens and URLs are never
 // written to it.
 func openWebLog(dir string) (*os.File, error) {

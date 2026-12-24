@@ -322,10 +322,9 @@ them: work on those with needs_agent: true.`)
 	// review ask: its Long takes the most of a question's characters, then the paragraph
 	// on <change>.
 	hAskShort = i18n.New("変更についてエージェントに聞く文章を出す (何も動かさない)", "Print the text that asks an agent about a change (runs nothing)")
-	hAskLong  = i18n.New(`TUI の A キーがエージェントに渡す文章を出します: 前置き、印で囲んだ材料、質問です。
-設定の [agent] のコマンドは動かさず ([agent] がなくても使える)、何も書きません: CLI は
-エージェントの入り口で、エージェントがエージェントを動かすと、だれにも見えない輪に
-なるためです。
+	hAskLong  = i18n.New(`エージェントに聞くための文章を出します: 前置き、印で囲んだ材料、質問です。
+エージェントは動かさず、何も書きません: CLI はエージェントの入り口で、エージェントが
+エージェントを動かすと、だれにも見えない輪になるためです。
 
 材料は次のどれか 1 つです:
   --thread <id>                 スレッド
@@ -343,10 +342,9 @@ agent:cli として読みます: 人が動かしても、文章に入るのは�
 
 最初の例のように、エージェントはリポジトリの外で、道具なしで動かしてください: 材料には
 ほかの人の PR の文章が入ります。`,
-		`Print the text the TUI's A key gives an agent: a preamble, the material in marked
-blocks, and the question. It does not run the [agent] command of the settings (it works
-without [agent]) and writes nothing: the CLI is the agents' entry point, and an agent
-running an agent would be a loop no one sees.
+		`Print the text to ask an agent with: a preamble, the material in marked blocks, and
+the question. It runs no agent and writes nothing: the CLI is the agents' entry point,
+and an agent running an agent would be a loop no one sees.
 
 The material is one of:
   --thread <id>                 a thread

@@ -22,7 +22,6 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
 	// A new package that makes pairs is added here.
-	_ "github.com/amasok/yugao/internal/agentask"
 	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
 	_ "github.com/amasok/yugao/internal/browser"
@@ -40,7 +39,6 @@ import (
 	_ "github.com/amasok/yugao/internal/gitrepo"
 	_ "github.com/amasok/yugao/internal/mcpserver"
 	_ "github.com/amasok/yugao/internal/mdrender"
-	_ "github.com/amasok/yugao/internal/privfile"
 	_ "github.com/amasok/yugao/internal/readmodel"
 	_ "github.com/amasok/yugao/internal/store"
 	_ "github.com/amasok/yugao/internal/tui"
@@ -80,7 +78,6 @@ var quotedWords = map[string][]string{
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
 // or one of inputWords. A new package that shows text to people is added here.
 var noJapanesePackages = []string{
-	"internal/agentask",
 	"internal/app",
 	"internal/approvalkey",
 	"internal/browser",
@@ -99,7 +96,6 @@ var noJapanesePackages = []string{
 	"internal/gitrepo",
 	"internal/mcpserver",
 	"internal/mdrender",
-	"internal/privfile",
 	"internal/readmodel",
 	"internal/store",
 	"internal/termsafe",

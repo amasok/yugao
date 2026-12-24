@@ -57,9 +57,7 @@ var layers = map[string]layer{
 	"internal/workspace":   layerAdapter,
 	// ghq root --all (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 5 章): only the wiring
 	// imports it.
-	"internal/ghq":      layerAdapter,
-	"internal/agentask": layerAdapter,
-	"internal/privfile": layerAdapter,
+	"internal/ghq": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
 	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),
@@ -120,23 +118,17 @@ var layers = map[string]layer{
 
 // entryAdapters are the adapters an entry point may import directly. The others (store,
 // github, gitrepo, config) reach the entry points through the use cases and the wiring.
-// agentask: the TUI holds the Asker that runs [agent] command (openspec/changes/archive/2026-12-06-ask-agent
-// design-command.md 4 章); os/exec stays inside agentask.
 var entryAdapters = map[string]bool{
-	"internal/browser":  true,
-	"internal/agentask": true,
+	"internal/browser": true,
 	// The ground of the sockets (openspec/changes/archive/2026-12-18-tui-open design.md 1 章): webui's socket.
 	"internal/localsock": true,
 }
 
 // adapterImports are the other adapters an adapter may import. The sender of the outbox
 // (ghsync) is the one adapter that drives two others: GitHub and git's push (ADR 0100:
-// only it calls GitHub's writing functions and gitrepo's push). agentask reads and writes
-// the shared folder of [agent] exchange_dir through privfile (openspec/changes/archive/2026-12-06-ask-agent
-// design-command.md 4・5 章).
+// only it calls GitHub's writing functions and gitrepo's push).
 var adapterImports = map[string][]string{
-	"internal/ghsync":   {"internal/github", "internal/gitrepo"},
-	"internal/agentask": {"internal/privfile"},
+	"internal/ghsync": {"internal/github", "internal/gitrepo"},
 	// The lock on the files of yugao's own folders (issues #39, #83).
 	"internal/workspace":   {"internal/filelock"},
 	"internal/approvalkey": {"internal/filelock"},

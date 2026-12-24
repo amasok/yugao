@@ -9,11 +9,11 @@ import (
 )
 
 // The Chrome extension's host (openspec/changes/chrome-ask design-bridge.md 3 章) asks
-// nothing of GitHub, runs no [agent] command, and reaches the repositories through its port
+// nothing of GitHub, runs no command, and reaches the repositories through its port
 // (chromehost.Repos) only. chromeinstall is the command's own.
 func TestChromeHostImports(t *testing.T) {
 	banned := map[string][]string{
-		"internal/chromehost": {"internal/github", "internal/ghsync", "internal/agentask", "internal/approvalkey",
+		"internal/chromehost": {"internal/github", "internal/ghsync", "internal/approvalkey",
 			"internal/gitrepo", "internal/store", "internal/workspace", "internal/browser", "internal/localsock", "os/exec", "net", "net/http", "os"},
 		"internal/chromeinstall": {"internal/github", "internal/approvalkey", "internal/gitrepo", "internal/store", "internal/workspace", "os/exec", "net", "net/http"},
 	}

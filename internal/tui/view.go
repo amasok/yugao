@@ -82,7 +82,7 @@ type grabView interface {
 	grabbing() bool
 }
 
-// agentView is a screen where A asks the agent (agentask.go): the overview, the diff, a
+// agentView is a screen where A asks the agent (agent.go): the overview, the diff, a
 // thread and a response. The help shows the line of 相談 on it.
 type agentView interface {
 	view

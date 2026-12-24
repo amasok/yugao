@@ -18,13 +18,6 @@ var (
 		"this bare repository has no remote-tracking refs; the base is read from the local branch (move it with git pull --ff-only in the worktree that has it checked out, or else git fetch %[1]s <base>:<base>)")
 	tLocalBaseMark = i18n.New("手元のブランチ", "local branch")
 
-	// agent.go
-	tNoAgent        = i18n.New("[agent] がありません。設定ファイルに command を書いてください (docs/agents.md)", "there is no [agent]; write command in the settings file (docs/agents.md)")
-	tCommandNoHome  = i18n.New("[agent] command の ~/ を展開できません (ホームフォルダが分かりません)", "cannot expand ~/ of [agent] command (the home folder is not known)")
-	tExchangeNoHome = i18n.New("[agent] exchange_dir の ~/ を展開できません (ホームフォルダが分かりません)", "cannot expand ~/ of [agent] exchange_dir (the home folder is not known)")
-	tExchangeName   = i18n.New("[agent] exchange_dir のフォルダ", "the [agent] exchange_dir folder")
-	tExchangeAdvice = i18n.New("受け渡し専用のフォルダを作って exchange_dir に書いてください", "make a folder only for handing over and write it in exchange_dir")
-
 	// web.go, approval.go
 	tWebCross        = i18n.New("リポジトリの外です (横断の yugao web で開きます)", "outside a repository (the cross-repo yugao web opens it)")
 	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください (yugao web open で開けます)", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page (yugao web open opens it)")

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -58,6 +60,36 @@ func TestTUIGoesOnWithKeys(t *testing.T) {
 	_, _, err := run(t, "tui")
 	if err == nil || !strings.Contains(err.Error(), "端末で開いて") {
 		t.Fatalf("yugao tui: %v, want the refusal without a terminal", err)
+	}
+}
+
+// The lines of [agent] no longer used (#353), even ones refused before, do not stop the
+// TUI, MCP or the CLI; the TUI says so once, after the notes of [keys], without the values.
+func TestOldAgentKeysDoNotStop(t *testing.T) {
+	keysRepo(t, "[agent]\ncommand = [\"./SECRET\"]\nexchange_dir = \"SECRET\"\ntimeout = \"1s\"\n"+
+		"[keys]\ninput_save = \"ctrl+e\"\ninput_editor = \"ctrl+e\"\n")
+	if _, _, err := run(t, "tui"); err == nil || !strings.Contains(err.Error(), "端末で開いて") {
+		t.Errorf("yugao tui: %v, want the refusal without a terminal", err)
+	}
+	if stderr, err := runMCPToEnd(t); err != nil || stderr != "" {
+		t.Errorf("yugao mcp: %v, stderr %q", err, stderr)
+	}
+	if _, _, err := run(t, "status"); err != nil {
+		t.Errorf("yugao status: %v", err)
+	}
+
+	cfg, keys, err := tuiSettings(env.OS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := startNotes(i18n.Ja, cfg, keys)
+	if len(notes) != 2 || !strings.Contains(notes[0], "[keys]") || notes[1] != cfg.AgentKeysUnused ||
+		!strings.Contains(notes[1], "もう使いません") || strings.Contains(notes[1], "SECRET") {
+		t.Errorf("notes %q", notes)
+	}
+	cfg.AgentKeysUnused = ""
+	if notes := startNotes(i18n.Ja, cfg, nil); len(notes) != 0 {
+		t.Errorf("notes without the lines: %q", notes)
 	}
 }
 

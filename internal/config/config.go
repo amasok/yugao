@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -68,8 +69,7 @@ func LoadFile(path string) (Config, error) {
 		return out, fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
 	}
 	if err := validate(cfg); err != nil {
-		cfg.Agent.Command = nil // not run from settings that were refused
-		cfg.Agent.AutoRequest = settings.AutoRequestOff
+		cfg.Agent.AutoRequest = settings.AutoRequestOff // nothing is asked from settings that were refused
 		cfg.WebApproval.Enabled = false
 		cfg.MCP.Repos = nil // no other repository from settings that were refused
 		if cfg.Review.ApproveProposal {
@@ -77,14 +77,12 @@ func LoadFile(path string) (Config, error) {
 		}
 		return cfg, err
 	}
-	// [agent] command is run by yugao: only from a config.toml that no one else can have
-	// written (openspec/changes/archive/2026-12-06-ask-agent design.md 2 章). The owner and mode are of the
-	// file that was read.
-	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
-		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
+	if hasGoneAgentKeys(b) {
+		cfg.AgentKeysUnused = tAgentKeysUnused.In(i18n.Default())
 	}
 	// [agent] auto_request hands other people's comments to an agent without the user asking
-	// (#257): the same.
+	// (#257): only from a config.toml that no one else can have written. The owner and mode
+	// are of the file that was read.
 	if cfg.Agent.AutoRequestMode() != settings.AutoRequestOff && writableByOthers(fi) {
 		cfg.Agent.AutoRequest, cfg.AutoRequestRefused = settings.AutoRequestOff, tAutoRequestRefused.In(i18n.Default())
 	}
@@ -111,8 +109,29 @@ func LoadFile(path string) (Config, error) {
 	return cfg, nil
 }
 
+// goneAgentKeys are the keys [agent] had for running an agent (#353): a config.toml may
+// still have them. Whatever their values are, they are read over.
+var goneAgentKeys = []string{"command", "exchange_dir", "timeout"}
+
+// hasGoneAgentKeys reports whether b, a config.toml that was read without a mistake, has
+// one of goneAgentKeys (in any case, as go-toml matches the keys of a struct).
+func hasGoneAgentKeys(b []byte) bool {
+	var f struct {
+		Agent map[string]any `toml:"agent"`
+	}
+	if err := toml.Unmarshal(b, &f); err != nil {
+		return false
+	}
+	for k := range f.Agent {
+		if slices.Contains(goneAgentKeys, strings.ToLower(k)) {
+			return true
+		}
+	}
+	return false
+}
+
 // readFile reads path, a regular file of at most MaxFileSize bytes, with what the open
-// file is (its owner and mode, for [agent] command). A config.toml may be a link to the
+// file is (its owner and mode, for writableByOthers). A config.toml may be a link to the
 // user's file elsewhere (dotfiles): the link is resolved first, and the file it leads to
 // is read without following a link or waiting on a FIFO put in its place after.
 func readFile(path string) ([]byte, fs.FileInfo, error) {
@@ -151,7 +170,10 @@ func validate(c Config) error {
 	if _, err := review.ParseReviewers(c.Review.Reviewers, "", review.MaxReviewerSettings); err != nil {
 		return fmt.Errorf("review.reviewers: %s", termsafe.ErrorText(err))
 	}
-	return validateAgent(c.Agent)
+	if !slices.Contains(settings.AutoRequestModes, c.Agent.AutoRequest) {
+		return fmt.Errorf("agent.auto_request: unknown value %q (want off or reply)", termsafe.String(c.Agent.AutoRequest))
+	}
+	return nil
 }
 
 // ConfigDir follows XDG: $XDG_CONFIG_HOME/yugao or ~/.config/yugao (also on macOS).
