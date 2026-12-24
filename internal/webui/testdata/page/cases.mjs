@@ -296,6 +296,183 @@ const cases = {
     await page.answer(input.finish);
   },
 
+  // ---- while the server's begin or the passkey is waited for ----
+
+  async "the lane stays while a begin is waited for, by its controls and by the history"() {
+    // The history: all, beta, all, then a's screen (and one more to go forward to).
+    for (const n of [-1, -2, -3, 1]) {
+      const page = await open();
+      await page.select(page.$("lane-select"), "l:beta");
+      await page.click(page.$("lane-all"));
+      await choose(page, A);
+      if (n > 0) {
+        await page.click(page.$("detail-close"));
+        await page.select(page.$("lane-select"), "l:beta");
+        await page.go(-2);
+        await page.click(box(page, A));
+      }
+      const answer = page.hold("POST /api/approve/begin");
+      await page.click(page.$("approve"));
+      assert.ok(!page.pressable(page.$("lane-select")), "the lane can be chosen");
+      await page.go(n);
+      assert.deepEqual(heads(page), [A.head, B.head, C.head], "the lane changed by " + n);
+      assert.equal(page.path, pathOf(A));
+      assert.ok(!page.$("detail").hidden);
+      await answer(beginOf(A));
+      assert.ok(page.$("confirm").open);
+      assert.ok(page.pressable(page.$("confirm-ok")));
+      await page.click(page.$("confirm-cancel"));
+      free(page);
+      await page.select(page.$("lane-select"), "l:beta");
+      assert.deepEqual(heads(page), [B.head]);
+    }
+  },
+
+  async "the lane's band cannot be pressed while a begin is waited for"() {
+    const page = await open({ path: "/l/alpha" });
+    const answer = page.hold("POST /api/approve/begin");
+    await ask(page, A);
+    assert.ok(!page.pressable(page.$("lane-all")));
+    await answer(beginOf(A));
+    await page.click(page.$("confirm-cancel"));
+    assert.ok(page.pressable(page.$("lane-all")));
+  },
+
+  async "what is no longer shown or picked when the begin answers cannot be confirmed"() {
+    const moved = list();
+    moved.screens[0].lane = "beta";
+    for (const leave of [
+      (page) => { page.on("POST /api/screens/refresh", moved); return page.click(page.$("refresh")); },
+      async (page) => { if (page.pressable(box(page, A))) await page.click(box(page, A)); },
+    ]) {
+      const page = await open({ path: "/l/alpha" });
+      const answer = page.hold("POST /api/approve/begin");
+      await ask(page, A);
+      await leave(page);
+      page.data = moved;
+      await answer(beginOf(A));
+      assert.ok(!page.pressable(page.$("confirm-ok")), "what the page does not show as picked can be confirmed");
+    }
+    // A group too: its lane is another when the begin answers.
+    const page = await open({ path: "/l/beta" });
+    const answer = page.hold("POST /api/approve/begin");
+    await page.click(button(page, "この組を承認"));
+    const other = list();
+    other.groups[0].lane = "alpha";
+    page.data = other;
+    page.on("POST /api/screens/refresh", other);
+    await page.click(page.$("refresh"));
+    await answer({ ...copy(input.begin), group: input.list.groups[0].id, items: input.begin.items.slice(3) });
+    assert.ok(!page.pressable(page.$("confirm-ok")), "a group not shown can be confirmed");
+  },
+
+  async "approve pressed twice begins once, and can be pressed again after a refusal"() {
+    const page = await open();
+    const answer = page.hold("POST /api/approve/begin");
+    await choose(page, A);
+    assert.ok(page.press(page.$("approve")));
+    page.press(page.$("approve"));
+    await settle();
+    page.press(page.$("approve"));
+    page.press(button(page, "この組を承認"));
+    await settle();
+    assert.equal(page.sent("/api/approve/begin").length, 1);
+    await answer({ error: "間を空けてください" }, 429);
+    refused(page, "間を空けてください");
+    free(page);
+  },
+
+  async "a group's approve pressed twice begins once, its screen open or closed"() {
+    for (const detail of [false, true]) {
+      const page = await open();
+      if (detail) await page.click(row(page, A));
+      const answer = page.hold("POST /api/approve/begin");
+      assert.ok(page.press(button(page, "この組を承認")));
+      page.press(button(page, "この組を承認"));
+      await settle();
+      assert.ok(!page.pressable(button(page, "この組を承認")));
+      assert.equal(page.sent("/api/approve/begin").length, 1);
+      await answer({ error: "組が変わりました" }, 409);
+      refused(page, "組が変わりました");
+      assert.ok(page.pressable(button(page, "この組を承認")), "the group cannot be approved again");
+    }
+  },
+
+  async "nothing else is begun while the passkey is waited for or the approval sent"() {
+    for (const detail of [false, true]) {
+      const page = await open();
+      let touch;
+      page.passkey = () => new Promise((ok) => { touch = ok; });
+      const answer = page.hold("POST /api/approve/finish");
+      await choose(page, A);
+      if (!detail) await page.click(page.$("detail-close"));
+      await page.click(page.$("approve"));
+      await page.click(page.$("confirm-ok"));
+      const held = async (when) => {
+        assert.ok(!page.pressable(page.$("approve")), "approve can be pressed " + when);
+        assert.ok(!page.pressable(button(page, "この組を承認")), "the group can be approved " + when);
+        assert.ok(!page.pressable(page.$("lane-select")), "the lane can be chosen " + when);
+        const path = page.path;
+        await page.go(-1);
+        assert.equal(page.path, path);
+        assert.equal(page.sent("/api/approve/cancel").length, 0);
+      };
+      await held("while the passkey is waited for");
+      touch(assertion());
+      await settle();
+      assert.equal(status(page), "承認しています…");
+      await held("while the approval is sent");
+      await answer(input.finish);
+      assert.ok(page.pressable(button(page, "この組を承認")) && page.pressable(page.$("lane-select")));
+      assert.equal(page.sent("/api/approve/begin").length, 1);
+    }
+  },
+
+  async "an approval that failed or was cancelled can be pressed again"() {
+    const ok = (page) => page.click(page.$("confirm-ok"));
+    const ends = {
+      "a begin refused": [(page) => page.on("POST /api/approve/begin", { error: "x" }, 500), () => {}],
+      "a begin not answered": [(page) => page.on("POST /api/approve/begin", () => { throw new Error("x"); }), () => {}],
+      "the confirmation cancelled": [() => {}, (page) => page.click(page.$("confirm-cancel"))],
+      "Esc": [() => {}, (page) => page.esc()],
+      "the passkey refused": [(page) => { page.passkey = async () => { throw new Error("x"); }; }, ok],
+      "no passkey": [(page) => { page.passkey = async () => null; }, ok],
+      "a finish refused": [(page) => page.on("POST /api/approve/finish", { error: "x" }, 400), ok],
+      "results not read": [(page) => {
+        page.on("POST /api/approve/finish", { done: false, results: [] });
+        page.on("GET /api/results/" + input.begin.session, { error: "x" }, 500);
+      }, async (page) => { await ok(page); await page.runTimers(); }],
+    };
+    for (const [name, [set, end]] of Object.entries(ends)) {
+      for (const detail of [false, true]) {
+        const page = await open();
+        set(page);
+        await choose(page, A);
+        if (!detail) await page.click(page.$("detail-close"));
+        await page.click(page.$("approve"));
+        await end(page);
+        free(page, name);
+      }
+    }
+  },
+
+  async "the results of the last approval go when the next one begins"() {
+    for (const [set, end, message] of [
+      [(page) => { page.passkey = async () => { throw new Error("NotAllowedError"); }; }, (page) => page.click(page.$("confirm-ok")),
+        "本人確認ができませんでした。もう一度押してください"],
+      [(page) => page.on("POST /api/approve/begin", { error: "間を空けてください" }, 429), () => {}, "間を空けてください"],
+    ]) {
+      const page = await open();
+      await ask(page, A);
+      await page.click(page.$("confirm-ok"));
+      assert.ok(page.$("results").textContent.startsWith("✓ "));
+      set(page);
+      await ask(page, B);
+      await end(page);
+      refused(page, message);
+    }
+  },
+
   // ---- the server's texts are texts ----
 
   async "a text from the server is never read as HTML"() {
@@ -425,6 +602,16 @@ const cases = {
     assert.equal(page.entries.length, 1);
   },
 };
+
+// beginOf is the server's begin of the screens scs.
+const beginOf = (...scs) => ({ ...copy(input.begin), items: input.begin.items.filter((it) => scs.some((sc) => sc.id === it.id)) });
+
+// free is that no approval runs: with a screen picked, all can be pressed again.
+function free(page, after = "") {
+  for (const e of [page.$("approve"), button(page, "この組を承認"), page.$("lane-select")]) {
+    assert.ok(page.pressable(e), (e.id || "the group's approve") + " cannot be pressed again " + after);
+  }
+}
 
 // approving is page with the approval of sc running, its screen open or closed; the finish
 // is answered by page.answer.

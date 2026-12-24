@@ -938,7 +938,7 @@
 
   function updateApprove() {
     const b = $("approve");
-    b.disabled = picked.size === 0;
+    b.disabled = approving || picked.size === 0;
     const repos = new Set(Array.from(picked.keys()).map((k) => k.split("\u0000")[0]));
     b.textContent = t("approve_n", picked.size, cross && repos.size > 1 ? t("approve_repos", repos.size) : "");
   }
@@ -1004,6 +1004,10 @@
   // 章): the parts are made with the DOM, their words by textContent only. A change is sent
   // to the server (POST /api/screens/pick) and the screen it returns is drawn; nothing is
   // kept on the page but that screen.
+  //
+  // approving is whether an approval runs: from the press until the confirmation opens, and
+  // from its button until the end (the passkey, the finish and its results). The
+  // confirmation itself is modal, and a change of the lane (back, forward) drops it.
   let approving = false;
 
   function firstOf(s, key) {
@@ -1401,6 +1405,11 @@
   // approval's, all or none: design-approve.md 2.3).
   async function begin(g) {
     if (g instanceof Event) g = null;
+    if (approving) return;
+    // The last approval's results are not this one's.
+    clear($("results"));
+    $("results-box").hidden = true;
+    setApproving(true);
     status(t("checking"));
     let r;
     // Each screen with the rev of its picks the page draws: one whose picks changed
@@ -1411,11 +1420,13 @@
     const chosen = ids.map((id) => ({ id: id, rev: byID.has(id) ? byID.get(id).rev : -1 }));
     const req = g ? { screens: chosen, group: g.id, rev: g.rev } : { screens: chosen };
     try { r = await post("/api/approve/begin", req); } catch (e) {
+      setApproving(false);
       const msg = e.message;
       if (g && e.status === 409) await load(false);
       status(msg, true);
       return;
     }
+    setApproving(false);
     status("");
     pending = r;
     $("confirm-title").textContent = r.group ? t("confirm_title_group", r.group, (r.items || []).length) : t("confirm_title", (r.items || []).length);
@@ -1427,6 +1438,11 @@
     const asApprove = (r.items || []).filter((it) => it.event === "APPROVE");
     $("confirm-approve").hidden = !asApprove.length;
     $("confirm-approve").textContent = asApprove.length ? t("confirm_approve", asApprove.length, asApprove.filter((it) => it.as_proposed).length) : "";
+    // Only what is still shown and picked is approved: the list may have been read again, or
+    // a pick let go of, while the server answered.
+    const stillPicked = new Set(picked.values());
+    const groupShown = !!g && groups.some((x) => groupKey(x) === groupKey(g) && laneOK(x.lane));
+    const shownNow = (id) => (g ? groupShown : stillPicked.has(id)) ? screenOf(id) : undefined;
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
     let differs = false;
@@ -1461,7 +1477,7 @@
       }
       if (it.as_proposed && it.reason) li.appendChild(el("div", t("rv_reason", it.reason_by || "?", it.reason)));
       if (it.event === "APPROVE") li.appendChild(el("div", t("approve_warn"), "warn-note"));
-      if (!sameAsPage(it, byID.get(it.id))) {
+      if (!sameAsPage(it, shownNow(it.id))) {
         differs = true;
         li.className = "ng";
         li.appendChild(el("div", t("differs")));
@@ -1489,26 +1505,29 @@
     const r = pending;
     $("confirm").close();
     if (!r || !r.session) return;
-    let cred;
-    try {
-      cred = await navigator.credentials.get({ publicKey: {
-        challenge: b64urlToBuf(r.challenge), rpId: r.rp_id, timeout: 60000, userVerification: "required",
-        allowCredentials: (r.allow_credentials || []).map((id) => ({ type: "public-key", id: b64urlToBuf(id) })),
-      } });
-    } catch (e) { giveUp(r); status(t("no_check"), true); return; }
-    if (!cred) { giveUp(r); status(t("no_check"), true); return; }
-    status(t("approving"));
     setApproving(true);
-    try { await approveWith(r, cred); } finally { setApproving(false); }
+    try {
+      let cred = null;
+      try {
+        cred = await navigator.credentials.get({ publicKey: {
+          challenge: b64urlToBuf(r.challenge), rpId: r.rp_id, timeout: 60000, userVerification: "required",
+          allowCredentials: (r.allow_credentials || []).map((id) => ({ type: "public-key", id: b64urlToBuf(id) })),
+        } });
+      } catch (e) { /* refused or cancelled: no cred */ }
+      if (!cred) { giveUp(r); status(t("no_check"), true); return; }
+      status(t("approving"));
+      await approveWith(r, cred);
+    } finally { setApproving(false); }
   }
 
-  // setApproving makes the picks' parts and the lane's not pressable while an approval
-  // runs.
+  // setApproving makes the picks' parts, the lane's and what begins an approval not
+  // pressable while one runs, and pressable again after it.
   function setApproving(on) {
     approving = on;
     $("lane-select").disabled = on;
     $("lane-all").disabled = on;
-    if (current && !$("detail").hidden) show(current);
+    if (current && !$("detail").hidden) show(current); // the list too
+    else reloadOthers();
   }
 
   async function approveWith(r, cred) {
