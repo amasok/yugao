@@ -214,6 +214,7 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 		r.key("enter")
 		r.waitFor("データを作って開きますか")
 		r.key("n")
+		r.settle() // (its title is on the screen of the question too)
 		r.waitFor("yugao ─ リポジトリの管理")
 		if _, err := os.Lstat(v.storeDir()); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("G/yugao was made by n: %v", err)

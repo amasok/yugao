@@ -457,6 +457,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 		r.waitUntil("the cursor moved", screenWait, func(now string) bool { return now != s })
 	}
 	r.key("space")
+	r.settle() // (bob's row says it before the key too)
 	r.waitFor("頼み済みです")
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
 		t.Error("bob was picked")
@@ -465,8 +466,10 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	r.key("a")
 	r.typeText("bob")
 	r.key("enter")
+	r.settle()
 	r.waitUntil("said", screenWait, func(s string) bool { return strings.Count(s, "頼み済みです: bob") >= 1 })
 	r.key("esc")
+	r.settle()
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
 		t.Error("bob was picked by a")
 	}
