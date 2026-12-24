@@ -61,8 +61,8 @@
 
 ## 7. TUI: interface と種類の表で switch を消す
 
-- [ ] 7.1 `confirm.go`: `confirmScreen`・`confirmBase`・`choice`。`laneTitle`・`approvalOpen`・`approvingOnTop`・`rereadCmd` を替える
-- [ ] 7.2 `confirm_kinds.go`: `prepareItem`・`groupGist`・`groupKindWord` を表から引く
+- [x] 7.1 `confirm.go`: `confirmScreen`・`confirmBase`・`choice`。`laneTitle`・`approvalOpen`・`approvingOnTop`・`rereadCmd` を替える
+- [x] 7.2 `confirm_kinds.go`: `prepareItem`・`groupGist`・`groupKindWord` を表から引く
 
 終わり: 段 2 で残した tui の `any` が消える。流れとメッセージは変わらない。
 

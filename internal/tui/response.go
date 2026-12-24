@@ -488,13 +488,13 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 	if m.ov != nil && m.ov.PRNumber != 0 {
 		head = "#" + itoa(m.ov.PRNumber) + " › " + head
 	}
-	state := ghUserWord(l, ghUserKind(th))
+	state := respState(l, th)
 	switch r := th.Draft(); {
 	case th.State == string(review.ThreadResolved) || th.GitHub != nil && th.GitHub.Gone:
 	case r != nil && r.Picked || th.GitHub != nil && th.GitHub.ResolveOnSend:
 		state = tRespToSend.In(l)
 	case ghUserKind(th) == ghOpen && hasMark(th, review.StatusUnreplied):
-		state = tStateOpen.In(l) // (a draft of the user's not put in to send)
+		state = turnStyle(th).Render(tStateOpen.In(l)) // (a draft of the user's not put in to send)
 	}
 	if !th.AskedAt.IsZero() {
 		// The talk's state beside GitHub's (3.6): its seconds go on with each poll.
@@ -509,9 +509,9 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 	}
 	of := ""
 	if first, _ := ghComments(th); len(first) > 0 && !conversation(th) { // (the conversation is nobody's)
-		of = tRespOf.F(l, ghLogin(first[0]))
+		of = tRespOf.F(l, paint(writerStyle(first[0]), ghLogin(first[0])))
 		if first[0].GitHub != nil && first[0].GitHub.Mine {
-			of = tRespOfYou.In(l)
+			of = stYou.Render(tRespOfYou.In(l))
 		}
 	}
 	w := max(m.width, 20) - 1
@@ -530,6 +530,16 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 	return cut(cut(head, max(w-cellWidth(gap+rest), 1))+gap+rest, w)
 }
 
+// respState is a GitHub thread's state in the heading, one that waits for its answer in the
+// color of the user's turn (#363).
+func respState(l i18n.Lang, th readmodel.Thread) string {
+	k := ghUserKind(th)
+	if k == ghNeedsAgent {
+		return turnStyle(th).Render(ghUserWord(l, k))
+	}
+	return ghUserWord(l, k)
+}
+
 // respHeaderTheirs is the heading on another person's pull request: the pull request, the
 // first writer, the place, where the thread is among GitHub's and its state.
 func (m *Model) respHeaderTheirs(th readmodel.Thread) string {
@@ -538,7 +548,7 @@ func (m *Model) respHeaderTheirs(th readmodel.Thread) string {
 		s = "PR #" + itoa(m.ov.PRNumber) + " "
 	}
 	if gh, _ := ghComments(th); len(gh) > 0 {
-		s += who(m.lang, gh[0]) + tSep.In(m.lang)
+		s += writerStyle(gh[0]).Render(who(m.lang, gh[0])) + tSep.In(m.lang)
 	}
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
 		s += tGhConversation.In(m.lang)
@@ -558,7 +568,7 @@ func (m *Model) respHeaderTheirs(th readmodel.Thread) string {
 			pos = itoa(i+1) + "/" + itoa(len(gh)) + "   "
 		}
 	}
-	right := pos + ghUserWord(m.lang, ghUserKind(th))
+	right := pos + respState(m.lang, th)
 	if !th.AskedAt.IsZero() {
 		// The talk's state beside GitHub's (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.6): its
 		// seconds go on with each poll. The place is cut for it, not it.

@@ -30,7 +30,7 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 		}
 		return tTurnAgent.F(m.lang, it.Round)
 	}
-	return tTurnYou.F(m.lang, it.Round)
+	return paintTo(stThread, tTurnYou.F(m.lang, it.Round), tSep.In(m.lang))
 }
 
 // overviewView is the open change's overview. Like the diff (Model.dview), the Model keeps
@@ -759,7 +759,8 @@ func (m *Model) filesAndThreads(w int) []string {
 		case th.State == "addressed":
 			addressed++
 		}
-		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(cutFront(where(m.lang, th), place), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th))
+		threads = append(threads, " "+threadStyle(th).Render(threadMark(th))+" "+short(th.ID)+" "+fit(cutFront(where(m.lang, th), place), place)+" "+fit(firstLine(th), 16)+" "+
+			paint(threadStyle(th), threadState(m.lang, th)))
 	}
 	ftitle := tOvFilesTab.F(m.lang, nfiles)
 	ttitle := tOvThreads.F(m.lang, unresolved, len(threads))

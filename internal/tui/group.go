@@ -124,7 +124,7 @@ type groupView struct {
 	// picks are the items' screens with the user's choices, kept from their confirmation
 	// screens opened with enter (by number); opened the items enter opened, children their
 	// confirmation screens on the way back.
-	picks    map[int]any
+	picks    map[int]choice
 	opened   map[int]bool
 	children map[int]confirmScreen
 	// The first y's screens, and when the second y may come.
@@ -141,7 +141,7 @@ func (m *Model) openGroup(id string) tea.Cmd {
 		m.setStatus(tGroupNone.In(m.lang))
 		return nil
 	}
-	g := &groupView{id: id, orig: m.changeID, peeks: map[string]*groupPeek{}, picks: map[int]any{},
+	g := &groupView{id: id, orig: m.changeID, peeks: map[string]*groupPeek{}, picks: map[int]choice{},
 		opened: map[int]bool{}, children: map[int]confirmScreen{}}
 	m.pushView(g)
 	return g.load(m)
@@ -208,8 +208,8 @@ func (g *groupView) takeBack(m *Model) {
 		if containsView(m.stack, cs) {
 			continue // still open, under another screen
 		}
-		if pv := cs.screenPreview(); pv != nil {
-			g.picks[n] = pv
+		if c, ok := cs.chosen(); ok {
+			g.picks[n] = c
 		}
 		delete(g.children, n)
 	}
@@ -721,7 +721,7 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 	type job struct {
 		n            int
 		kind, change string
-		pick         any
+		pick         choice // (the zero one of an item not opened: made as it is)
 	}
 	var jobs []job
 	for _, n := range g.scr.Approvable {
@@ -738,12 +738,11 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 		var out []groupPrepared
 		var failed error
 		for _, j := range jobs {
-			pv, _ := j.pick.(readmodel.Screen) // (nil of anything else, which ApproveGroup refuses)
-			choices, again := j.pick.(pickAgain)
-			if j.pick == nil || again {
+			pv := j.pick.screen
+			if pv == nil {
 				var err error
 				if pv, err = m.prepareItem(ctx, j.kind, j.change); err == nil {
-					pv, err = choices.on(pv)
+					pv, err = j.pick.again.on(pv)
 				}
 				if err != nil {
 					failed = i18n.Errorf(tGroupPrepFailed, j.n, i18n.Message(l, err))
@@ -808,77 +807,6 @@ func (g *groupView) approveNow(m *Model) tea.Cmd {
 			return tea.Batch(g.load(m), m.send())
 		}}
 	})
-}
-
-// prepareItem makes the screen of kind of change as its confirmation screen does: nil, not
-// a screen of zero values, when it fails.
-func (m *Model) prepareItem(ctx context.Context, kind, change string) (readmodel.Screen, error) {
-	p := m.opt.Publish
-	var pv readmodel.Screen
-	var err error
-	switch kind {
-	case readmodel.ScreenPublish:
-		pv, err = p.Prepare(ctx, me, change, false)
-	case readmodel.ScreenRespond:
-		pv, err = p.PrepareRespond(ctx, me, change, false)
-	case readmodel.ScreenReview:
-		pv, err = p.PrepareReview(ctx, me, change, false)
-	case readmodel.ScreenMerge:
-		pv, err = p.PrepareMerge(ctx, me, change)
-	case readmodel.ScreenEdit:
-		pv, err = p.PrepareEdit(ctx, me, change)
-	case readmodel.ScreenLink:
-		if m.opt.Sync == nil {
-			return nil, errGroupNoLink
-		}
-		pv, err = m.opt.Sync.PrepareLink(ctx, me, change)
-	default:
-		return nil, errGroupNoLink
-	}
-	if err != nil {
-		return nil, err
-	}
-	return pv, nil
-}
-
-var errGroupNoLink = i18n.Errorf(tGroupNotOpened)
-
-// groupGist is the line of item n's screen pv the first y lists: what it sends.
-func groupGist(l i18n.Lang, n int, pv readmodel.Screen) string {
-	head := "[" + itoa(n) + "]"
-	switch v := pv.(type) {
-	case readmodel.PublishPreview:
-		return head + " " + bodyGist(l, v.BodyThreads) + tGroupSumPR.F(l, oneLine(v.Title))
-	case readmodel.RespondPreview:
-		return head + " " + respondGist(l, v.Number, v.Replies, v.Resolves)
-	case readmodel.ReviewPreview:
-		lines := 0
-		for _, it := range v.Lines {
-			if it.Selected {
-				lines++
-			}
-		}
-		kind := v.Event
-		switch {
-		case v.IsPending():
-			kind = tGroupSumStack.In(l) // no kind is sent
-		case eventProposed(v):
-			kind += " " + tProposalMark.In(l)
-		}
-		s := head + " #" + itoa(v.Number) + " " + kind + tSep.In(l) + tGroupSumLines.N(l, lines, lines) +
-			tSep.In(l) + respondGist(l, v.Number, v.Replies, v.Resolves)
-		if v.AsProposed() && v.Proposal.ReasonToQuote() != "" {
-			s += tSep.In(l) + tGroupSumReason.F(l, v.Proposal.ReasonToQuote())
-		}
-		return s
-	case readmodel.MergePreview:
-		return head + " #" + itoa(v.Number) + " " + tGroupSumMerge.F(l, v.Method)
-	case readmodel.EditPreview:
-		return head + " #" + itoa(v.Number) + " " + bodyGist(l, v.BodyThreads) + tGroupSumEdit.F(l, oneLine(v.BeforeTitle), oneLine(v.AfterTitle))
-	case readmodel.LinkPreview:
-		return head + " " + tGroupSumLink.F(l, v.Number, oneLine(v.Title))
-	}
-	return head
 }
 
 // respondGist is the replies picked and the threads resolved: "#41 返事 2 件「…」 ・ 解決 1".
@@ -975,25 +903,6 @@ var (
 	tGroupStFailed   = i18n.New("失敗 (S で承認し直す)", "failed (S approves it again)")
 	tGroupStGone     = i18n.New("もう無い", "gone")
 )
-
-// groupKindWord is what an item of kind sends, in words.
-func groupKindWord(l i18n.Lang, kind string) string {
-	switch kind {
-	case readmodel.ScreenPublish:
-		return tGroupKindPublish.In(l)
-	case readmodel.ScreenRespond:
-		return tGroupKindRespond.In(l)
-	case readmodel.ScreenMerge:
-		return tGroupKindMerge.In(l)
-	case readmodel.ScreenReview:
-		return tGroupKindReview.In(l)
-	case readmodel.ScreenEdit:
-		return tGroupKindEdit.In(l)
-	case readmodel.ScreenLink:
-		return tGroupKindLink.In(l)
-	}
-	return "?"
-}
 
 // groupStateWord is an item's state in words.
 func groupStateWord(l i18n.Lang, st string) string {

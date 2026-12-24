@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -130,6 +131,18 @@ func dashThreads(n readmodel.ThreadStateCounts) int {
 	return n.New + n.Unreplied + n.Waiting + n.Resolved + n.Others
 }
 
+// previewLocal is how many drafts and proposals row r has, a count of 0 with no colour.
+func previewLocal(l i18n.Lang, r readmodel.DashRow) string {
+	drafts, props := tDashPrevDrafts.F(l, r.Drafts), tDashPrevProps.F(l, r.Proposals)
+	if r.Drafts > 0 {
+		drafts = stYou.Render(drafts)
+	}
+	if r.Proposals > 0 {
+		props = stProposal.Render(props)
+	}
+	return tDashPrevLocal.F(l, drafts, props)
+}
+
 // dashPreview is the preview of row r, w cells wide: its heading, the tabs and the tab shown.
 func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []string {
 	if localChange(r) && c.dashTabFor(r) == tabOverview {
@@ -201,7 +214,7 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 				line(tDashPrevTalk.F(l, t))
 			}
 			if !r.Many && (r.Drafts > 0 || r.Proposals > 0) {
-				line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
+				line(previewLocal(l, r))
 			}
 		}
 	case !r.Imported():
@@ -213,25 +226,27 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		case dashThreads(n) == 0:
 			line(tDashPrevNoThread.In(l))
 		default:
+			plain := lipgloss.NewStyle()
 			for _, p := range []struct {
-				t i18n.Text
-				n int
-			}{{tDashPrevNew, n.New}, {tDashPrevUnrep, n.Unreplied}, {tDashPrevWait, n.Waiting}, {tDashPrevFixed, n.Fixed},
-				{tDashPrevResolved, n.Resolved}, {tDashPrevOthers, n.Others}} {
+				t  i18n.Text
+				n  int
+				st lipgloss.Style
+			}{{tDashPrevNew, n.New, stNew}, {tDashPrevUnrep, n.Unreplied, stThread}, {tDashPrevWait, n.Waiting, plain},
+				{tDashPrevFixed, n.Fixed, plain}, {tDashPrevResolved, n.Resolved, plain}, {tDashPrevOthers, n.Others, plain}} {
 				if p.n > 0 {
-					line(p.t.F(l, p.n))
+					line(p.st.Render(p.t.F(l, p.n)))
 				}
 			}
 		}
 		if !r.Many && r.Drafts > 0 {
-			line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
+			line(previewLocal(l, r))
 		}
 	case tab == tabDiff:
 		line(tDashPrevBase.F(l, oneLine(r.Head)))
 	case tab == tabSpec:
 		line(tDashPrevSpec.In(l))
 	case tab == tabAgent && !r.Many:
-		line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
+		line(previewLocal(l, r))
 	}
 	enter := tDashPrevEnter.In(l)
 	if tab != tabOverview && r.Imported() {

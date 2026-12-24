@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,95 +36,6 @@ var (
 
 // confirmReasonLines is how many lines of the reason a confirmation screen shows.
 const confirmReasonLines = 3
-
-// confirmScreen is a confirmation screen of one approval: the change and the kind of the
-// screen (readmodel.Screen*), and its values with the user's choices (what the group's
-// approval takes when the item was opened from the group's screen).
-type confirmScreen interface {
-	view
-	screenOf() (change, kind string)
-	screenPreview() any
-}
-
-func (v *pubView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenPublish }
-func (v *pubView) screenPreview() any {
-	if v.rereading() {
-		return pickAgain{keep: v.choices()} // (not what is there now)
-	}
-	return v.chosenPreview()
-}
-
-// chosenPreview is the screen's values with the user's choices.
-func (v *pubView) chosenPreview() readmodel.PublishPreview {
-	pv := v.pv
-	pv.Draft, pv.TaskOff = v.draft, v.taskOff
-	return pv
-}
-func (v *editView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenEdit }
-func (v *editView) screenPreview() any {
-	switch {
-	case v.rereading():
-		return pickAgain{}
-	case v.blocked != nil:
-		return nil
-	}
-	return v.pv
-}
-func (v *linkView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenLink }
-func (v *linkView) screenPreview() any {
-	if len(v.reasons) > 0 {
-		return nil
-	}
-	return v.pv
-}
-func (v *mergeView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenMerge }
-func (v *mergeView) screenPreview() any         { return v.pv }
-func (v *sendAllView) screenOf() (string, string) {
-	switch {
-	case v.rev != nil:
-		return v.rev.ChangeID, readmodel.ScreenReview
-	case v.resp != nil:
-		return v.resp.ChangeID, readmodel.ScreenRespond
-	}
-	return "", ""
-}
-func (v *sendAllView) screenPreview() any {
-	switch {
-	case v.rev != nil:
-		return cloneReview(*v.rev)
-	case v.resp != nil:
-		return cloneRespond(*v.resp)
-	}
-	return nil
-}
-
-// cloneReview is pv with its own items (the screen's space changes its own).
-func cloneReview(pv readmodel.ReviewPreview) readmodel.ReviewPreview {
-	if pv.Body != nil {
-		b := *pv.Body
-		pv.Body = &b
-	}
-	pv.Lines = slices.Clone(pv.Lines)
-	pv.Replies = slices.Clone(pv.Replies)
-	pv.Resolves = slices.Clone(pv.Resolves)
-	return pv
-}
-
-// cloneRespond is pv with its own items.
-func cloneRespond(pv readmodel.RespondPreview) readmodel.RespondPreview {
-	pv.Replies = slices.Clone(pv.Replies)
-	pv.Resolves = slices.Clone(pv.Resolves)
-	pv.Reviewers = slices.Clone(pv.Reviewers)
-	return pv
-}
-
-var (
-	_ confirmScreen = (*pubView)(nil)
-	_ confirmScreen = (*editView)(nil)
-	_ confirmScreen = (*linkView)(nil)
-	_ confirmScreen = (*mergeView)(nil)
-	_ confirmScreen = (*sendAllView)(nil)
-)
 
 // confirmBand is the group of the confirmation screen v (nil: none, or not read yet).
 type confirmBand struct {

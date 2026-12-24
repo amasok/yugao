@@ -550,7 +550,7 @@ func (c *CrossModel) approvalsOnShow() bool {
 func (m *Model) approvalOpen(group bool) bool {
 	for _, v := range m.stack {
 		switch v.(type) {
-		case busyView, *sendAllView:
+		case busyView: // every confirmScreen, and the fast-forward's
 			return true
 		case *groupView:
 			if group {

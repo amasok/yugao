@@ -47,7 +47,7 @@ func TestOverviewHeadColors(t *testing.T) {
 	defer useColors(Colors{})
 	for _, c := range []Colors{{}, {Light: true}, {NoColor: true}} {
 		useColors(c)
-		title, author, agent, branch, add, del := headColors(c)
+		title, _, agent, branch, add, del := headColors(c)
 		for name, m := range headModels(t, 120) {
 			label := fmt.Sprintf("%+v %s", c, name)
 			m.ov.Head, m.ov.Base = "feat/x", "main"
@@ -56,7 +56,7 @@ func TestOverviewHeadColors(t *testing.T) {
 			text, _, _, _, _ := m.prDescription()
 			for _, want := range []string{
 				title + " " + oneLine(text) + "\x1b[m",
-				author + " ● あなたが始めた\x1b[m",
+				add + " ● あなたが始めた\x1b[m", // (what the user did: #363)
 				branch + "feat/x\x1b[m" + stDim.Render(" → ") + branch + "main\x1b[m",
 				add + "+48\x1b[m", del + "−12\x1b[m",
 			} {
@@ -124,7 +124,7 @@ func setTitle(m *Model, s string) {
 // folded to is in the part's color.
 func TestOverviewHeadFolds(t *testing.T) {
 	t.Parallel()
-	title, author, _, branch, _, _ := headColors(Colors{})
+	title, _, _, branch, you, _ := headColors(Colors{})
 	const (
 		long = "期限のないタスクを最後に並べ、同じ期限の順は保つようにする (sort: keep the order of the same due date)"
 		head = "octocat:feature/とても長い枝の名前-with-a-very-long-name-that-does-not-fit"
@@ -161,8 +161,8 @@ func TestOverviewHeadFolds(t *testing.T) {
 				if strings.Contains(ansi.Strip(l), "octocat") && !strings.Contains(l, branch) {
 					t.Fatalf("%s, %d: %q is not in the branch's color", name, w, l)
 				}
-				if strings.Contains(ansi.Strip(l), "あ") && !strings.HasPrefix(l, author) {
-					t.Fatalf("%s, %d: %q is not in the author's color", name, w, l)
+				if strings.Contains(ansi.Strip(l), "あ") && !strings.HasPrefix(l, you) {
+					t.Fatalf("%s, %d: %q is not in the user's color", name, w, l)
 				}
 			}
 		}

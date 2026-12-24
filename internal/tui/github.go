@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -445,12 +446,12 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 		// has no part in has neither (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 		switch {
 		case hasMark(th, review.StatusUnreplied):
-			parts = append(parts, tGhAnswered.In(l))
+			parts = append(parts, stThread.Render(tGhAnswered.In(l)))
 		case hasMark(th, review.StatusWaiting):
 			parts = append(parts, tGhWaitsThem.In(l))
 		}
 	case g.Awaiting:
-		parts = append(parts, tGhAwaiting.In(l))
+		parts = append(parts, turnStyle(th).Render(tGhAwaiting.In(l)))
 	}
 	if g.NewPush {
 		parts = append(parts, tGhNewPush.In(l))
@@ -461,6 +462,15 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 		parts = append(parts, tGhChangedHere.In(l))
 	}
 	return strings.Join(parts, tSep.In(l))
+}
+
+// turnStyle is the color of the words that a GitHub thread is not answered: the user's turn,
+// none while an agent is awaited on it.
+func turnStyle(th readmodel.Thread) lipgloss.Style {
+	if th.AgentWorking || !th.AskedAt.IsZero() {
+		return lipgloss.NewStyle()
+	}
+	return stThread
 }
 
 func ghNew(th readmodel.Thread) bool {
@@ -486,17 +496,20 @@ func ghMark(th readmodel.Thread) string {
 // its words, the plan and then what the agent does are told by their marks alone, then the
 // comment's text gives way, and last the words are cut: the mark of a new one always stays.
 func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
-	login := ""
+	login, mark, who := "", ghMark(th), lipgloss.NewStyle()
 	if len(th.Comments) > 0 {
-		login = ghLogin(th.Comments[0])
+		login, who = ghLogin(th.Comments[0]), writerStyle(th.Comments[0])
+		if mark == gl().Other {
+			mark = who.Render(mark)
+		}
 		if th.Comments[0].GitHub != nil && th.Comments[0].GitHub.AuthorType == "Bot" {
 			login += " (bot)"
 		}
 	}
-	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " "
+	line := "   " + mark + " " + fit(ghWhere(l, th), 16) + " " + who.Render(fit(login, 12)) + " "
 	text, isNew := max(w-84, 12), ""
 	if ghNew(th) {
-		isNew = tGhNewMark.In(l)
+		isNew = stNew.Render(tGhNewMark.In(l))
 	}
 	join := func(words ...string) string {
 		return strings.Join(slices.DeleteFunc(words, func(s string) bool { return s == "" }), tSep.In(l))
@@ -506,7 +519,7 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	if plan != "" {
 		planMark = "✓"
 		if th.Plan.State == "waiting" {
-			planMark = gl().Agent
+			planMark = stProposal.Render(gl().Agent)
 		}
 	}
 	if talk != "" {
@@ -535,7 +548,7 @@ func ghPlanWord(l i18n.Lang, th readmodel.Thread) string {
 	case th.Plan == nil:
 		return ""
 	case th.Plan.State == "waiting":
-		return tCardPlan.In(l)
+		return stProposal.Render(tCardPlan.In(l))
 	}
 	return tGhPlanAccepted.In(l)
 }
@@ -568,6 +581,7 @@ func ghResponseWords(l i18n.Lang, th readmodel.Thread) string {
 		if r.AuthorKind == "agent" {
 			s = tGhAgentDraft.F(l, gl().Agent)
 		}
+		s = draftStyle(r).Render(s)
 		if r.Picked {
 			s += tGhToSend.In(l)
 		}
@@ -590,7 +604,9 @@ func ghResponseWords(l i18n.Lang, th readmodel.Thread) string {
 			return ""
 		}
 		switch k := ghUserKind(th); k {
-		case ghNeedsAgent, ghHeld, ghAddressed:
+		case ghNeedsAgent:
+			return turnStyle(th).Render(ghUserWord(l, k))
+		case ghHeld, ghAddressed:
 			return ghUserWord(l, k)
 		}
 	}
@@ -943,7 +959,8 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		}
 	}
 	for _, th := range local {
-		row(cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w))
+		row(cut("   "+threadStyle(th).Render(threadMark(th))+" "+short(th.ID)+" "+fit(where(m.lang, th), place)+" "+fit(firstLine(th), 16)+" "+
+			paint(threadStyle(th), threadState(m.lang, th)), w))
 	}
 	if len(local) == 0 {
 		body = append(body, stDim.Render(tPubNone.In(m.lang)))
