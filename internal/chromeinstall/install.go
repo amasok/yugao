@@ -347,7 +347,7 @@ func (p *Plan) Install() error {
 	return nil
 }
 
-// sweep takes away what a stopped Install left in dir, one of the folders checked.
+// sweep takes away what a stopped Install left in dir, a folder of the user's own.
 func sweep(dir string) {
 	es, err := os.ReadDir(dir)
 	if err != nil {
@@ -524,6 +524,11 @@ func Remove(o Options) error {
 		}
 	}
 	if places, err := placesOf(o); err == nil {
+		for _, dir := range []string{filepath.Dir(places.Host), filepath.Dir(places.JSON)} {
+			if fi, err := os.Lstat(dir); err == nil && fi.IsDir() && safefile.OwnedByMe(fi) {
+				sweep(dir)
+			}
+		}
 		_ = os.Remove(filepath.Dir(places.Host)) // when it is empty
 	}
 	return nil

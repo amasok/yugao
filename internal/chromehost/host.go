@@ -170,9 +170,14 @@ func Run(ctx context.Context, o Options) error {
 			case <-ctx.Done():
 				continue
 			}
+			q, err := parse(b)
+			if err == nil && q.Cmd == "watch" {
+				// Here, not with the answer: of two lists the later one stays.
+				h.watched.set(q.PRs)
+			}
 			wg.Go(func() {
 				defer func() { <-slots }()
-				fail(h.answer(ctx, b))
+				fail(h.answer(ctx, q, err))
 			})
 		}
 	}
@@ -186,9 +191,9 @@ type response struct {
 	RetryAfter int   `json:"retry_after,omitempty"` // seconds, of rate
 }
 
-// answer does the message b and sends its answer. The error is the output's.
-func (h *host) answer(ctx context.Context, b []byte) error {
-	q, err := parse(b)
+// answer does q (or refuses it, for parse's err) and sends its answer. The error is the
+// output's.
+func (h *host) answer(ctx context.Context, q request, err error) error {
 	res := response{ID: q.ID}
 	if err == nil {
 		res.Result, err = h.do(ctx, q)
@@ -243,10 +248,14 @@ func (h *host) do(ctx context.Context, q request) (any, error) {
 	case "sent":
 		return h.sent(ctx, q)
 	case "watch":
-		h.watched.set(q.PRs)
+		// Run set the list.
+		prs := map[prRef]bool{}
+		for _, p := range q.PRs {
+			prs[p.key()] = true
+		}
 		return struct {
 			Watching int `json:"watching"`
-		}{h.watched.len()}, nil
+		}{len(prs)}, nil
 	}
 	return nil, refuse(KindBadRequest)
 }

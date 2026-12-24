@@ -148,6 +148,11 @@ func (o Options) checkPlace(path string) (there bool, err error) {
 		if err := onTheWay(s); err != nil {
 			return false, err
 		}
+		// A link in a repository on the way could be turned elsewhere, though its end is not
+		// in one.
+		if o.Inside(s.path) {
+			return false, i18n.Errorf(tInRepo, shown(s.path))
+		}
 	}
 	for p := path; ; p = filepath.Dir(p) { // what is not there yet, by the folders above it
 		if o.Inside(p) {

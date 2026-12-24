@@ -73,12 +73,6 @@ func (l *watchList) set(prs []prRef) {
 	}
 }
 
-func (l *watchList) len() int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.list)
-}
-
 // saw keeps what talks just gave of p (when it is watched). The store is read again after: a
 // write may have come between that reading and the last look.
 func (l *watchList) saw(p prRef, s *sign) {

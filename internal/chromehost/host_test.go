@@ -10,6 +10,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -385,6 +386,35 @@ func TestCheckBounds(t *testing.T) {
 	h.o.now = func() time.Time { return time.Now().Add(time.Minute) }
 	if err := do(); err != nil {
 		t.Errorf("a minute later: %v", err)
+	}
+}
+
+// readCount counts the stores' readings.
+type readCount struct {
+	*fakeRepo
+	n atomic.Int64
+}
+
+func (r *readCount) Read(ctx context.Context, repo string, fn func(Reader) error) error {
+	r.n.Add(1)
+	return r.fakeRepo.Read(ctx, repo, fn)
+}
+
+// Of two lists sent one right after the other, the later is watched.
+func TestWatchTheLaterList(t *testing.T) {
+	f := &readCount{fakeRepo: &fakeRepo{}}
+	s := startSession(t, Options{Version: "1", Repos: f, Writes: f, tick: time.Millisecond})
+	for i := range 100 {
+		s.send(`{"id":1,"cmd":"watch","prs":[{"repo":"acme/api","pr":7}]}`)
+		s.send(`{"id":2,"cmd":"watch","prs":[]}`)
+		s.next()
+		s.next()
+		time.Sleep(10 * time.Millisecond) // a look begun before ends
+		was := f.n.Load()
+		time.Sleep(10 * time.Millisecond)
+		if now := f.n.Load(); now != was {
+			t.Fatalf("time %d: the list before is watched: %d readings, then %d", i, was, now)
+		}
 	}
 }
 

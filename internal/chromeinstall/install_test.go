@@ -405,6 +405,35 @@ func TestPlaceNotThereYet(t *testing.T) {
 	b.refused("the home folder is a repository")
 }
 
+// A folder's way through a link in a repository is refused, though it ends outside: who
+// writes there could turn it elsewhere.
+func TestPlaceThroughARepository(t *testing.T) {
+	for _, of := range []string{"data", "native"} {
+		b := newBox(t)
+		repo, out := filepath.Join(b.dir, "repo"), filepath.Join(b.dir, "out")
+		for _, d := range []string{repo, out} {
+			if err := os.Mkdir(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		from := b.vars["XDG_DATA_HOME"]
+		if of == "native" {
+			from = filepath.Join(b.vars["HOME"], "Library")
+		} else if err := os.Remove(from); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(out, filepath.Join(repo, "share")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(repo, "share"), from); err != nil {
+			t.Fatal(err)
+		}
+		b.plan() // no repository: as it is
+		b.inside = []string{repo}
+		b.refused(of + " through a link in a repository")
+	}
+}
+
 // What a stopped install left is taken away by the next.
 func TestInstallAfterAStop(t *testing.T) {
 	b := newBox(t)
@@ -464,6 +493,9 @@ func TestRemove(t *testing.T) {
 	want := []Item{{Path: p.JSON}, {Path: p.Host, There: true}, {Path: p.Extension, There: true}}
 	if err != nil || !slices.Equal(items, want) {
 		t.Fatalf("%+v %v", items, err)
+	}
+	if err := os.Mkdir(filepath.Join(filepath.Dir(p.Host), oldPrefix+"1"), 0o700); err != nil { // of a stopped install
+		t.Fatal(err)
 	}
 	if err := Remove(b.options()); err != nil {
 		t.Fatal(err)
