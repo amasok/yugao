@@ -106,7 +106,7 @@ func TestDroppedTextAttackRandom(t *testing.T) {
 func TestDroppedTextAttackLimits(t *testing.T) {
 	t.Parallel()
 	const u = "https://a.example/"
-	name := strings.Repeat("a", maxNameBytes)
+	name := strings.Repeat("a", 20) // the limit decided in #315
 	long := u + strings.Repeat("a", MaxURLRunes-len(u))
 	// Over the limit in bytes, not in letters.
 	wide := u + strings.Repeat("あ", MaxURLRunes-len(u))
