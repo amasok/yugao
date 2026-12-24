@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/storefile"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
@@ -378,7 +379,7 @@ func TestWaitSeesHandOff(t *testing.T) {
 	done := make(chan time.Time, 1)
 	failed := make(chan error, 1)
 	go func() {
-		time.Sleep(1500 * time.Millisecond)
+		await.Poll(func() bool { return await.Blocked("[select", "app.(*Query).Wait(") })
 		ctx := context.Background()
 		if _, err := f.user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "数字にそろえて", Path: "a.go", Line: 3}); err != nil {
 			failed <- err

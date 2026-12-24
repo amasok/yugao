@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The web's reading of the one line is as before the move to localsock: bytes after the
@@ -105,16 +107,10 @@ func TestSocketAttackContextRemovesSockets(t *testing.T) {
 	}
 	t.Cleanup(ss.Close)
 	cancel()
-	deadline := time.Now().Add(3 * time.Second)
 	for _, p := range ss.Paths() {
-		for {
-			if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%s left after the context ended", p)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+		await.Until(t, "the removal of "+p+" after the context ended", func() bool {
+			_, err := os.Lstat(p)
+			return errors.Is(err, fs.ErrNotExist)
+		})
 	}
 }

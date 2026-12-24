@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the cleanup approved in the browser (#258, openspec/changes/archive/2026-12-23-pr-followup
@@ -126,9 +127,7 @@ func TestCleanupWhileStopping(t *testing.T) {
 	closed := make(chan struct{})
 	go func() {
 		defer close(closed)
-		for end := time.Now().Add(10 * time.Second); len(f.pulls.Merges()) == 0 && time.Now().Before(end); {
-			time.Sleep(100 * time.Microsecond)
-		}
+		await.Poll(func() bool { return len(f.pulls.Merges()) > 0 })
 		f.srv.Close()
 	}()
 	resp, err := f.hc.Do(f.newReq(f.srv, http.MethodPost, "/api/approve/finish", marshal(t, f.key.answer(f.srv.Origin(), b))))

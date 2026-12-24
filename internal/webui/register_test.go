@@ -138,11 +138,13 @@ func received(t *testing.T, reg *Registration) (webauthn.Credential, error) {
 	return reg.Received(ctx)
 }
 
+// isInterrupted reports whether a request answered so far broke in: the registration is
+// called off before such a request is answered.
 func isInterrupted(reg *Registration) bool {
 	select {
 	case <-reg.Interrupted():
 		return true
-	case <-time.After(200 * time.Millisecond):
+	default:
 		return false
 	}
 }

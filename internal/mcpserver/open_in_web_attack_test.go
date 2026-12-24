@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,7 +74,9 @@ func TestOpenInWebAttackConcurrentNotRunning(t *testing.T) {
 	var calls, opened atomic.Int32
 	w.srv.OpenPage = func(_ context.Context, path string) error {
 		n := calls.Add(1)
-		time.Sleep(time.Millisecond)
+		for range 200 {
+			runtime.Gosched() // the other callers come meanwhile
+		}
 		if n%2 == 1 {
 			return ErrWebNotRunning
 		}

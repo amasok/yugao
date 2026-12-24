@@ -122,19 +122,7 @@ func TestWaitsAtOnce(t *testing.T) {
 			errs <- err
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.srv.busy.mu.Lock()
-		n := f.srv.busy.n[waitsKey]
-		f.srv.busy.mu.Unlock()
-		if n == maxWaits {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits running", n)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	seats(t, f.srv, maxWaits)
 	res := call(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 1}, nil)
 	if !res.IsError || !strings.Contains(text(res), "同時に多すぎます") {
 		t.Fatalf("one more: %s", text(res))
@@ -143,19 +131,7 @@ func TestWaitsAtOnce(t *testing.T) {
 	for range maxWaits {
 		<-errs
 	}
-	deadline = time.Now().Add(5 * time.Second)
-	for {
-		f.srv.busy.mu.Lock()
-		n := f.srv.busy.n[waitsKey]
-		f.srv.busy.mu.Unlock()
-		if n == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits still running after the cancel", n)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	seats(t, f.srv, 0)
 	var w readmodel.WaitResult
 	mustCall(t, f.cs, "wait_for_review", map[string]any{"change": id, "timeout_sec": 1}, &w)
 	if w.Status != "timeout" {
@@ -180,7 +156,7 @@ func TestWaitStopsWhenTheClientGoesAway(t *testing.T) {
 		t.Fatal(err)
 	}
 	go cs.CallTool(ctx, &mcp.CallToolParams{Name: "wait_for_review", Arguments: map[string]any{"change": id, "timeout_sec": 60}})
-	time.Sleep(500 * time.Millisecond)
+	waits(t, "app.(*Query).Wait(")
 	began := time.Now()
 	fromClient.Close() // the client is gone: the server reads EOF
 	ended := make(chan struct{})
