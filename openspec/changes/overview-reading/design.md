@@ -141,7 +141,7 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 | 字 | 部品 | 色・太さ |
 |---|---|---|
 | 題 | `stTitle` (新) | `Accent`・太字 |
-| 書き手: あなた / agent / ほか | `stAdd` / `stProposal` / `stAuthor` (新) | `Add` / `Agent` / `Author` |
+| 書き手: 人 (あなた・ほか) / agent | `stAuthor` (新) / `stProposal` | `Author` / `Agent` |
 | 枝 (head と base) | `stHunk` | `Hunk` |
 | `→`・`・`・`PR の前` | `stDim` | 淡い |
 | `+48` / `−12` | `stAdd` / `stDel` | `Add` / `Del` |
@@ -151,7 +151,7 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 | 本文の `概要` (2 段目) | `mdrender` の `H2` | `Accent`・太字・下線 |
 | 本文の `検証` (3 段目) | `mdrender` の `H3` | `Accent`・太字 |
 
-新しい色の値は足さない。`stTitle` と `stAuthor` は、表にある色から作る新しい名前。
+新しい色の値は足さない。`stTitle` と `stAuthor` は、表にある色から作る新しい名前。コメントの枠では「あなた」は緑だが、ここでは `+48` と同じ色になるので使わない。
 
 ## 2. 概要の基本の情報
 
@@ -166,25 +166,27 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 
 決まりは 1 つ。**もう書かれた文を読む所では隠して縮める。そこで決める文・まだ送っていない文・ファイルの中身では、隠さず縮めない** (以下「全部出す」)。見出し (4 章) と絵文字 (5 章) は、字を隠さないので、整形する所すべてで効く。
 
+`m` の効かない画面でも隠さない。
+
 | 場所 | 関数 | `m` | 隠す・縮める |
 |---|---|---|---|
 | 概要: 説明・エージェントのまとめ | `overviewDesc` | ある | する |
-| コメントのタブ・スレッド・差分の下・agent のタブのスレッドの発言 | `commentLines` | ある | する |
+| コメントのタブ・スレッドの画面・差分の下 | `commentLines` | ある | する |
+| agent のタブ・題と本文の行の画面・ダッシュボードのプレビューに出るスレッド | `commentLines` ほか | **無い** | 全部出す |
 | 対応の画面: GitHub のコメント | `commentLines` | ある | する |
 | 送った行のコメント (`lineSent`)、案の前の版 | `commentBlocks`・`versionItems` | ある | する |
-| 対応の画面: 下書きのレビューに積んだ返信・届かなかった返信 | `response.go` | ある | する |
 | 対応案: 受け入れ済み | `planItemOf` | ある | する |
 | 対応案: 受け入れ待ち | `planItemOf` | ある | 全部出す |
-| 返信の下書きと案 | `replyFrame`・`commentBlocks` の `ghDraft` | ある | 全部出す |
+| 返信の下書きと案、積んだ返信・届かなかった返信 | `replyFrame`・`response.go`・`commentBlocks` の `ghDraft` | ある | 全部出す |
 | PR を出す確認の画面 | `publish.go` の `all` | その画面だけの `m` | 全部出す |
 | 送る前の確認 (`S`) の全文 | `sendall.go` の `textLines` | その画面だけの `m` | 全部出す |
 | 入力欄の `ctrl+p` | `renderInput` | **無い** | 全部出す |
 | openspec のファイル | `openspec.go` | ある | 全部出す |
 | Markdown のファイルのプレビュー | `preview.go` の `refresh`・`build` | ある | 全部出す |
-| agent のタブの全体の会話・本文の案、題と本文の行の画面、題と本文の書き換え・組の画面 | `mdrender` を使わない | — | 変わらない |
-| Web・CLI・MCP | `mdrender` を使わない | — | 変わらない |
+| agent のタブの全体の会話・本文の案、題と本文の書き換え・組の画面、Web・CLI・MCP | `mdrender` を使わない | — | 変わらない |
 
-- **`m` の無い画面で隠すことは無い。** `ctrl+p` は全部出す。入力欄の上に残るスレッドの文 (`underView`) は `m` の設定に従って隠れうるが、入力中の `m` は字になる。`esc` で戻れば `m` が効くので、行の文は変えない。
+- **既定は「全部出す」にする。** 隠すのは、`m` を受けると自分で言う画面 (概要・コメント・差分・スレッド・対応) だけ。新しい画面で書き忘れても、中身は出る。
+- 入力欄の上に残るスレッドの文 (`underView`) は、下の画面のまま隠れる。入力中の `m` は字になるが、`esc` で戻れば効く。
 - PR を出す確認の画面は、初めから整形で出る (`pubRaw` の初めは false)。ここで隠すと中身を見ずに承認できてしまうので、「全部出す」は必ず要る。
 - ファイルの中身はレビューの対象そのもので、`AGENTS.md` などに仕込んだコメントも見つけたいので隠さない。
 - 今ある ⚠ (「GitHub では見えない部分…」、ほかの人の PR と対応の画面の「見えない文」) は、どれもそのまま残す。隠れたコメントの行は、⚠ の無い所でも必ず出る下限になる。
@@ -204,14 +206,13 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 - 1 段目の `NO_COLOR` は、今は記号も色も無く太字だけ。ここで `# ` を足す。
 - `mdrender` は `tui` を import できない。`Accent`・`Muted` の値は `mdrender` に暗い・明るいの 2 組で置き、`internal/tui` のテストで `palette` と同じことを確かめる。
 - ASCII の組は、色があれば `#` を出さない。色の見えない利用者は `NO_COLOR` を使う。
-- 明るい背景では `Accent` `#6A4FD6`・`Muted` `#6E6880` を使う。どちらも今の画面で同じ地の上に使っている色。
 
 ## 5. 絵文字
 
 - **名前の表**は `github.com/yuin/goldmark-emoji/definition` の `Github()`。glamour が既に使っているので、go.mod では `// indirect` が外れるだけで、版も取ってくるものも増えない (MIT)。表は Unicode のある 1,900 ほどの名前で、`:octocat:` のような GitHub だけの絵は無い (字のまま)。
 - **読み方**: 同じライブラリの parser は使わず、`mdrender` に小さな inline の parser を書く。`newParser` には足さず、`draw` だけで使う (プレビューの `Blocks` は inline を読まない)。コード・URL・HTML は goldmark がほかの節にするので、触れない。
 - **前後が英数字なら字のまま。** `main.go:100: undefined` の `:100:` は GitHub の名前 (💯) なので、そのまま替えるとファイルの行が壊れる。日本語の字とは続いていてもよい (`完了:tada:です`)。
-- 画像の alt の中は `:名前:` の字で出す (`plainText`)。
+- `makeSafe` は知らない節を消すので、絵文字の節はここで `ext.text` の字に替える。節は元の `:名前:` を持ち、画像の alt の中 (`plainText`) ではそれを出す。
 
 **幅。** 端末によって、つながった絵文字を 1 つと数えるか、部品ごとに数えるかが違う。ずれると枠の線が崩れるので、どちらの数え方でも同じになる形だけを替える。
 
@@ -242,6 +243,7 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 |---|---|
 | `-->` が無い | 続きの本文まで全部が隠れてしまう |
 | `<!-->`・`<!--->` で始まる | ブラウザはそこで閉じたとみなし、続きを見せる |
+| 文の途中で、`-->` の直前が `-` (`a <!-- b ---> c`) | GitHub は字で出す (1 つのまとまりなら隠れるので、隠す) |
 | 中に `--!>` がある | 同上 |
 | `<!-- a --> 続きの字` のように、同じまとまりにほかの字がある | 続きの字は GitHub で見える |
 | `<details>` などのまとまりの中 | 同上 |
@@ -251,13 +253,14 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 
 - **本文の先頭に 1 行**、まとめた数で出す。`隠れたコメント %d 件。m で原文` / `%d hidden comment(s); m: raw text` (`NewN` で単数と複数を分ける)。幅に入らなければ `cut` で切る (日本語は 30 桁なので、幅 40 でも入る)。
 - 末尾にしないわけ: 長い説明では見ないまま渡せる。まとめの 4 行や、差分の下で切った枠でも、先頭なら必ず見える。その場に出すと、雛形のコメントの多い PR で本文が途切れる。場所は `m` で分かる。
-- この行は `mdrender` の描いた文の外で、`tui` の `mdLines` が付ける (`Result.Hidden` の数を使う)。本文に同じ文を書いても、淡い字にはならず、先頭の本物より上にも置けない。数を減らす書き方も無い。
-- yugao が PR に付ける印 (`<!-- yugao:op=<22 字> -->`) は、隠すが数えない。自分の PR のすべてに「1 件」と出て、見なくなるため。`review.StripOwnMarkers` と同じ正確な形だけで、中に文は入れられない。
+- この行は `mdrender` の描いた文の外で、`tui` の `mdLines` が付ける (`Result.Hidden` の数を使う)。本文に似せた行を書いても、先頭の本物より上には置けず、数も減らせない。
+- yugao の印 (`<!-- yugao:op=… -->`) も、本文に残っていれば数える。自分の PR の本文と GitHub のコメントでは描く前に外れているので、いつも「1 件」と出ることは無い。例外にすると、印の形の 22 字で文を黙って隠せる。
+- 画像の alt の中のコメントも数える。今は `plainText` が黙って捨てているので、隠さない HTML は字で出すように直す。「全部出す」ではコメントも字で出る。
 - 本文がコメントだけなら、この 1 行だけになる。整形せずに生で出す本文 (大きすぎるなど) では、隠さず、行も出さない。
 
 ### 6.3 仕込みに気付けるか
 
-エージェントは原文を読むので、「人には見えずエージェントには見える文」が危ない。今はコードの枠で出ていて気付ける。直したあとは、(1) 隠した所では必ず数が出る、(2) 送る・受け入れる前の画面では中身が出る、(3) ほかの人の PR では今の ⚠ も出る。エージェントに渡す文 (`ask.go`) の「見えない HTML を含みます」の注意も変わらない。
+エージェントは原文を読むので、「人には見えずエージェントには見える文」が危ない。今はコードの枠で出ていて気付ける。直したあとは、(1) 隠した所では必ず数が出る、(2) 送る・受け入れる前の画面と `m` の無い画面では中身が出る、(3) ほかの人の PR では今の ⚠ も出る。エージェントに渡す文 (`ask.go`) の「見えない HTML を含みます」の注意も変わらない。
 
 ## 7. 長い URL
 
@@ -281,7 +284,7 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 | `mailto:`・`data:`・`javascript:`・`//host`・相対の道筋 | 縮めない |
 | 文の側が URL の形 (`[https://github.com/a](https://evil.example/…)`) | 文はそのまま、`⟨⟩` に本当の相手が出る |
 
-- 2,048 字の上限 (`MaxURLRunes`) は今のまま、先に効く。
+- 2,048 字の上限 (`MaxURLRunes`) は今のまま。
 - 縮めた URL を端末でクリックすると、同じホストの違う場所が開く。写すときは `m` を使う。文書に書く。
 - ASCII の組では `…` の代わりに `...`。
 
@@ -293,14 +296,12 @@ Issue #313。前提は `openspec/changes/archive/2026-12-04-local-self-review/` 
 - `styleFor` は `wholeTheme` を外して引く。`styles` は 8 つ。
 - 明るい・暗いは新しい `Theme.Light()` で見る。今の `colorDiffs` の `theme.normal()&^asciiTheme == Light` と、`tui` の `ColorsFor` の `t.WithASCII(false) == mdrender.Light` は、印が増えると外れるので直す。
 - `Result.Hidden int`。`makeSafe(doc, src, theme, width)` が、数と新しい source を返す。
-- `makeSafe` は節を先に集めてから回すので、外した節の子を触っても害は無い。
 
 ### 8.2 `tui`
 
-- `mdJob` に `whole bool`。`mdText`・`mdLines` は「隠して縮める」、新しい `mdLinesWhole` は「全部出す」。どちらも 1 つの中の関数を呼び、`mdTheme()` に `WithNoColor(th().noColor)` と `WithWhole(whole)` を合わせる。`mdCmd` は `mdJob` ごとのテーマで描く。
-- `commentBlock` と `boxKey` に `whole`。`framedBody` の「もう描けたか」の確かめも同じ印で引く。無いと、同じ文のコメントと下書きで枠の控えが混ざる。
+- `view.go` に `hidesView` (`hidesMD(m) bool`)。概要・コメント・差分・スレッド・対応の画面が true を返し、`tabsView` は開いているタブに聞く。`Model.hides()` は一番上の画面に聞き、満たさなければ false。ダッシュボードのプレビューの `Model` (`peekStart` が作る) は新しい `peeking` でいつも false。
+- `mdJob` に `whole bool`。`mdLines` は `!m.hides()` を、新しい `mdLinesWhole` はいつも true を `whole` に使う。`mdTheme()` に `WithNoColor(th().noColor)` と `WithWhole(whole)` を合わせ、`mdCmd` は `mdJob` ごとのテーマで描く。差分の `askMD` も `whole` を渡す。
+- `commentBlock` と `boxKey` に `mdWhole` (`planItemOf` の引数 `whole` は別の意味)。鍵は `b.mdWhole || !m.hides()` で、`framedBody` の「もう描けたか」の確かめも同じ印で引く。無いと、同じ文のコメントと下書きで枠の控えが混ざる。
 - プレビューは `refresh` の `Cached`・`mdWant` と `build` の鍵の 3 か所に同じテーマを使う。
 
-### 8.3 決めたわけ
-
-ADR は書かない。守りの決まりは仕様に、依存は ADR 0004 の表に足す。新しい設定も足さない (`m` で足りる)。
+ADR は書かない (依存は ADR 0004 の表に足す)。
