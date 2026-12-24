@@ -177,6 +177,11 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 				return err
 			}
 			out.Withdrawn = len(told)
+			ss, err := standingSuggestions(tx, c)
+			if err != nil {
+				return err
+			}
+			out.Suggested = suggestedToSend(ss)
 		}
 		if c.IsTheirs() || c.PRNumber == 0 {
 			return nil

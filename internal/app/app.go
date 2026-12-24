@@ -161,6 +161,12 @@ type ReadTx interface {
 	Withdrawn(replyID string) (review.WithdrawnDraft, bool, error)
 	WithdrawnMarks(changeID review.ChangeID) ([]review.WithdrawnDraft, error)
 	WithdrawnOfChange(changeID review.ChangeID, limit int) ([]review.WithdrawnDraft, int, error)
+	// An agent's suggestion to withdraw a draft the user accepted (#318, openspec/changes/
+	// archive/2026-12-24-withdraw-accepted design.md 3 章), by the draft's id: not trusted
+	// either (standingSuggestion). The other two tell of a row of any form.
+	Suggestion(replyID string) (review.WithdrawSuggestion, bool, error)
+	HasSuggestionRow(replyID string) (has, kept bool, err error)
+	HasWithdrawnRow(replyID string) (bool, error)
 
 	// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
@@ -299,6 +305,9 @@ type Tx interface {
 	PutWithdrawn(w review.WithdrawnDraft) error
 	MarkRestored(replyID string, at time.Time) error
 	PutBackReply(w review.WithdrawnDraft) error
+	// An agent's suggestion kept (one a draft), and the user's answer to it (once).
+	PutSuggestion(s review.WithdrawSuggestion) error
+	DecideSuggestion(replyID string, d review.SuggestionDecision, at time.Time) error
 	// A thread's plan put, written over and removed, and a version of a proposal kept (the
 	// oldest past review.MaxProposalVersions go).
 	InsertPlan(p review.ThreadPlan) error

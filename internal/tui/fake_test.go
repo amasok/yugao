@@ -71,6 +71,8 @@ type fakeChange struct {
 	reqs []readmodel.Request
 	// withdrawn are the drafts an agent withdrew (withdrawn.go).
 	withdrawn []readmodel.WithdrawnDraft
+	// suggested are the suggestions to withdraw drafts accepted (suggested.go).
+	suggested []readmodel.WithdrawSuggestion
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -289,6 +291,23 @@ func (q *fakeQuery) WithdrawnDrafts(_ context.Context, viewer actor.Actor, ref s
 	ws := slices.Clone(c.withdrawn)
 	slices.SortStableFunc(ws, func(a, b readmodel.WithdrawnDraft) int { return b.At.Compare(a.At) })
 	return readmodel.WithdrawnDrafts{Drafts: ws[:min(len(ws), review.MaxWithdrawnListed)], Total: len(ws)}, nil
+}
+
+// WithdrawSuggestions are the suggestions the test put (fakeChange.suggested), the newest
+// first, the user's only.
+func (q *fakeQuery) WithdrawSuggestions(_ context.Context, viewer actor.Actor, ref string) ([]readmodel.WithdrawSuggestion, error) {
+	if viewer != me {
+		return nil, fmt.Errorf("suggestions read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return nil, err
+	}
+	ss := slices.Clone(c.suggested)
+	slices.SortStableFunc(ss, func(a, b readmodel.WithdrawSuggestion) int { return b.At.Compare(a.At) })
+	return ss, nil
 }
 
 // ProposalVersions are the versions the test put (fakeQuery.versions), the user's only.

@@ -302,7 +302,8 @@ func (c *commands) threadDraftReply() *cobra.Command {
 					return err
 				}
 				return c.run(cmd, func(s *Services) error {
-					if err := s.Review.WithdrawDraft(cmd.Context(), by, app.WithdrawInput{Thread: args[0], Reason: why, Request: at.Request}); err != nil {
+					suggested, err := s.Review.WithdrawDraft(cmd.Context(), by, app.WithdrawInput{Thread: args[0], Reason: why, Request: at.Request})
+					if err != nil {
 						return err
 					}
 					view, err := s.Query.Thread(cmd.Context(), by, args[0])
@@ -312,7 +313,11 @@ func (c *commands) threadDraftReply() *cobra.Command {
 					if asJSON {
 						return writeJSON(cmd, readmodel.ThreadResult{Thread: view})
 					}
-					fmt.Fprintln(out(cmd), tDraftWithdrawn.F(Lang(cmd), view.ID))
+					done := tDraftWithdrawn
+					if suggested {
+						done = tDraftSuggested
+					}
+					fmt.Fprintln(out(cmd), done.F(Lang(cmd), view.ID))
 					return nil
 				})
 			}

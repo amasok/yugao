@@ -47,7 +47,8 @@ func (w *theirsFix) asked(t *testing.T, id, kind string, by actor.Actor) string 
 }
 
 func (w *theirsFix) withdraw(by actor.Actor, thread, req string) error {
-	return w.review.WithdrawDraft(context.Background(), by, WithdrawInput{Thread: thread, Reason: wdReason, Request: req})
+	_, err := w.review.WithdrawDraft(context.Background(), by, WithdrawInput{Thread: thread, Reason: wdReason, Request: req})
+	return err
 }
 
 // rows are the rows of what a refused withdrawing must leave as they were.
@@ -59,6 +60,7 @@ func (w *theirsFix) rows(t *testing.T) string {
 		`SELECT ifnull(group_concat(id || state || updated_at), '') FROM agent_requests`,
 		`SELECT ifnull(group_concat(reply_id || reason || ifnull(restored_at, '')), '') FROM withdrawn_drafts`,
 		`SELECT ifnull(group_concat(thread_id || version), '') FROM proposal_versions`,
+		`SELECT ifnull(group_concat(reply_id || reason || ifnull(decision, '')), '') FROM withdraw_suggestions`,
 	} {
 		b.WriteString(w.query1(t, q) + "\n")
 	}
@@ -166,10 +168,6 @@ func TestWithdrawDraftRefused(t *testing.T) {
 		{"a closed change, the request still taken", func(t *testing.T, w *theirsFix, id string, _ *call) {
 			w.exec(t, `UPDATE changes SET state = 'closed' WHERE id = '`+id+`'`)
 		}, review.ErrChangeClosed},
-		{"accepted", func(t *testing.T, w *theirsFix, _ string, c *call) {
-			_, err := w.review.AcceptSeen(ctx, pubUser, c.thread, "名前が分かりにくい", 1)
-			must(t, err)
-		}, review.ErrWithdrawPicked},
 		{"edited", func(t *testing.T, w *theirsFix, _ string, c *call) {
 			_, err := w.review.EditAccept(ctx, pubUser, c.thread, "直した文", 1)
 			must(t, err)
@@ -204,7 +202,7 @@ func TestWithdrawDraftRefused(t *testing.T) {
 			c := call{by: pubAgent, thread: thread, req: w.again(t, id), reason: wdReason}
 			tc.do(t, w, id, &c)
 			before := w.rows(t)
-			err := w.review.WithdrawDraft(ctx, c.by, WithdrawInput{Thread: c.thread, Reason: c.reason, Request: c.req})
+			_, err := w.review.WithdrawDraft(ctx, c.by, WithdrawInput{Thread: c.thread, Reason: c.reason, Request: c.req})
 			if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
@@ -231,7 +229,7 @@ func TestWithdrawDraftOnesOwn(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubAgent, line.ID, "直しました"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.review.WithdrawDraft(ctx, pubAgent, WithdrawInput{Thread: line.ID, Reason: "x", Request: req.ID}); !errors.Is(err, review.ErrNotTheirs) {
+	if _, err := f.review.WithdrawDraft(ctx, pubAgent, WithdrawInput{Thread: line.ID, Reason: "x", Request: req.ID}); !errors.Is(err, review.ErrNotTheirs) {
 		t.Errorf("one's own: %v", err)
 	}
 }
@@ -475,8 +473,12 @@ func TestWithdrawRace(t *testing.T) {
 				if tc.name == "withdraw" && (withdrew == nil) == (other == nil) {
 					t.Errorf("both or neither withdrew: %v, %v", withdrew, other)
 				}
-				if (tc.name == "accept" || tc.name == "edit") && (withdrew == nil) == (other == nil) {
+				if tc.name == "edit" && (withdrew == nil) == (other == nil) {
 					t.Errorf("taken and withdrawn: %v, %v", withdrew, other)
+				}
+				// Accepted first, withdrawing it is only suggested (#318): never both.
+				if tc.name == "accept" && (withdrew != nil || (other == nil) != (live == "1")) {
+					t.Errorf("accepted and withdrawn: %v, %v, live %s", withdrew, other, live)
 				}
 			}
 		})
@@ -715,6 +717,25 @@ func TestTakenOldDrafts(t *testing.T) {
 	}
 	if out := taken(t, w, pubAgent, req); len(out.OldDrafts) != 0 {
 		t.Errorf("put back, told %+v", out.OldDrafts)
+	}
+
+	// One the user accepted is told as accepted, until it is suggested (#318).
+	w, id, thread = drafted(t)
+	req = w.again(t, id)
+	if out := taken(t, w, pubAgent, req); len(out.OldDrafts) != 1 || out.OldDrafts[0].Accepted {
+		t.Errorf("waiting, told %+v", out.OldDrafts)
+	}
+	if _, err := w.review.AcceptSeen(ctx, pubUser, thread, "名前が分かりにくい", 1); err != nil {
+		t.Fatal(err)
+	}
+	if out := taken(t, w, pubAgent, req); len(out.OldDrafts) != 1 || !out.OldDrafts[0].Accepted {
+		t.Errorf("accepted, told %+v", out.OldDrafts)
+	}
+	if err := w.withdraw(pubAgent, thread, req); err != nil {
+		t.Fatal(err)
+	}
+	if out := taken(t, w, pubAgent, req); len(out.OldDrafts) != 0 {
+		t.Errorf("suggested, told %+v", out.OldDrafts)
 	}
 
 	// An ask tells none, and a store whose withdrawn drafts do not read still answers.

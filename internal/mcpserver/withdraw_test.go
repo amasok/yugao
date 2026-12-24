@@ -17,10 +17,10 @@ type withdrawRec struct {
 	calls []app.WithdrawInput
 }
 
-func (r *withdrawRec) WithdrawDraft(_ context.Context, by actor.Actor, in app.WithdrawInput) error {
+func (r *withdrawRec) WithdrawDraft(_ context.Context, by actor.Actor, in app.WithdrawInput) (bool, error) {
 	r.by = by
 	r.calls = append(r.calls, in)
-	return nil
+	return false, nil
 }
 
 // draft_reply's discard (#316): thread, reason and request, and nothing else; what is not of

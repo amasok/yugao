@@ -119,8 +119,10 @@ var (
 			"            F all the fix diffs  m formatted / raw  o open on GitHub")
 
 	tSendAllHelp = i18n.New(" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  t 解決も (ほかの人の PR)\n"+
+		"            w agent が取り下げを提案している案をまとめて取り下げる (agent タブの u で戻せる)\n"+
 		"            enter 差分のその行へ (H で戻る)  e 文を直す  a レビュアーを足す  d 未レビューの差分  m 原文 / 整形  tab 一覧と全文 (幅 100 未満)  esc やめる",
 		" Before sending  y approve and send (queued)  p how to send  v kind  space put in / take out  + all (not the proposals)  - take all out  t resolve as well (others' PRs)\n"+
+			"            w withdraw all the drafts the agent suggests withdrawing (u on the agent tab restores them)\n"+
 			"            enter to the line in the diff (H goes back)  e edit the text  a add reviewers  d the diff not reviewed  m raw / formatted  tab list and whole text (narrower than 100)  esc cancel")
 
 	// The agent's groups of approvals (#213, approval-groups design-ui.md 1.5).

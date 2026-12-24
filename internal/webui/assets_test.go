@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+// A draft an agent suggests withdrawing (#318) is marked where it is picked and in what is
+// sent, in both languages.
+func TestSuggestedMark(t *testing.T) {
+	t.Parallel()
+	js, err := assets.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(js)
+	for want, n := range map[string]int{"if (sd.withdraw_suggested)": 2, `withdraw_suggested: "取り下げの提案あり"`: 1,
+		`withdraw_suggested: "withdrawal suggested"`: 1} {
+		if got := strings.Count(src, want); got != n {
+			t.Errorf("%d of %s, want %d", got, want, n)
+		}
+	}
+}
+
 // The page shows what a screen signs (design.md 6.2: no content unseen is signed): each
 // operation's name and writer, whether it is sent and resolves, where it pushes, and the
 // merge's state (design-web.md 1.1). It reads these keys of the screen's JSON.

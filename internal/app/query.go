@@ -37,6 +37,8 @@ type changeView struct {
 	body     *bodyFollow                           // where the threads about the title and body are now (nil: none)
 	// withdrawn are the line drafts an agent withdrew, without their texts (nil on one's own).
 	withdrawn []review.WithdrawnDraft
+	// suggested are the threads whose draft an agent suggests withdrawing (nil on one's own).
+	suggested map[review.ThreadID]bool
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -189,7 +191,16 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	if viewer.IsUser() {
 		markWithdrawn(&out, v.withdrawn)
 	}
+	markSuggested(&out, v.suggested[th.ID])
 	return out
+}
+
+// markSuggested marks thread out's draft, for the agents too, as one whose withdrawing is
+// suggested and not answered (only that: never the reason).
+func markSuggested(out *readmodel.Thread, on bool) {
+	if out.ReplyDraft != nil {
+		out.ReplyDraft.WithdrawSuggested = on
+	}
 }
 
 // markWithdrawn marks the user's thread out that has one of ws not put back, and its draft
@@ -364,6 +375,16 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	if c.IsTheirs() {
 		if v.withdrawn, err = tx.WithdrawnMarks(c.ID); err != nil {
 			return nil, err
+		}
+		v.suggested = map[review.ThreadID]bool{}
+		for _, th := range ths {
+			if r := v.replies[th.ID]; r != nil {
+				s, err := standingSuggestion(tx, c, th, *r)
+				if err != nil {
+					return nil, err
+				}
+				v.suggested[th.ID] = s != nil
+			}
 		}
 	}
 	v.stacked, v.lost = stackedOf(rps)
@@ -877,6 +898,13 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 				return err
 			}
 			markWithdrawn(&out, ws)
+		}
+		if side.Reply != nil {
+			s, err := standingSuggestion(tx, c, th, *side.Reply)
+			if err != nil {
+				return err
+			}
+			markSuggested(&out, s != nil)
 		}
 		links, err = tx.FixLinks(th.ID)
 		return err

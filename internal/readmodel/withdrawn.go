@@ -26,6 +26,8 @@ type WithdrawnDraft struct {
 	// Head and WithdrawnHead are the change's heads when it was written and withdrawn.
 	Head, WithdrawnHead string
 	At                  time.Time // when it was withdrawn
+	// ByUser: the user withdrew it, as WithdrawnBy suggested (#318).
+	ByUser bool
 }
 
 // WithdrawnDrafts are a change's, the newest first, and how many there are in all.
@@ -41,18 +43,20 @@ func FromWithdrawn(ws []review.WithdrawnDraft, total int) WithdrawnDrafts {
 		out.Drafts = append(out.Drafts, WithdrawnDraft{ID: w.ReplyID, ThreadID: string(w.ThreadID), Body: termsafe.TextOf(w.Body),
 			WrittenBy: termsafe.TextOf(string(w.WrittenBy)), Version: w.Version, Reason: termsafe.TextOf(w.Reason),
 			WithdrawnBy: termsafe.TextOf(string(w.WithdrawnBy)), Request: w.Request, Head: w.HeadOID, WithdrawnHead: w.Head,
-			At: w.WithdrawnAt.UTC()})
+			At: w.WithdrawnAt.UTC(), ByUser: w.ByUser})
 	}
 	return out
 }
 
 // OldDraft is where a proposal of the agent's written at an earlier head is, which it may
-// withdraw in the review it took (take_request's old_drafts).
+// withdraw in the review it took (take_request's old_drafts). Accepted: the user accepted it,
+// and withdrawing it is only suggested to them (#318).
 type OldDraft struct {
-	Thread string        `json:"thread"`
-	Path   termsafe.Text `json:"path"`
-	Side   string        `json:"side"`
-	Line   int           `json:"line"`
+	Thread   string        `json:"thread"`
+	Path     termsafe.Text `json:"path"`
+	Side     string        `json:"side"`
+	Line     int           `json:"line"`
+	Accepted bool          `json:"accepted,omitempty"`
 }
 
 // OldDraftOf is the place of line thread th: where it is now, or was when it is outdated.

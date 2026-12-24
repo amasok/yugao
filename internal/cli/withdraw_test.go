@@ -18,20 +18,22 @@ import (
 // withdrawReview records draft-reply --discard's call (another call panics).
 type withdrawReview struct {
 	app.AgentReview
-	calls []string
+	calls     []string
+	suggested bool // the draft is one the user accepted
 }
 
-func (r *withdrawReview) WithdrawDraft(_ context.Context, by actor.Actor, in app.WithdrawInput) error {
+func (r *withdrawReview) WithdrawDraft(_ context.Context, by actor.Actor, in app.WithdrawInput) (bool, error) {
 	r.calls = append(r.calls, string(by)+"|"+in.Thread+"|"+in.Reason+"|"+in.Request)
-	return nil
+	return r.suggested, nil
 }
 
 // thread draft-reply --discard (#316) takes what the MCP tool's discard takes: a thread, a
 // reason (a text or a file) and the request, and nothing else; anything else is refused
 // before the store is opened.
 func TestDraftReplyDiscard(t *testing.T) {
+	suggested := false
 	run := func(stdin string, args ...string) (r *withdrawReview, stdout string, opened bool, err error) {
-		r = &withdrawReview{}
+		r = &withdrawReview{suggested: suggested}
 		root := &cobra.Command{Use: "yugao"}
 		root.AddCommand(Commands(func(context.Context) (*Services, error) {
 			opened = true
@@ -71,6 +73,15 @@ func TestDraftReplyDiscard(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(stdout), &res) != nil || res.Thread.ID != "th_1" {
 		t.Errorf("--json: %v %q", err, stdout)
 	}
+	// One the user accepted (#318): only suggested, and told so.
+	if !strings.Contains(stdout, "th_1") || strings.Contains(stdout, "提案") {
+		t.Errorf("withdrawn: %q", stdout)
+	}
+	suggested = true
+	if _, stdout, _, err := run("", "th_1", "--discard", "--request", "req_1", "--reason", "x"); err != nil || stdout != "取り下げを提案しました: th_1 (決めるのはユーザーです)\n" {
+		t.Errorf("suggested: %v %q", err, stdout)
+	}
+	suggested = false
 	full := []string{"th_1", "--discard", "--reason", "x", "--request", "req_1"}
 	for name, args := range map[string][]string{
 		"no thread":           full[1:],

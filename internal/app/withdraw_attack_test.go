@@ -81,7 +81,7 @@ func TestWithdrawAttackReasonAndBodyEdges(t *testing.T) {
 			req := w.again(t, id)
 			reply := w.replyID(t, thread)
 			before := w.rows(t)
-			err := w.review.WithdrawDraft(ctx, pubAgent, WithdrawInput{Thread: thread, Reason: tc.reason, Request: req})
+			_, err := w.review.WithdrawDraft(ctx, pubAgent, WithdrawInput{Thread: thread, Reason: tc.reason, Request: req})
 			if !tc.ok {
 				if !errors.Is(err, review.ErrWithdrawReason) || w.rows(t) != before {
 					t.Errorf("err = %v", err)

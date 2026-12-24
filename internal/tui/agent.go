@@ -43,10 +43,12 @@ var (
 	// review-layout's stage 5).
 	tConvHelp = i18n.New(" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事\n"+
 		"           a 案を受け入れる  e 直して受け入れる  x 案を捨てる (文は会話に残る)  tab 案を替える  X ローカルのスレッドを解決 / 開き直す\n"+
+		"           w 取り下げの提案を全部取り下げる  その行の x はこの 1 件を取り下げる・u は残す (提案を消す)・e は直す (あなたの文になる)\n"+
 		"           u agent が取り下げた案を受け入れ待ちに戻す  z 取り下げた案を畳む・開く\n"+
 		"           ctrl+d/ctrl+u・ctrl+f/ctrl+b 右の流れを送る (gg で最初へ、G で最後へ)",
 		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
 			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
+			"           w withdraw all the drafts suggested for withdrawal  on its row, x withdraws this one, u keeps it (the suggestion goes), e edits it (it becomes your text)\n"+
 			"           u restore a draft the agent withdrew, to wait for you  z fold / open the withdrawn drafts\n"+
 			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
 	tConvNoneHere = i18n.New("選んだ提案はありません", "no proposal is picked")
@@ -79,6 +81,7 @@ type convState struct {
 	drafts    []readmodel.DraftItem
 	reqs      []readmodel.Request // the change's requests to the agents, in the order asked
 	withdrawn readmodel.WithdrawnDrafts
+	suggested []readmodel.WithdrawSuggestion // (suggested.go)
 	err       string
 }
 
@@ -88,6 +91,7 @@ type convMsg struct {
 	drafts readmodel.Drafts
 	reqs   readmodel.Requests
 	wds    readmodel.WithdrawnDrafts
+	sugs   []readmodel.WithdrawSuggestion
 	err    error
 }
 
@@ -107,7 +111,7 @@ func (m *Model) loadConv() tea.Cmd {
 	}
 	m.conv.busy = key
 	id, q := m.changeID, m.opt.Query
-	// (withdrawn on another person's pull request only, and not shown on the preview)
+	// (withdrawn or suggested on another person's pull request only, and not shown on the preview)
 	wd := m.ov.Role == "theirs" && !m.peeking
 	return func() tea.Msg {
 		ms, err := q.Messages(m.ctx, me, id, "")
@@ -123,10 +127,13 @@ func (m *Model) loadConv() tea.Cmd {
 			return convMsg{key: key, err: err}
 		}
 		var ws readmodel.WithdrawnDrafts
+		var ss []readmodel.WithdrawSuggestion
 		if wd {
-			ws, err = q.WithdrawnDrafts(m.ctx, me, id)
+			if ws, err = q.WithdrawnDrafts(m.ctx, me, id); err == nil {
+				ss, err = q.WithdrawSuggestions(m.ctx, me, id)
+			}
 		}
-		return convMsg{key: key, msgs: ms, drafts: ds, reqs: rs, wds: ws, err: err}
+		return convMsg{key: key, msgs: ms, drafts: ds, reqs: rs, wds: ws, sugs: ss, err: err}
 	}
 }
 
@@ -144,7 +151,7 @@ func (m *Model) gotConv(msg convMsg) tea.Cmd {
 		return nil
 	}
 	m.conv.msgs, m.conv.drafts, m.conv.reqs = msg.msgs.Messages, msg.drafts.Drafts, msg.reqs.Requests
-	m.conv.withdrawn = msg.wds
+	m.conv.withdrawn, m.conv.suggested = msg.wds, msg.sugs
 	return nil
 }
 
@@ -185,6 +192,9 @@ type agentTab struct {
 	// thread whose draft was just put back, picked once its row is read ("" none).
 	wdOpen bool
 	want   string
+	// open is the thread the tab was opened on, until the row of a suggestion on it was
+	// looked for once (openSuggested; "" none).
+	open string
 }
 
 // flowDrawn is what flowLines drew: its lines, and for each proposal waiting shown whole
@@ -218,8 +228,15 @@ func (t *agentTab) current(m *Model) ([]agentEntry, int) {
 	if t.want != "" && slices.ContainsFunc(es, func(e agentEntry) bool { return e.id == t.want }) {
 		t.sel, t.want = t.want, ""
 	}
+	t.openSuggested(m, es)
 	for i, e := range es {
 		if e.id == t.sel {
+			return es, i
+		}
+	}
+	for i, e := range es {
+		if e.sug != nil && e.sug.ThreadID == t.sel {
+			t.sel = e.id // (the thread's own row became the suggestion's)
 			return es, i
 		}
 	}
@@ -247,6 +264,9 @@ func (t *agentTab) keys(m *Model) string {
 	e := es[at]
 	if e.stage == stageWithdrawn {
 		return t.withdrawnKeys(m, e)
+	}
+	if e.sug != nil {
+		return t.suggestedKeys(m, e)
 	}
 	var items []i18n.Text
 	waiting := e.prop != nil && e.prop.Proposal == "waiting"
@@ -463,7 +483,15 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 			return cmd
 		}
 	}
+	if e.sug != nil {
+		if cmd, ok := t.suggestedKey(m, es, at, s); ok {
+			return cmd
+		}
+	}
 	switch s {
+	case "w":
+		m.setStatus(tSugNotOne.In(m.lang))
+		return nil
 	case "u":
 		m.setStatus(tWdNotOne.In(m.lang))
 		return nil
@@ -476,7 +504,7 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 		if s == "j" || s == "down" || s == "]p" {
 			next = at + 1
 		}
-		next, t.want = min(max(next, 0), len(es)-1), ""
+		next, t.want, t.open = min(max(next, 0), len(es)-1), "", ""
 		if es[next].id != t.sel {
 			t.sel, t.back, t.toProp = es[next].id, 0, ""
 			t.wantCode(m, es[next])
@@ -694,7 +722,7 @@ func (m *Model) askChange() tea.Cmd {
 func (m *Model) askThread(id string) tea.Cmd {
 	cmd := m.askChange()
 	if tabs, ok := topAs[*tabsView](m); ok {
-		tabs.agent.sel, tabs.agent.back = id, 0
+		tabs.agent.sel, tabs.agent.back, tabs.agent.open = id, 0, id
 	}
 	return cmd
 }

@@ -160,6 +160,19 @@ var tWithdrawn = i18n.NewN("エージェントが案を %d 件取り下げてい
 // WithdrawnNote is that an agent withdrew n drafts the user has not put back.
 func WithdrawnNote(l i18n.Lang, n int) string { return tWithdrawn.N(l, n, n) }
 
+var (
+	// tSuggested is what the overview and the screen to send tell of the accepted drafts whose
+	// withdrawing an agent suggests.
+	tSuggested = i18n.NewN("受け入れた案 %d 件に、agent の取り下げの提案があります (理由は agent タブ)",
+		"the agent suggests withdrawing %d accepted draft (why: the agent tab)",
+		"the agent suggests withdrawing %d accepted drafts (why: the agent tab)")
+	tRetrySuggested = i18n.New("取り下げの提案が付いた案があるので送り直していません。agent タブで u (残す) か x (取り下げる) を押してください",
+		"not sent again: withdrawing a draft in it is suggested. Press u (keep) or x (withdraw) on the agent tab")
+)
+
+// SuggestedNote is that an agent suggests withdrawing n drafts the user accepted.
+func SuggestedNote(l i18n.Lang, n int) string { return tSuggested.N(l, n, n) }
+
 // joined is list joined with the list separator of i18n.Default().
 func joined(list []string) string { return strings.Join(list, tListJoin.In(i18n.Default())) }
 

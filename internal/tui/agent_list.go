@@ -53,6 +53,7 @@ type agentStage int
 
 const (
 	stagePlan      agentStage = iota // a proposal waits for the user
+	stageSuggested                   // withdrawing a draft accepted is suggested (suggested.go)
 	stageAwaiting                    // the user moved last: the agent is to answer
 	stageOpen                        // neither of the others: the user is to decide
 	stageResolved                    // the thread is resolved
@@ -74,6 +75,8 @@ type agentEntry struct {
 	right string    // the right of its first line
 	// wd is the withdrawn draft of a row of stageWithdrawn (nil: the section's fold).
 	wd *readmodel.WithdrawnDraft
+	// sug is the suggestion of a row of stageSuggested.
+	sug *readmodel.WithdrawSuggestion
 }
 
 // threadTalkMsgs are the conversation's words said on each thread (the requests are not
@@ -118,7 +121,11 @@ func agentEntries(m *Model, wdOpen bool) []agentEntry {
 		slices.SortStableFunc(props[id], func(a, b readmodel.DraftItem) int { return cmpBool(isPlan(a), isPlan(b)) })
 	}
 	talk := m.threadTalkMsgs()
-	var out []agentEntry
+	out := m.suggestedEntries()
+	suggested := map[string]bool{} // the threads of a suggestion's row
+	for _, e := range out {
+		suggested[e.sug.ThreadID] = true
+	}
 	seen := map[string]bool{}
 	ths := make([]*readmodel.Thread, 0, len(m.ov.Threads)+len(m.ov.SentLines))
 	for i := range m.ov.Threads {
@@ -134,11 +141,14 @@ func agentEntries(m *Model, wdOpen bool) []agentEntry {
 			continue // no proposal nor talk: the comments' tab shows it
 		}
 		seen[th.ID] = true
+		if suggested[th.ID] && len(ms) == 0 && th.Messages == 0 && !slices.ContainsFunc(tp, func(p readmodel.DraftItem) bool { return p.Proposal == "waiting" }) {
+			continue // (the accepted draft alone: its row is the suggestion's)
+		}
 		out = append(out, m.threadEntry(th, tp, ms))
 	}
 	for i := range ps {
 		p := &ps[i]
-		if seen[p.Thread] || (p.Kind == "review_body" && p.Proposal != "waiting") {
+		if seen[p.Thread] || suggested[p.Thread] && p.Proposal != "waiting" || (p.Kind == "review_body" && p.Proposal != "waiting") {
 			continue // (an accepted review's body is in the whole talk's flow)
 		}
 		e := agentEntry{id: p.Thread, stage: stagePlan, prop: p, props: []readmodel.DraftItem{*p}, right: proposalWord(m.lang, *p)}
@@ -375,6 +385,8 @@ func agentMark(s agentStage) string {
 	switch s {
 	case stagePlan:
 		return gl().Agent
+	case stageSuggested:
+		return "⚠"
 	case stageOpen:
 		return gl().New
 	case stageAwaiting:
@@ -390,6 +402,8 @@ func sectionTitle(l i18n.Lang, s agentStage, n int) string {
 	switch s {
 	case stagePlan:
 		return tAgentSecPlan.F(l, n)
+	case stageSuggested:
+		return tSugSection.F(l, n)
 	case stageOpen:
 		return tAgentSecOpen.F(l, n)
 	case stageAwaiting:
@@ -415,6 +429,8 @@ func (m *Model) entryWhere(e agentEntry) string {
 		return proposalWhere(m, *e.prop)
 	case e.wd != nil:
 		return short(e.wd.ThreadID) // (its thread is not read)
+	case e.sug != nil:
+		return short(e.sug.ThreadID)
 	}
 	return ""
 }
@@ -452,12 +468,12 @@ func (m *Model) entrySecond(e agentEntry) []string {
 // threadListLines are the list of room lines w cells wide: its heading, then each section's
 // heading and rows, the row picked (at in es) marked. A row takes 2 lines with room for it.
 func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) []string {
-	threads, height := 0, 0 // (the whole talk's row and the withdrawn drafts' are not threads)
+	threads, height := 0, 0 // (the whole talk's row, the withdrawn drafts' and the suggestions' are not threads)
 	for _, e := range es {
 		switch {
 		case e.foldRow():
 			height++
-		case e.stage == stageWithdrawn:
+		case e.stage == stageWithdrawn, e.stage == stageSuggested:
 			height += 3
 		case e.stage == stageWhole:
 			height += 2
@@ -496,6 +512,10 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 		}
 		if i == at {
 			cur = len(items.starts)
+		}
+		if e.sug != nil {
+			items.add(m.suggestedRow(e, tall, w)...)
+			continue
 		}
 		if e.stage == stageWithdrawn {
 			items.add(m.withdrawnRow(e, t.wdOpen, tall, w)...)
@@ -573,6 +593,8 @@ func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string)
 		return []string{stHeader.Render(cut(" "+tWdFold.N(l, n, n), w))}
 	case e.wd != nil:
 		return t.withdrawnFlow(m, e, w, room)
+	case e.sug != nil:
+		return t.suggestedFlow(m, e, w, room)
 	case e.th == nil && e.prop != nil:
 		// A proposal of no thread read (the review's body): its text whole.
 		head := []string{stHeader.Render(cut(" "+proposalWhere(m, *e.prop), w))}

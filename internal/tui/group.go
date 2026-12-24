@@ -84,7 +84,7 @@ var (
 	tGroupApproves  = i18n.New("⚠ APPROVE で送る: %d 件 (うち agent の案のまま %d 件)", "⚠ sent as APPROVE: %d (%d as the agent proposed)")
 	tGroupMoreGists = i18n.NewN("%s ほか %d 件", "%s %d more", "%s %d more")
 	tGroupSumReason = i18n.New("理由「%s」", "reason \"%s\"")
-	tGroupNoRoom    = i18n.New("画面が小さく、agent の案のまま承認する件を出しきれないので承認しません。画面を広げてください", "not approved: the screen is too small to show what is approved as the agent proposed; make it larger")
+	tGroupNoRoom    = i18n.New("画面が小さく、agent の案のまま承認する件や取り下げの提案がある件を出しきれないので承認しません。画面を広げてください", "not approved: the screen is too small to show what is approved as the agent proposed or suggested for withdrawal; make it larger")
 	tGroupSumStack  = i18n.New("下書きのレビューに積む (pending)", "stack on the pending review")
 	tGroupNotOpened = i18n.New("この件は開けません", "this item cannot be opened")
 )
@@ -333,11 +333,14 @@ func (p groupPrepared) asApprove() (approve, asProposed bool) {
 // what the second y does (openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章). On a low screen
 // the gists give way, those not sent as APPROVE first, never the last two lines.
 func (g *groupView) preparedLines(l i18n.Lang, w, room int) []string {
-	var ns, approves []string
+	var ns, approves, suggested []string
 	asProposed := 0
 	for _, p := range g.prepared {
 		n := "[" + itoa(p.n) + "]"
 		ns = append(ns, n)
+		if p.sendsSuggested() {
+			suggested = append(suggested, n)
+		}
 		approve, proposed := p.asApprove()
 		if approve {
 			approves = append(approves, n)
@@ -350,12 +353,19 @@ func (g *groupView) preparedLines(l i18n.Lang, w, room int) []string {
 	if len(approves) > 0 {
 		last = append(last, stWarn.Render(cut(" "+tGroupApproves.F(l, len(approves), asProposed)+" "+strings.Join(approves, " "), w)))
 	}
+	if len(suggested) > 0 {
+		// The second y is the question of those too (suggested.go).
+		for _, s := range wrap(tSugGroup.F(l, strings.Join(suggested, " ")), " ", w) {
+			last = append(last, stWarn.Render(s))
+		}
+	}
 	ask := " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns, " "), len(ns))
 	for n := len(ns) - 1; n > 0 && cellWidth(ask) > w; n-- {
 		ask = " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns[:n], " ")+" "+gl().Ellipsis, len(ns))
 	}
 	last = append(last, stWarn.Render(cut(ask, w)))
-	g.cramped = asProposed > 0 && (room < len(last) || w < 1+cellWidth(tGroupApproves.F(l, len(approves), asProposed)))
+	g.cramped = asProposed > 0 && (room < len(last) || w < 1+cellWidth(tGroupApproves.F(l, len(approves), asProposed))) ||
+		len(suggested) > 0 && room < len(last)
 
 	// The heading and some of the items keep a third of the screen, and an empty line.
 	most := max(room-room/3-1-len(last), 0)
