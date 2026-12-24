@@ -264,20 +264,6 @@ func (c *storeCache) dropLocked(key storeKey) []string {
 	return nil
 }
 
-// forget stops handing out the copies kept for the repository at common (a test reading
-// a repository again as a new process would).
-func (c *storeCache) forget(common string) {
-	c.mu.Lock()
-	var remove []string
-	for _, k := range append([]storeKey(nil), c.order...) {
-		if k.common == common {
-			remove = append(remove, c.dropLocked(k)...)
-		}
-	}
-	c.mu.Unlock()
-	removeAll(remove)
-}
-
 // dropAll stops handing out every copy kept.
 func (c *storeCache) dropAll() {
 	c.mu.Lock()

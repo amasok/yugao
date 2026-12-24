@@ -1009,10 +1009,7 @@ func notes(ss []string) []termsafe.Text {
 	return out
 }
 
-// ApprovalSize is a's size as the MCP server writes it: JSON through termsafe.JSON,
-// compact.
-func ApprovalSize(a Approval) int { return jsonSize(a) }
-
+// jsonSize is v's size as the MCP server writes it: JSON through termsafe.JSON, compact.
 func jsonSize(v any) int {
 	b, err := json.Marshal(v)
 	if err != nil {

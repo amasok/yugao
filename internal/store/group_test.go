@@ -82,7 +82,7 @@ func TestGroupRoundTrip(t *testing.T) {
 		t.Errorf("group = %+v", got)
 	}
 	if len(items) != 2 || items[0].Label != "req-7" || items[1].Label != "" || items[0].Kind != "respond_pr" ||
-		items[0].Change != chg1 || items[0].Digest != dig1 || !items[0].Waits() {
+		items[0].Change != chg1 || items[0].Digest != dig1 || items[0].Excluded() || items[0].Approved() {
 		t.Errorf("items = %+v", items)
 	}
 	if len(live) != 1 || live[0].GroupID != grp1 || live[0].N != 1 || n != 1 {

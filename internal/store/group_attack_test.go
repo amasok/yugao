@@ -677,8 +677,8 @@ func TestAttackReadingRewrittenGroups(t *testing.T) {
 	if len(items) != 2 || items[0].N != 1 || items[1].N != 2 {
 		t.Errorf("items = %+v", items)
 	}
-	// An item with a time that is not one is excluded and approved, not waiting.
-	if len(items) == 2 && (!items[1].Excluded() || !items[1].Approved() || items[1].Waits()) {
+	// An item with a time that is not one is excluded and approved.
+	if len(items) == 2 && (!items[1].Excluded() || !items[1].Approved()) {
 		t.Errorf("item 2 = %+v", items[1])
 	}
 	for _, it := range live {

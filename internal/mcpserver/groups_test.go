@@ -358,7 +358,7 @@ func TestRetiredRefused(t *testing.T) {
 func TestInstructionsByGroup(t *testing.T) {
 	t.Parallel()
 	def := (&Server{Tools: mustSet(t, "default")}).instructions()
-	all := (&Server{Tools: AllTools()}).instructions()
+	all := (&Server{Tools: mustSet(t, "all")}).instructions()
 	watch := tInstrWatch.In(i18n.Ja)
 	if strings.Contains(def, watch) || !strings.Contains(all, watch) || all != instructions {
 		t.Error("the watch paragraph")

@@ -169,7 +169,11 @@ func mcpTools(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := (&mcpserver.Server{Repos: reposOn{}, Tools: mcpserver.AllTools()}).New().Connect(ctx, st, nil)
+	all, err := mcpserver.ParseToolSet([]string{"all"}, mcpserver.ToolPrefix{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, err := (&mcpserver.Server{Repos: reposOn{}, Tools: all}).New().Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

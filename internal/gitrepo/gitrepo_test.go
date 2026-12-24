@@ -30,7 +30,7 @@ func needGit(t *testing.T) {
 	}
 }
 
-func TestTopLevelAndRepoName(t *testing.T) {
+func TestTopLevel(t *testing.T) {
 	needGit(t)
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "my-repo")
@@ -50,12 +50,9 @@ func TestTopLevelAndRepoName(t *testing.T) {
 	if got != want {
 		t.Errorf("TopLevel = %q, want %q", top, root)
 	}
-	if name := RepoName(ctx, osEnv, sub); name != "my-repo" {
-		t.Errorf("RepoName = %q", name)
-	}
 }
 
-// Outside a repository: an error with git's message, terminal-safe, and no name.
+// Outside a repository: an error with git's message, terminal-safe.
 func TestOutsideARepository(t *testing.T) {
 	needGit(t)
 	ctx := context.Background()
@@ -64,8 +61,5 @@ func TestOutsideARepository(t *testing.T) {
 	_, err := TopLevel(ctx, osEnv, dir)
 	if err == nil || !strings.Contains(err.Error(), "git rev-parse --show-toplevel") || !termsafe.Safe(err.Error()) {
 		t.Errorf("TopLevel = %v", err)
-	}
-	if name := RepoName(ctx, osEnv, dir); name != "" {
-		t.Errorf("RepoName = %q", name)
 	}
 }

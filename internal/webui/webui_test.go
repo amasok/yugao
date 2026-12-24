@@ -232,10 +232,13 @@ func TestTwoServers(t *testing.T) {
 func TestListensOnLoopbackOnly(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	for _, a := range f.srv.Addrs() {
-		ta, ok := a.(*net.TCPAddr)
+	if len(f.srv.lns) == 0 {
+		t.Error("listens on nothing")
+	}
+	for _, ln := range f.srv.lns {
+		ta, ok := ln.Addr().(*net.TCPAddr)
 		if !ok || !ta.IP.IsLoopback() || ta.Port != f.srv.Port() {
-			t.Errorf("listens on %v", a)
+			t.Errorf("listens on %v", ln.Addr())
 		}
 	}
 	if !strings.HasPrefix(f.srv.URL(), "http://localhost:"+itoa(f.srv.Port())+"/?t=") {

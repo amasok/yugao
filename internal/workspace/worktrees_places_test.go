@@ -46,7 +46,7 @@ func newPlaces(t *testing.T) *placesFixture {
 
 func (x *placesFixture) find(t *testing.T, places Places) Worktrees {
 	t.Helper()
-	w, err := RepoWorktrees(x.b.Dir, places, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := repoWorktrees(x.b.Dir, places, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +100,12 @@ func TestWorktreesPlacesLinkLeftOut(t *testing.T) {
 func TestWorktreesPlacesWrongForm(t *testing.T) {
 	t.Parallel()
 	n := gitfixture.NewBare(t, gitfixture.FormNameGit)
-	if _, err := RepoWorktrees(n.Dir, Places{"rel"}, os.Getenv("HOME"), ""); err == nil {
+	if _, err := repoWorktrees(n.Dir, Places{"rel"}, os.Getenv("HOME"), ""); err == nil {
 		t.Error("form 3 took a relative place")
 	}
 	r := gitfixture.New(t)
 	for _, ps := range []Places{{".a", ".b"}, {filepath.Dir(r.Dir)}} {
-		if _, err := RepoWorktrees(r.Dir, ps, os.Getenv("HOME"), ""); err == nil {
+		if _, err := repoWorktrees(r.Dir, ps, os.Getenv("HOME"), ""); err == nil {
 			t.Errorf("the normal form took %q", ps)
 		}
 	}

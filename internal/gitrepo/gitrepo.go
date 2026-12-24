@@ -244,12 +244,3 @@ func WorkTreeSetting(ctx context.Context, e env.Env, gitDir string) (string, err
 	}
 	return v, nil
 }
-
-// RepoName is the name of the repository's folder ("" if git does not say).
-func RepoName(ctx context.Context, e env.Env, dir string) string {
-	top, err := TopLevel(ctx, e, dir)
-	if err != nil {
-		return ""
-	}
-	return filepath.Base(top)
-}

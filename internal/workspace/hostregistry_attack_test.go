@@ -216,7 +216,7 @@ func TestHostAttackNameGitPlaceInsideItself(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	for _, place := range []string{b.Dir, filepath.Join(b.Dir, "refs"), filepath.Join(b.Dir, "worktrees")} {
-		w, err := RepoWorktrees(b.Dir, pl(place), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := repoWorktrees(b.Dir, pl(place), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err == nil && (len(w.List) != 0 || len(w.Planned()) != 0) {
 			t.Errorf("place %s: %+v", place, w)
 		}
@@ -245,7 +245,7 @@ func TestHostAttackHeadSpellings(t *testing.T) {
 	for body, want := range cases {
 		b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 		os.WriteFile(filepath.Join(b.Common, "HEAD"), []byte(body), 0o644)
-		w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := repoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func TestHostAttackHeadKinds(t *testing.T) {
 		os.Remove(p)
 		mk(p)
 		done := make(chan Worktrees, 1)
-		go func() { w, _ := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); done <- w }()
+		go func() { w, _ := repoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); done <- w }()
 		select {
 		case w := <-done:
 			if w.Head != "" {
@@ -290,7 +290,7 @@ func TestHostAttackBareWorktreeAliases(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	os.Symlink(filepath.Join(b.Dir, "feat"), filepath.Join(b.Dir, "alias"))
-	w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := repoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestHostAttackBareWorktreeAliases(t *testing.T) {
 	os.Mkdir(cp, 0o755)
 	g, _ := os.ReadFile(filepath.Join(b.Dir, "feat", ".git"))
 	os.WriteFile(filepath.Join(cp, ".git"), g, 0o644)
-	w, err = RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err = repoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}

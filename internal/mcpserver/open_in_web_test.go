@@ -255,7 +255,7 @@ func TestOpenApprovalPageRetired(t *testing.T) {
 	if slices.Contains(toolNamesOf(t, w.cs), "open_approval_page") {
 		t.Error("listed")
 	}
-	s := &Server{Version: "test", ToolPrefix: mustPrefix(t, "zz_"), Tools: AllTools(), OpenPage: w.spy.open}
+	s := &Server{Version: "test", ToolPrefix: mustPrefix(t, "zz_"), Tools: mustSet(t, "all"), OpenPage: w.spy.open}
 	cs := connect(t, s, "a")
 	res = call(t, cs, "zz_open_approval_page", map[string]any{"change": w.id}, nil)
 	if !res.IsError || text(res) != "zz_open_approval_page は zz_open_in_tui にまとめました。web: true と target (<owner/name>:<change>) で呼んでください。" {
@@ -282,7 +282,7 @@ func TestNoOpenApprovalPageInTexts(t *testing.T) {
 				t.Errorf("%v %s: instructions", l, set)
 			}
 		}
-		cs := connect(t, &Server{Version: "test", Lang: l, Tools: AllTools()}, "a")
+		cs := connect(t, &Server{Version: "test", Lang: l, Tools: mustSet(t, "all")}, "a")
 		tools, err := cs.ListTools(context.Background(), nil)
 		if err != nil {
 			t.Fatal(err)

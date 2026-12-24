@@ -35,7 +35,7 @@ func TestWorktreesAttackLinkAboveBareForms(t *testing.T) {
 		b := gitfixture.NewBare(t, form)
 		via := aliasOf(t, b.Dir)
 		for _, place := range []string{"", "."} {
-			w, err := RepoWorktrees(via, pl(place), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+			w, err := repoWorktrees(via, pl(place), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 			if got := listOf(t, w, err); got != "feat=feat/x,main=main" {
 				t.Errorf("form %d place %q through a link above: %q", form, place, got)
 			}
@@ -50,7 +50,7 @@ func TestWorktreesAttackLinkAboveNameGit(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	via := aliasOf(t, b.Dir)
-	w, err := RepoWorktrees(via, pl(b.WorktreeDir), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := repoWorktrees(via, pl(b.WorktreeDir), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if len(w.List) != 2 {
 		t.Errorf("form 3 through a link above: %+v, %v", w, err)
 	}
@@ -64,7 +64,7 @@ func TestWorktreesAttackLinkAboveDeepPlace(t *testing.T) {
 	}
 	x.r.Git("worktree", "add", "-q", "-b", "deep", filepath.Join(".worktrees", "a", "b", "w"))
 	for _, dir := range []string{x.r.Dir, aliasOf(t, x.r.Dir)} {
-		w, err := RepoWorktrees(dir, pl(".worktrees/a/b"), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := repoWorktrees(dir, pl(".worktrees/a/b"), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +73,7 @@ func TestWorktreesAttackLinkAboveDeepPlace(t *testing.T) {
 		}
 	}
 	// A place two deep that does not exist is no worktree, no error.
-	if w, err := RepoWorktrees(x.r.Dir, pl(".worktrees/a/none"), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err != nil || len(w.List) != 0 {
+	if w, err := repoWorktrees(x.r.Dir, pl(".worktrees/a/none"), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err != nil || len(w.List) != 0 {
 		t.Errorf("missing deep place: %+v, %v", w, err)
 	}
 }

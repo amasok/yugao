@@ -181,9 +181,9 @@ func (x *evxFx) cli(t *testing.T, args ...string) (stdout, stderr string, err er
 }
 
 func (x *evxFx) runCLI(c context.Context, out, errOut interface{ Write([]byte) (int, error) }, args ...string) error {
-	cmd := cli.EventsCommand(func(c context.Context) (*app.Events, error) {
+	cmd := cli.EventsCommandWithReviews(func(c context.Context) (*app.Events, error) {
 		return OpenEvents(c, x.outside, WithEnv(x.envFor))
-	})
+	}, nil)
 	cmd.SetArgs(args)
 	cmd.SetOut(out)
 	cmd.SetErr(errOut)
