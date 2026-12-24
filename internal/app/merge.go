@@ -496,8 +496,8 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 		return nil, opsState{}, i18n.Errorf(tWhyUnfinished)
 	}
 	link := review.LinkOf(c, m)
-	if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
-		link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadBranch != pv.Head || c.BaseBranch != pv.Base ||
+	if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||
+		c.HeadBranch != pv.Head || c.BaseBranch != pv.Base ||
 		!strings.EqualFold(m.Owner+"/"+m.Name, pv.BaseRepo) {
 		return nil, opsState{}, ErrChanged
 	}
