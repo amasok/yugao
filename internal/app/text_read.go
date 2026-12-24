@@ -56,6 +56,7 @@ var (
 	tSyncTimedOut     = i18n.New("取り込めませんでした: 時間切れ", "could not sync: out of time")
 	tSyncRateLimited  = i18n.New("取り込めませんでした: GitHub の上限に達しました", "could not sync: GitHub's rate limit was reached")
 	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて B で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with B")
+	tSyncUnknownWrite = i18n.New("取り込みの書き込みの種類が分かりません (%d)", "sync: unknown write %d")
 	tSyncFailed       = i18n.New("取り込めませんでした: %s", "could not sync: %s")
 	tOneRepo          = i18n.New("1 つのリポジトリの画面では登録しません", "the view of one repository registers nothing")
 	tMissingLocal     = i18n.New("手元にありません", "not found locally")
