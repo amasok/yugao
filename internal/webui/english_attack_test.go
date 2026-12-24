@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the English web server (stage 15): the default language stays Japanese, the
@@ -425,13 +426,7 @@ func TestEnglishAttackCross(t *testing.T) {
 	c.web.pub.approve, c.api.pub.approve = nil, nil
 	c.api.setChanged(readmodel.CrossOlder)
 	c.web.setChanged(readmodel.CrossNewer)
-	deadline := time.Now().Add(10 * time.Second)
-	for !c.api.Closed() || !c.web.Closed() {
-		if time.Now().After(deadline) {
-			t.Fatal("not closed")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	await.Until(t, "both sections closed", func() bool { return c.api.Closed() && c.web.Closed() })
 	for _, scope := range []string{"acme/api", "acme/web"} {
 		sec := c.section(scope)
 		rb, _ := json.Marshal(sec)

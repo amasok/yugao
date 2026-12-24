@@ -4,11 +4,11 @@ package tuiopen
 
 import (
 	"context"
+	"io"
 	"net"
 	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Whether a TUI has a work tree open (#258): its mark only, never the path; and what
@@ -74,7 +74,7 @@ func TestOpenAtCannotTell(t *testing.T) {
 					return
 				}
 				if answer == "" {
-					time.Sleep(2 * time.Second)
+					_, _ = io.Copy(io.Discard, c) // until the caller gives up
 				} else {
 					buf := make([]byte, 1024)
 					_, _ = c.Read(buf)

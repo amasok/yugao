@@ -4,23 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The planned branches beyond planned_test.go (openspec/changes/cross-planned design.md
 // 3・5 章).
 
-// slowFolders waits per repository before answering, and counts the readings.
+// slowFolders holds the reading of a repository until hold returns, and counts the readings.
 type slowFolders struct {
 	reg   Registration
-	wait  func(name string) time.Duration
+	hold  func(name string)
 	calls atomic.Int32
 	wts   func(name string) (Worktrees, error)
 }
@@ -28,8 +31,8 @@ type slowFolders struct {
 func (s *slowFolders) Load(context.Context) (Registration, error) { return s.reg, nil }
 func (s *slowFolders) Worktrees(_ context.Context, name string, _ []string) (Worktrees, error) {
 	s.calls.Add(1)
-	if s.wait != nil {
-		time.Sleep(s.wait(name))
+	if s.hold != nil {
+		s.hold(name)
 	}
 	return s.wts(name)
 }
@@ -54,16 +57,35 @@ func TestReadPlannedAttackOrderWhateverComesFirst(t *testing.T) {
 			return Worktrees{List: []Worktree{{".w/" + name, "b-" + name}}}, nil
 		},
 	}
-	f.wait = func(name string) time.Duration {
-		var i int
-		fmt.Sscanf(name, "r%d", &i)
-		return time.Duration(n-i) * time.Millisecond // the later, the sooner
+	// Of the readings held at once, the last in the registration comes back first; the
+	// next one goes only once another reading came in its place.
+	type held struct {
+		name string
+		free chan struct{}
+	}
+	in := make(chan held)
+	f.hold = func(name string) {
+		h := held{name, make(chan struct{})}
+		in <- h
+		<-h.free
 	}
 	h := &headsPeeker{status: map[string]string{}}
 	for _, r := range repos {
 		h.status[r.Name] = readmodel.CrossNoData
 	}
-	p := ReadPlanned(context.Background(), f, h)
+	read := make(chan readmodel.StatusPlanned, 1)
+	go func() { read <- ReadPlanned(context.Background(), f, h) }()
+	var now []held
+	for came, went := 0, 0; went < n; went++ {
+		for came < n && len(now) < CrossPeekers {
+			now = append(now, await.Recv(t, "a reading beside the ones held", in))
+			came++
+		}
+		slices.SortFunc(now, func(a, b held) int { return strings.Compare(a.name, b.name) })
+		close(now[len(now)-1].free)
+		now = now[:len(now)-1]
+	}
+	p := await.Recv(t, "the planned branches", read)
 	if len(p.Rows) != n {
 		t.Fatalf("rows = %d", len(p.Rows))
 	}
@@ -231,37 +253,40 @@ func TestCrossPlannedAttackNoHeadsPeeker(t *testing.T) {
 // Many at once: only one reading runs, the others are told so; afterwards another runs.
 func TestCrossPlannedAttackConcurrent(t *testing.T) {
 	t.Parallel()
-	f := &slowFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
-		wait: func(string) time.Duration { return 100 * time.Millisecond },
-		wts:  func(string) (Worktrees, error) { return Worktrees{List: []Worktree{{".w/a", "a"}}}, nil }}
-	c := NewCross(f, &headsOnly{}, nil, nil, SystemClock{})
-	var wg sync.WaitGroup
-	var ok, busy atomic.Int32
-	start := make(chan struct{})
-	for range 20 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			_, err := c.Planned(context.Background())
-			switch {
-			case err == nil:
-				ok.Add(1)
-			case errors.Is(err, ErrPlannedRunning):
-				busy.Add(1)
-			default:
-				t.Error(err)
-			}
-		}()
-	}
-	close(start)
-	wg.Wait()
-	if ok.Load() < 1 || ok.Load()+busy.Load() != 20 || int(f.calls.Load()) != int(ok.Load()) {
-		t.Errorf("ok %d busy %d readings %d", ok.Load(), busy.Load(), f.calls.Load())
-	}
-	if _, err := c.Planned(context.Background()); err != nil {
-		t.Errorf("after: %v", err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		f := &slowFolders{reg: Registration{Worktrees: ".w", Repos: []RegisteredRepo{{Name: "api"}}},
+			hold: func(string) { <-release },
+			wts:  func(string) (Worktrees, error) { return Worktrees{List: []Worktree{{".w/a", "a"}}}, nil }}
+		c := NewCross(f, &headsOnly{}, nil, nil, SystemClock{})
+		var wg sync.WaitGroup
+		var ok, busy atomic.Int32
+		for range 20 {
+			wg.Go(func() {
+				_, err := c.Planned(context.Background())
+				switch {
+				case err == nil:
+					ok.Add(1)
+				case errors.Is(err, ErrPlannedRunning):
+					busy.Add(1)
+				default:
+					t.Error(err)
+				}
+			})
+		}
+		synctest.Wait() // one reads, and the others were told so
+		if ok.Load() != 0 || busy.Load() != 19 || f.calls.Load() != 1 {
+			t.Errorf("while one reads: ok %d busy %d readings %d", ok.Load(), busy.Load(), f.calls.Load())
+		}
+		close(release)
+		wg.Wait()
+		if ok.Load() != 1 || busy.Load() != 19 || f.calls.Load() != 1 {
+			t.Errorf("ok %d busy %d readings %d", ok.Load(), busy.Load(), f.calls.Load())
+		}
+		if _, err := c.Planned(context.Background()); err != nil {
+			t.Errorf("after: %v", err)
+		}
+	})
 }
 
 // A cancelled context ends the reading and frees the flag.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The wait for a request narrowed by the change and the lane, and a request put back in
@@ -234,22 +235,17 @@ func TestRequestReleasePickedUp(t *testing.T) {
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan int, 1)
-	go func() {
-		w, _ := f.query.WaitRequests(ctx, actor.AgentMCP("other"), RequestFilter{Change: f.change}, 30*time.Second)
-		done <- len(w.Requests)
-	}()
-	time.Sleep(200 * time.Millisecond)
+	w := startWait(t, f.query, f.st, func(q *Query) (readmodel.RequestWait, error) {
+		return q.WaitRequests(ctx, actor.AgentMCP("other"), RequestFilter{Change: f.change}, 20*time.Second)
+	})
+	if !w.running() {
+		t.Fatalf("the wait ended before the release: %+v %v", w.res, w.err)
+	}
 	if _, err := f.review.Finish(ctx, pubMCP, FinishInput{Request: req.ID, Result: "release", Note: "担当外"}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case n := <-done:
-		if n != 1 {
-			t.Errorf("the wait returned %d", n)
-		}
-	case <-time.After(20 * time.Second):
-		t.Error("the wait did not pick up the released request")
+	if n := len(w.end(t).res.Requests); w.err != nil || n != 1 {
+		t.Errorf("the wait did not pick up the released request: %d, %v", n, w.err)
 	}
 }
 

@@ -28,31 +28,23 @@ func (f *sendFix) say(t *testing.T, by string, body string) review.Message {
 	return m
 }
 
-// waitAsync starts a wait and returns where its answer comes.
-func (f *sendFix) waitAsync(after string, d time.Duration) <-chan waitAnswer {
-	ch := make(chan waitAnswer, 1)
-	go func() {
-		res, err := f.query.WaitMessages(context.Background(), pubMCP, f.change, after, d)
-		ch <- waitAnswer{res, err}
-	}()
-	return ch
-}
-
-type waitAnswer struct {
-	res readmodel.Messages
-	err error
+// waitAsync starts a wait, and returns it once it has looked and waits.
+func (f *sendFix) waitAsync(t *testing.T, after string, d time.Duration) *waiter[readmodel.Messages] {
+	t.Helper()
+	return startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitMessages(context.Background(), pubMCP, f.change, after, d)
+	})
 }
 
 func TestWaitMessagesUserSays(t *testing.T) {
 	t.Parallel()
 	f := publishedReviewed(t, false)
 	first := f.say(t, "agent", "hello")
-	ch := f.waitAsync(first.ID, 10*time.Second)
-	time.Sleep(200 * time.Millisecond)
+	ch := f.waitAsync(t, first.ID, 10*time.Second)
 	f.say(t, "agent", "my own words do not wake me")
-	time.Sleep(200 * time.Millisecond)
+	ch.looked(t)
 	said := f.say(t, "user", "a question")
-	a := <-ch
+	a := ch.end(t)
 	if a.err != nil {
 		t.Fatal(a.err)
 	}
@@ -103,10 +95,9 @@ func TestWaitMessagesFromNow(t *testing.T) {
 	if err != nil || res.Status != readmodel.MessagesTimeout || res.Cursor != last.ID {
 		t.Fatalf("from now: %+v %v", res, err)
 	}
-	ch := f.waitAsync("", 10*time.Second)
-	time.Sleep(300 * time.Millisecond)
+	ch := f.waitAsync(t, "", 10*time.Second)
 	now := f.say(t, "user", "now")
-	a := <-ch
+	a := ch.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 1 || a.res.Messages[0].ID != now.ID {
 		t.Fatalf("got %+v %v", a.res, a.err)
 	}
@@ -154,10 +145,9 @@ func TestWaitMessagesEmptyConversationStart(t *testing.T) {
 func TestWaitMessagesRequestWakes(t *testing.T) {
 	t.Parallel()
 	f := publishedReviewed(t, false)
-	ch := f.waitAsync("", 10*time.Second)
-	time.Sleep(300 * time.Millisecond)
+	ch := f.waitAsync(t, "", 10*time.Second)
 	f.askReply(t)
-	a := <-ch
+	a := ch.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 1 || a.res.Messages[0].Kind != string(review.MessageRequest) {
 		t.Fatalf("got %+v %v", a.res, a.err)
 	}
@@ -196,13 +186,12 @@ func TestWaitMessagesAfterRemovedMeanwhile(t *testing.T) {
 	// would give again).
 	gone := f.say(t, "agent", "to be removed")
 	f.say(t, "agent", "kept")
-	ch := f.waitAsync(gone.ID, 10*time.Second)
-	time.Sleep(300 * time.Millisecond)
+	ch := f.waitAsync(t, gone.ID, 10*time.Second)
 	if _, err := f.sqlDB(t).Exec(`DELETE FROM agent_messages WHERE id = ?`, gone.ID); err != nil {
 		t.Fatal(err)
 	}
 	m := f.say(t, "user", "still heard")
-	a := <-ch
+	a := ch.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 2 || a.res.Messages[1].ID != m.ID {
 		t.Fatalf("got %+v %v", a.res, a.err)
 	}
@@ -212,19 +201,12 @@ func TestWaitMessagesStopsWithContext(t *testing.T) {
 	t.Parallel()
 	f := publishedReviewed(t, false)
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		_, err := f.query.WaitMessages(ctx, pubMCP, f.change, "", MaxMessageWait)
-		done <- err
-	}()
-	time.Sleep(200 * time.Millisecond)
+	defer cancel()
+	w := startWait(t, f.query, f.st, func(q *Query) (readmodel.Messages, error) {
+		return q.WaitMessages(ctx, pubMCP, f.change, "", MaxMessageWait)
+	})
 	cancel()
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("err %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the wait did not stop")
+	if err := w.end(t).err; !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v", err)
 	}
 }

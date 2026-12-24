@@ -11,9 +11,11 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the host's frames, its bounds and its watch (chrome-ask stage 2).
@@ -75,12 +77,14 @@ func (s *session) next() string {
 	}
 }
 
+// quiet passes d (of a synctest bubble's clock) and fails when something was told in it.
 func (s *session) quiet(d time.Duration) {
 	s.t.Helper()
+	synctest.Sleep(d)
 	select {
 	case m := <-s.got:
 		s.t.Errorf("told %s", m)
-	case <-time.After(d):
+	default:
 	}
 }
 
@@ -178,12 +182,8 @@ func TestAttackOutputGone(t *testing.T) {
 		r.Close()
 		w.Close()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for runtime.NumGoroutine() > before+5 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if n := runtime.NumGoroutine(); n > before+5 {
-		t.Errorf("%d goroutines, %d before", n, before)
+	if !await.Poll(func() bool { return runtime.NumGoroutine() <= before+5 }) {
+		t.Errorf("%d goroutines, %d before", runtime.NumGoroutine(), before)
 	}
 }
 
@@ -220,7 +220,9 @@ func (w *watched) ChangeWatchers(context.Context, string) (readmodel.ChangeWatch
 
 // One change is told once; a write that changes nothing shown is not; a pull request no
 // more watched is not.
-func TestAttackWatch(t *testing.T) {
+func TestAttackWatch(t *testing.T) { synctest.Test(t, attackWatch) }
+
+func attackWatch(t *testing.T) {
 	w := &watched{}
 	s := startSession(t, Options{Version: "1", Repos: w, Writes: w, tick: 5 * time.Millisecond})
 	s.send(`{"id":1,"cmd":"watch","prs":[{"repo":"ACME/api","pr":7},{"repo":"acme/API","pr":7}]}`)

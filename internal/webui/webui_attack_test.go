@@ -16,6 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on `yugao web` (design-web.md 5・8 章, design.md 4〜6 章): what a hostile page, a
@@ -558,17 +559,11 @@ func TestAttackConcurrentFinish(t *testing.T) {
 		t.Errorf("created %d pull requests", f.createsCount())
 	}
 	// The answer is written before the approval's goroutine lets go: busy ends soon after it.
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+	await.Until(t, "the end of busy after the approval", func() bool {
 		f.srv.mu.Lock()
-		busy := f.srv.busy
-		f.srv.mu.Unlock()
-		if !busy {
-			return
-		}
-		if time.Now().After(end) {
-			t.Fatal("still busy after the approval")
-		}
-	}
+		defer f.srv.mu.Unlock()
+		return !f.srv.busy
+	})
 }
 
 // busy: another approval is in progress; begin and finish say so and approve nothing.

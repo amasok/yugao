@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on ghq root --all: the bounds' edges, a child holding the pipe, odd lines.
@@ -45,11 +46,17 @@ func TestRootsAttackChildHoldsPipe(t *testing.T) {
 
 // The context's cancel stops it at once.
 func TestRootsAttackCancel(t *testing.T) {
-	fakeGhq(t, "exec sleep 10\n")
+	began := filepath.Join(t.TempDir(), "began")
+	fakeGhq(t, ": > '"+began+"'\nexec sleep 10\n")
 	t.Setenv("GHQ_ROOT", "")
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+	defer cancel()
 	start := time.Now()
+	go func() {
+		await.Poll(func() bool { _, err := os.Stat(began); return err == nil })
+		start = time.Now()
+		cancel()
+	}()
 	Roots(ctx, env.OS())
 	if d := time.Since(start); d > 3*time.Second {
 		t.Fatalf("took %v", d)

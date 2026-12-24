@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -630,13 +631,7 @@ func TestAttackRendererStorm(t *testing.T) {
 		}(g)
 	}
 	wg.Wait()
-	deadline := time.Now().Add(3 * time.Second)
-	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if n := runtime.NumGoroutine(); n > before {
-		t.Errorf("goroutines %d -> %d", before, n)
-	}
+	waitGoroutines(t, before)
 }
 
 // Repeated re-drawing with changing widths (a resizing terminal) leaves no goroutine, and a
@@ -659,19 +654,17 @@ func TestAttackResizeAndCancel(t *testing.T) {
 	if res.Reason != Rendered && res.Reason != Waiting {
 		t.Errorf("reason %v", res.Reason)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if n := runtime.NumGoroutine(); n > before {
-		t.Errorf("goroutines %d -> %d", before, n)
-	}
+	waitGoroutines(t, before)
 }
 
 // A slow draw (hook) is remembered as TooSlow for any width or theme of the same body; a
 // panic is not remembered as slow; Cached reports both without drawing.
 func TestAttackSlowBodyAnyWidth(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, slowBodyAnyWidth)
+}
+
+func slowBodyAnyWidth(t *testing.T) {
 	r := New()
 	r.slow = 20 * time.Millisecond
 	calls := 0
@@ -680,7 +673,7 @@ func TestAttackSlowBodyAnyWidth(t *testing.T) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
-		time.Sleep(60 * time.Millisecond)
+		synctest.Sleep(60 * time.Millisecond)
 		return Result{Text: "x", Reason: Rendered}
 	}
 	if res := r.Render(context.Background(), "slow", 80, Dark); res.Reason != TooSlow {

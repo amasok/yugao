@@ -10,7 +10,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 var sgrRe = regexp.MustCompile("\x1b\\[[0-9;:]*m")
@@ -323,6 +326,10 @@ func TestRenderPanicIsRaw(t *testing.T) {
 // Spec: a body that takes longer than the limit to draw is shown raw while it draws, is never
 // drawn again, and the drawing never takes more than one goroutine however often it is read.
 func TestRenderSlowBodyOneGoroutine(t *testing.T) {
+	synctest.Test(t, slowBodyOneGoroutine)
+}
+
+func slowBodyOneGoroutine(t *testing.T) {
 	r := New()
 	r.wait, r.slow = 30*time.Millisecond, 60*time.Millisecond
 	release := make(chan struct{})
@@ -351,7 +358,7 @@ func TestRenderSlowBodyOneGoroutine(t *testing.T) {
 	if res := r.Render(ctx, "light", 40, Dark); res.Reason != Waiting {
 		t.Fatalf("light: %+v", res)
 	}
-	time.Sleep(2 * r.slow)
+	synctest.Sleep(2 * r.slow)
 	close(release)
 	if res := r.Render(ctx, "light", 40, Dark); res.Reason != Rendered || res.Text != "drawn light" {
 		t.Fatalf("light after: %+v", res)
@@ -438,12 +445,8 @@ func TestRenderContextCancel(t *testing.T) {
 
 func waitGoroutines(t *testing.T, base int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for runtime.NumGoroutine() > base {
-		if time.Now().After(deadline) {
-			t.Fatalf("goroutines %d, base %d", runtime.NumGoroutine(), base)
-		}
-		time.Sleep(5 * time.Millisecond)
+	if !await.Poll(func() bool { return runtime.NumGoroutine() <= base }) {
+		t.Fatalf("goroutines %d, base %d", runtime.NumGoroutine(), base)
 	}
 }
 

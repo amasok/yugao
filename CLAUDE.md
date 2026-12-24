@@ -44,7 +44,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/env` | プロセスの環境 (環境変数・`PATH`・ホーム) の読み口 `Env` (`OS()`・`Map`)。`LookPath`・`Command` は渡した `Env` の `PATH` で探し、その変数で動かす。`os.Getenv`・`exec.Command` などを呼んでよいのはここだけで、`env.OS()` を作るのは `cmd/yugao` の `main`・`wire` の `newOptions`・`xdg` だけ (`archtest/env_test.go`、`openspec/changes/archive/2026-12-14-test-env/`) |
 | `internal/xdg` | 設定・データの置き場所 (XDG ベースディレクトリ)。環境は `Env` から。テストの中では本物のフォルダを返さない |
 | `internal/archtest` / `internal/testguard` | 層と依存の向き・`TestMain` 隔離の自動検証。app の書くユースケースが書く前に `actor.Check` を通ること (`writers_test.go`)、app の `Approve*`・`Prepare*` が呼んでよい所の表にあること (`publish_test.go`) も見る (#326) |
-| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`) | テスト専用の偽のサービスと、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture` (使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ。呼ばないと `Env` が止める)、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
+| `internal/testsupport` (`fakehttp`・`fakegithub`・`storefile`・`gitfixture`・`testenv`・`await`) | テスト専用の偽のサービスと、出来事を待つ `await` (`time.Sleep` を使ってよいのはこの中だけ。`archtest/sleep_test.go`、ADR 0123)、移行済みの store をテストごとにコピーする `storefile`、一時ディレクトリに git のリポジトリを作る `gitfixture` (使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ。呼ばないと `Env` が止める)、テストごとの `Env` (ホームと XDG を一時フォルダに) を作る `testenv`。本番のコードからは import しない (`archtest`) |
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 

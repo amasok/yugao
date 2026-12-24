@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 func openerName() string {
@@ -17,6 +17,14 @@ func openerName() string {
 		return "open"
 	}
 	return "xdg-open"
+}
+
+// openersEnd waits until every opener started (one that should not have been) has ended:
+// what it does is done. Open waits for each in a goroutine of its own. For the tests that
+// run alone (not t.Parallel).
+func openersEnd(t *testing.T) {
+	t.Helper()
+	await.Until(t, "the end of the openers", func() bool { return !await.Running("created by github.com/amasok/yugao/internal/browser.") })
 }
 
 // An opener in the current folder (through "." or a relative or empty element of the Env's
@@ -41,7 +49,7 @@ func TestAttackOpenRefusesTheCurrentFolder(t *testing.T) {
 			t.Errorf("PATH %q: OpenLoopback succeeded", p)
 		}
 	}
-	time.Sleep(100 * time.Millisecond)
+	openersEnd(t)
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("the opener of the current folder ran")
 	}
@@ -72,7 +80,7 @@ func TestAttackOpenerEnvironmentAndRefusals(t *testing.T) {
 			t.Errorf("OpenLoopback(%q) accepted", u)
 		}
 	}
-	time.Sleep(100 * time.Millisecond)
+	openersEnd(t)
 	if _, err := os.Stat(out); err == nil {
 		t.Fatal("a refused URL started the opener")
 	}
@@ -81,13 +89,11 @@ func TestAttackOpenerEnvironmentAndRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b []byte
-	for range 200 {
+	await.Until(t, "the opener", func() (ok bool) {
 		var err error
-		if b, err = os.ReadFile(out); err == nil {
-			break
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
+		b, err = os.ReadFile(out)
+		return err == nil
+	})
 	if got, want := string(b), "https://example.com/a|env|unset\n"; got != want {
 		t.Fatalf("the opener saw %q, want %q", got, want)
 	}

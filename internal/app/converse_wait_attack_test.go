@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on WaitMessages (list_messages' wait_sec, #241): rows written straight in the
@@ -69,10 +70,9 @@ func TestWaitMessagesAttackHiddenAndBrokenRowsDoNotWake(t *testing.T) {
 		t.Fatalf("from now: %+v %v", res, err)
 	}
 	// A real user's say after them wakes it, with the broken rows left out.
-	ch2 := f.waitAsync(base.ID, 10*time.Second)
-	time.Sleep(200 * time.Millisecond)
+	ch2 := f.waitAsync(t, base.ID, 10*time.Second)
 	said := f.say(t, "user", "real")
-	a := <-ch2
+	a := ch2.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || a.res.Cursor != said.ID {
 		t.Fatalf("got %+v %v", a.res, a.err)
 	}
@@ -202,15 +202,13 @@ func TestWaitMessagesAttackManyWaitersOneSay(t *testing.T) {
 	f := publishedReviewed(t, false)
 	first := f.say(t, "agent", "first")
 	const n = 8
-	chans := make([]<-chan waitAnswer, n)
-	for i := range chans {
-		chans[i] = f.waitAsync(first.ID, 15*time.Second)
+	waits := make([]*waiter[readmodel.Messages], n)
+	for i := range waits {
+		waits[i] = f.waitAsync(t, first.ID, 20*time.Second)
 	}
-	time.Sleep(300 * time.Millisecond)
 	said := f.say(t, "user", "one")
-	for i, ch := range chans {
-		a := <-ch
-		if a.err != nil || a.res.Status != readmodel.MessagesSaid || a.res.Cursor != said.ID {
+	for i, a := range waits {
+		if a.end(t); a.err != nil || a.res.Status != readmodel.MessagesSaid || a.res.Cursor != said.ID {
 			t.Errorf("waiter %d: %+v %v", i, a.res, a.err)
 		}
 	}
@@ -226,6 +224,9 @@ func TestWaitMessagesAttackCursorChainWhileSaying(t *testing.T) {
 	var wg sync.WaitGroup
 	var sent []string
 	errs := make(chan error, total)
+	var mu sync.Mutex
+	seen := map[string]int{}
+	times := func(id string) int { mu.Lock(); defer mu.Unlock(); return seen[id] }
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -240,20 +241,29 @@ func TestWaitMessagesAttackCursorChainWhileSaying(t *testing.T) {
 				return
 			}
 			sent = append(sent, m.ID)
-			time.Sleep(time.Duration(i%4) * 7 * time.Millisecond)
+			// Some come one after another, some once a wait gave the last (the user's, which
+			// ends it): the says and the waits are mixed however fast each is.
+			if i%4 == 3 && w == pubUser && !await.Poll(func() bool { return times(m.ID) > 0 }) {
+				errs <- fmt.Errorf("message %d was not read", i)
+				return
+			}
 		}
 	}()
-	seen := map[string]int{}
+	q := *f.query
+	q.waitPoll = 5 * time.Millisecond
 	after := start.ID
 	deadline := time.Now().Add(40 * time.Second)
-	for len(seen) < total && time.Now().Before(deadline) {
-		res, err := f.query.WaitMessages(context.Background(), pubMCP, f.change, after, 2*time.Second)
+	for got := 0; got < total && time.Now().Before(deadline); {
+		res, err := q.WaitMessages(context.Background(), pubMCP, f.change, after, 2*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}
+		mu.Lock()
 		for _, m := range res.Messages {
 			seen[m.ID]++
 		}
+		got = len(seen)
+		mu.Unlock()
 		after = res.Cursor
 	}
 	wg.Wait()

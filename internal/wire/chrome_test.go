@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/workspace"
 )
@@ -40,7 +42,33 @@ type fakeChrome struct {
 	id      int
 }
 
-func startChrome(t *testing.T, repos *ChromeRepos) *fakeChrome {
+// chromePorts are what the host works with: *ChromeRepos, or it with its readings counted.
+type chromePorts interface {
+	chromehost.Repos
+	chromehost.Limiter
+}
+
+// countedReads counts the readings of the stores that ended (the watch's, once the test
+// asks for nothing).
+type countedReads struct {
+	*ChromeRepos
+	n atomic.Int64
+}
+
+func (c *countedReads) Read(ctx context.Context, repo string, fn func(chromehost.Reader) error) error {
+	defer c.n.Add(1)
+	return c.ChromeRepos.Read(ctx, repo, fn)
+}
+
+// looked waits until the watch looked twice from now on: the second time, at least, it began
+// after now.
+func (c *countedReads) looked(t *testing.T) {
+	t.Helper()
+	was := c.n.Load()
+	await.Until(t, "two looks of the watch", func() bool { return c.n.Load() >= was+2 })
+}
+
+func startChrome(t *testing.T, repos chromePorts) *fakeChrome {
 	t.Helper()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
@@ -277,11 +305,12 @@ func TestChromeTellsNewHead(t *testing.T) {
 	if _, _, err := f.s.Review.StartThread(ctx, user, app.CommentInput{Change: string(f.change.ID), Path: "b.go", Side: "RIGHT", Line: 1, Body: "q"}); err != nil {
 		t.Fatal(err)
 	}
-	c := startChrome(t, f.repos)
+	repos := &countedReads{ChromeRepos: f.repos}
+	c := startChrome(t, repos)
 	c.ok("hello", map[string]any{"version": "1.2.3"})
 	c.ok("watch", map[string]any{"prs": []any{map[string]any{"repo": "octo/hello", "pr": 2}}})
 	before := c.ok("talks", pr2(nil))
-	time.Sleep(3 * time.Second) // the watch has seen what is there
+	repos.looked(t) // the watch has seen what is there
 	for len(c.events) > 0 {
 		<-c.events
 	}
@@ -353,7 +382,7 @@ func TestChromeReadsOnly(t *testing.T) {
 	t.Parallel()
 	f := newChromeFix(t)
 	setVar(t, "PATH", t.TempDir()) // no git, no gh
-	repos := NewChromeRepos(WithEnv(tenv(t)))
+	repos := &countedReads{ChromeRepos: NewChromeRepos(WithEnv(tenv(t)))}
 	t.Cleanup(repos.Close)
 	before, err := f.s.DataVersion(ctx)
 	if err != nil {
@@ -364,7 +393,7 @@ func TestChromeReadsOnly(t *testing.T) {
 	c.ok("talks", pr2(nil))
 	c.ok("read", pr2(nil))
 	c.ok("sent", pr2(map[string]any{"mark": markOf(1)}))
-	time.Sleep(2500 * time.Millisecond) // the watch looked twice
+	repos.looked(t)
 	if after, err := f.s.DataVersion(ctx); err != nil || after != before {
 		t.Errorf("data_version %d, then %d (%v)", before, after, err)
 	}

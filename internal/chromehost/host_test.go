@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -21,6 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
@@ -395,15 +397,11 @@ func TestCheckBounds(t *testing.T) {
 	}
 	first := make(chan error, 1)
 	go func() { first <- do() }()
-	for {
+	await.Until(t, "the first check reading the diff", func() bool {
 		f.mu.Lock()
-		n := f.diffs
-		f.mu.Unlock()
-		if n == 1 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+		defer f.mu.Unlock()
+		return f.diffs == 1
+	})
 	if err := do(); err == nil || refusalOf(err).Kind != KindBusy {
 		t.Errorf("two at once: %v", err)
 	}
@@ -440,7 +438,9 @@ func (r *readCount) Read(ctx context.Context, repo string, fn func(Reader) error
 }
 
 // Of two lists sent one right after the other, the later is watched.
-func TestWatchTheLaterList(t *testing.T) {
+func TestWatchTheLaterList(t *testing.T) { synctest.Test(t, watchTheLaterList) }
+
+func watchTheLaterList(t *testing.T) {
 	f := &readCount{fakeRepo: &fakeRepo{}}
 	s := startSession(t, Options{Version: "1", Repos: f, Writes: f, tick: time.Millisecond})
 	for i := range 100 {
@@ -448,9 +448,9 @@ func TestWatchTheLaterList(t *testing.T) {
 		s.send(`{"id":2,"cmd":"watch","prs":[]}`)
 		s.next()
 		s.next()
-		time.Sleep(10 * time.Millisecond) // a look begun before ends
+		synctest.Wait() // a look begun before ends
 		was := f.n.Load()
-		time.Sleep(10 * time.Millisecond)
+		synctest.Sleep(10 * time.Millisecond)
 		if now := f.n.Load(); now != was {
 			t.Fatalf("time %d: the list before is watched: %d readings, then %d", i, was, now)
 		}

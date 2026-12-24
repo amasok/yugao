@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The attacks on the TUI's socket (Issue #217, tui-open design.md 2・3 章, 8 章).
@@ -139,7 +141,7 @@ func TestAttackReplacedByLink(t *testing.T) {
 	if err := os.Symlink(victim, srv.path); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { _, r, _ := d.counts(); return r == 1 })
+	await.Until(t, "the socket made again", func() bool { _, r, _ := d.counts(); return r == 1 })
 	if fi, err := os.Lstat(srv.path); err != nil || fi.Mode().Type() != os.ModeSocket {
 		t.Fatalf("the path after remaking: %v %v", fi, err)
 	}
@@ -551,10 +553,11 @@ func TestAttackRateOrder(t *testing.T) {
 func TestAttackConcurrentOpens(t *testing.T) {
 	t.Parallel()
 	dir := sockDir(t)
-	d := &fakeDesk{delay: 5 * time.Millisecond}
+	var opened, many, empty atomic.Int32
+	// The first places are held until four fill the server and another is closed at once.
+	d := &fakeDesk{hold: func() { await.Poll(func() bool { return empty.Load() > 0 }) }}
 	srv := startServer(t, dir, self(""), d, defaultTiming)
 	var wg sync.WaitGroup
-	var opened, many, empty atomic.Int32
 	for range 6 {
 		wg.Add(1)
 		go func() {
@@ -627,7 +630,7 @@ func TestAttackContextEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel()
-	waitFor(t, func() bool {
+	await.Until(t, "no answer after the context's end", func() bool {
 		c, err := net.DialTimeout("unix", srv.path, 100*time.Millisecond)
 		if err != nil {
 			return true

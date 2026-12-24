@@ -87,6 +87,7 @@ func TestAttackReadOnlyWhileWriting(t *testing.T) {
 	}
 	defer w.Close()
 	stop := make(chan struct{})
+	begun := make(chan struct{}, 1) // a reading begins: a write goes with it
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -95,7 +96,7 @@ func TestAttackReadOnlyWhileWriting(t *testing.T) {
 			select {
 			case <-stop:
 				return
-			default:
+			case <-begun:
 			}
 			_, err := w.db.Exec(change+`(?,'mine','main',?,'o','o','o','user',0,'open','t','agent:cli','x',?)`,
 				fmt.Sprintf("c%d", i), fmt.Sprintf("b%d", i), fmt.Sprintf("2026-01-01T00:%02d:%02d.000000000Z", i/60%60, i%60))
@@ -103,7 +104,6 @@ func TestAttackReadOnlyWhileWriting(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			time.Sleep(time.Millisecond)
 		}
 	}()
 	var rg sync.WaitGroup
@@ -112,6 +112,10 @@ func TestAttackReadOnlyWhileWriting(t *testing.T) {
 		go func() {
 			defer rg.Done()
 			for range 15 {
+				select {
+				case begun <- struct{}{}:
+				default:
+				}
 				if _, err := readSummary(t, c); err != nil {
 					t.Errorf("read while writing: %v", err)
 					return

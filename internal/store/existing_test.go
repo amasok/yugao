@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/repopath"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The stores the cross-repo view opens without making them
@@ -96,6 +97,10 @@ func rawExec(t testing.TB, c string, stmts ...string) {
 // locks it (SQLITE_BUSY_RECOVERY, #127).
 func rawDSN(c string) string { return "file:" + Path(c) + "?_pragma=busy_timeout(60000)" }
 
+// busyCallback is SQLite's wait for a lock another holds (busy_timeout), for await.Blocked.
+// By its name, not its state: it sleeps in Go on macOS, in a system call on Linux.
+const busyCallback = "_sqliteDefaultBusyCallback("
+
 // rawExec waits for a lock another connection holds, instead of failing.
 func TestRawExecWaitsWhenBusy(t *testing.T) {
 	t.Parallel()
@@ -109,7 +114,10 @@ func TestRawExecWaitsWhenBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(200*time.Millisecond, func() { tx.Rollback() })
+	go func() {
+		await.Poll(func() bool { return await.Blocked(busyCallback, "store.rawExec(", "store.TestRawExecWaitsWhenBusy(") })
+		tx.Rollback()
+	}()
 	rawExec(t, c, `CREATE TABLE waited (x)`)
 	rawExecOne(t, c, `INSERT INTO waited VALUES (1)`)
 }
@@ -722,7 +730,10 @@ func TestOpenMigrateFromIsOneTransaction(t *testing.T) {
 			s, err := OpenInRepo(bg, foundAt(c))
 			other <- opened{s, err}
 		}()
-		time.Sleep(200 * time.Millisecond) // the other open waits for the write lock
+		// The other open waits for the write lock (or was told that it is busy).
+		await.Until(t, "the other open waiting", func() bool {
+			return len(other) > 0 || await.Blocked(busyCallback, "store.OpenInRepo(", "store.TestOpenMigrateFromIsOneTransaction")
+		})
 	}
 	s, err := o.openMigrateFrom(bg, foundAt(c), 3)
 	if err != nil {

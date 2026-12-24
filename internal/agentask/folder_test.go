@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/privfile"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 var (
@@ -30,25 +31,34 @@ func fastFolder(t *testing.T, timeout time.Duration) (*folder, string) {
 	return &folder{open: open, timeout: timeout, poll: 10 * time.Millisecond, settle: 50 * time.Millisecond}, dir
 }
 
+// questionIn waits for the question in dir and returns its path ("": none came).
+func questionIn(dir string) string {
+	var q string
+	await.Poll(func() bool {
+		if qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md")); len(qs) == 1 {
+			q = qs[0]
+		}
+		return q != ""
+	})
+	return q
+}
+
 // answerWith waits for the question in dir and answers it by a rename, as the receiver
 // is told to; it sends the question it read.
 func answerWith(t *testing.T, dir, answer string) <-chan string {
 	t.Helper()
 	got := make(chan string, 1)
 	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				b, _ := os.ReadFile(qs[0])
-				tmp := filepath.Join(dir, ".answer.tmp")
-				_ = os.WriteFile(tmp, []byte(answer), 0o600)
-				_ = os.Rename(tmp, strings.TrimSuffix(qs[0], ".question.md")+".answer.md")
-				got <- string(b)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+		q := questionIn(dir)
+		if q == "" {
+			got <- ""
+			return
 		}
-		got <- ""
+		b, _ := os.ReadFile(q)
+		tmp := filepath.Join(dir, ".answer.tmp")
+		_ = os.WriteFile(tmp, []byte(answer), 0o600)
+		_ = os.Rename(tmp, strings.TrimSuffix(q, ".question.md")+".answer.md")
+		got <- string(b)
 	}()
 	return got
 }
@@ -79,17 +89,14 @@ func TestFolderQuestionIs0600(t *testing.T) {
 	f, dir := fastFolder(t, 10*time.Second)
 	mode := make(chan os.FileMode, 1)
 	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				fi, _ := os.Lstat(qs[0])
-				mode <- fi.Mode()
-				_ = os.WriteFile(strings.TrimSuffix(qs[0], ".question.md")+".answer.md", []byte("ok"), 0o600)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+		q := questionIn(dir)
+		if q == "" {
+			mode <- 0
+			return
 		}
-		mode <- 0
+		fi, _ := os.Lstat(q)
+		mode <- fi.Mode()
+		_ = os.WriteFile(strings.TrimSuffix(q, ".question.md")+".answer.md", []byte("ok"), 0o600)
 	}()
 	if _, err := f.Ask(context.Background(), "q"); err != nil {
 		t.Fatal(err)
@@ -115,13 +122,8 @@ func TestFolderAnswerSymlinkRefused(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "secret")
 	_ = os.WriteFile(outside, []byte("secret"), 0o600)
 	go func() {
-		for range 500 {
-			qs, _ := filepath.Glob(filepath.Join(dir, "ask-*.question.md"))
-			if len(qs) == 1 {
-				_ = os.Symlink(outside, strings.TrimSuffix(qs[0], ".question.md")+".answer.md")
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
+		if q := questionIn(dir); q != "" {
+			_ = os.Symlink(outside, strings.TrimSuffix(q, ".question.md")+".answer.md")
 		}
 	}()
 	_, err := f.Ask(context.Background(), "q")

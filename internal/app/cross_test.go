@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // The cross-repo view's use case (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.4, 6.3, 7
@@ -354,16 +355,10 @@ func TestCrossRowsDoNotWaitForAHungStore(t *testing.T) {
 		t.Errorf("the hung store was read %d times", calls)
 	}
 	close(release)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if r := c.Peek(context.Background(), "r00"); r.Status == readmodel.CrossOK && !r.Stale {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("not read again after it came back")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	await.Until(t, "the store read again after it came back", func() bool {
+		r := c.Peek(context.Background(), "r00")
+		return r.Status == readmodel.CrossOK && !r.Stale
+	})
 }
 
 // A sync whose store does not come back is left: the round goes on to the other
@@ -410,19 +405,11 @@ func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
 // waitNotHung waits until no sync of names is left running (Cross.hung).
 func waitNotHung(t *testing.T, c *Cross, names ...string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	await.Until(t, fmt.Sprintf("the syncs of %v no longer hung after they came back", names), func() bool {
 		c.mu.Lock()
-		hung := slices.ContainsFunc(names, func(n string) bool { return c.hung[n] })
-		c.mu.Unlock()
-		if !hung {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("still hung after it came back: %v", names)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		defer c.mu.Unlock()
+		return !slices.ContainsFunc(names, func(n string) bool { return c.hung[n] })
+	})
 }
 
 func TestCrossOrgRefusedMemoryAndManualRetry(t *testing.T) {

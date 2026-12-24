@@ -91,10 +91,7 @@ func (w *watchFx) stop() {
 }
 
 // settle lets time pass and waits for the watch to sleep again.
-func settle(d time.Duration) {
-	time.Sleep(d)
-	synctest.Wait()
-}
+func settle(d time.Duration) { synctest.Sleep(d) }
 
 // bodyAsked is whether a query after the first n asked for a body (of a pull request or a
 // comment).

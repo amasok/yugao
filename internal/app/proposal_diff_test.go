@@ -215,12 +215,11 @@ func TestGitHubThreadTalk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ch := f.waitAsync(ms.Cursor, 10*time.Second)
-	time.Sleep(200 * time.Millisecond)
+	ch := f.waitAsync(t, ms.Cursor, 10*time.Second)
 	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, "こう直します", 1); err != nil {
 		t.Fatal(err)
 	}
-	a := <-ch
+	a := ch.end(t)
 	if a.err != nil || a.res.Status != readmodel.MessagesSaid || len(a.res.Messages) != 1 {
 		t.Fatalf("wait = %+v %v", a.res, a.err)
 	}

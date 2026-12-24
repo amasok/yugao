@@ -272,15 +272,9 @@ func TestWaitEndsOnRequest(t *testing.T) {
 	if err != nil || res.Status != readmodel.WaitTimeout || res.Requests != 1 {
 		t.Fatalf("a request queued before the wait: %+v %v", res, err)
 	}
-	done := make(chan readmodel.WaitResult, 1)
-	go func() {
-		res, err := f.query.Wait(ctx, pubMCP, f.change, 20*time.Second, WaitOptions{AfterPublish: true})
-		if err != nil {
-			t.Error(err)
-		}
-		done <- res
-	}()
-	time.Sleep(300 * time.Millisecond)
+	w := startWait(t, f.query, f.st, func(q *Query) (readmodel.WaitResult, error) {
+		return q.Wait(ctx, pubMCP, f.change, 20*time.Second, WaitOptions{AfterPublish: true})
+	})
 	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "review_note_unused"}); err == nil {
 		t.Fatal("an unknown kind was asked")
 	}
@@ -298,12 +292,7 @@ func TestWaitEndsOnRequest(t *testing.T) {
 	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "reply", Threads: []string{line.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case res := <-done:
-		if res.Status != readmodel.WaitRequest || res.Requests != 1 || res.NextAction == "" {
-			t.Errorf("the wait = %+v", res)
-		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("the wait did not end on the request")
+	if res := w.end(t).res; w.err != nil || res.Status != readmodel.WaitRequest || res.Requests != 1 || res.NextAction == "" {
+		t.Errorf("the wait = %+v, %v", res, w.err)
 	}
 }

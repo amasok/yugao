@@ -3,7 +3,6 @@ package wire
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -33,11 +32,9 @@ func TestAttackTrailerLinkedByLatestAgents(t *testing.T) {
 	if _, err := s.Review.Reply(ctx, mcp, string(th.ID), "一つ目に答える"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1100 * time.Millisecond)
 	if _, err := s.Review.Reply(ctx, other, string(th2.ID), "二つ目に答える"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1100 * time.Millisecond)
 	if _, err := s.Review.Reply(ctx, mcp, string(th.ID), "また一つ目"); err != nil {
 		t.Fatal(err)
 	}

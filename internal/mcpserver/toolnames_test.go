@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -447,19 +446,7 @@ func TestPrefixedWaitsAtOnce(t *testing.T) {
 			errs <- err
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.srv.busy.mu.Lock()
-		n := f.srv.busy.n[waitsKey]
-		f.srv.busy.mu.Unlock()
-		if n == maxWaits {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits running", n)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	seats(t, f.srv, maxWaits)
 	res := call(t, f.cs, "zz_wait_for_review", map[string]any{"change": out.Change.ID, "timeout_sec": 1}, nil)
 	if !res.IsError || !strings.Contains(text(res), "同時に多すぎます") {
 		t.Fatalf("one more: %s", text(res))

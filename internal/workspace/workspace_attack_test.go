@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on the registration and the looking under the folder (cross-repo-view design.md 3-4).
@@ -72,13 +74,22 @@ func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
 	if err := os.Chtimes(lock, old, old); err != nil {
 		t.Fatal(err)
 	}
+	ours, err := os.Lstat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() { done <- x.f.Add([]Repo{{Name: "a"}}) }()
-	select {
-	case err := <-done:
+	held := await.Poll(func() bool {
+		return len(done) > 0 || await.Blocked("[sleep", "filelock.", "workspace.TestAttackLiveLockIsNotTakenOverByAge")
+	})
+	if len(done) > 0 || !held {
 		unlock()
-		t.Fatalf("Add went on while the lock was held (err = %v)", err)
-	case <-time.After(300 * time.Millisecond):
+		t.Fatalf("Add went on while the lock was held (err = %v)", <-done)
+	}
+	// A waiter that removed the file sleeps first too, and gets a new one at its next try.
+	if now, err := os.Lstat(lock); err != nil || !os.SameFile(ours, now) {
+		t.Errorf("the lock's file was removed or replaced while held (err = %v)", err)
 	}
 	unlock()
 	if err := <-done; err != nil {

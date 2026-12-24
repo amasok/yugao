@@ -7,15 +7,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // fakeStart is an Env whose PATH holds a fake open and xdg-open (with a display) that
 // write the URL they are given to a file, and a function that reads the URLs opened: it
-// waits (up to 5 seconds) until there are n, as the opener is started and not waited for.
+// waits (await.Max at most) until there are n, as the opener is started and not waited for.
 func fakeStart(t *testing.T) (env.Env, func(n int) []string) {
 	t.Helper()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
@@ -31,9 +31,9 @@ func fakeStart(t *testing.T) (env.Env, func(n int) []string) {
 	e := env.Map(map[string]string{"PATH": bin, "DISPLAY": ":0"})
 	return e, func(n int) []string {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			var got []string
+		var got []string
+		await.Poll(func() bool {
+			got = nil
 			des, _ := os.ReadDir(log)
 			for _, de := range des {
 				b, _ := os.ReadFile(filepath.Join(log, de.Name()))
@@ -41,11 +41,9 @@ func fakeStart(t *testing.T) (env.Env, func(n int) []string) {
 					got = append(got, s)
 				}
 			}
-			if len(got) >= n || time.Now().After(deadline) {
-				return got
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+			return len(got) >= n
+		})
+		return got
 	}
 }
 

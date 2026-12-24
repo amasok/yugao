@@ -53,7 +53,7 @@ func TestListMessagesWaitSec(t *testing.T) {
 		mustCall(t, f.cs, "list_messages", map[string]any{"change": id, "after": ms.Cursor, "wait_sec": 20}, &got)
 		done <- got
 	}()
-	time.Sleep(300 * time.Millisecond)
+	waits(t, "app.pollUntil[")
 	m, err := f.user.Review.Say(context.Background(), actor.UserTUI, app.SayInput{Change: id, Body: "ねえ"})
 	if err != nil {
 		t.Fatal(err)
@@ -85,19 +85,7 @@ func TestListMessagesWaitSharesWaits(t *testing.T) {
 			errs <- err
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.srv.busy.mu.Lock()
-		n := f.srv.busy.n[waitsKey]
-		f.srv.busy.mu.Unlock()
-		if n == maxWaits {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%d waits running", n)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	seats(t, f.srv, maxWaits)
 	for _, c := range []struct {
 		tool string
 		args map[string]any

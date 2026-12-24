@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // Attacks on list_events (#197, openspec/changes/archive/2026-12-17-external-tools tasks.md 2.7): the bounds of
@@ -155,7 +156,6 @@ func TestEventsAttackLimitOneClockBack(t *testing.T) {
 // 4. wait_sec: with no since it waits for what comes after now (not what is already there),
 // returns early with the event, and ends at its time with the position and no event.
 func TestEventsAttackWaitWithoutSince(t *testing.T) {
-	t.Parallel()
 	f := newReposFix(t, `"acme/web"`)
 	cs := connect(t, &Server{Version: "test", Repos: f.book(t, nil)}, "c")
 	evmPut(t, f.web.Dir, evmQueued(f.webID, evmT)) // before: not returned
@@ -169,7 +169,8 @@ func TestEventsAttackWaitWithoutSince(t *testing.T) {
 		t.Fatalf("cursor after the timeout %q %v", none.Cursor, err)
 	}
 	go func() {
-		time.Sleep(700 * time.Millisecond)
+		// Its position is read before it waits.
+		await.Poll(func() bool { return await.Blocked("[select", "app.(*EventFollow).Next(") })
 		evmPut(t, f.web.Dir, evmHanded(f.webID, evmT))
 	}()
 	start = time.Now()

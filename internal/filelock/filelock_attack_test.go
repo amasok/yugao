@@ -3,6 +3,7 @@
 package filelock
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,9 +13,10 @@ import (
 	"time"
 )
 
-// A helper process: HELPER=hold takes the lock, prints "locked" and sleeps; HELPER=count
-// adds one to the counter file 25 times, each under the lock, with a pause between the
-// read and the write.
+// A helper process: HELPER=hold takes the lock, prints "locked" and holds it until its
+// standard input ends; HELPER=count adds one to the counter file 25 times, each under the
+// lock, reading it over and over between the read and the write (another holder at once
+// would write meanwhile).
 func TestHelperProcess(t *testing.T) {
 	switch os.Getenv("FILELOCK_HELPER") {
 	case "hold":
@@ -22,7 +24,7 @@ func TestHelperProcess(t *testing.T) {
 			os.Exit(3)
 		}
 		os.Stdout.WriteString("locked\n")
-		time.Sleep(time.Minute)
+		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	case "count":
 		path, counter := os.Getenv("FILELOCK_PATH"), os.Getenv("FILELOCK_COUNTER")
@@ -33,7 +35,11 @@ func TestHelperProcess(t *testing.T) {
 			}
 			b, _ := os.ReadFile(counter)
 			n, _ := strconv.Atoi(string(b))
-			time.Sleep(time.Millisecond)
+			for range 50 {
+				if again, _ := os.ReadFile(counter); string(again) != string(b) {
+					os.Exit(5) // written by another holder
+				}
+			}
 			os.WriteFile(counter, []byte(strconv.Itoa(n+1)), 0o600)
 			u()
 		}
@@ -77,6 +83,11 @@ func TestAttackLockDeadHolderFreeAtOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.lock")
 	c := helper(t, "hold", "FILELOCK_PATH="+path)
 	out, _ := c.StdoutPipe()
+	in, err := c.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
 	}

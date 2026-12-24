@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // sockDir is a short private folder for the sockets (a socket's path is at most 103 bytes).
@@ -41,7 +42,7 @@ type fakeDesk struct {
 	state   string
 	why     string
 	refusal string
-	delay   time.Duration
+	hold    func() // Deliver answers once it returns (nil: at once)
 	got     []string
 	inside  bool
 	scope   string
@@ -79,9 +80,11 @@ func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string, 
 		target += " tab:" + p.Tab
 	}
 	d.got = append(d.got, from+" "+target)
-	state, why, ref, delay := d.state, d.why, d.refusal, d.delay
+	state, why, ref, hold := d.state, d.why, d.refusal, d.hold
 	d.mu.Unlock()
-	time.Sleep(delay)
+	if hold != nil {
+		hold()
+	}
 	if state == "" && ref == "" {
 		state = StateOpened
 	}
@@ -259,28 +262,38 @@ func TestServerRate(t *testing.T) {
 func TestServerFifthConnection(t *testing.T) {
 	t.Parallel()
 	dir := sockDir(t)
-	srv := startServer(t, dir, self(""), &fakeDesk{}, defaultTiming)
+	release := make(chan struct{})
+	d := &fakeDesk{hold: func() { <-release }}
+	srv := startServer(t, dir, self(""), d, defaultTiming)
 	var held []net.Conn
+	defer func() {
+		close(release)
+		for _, c := range held {
+			_ = c.SetReadDeadline(time.Now().Add(await.Max))
+			if got, err := bufio.NewReader(c).ReadString('\n'); got != `{"state":"opened"}`+"\n" {
+				t.Errorf("one of the four = %q, %v", got, err)
+			}
+			c.Close()
+		}
+	}()
 	for range maxConns {
 		c, err := net.Dial("unix", srv.path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		held = append(held, c)
-	}
-	defer func() {
-		for _, c := range held {
-			c.Close()
+		if _, err := c.Write([]byte(openLine("cli", "acme/api#1") + "\n")); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	time.Sleep(100 * time.Millisecond)
+	}
+	await.Until(t, "four being answered", func() bool { n, _, _ := d.counts(); return n == maxConns })
 	c, err := net.Dial("unix", srv.path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	_, _ = c.Write([]byte(infoLine + "\n"))
-	_ = c.SetReadDeadline(time.Now().Add(time.Second))
+	_ = c.SetReadDeadline(time.Now().Add(await.Max))
 	got, err := bufio.NewReader(c).ReadString('\n')
 	if got != "" || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("fifth = %q, %v (want closed)", got, err)
@@ -324,7 +337,7 @@ func TestServerNameLock(t *testing.T) {
 	if _, err := os.Lstat(laneSock(dir, "prj-security")); err == nil {
 		t.Error("the socket is left")
 	}
-	// A look with LOCK_SH for 60ms while the next starts.
+	// A look with LOCK_SH, over once the next start met it and waits to try again.
 	f, err := os.OpenFile(laneLock(dir, "prj-security"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -333,11 +346,15 @@ func TestServerNameLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		time.Sleep(60 * time.Millisecond)
+		await.Poll(func() bool {
+			return await.Blocked("[sleep", "tuiopen.(*Server).lockLane", "tuiopen.TestServerNameLock(")
+		})
 		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
 	}()
-	again, err := serve(context.Background(), dir, self("prj-security"), &fakeDesk{}, defaultTiming)
+	tm := defaultTiming
+	tm.lockGap = 300 * time.Millisecond // time for the goroutine above on a loaded machine
+	again, err := serve(context.Background(), dir, self("prj-security"), &fakeDesk{}, tm)
 	if err != nil {
 		t.Fatalf("after the first: %v", err)
 	}
@@ -356,7 +373,7 @@ func TestServerRemakes(t *testing.T) {
 	if err := os.Remove(srv.path); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { _, r, _ := d.counts(); return r == 1 })
+	await.Until(t, "the socket made again", func() bool { _, r, _ := d.counts(); return r == 1 })
 	if got := raw(t, srv.path, infoLine, true); !strings.HasPrefix(got, `{"info"`) {
 		t.Fatalf("after remaking: %s", got)
 	}
@@ -367,21 +384,10 @@ func TestServerRemakes(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(srv.path, "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { _, _, g := d.counts(); return g == 1 })
+	await.Until(t, "the socket given up", func() bool { _, _, g := d.counts(); return g == 1 })
 	if lockHeld(laneLock(dir, "n1")) {
 		t.Error("the name is still held")
 	}
-}
-
-func waitFor(t *testing.T, ok func() bool) {
-	t.Helper()
-	for range 300 {
-		if ok() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("not in time")
 }
 
 // A socket of the user's own left at the path (a TUI gone) is removed first; another file

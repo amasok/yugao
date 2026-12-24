@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // A reading of a repository given up on (out of time) that still runs is not joined by
@@ -65,17 +66,13 @@ func TestPlannedReadsGivenUpIsNotJoined(t *testing.T) {
 		t.Errorf("worktrees read %d times while the first ran", n)
 	}
 	close(block)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	await.Until(t, "the repository read again after the first ended", func() bool {
 		p := reads.Read(ctx, f, h)
-		if len(p.Rows) == 1 {
-			break
-		}
-		if note(p) != plannedRepoRunning() || time.Now().After(deadline) {
+		if len(p.Rows) != 1 && note(p) != plannedRepoRunning() {
 			t.Fatalf("after the first ended = %+v", p)
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return len(p.Rows) == 1
+	})
 	if n := f.count(); n != 2 {
 		t.Errorf("worktrees read %d times, want 2", n)
 	}
