@@ -128,6 +128,84 @@ func TestScreenKindNotWrittenIsRefused(t *testing.T) {
 	}
 }
 
+// Discarding a group throws away link_pr's own proposal.
+func TestGroupDiscardLink(t *testing.T) {
+	t.Parallel()
+	f := linkable(t)
+	proposals := func() string {
+		return f.query1(t, `SELECT count(*) FROM link_proposals WHERE change_id = '`+f.change+`'`)
+	}
+	out := f.groupOne(t, readmodel.ScreenLink, "")
+	if proposals() != "1" {
+		t.Fatal("no proposal to throw away")
+	}
+	if err := f.groups().Discard(context.Background(), pubUser, out.GroupID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := proposals(); n != "0" {
+		t.Errorf("%s proposals stay", n)
+	}
+}
+
+// The browser's screens to respond and to review open again after a send that failed.
+func TestWebScreenApprovesAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	again := func(t *testing.T, f *sendFix, change, kind string) readmodel.Screen {
+		t.Helper()
+		f.exec(t, `UPDATE outbox SET state = 'failed' WHERE change_id = '`+change+`'`)
+		in, err := f.publish.WebScreenAgain(ctx, actor.UserWeb, change, kind, WebPicks{})
+		if err != nil || !in.Screen.Opens {
+			t.Fatalf("%s does not open again: %v, %v", kind, in.Screen.WhyNot, err)
+		}
+		return in.Preview
+	}
+	t.Run("respond_pr", func(t *testing.T) {
+		t.Parallel()
+		f, pv := respondScreen(t)
+		if _, err := f.publish.ApproveRespond(ctx, pubUser, pv); err != nil {
+			t.Fatal(err)
+		}
+		if pv, ok := again(t, f, f.change, readmodel.ScreenRespond).(readmodel.RespondPreview); !ok || !pv.Reapprove {
+			t.Errorf("not one approved again: %v", ok)
+		}
+	})
+	t.Run("review_pr", func(t *testing.T) {
+		t.Parallel()
+		w, pv := reviewScreen(t)
+		if _, err := w.publish.ApproveReview(ctx, pubUser, pv); err != nil {
+			t.Fatal(err)
+		}
+		if pv, ok := again(t, w.sendFix, w.id, readmodel.ScreenReview).(readmodel.ReviewPreview); !ok || !pv.Reapprove {
+			t.Errorf("not one approved again: %v", ok)
+		}
+	})
+}
+
+// The browser's screen to respond opens with what cannot be stacked put out.
+func TestWebScreenUnpicksBlocked(t *testing.T) {
+	t.Parallel()
+	f, pv := respondScreen(t)
+	f.hub.setPending(1, &hubPending{id: "PRR_p", commit: pv.GitHubOID})
+	f.publish.WithSendMode(readmodel.SendPending)
+	in, err := f.publish.WebScreenAgain(context.Background(), actor.UserWeb, f.change, readmodel.ScreenRespond, WebPicks{})
+	if err != nil || in.Preview == nil {
+		t.Fatalf("does not open: %v, %v", in.Screen.WhyNot, err)
+	}
+	blocked, got := 0, in.Preview.(readmodel.RespondPreview)
+	for _, r := range got.Replies {
+		if got.BlockedBody(r) {
+			blocked++
+			if r.Selected {
+				t.Errorf("%s is picked", r.ThreadID)
+			}
+		}
+	}
+	if blocked == 0 {
+		t.Error("nothing is blocked: the test shows nothing")
+	}
+}
+
 // Picks are put only on the kinds that have some, a cleanup only on the screen to merge.
 func TestApplyWebPicksOfOtherKinds(t *testing.T) {
 	t.Parallel()

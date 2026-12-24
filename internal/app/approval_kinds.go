@@ -22,7 +22,8 @@ type screenKind struct {
 	name string   // readmodel.Screen*
 	op   actor.Op // what the writer who approves it needs
 	// group and web: it may be approved in a group, and in the browser. (Whether this one
-	// screen may be is asked besides: webui's whyNotWeb.)
+	// screen may be is asked besides: webui's whyNotWeb. kindsOf must not give the browser's
+	// list a kind with web false: its screen is an error there.)
 	group, web bool
 	// is reports whether a screen is of this kind: a value of its very type.
 	is func(readmodel.Screen) bool
