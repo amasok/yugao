@@ -170,24 +170,6 @@ func TestRemoveStaleKnock(t *testing.T) {
 	})
 }
 
-func TestRemoveOwn(t *testing.T) {
-	d := shortDir(t)
-	f := filepath.Join(d, "f")
-	if err := os.WriteFile(f, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	RemoveOwn(f)
-	if !exists(f) {
-		t.Error("a file that is not a socket was removed")
-	}
-	p := filepath.Join(d, "s")
-	deadSocket(t, p)
-	RemoveOwn(p)
-	if exists(p) {
-		t.Error("the socket is left")
-	}
-}
-
 // pair is a connection served by ln and the caller's end of it.
 func pair(t *testing.T, ln *Listener, p string) (server, client *net.UnixConn) {
 	t.Helper()
@@ -308,8 +290,8 @@ func TestServeBoundsAndClose(t *testing.T) {
 func TestListenerCloseKeepsWhatIsPutInItsPlace(t *testing.T) {
 	t.Run("a file", func(t *testing.T) {
 		ln, p := listen(t, shortDir(t))
-		if !ln.Same() || ln.Path() != p {
-			t.Fatalf("same %v, path %q", ln.Same(), ln.Path())
+		if !ln.Same() || ln.path != p {
+			t.Fatalf("same %v, path %q", ln.Same(), ln.path)
 		}
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)

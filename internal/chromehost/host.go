@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/ratewindow"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -92,8 +93,7 @@ type host struct {
 	out sync.Mutex // the output: one message at a time
 
 	checking sync.Mutex // a check runs (the diffs too)
-	checksMu sync.Mutex
-	checks   []time.Time // the last minute's
+	checks   ratewindow.Window
 
 	diffs []keptDiff // the newest last; under checking
 
@@ -440,20 +440,9 @@ func (h *host) check(ctx context.Context, q request) (any, error) {
 
 // takeCheck counts one check, unless there were checksPerMinute in the last minute.
 func (h *host) takeCheck() error {
-	h.checksMu.Lock()
-	defer h.checksMu.Unlock()
-	now := h.o.now()
-	kept := h.checks[:0]
-	for _, t := range h.checks {
-		if d := now.Sub(t); d >= 0 && d < time.Minute {
-			kept = append(kept, t)
-		}
+	if retry, ok := h.checks.Take(h.o.now(), ratewindow.Limit{N: checksPerMinute, Per: time.Minute}); !ok {
+		return &Refusal{Kind: KindRate, RetryAfter: retry}
 	}
-	h.checks = kept
-	if len(kept) >= checksPerMinute {
-		return &Refusal{Kind: KindRate, RetryAfter: time.Minute - now.Sub(kept[0])}
-	}
-	h.checks = append(kept, now)
 	return nil
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/safefile"
+	"github.com/amasok/yugao/internal/strictjson"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -234,9 +235,7 @@ func oursJSON(path string) bool {
 		return false
 	}
 	var h nativeHost
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	return d.Decode(&h) == nil && h.Name == HostName && h.Type == "stdio" && filepath.Base(h.Path) == "host" &&
+	return strictjson.Bytes(b, &h) == nil && h.Name == HostName && h.Type == "stdio" && filepath.Base(h.Path) == "host" &&
 		len(h.Origins) == 1 && strings.HasPrefix(h.Origins[0], "chrome-extension://")
 }
 

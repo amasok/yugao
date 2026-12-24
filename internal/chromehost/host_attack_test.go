@@ -266,7 +266,8 @@ func TestAttackWatchAgainKeepsWhatIsKnown(t *testing.T) {
 	}
 }
 
-// A clock set back does not stop checks for longer than the bound.
+// A clock set back lets no more checks through (#354), and the wait told is no longer than the
+// bound. (The host's own clock, time.Now, does not see the clock set: it is not held up.)
 func TestAttackCheckClockBack(t *testing.T) {
 	now := time.Unix(10000, 0)
 	h := &host{o: Options{now: func() time.Time { return now }}}
@@ -275,8 +276,40 @@ func TestAttackCheckClockBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	now = now.Add(-time.Hour)
-	if err := h.takeCheck(); err != nil && refusalOf(err).RetryAfter > time.Minute {
-		t.Errorf("an hour back: retry after %v", refusalOf(err).RetryAfter)
+	start := now
+	for _, back := range []time.Duration{time.Nanosecond, time.Hour} {
+		now = start.Add(-back)
+		if err := h.takeCheck(); err == nil || refusalOf(err).Kind != KindRate || refusalOf(err).RetryAfter != time.Minute {
+			t.Errorf("%s back: %v", back, err)
+		}
+	}
+	now = start.Add(time.Minute - time.Nanosecond)
+	if err := h.takeCheck(); err == nil || refusalOf(err).RetryAfter != time.Nanosecond {
+		t.Errorf("just before the minute: %v", err)
+	}
+	now = start.Add(time.Minute)
+	if err := h.takeCheck(); err != nil {
+		t.Errorf("a minute after: %v", err)
+	}
+}
+
+// How a message's JSON is read (#354): the command's own keys as they are spelt, those of
+// what is inside of any case (encoding/json's), the last of a key twice.
+func TestRequestKeys(t *testing.T) {
+	for in, ok := range map[string]bool{
+		`{"id":1,"cmd":"talks","repo":"acme/api","pr":7}`:                  true,
+		`{"id":1,"cmd":"talks","repo":"x/y","repo":"acme/api","pr":7}`:     true,
+		`{"id":1,"cmd":"talks","Repo":"acme/api","pr":7}`:                  false,
+		`{"id":1,"cmd":"talks","repo":"acme/api","pr":7}]`:                 false,
+		`{"id":1,"cmd":"watch","prs":[{"repo":"acme/api","pr":7}]}`:        true,
+		`{"id":1,"cmd":"watch","prs":[{"Repo":"acme/api","PR":7}]}`:        true,
+		`{"id":1,"cmd":"watch","prs":[{"repo":"acme/api","pr":7,"x":1}]}`:  false,
+		`{"id":1,"cmd":"talks","repo":"acme/api","pr":7,"x":1}`:            false,
+		`{"id":1,"cmd":"talks","repo":"acme/api","pr":7,"mark":"a","x":1}`: false,
+	} {
+		q, err := parse([]byte(in))
+		if (err == nil) != ok || ok && q.Repo != "acme/api" && (len(q.PRs) != 1 || q.PRs[0].Repo != "acme/api") {
+			t.Errorf("%s = %+v %v", in, q, err)
+		}
 	}
 }

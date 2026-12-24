@@ -119,7 +119,6 @@ type Reads interface {
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
-	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)

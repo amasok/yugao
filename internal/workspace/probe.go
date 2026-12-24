@@ -10,7 +10,7 @@ import (
 
 // probe is how the files are looked at: whose they must be, and what the tests put
 // between the looks (openspec/changes/archive/2026-12-14-test-env design-tests.md 3 章). Folder and Registry
-// hold one; the functions without an owner (FindRepo, RepoWorktrees, Locate) use osProbe.
+// hold one; the functions without an owner (FindRepo, Locate) use osProbe.
 type probe struct {
 	uid int // the user whose files are trusted
 	// stat and lstat look at a path read from a file (the tests record the paths).

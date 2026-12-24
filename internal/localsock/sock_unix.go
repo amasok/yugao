@@ -32,9 +32,6 @@ type Listener struct {
 	fi   fs.FileInfo
 }
 
-// Path is the socket's path.
-func (l *Listener) Path() string { return l.path }
-
 // Same reports whether the socket at the path is still the one Listen made (a socket of
 // the user's own, the same device and inode): one removed or put in its place is not.
 func (l *Listener) Same() bool {
@@ -161,14 +158,6 @@ func passingKnockError(err error) bool {
 		}
 	}
 	return false
-}
-
-// RemoveOwn removes p when it is still a socket of the user's own (the listener's close
-// removes it already; this is the second look).
-func RemoveOwn(p string) {
-	if fi, err := os.Lstat(p); err == nil && OwnSocket(fi) {
-		_ = os.Remove(p)
-	}
 }
 
 // ReadLine reads the one line of a request on conn: the peer's uid is checked before

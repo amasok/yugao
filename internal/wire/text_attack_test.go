@@ -63,7 +63,7 @@ func TestAttackReasonErrorShape(t *testing.T) {
 	if en := i18n.Message(i18n.En, i18n.Errorf(tKeyUnusable, reasonError{store.ErrBusy})); en == "" || i18n.HasJapanese(en) {
 		t.Errorf("wrapped reasonError in English: %q", en)
 	}
-	if !errors.Is(errMissing, errMissing) || errors.Is(errMissing, ErrNoAgent) {
+	if !errors.Is(errMissing, errMissing) || errors.Is(errMissing, ErrOtherCommonDir) {
 		t.Error("errors.Is on the sentinels")
 	}
 	if got := i18n.Message(i18n.Ja, errMissing); got != "見つかりません" {

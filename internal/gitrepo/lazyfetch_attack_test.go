@@ -98,8 +98,6 @@ func TestAttackOtherReadsDoNotFetchInPartialClone(t *testing.T) {
 			check("Locate")
 			TopLevel(ctx, osEnv, l.dst)
 			check("TopLevel")
-			RepoName(ctx, osEnv, l.dst)
-			check("RepoName")
 			repo.Subjects(ctx, []string{l.c1, l.c2, l.c3})
 			check("Subjects")
 			repo.Commits(ctx, l.c1, l.c2)

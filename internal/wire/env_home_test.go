@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/env"
-	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
@@ -38,22 +37,6 @@ func TestOptionsHomeFromTheEnv(t *testing.T) {
 	mine := t.TempDir()
 	if h := newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": mine}))}).home; h != mine {
 		t.Errorf("the Env's HOME: home %q, want %q", h, mine)
-	}
-}
-
-// Without a home, [agent]'s ~/ is not expanded (to the process's home or any): the asker
-// is refused, as before when the home was not known.
-func TestAskerNoHomeInTheEnv(t *testing.T) {
-	t.Parallel()
-	e := noHomeEnv(t)
-	for name, a := range map[string]settings.AgentConfig{
-		"command":      {Command: []string{"~/bin/agent"}},
-		"exchange_dir": {ExchangeDir: "~/exchange"},
-	} {
-		_, err := Asker(settings.Config{Agent: a}, WithEnv(e))
-		if err == nil || !strings.Contains(err.Error(), "ホームフォルダが分かりません") {
-			t.Errorf("%s: %v, want the no-home error", name, err)
-		}
 	}
 }
 

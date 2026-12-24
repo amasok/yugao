@@ -19,7 +19,7 @@
 | `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のとき。スレッドの全部に答えて番が自動で戻ったあとも 1 回だけ受け、そのラウンドのまとめにする。そのあいだに次の指摘が渡されていれば、前のラウンドのまとめとして受け、番はエージェントのまま) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ。待っている間にユーザーが agent に頼むと `status: "request"` で終わる (終了コード 0。`--json` の `requests` は待っている頼みごとの数) |
-| `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。設定のコマンドは動かさない (下の「review ask」) |
+| `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。エージェントは動かさない (下の「review ask」) |
 
 ### review describe (PR を出したあと)
 
@@ -67,7 +67,7 @@ yugao review refs feature/retry --unset asana --json
 
 ### review ask (まとめた文章を出す)
 
-`yugao review ask` は、TUI の `A` がエージェントに渡すのと同じ形の文章 (前置き・印で囲んだ材料・質問) を標準出力に出します。**設定 `[agent]` のコマンドは動かしません** (`[agent]` がなくても使えます)。CLI はエージェントの入り口なので、ここから別のエージェントを動かすと、エージェントがエージェントを呼ぶ輪になり、時間と費用が見えなくなるためです。何も書きません。
+`yugao review ask` は、エージェントに聞くための文章 (前置き・印で囲んだ材料・質問) を標準出力に出します。**エージェントは動かしません。** CLI はエージェントの入り口なので、ここから別のエージェントを動かすと、エージェントがエージェントを呼ぶ輪になり、時間と費用が見えなくなるためです。何も書きません。
 
 - 材料は `--thread` (スレッド)・`--path`/`--line` (差分の範囲、今の head) のどちらか 1 つ。どちらもなければ変更全体。`--thread` と `--path` を一緒に渡すと断ります。
 - 質問は `--question` (`-q`) か、標準入力 (端末でないとき)。2,000 文字まで。
@@ -78,7 +78,7 @@ yugao review refs feature/retry --unset asana --json
 yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)" && claude -p --tools "" --strict-mcp-config)
 ```
 
-道具を持つ `claude -p` をリポジトリの中で動かすと、TUI が付けている守り (空の一時フォルダ・道具なし・トークンを外した環境) を自分で外すことになります。材料にはほかの人の PR の文章が入ります。
+道具を持つ `claude -p` をリポジトリの中で動かすと、材料に紛れた指示に従って、リポジトリを書き換えたりコマンドを動かしたりすることがあります。材料にはほかの人の PR の文章が入ります。
 
 ## thread
 
@@ -112,7 +112,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 - 発言は 64 KiB まで。`--path`・`--line` は差分の行を指すとき (今の head の側の、hunk の中の行だけ)。
 - 1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消えます (ユーザーの発言は消えません)。
-- `messages` は、設定のコマンドの答え (`agent:ask`) を出しません。`kind` は `say`・`discarded` (ユーザーが捨てた提案の文)・`edited` (ユーザーが直して受け入れた提案の、もとの文)・`accepted`・`request`。
+- `messages` は、以前の設定のコマンドの答え (`agent:ask`) を出しません。`kind` は `say`・`discarded` (ユーザーが捨てた提案の文)・`edited` (ユーザーが直して受け入れた提案の、もとの文)・`accepted`・`request`。
 - `--after` に前に読んだ最後の発言の id を渡すと、その後だけを読みます。
 
 ## agent (頼みごと)

@@ -145,7 +145,7 @@ func TestProbeUIDRegistryFromFolders(t *testing.T) {
 	}
 }
 
-// The functions with no owner (FindRepo, RepoWorktrees, Locate) look as the user, and a
+// The functions with no owner (FindRepo, Locate) and a Registry look as the user, and a
 // probe with another uid sees nothing of what they find.
 func TestProbeUIDOsProbeIsTheUser(t *testing.T) {
 	t.Parallel()
@@ -167,7 +167,7 @@ func TestProbeUIDOsProbeIsTheUser(t *testing.T) {
 	if got := Locate([]string{base}, "acme/api"); len(got) != 1 || got[0].Err != nil {
 		t.Errorf("Locate = %+v", got)
 	}
-	if _, err := RepoWorktrees(p, pl(".worktrees"), os.Getenv("HOME"), ""); err != nil {
+	if _, err := repoWorktrees(p, pl(".worktrees"), os.Getenv("HOME"), ""); err != nil {
 		t.Errorf("RepoWorktrees: %v", err)
 	}
 

@@ -7,13 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/strictjson"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -231,7 +231,7 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 		return nil, err
 	}
 	var doc webCredentialsDoc
-	if err := strictJSON(b, &doc); err != nil || len(doc.Credentials) == 0 {
+	if err := strictjson.Bytes(b, &doc); err != nil || len(doc.Credentials) == 0 {
 		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, shown(path), ErrWebCredentialsBroken)
 	}
 	ok, err := w.key.Verify(signedCredentials(doc.Credentials), doc.MAC)
@@ -242,7 +242,7 @@ func (w *WebCredentials) read() ([]webauthn.Credential, error) {
 		return nil, ErrWebCredentialsSignature
 	}
 	var list []webCredentialJSON
-	if err := strictJSON(doc.Credentials, &list); err != nil || len(list) > MaxWebCredentials {
+	if err := strictjson.Bytes(doc.Credentials, &list); err != nil || len(list) > MaxWebCredentials {
 		return nil, i18n.Errorf(tWebCredsIn, webCredentialsWhat, shown(path), ErrWebCredentialsBroken)
 	}
 	out := make([]webauthn.Credential, 0, len(list))
@@ -337,17 +337,4 @@ func fromJSON(j webCredentialJSON) (webauthn.Credential, error) {
 		aaguid = nil
 	}
 	return webauthn.Credential{ID: id, PublicKey: pub, Alg: j.Alg, SignCount: j.SignCount, AAGUID: aaguid, CreatedAt: j.CreatedAt}, nil
-}
-
-// strictJSON decodes b into v, refusing unknown fields and anything after the value.
-func strictJSON(b []byte, v any) error {
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil {
-		return err
-	}
-	if _, err := d.Token(); err != io.EOF {
-		return errors.New("trailing data")
-	}
-	return nil
 }

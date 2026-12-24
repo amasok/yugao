@@ -194,7 +194,7 @@ func TestWorktreesPlacesUnreadableLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(closed, 0o755) })
-	w, err := RepoWorktrees(b.Dir, Places{closed, good}, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := repoWorktrees(b.Dir, Places{closed, good}, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestWorktreesPlacesUnreadableLeftOut(t *testing.T) {
 	for i := range nine {
 		nine[i] = filepath.Join(good, fmt.Sprint(i))
 	}
-	if _, err := RepoWorktrees(b.Dir, nine, os.Getenv("HOME"), ""); err == nil {
+	if _, err := repoWorktrees(b.Dir, nine, os.Getenv("HOME"), ""); err == nil {
 		t.Error("nine places looked in")
 	}
 }

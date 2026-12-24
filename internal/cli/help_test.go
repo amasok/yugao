@@ -235,7 +235,7 @@ func allHelpRoot() *cobra.Command {
 	root.AddCommand(ApprovalCommand(nil))
 	AddApprovalList(root, nil)
 	AddApprovalGroup(root, nil)
-	root.AddCommand(EventsCommand(nil))
+	root.AddCommand(EventsCommandWithReviews(nil, nil))
 	return root
 }
 

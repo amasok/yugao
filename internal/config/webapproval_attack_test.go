@@ -51,12 +51,12 @@ func TestAttackWebApprovalOffWithAnyRefusal(t *testing.T) {
 	for name, extra := range map[string]string{
 		"reviewers": "[review]\nreviewers = [\"not a name!\"]\n",
 		"send":      "[review]\nsend = \"wild\"\n",
-		"agent":     "[agent]\ncommand = [\"\"]\n",
+		"agent":     "[agent]\nauto_request = \"wild\"\n",
 	} {
 		writeConfig(t, "[web_approval]\nenabled = true\n"+extra)
 		cfg, err := Load(env.OS())
 		if err == nil {
-			continue // that setting is valid in this build; nothing to check
+			t.Errorf("%s: not refused", name)
 		}
 		if cfg.WebApproval.Enabled {
 			t.Errorf("%s: enabled with %v", name, err)
@@ -65,7 +65,7 @@ func TestAttackWebApprovalOffWithAnyRefusal(t *testing.T) {
 }
 
 // Enabled from another user's file, from a group- or world-writable file, and through a
-// link to such a file does not count; the agent's command is unaffected by this flag.
+// link to such a file does not count.
 func TestAttackWebApprovalFileOwnershipAndLinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("modes")

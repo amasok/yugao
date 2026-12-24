@@ -14,6 +14,20 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
+// forget stops handing out the copies kept for the repository at common, so that it is read
+// again as a new process would.
+func (c *storeCache) forget(common string) {
+	c.mu.Lock()
+	var remove []string
+	for _, k := range append([]storeKey(nil), c.order...) {
+		if k.common == common {
+			remove = append(remove, c.dropLocked(k)...)
+		}
+	}
+	c.mu.Unlock()
+	removeAll(remove)
+}
+
 // forgeLoose puts content under oid's loose object in the repository at gitDir, as a
 // sandbox that can write .git could: git reads it without checking its hash. The checked
 // copies kept for the repository are let go (#179), so that what is read next is checked

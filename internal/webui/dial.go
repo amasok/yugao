@@ -4,7 +4,6 @@ package webui
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/strictjson"
 )
 
 // The opener's side of the socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.2・2.3):
@@ -111,9 +111,7 @@ func exchange(ctx context.Context, conn *net.UnixConn, req socketRequest) (socke
 		return socketAnswer{}, socketError(l, CodeBadAnswer)
 	}
 	var a socketAnswer
-	dec := json.NewDecoder(bytes.NewReader(line))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil || a.V != 1 {
+	if err := strictjson.Bytes(line, &a); err != nil || a.V != 1 {
 		return socketAnswer{}, socketError(l, CodeBadAnswer)
 	}
 	if a.Error == CodeOtherHome {

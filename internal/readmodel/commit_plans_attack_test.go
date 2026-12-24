@@ -26,7 +26,7 @@ func TestApprovalCommitPlansBounded(t *testing.T) {
 	}
 	in := ApprovalScreenIn{Kind: ScreenPublish, AsOf: approvalAt, Publish: &PublishPreview{Repo: "octo/api", Commits: cs}}
 	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, visible, nil, ApprovalSchemaVersion)
-	if n := ApprovalSize(a); n > MaxApprovalOutput {
+	if n := jsonSize(a); n > MaxApprovalOutput {
 		t.Fatalf("%d bytes", n)
 	}
 	p := a.Screens[0].Push

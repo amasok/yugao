@@ -35,7 +35,7 @@ type pair [2]string
 type screen struct {
 	title pair
 	open  pair     // how one gets there
-	texts []string // variables of internal/tui
+	texts []string // variables of internal/tui: texts, or a keyTable (which has no label)
 	label pair     // the screen's name at the head of a line, dropped
 	subs  []sub
 	under map[string]pair // the texts whose lines are a part of this name
@@ -76,7 +76,7 @@ var screens = []screen{
 	{title: pair{"openspec", "openspec"}, open: pair{"タブ `4`。", "Tab `4`."},
 		texts: []string{"tSpecHelp"}, label: pair{"openspec", "openspec"}},
 	{title: pair{"agent (エージェントとの会話)", "agent (the talk with the agent)"}, open: pair{"タブ `5`。`A` でも開きます。", "Tab `5`, or `A`."},
-		texts: []string{"tConvHelp"}, label: pair{"agent", "agent"}},
+		texts: []string{"agentKeys"}},
 	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"概要かダッシュボードの行で `@`。", "`@` on the overview or on a row of the dashboard."},
 		texts: []string{"tAskKeys", "tAskKeysTheirs"}},
 	{title: pair{"スレッド", "Thread"}, open: pair{"ローカルのスレッドの上で `enter`。", "`enter` on a local thread."},
@@ -234,11 +234,11 @@ func main() {
 }
 
 func run(root string, check bool) error {
-	texts, err := readTexts(filepath.Join(root, "internal/tui"))
+	texts, tables, err := readTexts(filepath.Join(root, "internal/tui"))
 	if err != nil {
 		return err
 	}
-	if left := missing(texts); len(left) > 0 {
+	if left := missing(texts, tables); len(left) > 0 {
 		return fmt.Errorf("key lists of internal/tui in no table of scripts/helpkeys (add them to screens, or to notKeys): %s", strings.Join(left, ", "))
 	}
 	for l, name := range pages {
@@ -281,20 +281,22 @@ func page(old string, texts map[string]pair, l int) (string, error) {
 	return head + startMark + "\n\n" + t + endMark + tail, nil
 }
 
-// readTexts is every i18n.New("…", "…") held by a variable of the package in dir.
-func readTexts(dir string) (map[string]pair, error) {
+// readTexts is every i18n.New("…", "…") held by a variable of the package in dir, and every
+// keyTable as the text of its items; tables are the names of the latter.
+func readTexts(dir string) (out map[string]pair, tables map[string]bool, err error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string]pair{}
+	out, tables = map[string]pair{}, map[string]bool{}
+	lits := map[string]*ast.CompositeLit{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			v, ok := n.(*ast.ValueSpec)
@@ -305,13 +307,22 @@ func readTexts(dir string) (map[string]pair, error) {
 				if i < len(v.Values) {
 					if p, ok := newText(v.Values[i]); ok {
 						out[name.Name] = p
+					} else if t, ok := keyTable(v.Values[i]); ok {
+						lits[name.Name] = t
 					}
 				}
 			}
 			return true
 		})
 	}
-	return out, nil
+	for name, t := range lits { // (once every text is read)
+		p, err := tableText(t, out)
+		if err != nil {
+			return nil, nil, fmt.Errorf("the key table %s: %w", name, err)
+		}
+		out[name], tables[name] = p, true
+	}
+	return out, tables, nil
 }
 
 // newText is the pair of a call of i18n.New.
@@ -592,8 +603,9 @@ func quote(keys string) string {
 	})
 }
 
-// missing are the key lists of internal/tui the tables leave out, sorted.
-func missing(texts map[string]pair) []string {
+// missing are the key lists of internal/tui (its keyTables, and the texts named like a
+// list) the tables leave out, sorted.
+func missing(texts map[string]pair, tables map[string]bool) []string {
 	used := map[string]bool{}
 	for _, s := range screens {
 		for _, t := range s.texts {
@@ -602,7 +614,7 @@ func missing(texts map[string]pair) []string {
 	}
 	var out []string
 	for name := range texts {
-		if strings.Contains(name, "Help") && !used[name] && !notKeys[name] {
+		if (tables[name] || strings.Contains(name, "Help")) && !used[name] && !notKeys[name] {
 			out = append(out, name)
 		}
 	}

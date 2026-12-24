@@ -151,9 +151,6 @@ func (i GroupItem) Excluded() bool { return !i.ExcludedAt.IsZero() }
 // Approved reports whether the item was approved.
 func (i GroupItem) Approved() bool { return !i.ApprovedAt.IsZero() }
 
-// Waits reports whether the item still waits in its group: neither excluded nor approved.
-func (i GroupItem) Waits() bool { return !i.Excluded() && !i.Approved() }
-
 // The errors of groups.
 var (
 	ErrBadGroupID     = i18n.Errorf(tBadGroupID)

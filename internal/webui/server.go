@@ -29,6 +29,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/ratewindow"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
@@ -166,8 +167,9 @@ type Server struct {
 	usedAt time.Time // the last use (the start, a POST, a read, a token used)
 
 	// sockCalls are the socket's requests of the last minute (design-open.md 2.3).
-	sockMu    sync.Mutex
-	sockCalls []time.Time
+	sockCalls ratewindow.Window
+	// pickCalls are the picks of the last second (PickRate).
+	pickCalls ratewindow.Window
 
 	// cross: the cross-repo `yugao web` (Options.Repos given).
 	cross bool
@@ -180,9 +182,8 @@ type Server struct {
 	stopped      bool
 	set          *screenSet // the open sections' screens together
 	lastRefresh  time.Time
-	lastBegin    time.Time   // the last begin that got past the choices' checks
-	lastFreed    time.Time   // the last cancel that let the begin's gap go
-	pickCalls    []time.Time // the picks of the last second (PickRate)
+	lastBegin    time.Time // the last begin that got past the choices' checks
+	lastFreed    time.Time // the last cancel that let the begin's gap go
 	session      *session
 	busy         bool
 	results      map[string]*outcome
@@ -323,15 +324,6 @@ func (s *Server) Origin() string { return s.origin }
 
 // Port is the port it listens on.
 func (s *Server) Port() int { return s.port }
-
-// Addrs are the addresses it listens on.
-func (s *Server) Addrs() []net.Addr {
-	out := make([]net.Addr, 0, len(s.lns))
-	for _, ln := range s.lns {
-		out = append(out, ln.Addr())
-	}
-	return out
-}
 
 // Done is closed when the server has stopped and dropped what it held.
 func (s *Server) Done() <-chan struct{} { return s.done }

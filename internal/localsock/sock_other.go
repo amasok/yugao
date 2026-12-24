@@ -16,9 +16,6 @@ const Supported = false
 // Listener is none here.
 type Listener struct{ *net.UnixListener }
 
-// Path is none.
-func (*Listener) Path() string { return "" }
-
 // Same is never.
 func (*Listener) Same() bool { return false }
 
@@ -33,9 +30,6 @@ func RemoveStale(string) error { return ErrUnsupported }
 
 // RemoveStaleWith is refused.
 func RemoveStaleWith(string, func(string) error) error { return ErrUnsupported }
-
-// RemoveOwn does nothing.
-func RemoveOwn(string) {}
 
 // ReadLine is refused.
 func ReadLine(*net.UnixConn, int, time.Duration, func(*net.UnixConn) (int, error)) ([]byte, error) {

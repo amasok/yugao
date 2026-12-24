@@ -95,7 +95,7 @@ func TestApprovalRewriteFits(t *testing.T) {
 		screens = append(screens, ApprovalScreenIn{Kind: ScreenEdit, Edit: &e})
 	}
 	a := ApprovalOf(approvalAt, mine(), screens, nil, nil, 2)
-	if n := ApprovalSize(a); n > MaxApprovalOutput {
+	if n := jsonSize(a); n > MaxApprovalOutput {
 		t.Fatalf("size = %d", n)
 	}
 	if e := a.Screens[len(a.Screens)-1].Sends[0].Edit; e == nil || !e.After.BodyOmitted {

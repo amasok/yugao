@@ -181,7 +181,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// [keys]: every screen's inputs; the notes only on the first screen (input-keys
 	// design.md 3.1).
 	theme.inputKeys = inputKeys
-	notes := tui.InputKeyNotes(lang, inputKeys)
+	notes := startNotes(lang, cfg, inputKeys)
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -245,6 +245,16 @@ func tuiSettings(e env.Env) (settings.Config, map[string][]string, error) {
 		return cfg, nil, fmt.Errorf("%s: %w", config.FilePath(e), err)
 	}
 	return cfg, keys, nil
+}
+
+// startNotes are the notes on the settings to say when the first screen opens: those of
+// [keys] (keys, checked), then the lines of [agent] no longer used (#353).
+func startNotes(l i18n.Lang, cfg settings.Config, keys map[string][]string) []string {
+	notes := tui.InputKeyNotes(l, keys)
+	if cfg.AgentKeysUnused != "" {
+		notes = append(notes, cfg.AgentKeysUnused)
+	}
+	return notes
 }
 
 // repoOptions are the TUI's options on a repository's services.
@@ -319,7 +329,7 @@ type screenOptions struct {
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5); here is the
 // repository the TUI started in (nil: none; cross-repo-first design-inrepo.md); notes are
-// the notes of [keys] to say when it opens (tui.InputKeyNotes); moved is the cleanup it goes
+// the notes on the settings to say when it opens (startNotes); moved is the cleanup it goes
 // on with after leaving a work tree (nil: none, tui_move.go).
 func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, notes []string, moved *tui.Moved, extra ...wire.Option) error {
 	web := theme.web

@@ -17,8 +17,8 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
 | **Web の承認** | 本人確認 (WebAuthn) つきの承認、鍵の登録、challenge | 入り口: `internal/webui` / 確かめ: `internal/webauthn` (共有の型、標準ライブラリだけ) / ユースケース: `app` の web*.go / 鍵の一覧: `internal/approvalkey` (webcreds.go) | ADR 0112 |
 | **git 連携** (腐敗防止層) | git CLI の呼び出し、差分の解析、コミットと trailer の読み取り、ref の取得、fast-forward の push、他者の PR と早送りの fetch | `internal/gitrepo` | 1 |
 | **GitHub 連携** (腐敗防止層) | GraphQL のクエリと mutation、トークン (`gh` から借りる)、上限、エラーの見分け、GitHub の JSON の型 | `internal/github` (型はパッケージの各ファイル。`model` のサブパッケージはない) と、内側の型への翻訳の `internal/ghsync` | 1 |
-| **ホストのファイル** (腐敗防止層) | 登録 (`repos.toml`・`folders.toml`)、承認の鍵と取り消し、Web の鍵、GitHub の読みの回数、設定 (`config.toml`)、共有フォルダ、ファイルのロック | `internal/workspace`・`internal/approvalkey`・`internal/config`・`internal/privfile`・`internal/filelock` | — |
-| **外のコマンド** (腐敗防止層) | エージェントへの質問 (`[agent]` のコマンドか共有フォルダ)、`ghq root`、ブラウザ | `internal/agentask`・`internal/ghq`・`internal/browser` | — |
+| **ホストのファイル** (腐敗防止層) | 登録 (`repos.toml`・`folders.toml`)、承認の鍵と取り消し、Web の鍵、GitHub の読みの回数、設定 (`config.toml`)、ファイルのロック | `internal/workspace`・`internal/approvalkey`・`internal/config`・`internal/filelock` | — |
+| **外のコマンド** (腐敗防止層) | `ghq root`、ブラウザ | `internal/ghq`・`internal/browser` | — |
 | **ローカルの保存** | リポジトリごとの SQLite (`<git の共通ディレクトリ>/yugao/`、ADR 0106)、置き場所の確かめ、開き方・移行・排他、送り出しのロック、読み取りモデルへの写し | `internal/store` (表示用の型は `internal/readmodel`) | 1 |
 | **エージェント向け** (入り口) | MCP の道具、CLI の JSON、待ち受け、信用できない内容の示し方 | `internal/mcpserver`, `internal/cli` | 1 |
 | **表示** (入り口) | TUI の画面とキー、差分の描き方、Markdown の整形とプレビュー、利用者への知らせ方 | `internal/tui` (入り口の共通: `internal/mdrender`) | 1 |
@@ -54,7 +54,7 @@ yugao を、言葉と決まりがまとまる単位 (境界づけられたコン
                            └──────────────────────┘
 ```
 
-ポート (interface) はすべて `internal/app` で、使う側として定義する (ADR 0005)。例外は `agentask.Asker` で、TUI (入り口) が直接持ち、エージェントへの質問のユースケース (`app/ask.go`) は質問の文章を組み立てるだけ。逆向きに、入り口の `internal/webui` が app のポート `app.WebRegistrar` (TUI の `W` の鍵の登録) を実装する。
+ポート (interface) はすべて `internal/app` で、使う側として定義する (ADR 0005)。エージェントへの質問のユースケース (`app/ask.go`) は質問の文章を組み立てるだけで、エージェントは動かさない。逆向きに、入り口の `internal/webui` が app のポート `app.WebRegistrar` (TUI の `W` の鍵の登録) を実装する。
 
 adapter は app を import できない (archtest) ので、adapter の型・エラーから app の型・エラーへの最後の写しは `internal/wire` の小さな型が持つ: `wire.go` の `linkVerifier`・`agentCounter`・`keyAdapter`・`storeAdapter`、`status_reviews.go` の `othersGate`・`registryGate`、`cross.go` の `registryAdapter`・`registryPeeker`・`othersReader`・`syncers` など、`approval.go` の `readOnly`。例: `approvalkey.ErrNoKey` → `app.ErrNoKey`、`store.ErrSendLocked` → `app.ErrSendBusy`、承認の鍵がないときの `keyAdapter.Verify` は偽 (= 送らない)。これも腐敗防止層の一部で、安全に関わる写し (鍵がないときの扱い) を含む。
 
@@ -119,7 +119,6 @@ adapter は app を import できない (archtest) ので、adapter の型・エ
 | 鍵のファイル ⇔ 署名・取り消し・回数 | `internal/approvalkey` | `Signer`・`LinkVerifier`・`LinkSigner`・`TheirsSigner`・`WebCredentials`・`AgentSyncCounter`・`OthersGate` |
 | adapter の型・エラー ⇔ app の型・エラー | `internal/wire` (`keyAdapter`・`storeAdapter`・`linkVerifier`・`agentCounter`・`othersGate`・`registryAdapter`・`syncers` など) | (上のポートの実装) |
 | WebAuthn の応答 ⇔ 確かめた証 | `internal/webauthn` | (共有の型の関数) |
-| エージェントのコマンドの出力 ⇔ 答え | `internal/agentask` | `agentask.Asker` (TUI が持つ) |
 | 入り口 ⇔ 書き手 | 入り口 (TUI は `user:tui`、Web は `user:web`、CLI は `agent:cli`、MCP は `agent:mcp:<名前>`) | — |
 | 表の行 ⇔ 表示の型 | `internal/store` と app (表示用の型は `internal/readmodel`) | `Store`・`ReadTx`・`Tx` ほか |
 | 操作・状態 ⇔ 表示名 | 各パッケージの text.go (`internal/i18n` の組) と `internal/readmodel` | — |

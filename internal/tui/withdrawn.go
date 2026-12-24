@@ -184,19 +184,6 @@ func (t *agentTab) reasonedFlow(m *Model, e agentEntry, d reasonedDraft, w, room
 	return append(head, t.scrollFlow(body, max(room-1, 1), len(head), nil)...)
 }
 
-// withdrawnKeys is the keys' line on a row of the section.
-func (t *agentTab) withdrawnKeys(m *Model, e agentEntry) string {
-	switch {
-	case !e.foldRow() && e.th == nil:
-		return hintJoin(m.lang, tWdKeyRestore, tWdKeyFold)
-	case !e.foldRow():
-		return hintJoin(m.lang, tWdKeyRestore, tAgentKeyDiff, tWdKeyFold)
-	case t.wdOpen:
-		return hintJoin(m.lang, tWdKeyClose)
-	}
-	return hintJoin(m.lang, tWdKeyOpen)
-}
-
 // withdrawnKey takes the keys of a row of the section (design-screen.md 2 章); false: the
 // key is the tab's own.
 func (t *agentTab) withdrawnKey(m *Model, e agentEntry, s string) (tea.Cmd, bool) {

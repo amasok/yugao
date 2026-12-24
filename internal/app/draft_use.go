@@ -1,5 +1,7 @@
 package app
 
+import "github.com/amasok/yugao/internal/i18n"
+
 // DraftGiven is which inputs of a draft an agent gave (the MCP tool draft_reply, yugao thread
 // draft-reply). What counts as given (a text left empty, a flag set to 0) is the entry's.
 type DraftGiven struct {
@@ -34,6 +36,12 @@ const (
 	DraftThreadAndPlace                     // a thread and a place
 	DraftPlanAndPlace                       // a plan and a place: a plan is a thread's
 )
+
+var tDraftRefused = i18n.New("渡したものの組み合わせでは、下書きを作れません", "no draft can be made of the inputs given together")
+
+// ErrDraftRefused is the refusal in the words of no entry: what an entry says to a
+// DraftRefusal its own words do not have, so that it is refused all the same.
+var ErrDraftRefused = i18n.Errorf(tDraftRefused)
 
 // DraftUseOf is the use g asks for, or why it is none: the first of the refusals, in their
 // order. But for discard, what is missing is not looked at: the use cases refuse it.

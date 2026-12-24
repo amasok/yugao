@@ -28,7 +28,7 @@ English: [en/README.md](en/README.md) (getting started, install, use cases, work
 - [MCP サーバー](mcp.md): 道具 18 個 (`[mcp] repos` で許したほかのリポジトリを扱うときは 19 個) とプロンプト `ask_review`、`[mcp] repos`、ほかの人の PR、`sync_reviews`、上限、Docker Sandboxes (sbx)
 - [ブラウザで承認する](web.md): `yugao web` の有効にし方、TUI の `W` での鍵 (passkey) の登録、使い方、守り、ブラウザ
 - [Chrome から agent に聞く](chrome.md): `yugao chrome install`、行の下での聞き方、サイドパネル、表示の切り替え、GitHub の画面が変わったとき、版を上げるとき、守り
-- [エージェントに渡す進め方](agents.md): CLAUDE.md に貼るブロック、PR を出したあとの対応、ほかの人の PR、許可の設定、sbx で使う、レビューについてエージェントに聞く (`[agent]`)
+- [エージェントに渡す進め方](agents.md): CLAUDE.md に貼るブロック、PR を出したあとの対応、ほかの人の PR、許可の設定、sbx で使う、レビューについてエージェントに聞く
 
 ## しくみ
 

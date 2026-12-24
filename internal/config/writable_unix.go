@@ -11,8 +11,9 @@ import (
 )
 
 // writableByOthers reports whether config.toml (fi, from the open file) is not the user's
-// own, or can be written by its group or by anyone (design.md 2 章): then [agent] command,
-// which yugao runs, could have been put there by someone else.
+// own, or can be written by its group or by anyone: then the settings that let something
+// run or be sent ([agent] auto_request, [ui] editor, [web_approval], [mcp] repos, [review]
+// approve_proposal) could have been put there by someone else.
 func writableByOthers(fi fs.FileInfo) bool {
 	if fi.Mode().Perm()&0o022 != 0 {
 		return true

@@ -6,13 +6,6 @@
 // design is approved.
 package settings
 
-import (
-	"path/filepath"
-	"slices"
-	"strings"
-	"time"
-)
-
 // Config is all the settings.
 type Config struct {
 	UI     UIConfig     `toml:"ui"`
@@ -25,11 +18,12 @@ type Config struct {
 	ApproveProposalRefused string `toml:"-"`
 	// Merge is [merge]: what the screen to merge chooses at first (#258).
 	Merge MergeConfig `toml:"merge"`
-	// Agent is [agent]: the agent asked about a change, a diff range or a thread (Issue #35).
+	// Agent is [agent]: what yugao asks the watching agent by itself (#257).
 	Agent AgentConfig `toml:"agent"`
-	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
-	// written by someone else (internal/config sets it, and empties Agent.Command).
-	AgentRefused string `toml:"-"`
+	// AgentKeysUnused says that [agent] still has a key that is no longer used (command,
+	// exchange_dir or timeout, #353; "" when it has none): internal/config sets it, the
+	// values are not kept.
+	AgentKeysUnused string `toml:"-"`
 	// AutoRequestRefused says why [agent] auto_request is not taken ("" when it is):
 	// internal/config sets it, and turns it off, when config.toml can be written by someone
 	// else.
@@ -111,14 +105,8 @@ type WebApprovalConfig struct {
 	Enabled bool `toml:"enabled"`
 }
 
-// AgentConfig is [agent] (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design.md 2 章): how a
-// question is handed to an agent, by running Command (argv, no shell) or through the
-// shared folder ExchangeDir (one of the two), and how long the answer is waited for.
+// AgentConfig is [agent].
 type AgentConfig struct {
-	Command     []string `toml:"command"`
-	ExchangeDir string   `toml:"exchange_dir"`
-	// Timeout is a duration ("5m"); "" is DefaultAgentTimeout.
-	Timeout string `toml:"timeout"`
 	// AutoRequest is what yugao asks the watching agent by itself when a sync brings a new
 	// comment of an insider to the user's pull request (#257, openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 2 章): "off" (or "") nothing, "reply" for reply drafts.
@@ -141,56 +129,6 @@ func (c AgentConfig) AutoRequestMode() string {
 		return AutoRequestReply
 	}
 	return AutoRequestOff
-}
-
-// The bounds of [agent] timeout, and its default.
-const (
-	DefaultAgentTimeout = 5 * time.Minute
-	MinAgentTimeout     = 10 * time.Second
-	MaxAgentTimeout     = 30 * time.Minute
-)
-
-// TimeoutDuration is [agent] timeout as a duration: DefaultAgentTimeout when it is not set
-// or not a duration within the bounds (internal/config refuses those).
-func (c AgentConfig) TimeoutDuration() time.Duration {
-	d, err := time.ParseDuration(c.Timeout)
-	if err != nil || d < MinAgentTimeout || d > MaxAgentTimeout {
-		return DefaultAgentTimeout
-	}
-	return d
-}
-
-// ExpandedCommand is [agent] command with a leading "~/" of its first word replaced by the
-// home folder (nil when there is no command, or no home folder to expand it with: home is
-// "").
-func (c AgentConfig) ExpandedCommand(home string) []string {
-	if len(c.Command) == 0 {
-		return nil
-	}
-	out := slices.Clone(c.Command)
-	if strings.HasPrefix(out[0], "~/") {
-		if home == "" {
-			return nil
-		}
-		out[0] = filepath.Join(home, out[0][2:])
-	}
-	return out
-}
-
-// ExpandedExchangeDir is [agent] exchange_dir with a leading "~/" replaced by the home
-// folder ("" when it is not set, or there is no home folder to expand it with: home is "").
-func (c AgentConfig) ExpandedExchangeDir(home string) string {
-	d := c.ExchangeDir
-	if d == "" {
-		return ""
-	}
-	if d == "~" || strings.HasPrefix(d, "~/") {
-		if home == "" {
-			return ""
-		}
-		d = filepath.Join(home, strings.TrimPrefix(d, "~"))
-	}
-	return filepath.Clean(d)
 }
 
 // ReviewConfig is [review]: the reviews asked on GitHub.

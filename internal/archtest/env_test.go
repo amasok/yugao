@@ -1147,7 +1147,7 @@ func isParallelCall(s ast.Stmt, param string) bool {
 // wireOpens are wire's ways in that read the environment of their options: without
 // WithEnv they read the process's (and share its XDG folders with every test).
 func wireOpens(name string) bool {
-	return strings.HasPrefix(name, "Open") || name == "Locate" || name == "Asker"
+	return strings.HasPrefix(name, "Open") || name == "Locate"
 }
 
 // withEnvArg: one of call's arguments is, or holds, wire.WithEnv(…) (WithEnv(…) in wire's
@@ -1255,12 +1255,10 @@ func TestGood(t *testing.T) {
 	t.Parallel()
 	OpenCross(nil, "", WithEnv(nil))
 	Locate(nil, "", WithGitHubClient(nil), WithEnv(nil))
-	Asker(cfg, WithEnv(nil))
 	x.Open(nil, "")
 }
 func TestOpen(t *testing.T)   { t.Parallel(); OpenStatus(nil, "", WithStatusReviews()) }
 func TestLocate(t *testing.T) { t.Parallel(); Locate(nil, "") }
-func TestAsker(t *testing.T)  { t.Parallel(); Asker(cfg) }
 func TestOpts(t *testing.T)   { t.Parallel(); OpenMCP(nil, "", opts...) }
 `
 	fset := token.NewFileSet()
@@ -1269,7 +1267,7 @@ func TestOpts(t *testing.T)   { t.Parallel(); OpenMCP(nil, "", opts...) }
 		t.Fatal(err)
 	}
 	got := parallelBreaks(fset, []*ast.File{f}, nil)
-	want := []string{"OpenStatus without WithEnv", "Locate without WithEnv", "Asker without WithEnv", "OpenMCP without WithEnv"}
+	want := []string{"OpenStatus without WithEnv", "Locate without WithEnv", "OpenMCP without WithEnv"}
 	if len(got) != len(want) {
 		t.Errorf("found %d, want %d: %q", len(got), len(want), got)
 	}
@@ -1609,7 +1607,7 @@ var packageVars = map[string]string{
 
 // goneVars left packageVars (段 7): each is now a field of its owner or an argument
 // (app.Query.waitPoll, app.PlannedReads.wait, approvalkey.Key.uid and write,
-// workspace.probe, store.opening, privfile.Dir.betweenLookAndOpen, filelock's lockOr),
+// workspace.probe, store.opening, filelock's lockOr),
 // and is not made again.
 var goneVars = []string{
 	"internal/app.waitPoll",
@@ -1630,7 +1628,6 @@ var goneVars = []string{
 	"internal/store.placeHook",
 	"internal/store.migrateStepHook",
 	"internal/store.backupHook",
-	"internal/privfile.betweenLookAndOpen",
 	"internal/filelock.flock",
 	"internal/cli.oneLine",
 	"internal/tui.oneLine",

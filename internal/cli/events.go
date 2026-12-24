@@ -39,9 +39,6 @@ var (
 	tEventsNoGitHub = i18n.New("--reviews: GitHub を読めません", "--reviews: GitHub cannot be read")
 )
 
-// EventsCommand is EventsCommandWithReviews without GitHub's news.
-func EventsCommand(open EventsOpener) *cobra.Command { return EventsCommandWithReviews(open, nil) }
-
 // EventsCommandWithReviews is `yugao events --jsonl [--since <cursor>] [--follow
 // [--reviews [--interval <d>]]]`: what happened in the stores (a thread handed, an approval
 // waiting, sent, discarded or failed, a request to the agents), one JSON line each, and
