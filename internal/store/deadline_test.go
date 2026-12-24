@@ -150,7 +150,14 @@ func TestReadOnlyRenew(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
 	rawExec(t, c, change+`('c1','mine','main','feat/a','o','o','o','user',1,'open','A','agent:cli','1','1')`)
-	r, err := OpenReadOnly(bg, foundAt(c))
+	// (Neither the renewal nor the reading after it ends on the machine's clock, #127.)
+	o, renewing := heldDeadline(t), 0
+	held := o.deadline
+	o.deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		renewing++
+		return held(ctx, d)
+	}
+	r, err := o.openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +167,9 @@ func TestReadOnlyRenew(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.renew()
+	if renewing != 1 {
+		t.Errorf("the renewal asked for %d deadlines, want 1", renewing)
+	}
 	if r.c() == old {
 		t.Fatal("the connection was kept")
 	}

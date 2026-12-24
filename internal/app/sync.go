@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -708,7 +707,7 @@ func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
 		case syncMerged:
 			err = mergedEvent(tx, op.changeID, op.byYugao, op.at)
 		default:
-			err = fmt.Errorf("sync: unknown write %d", op.kind)
+			err = i18n.Errorf(tSyncUnknownWrite, op.kind)
 		}
 		if err != nil {
 			return err

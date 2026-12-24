@@ -17,7 +17,7 @@ import (
 // rawExecOne runs stmts on one plain connection (so that a PRAGMA holds for the rest).
 func rawExecOne(t *testing.T, c string, stmts ...string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+Path(c))
+	db, err := sql.Open("sqlite", rawDSN(c))
 	if err != nil {
 		t.Fatal(err)
 	}

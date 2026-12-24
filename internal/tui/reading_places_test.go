@@ -222,6 +222,62 @@ func TestMDPlacesTableCut(t *testing.T) {
 	}
 }
 
+// Text the drawing leaves out is shown, raw, on the screens that draw all of a text (#315).
+// Where the comments are hidden the body is drawn as it was. An image alone is drawn, with its
+// URL, on both.
+func TestMDPlacesDroppedText(t *testing.T) {
+	t.Parallel()
+	const head = "**見る**\n\n"
+	for name, body := range map[string]string{
+		"a link's title":     `[x](https://a.example/ "UNSEEN")`,
+		"after the language": "```go UNSEEN\nx\n```",
+		"a cell too many":    "| a | b |\n|---|---|\n| c | d | UNSEEN |",
+		"a definition":       "[//]: # (UNSEEN)",
+		"a link in an alt":   "![a [x](https://b.example/UNSEEN)](https://a.example/i)",
+	} {
+		for _, w := range []int{120, 80} {
+			for place, m := range placesWhole(t, w, head+body) {
+				drawMD(m)
+				if s := screenOf(m); !strings.Contains(s, "UNSEEN") {
+					t.Errorf("%s, %s (%d):\n%s", name, place, w, s)
+				}
+				checkWidth(t, m.render(), w)
+			}
+			for place, m := range placesHiding(t, w, head+body) {
+				drawMD(m)
+				if s := screenOf(m); strings.Contains(s, "UNSEEN") || strings.Contains(s, "**") {
+					t.Errorf("%s, %s (%d): raw:\n%s", name, place, w, s)
+				}
+			}
+		}
+	}
+	image := head + "![alt](https://a.example/i.png)"
+	for _, places := range []map[string]*Model{placesWhole(t, 120, image), placesHiding(t, 120, image)} {
+		for place, m := range places {
+			drawMD(m)
+			s := screenOf(m)
+			if !strings.Contains(s, "[画像: alt]") && place != "the agent's summary" { // (its first lines)
+				t.Errorf("an image, %s:\n%s", place, s)
+			}
+		}
+	}
+}
+
+// In a file's preview a block is raw for its own text only, not for the definitions added to
+// draw it, of which one has a title and one is not used (#315).
+func TestPreviewDroppedText(t *testing.T) {
+	t.Parallel()
+	const src = "**one** `m[a]` [b]\n\n**two** [x](https://x.example/ \"UNSEEN\")\n\n[a]: https://a.example/\n[b]: https://b.example/ \"title\"\n"
+	m, _ := previewOf(t, src, readmodel.DiffFile{Path: "a.md", Status: "modified"})
+	drawMD(m)
+	s := screenOf(m)
+	for _, want := range []string{" one \u00a0m[a]\u00a0 b ⟨https://b.example/⟩", `**two** [x](https://x.example/ "UNSEEN")`, `[b]: https://b.example/ "title"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q:\n%s", want, s)
+		}
+	}
+}
+
 // Text that looks like the line that tells is under the real one, whose count it does not
 // change; the first lines, which a cut frame and the summary keep, have it; the line is cut
 // to a narrow screen.

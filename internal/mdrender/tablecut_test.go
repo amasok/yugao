@@ -115,8 +115,8 @@ func TestTableCut(t *testing.T) {
 func TestTableDrawnAsItWas(t *testing.T) {
 	t.Parallel()
 	for _, cell := range []string{
-		`a \* b \\ c \| d`, `C:\\dir\\-x`, "`a \\\\ b`", "&lt;b&gt; &amp;amp; &copy;", "**b** *i* ~~s **t** u~~", "`<x> &lt;`",
-		":car: :warning:", "e\u0301 👨\u200d👩\u200d👧 漢字", "x … y", "│ ─ ┼ | -", "", "<b>x</b><br>", "a\u00a0b\u3000c", "&#31;x&#28;y&#29;",
+		`a \* b \\ c \| d`, `C:\\dir\\-x`, "`a \\\\ b`", "&lt;b&gt; &amp;amp; &copy;", "**b** *i* ~~s **t** u~~", "`<x> & y`",
+		":car: :warning:", "e\u0301 👨\u200d👩\u200d👧 漢字", "x … y", "│ ─ ┼ | -", "", "<b>x</b><br>", "a\u00a0b\u3000c", "&#60;x&#40;y&#41;",
 		"[x *y*](https://a.example/?a=1&b=2)", "![a](u) www.example.com", "[ ] x", "AT&T &nosuch;",
 	} {
 		for _, body := range []string{rowsTable([]string{cell, "b"}, []string{"c", cell}), "> " + strings.ReplaceAll(strings.TrimSpace(rowsTable([]string{cell}, []string{cell})), "\n", "\n> ")} {

@@ -18,7 +18,8 @@
 //     width (lines of blocks × nesting × width, #53), or that once took more than 2 seconds
 //     to draw is shown raw. One body is drawn at a time;
 //   - a body with a table that is cut to fit the width is shown raw too: any table when the
-//     theme is WithWhole, one with a comment, a link, an image or a URL otherwise.
+//     theme is WithWhole, one with a comment, a link, an image or a URL otherwise. So is, when
+//     the theme is WithWhole, a body with other text the drawing leaves out (dropsText).
 //
 // It is shared by the entry points (the TUI) and imports neither the use cases nor the
 // adapters.
@@ -123,8 +124,27 @@ func (t Theme) WithWhole(on bool) Theme {
 	return t &^ wholeTheme
 }
 
+// blockTheme are the bits of a theme for a block of a file that hold the length of the block's
+// own text (WithFileBlock), in units of blockUnit. MaxBodyBytes fits in them.
+const (
+	blockUnit  Theme = 16
+	blockTheme Theme = (1<<17 - 1) * blockUnit
+)
+
+// WithFileBlock is t for a block of a file: own bytes of its own (Doc.OwnBytes), then the
+// definitions Doc.Source adds to it, which are not text of the block, so that none of them
+// makes it raw (#315). What the block has itself counts, however it is read. With own 0, t is
+// for any other text. Without wholeTheme it says nothing. The length is in the theme so that it is in
+// the cache's key: the same text with more or less of its own may be drawn or raw.
+func (t Theme) WithFileBlock(own int) Theme {
+	return t&^blockTheme | Theme(min(max(own, 0), MaxBodyBytes))*blockUnit
+}
+
+// ownBytes is the length WithFileBlock was given: 0 for a text that is not a block of a file.
+func (t Theme) ownBytes() int { return int(t & blockTheme / blockUnit) }
+
 // themeMarks are the marks a theme may have beside Dark or Light.
-const themeMarks = asciiTheme | plainTheme | wholeTheme
+const themeMarks = asciiTheme | plainTheme | wholeTheme | blockTheme
 
 // Light reports whether t is for a light background, whatever its marks.
 func (t Theme) Light() bool { return t&^themeMarks == Light }
@@ -149,7 +169,7 @@ const (
 	Waiting                // not drawn within 2 seconds (still queued or drawing): ask again later
 	Failed                 // glamour failed
 	TooMuch                // too many table columns or cells, or too much to draw (#53)
-	Dropped                // the drawing leaves text out untold: an HTML comment, or a table cut (#313)
+	Dropped                // the drawing leaves text out untold: an HTML comment, a table cut (#313) or, WithWhole, any text (#315)
 )
 
 // Result is a body to print. Text is safe for the terminal: when it was drawn it holds only

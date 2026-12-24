@@ -44,6 +44,12 @@ type mdJob struct {
 	body  string
 	width int
 	whole bool // with its comments and its URLs whole (mdTheme)
+	own   int  // for a block of a file, the bytes of its own (mdrender.Theme.WithFileBlock)
+}
+
+// theme is t, the theme of the screens, for j.
+func (j mdJob) theme(t mdrender.Theme) mdrender.Theme {
+	return t.WithWhole(j.whole).WithFileBlock(j.own)
 }
 
 type (
@@ -120,9 +126,8 @@ func greyMarks(s string) string {
 	return b.String()
 }
 
-// mdWant asks for body to be drawn at width, all of it or not (whole).
-func (m *Model) mdWant(body string, width int, whole bool) {
-	j := mdJob{body: body, width: width, whole: whole}
+// mdWant asks for j to be drawn.
+func (m *Model) mdWant(j mdJob) {
 	if m.md.record != nil {
 		*m.md.record = append(*m.md.record, j)
 	}
@@ -164,7 +169,7 @@ func (m *Model) hides() bool {
 func mdDrawn[S ~string](m *Model, body S, width int, whole bool) (res mdrender.Result, ok bool) {
 	res, ok = m.mdr.Cached(string(body), width, m.mdTheme(whole))
 	if !ok {
-		m.mdWant(string(body), width, whole)
+		m.mdWant(mdJob{body: string(body), width: width, whole: whole})
 		return mdrender.Result{Text: shown(body), Reason: mdrender.Waiting}, false
 	}
 	return res, !res.Raw()
@@ -267,7 +272,7 @@ func (m *Model) mdCmd() tea.Cmd {
 			if ctx.Err() != nil {
 				break
 			}
-			if res := r.Render(ctx, j.body, j.width, theme.WithWhole(j.whole)); res.Reason != mdrender.Waiting {
+			if res := r.Render(ctx, j.body, j.width, j.theme(theme)); res.Reason != mdrender.Waiting {
 				drew = true
 			}
 		}

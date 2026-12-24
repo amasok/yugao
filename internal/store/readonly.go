@@ -125,7 +125,7 @@ func (r *ReadOnly) renew() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_ = r.conn.Raw(func(any) error { return driver.ErrBadConn })
-	ctx, cancel := context.WithTimeout(context.Background(), CrossTimeout)
+	ctx, cancel := r.o.withDeadline(context.Background(), CrossTimeout)
 	defer cancel()
 	if conn, err := limitedConn(ctx, r.db); err == nil {
 		r.conn = conn

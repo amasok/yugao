@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -584,17 +583,5 @@ func oneLine(s string) string {
 	return strings.Join(lines, " ")
 }
 
-// clipMsg makes s terminal-safe, folds its spaces, and cuts it to at most maxMessage
-// characters, with "…" when it was cut.
-func clipMsg(s string) string {
-	s = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return ' '
-		}
-		return r
-	}, termsafe.String(s)))
-	if utf8.RuneCountInString(s) <= maxMessage {
-		return s
-	}
-	return string([]rune(s)[:maxMessage-1]) + "…"
-}
+// clipMsg makes s terminal-safe, on one line, at most maxMessage characters.
+func clipMsg(s string) string { return termsafe.Clip(s, maxMessage) }
