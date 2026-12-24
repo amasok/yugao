@@ -114,6 +114,9 @@ func TestDroppedTextAttackLimits(t *testing.T) {
 		name, body string
 		want       Reason
 	}{
+		// With no letters, the comparison of the letters says nothing of these.
+		{"a cell of marks past the table", "| a |\n|---|\n| b | ??? |", Dropped},
+		{"a definition's title of marks", "[x]\n\n[x]: " + u + ` "???"`, Dropped},
 		{"language at the limit", "```" + name + "\nx\n```", Rendered},
 		{"language over it", "```" + name + "a\nx\n```", Dropped},
 		{"language of every mark", "```a+b-c_d.e#f\nx\n```", Rendered},
