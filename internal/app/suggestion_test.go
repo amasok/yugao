@@ -521,7 +521,7 @@ func TestApproveSuggestedGroup(t *testing.T) {
 	}
 	rpv, epv := w.reviewPicked(t, id), w.prepareEdit(t)
 	w.suggest(t, thread, req)
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{rpv, epv}); err == nil {
+	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{rpv, epv}); err == nil {
 		t.Error("approved with a suggestion not shown")
 	}
 	if n := w.query1(t, `SELECT count(*) FROM outbox WHERE kind IN ('submit_review', 'update_pr')`); n != "0" {

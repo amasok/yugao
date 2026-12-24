@@ -110,7 +110,7 @@ func (m *memCreds) RaiseSignCount(id []byte, count uint32) error {
 }
 
 // webApprove binds the screens, signs their challenge and makes the proof.
-func webApprove[R ~string](t *testing.T, f *pubFixture, key *softKey, repo R, previews ...any) (*app.WebProof, []app.ChallengeItem) {
+func webApprove[R ~string](t *testing.T, f *pubFixture, key *softKey, repo R, previews ...readmodel.Screen) (*app.WebProof, []app.ChallengeItem) {
 	t.Helper()
 	var items []app.ChallengeItem
 	for _, pv := range previews {

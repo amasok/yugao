@@ -70,7 +70,7 @@ func TestApplyWebPicksRefused(t *testing.T) {
 	noLink := pickPublish()
 	noLink.TaskLink = ""
 	cases := map[string]struct {
-		pv any
+		pv readmodel.Screen
 		w  WebPicks
 	}{
 		"publish: a reviewer not there":      {pickPublish(), WebPicks{Reviewers: map[string]bool{"rv:U_x": true}}},
@@ -111,7 +111,7 @@ func TestApplyWebPicksRefused(t *testing.T) {
 
 // deepCopy is pv applied with nothing changed, made again from the same constructor's
 // values: compared by value, a slice changed in place shows.
-func deepCopy(t *testing.T, pv any) any {
+func deepCopy(t *testing.T, pv readmodel.Screen) readmodel.Screen {
 	t.Helper()
 	switch x := pv.(type) {
 	case readmodel.PublishPreview:

@@ -24,7 +24,7 @@ func pickWith(t *testing.T, ps ...app.WebPick) app.WebPicks {
 	return w
 }
 
-func digestOf(t *testing.T, f *pubFixture, pv any) app.ChallengeItem {
+func digestOf(t *testing.T, f *pubFixture, pv readmodel.Screen) app.ChallengeItem {
 	t.Helper()
 	it, err := f.s.Publish.ApprovalDigests(ctx, web, pv)
 	if err != nil {

@@ -64,7 +64,7 @@ func TestLinkApproveSyncFailureKeepsTheApproval(t *testing.T) {
 }
 
 // A link_pr screen whose own repository is not its section's scope is not bound into a
-// challenge (repoOf names LinkPreview's).
+// challenge (LinkPreview.ScreenRepo).
 func TestLinkScreenOfAnotherRepositoryIsExcluded(t *testing.T) {
 	t.Parallel()
 	cf := newCross(t)

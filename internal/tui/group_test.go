@@ -27,7 +27,7 @@ type groupPublisher struct {
 	Publisher
 	mu       sync.Mutex
 	preps    []string
-	approved [][]any
+	approved [][]readmodel.Screen
 	rev      int
 	err      error
 }
@@ -47,7 +47,7 @@ func (p *groupPublisher) PrepareEdit(_ context.Context, _ actor.Actor, ref strin
 	return readmodel.EditPreview{ChangeID: ref, Number: 43, BeforeTitle: "古い題", AfterTitle: "新しい題"}, nil
 }
 
-func (p *groupPublisher) ApproveGroup(_ context.Context, by actor.Actor, id string, rev int, pvs []any) ([]outbox.Op, error) {
+func (p *groupPublisher) ApproveGroup(_ context.Context, by actor.Actor, id string, rev int, pvs []readmodel.Screen) ([]outbox.Op, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if by != me || id != groupTestID {

@@ -103,7 +103,7 @@ type groupPeek struct {
 // groupPrepared is the first y's screen of an item: its values and their gist.
 type groupPrepared struct {
 	n    int
-	pv   any
+	pv   readmodel.Screen
 	gist string
 }
 
@@ -738,9 +738,9 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 		var out []groupPrepared
 		var failed error
 		for _, j := range jobs {
-			pv := j.pick
-			choices, again := pv.(pickAgain)
-			if pv == nil || again {
+			pv, _ := j.pick.(readmodel.Screen) // (nil of anything else, which ApproveGroup refuses)
+			choices, again := j.pick.(pickAgain)
+			if j.pick == nil || again {
 				var err error
 				if pv, err = m.prepareItem(ctx, j.kind, j.change); err == nil {
 					pv, err = choices.on(pv)
@@ -775,7 +775,7 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 // approveNow approves the screens of the first y.
 func (g *groupView) approveNow(m *Model) tea.Cmd {
 	l := m.lang
-	pvs := make([]any, len(g.prepared))
+	pvs := make([]readmodel.Screen, len(g.prepared))
 	for i, p := range g.prepared {
 		pvs[i] = p.pv
 	}
@@ -810,10 +810,11 @@ func (g *groupView) approveNow(m *Model) tea.Cmd {
 	})
 }
 
-// prepareItem makes the screen of kind of change as its confirmation screen does.
-func (m *Model) prepareItem(ctx context.Context, kind, change string) (any, error) {
+// prepareItem makes the screen of kind of change as its confirmation screen does: nil, not
+// a screen of zero values, when it fails.
+func (m *Model) prepareItem(ctx context.Context, kind, change string) (readmodel.Screen, error) {
 	p := m.opt.Publish
-	var pv any
+	var pv readmodel.Screen
 	var err error
 	switch kind {
 	case readmodel.ScreenPublish:
@@ -843,7 +844,7 @@ func (m *Model) prepareItem(ctx context.Context, kind, change string) (any, erro
 var errGroupNoLink = i18n.Errorf(tGroupNotOpened)
 
 // groupGist is the line of item n's screen pv the first y lists: what it sends.
-func groupGist(l i18n.Lang, n int, pv any) string {
+func groupGist(l i18n.Lang, n int, pv readmodel.Screen) string {
 	head := "[" + itoa(n) + "]"
 	switch v := pv.(type) {
 	case readmodel.PublishPreview:

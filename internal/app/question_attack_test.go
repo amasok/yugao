@@ -368,9 +368,12 @@ func TestAttackChromeDoesNothingElse(t *testing.T) {
 	tries := map[string]func() error{
 		"approve review": func() error { _, err := w.publish.ApproveReview(ctx, chrome, pv); return err },
 		"prepare review": func() error { _, err := w.publish.PrepareReview(ctx, chrome, id, false); return err },
-		"approve group":  func() error { _, err := w.publish.ApproveGroup(ctx, chrome, "grp_x", 1, []any{pv}); return err },
-		"close":          func() error { return w.review.Close(ctx, chrome, id) },
-		"resolve":        func() error { _, err := w.review.Resolve(ctx, chrome, thread); return err },
+		"approve group": func() error {
+			_, err := w.publish.ApproveGroup(ctx, chrome, "grp_x", 1, []readmodel.Screen{pv})
+			return err
+		},
+		"close":   func() error { return w.review.Close(ctx, chrome, id) },
+		"resolve": func() error { _, err := w.review.Resolve(ctx, chrome, thread); return err },
 		"comment": func() error {
 			_, err := w.review.AddComment(ctx, chrome, CommentInput{Change: id, Body: "x"})
 			return err

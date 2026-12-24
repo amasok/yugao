@@ -22,10 +22,10 @@
 
 ## 2. `readmodel.Screen` で `any` をやめる
 
-- [ ] 2.1 `readmodel/screen.go` と 6 つの Preview のメソッド
-- [ ] 2.2 app: `WebScreenIn`・`planOf`・`opOf`・`ApprovalDigests`・`ApproveVerified`・`ApproveGroup`・`ApproveVerifiedGroup`・`ApplyWebPicks`・`screenInOf`
-- [ ] 2.3 webui: `sessionItem.preview`・`withReview`・`repoOf` (`ScreenRepo` に)。tui: `ports.go`・`groupPrepared.pv`・`prepareItem`・`groupGist`
-- [ ] 2.4 テスト: nil・ポインタは `tBadScreen`、準備の失敗は nil を返す
+- [x] 2.1 `readmodel/screen.go` と 6 つの Preview のメソッド
+- [x] 2.2 app: `WebScreenIn`・`planOf`・`opOf`・`ApprovalDigests`・`ApproveVerified`・`ApproveGroup`・`ApproveVerifiedGroup`・`ApplyWebPicks`・`screenInOf`
+- [x] 2.3 webui: `sessionItem.preview`・`withReview`・`repoOf` (`ScreenRepo` に)。tui: `ports.go`・`groupPrepared.pv`・`prepareItem`・`groupGist`
+- [x] 2.4 テスト: nil・ポインタは `tBadScreen`、準備の失敗は nil を返す
 
 終わり: 確認の画面の値を運ぶ `any` が、app と webui に無い。tui に残るのは、組へ選びを返す道 (`picks`・`screenPreview`・`pickAgain.on`・`approve` の `job.pick`) だけ (段 7 で消す)。画面の JSON が同じ。
 
