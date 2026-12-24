@@ -3,8 +3,9 @@
 # (.github/workflows/chrome-github.yml が毎日動かす。GitHub は読むだけで、ログインしない)。
 #
 # 終わりの値: 0 = 読めた、75 = GitHub のページを開けず確かめられなかった、1 = ほか (読み取りが
-# 合わない・試験が動かなかった)。npm ci --ignore-scripts と Chrome for Testing (YUGAO_CHROME_PATH か
-# npx playwright-core install chromium) と、main の履歴の全部 (fetch-depth: 0) が要る。
+# 合わない・試験が動かなかった)。npm ci --ignore-scripts と、Chrome for Testing の場所
+# (YUGAO_CHROME_PATH。go test はホームを替えるので、入れただけでは見つからない) と、main の履歴の
+# 全部 (fetch-depth: 0) が要る。
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 

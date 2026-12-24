@@ -14,8 +14,10 @@ const REPO = 'amasok/yugao', PR = 322;
 // Merged on 2026-12-24, and all of its files (TestChromeGitHub has its base and head).
 const PATHS = ['internal/app/withdraw.go', 'internal/app/withdraw_test.go', 'internal/store/withdrawn.go', 'internal/store/withdrawn_test.go'];
 // The lines looked at, of the first file, from the bottom up: a frame put under one does not
-// move those still to come. left: the number an unchanged line has before the change.
+// move those still to come. left: the number an unchanged line has before the change. fromLeft: pressed in its left column, so
+// only where there are two (a line of its own: the new screens have one mark for both columns).
 const LINES = [
+  { kind: 'unchanged', side: 'R', line: 218, left: 213, fromLeft: true, text: '\tfor _, w := range ws {' },
   { kind: 'unchanged', side: 'R', line: 217, left: 212, text: '\tvar out []string' },
   { kind: 'deleted', side: 'L', line: 208, text: '\t\tif o.ApprovalKind == outbox.ApprovalReview && o.ApprovedAt.After(approved) {' },
   { kind: 'added', side: 'R', line: 92, text: '\t\tif approved := reviewApprovedAt(ops); at.Before(approved) {' },
@@ -139,9 +141,11 @@ async function view(browser, split) {
   await browser.changing(page, () => page.evaluate(mark => !!document.querySelector(`td[id="${mark}"], td[data-line-anchor="${mark}"]`), markText('R', 217)));
   const { form, wrong: marks } = await look(page, split);
   for (const [what, want, got] of marks) wrong.push(`${what}: want ${show(want)}, the page has ${show(got)}`);
-  const all = LINES.map(l => ({ ...l, name: `${l.kind} line ${l.side}${l.line}` }));
-  // The left column of an unchanged line, which has its number before the change.
-  if (split) all.splice(1, 0, form === 'new' ? { ...LINES[0], column: 'L', name: 'unchanged line R217, from the left' } : { side: 'L', line: 212, name: 'unchanged line L212' });
+  const all = LINES.filter(l => split || !l.fromLeft).map(l => {
+    if (!l.fromLeft) return { ...l, name: `${l.kind} line ${l.side}${l.line}` };
+    // The classic screen marks the left column with the number before the change.
+    return form === 'new' ? { ...l, column: 'L', name: `${l.kind} line R${l.line}, from the left` } : { side: 'L', line: l.left, name: `${l.kind} line L${l.left}` };
+  });
   for (const l of all) {
     const w = await press(browser, page, l).catch(e => show(e.message));
     if (w) wrong.push(`${l.name}: ${w}`);
@@ -165,13 +169,25 @@ try {
     const drawn = host === 'github.com' || host === 'github.githubassets.com' && ['script', 'stylesheet'].includes(q.resourceType());
     return q.method() === 'GET' && drawn ? r.continue() : r.abort();
   });
-  // Both, even when the first is wrong: the log tells whether it is of one of them.
-  const one = await view(browser, false), two = await view(browser, true);
-  if (browser.said.length) console.log(`NOT ok: the extension wrote in its console: ${browser.said.map(show).join(', ')}`);
-  if (one && two && !browser.said.length) code = 0;
+  // Both, even when the first is wrong or cannot be opened: the log tells whether it is of one of
+  // them, and what is wrong with one is not lost when the other cannot be opened.
+  let wrong = false, unknown = false;
+  for (const split of [false, true]) {
+    try {
+      if (!await view(browser, split)) wrong = true;
+    } catch (e) {
+      if (e instanceof Unknown) unknown = true;
+      else wrong = true;
+      console.log(e instanceof Unknown ? `could not look: ${e.message}` : `NOT ok: ${show(e.message)}`);
+    }
+  }
+  if (browser.said.length) {
+    wrong = true;
+    console.log(`NOT ok: the extension wrote in its console: ${browser.said.map(show).join(', ')}`);
+  }
+  code = wrong ? 1 : unknown ? UNKNOWN : 0;
 } catch (e) {
-  if (e instanceof Unknown) code = UNKNOWN;
-  console.log(e instanceof Unknown ? `could not look: ${e.message}` : `NOT ok: ${show(e.message)}`);
+  console.log(`NOT ok: ${show(e.message)}`);
 } finally {
   await browser.close();
 }
