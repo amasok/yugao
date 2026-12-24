@@ -48,6 +48,17 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 
 層と依存の向きは `docs/design/adr/0003-layers-and-dependency-direction.md`、表は `internal/archtest/rules_test.go`。新しいパッケージを作ったら、表に足す。
 
+## 使い方のサイト
+
+`site/` (VitePress) が、`docs/guide/` (手引き。日本語が原本、英語は `docs/en/guide/`) と `docs/*.md` (くわしい説明) を https://amasok.github.io/yugao/ にする。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る** (`.github/workflows/site.yml`。PR では作って確かめるだけ)。サイトだけの写しは作らない。`docs/design/`・`docs/requirements.md`・`openspec/` は載せない。
+
+```sh
+cd site && npm ci --ignore-scripts && npm run build && npm test   # 作る・リンク切れと検索の試験。見るのは npm run dev
+go run -C scripts/helpkeys .   # キーの早見表 (docs/guide/keys.md) を `?` の一覧から書き直す。TUI のキーを変えたとき (-check でずれだけを見る)
+```
+
+検索の言い換えと重みは `site/lib/words.mjs`・`search.mjs`、試験の言葉は `site/test/search.test.mjs`。新しい手引きは `site/.vitepress/config.mjs` の目次にも足す。
+
 ## 確認コマンド
 
 ```sh

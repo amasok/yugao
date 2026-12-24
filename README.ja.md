@@ -6,6 +6,8 @@
 
 [English](README.md)
 
+**使い方のサイト** (検索・手引き・キーの早見表): https://amasok.github.io/yugao/
+
 ![yugao の TUI: エージェントが直して戻した変更の概要を開き、差分の行にコメントを書き、「前回から」の差分で直したところだけを読み、エージェントに渡す](docs/images/demo.gif)
 
 <sub>録画のリポジトリ・ブランチ・コメントは架空のものです ([scripts/demodata](scripts/demodata/try.sh))。</sub>

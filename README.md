@@ -6,6 +6,8 @@
 
 [日本語](README.ja.md)
 
+**User guide site** (search, guides, key cheat sheet): https://amasok.github.io/yugao/en/
+
 ![yugao's TUI: opening the overview of a change the agent handed back, writing a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/en/demo.gif)
 
 <sub>The repository, branches and comments in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
