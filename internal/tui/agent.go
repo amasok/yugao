@@ -43,12 +43,12 @@ var (
 	// review-layout's stage 5).
 	tConvHelp = i18n.New(" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事\n"+
 		"           a 案を受け入れる  e 直して受け入れる  x 案を捨てる (文は会話に残る)  tab 案を替える  X ローカルのスレッドを解決 / 開き直す\n"+
-		"           w 取り下げの提案を全部取り下げる  その行の x はこの 1 件を取り下げる・u は残す (提案を消す)・e は直す (あなたの文になる)\n"+
+		"           w 取り下げの提案を全部取り下げる  取り下げの提案の行の x はこの 1 件を取り下げる・u は残す (提案を消す)・e は直す (あなたの文になる)\n"+
 		"           u agent が取り下げた案を受け入れ待ちに戻す  z 取り下げた案を畳む・開く\n"+
 		"           ctrl+d/ctrl+u・ctrl+f/ctrl+b 右の流れを送る (gg で最初へ、G で最後へ)",
 		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
 			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
-			"           w withdraw all the drafts suggested for withdrawal  on its row, x withdraws this one, u keeps it (the suggestion goes), e edits it (it becomes your text)\n"+
+			"           w withdraw all the drafts suggested for withdrawal  on the row of one of them, x withdraws it, u keeps it (the suggestion goes), e edits it (it becomes your text)\n"+
 			"           u restore a draft the agent withdrew, to wait for you  z fold / open the withdrawn drafts\n"+
 			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
 	tConvNoneHere = i18n.New("選んだ提案はありません", "no proposal is picked")

@@ -320,9 +320,12 @@ Tab `5`, or `A`.
 | `x` | throw the proposal away (its text stays in the conversation) |
 | `tab` | switch proposals |
 | `X` | resolve / reopen a local thread |
+| `w` | withdraw all the drafts suggested for withdrawal |
 | `u` | restore a draft the agent withdrew, to wait for you |
 | `z` | fold / open the withdrawn drafts |
 | `ctrl+d` / `ctrl+u`, `ctrl+f` / `ctrl+b` | scroll the flow on the right (gg to the start, G to the end) |
+
+- on the row of one of them, x withdraws it, u keeps it (the suggestion goes), e edits it (it becomes your text)
 
 ## Ask the agent
 
@@ -448,6 +451,7 @@ Tab `5`, or `A`.
 | `+` | all (not the proposals) |
 | `-` | take all out |
 | `t` | resolve as well (others' PRs) |
+| `w` | withdraw all the drafts the agent suggests withdrawing (u on the agent tab restores them) |
 | `enter` | to the line in the diff (H goes back) |
 | `e` | edit the text |
 | `a` | add reviewers |

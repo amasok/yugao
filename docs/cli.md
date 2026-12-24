@@ -91,7 +91,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `yugao thread draft-reply <thread> [--body B \| --body-file F] [--plan-file F]` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない。開いたスレッドは対応済みになる。`--plan-file` (`-` で標準入力、16 KiB まで) はスレッドの直し方の対応案 (受け入れ待ち) を置く (MCP の `draft_reply` の `plan`)。返信と対応案はどちらか一方でも両方でもよく、`--plan-file` だけならローカルのスレッドにも置ける。位置 (`--path` など) とは使えない。受け入れられた対応案は書き換えられない (ユーザーが捨てたあとは新しい対応案を置ける)。置いた対応案は `yugao thread list` の文の出力に版と状態つきで出る (`--json` は `plan`) |
 | `yugao thread draft-reply <thread> --plan-file F [--new-title T] [--new-body-file F] --base B` | 題・本文のスレッドに書き換え案を置く (MCP の `draft_reply` の `new_title`・`new_body`・`base`、[mcp.md](mcp.md#題本文のスレッドへの書き換え案))。`--plan-file` は何をどう直したか、`--new-title`・`--new-body-file` は全文 (変えないものは付けない)、`--base` は `yugao thread list --thread <thread> --json` の `about.base`。`--body`・`--path` とは使えず、標準入力 (`-`) はどちらか一方だけ。ユーザーが受け入れた時点で題・本文に入る |
 | `yugao thread draft-reply pr:<番号> --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR の差分の行に、レビューの行のコメントを下書きする。`pr:<番号>` (か変更の id) を渡す (省くと今のブランチの自分の変更になる)。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
-| `yugao thread draft-reply <thread> --discard (--reason R \| --reason-file F) --request <id>` | ほかの人の PR の見直しの中で、前の版に自分 (`agent:cli`) が書いた、受け入れ待ちの行の案を取り下げる (MCP の `draft_reply` の `discard`、[mcp.md](mcp.md#見直しで古い案を取り下げる))。理由は 1,024 バイトまで、`<id>` は受け取っているレビューの頼みごと。ほかのフラグとは使えず、1 回に 1 件。ユーザーは TUI で戻せる |
+| `yugao thread draft-reply <thread> --discard (--reason R \| --reason-file F) --request <id>` | ほかの人の PR の見直しの中で、前の版に自分 (`agent:cli`) が書いた、受け入れ待ちの行の案を取り下げる (MCP の `draft_reply` の `discard`、[mcp.md](mcp.md#見直しで古い案を取り下げる))。理由は 1,024 バイトまで、`<id>` は受け取っているレビューの頼みごと。ほかのフラグとは使えず、1 回に 1 件。ユーザーは TUI で戻せる。ユーザーが受け入れて、まだ送っていない案なら、取り下げの提案だけが付き、決めるのはユーザー |
 
 ## diff
 
@@ -126,7 +126,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
 | `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <文>] [--commit <oid>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる。`--result release` はほかの agent のために待ちに戻す (`--note` に理由が要る。受け取ってから下書き・提案を結んだものは戻せない) |
 
-返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。ほかの人の PR の見直しでは、取り下げられる自分の前の案の場所が `take --json` の `old_drafts` に出ます (`thread draft-reply --discard`)。
+返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。ほかの人の PR の見直しでは、取り下げられる自分の前の案の場所が `take --json` の `old_drafts` に出ます (`thread draft-reply --discard`)。`accepted: true` の案には、取り下げの提案だけが付きます。
 
 修正 (`fix`) は、`worktree` があればそこで直してコミットし、`yugao agent finish` の `--commit` に渡します。`worktree` の無い修正 (PR の前の変更) は、変更のブランチ (`branch`) の上で直接コミットし、コミットごとに `Yugao-Thread: <スレッドの id>` の行を書いて、`--commit` なしで終えます (付けると断り、頼みごとは作業中のまま)。`messages` のあるスレッドは、直す前に `yugao agent messages --thread <id>` で指摘を読みます。PR の前のレビュー (`review`) は、気づいたことを `yugao thread comment` で書きます。
 

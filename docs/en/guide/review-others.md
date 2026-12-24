@@ -44,6 +44,8 @@ To look at it once more on GitHub, press `p` to put it in a pending review. The 
 
 Press `@` on the overview, choose `v` (review the whole PR) and press `ctrl+s`. [Your connected agent](claude-code.md) writes proposals for comments. None is sent unless you choose it.
 
+Ask again after the author has fixed it, and the agent may suggest withdrawing comments you accepted that are no longer needed. Read why under "withdrawal suggested" on the agent tab (`5`), then press `x` to withdraw one or `u` to keep it. `w` withdraws them all.
+
 ## If it does not work
 
 - **It is not in "1 to review"**: drop the filter with `F`, and read GitHub again with `g` (once in 60 seconds).
