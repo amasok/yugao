@@ -15,6 +15,10 @@ import (
 // Running is a TUI that answered info, its answer checked (design.md 3.3).
 type Running struct {
 	Info
+	// Version and Activity are its answer to status, checked (Statuses; "" not asked or not
+	// known).
+	Version, Activity string
+
 	started, last time.Time
 	dir, path     string
 	home          string // the caller's HomeMark, sent with open
@@ -23,7 +27,7 @@ type Running struct {
 // View is r as --json and --list show it.
 func (r Running) View() readmodel.TUIInfo {
 	return readmodel.TUIInfo{PID: r.PID, PPID: r.PPID, Lane: r.Lane, Scope: r.Scope, StartedAt: r.StartedAt,
-		Folder: r.Folder, LastInputAt: r.LastInputAt}
+		Folder: r.Folder, LastInputAt: r.LastInputAt, Version: r.Version, Activity: r.Activity}
 }
 
 // checkInfo checks a TUI's answer to info as one that another process may have made
@@ -138,6 +142,51 @@ func Choose(list []Running, scope string, to int) (r Running, chosenBy string, c
 		return latest(inside), ChosenRepo, len(cands), nil
 	}
 	return latest(cands), ChosenRecent, len(cands), nil
+}
+
+// ChooseQuit chooses the TUI to close (openspec/changes/archive/2026-12-24-tui-quit design.md 5 章): the one of
+// pid or ppid to (to > 0), else the only one with no lane that takes requests. The last used
+// is not guessed at: with more than one it may be, none is chosen (ambiguous). silent are
+// the pids of the TUIs that do not answer (Silent): counted, so that the one left is not
+// taken for the only one. ok is false when none was chosen, and out says why.
+func ChooseQuit(list []Running, silent []int, to int) (r Running, out readmodel.TUIQuit, ok bool) {
+	none := func(state, reason string, pid, n int) (Running, readmodel.TUIQuit, bool) {
+		return Running{}, readmodel.TUIQuit{V: 1, State: state, Reason: reason, PID: pid, Candidates: n}, false
+	}
+	if to > 0 {
+		r, _, n, err := Choose(list, "", to)
+		switch {
+		case err == nil && (r.PID == to || !slices.Contains(silent, to)):
+			return r, readmodel.TUIQuit{}, true
+		case slices.Contains(silent, to):
+			return none(QuitKept, QuitNotAnswering, to, 0)
+		case n > 1:
+			return none(QuitKept, QuitAmbiguous, 0, n)
+		}
+		return none(QuitNotRunning, "", 0, 0)
+	}
+	var cands []Running
+	off := false
+	for _, r := range list {
+		switch {
+		case r.Lane != "":
+		case !r.Accepts:
+			off = true
+		default:
+			cands = append(cands, r)
+		}
+	}
+	switch n := len(cands) + len(silent); {
+	case n > 1:
+		return none(QuitKept, QuitAmbiguous, 0, n)
+	case len(cands) == 1:
+		return cands[0], readmodel.TUIQuit{}, true
+	case n == 1:
+		return none(QuitKept, QuitNotAnswering, silent[0], 0)
+	case off:
+		return none(QuitKept, QuitOff, 0, 0)
+	}
+	return none(QuitNotRunning, "", 0, 0)
 }
 
 // latest is the last used of list: by its last input, then its start, then its pid.

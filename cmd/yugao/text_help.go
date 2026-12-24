@@ -29,6 +29,7 @@ var (
 	hVersion = help{hVersionShort, hVersionLong}
 	hTUI     = help{hTUIShort, hTUILong}
 	hTUIOpen = help{hTUIOpenShort, hTUIOpenLong}
+	hTUIQuit = help{hTUIQuitShort, hTUIQuitLong}
 	hMCP     = help{hMCPShort, hMCPLong}
 	hWeb     = help{hWebShort, hWebLong}
 	hWebOpen = help{hWebOpenShort, hWebOpenLong}
@@ -100,7 +101,8 @@ known (the same as yugao --version).`)
 レーンがなければそのレーンを持ちます。レーンは英数字で始まり、英数字と - _ . の 64 字
 までです (ほかの形は終了コード 2)。ほかの動いている TUI が持つレーンは、端末を取る前に
 終了コード 4 で、ソケットを作れなかったレーンは 1 で終わります。YUGAO_LANE は読みません。
-open という名前の変更は <owner/name>:open で指します。`,
+書きかけが無ければ、yugao tui quit で外から閉じられます (そちらを見てください)。
+open・quit という名前の変更は <owner/name>:open・<owner/name>:quit で指します。`,
 		`Open the TUI, the user's screen: the changes, their diffs and threads, and the
 confirmation screen where pushing, the pull request, replies and merges to GitHub are
 approved. It writes as user:tui. Press ? on any screen for its keys.
@@ -128,7 +130,8 @@ lane:<lane>, and what you make wait for approval in it gets the lane when its ch
 none. A lane is a letter or digit first, then letters, digits and - _ . up to 64 (another
 form ends with exit code 2); a lane another running TUI has ends with exit code 4 before
 the terminal is taken, and a lane with no socket made ends with 1. YUGAO_LANE is not read.
-A change named open is pointed at as <owner/name>:open.`)
+With nothing being written in it, yugao tui quit closes it from outside (see it).
+A change named open or quit is pointed at as <owner/name>:open or <owner/name>:quit.`)
 	hTUIApprovals = i18n.New("ダッシュボードの 4 の欄 (承認) を開く", "open the dashboard's section 4, the approvals")
 
 	hTUIOpenShort = i18n.New("動いている yugao tui に開く場所 (変更、PR、承認) を渡す",
@@ -147,7 +150,9 @@ TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。
 --approval は変更の確認の画面を開きます (yugao tui --approvals とも、ここの --approvals
 とも違う)。--tab agent は場所の変更を agent タブで開きます (--approval・--approvals とは
 使えない。--tab を知らない古い TUI は断り、detail は old_tui)。--list は動いている TUI を
-一覧にし、何も渡しません。
+一覧にし、何も渡しません。--list --json は、それぞれの版 (version) と様子 (activity:
+idle 閉じても失うものが無い・writing 書きかけ・busy 処理中) も出します (答えない TUI と
+古い TUI では出ません)。
 
 標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (held_reason の
 ほかは MCP の open_in_tui と同じ): v、delivered、state、held_reason、reason、detail、pid、
@@ -174,7 +179,9 @@ repository, else the last used. --lane chooses the TUI, --approvals-lane narrows
 section 4: they are not the same. --approval opens the change's confirmation screen (not
 the same as yugao tui --approvals, nor --approvals here). --tab agent opens the place's
 change on its agent tab (not with --approval or --approvals; a TUI too old to know --tab
-refuses, detail old_tui). --list lists the running TUIs and gives nothing.
+refuses, detail old_tui). --list lists the running TUIs and gives nothing;
+with --json also each one's version and activity (idle: closing it loses nothing,
+writing, busy), left out for a TUI that does not answer or is too old.
 
 One line goes to the standard error; with --json one line of JSON to the standard
 output (but for held_reason, the same as MCP's open_in_tui): v, delivered, state,
@@ -196,6 +203,46 @@ otherwise (an answer of a wrong form, no answer in 5 seconds).`)
 	hTUIOpenTab  = i18n.New("開く先の変更を開くタブ (agent だけ)", "the tab to open the place's change on (agent only)")
 	hTUIOpenJSON = i18n.New("標準出力に JSON を 1 行出す", "one line of JSON on the standard output")
 	hTUIOpenList = i18n.New("動いている TUI を一覧にする (何も渡さない)", "list the running TUIs, give nothing")
+
+	hTUIQuitShort = i18n.New("動いている yugao tui を、書きかけが無ければ閉じる",
+		"Close a running yugao tui when nothing is being written in it")
+	hTUIQuitLong = i18n.New(`動いている yugao tui を、その画面で q を押したのと同じに閉じ、プロセスが終わるのを
+待ちます。書きかけ・問い・選びかけ・確認画面があるとき、送信・取り込み・書き込みの途中の
+とき、最後の操作から 2 秒たっていないときは閉じません: TUI は何も変わらず、あとで閉じる
+こともありません。無理に閉じる方法はありません。
+
+TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。YUGAO_LANE は読まない)、
+--to (その pid の TUI か、親がその pid の TUI: ペインのシェル)、どちらもなければ、レーンの
+ない TUI が 1 つだけのときにそれ。2 つ以上ならどれも閉じません (ambiguous)。
+
+標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します: v、state (closed・
+kept・closing・not_running)、reason、pid、lane、candidates。kept の reason は writing・busy・
+recent_input・off ([ui] remote_open = false)・not_answering・old_tui (外から閉じられない
+古い版)・ambiguous です。同じレーンで起こし直してよいのは closed のときだけです。
+
+終了コード: 0 閉じた (プロセスが終わり、レーンも空いた)。2 閉じなかった (kept)、形の誤り
+(引数、--lane と --to を一緒に、正でない --to)。3 TUI が動いていない (Windows でも)。1 終わる
+途中のまま 10 秒たった (closing)、そのほか (形の違う答え)。`,
+		`Close a running yugao tui as pressing q in it does, and wait for its process to end. It
+stays when something is being written, asked, chosen or confirmed in it, when it is
+sending, syncing or writing, and within 2 seconds of its last use: nothing of it changes
+then, and it does not close later. There is no way to force it.
+
+The TUI is chosen: --lane (the root's: one started with yugao tui --lane; YUGAO_LANE is
+not read), --to (the TUI of that pid, or whose parent is that pid: the shell of a pane),
+else the TUI with no lane when only one runs. With more than one, none is closed
+(ambiguous).
+
+One line goes to the standard error; with --json one line of JSON to the standard
+output: v, state (closed, kept, closing, not_running), reason, pid, lane, candidates. The
+reason of kept is writing, busy, recent_input, off ([ui] remote_open = false),
+not_answering, old_tui (an older version that cannot be closed from outside) or
+ambiguous. Start a TUI again on the same lane after closed only.
+
+Exit codes: 0 closed (its process ended and its lane is free); 2 it stayed (kept), or a
+wrong form (an argument, --lane with --to, a --to not positive); 3 no TUI runs (also on
+Windows); 1 still closing after 10 seconds (closing), or otherwise (an answer of a wrong
+form).`)
 
 	hMCPShort = i18n.New("エージェントのための MCP サーバーを動かす (stdio)", "Run the MCP server for agents (stdio)")
 	hMCPLong  = i18n.New(`今のディレクトリのリポジトリで、標準入力と標準出力の上に MCP サーバーを動かします。

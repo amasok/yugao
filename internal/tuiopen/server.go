@@ -30,6 +30,21 @@ type timing struct {
 	lockGap   time.Duration // between the tries of the lane's lock
 	now       func() time.Time
 	peer      func(*net.UnixConn) (int, error) // nil: localsock.PeerUID
+	hold      func(*net.UnixConn)              // nil: holdOpen
+}
+
+// held are the connections answered closing (tui-quit design.md 4.1): kept from the garbage
+// collector, which would close them, and closed by nothing but the process's end. The
+// caller knows by it that the process is gone.
+var held struct {
+	sync.Mutex
+	conns []*net.UnixConn
+}
+
+func holdOpen(conn *net.UnixConn) {
+	held.Lock()
+	held.conns = append(held.conns, conn)
+	held.Unlock()
 }
 
 var defaultTiming = timing{watch: 30 * time.Second, remakeGap: time.Second, lockGap: 50 * time.Millisecond}
@@ -76,6 +91,9 @@ func Serve(ctx context.Context, dir string, self Self, desk Desk) (*Server, erro
 func serve(ctx context.Context, dir string, self Self, desk Desk, t timing) (*Server, error) {
 	if t.now == nil {
 		t.now = time.Now
+	}
+	if t.hold == nil {
+		t.hold = holdOpen
 	}
 	if err := EnsureDir(dir); err != nil {
 		return nil, err
@@ -261,9 +279,15 @@ func (s *Server) poke() {
 }
 
 // handle answers one connection (design.md 3.1): the peer's uid, one line, its form, the
-// home, the count, the setting, the place; each refusal ends it.
+// home, the count, the setting, the place; each refusal ends it. The connection is closed
+// after the answer, but for closing, whose connection lasts as long as the process.
 func (s *Server) handle(conn *net.UnixConn) {
-	defer conn.Close()
+	keep := false
+	defer func() {
+		if !keep {
+			conn.Close()
+		}
+	}()
 	line, err := localsock.ReadLine(conn, maxRequest, readWait, s.t.peer)
 	if errors.Is(err, localsock.ErrOtherUser) {
 		return
@@ -290,6 +314,20 @@ func (s *Server) handle(conn *net.UnixConn) {
 		s.reply(conn, s.where())
 		return
 	}
+	if req.Op == "status" { // (read only, as info: not counted, answered with remote_open off)
+		s.reply(conn, answer{Status: &status{Version: s.self.Version, Activity: knownActivity(s.desk.Activity())}})
+		return
+	}
+	if req.Op == "quit" { // (not counted: asked again while the TUI stays, and it changes nothing)
+		a := s.quit(req)
+		if a.State == QuitClosing {
+			// Before the answer, and handed over: Close waits for handle, not for it.
+			keep = true
+			s.t.hold(conn)
+		}
+		s.reply(conn, a)
+		return
+	}
 	now := s.t.now()
 	if !s.count(fromKind(req.From), now) {
 		s.reply(conn, answer{Error: RefTooMany})
@@ -314,6 +352,22 @@ func (s *Server) handle(conn *net.UnixConn) {
 		a.Why = knownWhy(why)
 	}
 	s.reply(conn, a)
+}
+
+// quit is the answer to a quit (tui-quit design.md 2・3.3 章): its until not too far ahead,
+// the setting, then the TUI's own decision.
+func (s *Server) quit(req request) answer {
+	if *req.Until > s.t.now().Add(quitUntilMax).UnixMilli() {
+		return answer{Error: RefBadRequest}
+	}
+	if !s.self.Accepts {
+		return answer{Error: RefOff}
+	}
+	closing, why := s.desk.Quit(time.UnixMilli(*req.Until))
+	if closing {
+		return answer{State: QuitClosing}
+	}
+	return answer{State: QuitKept, Why: knownQuitWhy(why)}
 }
 
 // placeOf is the place an open asks for, its forms checked (approval-lane design-ui.md
@@ -347,8 +401,9 @@ func placeOf(req request) (Place, string) {
 	return Place{Target: req.Target, Approval: req.Approval, Tab: req.Tab}, ""
 }
 
-// decodeRequest reads one request: no key not known, nothing after it, v 1, op info, where
-// or open, and open's from cli or mcp:<name>.
+// decodeRequest reads one request: no key not known, nothing after it, v 1, op info, where,
+// status (with home alone), quit (with home and until alone) or open, and open's from cli or
+// mcp:<name>; until goes with quit only.
 func decodeRequest(line []byte) (request, bool) {
 	var req request
 	dec := json.NewDecoder(bytes.NewReader(line))
@@ -362,7 +417,13 @@ func decodeRequest(line []byte) (request, bool) {
 	switch {
 	case req.V != 1:
 		return request{}, false
+	case req.Op == "quit":
+		return req, req.Until != nil && *req.Until > 0 && req == request{V: 1, Op: "quit", Home: req.Home, Until: req.Until}
+	case req.Until != nil:
+		return request{}, false
 	case req.Op == "info", req.Op == "where":
+		return req, true
+	case req == request{V: 1, Op: "status", Home: req.Home}:
 		return req, true
 	case req.Op == "open" && fromKind(req.From) != "":
 		return req, true

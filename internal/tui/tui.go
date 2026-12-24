@@ -224,8 +224,11 @@ type Model struct {
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
-	input    *inputState
-	conv     convState // the conversation with the agent and the drafts (agent.go)
+	// refreshing counts the readings again that write (refreshThen). Not in inflight, which
+	// decides also whether a place given is gone to: only running looks at it.
+	refreshing int
+	input      *inputState
+	conv       convState // the conversation with the agent and the drafts (agent.go)
 	// watch are the agents watching the change watchOf, read each tick (watch.go);
 	// watchBusy while a reading runs.
 	watch     readmodel.ChangeWatchers

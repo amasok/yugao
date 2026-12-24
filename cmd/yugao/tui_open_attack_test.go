@@ -48,6 +48,8 @@ func (d *atDesk) Deliver(p tuiopen.Place, from string, _ time.Time) (string, str
 }
 func (*atDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (*atDesk) Where() []string                 { return nil }
+func (*atDesk) Activity() string                { return tuiopen.ActivityIdle }
+func (*atDesk) Quit(time.Time) (bool, string)   { return false, "" }
 func (*atDesk) Remade(string)                   {}
 func (*atDesk) GaveUp(string)                   {}
 

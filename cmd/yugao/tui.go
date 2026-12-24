@@ -61,7 +61,7 @@ func tuiCommand(e env.Env) *cobra.Command {
 	hTUI.set(cmd)
 	cmd.Flags().BoolVar(&approvals, "approvals", false, hl(hTUIApprovals))
 	cli.MarkLane(cmd, cli.LaneFlag) // the TUI's lane (#221): --lane only, YUGAO_LANE not read
-	cmd.AddCommand(tuiOpenCommand(e))
+	cmd.AddCommand(tuiOpenCommand(e), tuiQuitCommand(e))
 	return cmd
 }
 
@@ -99,8 +99,9 @@ func serveRemote(ctx context.Context, e env.Env, cfg settings.Config, lang i18n.
 		folder = real
 	}
 	remote := tui.NewRemote()
+	v, _, _ := buildVersion()
 	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Lane: string(lane), Accepts: cfg.UI.RemoteOpens(),
-		Home: localsock.HomeMark(e), Folder: folder, Started: time.Now()}
+		Home: localsock.HomeMark(e), Folder: folder, Started: time.Now(), Version: v}
 	srv, err := tuiopen.Serve(ctx, tuiopen.Dir(xdg.StateDir(e)), self, remoteDesk{remote})
 	if err == nil {
 		return remote, srv, "", nil

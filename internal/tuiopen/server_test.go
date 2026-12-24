@@ -49,7 +49,23 @@ type fakeDesk struct {
 	remade  int
 	gaveUp  int
 	tops    []string
+	doing   string
+	quit    func(until time.Time) (bool, string) // nil: stays, with no word
+	untils  []time.Time
 }
+
+func (d *fakeDesk) Quit(until time.Time) (bool, string) {
+	d.mu.Lock()
+	d.untils = append(d.untils, until)
+	quit := d.quit
+	d.mu.Unlock()
+	if quit == nil {
+		return false, ""
+	}
+	return quit(until)
+}
+
+func (d *fakeDesk) Activity() string { d.mu.Lock(); defer d.mu.Unlock(); return d.doing }
 
 func (d *fakeDesk) Where() []string { d.mu.Lock(); defer d.mu.Unlock(); return d.tops }
 

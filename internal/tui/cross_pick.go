@@ -142,10 +142,10 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 		p.saving = true
 		cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
 		done := tPickRegisteredN.N(c.lang, len(repos), len(repos))
-		return func() tea.Msg {
+		return c.track(func() tea.Msg {
 			err := cross.Register(ctx, me, repos)
 			return crossWriteMsg{gen: gen, status: done, err: err, closePick: true}
-		}
+		})
 	}
 	p.cursor = max(p.cursor, 0)
 	return nil

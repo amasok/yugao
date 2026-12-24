@@ -292,6 +292,7 @@ func (o tuiOpen) list() error {
 	list := tuiopen.List(ctx, o.dir(), o.home())
 	tuiopen.SortByUse(list)
 	if o.json {
+		tuiopen.Statuses(ctx, list)
 		out := readmodel.TUIList{V: 1, TUIs: []readmodel.TUIInfo{}}
 		for _, r := range list {
 			out.TUIs = append(out.TUIs, r.View())

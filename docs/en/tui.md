@@ -31,7 +31,7 @@ yugao tui --lane prj-security    # start it with a lane (see "Lanes" below)
 - Inside a repository you can point at another registered repository with `<owner/name>:` and `<owner/name>#`. The dashboard's filter is not changed.
 - When it is not found, the dashboard stays and its bottom line says why (no such change, not among the changes the dashboard read (up to 50 open and 20 closed ones), not registered, the repository's state (`?`, `!v`, `↓`), the PR is not in the list, GitHub could not be read yet (the limit or another error)). What you typed is shown with the terminal's control characters taken out, cut to 80 characters.
 - A wrong form (`acme/api#4x` and so on), `--approvals` together with a place, or a `<change>` without `<owner/name>:` outside a repository ends with exit code 2 without opening the TUI. `yugao` (no command) takes no argument.
-- A change named `open` is pointed at as `yugao tui <owner/name>:open` (`yugao tui open` is the command below).
+- A change named `open` or `quit` is pointed at as `yugao tui <owner/name>:open` or `yugao tui <owner/name>:quit` (`yugao tui open` and `yugao tui quit` are the commands below).
 
 ## Giving a running TUI a place to open (`yugao tui open`)
 
@@ -44,6 +44,7 @@ yugao tui open --lane prj-security acme/api#42        # choose the TUI by its la
 yugao tui open --tab agent acme/api:add-limiter       # have it open on the agent tab
 yugao tui open --approvals-lane prj-security          # have it open section 4 narrowed to lane:prj-security
 yugao tui open --list                                 # only list the running TUIs
+yugao tui open --list --json                          # with their version and what they are doing (activity)
 ```
 
 - When the TUI starts, it makes a way in only you can use, in `$XDG_STATE_HOME/yugao/tui/` (usually `~/.local/state/yugao/tui/`, 0700): a UNIX socket (0600). It checks that the peer is your own user, and takes requests of one line, 1 KiB at most. A request of a yugao running with other settings' folders (`XDG_CONFIG_HOME` and so on) is refused.
@@ -60,7 +61,7 @@ yugao tui open --list                                 # only list the running TU
 - A lane of `--lane` (the root's flag; `yugao --lane` is the same) is a letter or digit first, then letters, digits and `-`, `_`, `.`, up to 64 (case counts; another form ends with exit code 2). `YUGAO_LANE` is not read. When a TUI of that lane runs already, it ends with exit code 4 without taking the terminal. With a lane and no socket made (where the TUI opens on one repository's screen, Windows and so on) it ends with 1. A TUI with no lane runs on without its socket, saying why once on top.
 - When its lane's socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the lane is let go and the bottom line keeps saying that the lane was let go and to start yugao tui again.
 - The `--name` of before is gone (with no alias: cobra's `unknown flag`, exit code 1). An outside tool that uses `yugao tui --name`, `tui open --name`, `open_in_tui`'s `name`, the answer's `name`, `chosen_by: "name"` or `name_mismatch` changes them to `lane` (`v` stays 1).
-- To refuse places from outside, turn it off in the settings (`yugao tui open` then ends with exit code 2). The TUI makes its socket but takes no place:
+- To refuse places from outside, turn it off in the settings (`yugao tui open` then ends with exit code 2). The TUI makes its socket but takes no place, and `yugao tui quit` does not close it:
 
 ```toml
 [ui]
@@ -69,6 +70,23 @@ remote_open = false   # true by default
 
 - How to call it, which TUI is chosen, the exit codes and `--json`: [cli.md](cli.md#tui-open-giving-a-running-tui-a-place-to-open).
 - On Windows no socket is made (`yugao tui open` finds no TUI: exit code 3).
+
+## Closing a running TUI from outside (`yugao tui quit`)
+
+A running TUI stays the old version after yugao is updated. `yugao tui quit` closes a TUI with nothing being written in it, as `q` does, and waits for its process to end. Its form and answers are in [cli.md](cli.md#tui-quit-closing-a-running-tui-when-nothing-is-being-written).
+
+```sh
+yugao tui open --list --json                          # look at the version and what each is doing (activity)
+yugao tui quit --lane prj-security && yugao tui --lane prj-security   # once closed, start it again with the new version
+```
+
+- It closes only when there is no input, question, choice, confirmation screen or `$EDITOR`, nothing is being sent, synced or written, and 2 seconds passed since the last use. The choices of a screen to send many that you left to look at the diff count as being written, after going back from the repository's screen too (open that screen with `S` and close it, and they no longer count).
+- When it stays, the screen, the bottom line and the marks do not change, and it does not close later. There is no way to force it.
+- The cursor, the filters, the range chosen in a diff and the mark of a place kept go, as with `q`.
+- What you begin to type just as it closes does not go into the TUI, and may go into the shell that comes back.
+- Operations approved but not yet sent to GitHub stay, and are sent when a TUI is started next. They are not sent until then.
+- A TUI with `[ui] remote_open = false` is not closed (`off`). A TUI of a former version without this cannot be closed from outside: press `q` in it (`old_tui`).
+- It does not work on Windows (no TUI is found: exit code 3). MCP has no tool to close it.
 
 ## Copying a PR (`y`, `Y`)
 

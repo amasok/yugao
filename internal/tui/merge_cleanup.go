@@ -296,14 +296,14 @@ func (c *CrossModel) moveDue() tea.Cmd {
 		c.innerClose = nil // (after the cleanup: its store is the screen's)
 		cmd := c.leave()
 		ctx, gone := c.ctx, tCleanMovedDash.In(c.lang)
-		return tea.Batch(cmd, func() tea.Msg {
+		return tea.Batch(cmd, c.track(func() tea.Msg {
 			cl.Left()
 			res, err := cl.Run(ctx, me)
 			if closing != nil {
 				err = errors.Join(err, closing())
 			}
 			return movedMsg{res: res, err: err, where: gone}
-		})
+		}))
 	}
 	if c.here != nil && c.here.moveOut && !c.here.typing() {
 		c.moving = true
@@ -352,14 +352,14 @@ func (c *CrossModel) goOn() tea.Cmd {
 		c.toDashMine()
 	}
 	ctx, cl := c.ctx, mv.Cleanup
-	return func() tea.Msg {
+	return c.track(func() tea.Msg {
 		res, err := cl.Run(ctx, me)
 		if mv.retry != nil && ctx.Err() == nil {
 			again, rerr := cl.RetryCleanup(ctx, me, *mv.retry)
 			res.Changes, err = append(res.Changes, again.Changes...), errors.Join(err, rerr)
 		}
 		return movedMsg{res: res, err: err, where: where, stayed: mv.Failed != nil, here: true}
-	}
+	})
 }
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
