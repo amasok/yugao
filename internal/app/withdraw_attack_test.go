@@ -223,7 +223,7 @@ func TestWithdrawAttackRowOfAnotherChange(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	w, id, thread, reply, _ := withdrawnFix(t)
-	other := "chg_01J000000000000000000777"
+	other := "chg_01J00000000000000000000777"
 	// The row says it is of this change, its thread is this change's conversation.
 	conv := w.convOf(t, id).ID
 	if err := w.exec(t, `UPDATE withdrawn_drafts SET thread_id = ?`, conv); err != nil {

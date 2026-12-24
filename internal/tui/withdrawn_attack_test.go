@@ -53,7 +53,13 @@ func TestWithdrawnAttackNoWritesFromTheSection(t *testing.T) {
 	if tab.sel != wdPrefix+"rp_st" {
 		t.Fatalf("picked %q", tab.sel)
 	}
-	wdKeys(m, keys...)
+	for _, k := range keys {
+		m.setStatus("")
+		wdKeys(m, k)
+		if m.status != "u で戻してから選びます" {
+			t.Errorf("%s on a withdrawn draft: %q", k, m.status)
+		}
+	}
 	if got := w.got(); got != "" || m.input != nil {
 		t.Errorf("wrote %q, input %v", got, m.input != nil)
 	}
