@@ -36,7 +36,7 @@ func (s errSigner) Revoked(id string) (bool, error) {
 
 func (f *pubFix) sendWith(t *testing.T, sg Signer) readmodel.SendResult {
 	t.Helper()
-	p := NewPublish(testStore{f.st}, f.git, f.clock, f.remote, f.lock, sg).WithLinkSigner(fakeLinks{})
+	p := NewPublish(testStore{f.st}, f.git, f.clock, f.remote, f.remote, f.lock, sg).WithLinkSigner(fakeLinks{})
 	r, err := p.Send(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -47,7 +47,7 @@ func (t hookTx) SettleRevokes(ids ...string) error {
 }
 
 func (f *pubFix) senderOn(s Store) *sender {
-	return NewPublish(s, f.git, f.clock, f.remote, f.lock, f.signer).WithLinkSigner(fakeLinks{}).sender()
+	return NewPublish(s, f.git, f.clock, f.remote, f.remote, f.lock, f.signer).WithLinkSigner(fakeLinks{}).sender()
 }
 
 // seedDone writes approvals whose one operation is done, signed as the host signs.

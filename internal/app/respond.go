@@ -34,7 +34,7 @@ var (
 	ErrAgentTurnRespond = i18n.Errorf(tAgentTurnRespond)
 )
 
-// RespondRemote is what responding asks of GitHub besides Remote (ghsync.Sender).
+// RespondRemote is what responding asks of GitHub: a part of RemoteSender (ghsync.Sender).
 type RespondRemote interface {
 	Look(ctx context.Context, v outbox.Verified) outbox.Seen
 	Reply(ctx context.Context, v outbox.Verified) outbox.Report

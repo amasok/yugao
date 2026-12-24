@@ -23,7 +23,7 @@ import (
 // transaction; and the rewrite (sendEdit, from Send) reads the pull request again and is
 // sent only when GitHub still has the before.
 
-// EditRemote is what rewriting asks of GitHub besides Remote (ghsync.Sender).
+// EditRemote is what rewriting asks of GitHub: a part of RemoteSender (ghsync.Sender).
 type EditRemote interface {
 	// PullRequestText reads again the pull request of the rewrite v: whether its title and
 	// body are the approved before or after (GitHub's text is not handed out).

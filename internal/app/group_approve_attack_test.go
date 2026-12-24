@@ -84,7 +84,7 @@ func (s flakySigner) Sign(msg []byte) (string, error) {
 // failing makes w's Publish sign as before, but refuse messages containing sub.
 func (w *theirsFix) failing(sub string) {
 	fs := flakySigner{fakeSigner: w.signer, failOn: func(msg []byte) bool { return bytes.Contains(msg, []byte(sub)) }}
-	w.publish = NewPublish(testStore{w.st}, w.hgit, w.clock, w.hub, w.lock, fs).WithLinkSigner(fakeLinks{}).WithResponding(w.sync).
+	w.publish = NewPublish(testStore{w.st}, w.hgit, w.clock, w.hub, w.hub, w.lock, fs).WithLinkSigner(fakeLinks{}).WithResponding(w.sync).
 		WithReviewers(w.reviewers).WithSendMode(w.sendMode)
 }
 

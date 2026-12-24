@@ -14,7 +14,7 @@ import (
 )
 
 // The core of approving (ADR 0100, design.md 7.5): an approval's operations go into the
-// store signed (queue), and an operation reaches the Remote only as an outbox.Verified,
+// store signed (queue), and an operation reaches RemoteSender only as an outbox.Verified,
 // which only verify and check make here. The use cases build what is approved
 // (approvalPlan) and send what is verified; neither signs nor checks a signature itself.
 
@@ -364,7 +364,7 @@ func (a approvalCore) verifySigned(approval []outbox.Op) (bool, error) {
 }
 
 // check is o made verified on its own (its signature, and that neither its approval nor o
-// was revoked): for another row of the approval a Remote is handed with the one sent (the
+// was revoked): for another row of the approval RemoteSender is handed with the one sent (the
 // review body a pending review is made with).
 func (a approvalCore) check(o outbox.Op) (outbox.Verified, error) {
 	return outbox.Verify(o, a.signer)

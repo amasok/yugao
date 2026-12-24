@@ -23,7 +23,8 @@ import (
 type sender struct {
 	deps
 	git    PublishGit
-	remote Remote
+	reads  RemoteReader // the checks before a send (the account, the branches)
+	remote RemoteSender // nothing else holds one (archtest/remote_test.go)
 	lock   SendLock
 	signer Signer
 	linker LinkSigner    // signs the link to a pull request a create made (nil: none)
@@ -33,10 +34,11 @@ type sender struct {
 	handlers map[opKey]opHandler
 }
 
-// sender is p's sending side.
+// sender is p's sending side, with what p was given since NewPublish (With*).
 func (p *Publish) sender() *sender {
-	return &sender{deps: p.deps, git: p.git, remote: p.remote, lock: p.lock, signer: p.signer, linker: p.linker, loc: p.local(),
-		merged: p.merged, handlers: opHandlers}
+	s := *p.out
+	s.linker, s.loc, s.merged = p.linker, p.local(), p.merged
+	return &s
 }
 
 // core is the sender's approvalCore.
@@ -166,7 +168,7 @@ func (p *sender) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendRe
 	// The signature and the revocations first (design.md 7.5, approvalCore.verify): a row
 	// the TUI did not approve on this host (one written to the store from elsewhere, or
 	// changed since), or one of an approval discarded or done, is neither sent nor looked
-	// for. From here on o is the row that was verified, and only v reaches the Remote.
+	// for. From here on o is the row that was verified, and only v reaches RemoteSender.
 	v, err := p.core().verify(o, approval)
 	switch {
 	case errors.Is(err, errNotInApproval):
@@ -838,7 +840,7 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 	// The push sends what the base has that GitHub has not, too: the base approved must
 	// be GitHub's, or one GitHub's has (ADR 0100).
 	if o.Kind == outbox.KindPush {
-		refuse, err := githubBase(ctx, p.remote, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
+		refuse, err := githubBase(ctx, p.reads, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
 		switch {
 		case err != nil:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
@@ -853,7 +855,7 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 // checkViewer checks the token's account is the one o was approved as: stop, o is finished
 // with why not.
 func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.SendResult) (stop, done bool, msg string, err error) {
-	viewer, err := p.remote.Viewer(ctx)
+	viewer, err := p.reads.Viewer(ctx)
 	switch {
 	case err != nil:
 		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
