@@ -252,10 +252,11 @@ func hasPrefix(key string, prefixes ...string) bool {
 
 // ApplyWebPicks is preview with w put on a copy of it (design-web.md 2.2; edit_pr and
 // link_pr have nothing to pick). A pick that cannot be put makes the whole an ErrBadPick
-// and gives nil, and nothing is put: preview is never changed. Picks win over the screen's first values (an agent's proposal among them):
-// what the user touched is put as they picked it. A pick of what the way of sending
-// cannot stack is put out, as the TUI's p puts it out; a new pick of it is refused before
-// (CheckWebPick), as the TUI's space refuses it.
+// and gives nil, and nothing is put: preview is never changed. Picks win over the
+// screen's first values (an agent's proposal among them): what the user touched is put as
+// they picked it. A pick of what the way of sending cannot stack is put out, as the TUI's
+// p puts it out; a new pick of it is refused before (CheckWebPick), as the TUI's space
+// refuses it.
 func ApplyWebPicks(preview readmodel.Screen, w WebPicks) (readmodel.Screen, error) {
 	if w.Empty() {
 		return preview, nil
