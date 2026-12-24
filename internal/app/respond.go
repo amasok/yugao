@@ -548,10 +548,10 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 		}
 		wants = append(wants, want{r, k})
 		if r.Resolve {
-			if !r.CanResolve || seenResolve[r.ThreadID] {
+			if !r.CanResolve {
 				return nil, ErrChanged
 			}
-			seenResolve[r.ThreadID] = true
+			seenResolve[r.ThreadID] = true // (the first of the thread: its reply goes once)
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}
