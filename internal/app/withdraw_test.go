@@ -648,6 +648,23 @@ func TestWithdrawnCounts(t *testing.T) {
 	if ws, err := w.query.WithdrawnDrafts(ctx, pubUser, id); err != nil || ws.Total != 1 {
 		t.Errorf("withdrawn = %+v, %v", ws, err)
 	}
+
+	// Withdrawn after that approval by an agent whose clock is an hour behind: told too.
+	if _, err := w.review.Finish(ctx, pubAgent, FinishInput{Request: req, Result: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	if th, _, err = w.review.DraftReplyAt(ctx, pubAgent, DraftAtInput{Change: id, Path: "b.go", Line: 1, Body: "三つ目"}); err != nil {
+		t.Fatal(err)
+	}
+	req = w.again(t, id)
+	w.clock.add(-time.Hour)
+	if err := w.withdraw(pubAgent, string(th.ID), req); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.add(time.Hour)
+	if ov, err := w.query.Overview(ctx, pubUser, id); err != nil || ov.Withdrawn != 1 {
+		t.Errorf("withdrawn by a clock behind: %d, %v", ov.Withdrawn, err)
+	}
 }
 
 // Taking a review tells the taker its own drafts it may withdraw, and only those.

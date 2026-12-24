@@ -162,6 +162,34 @@ func TestWithdrawnLimit(t *testing.T) {
 	}
 }
 
+// However many rows were written into the store, a reading goes through the newest
+// maxWithdrawnMarks.
+func TestWithdrawnMarksBounded(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	w := withdrawnOf(putDraft(t, s, wdReply))
+	if err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.PutWithdrawn(w); err != nil {
+			return err
+		}
+		// The same row again and again, each with an id of its own and a day older.
+		if _, err := tx.tx.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+  INSERT INTO withdrawn_drafts (reply_id, change_id, thread_id, body, written_by, version, head_oid, request_id, created_at,
+    updated_at, reason, withdrawn_by, withdrawn_request, withdrawn_head, withdrawn_at)
+  SELECT 'rp_01J' || printf('%023d', i + 1000000), change_id, thread_id, body, written_by, version, head_oid, request_id, created_at,
+    updated_at, reason, withdrawn_by, withdrawn_request, withdrawn_head, created_at FROM withdrawn_drafts, n`, maxWithdrawnMarks+5); err != nil {
+			return err
+		}
+		ms, err := tx.WithdrawnMarks(chg1)
+		if err != nil || len(ms) != maxWithdrawnMarks || ms[0].ReplyID != w.ReplyID {
+			t.Errorf("%d marks, %v", len(ms), err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The CHECKs of the table hold the sizes and the writers, and the thread takes its rows
 // along when it goes.
 func TestWithdrawnChecks(t *testing.T) {
