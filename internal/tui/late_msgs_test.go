@@ -132,8 +132,8 @@ var lateMsgs344 = map[string]struct {
 	"enteredMsg":      {byReply, "gen, outside; else its store is closed"},
 
 	// The view: the end of a write or a fetch.
-	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way"},
-	"regWrittenMsg": {byReply, "gen"},
+	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way; an error anywhere"},
+	"regWrittenMsg": {byReply, "gen; an error anywhere"},
 	// By hand: what ran is of no place, and one fetch goes on at a time.
 	"getRanMsg":       {byHand, "a fetch goes on (fetchQ)"},
 	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},

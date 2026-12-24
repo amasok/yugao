@@ -84,11 +84,13 @@ type (
 		plan  *getPlan
 		unmov error
 	}
-	regWrittenMsg = late.Reply[crossTicket, regWritten]
-	regWritten    struct {
+	regWrittenMsg struct {
+		err error // told wherever the user is by then (cross_tell.go)
+		late.Reply[crossTicket, regWritten]
+	}
+	regWritten struct {
 		plan   *getPlan
 		status string
-		err    error
 	}
 	// rowLookMsg is where a registered repository not here is (the enter on its row).
 	rowLookMsg struct {
@@ -512,7 +514,8 @@ func (c *CrossModel) writeRegister(p *getPlan, fetch bool) tea.Cmd {
 	if c.ghReg != nil {
 		c.ghReg.busy = true
 	}
-	at, ctx, repos := c.ticket(), c.bg, c.opt.Repos
+	// Not on bg, which going into a repository stops: a write goes on.
+	at, ctx, repos := c.ticket(), c.ctx, c.opt.Repos
 	status := tGhRegisteredN.N(c.lang, len(p.adds), len(p.adds))
 	return c.track(func() tea.Msg {
 		err := repos.RegisterRepos(ctx, p.adds, p.leave)
@@ -520,20 +523,23 @@ func (c *CrossModel) writeRegister(p *getPlan, fetch bool) tea.Cmd {
 		if fetch && err == nil {
 			q = p
 		}
-		return late.Of(at, regWritten{plan: q, status: status, err: err})
+		return regWrittenMsg{err: err, Reply: late.Of(at, regWritten{plan: q, status: status})}
 	})
 }
 
 func (c *CrossModel) gotRegWritten(got regWrittenMsg) tea.Cmd {
+	if got.err != nil && c.ghReg != nil {
+		c.ghReg.busy = false
+	}
 	msg, ok := got.Take(c.genSlot())
 	if !ok {
+		if got.err != nil {
+			c.tellErr(got.err)
+		}
 		return nil
 	}
-	if msg.err != nil {
-		if c.ghReg != nil {
-			c.ghReg.busy = false
-		}
-		c.setErr(msg.err)
+	if got.err != nil {
+		c.setErr(got.err)
 		return c.loadReg()
 	}
 	if msg.plan == nil {
@@ -809,7 +815,7 @@ func (c *CrossModel) setFound(gh string, p app.RepoPlace, leave bool) tea.Cmd {
 	status := tRowPlaced.F(c.lang, termsafe.Visible(gh))
 	return c.track(func() tea.Msg {
 		err := repos.SetFound(ctx, gh, p.Path, leave)
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: status, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: status})}
 	})
 }
 

@@ -221,7 +221,7 @@ func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
 	}
 	return c.track(func() tea.Msg {
 		err := cross.SetRepoWorktrees(ctx, me, key, places)
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: done})}
 	})
 }
 
@@ -379,7 +379,7 @@ func (c *CrossModel) writePlace(dir, done string) tea.Cmd {
 	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	return c.track(func() tea.Msg {
 		err := cross.SetWorktrees(ctx, me, dir)
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: done})}
 	})
 }
 
