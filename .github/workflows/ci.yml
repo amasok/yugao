@@ -9,6 +9,7 @@ on:
     paths:
       - '**.go'
       - '**/testdata/**'
+      - 'internal/webui/assets/**'
       - 'go.mod'
       - 'go.sum'
       - 'openspec/**'
