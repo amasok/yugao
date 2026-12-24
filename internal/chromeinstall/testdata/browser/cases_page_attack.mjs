@@ -3,7 +3,8 @@
 // frames of the page's own, the switch pressed over and over, and a large diff that never stops
 // changing. Run with the cases of cases_page.mjs (npm run chrome:page), which gives its helpers.
 import assert from 'node:assert/strict';
-import { sleep, until } from './lib.mjs';
+import { FILES } from './github.mjs';
+import { sleep, until, word } from './lib.mjs';
 
 export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
   const setText = (page, sel, text) => page.evaluate(([sel, text]) => {
@@ -67,7 +68,128 @@ export default ({ F, G, MOD, URL42, cell, under, empty, sample }) => {
       assert.ok(!(await browser.texts(page)).some(t => t.includes('42 への質問')));
     } },
 
+    'attack: the line changed before the new talk was begun: its frame is not under it': { pr: empty, async f({ browser, page, host }) {
+      await browser.flower(page, cell('', F, 'R', 12));
+      const frame = await browser.frame(page, '12 行目について');
+      assert.ok(await filled(frame));
+      await frame.type('前の行への質問');
+      let release;
+      const held = new Promise(r => { release = r; });
+      host.hook = async q => { if (q.cmd === 'ask') await held; };
+      await frame.press(MOD);
+      assert.ok(await until(() => host.of('ask').length === 1));
+      await setText(page, cell('', F, 'R', 12), 'まったく別の行');
+      release();
+      await sleep(3500);
+      assert.deepEqual((await lines(page)).filter(t => t.includes('まったく別の行')), []);
+    } },
+
+    'attack: asked in one tab: not put under another line in the other': { pr: empty, async f({ browser, page, host }) {
+      const other = await browser.openPage(URL42);
+      await setText(other, cell('', F, 'R', 12), '別のタブの別の行');
+      await page.bringToFront();
+      await browser.flower(page, cell('', F, 'R', 12));
+      const frame = await browser.frame(page, '12 行目について');
+      assert.ok(await filled(frame));
+      await frame.type('こちらの行への質問');
+      // The draft has its field under line 12 of the other tab too: refused there.
+      await browser.frame(other, '手元の差分と合いません');
+      await frame.press(MOD);
+      assert.ok(await frame.has('こちらの行への質問', '.talk'));
+      await other.bringToFront();
+      await sleep(3500);
+      assert.deepEqual((await lines(other)).filter(t => t.includes('別のタブの別の行')), []);
+      assert.equal(host.of('ask').length, 1);
+    } },
+
+    'attack: a talk\'s line changed while the comparison is refused: not left under it': { async f({ browser, page, host }) {
+      await browser.frame(page, '日本語でも');
+      host.hook = q => q.cmd === 'check' ? { error: 'rate', retry_after: 60 } : undefined;
+      await setText(page, cell('', F, 'R', 14), 'まったく別の行');
+      await sleep(3500);
+      assert.deepEqual((await lines(page)).filter(t => t.includes('まったく別の行')), []);
+    } },
+
+    'attack: the marks of two lines changed over in place: the frame goes to its own': { query: '?ui=new', async f({ browser, page }) {
+      await browser.frame(page, '日本語でも');
+      const [was] = await lines(page);
+      await page.evaluate(([a, b]) => {
+        const [x, y] = [a, b].map(m => document.querySelector(`td[data-line-anchor="${m}"]`));
+        x.setAttribute('data-line-anchor', b);
+        y.setAttribute('data-line-anchor', a);
+      }, [`diff-${F}R14`, `diff-${F}R13`]);
+      assert.ok(await until(async () => !(await lines(page)).includes(was)), String(await lines(page)));
+    } },
+
+    'attack: a talk that did not match is compared again when the diff here changes': {
+      pr: () => ({ places: { th_a: { path: 'filter.go', hash: F, line: 14, side: 'R', local: true } }, items: { th_a: [word('user:tui', '追いついたら出る', 1)] } }),
+      async f({ browser, page, host }) {
+        // The screen is ahead: the line before is another one here, and the talk's own is not.
+        host.files = FILES.map(([p, rows]) => [p, rows.map(([k, l, r, t]) => [k, l, r, r === 13 && p === 'filter.go' ? `${t} // old` : t])]);
+        await page.reload();
+        await sleep(2000);
+        assert.equal(browser.frames(page).length, 0);
+        const panel = await browser.openPanel(page);
+        assert.ok(await panel.has('画面の行と合わない'));
+        host.files = FILES; // fetched: the diff here is the screen's
+        host.changed('acme/tasknote', 42);
+        await browser.frame(page, '追いついたら出る', 8000);
+        assert.ok(await until(async () => !(await panel.text()).includes('画面の行と合わない')));
+      },
+    },
+
     // ---- The frames ------------------------------------------------------------------------------
+
+    'the talks cannot be read for a while: the frames stay, with why, and come back': { async f({ browser, page, host }) {
+      const frame = await browser.frame(page, '日本語でも');
+      await frame.type('大事な書きかけ');
+      host.hook = q => q.cmd === 'talks' ? { error: 'store_new' } : undefined;
+      host.changed('acme/tasknote', 42);
+      assert.ok(await frame.has('手元の記録が、新しい版の形です', '.status'), await frame.text());
+      await sleep(1000);
+      assert.equal(browser.frames(page).length, 2);
+      assert.equal(await frame.value(), '大事な書きかけ');
+      assert.ok((await frame.text()).includes('14 行目'));
+      // Put right: read again when the user is back at the page.
+      host.hook = undefined;
+      await sleep(3000);
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      assert.ok(await frame.has('見張り中', '.status'), await frame.text());
+      assert.equal(await frame.value(), '大事な書きかけ');
+    } },
+
+    'the worker begun again without the host: the frames stay': { async f({ browser, page, host }) {
+      const frame = await browser.frame(page, '日本語でも');
+      await frame.type('大事な書きかけ');
+      host.up = false;
+      host.cut();
+      assert.ok(await frame.has('つながりません', '.status'), await frame.text());
+      // As after a restart: what is only in its memory is gone.
+      await browser.worker.evaluate(() => { prs.clear(); lastPage.clear(); slotsIn.clear(); });
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await sleep(1500);
+      assert.equal(browser.frames(page).length, 2);
+      assert.equal(await frame.value(), '大事な書きかけ');
+      assert.ok((await frame.text()).includes('14 行目'), await frame.text());
+    } },
+
+    'a draft is not sent in the first second it is in sight': { async f({ browser, page, host }) {
+      const frame = await browser.frame(page, '日本語でも');
+      await frame.type('畳んだ書きかけ');
+      await frame.click('button', '畳む');
+      await sleep(1500);
+      const off = () => frame.eval(`document.querySelector('button.p').disabled`);
+      await frame.click('button.bar');
+      assert.equal(await off(), true);
+      assert.ok(await until(async () => !await off(), 3000));
+      // Opened anew, too.
+      await page.reload();
+      const again = await browser.frame(page, '日本語でも');
+      assert.equal(await again.value(), '畳んだ書きかけ');
+      assert.ok(await until(() => again.eval(`!document.querySelector('button.p').disabled`), 3000));
+      await again.click('button.p');
+      assert.ok(await until(() => host.of('say').length === 1));
+    } },
 
     'attack: a frame\'s row moved, or a row put before it: back under its line': { async f({ browser, page, host }) {
       await browser.frame(page, '日本語でも');

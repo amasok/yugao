@@ -71,7 +71,8 @@ textarea {
 textarea:read-only { color: var(--mu); }
 .status { overflow-wrap: anywhere; }
 /* Words with a button of their own go over the buttons. */
-.field .f:has(> span > button) { flex-wrap: wrap; justify-content: space-between; }
+.field .f:has(> span > button) { flex-wrap: wrap; }
+.field .f > span:has(> button) { margin-right: auto; }
 .field .f:has(> span > button) .status { flex: 1 0 100%; }
 .status.bad { color: var(--am); }
 

@@ -73,7 +73,11 @@ function draw() {
   if (!talk) build();
   if (view.thread && talk.at.spot) talk.begun(view.thread);
   const was = talk.folded;
+  // While the talks cannot be read, it is as it was.
+  view.folded ??= !!was;
+  if (!view.talk && talk.talk) view.at = talk.talk;
   talk.folded = view.folded;
+  if (was && !talk.folded && talk.text.value) talk.wait(); // in sight from now
   talk.see(view, view.talk);
   if (was && !talk.folded) talk.shown();
 }

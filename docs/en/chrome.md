@@ -95,7 +95,7 @@ This deletes the three things put in place (the extension's folder, the small sc
 
 ## Protections
 
-- The extension's Chrome permissions are three (talking to a program on this computer, temporary storage of its own, the side panel), and the pages of `github.com`. Of the page, it reads only the pull request's number in the URL and the lines of the diff (the file's mark, the line's number and its text). The lines are used only to compare them with the diff here. It sends nothing outside.
+- The extension's Chrome permissions are three (talking to a program on this computer, storage of its own, where drafts are until Chrome is closed and only the setting to show or hide stays, the side panel), and the pages of `github.com`. Of the page, it reads only the pull request's number in the URL and the lines of the diff (the file's mark, the line's number and its text). The lines are used only to compare them with the diff here. It sends nothing outside.
 - The scripts of GitHub's page cannot read what is in the frames (questions, answers, drafts). All the page can tell is under which lines there are frames, and their size.
 - **Beware of a false frame.** A page's script can draw a frame that looks the same and have you type in it. No page can be kept from this. It is very unlikely within GitHub, but if something looks different from usual, do not type, and look in the side panel. A page cannot draw the panel.
 - yugao takes only eight fixed commands, from this one extension. They read, check, and keep a person's question; they cannot approve anything or send to GitHub.

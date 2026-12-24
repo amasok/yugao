@@ -267,6 +267,7 @@ const cases = {
   'the rows made anew: the frame comes back, with the words and the focus': { async f({ browser, page }) {
     const frame = await browser.frame(page, '日本語でも');
     await frame.type('途中まで');
+    await sleep(300); // the page is told a moment later that the frame has the focus
     const redraw = () => page.evaluate(() => {
       const t = document.querySelector('tbody'), html = [...t.rows].filter(r => !r.matches('.yugao-row')).map(r => r.outerHTML).join('');
       t.innerHTML = html;

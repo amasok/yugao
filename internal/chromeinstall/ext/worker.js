@@ -18,8 +18,9 @@ const LIMITS = { call: 60000, linger: 10000, steady: 60000, watched: 8, draft: 2
 //   GitHub's that is no pull request). unread: github.js reads no line of the diff's screen;
 //   broken: the document it failed in; unfit: the talks whose line on the screen is another.
 // seen: by pull request, the last answer shown of each talk.
-// drafts: by talk, {repo, pr, thread or spot, text, by, mark, markText, state, error, retry}.
-//   state is sending or checking (whether it was sent is not known), else empty.
+// drafts: by talk, {repo, pr, thread or spot, text, by, mark, markText, rows, state, error,
+//   retry}. rows: the lines a question was asked with. state is sending or checking (whether it
+//   was sent is not known), else empty.
 // folded: by talk, whether the user folded or unfolded its frame.
 // frames: by document id, the talk a frame is of: {tab, id, repo, pr, thread or spot, at, head}.
 // link: how the connection is: idle, connecting, ok, retry, down or version; and the failures.
@@ -97,7 +98,10 @@ function use(id) {
   const t = kept.tabs[id];
   if (!t) return;
   t.at = Date.now();
-  if (t.repo && !prs.has(prKey(t.repo, t.pr))) sync();
+  if (!t.repo) return;
+  const p = prs.get(prKey(t.repo, t.pr));
+  if (p) readAgain(p);
+  else sync();
 }
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -284,6 +288,8 @@ function fetchTalks(p) {
       p.again = p.stale = false;
       try {
         p.view = { talks: await call('talks', { repo: p.repo, pr: p.pr }) };
+        p.last = p.view.talks;
+        p.at = Date.now();
         note(p);
       } catch (e) {
         if (e === LOST) {
@@ -291,6 +297,7 @@ function fetchTalks(p) {
           break;
         }
         p.view = { error: e.kind };
+        p.at = Date.now();
       }
     } while (p.again);
     p.busy = false;
@@ -299,6 +306,12 @@ function fetchTalks(p) {
     tellPages();
     changed();
   })();
+}
+
+// readAgain tries p once more, whose talks could not be read, when the user is back at its page:
+// nothing else tells when what was wrong is put right.
+function readAgain(p) {
+  if (p?.view?.error && kept.link.state === 'ok' && Date.now() - p.at > 3000) fetchTalks(p);
 }
 
 const talksOf = p => p?.view?.talks ? [...p.view.talks.talks, ...(p.view.talks.whole ? [p.view.talks.whole] : [])] : [];
@@ -397,6 +410,7 @@ async function begin(m, d) {
   if (!m.head) throw { kind: 'moved' };
   const place = await readPlace(m.tab, d);
   if (!place) throw { kind: 'text' };
+  d.rows = place.rows;
   return call('ask', { repo: d.repo, pr: d.pr, place, head_oid: m.head, body: d.text, mark: d.mark });
 }
 
@@ -412,12 +426,13 @@ function sent(key, thread) {
   delete kept.drafts[key];
   save('drafts');
   tell({ type: 'sent', key, text: d.text });
-  if (d.spot && thread) became(d, thread);
+  if (d.spot && thread) became(d, thread, d.rows);
   if (p) fetchTalks(p);
 }
 
-// became has the frames of a spot go on as those of the thread begun (or found) there.
-function became({ repo, pr, spot }, thread) {
+// became has the frames of a spot go on as those of the thread begun (or found) there. rows are
+// the lines it was compared with: a page with others there has it compared again.
+function became({ repo, pr, spot }, thread, rows) {
   const at = prKey(repo, pr), key = talkKey({ repo, pr, spot });
   for (const f of Object.values(kept.frames)) {
     if (f.spot !== spot || prKey(f.repo, f.pr) !== at) continue;
@@ -430,7 +445,7 @@ function became({ repo, pr, spot }, thread) {
   for (const [id, t] of Object.entries(kept.tabs)) {
     if (!t.repo || prKey(t.repo, t.pr) !== at) continue;
     slotsIn.get(Number(id))?.add(thread);
-    toPage(Number(id), { type: 'became', repo, pr, id: spot, thread });
+    toPage(Number(id), { type: 'became', repo, pr, id: spot, thread, rows });
   }
   changed();
 }
@@ -473,15 +488,17 @@ const lastPage = new Map(); // by tab, what its page was last told
 const slotsIn = new Map(); // by tab, the ids of the slots in it
 const tickets = new Map(); // {tab, repo, pr, id, focus, until}, each for one frame, once
 
-// lineTalks are the talks of p on a line of the diff now, the oldest first.
-const lineTalks = p => p?.view?.talks ? p.view.talks.talks.filter(t => t.thread && t.hash && !t.outdated && SPOT.test(spotOf(t))) : [];
+// lineTalks are the talks of p on a line of the diff now, the oldest first. When they cannot be
+// read any more they are those read last: their frames stay, and say why.
+const lineTalks = p => p?.last ? p.last.talks.filter(t => t.thread && t.hash && !t.outdated && SPOT.test(spotOf(t))) : [];
 
 // pageOf is what the page of a tab is to show (null: it is not the diff of a pull request).
+// known is when the talks were read (0: they cannot be, now).
 function pageOf(id) {
   const t = kept.tabs[id];
   if (!t?.diff) return null;
-  const key = prKey(t.repo, t.pr), had = slotsIn.get(id), slots = [];
-  for (const x of lineTalks(prs.get(key))) {
+  const key = prKey(t.repo, t.pr), p = prs.get(key), had = slotsIn.get(id), slots = [];
+  for (const x of lineTalks(p)) {
     // Of a question on its way the frame is there already: the new talk may be the one.
     if (kept.drafts[`${key} ${spotOf(x)}`]?.state && !had?.has(x.thread)) continue;
     slots.push({ id: x.thread, hash: x.hash, side: x.side, line: x.line });
@@ -490,7 +507,7 @@ function pageOf(id) {
     if (d.spot && prKey(d.repo, d.pr) === key) slots.push({ id: d.spot, ...placeOf(d.spot) });
   }
   slotsIn.set(id, new Set(slots.map(s => s.id)));
-  return { type: 'page', repo: t.repo, pr: t.pr, visible, slots };
+  return { type: 'page', repo: t.repo, pr: t.pr, visible, known: p?.view?.talks ? p.at : 0, slots };
 }
 
 function tellPages() {
@@ -584,6 +601,7 @@ const fromPage = {
     const id = s.tab.id;
     if (!here(m, s)) return null;
     if (m.fresh) dropFrames(id);
+    readAgain(prs.get(prKey(m.repo, m.pr)));
     const p = pageOf(id);
     lastPage.set(id, JSON.stringify(p));
     return p;
@@ -731,7 +749,7 @@ const fromFrame = {
     const { path, side, line } = talk || f.at || {};
     return { repo: f.repo, pr: f.pr, thread: f.thread, spot: f.spot, at: { path, side, line }, link: linkState(), error: p?.view?.error,
       talks: talks && { theirs: talks.theirs, read_only: talks.read_only, watch: talks.watch }, talk: talk || undefined,
-      folded: kept.folded[talkKey(f)] ?? foldsItself(f, f.id), fresh: !!talk && isNew(p, talk) };
+      folded: kept.folded[talkKey(f)] ?? (f.thread && !talk ? undefined : foldsItself(f, f.id)), fresh: !!talk && isNew(p, talk) };
   }),
   // check compares the line a question is to be on, before anything is written and again.
   check: inFrame(async (m, f) => {
@@ -755,7 +773,7 @@ const fromFrame = {
         delete kept.drafts[key];
         save('drafts');
       }
-      became({ repo: f.repo, pr: f.pr, spot }, there);
+      became({ repo: f.repo, pr: f.pr, spot }, there, place.rows);
     }
     return { ok: true };
   }),

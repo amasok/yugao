@@ -143,6 +143,7 @@
   //   is the one the talk is on (sig: the lines it was found with); times: when it went away.
   let at = { key: '' }, on = false, asked = 0, fresh = true;
   let read = false, unread = false, since = 0;
+  let known = 0; // which reading of the talks the slots are of (0: they could not be read)
   let fitting = false, fitAt = 0, fitWait = 0, userAt = 0;
   let stopped = false;
   const slots = new Map(), frames = new WeakMap(); // by row, its slot
@@ -213,9 +214,9 @@
       clear();
       at = { key, repo: here.repo, pr: here.pr };
       on = read = unread = false;
-      since = asked = fitAt = fitWait = 0;
+      since = asked = fitAt = fitWait = known = 0;
       observer.disconnect();
-      if (key) observer.observe(document.documentElement, { childList: true, subtree: true });
+      if (key) observer.observe(document.documentElement, { childList: true, characterData: true, attributes: true, attributeFilter: ['id', 'data-line-anchor'], subtree: true });
     }
     if (!key) return;
     if (!asked) askPage();
@@ -278,11 +279,16 @@
     }
     for (const [id, s] of slots) {
       if (now.has(id)) continue;
-      if (s.mine) now.set(id, s); // the user has it open: it goes when the frame says so
+      // One the user has open goes when the frame says so. While the talks cannot be read, those
+      // there stay, and their frames say why.
+      if (s.mine || !m.known) now.set(id, s);
       else takeAway(s);
     }
     slots.clear();
     for (const [id, s] of now) slots.set(id, s);
+    // The records here changed, and the diff may have: what did not match may now.
+    if (m.known && m.known !== known) for (const s of slots.values()) if (s.fit === false) s.fit = undefined;
+    known = m.known;
     if (on) wake(0);
   }
 
@@ -317,7 +323,10 @@
       }
       if (!s.mine) {
         const sig = JSON.stringify(lines);
-        if (s.sig !== sig) Object.assign(s, { sig, fit: undefined });
+        if (s.sig !== sig) {
+          if (s.text !== lines[0].text) takeAway(s); // another line: not under it until it is found to be the one
+          Object.assign(s, { sig, text: lines[0].text, fit: undefined });
+        }
         if (s.fit === undefined) ask.push({ id: s.id, rows: lines });
         if (s.fit === false) takeAway(s);
         if (!s.fit) continue;
@@ -406,14 +415,16 @@
     const again = guard(async () => {
       if (s.row !== row) return;
       wentAway(s);
+      if (s.tries > 3) s.stopped = true;
       if (!s.stopped) await put(s);
     });
     let loads = 0;
     frame.addEventListener('load', guard(() => { if (++loads > 1) return again(); }));
-    // One that did not open (its ticket ran out) is tried again, a few times.
+    // One that did not open (its ticket ran out) is tried again, a few times, and then left to
+    // the side panel.
     s.open = false;
     s.tries = (s.tries ?? 0) + 1;
-    if (s.tries <= 3) setTimeout(guard(() => { if (!s.open) return again(); }), 5000);
+    setTimeout(guard(() => { if (!s.open) return again(); }), 5000);
     host.attachShadow({ mode: 'closed' }).append(frame);
     cell.append(host);
     row.append(cell);
@@ -485,14 +496,19 @@
 
   const heard = {
     page: apply,
-    // became: the question was asked, and its frame is the new talk's from now on.
+    // became: the question was asked, and its frame is the new talk's from now on, when the
+    // line is still as it was compared (rows): not in a tab with another there.
     became(m) {
       const s = slots.get(m.id), there = slots.get(m.thread);
       if (!s || m.repo !== at.repo || m.pr !== at.pr) return;
       slots.delete(m.id);
       if (there?.row) return takeAway(s);
-      Object.assign(s, { id: m.thread, mine: false, sig: JSON.stringify(rowsNow(s)), fit: true });
+      const lines = rowsNow(s), words = rows => JSON.stringify(rows?.map(r => [r.line, r.text]));
+      const fit = lines && words(lines) === words(m.rows) || undefined;
+      if (!fit) takeAway(s);
+      Object.assign(s, { id: m.thread, mine: false, sig: JSON.stringify(lines), text: lines?.[0].text, fit });
       slots.set(m.thread, s);
+      wake(0);
     },
     close(m) {
       const s = slots.get(m.id);
@@ -541,7 +557,10 @@
     for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
       addEventListener(type, e => { if (e.isTrusted) userAt = Date.now(); }, { capture: true, passive: true });
     }
-    addEventListener('blur', guard(() => { for (const s of slots.values()) if (s.host) s.focused = document.activeElement === s.host; }));
+    addEventListener('blur', guard(() => {
+      for (const s of slots.values()) if (s.host) s.focused = document.activeElement === s.host;
+      wake(50); // the element with the focus may be told only after this
+    }));
     globalThis.navigation?.addEventListener('currententrychange', () => wake(0));
     addEventListener('popstate', () => wake(0));
     const again = () => {

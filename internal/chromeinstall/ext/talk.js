@@ -309,14 +309,16 @@ class Talk {
       this.text.value = d.text;
       // Text the user did not write in this frame just now is not sent by a click meant for
       // GitHub's page: it has to have been in sight for a moment.
-      if (this.inFrame && d.text) {
-        this.hold = Date.now() + 1000;
-        setTimeout(() => this.drawField(), 1050);
-      }
+      if (this.inFrame && d.text) this.wait();
     }
     this.draft = d;
     if (this.at.spot && this.checked?.ok && PLACE[d.error]) this.checked = { error: d.error };
     this.drawField();
+  }
+
+  wait() {
+    this.hold = Date.now() + 1000;
+    setTimeout(() => this.drawField(), 1050);
   }
 
   // shut is why nothing can be said here ("": it can).
