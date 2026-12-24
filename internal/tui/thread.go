@@ -193,6 +193,8 @@ func (*threadView) asksAgent() {}
 
 func (*threadView) showsMD(*Model) bool { return true }
 
+func (*threadView) hidesMD(*Model) bool { return true }
+
 func (tv *threadView) keys(m *Model) string { return m.threadKeys(m.findThread(tv.thread)) }
 
 func (*threadView) help(m *Model) []string { return helpOf(m, tThreadHelp) }

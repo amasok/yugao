@@ -52,6 +52,8 @@ type commentsTab struct {
 // showsMD: the comments are drawn as Markdown (#204).
 func (*commentsTab) showsMD(*Model) bool { return true }
 
+func (*commentsTab) hidesMD(*Model) bool { return true }
+
 // stateGroups are the groups of the order by state, in the order shown: a thread is in the
 // first whose mark it has.
 var stateGroups = []review.StatusMark{review.StatusUnreplied, review.StatusNew, review.StatusWaiting,
@@ -100,8 +102,12 @@ const maxCommentDraw = 64 << 10
 // commentLines are body drawn (or raw) to width after indent, up to maxCommentDraw bytes,
 // with a note when it was cut.
 func commentLines(m *Model, body termsafe.Text, indent string, width int) []string {
+	return commentLinesOf(m, body, indent, width, !m.hides())
+}
+
+func commentLinesOf(m *Model, body termsafe.Text, indent string, width int, whole bool) []string {
 	head, cutOff := body.CutBytes(maxCommentDraw)
-	out := mdLines(m, head, indent, width, m.raw)
+	out := mdLinesOf(m, head, indent, width, m.raw, whole)
 	if cutOff {
 		out = append(out, stDim.Render(cut(tBodyCut.In(m.lang), width)))
 	}

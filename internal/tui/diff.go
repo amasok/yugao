@@ -147,11 +147,13 @@ func (d *diffView) showsMD(m *Model) bool {
 	return d.cards
 }
 
+func (*diffView) hidesMD(*Model) bool { return true }
+
 // askMD asks again for the frames' bodies not drawn yet (build asked for them once; the
 // drawing command collects what a drawing of the screen asks for).
 func (d *rowList) askMD(m *Model) {
 	for _, j := range d.mdJobs {
-		m.mdWant(j.body, j.width)
+		m.mdWant(j.body, j.width, j.whole)
 	}
 }
 
@@ -287,7 +289,7 @@ func (m *Model) cardsKey() string {
 			unread += t.Unread
 		}
 	}
-	return fmt.Sprintf("%d/%d/%v/%v/%p/%s/%d/%v/%d/%d", m.ovGen, m.dview.foldGen, m.raw, gl().ascii, th(),
+	return fmt.Sprintf("%d/%d/%v/%v/%v/%p/%s/%d/%v/%d/%d", m.ovGen, m.dview.foldGen, m.raw, m.hides(), gl().ascii, th(),
 		m.conv.key, len(m.conv.msgs), m.unwatched(), took, unread)
 }
 

@@ -744,7 +744,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	if ss.drawn {
 		shown = tSendDrawn.In(m.lang)
 	}
-	body := mdLines(m, r.body(), " ", max(w-2, 10), !ss.drawn)
+	body := mdLinesWhole(m, r.body(), " ", max(w-2, 10), !ss.drawn)
 	room := max(h-len(head)-2, 1)
 	ss.toff = max(min(ss.toff, len(body)-room), 0)
 	end := min(ss.toff+room, len(body))

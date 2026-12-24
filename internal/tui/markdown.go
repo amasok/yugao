@@ -43,6 +43,7 @@ const mdRetry = 500 * time.Millisecond
 type mdJob struct {
 	body  string
 	width int
+	whole bool // with its comments and its URLs whole (mdTheme)
 }
 
 type (
@@ -119,9 +120,9 @@ func greyMarks(s string) string {
 	return b.String()
 }
 
-// mdWant asks for body to be drawn at width.
-func (m *Model) mdWant(body string, width int) {
-	j := mdJob{body: body, width: width}
+// mdWant asks for body to be drawn at width, all of it or not (whole).
+func (m *Model) mdWant(body string, width int, whole bool) {
+	j := mdJob{body: body, width: width, whole: whole}
 	if m.md.record != nil {
 		*m.md.record = append(*m.md.record, j)
 	}
@@ -137,42 +138,70 @@ func (m *Model) mdWant(body string, width int) {
 
 // mdTheme is the theme the Markdown is drawn with: the setting's, its marks and rules in
 // ASCII while the ASCII set is in use (#208), its headings with their # under NO_COLOR
-// (#313).
-func (m *Model) mdTheme() mdrender.Theme {
-	return m.opt.Theme.WithASCII(gl().ascii).WithNoColor(th().noColor)
+// (#313). whole: the HTML comments are drawn and the long URLs are not shortened.
+func (m *Model) mdTheme(whole bool) mdrender.Theme {
+	return m.opt.Theme.WithASCII(gl().ascii).WithNoColor(th().noColor).WithWhole(whole)
 }
 
-// mdText is body drawn to width cells, or its raw text when raw is set, when it is not drawn
-// yet (then it is asked for), or when it is not to be drawn. drawn reports which.
-func mdText[S ~string](m *Model, body S, width int, raw bool) (text string, drawn bool) {
-	if raw {
-		return shown(body), false
+// hides reports whether the screen on show leaves the HTML comments out of the Markdown it
+// draws (telling how many) and shortens the long URLs: only one that says so itself
+// (hidesView), as m shows the raw text there. Any other draws all of a text, so that a
+// screen that forgets to say hides nothing (openspec/changes/overview-reading design.md 3).
+func (m *Model) hides() bool {
+	if m.peeking {
+		return false // (the dashboard's preview takes no m)
 	}
-	res, ok := m.mdr.Cached(string(body), width, m.mdTheme())
+	top := m.top()
+	if _, ok := top.(*refsView); ok && len(m.stack) > 1 {
+		top = m.stack[len(m.stack)-2] // (it stays in sight over the band: renderView)
+	}
+	v, ok := top.(hidesView)
+	return ok && v.hidesMD(m)
+}
+
+// mdDrawn is body drawn to width cells, whole or not. ok is false when it is not drawn yet
+// (then it is asked for) or is not to be drawn: res.Text is then its raw text.
+func mdDrawn[S ~string](m *Model, body S, width int, whole bool) (res mdrender.Result, ok bool) {
+	res, ok = m.mdr.Cached(string(body), width, m.mdTheme(whole))
 	if !ok {
-		m.mdWant(string(body), width)
-		return shown(body), false
+		m.mdWant(string(body), width, whole)
+		return mdrender.Result{Text: shown(body), Reason: mdrender.Waiting}, false
 	}
-	return res.Text, !res.Raw()
+	return res, !res.Raw()
 }
 
 // mdLines is body as lines of at most width cells, each after indent: drawn (without the
 // blank lines around it) or raw and wrapped. body is a termsafe.Text of readmodel, or the
-// app's own text.
+// app's own text. On a screen that hides (Model.hides) the comments left out are told on the
+// first line: that line is not of the drawing, so that nothing in body can go above it or
+// change its count.
 func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []string {
+	return mdLinesOf(m, body, indent, width, raw, !m.hides())
+}
+
+// mdLinesWhole is mdLines with nothing left out, whatever the screen: for a text something is
+// decided on (a proposal waiting), one not sent yet, and a file's.
+func mdLinesWhole[S ~string](m *Model, body S, indent string, width int, raw bool) []string {
+	return mdLinesOf(m, body, indent, width, raw, true)
+}
+
+func mdLinesOf[S ~string](m *Model, body S, indent string, width int, raw, whole bool) []string {
 	if raw {
 		return rawStyle(textOf(body), indent, width)
 	}
 	inner := max(width-cellWidth(indent), 10)
-	text, drawn := mdText(m, body, inner, raw)
+	res, drawn := mdDrawn(m, body, inner, whole)
 	if !drawn {
-		return wrap(text, indent, width)
+		return wrap(res.Text, indent, width)
 	}
 	// glamour counts a glyph of ambiguous width one cell: kept to inner as the screen
 	// counts it (#208).
-	lines := fitLines(trimBlank(strings.Split(text, "\n")), inner)
+	lines := fitLines(trimBlank(strings.Split(res.Text, "\n")), inner)
 	for i, l := range lines {
 		lines[i] = indent + l
+	}
+	if res.Hidden > 0 {
+		lines = append([]string{stDim.Render(cut(indent+tMDHidden.N(m.lang, res.Hidden, res.Hidden), width))}, lines...)
 	}
 	return lines
 }
@@ -231,14 +260,14 @@ func (m *Model) mdCmd() tea.Cmd {
 	jobs := append([]mdJob(nil), m.md.want...)
 	m.md.want, m.md.wantSet = m.md.want[:0], nil
 	m.md.busy = true
-	r, theme, ctx := m.mdr, m.mdTheme(), m.ctx
+	r, theme, ctx := m.mdr, m.mdTheme(false), m.ctx
 	return func() tea.Msg {
 		drew := false
 		for _, j := range jobs {
 			if ctx.Err() != nil {
 				break
 			}
-			if res := r.Render(ctx, j.body, j.width, theme); res.Reason != mdrender.Waiting {
+			if res := r.Render(ctx, j.body, j.width, theme.WithWhole(j.whole)); res.Reason != mdrender.Waiting {
 				drew = true
 			}
 		}

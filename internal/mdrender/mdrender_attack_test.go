@@ -217,9 +217,12 @@ func TestAttackNoSilentContentLoss(t *testing.T) {
 		{"~~struck-text~~", "struck-text"},
 		{"```\n  indented-code\n```", "indented-code"},
 	} {
-		res := render(t, tt.body)
-		if !strings.Contains(plain(res.Text), tt.want) {
-			t.Errorf("%q: %q lost in %q", tt.body, tt.want, plain(res.Text))
+		// A closed comment is left out, and told by the count, but where all is drawn.
+		for _, th := range []Theme{Dark, Dark.WithWhole(true)} {
+			res := renderAs(t, tt.body, 80, th)
+			if !strings.Contains(plain(res.Text), tt.want) && res.Hidden != 1 {
+				t.Errorf("%q: %q lost in %q", tt.body, tt.want, plain(res.Text))
+			}
 		}
 	}
 }

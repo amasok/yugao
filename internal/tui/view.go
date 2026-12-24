@@ -37,6 +37,14 @@ type mdView interface {
 	showsMD(m *Model) bool
 }
 
+// hidesView is an mdView that leaves the HTML comments out of the Markdown it draws, telling
+// how many, and shortens the long URLs (Model.hides): only a screen that takes m (toggleRaw),
+// which shows them, may say so.
+type hidesView interface {
+	mdView
+	hidesMD(m *Model) bool
+}
+
 // draftView is a screen that shows GitHub drafts the input (e) writes: once the input saves
 // one while the screen is on show, drafted gives the command that reads the screen again.
 type draftView interface {

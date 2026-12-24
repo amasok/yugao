@@ -405,9 +405,10 @@ func (p *previewView) refresh(m *Model, i int) bool {
 		return false
 	}
 	src := p.srcOf(i)
-	res, drawn := m.mdr.Cached(src, p.bw, m.mdTheme())
+	// All of it: the file is what is reviewed (overview-reading design.md 3).
+	res, drawn := m.mdr.Cached(src, p.bw, m.mdTheme(true))
 	if !drawn {
-		m.mdWant(src, p.bw)
+		m.mdWant(src, p.bw, true)
 		return false
 	}
 	if res.Raw() {
@@ -429,7 +430,7 @@ func (p *previewView) build(m *Model) {
 	w := panelInner(max(m.width, 20)) // the preview is drawn in a panel (#209)
 	raw := m.raw
 	p.bw = max(w-5, 10)
-	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.mdTheme()); tk != p.textKey || p.text == nil {
+	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.mdTheme(true)); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
 		p.textVer++
 	}

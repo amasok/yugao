@@ -222,7 +222,7 @@ func TestHeadingColors(t *testing.T) {
 		if c.Light {
 			m.opt.Theme = mdrender.Light
 		}
-		got := mdrender.New().Render(context.Background(), "## two\n\n### three\n\n##### five\n\n###### six", 40, m.mdTheme()).Text
+		got := mdrender.New().Render(context.Background(), "## two\n\n### three\n\n##### five\n\n###### six", 40, m.mdTheme(false)).Text
 		if c.NoColor {
 			if s := ansi.Strip(got); !strings.Contains(s, "## two") || !strings.Contains(s, "###### six") {
 				t.Errorf("NO_COLOR: %q", s)

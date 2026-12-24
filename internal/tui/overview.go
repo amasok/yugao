@@ -101,6 +101,8 @@ func (*overviewView) asksAgent() {}
 // showsMD: the overview draws the change's description and the agent's summary.
 func (*overviewView) showsMD(*Model) bool { return true }
 
+func (*overviewView) hidesMD(*Model) bool { return true }
+
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
 func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
