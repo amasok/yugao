@@ -270,15 +270,16 @@ func threadStyle(th readmodel.Thread) lipgloss.Style {
 		return draftStyle(ghDraft(th))
 	case onlyDrafts(th):
 		return stYou
-	case th.State != "open" || th.Sent:
-		return lipgloss.NewStyle()
-	case th.Talk == nil:
+	case th.Talk != nil:
+		// (stateWord's order: a thread the agent marked addressed is the user's to look at)
+		switch th.Talk.State {
+		case "plan_waiting":
+			return stProposal
+		case "awaiting_agent", "resolved":
+			return lipgloss.NewStyle()
+		}
 		return stThread
-	}
-	switch th.Talk.State {
-	case "plan_waiting":
-		return stProposal
-	case "awaiting_agent", "resolved":
+	case th.State != "open" || th.Sent:
 		return lipgloss.NewStyle()
 	}
 	return stThread

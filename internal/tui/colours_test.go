@@ -164,6 +164,35 @@ func TestOverviewColours(t *testing.T) {
 	}
 }
 
+// A thread's mark has the colour of its state's words: what the agent marked addressed is
+// still the user's to look at.
+func TestThreadStyleGoesByTheTalk(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"open", "addressed"} {
+		for talk, want := range map[string]string{"open": "turn", "plan_waiting": "agent", "awaiting_agent": "-", "resolved": "-", "": "turn"} {
+			th := readmodel.Thread{State: state, Talk: &readmodel.ThreadTalk{State: talk}}
+			if talk == "" {
+				if th.Talk = nil; state == "addressed" {
+					want = "-"
+				}
+			}
+			if got := inkOf([]string{threadStyle(th).Render("x")}, "x"); got != want {
+				t.Errorf("%s, talk %q: %q, want %q", state, talk, got, want)
+			}
+		}
+	}
+}
+
+// The ASCII marks have the colours of what they stand for.
+func TestASCIIMarksColours(t *testing.T) {
+	useASCIIGlyphs(true)
+	defer useASCIIGlyphs(false)
+	r := readmodel.DashRow{Kind: readmodel.DashTheirs, ChangeID: "chg_x", States: readmodel.ThreadStateCounts{New: 1, Unreplied: 2}}
+	wantInks(t, "the row", []string{dashTalk(i18n.Ja, r)}, [2]string{gl().New + "1", "new"}, [2]string{"!2", "turn"})
+	m := canvasModel(t, 120, 30)
+	wantInks(t, "the tree", []string{m.fileMarks(m.diff.Files[0])}, [2]string{gl().New + "1", "-"}, [2]string{own("◆") + "1", "agent"})
+}
+
 // styledLineWith is the first of lines whose text has s.
 func styledLineWith(lines []string, s string) string {
 	if i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(ansi.Strip(l), s) }); i >= 0 {
