@@ -67,6 +67,8 @@ func pageAnswers() map[string]any {
 	}
 	screens := []screenJSON{screen("1", "feat-a", "alpha"), screen("2", "feat-b", "beta"), screen("3", "feat-c", "")}
 	inGroup := screen("4", "feat-d", "beta")
+	// Not 0, nor the group's rev: the page has to send each screen's own.
+	screens[0].Rev, screens[1].Rev, inGroup.Rev = 1, 2, 4
 	inGroup.GroupID = "grp_" + strings.Repeat("a", 20)
 
 	begin := beginResponse{
@@ -76,7 +78,7 @@ func pageAnswers() map[string]any {
 	}
 	for _, sc := range append(screens[:3:3], inGroup) {
 		begin.Items = append(begin.Items, beginItem{
-			ID: sc.ID, Scope: sc.Scope, Change: sc.Change, Head: sc.Head, Kind: sc.Screen.Kind, ApprovalFP: sc.ApprovalFP,
+			ID: sc.ID, Rev: sc.Rev, Scope: sc.Scope, Change: sc.Change, Head: sc.Head, Kind: sc.Screen.Kind, ApprovalFP: sc.ApprovalFP,
 			Event: readmodel.ReviewComment, SendMode: readmodel.SendSubmit, Sends: 1, Reviewers: []string{},
 		})
 	}

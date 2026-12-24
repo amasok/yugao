@@ -111,7 +111,14 @@ const cases = {
     const g = input.list.groups[0];
     await page.click(button(page, "この組を承認"));
     assert.deepEqual(page.sent("/api/approve/begin")[0].body,
-      { screens: [{ id: g.items[0].screen_id, rev: 0 }], group: g.id, rev: g.rev });
+      { screens: [{ id: g.items[0].screen_id, rev: 4 }], group: g.id, rev: g.rev });
+  },
+
+  async "a group the browser may not approve cannot be"() {
+    const data = list();
+    Object.assign(data.groups[0], { web_approvable: false, why_not_web: "TUI で" });
+    const page = await open({ data });
+    assert.ok(!page.pressable(button(page, "この組を承認")));
   },
 
   // ---- a refusal or a failure is not shown as approved ----
@@ -134,7 +141,7 @@ const cases = {
   },
 
   async "a begin that differs from what the page shows cannot be confirmed"() {
-    for (const change of [{ event: "APPROVE" }, { sends: 2 }, { rev: 1 }, { reviewers: ["mallory"] }, { send_mode: "pending" }]) {
+    for (const change of [{ event: "APPROVE" }, { sends: 2 }, { rev: A.rev + 1 }, { reviewers: ["mallory"] }, { send_mode: "pending" }]) {
       const page = await open();
       page.on("POST /api/approve/begin", { ...copy(input.begin), items: [{ ...copy(input.begin.items[0]), ...change }] });
       await ask(page, A);
@@ -278,6 +285,17 @@ const cases = {
     assert.ok(page.pressable(page.$("lane-select")) && page.pressable(page.$("lane-all")));
   },
 
+  async "a group is left as it is while approving"() {
+    const page = await open();
+    await approving(page, A, true);
+    const before = byThePage(page).length;
+    assert.ok(!page.pressable(button(page, "この組を承認")));
+    for (const b of ["外す", "戻す", "組を捨てる"]) await page.click(button(page, b));
+    assert.equal(byThePage(page).length, before);
+    assert.deepEqual(page.confirms, []);
+    await page.answer(input.finish);
+  },
+
   // ---- the server's texts are texts ----
 
   async "a text from the server is never read as HTML"() {
@@ -352,6 +370,8 @@ const cases = {
     await page.click(row(page, A));
     assert.equal(page.path, pathOf(A));
     assert.deepEqual(heads(page), [A.head]);
+    await page.click(row(page, A));
+    assert.equal(page.entries.length, 2, "pressed again, the open screen added an entry");
     await page.click(page.$("detail-close"));
     assert.equal(page.path, "/l/alpha");
     await page.go(-1);
@@ -382,7 +402,7 @@ const cases = {
     await choose(page, A);
     await page.click(page.$("detail-close"));
     assert.ok(page.pressable(page.$("approve")));
-    page.data.screens[0].rev = 1;
+    page.data.screens[0].rev++;
     page.on("POST /api/screens/refresh", page.data);
     await page.click(page.$("refresh"));
     assert.ok(!page.pressable(page.$("approve")), "what the user did not see is picked");
