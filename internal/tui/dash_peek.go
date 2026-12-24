@@ -121,6 +121,9 @@ func (c *CrossModel) peekSync(tick bool) tea.Cmd {
 	}
 	want := r.Key + "\x00" + r.ChangeID
 	if want != p.want {
+		if c.peekTyping() {
+			return nil // the input being written keeps its screen (peekTick)
+		}
 		p.want = want
 		p.seq++
 		at := peekWaitTicket(p.seq)
@@ -157,10 +160,16 @@ func peekRowMark(r readmodel.DashRow) string {
 	return fmt.Sprint(r.States, r.Drafts, r.Proposals, r.Many, r.Turn, r.Updated.UnixNano())
 }
 
-// peekTick reads the row picked when the cursor is still on it.
+// peekTick reads the row picked when the cursor is still on it. Not under an input being
+// written (the row it is of may be gone): its text would go, and an editor about to start
+// would not, its folder left (#347). The row is read once the input is closed (peekSync).
 func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 	p := &c.peek
 	if _, ok := msg.Take(late.At(peekWaitTicket(p.seq))); !ok {
+		return nil
+	}
+	if c.peekTyping() {
+		p.want = ""
 		return nil
 	}
 	r, ok := c.peekRow()

@@ -480,8 +480,8 @@ func TestCrossMissingRowFoundWritesPlace(t *testing.T) {
 		}
 		_, cmd := c.Update(keyMsg(k))
 		if cmd != nil {
-			if m, ok := cmd().(crossWriteMsg); ok && readOf(m.Reply).err != nil {
-				t.Fatal(readOf(m.Reply).err)
+			if m, ok := cmd().(crossWriteMsg); ok && m.err != nil {
+				t.Fatal(m.err)
 			}
 		}
 		if (len(f.found) == 1) != yes || len(ran) != 0 {

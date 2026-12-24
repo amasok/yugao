@@ -192,7 +192,7 @@ func (c *CrossModel) registerHere() tea.Cmd {
 	cross, at, ctx := c.opt.Cross, c.ticket(), c.ctx
 	return c.track(func() tea.Msg {
 		err := cross.Register(ctx, me, []app.RegisteredRepo{add})
-		return crossWriteMsg{Reply: late.Of(at, crossWritten{status: status, err: err})}
+		return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: status})}
 	})
 }
 

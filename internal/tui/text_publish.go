@@ -27,6 +27,7 @@ var (
 	tPubReviewed     = i18n.New("レビューを送りました", "sent the review")
 	tPubReviewedOf   = i18n.New("レビューを送りました: %s", "sent the review: %s")
 	tPubStackedOpen  = i18n.New("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)", "stacked on the pending review on GitHub; submit it on GitHub (o opens it)")
+	tPubPushed       = i18n.New("push しました", "pushed the commits")
 	tPubResponded    = i18n.New("返信を送りました", "sent the replies")
 	tPubRevokeFailed = i18n.NewN("済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"could not record the revocation of %d approval done; it is recorded again at the next send",
@@ -127,6 +128,7 @@ var (
 	tNoPRYet       = i18n.New("まだ PR がありません", "no pull request yet")
 	tBadPRURL      = i18n.New("PR の URL が思った形ではないので開きません: %s", "not opened: the pull request's URL is not of the expected form: %s")
 	tOpenedBrowser = i18n.New("ブラウザで開きました", "opened in the browser")
+	tSendUnread    = i18n.New("送る画面を読み直せませんでした: %s", "could not read the screen to send again: %s")
 	tReadingAgain  = i18n.New("読み直しています。新しい内容が出てから y で承認してください", "reading again; approve with y once the new content shows")
 	tPullingGitHub = i18n.New("GitHub から取り込んでいます…", "pulling in from GitHub…")
 	tEventApprove  = i18n.New("承認 (Approve)", "Approve")
@@ -178,6 +180,7 @@ var (
 	// The fast-forward's screen.
 	tFFOnlyPublished = i18n.New("PR を出した変更で使えます (GitHub のブランチにだけあるコミットを取り込む)", "for a change with a pull request (takes in the commits only GitHub's branch has)")
 	tFFDone          = i18n.NewN("GitHub のコミットを %d つ取り込みました", "took in %d commit from GitHub", "took in %d commits from GitHub")
+	tFFFailed        = i18n.New("GitHub のコミットを取り込めませんでした: %s", "could not take in GitHub's commits: %s")
 	tFFTitle         = i18n.New("GitHub のコミットを取り込む (早送り) ─ ", "take in GitHub's commits (fast-forward) ─ ")
 	tFFKeys          = i18n.New("y 取り込む  esc やめる", "y take in  esc cancel")
 	tFFTaking        = i18n.New("GitHub のコミットを取り込んでいます…", "taking in GitHub's commits…")

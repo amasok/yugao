@@ -28,10 +28,12 @@ type nameInput struct {
 	busy bool   // being looked up
 }
 
-// revLookupMsg is what looking a typed name up on GitHub gave.
+// revLookupMsg is what looking a typed name up on GitHub gave, for the line it was typed on:
+// a screen read again meanwhile keeps the line.
 type revLookupMsg struct {
-	send bool // the screen to respond (else the one to publish)
-	late.Reply[changeTicket, lookedUp]
+	id   string // the change whose screen the line is on
+	send bool   // the screen to respond (else the one to publish)
+	late.Reply[*nameInput, lookedUp]
 }
 
 type lookedUp struct {
@@ -86,12 +88,12 @@ func (in *nameInput) lines(l i18n.Lang, w int) []string {
 	return out
 }
 
-// lookupName looks the typed name up for change id's screen (send: the one to respond).
-func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
+// lookupName looks the name typed on in up for change id's screen (send: the one to respond).
+func (m *Model) lookupName(in *nameInput, id, name string, send bool) tea.Cmd {
 	p := m.opt.Publish
 	return func() tea.Msg {
 		row, err := p.LookupReviewer(m.ctx, me, id, name)
-		return revLookupMsg{send: send, Reply: late.Of(changeTicket(id), lookedUp{row: row, err: err})}
+		return revLookupMsg{id: id, send: send, Reply: late.Of(in, lookedUp{row: row, err: err})}
 	}
 }
 
@@ -150,19 +152,25 @@ func typedName(s string) (review.ReviewerName, error) {
 	return n, nil
 }
 
-// gotLookup adds the row looked up to its screen.
+// gotLookup adds the row looked up to its screen, also with another change opened meanwhile:
+// dropped, the line would wait for it for good (#347).
 func (m *Model) gotLookup(msg revLookupMsg) {
 	var in *nameInput
-	snd, ps := viewOf[*sendAllView](m), viewOf[*pubView](m)
+	snd, ps := m.sendShown(msg.id), confirmOn[*pubView](m, msg.id)
 	switch {
-	case msg.send && snd != nil && snd.resp != nil && snd.resp.ChangeID == m.changeID:
+	case msg.send && snd != nil && snd.resp != nil:
 		in = snd.add
-	case !msg.send && ps != nil && ps.pv.ChangeID == m.changeID:
+	case !msg.send && ps != nil:
 		in = ps.add
 	}
-	got, ok := msg.Take(m.changeSlot().If(in != nil))
+	got, ok := msg.Take(late.At(in).If(in != nil))
 	if !ok {
 		return
+	}
+	added := func(r readmodel.PublishReviewer) {
+		if msg.id == m.changeID { // (not said over another change's screen)
+			m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
+		}
 	}
 	in.busy = false
 	if got.err != nil {
@@ -179,13 +187,13 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 				if x.CanPick() {
 					x.Selected = true
 				}
-				m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
+				added(r)
 				return
 			}
 		}
 		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
 			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
-		m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
+		added(r)
 		return
 	}
 	ps.add = nil
@@ -195,14 +203,14 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 			if x.CanPick() {
 				x.Selected = true
 			}
-			m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
+			added(r)
 			return
 		}
 	}
 	r.Selected = r.Selected && r.CanPick()
 	ps.pv.Reviewers = append(ps.pv.Reviewers, r)
 	ps.revSel = len(ps.pv.Reviewers) - 1
-	m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
+	added(r)
 }
 
 // nameKey hands a key to the + line of change id's screen (send: the one to respond).
@@ -235,7 +243,7 @@ func (m *Model) nameKey(in **nameInput, s, id string, send bool, local func(revi
 		return nil
 	}
 	(*in).busy, (*in).err = true, ""
-	return m.lookupName(id, n.Name, send)
+	return m.lookupName(*in, id, n.Name, send)
 }
 
 // showLines is the scroll off moved so that n lines from line are on a screen of room

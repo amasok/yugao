@@ -83,6 +83,27 @@ func TestSendOfRepliesOnlyIsNotAReview(t *testing.T) {
 	}
 }
 
+// An approval that only pushed says so; with a reply sent too, the replies are told (#329).
+func TestSendOfThePushOnlyTellsThePush(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		lang i18n.Lang
+		only []string
+		want string
+	}{
+		{i18n.Ja, []string{"c1", "c2"}, "push しました"},
+		{i18n.En, []string{"c1", "c2"}, "pushed the commits"},
+		{i18n.Ja, []string{"c1"}, "返信を送りました"},
+		{i18n.En, nil, "sent the replies"},
+	} {
+		m := &Model{lang: tc.lang}
+		m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 3, Responded: []string{"c1", "c2"}, PushOnly: tc.only}})
+		if m.status != tc.want || m.isErr {
+			t.Errorf("push only %v: status = %q, want %q", tc.only, m.status, tc.want)
+		}
+	}
+}
+
 // The approvals done whose revocation could not be recorded are told on the send's line
 // (#237 の 2): after what was sent, or alone as an error.
 func TestSendTellsRevokeFailed(t *testing.T) {

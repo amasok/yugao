@@ -98,7 +98,7 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 			took:  func(*CrossModel) bool { return closed == 0 },
 			after: func(c *CrossModel) bool { return c.opening == "" }},
 		{name: "regWrittenMsg", inside: true,
-			msg:  func(at crossTicket) tea.Msg { return late.Of(at, regWritten{err: err}) },
+			msg:  func(at crossTicket) tea.Msg { return regWrittenMsg{Reply: late.Of(at, regWritten{status: word})} },
 			took: said},
 		{name: "pickMsg", inside: true, set: func(c *CrossModel) { c.pick = &regPickState{loading: true} },
 			msg:  func(at crossTicket) tea.Msg { return late.Of(at, pickRead{cs: app.Candidates{}, err: err}) },

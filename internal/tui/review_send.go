@@ -26,10 +26,10 @@ type (
 
 // prepareReview opens (or reads again) the screen of the open change.
 func (m *Model) prepareReview(again bool, note string) tea.Cmd {
-	if m.opt.Publish == nil || m.ov == nil {
+	id, p := m.sendTarget(), m.opt.Publish
+	if p == nil || id == "" {
 		return nil
 	}
-	id, p := m.ov.ID, m.opt.Publish
 	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
 	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*sendAllView](m)}

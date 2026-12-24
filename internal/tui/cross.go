@@ -281,6 +281,7 @@ type CrossModel struct {
 	planAsk   *planAsk  // the confirmation to start a planned branch
 	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
 	place     *placeInput
+	unsaid    unsaid // what the next screen says (cross_tell.go)
 	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
 	// worktree last gone into of each bare repository in this process.
 	wtPick *wtPick
@@ -533,12 +534,12 @@ type (
 		manual bool
 	}
 	crossWriteMsg struct {
-		closePick bool // the registration of the screen to choose
+		closePick bool  // the registration of the screen to choose
+		err       error // told wherever the user is by then (cross_tell.go)
 		late.Reply[crossTicket, crossWritten]
 	}
 	crossWritten struct {
 		status string
-		err    error
 		gone   string // the key of the repository unregistered ("" none)
 	}
 	pickMsg  = late.Reply[crossTicket, pickRead]
@@ -1018,10 +1019,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		done, ok := msg.Take(c.slot())
 		if !ok {
 			// Gone into a repository meanwhile: coming back reads the registration again.
+			if msg.err != nil {
+				c.tellErr(msg.err)
+			}
 			return c, nil
 		}
-		if done.err != nil {
-			c.setErr(done.err)
+		if msg.err != nil {
+			c.setErr(msg.err)
 		} else {
 			if done.gone != "" && c.isHere(done.gone) {
 				// x on R's row of the repository started in: it is read by the temporary
@@ -1073,7 +1077,11 @@ func (c *CrossModel) next() tea.Cmd {
 	if c.waitIn != nil && c.idle() {
 		req := *c.waitIn
 		c.waitIn = nil
-		return c.doEnter(req)
+		cmd := c.doEnter(req)
+		if c.opening == "" { // it cannot be gone into
+			c.sayUnsaid()
+		}
+		return cmd
 	}
 	return c.startPeeks()
 }
@@ -1099,7 +1107,7 @@ func (c *CrossModel) watch() tea.Cmd {
 // (design.md 5.4 の「同じプロセス」): the readings and the sync are stopped first, and
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
-	c.enterPressed = c.pressed
+	c.enterPressed, c.unsaid = c.pressed, unsaid{}
 	// The preview's screen is closed first: the screen gone into opens its own store.
 	c.peekCloseNow()
 	if c.isHere(req.name) {
@@ -1207,6 +1215,7 @@ func (c *CrossModel) resumeBG() {
 // entered opens the repository's screen made for got, or says why it could not.
 func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	c.opening, c.migrating = "", false
+	defer c.sayUnsaid() // (a write that failed on the way in)
 	msg, ok := got.TakeOr(c.slot(), func(e enteredRepo) {
 		if e.err == nil && e.close != nil {
 			e.close()
@@ -1282,12 +1291,16 @@ func (c *CrossModel) leave() tea.Cmd {
 		return c.leaveHere()
 	}
 	c.innerCancel()
+	if c.unsaid.text != "" {
+		c.setStatus("") // (of before it was gone into)
+	}
 	if c.innerClose != nil {
 		if err := c.innerClose(); err != nil {
 			c.setErr(err)
 		}
 	}
 	c.inner, c.innerClose, c.leaving = nil, nil, false
+	c.sayUnsaid()
 	c.gen++
 	c.resumeBG()
 	return tea.Batch(c.loadReg(), c.othersIfUnread())
@@ -1311,6 +1324,9 @@ func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	cmd = c.wrap(c.gen, cmd)
 	if c.inner.moveOut {
 		c.leaving = false // moveDue goes back, and cleans up before the store is closed
+	}
+	if c.leaving {
+		c.saidLeaving(msg)
 	}
 	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
 		return tea.Batch(cmd, c.leave())

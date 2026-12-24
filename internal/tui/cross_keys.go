@@ -174,7 +174,7 @@ func (c *CrossModel) askUnregister(key string) tea.Cmd {
 		ctx := c.ctx
 		return c.track(func() tea.Msg {
 			err := cross.Unregister(ctx, me, key)
-			return crossWriteMsg{Reply: late.Of(at, crossWritten{status: done, err: err, gone: key})}
+			return crossWriteMsg{err: err, Reply: late.Of(at, crossWritten{status: done, gone: key})}
 		})
 	}}
 	return nil
@@ -342,6 +342,7 @@ func (c *CrossModel) backOut() tea.Cmd {
 	}
 	if in.syncingNow() || in.inflight > 0 {
 		c.leaving = true
+		in.stay++ // left: a review being started is not opened, only told on the view
 		in.setStatus(tCrossLeaveWait.In(c.lang))
 		return nil
 	}
