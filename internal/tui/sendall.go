@@ -68,30 +68,41 @@ const (
 // changes them.
 type sendRow struct {
 	kind sendKind
-	item *readmodel.ReviewItem
-	resp *readmodel.RespondItem
+	send *readmodel.SendItem    // what item or resp has in common (nil: a reviewer)
+	item *readmodel.ReviewItem  // the review's body or a line comment, or
+	resp *readmodel.RespondItem // a reply, the conversation's comment or a resolve, or
 	who  *readmodel.RespondReviewer
 }
 
+func itemRow(k sendKind, x *readmodel.ReviewItem) sendRow {
+	return sendRow{kind: k, send: &x.SendItem, item: x}
+}
+
+func respRow(k sendKind, x *readmodel.RespondItem) sendRow {
+	return sendRow{kind: k, send: &x.SendItem, resp: x}
+}
+
+// common is what the row's item has in common with the others (empty for a reviewer).
+func (r sendRow) common() readmodel.SendItem {
+	if r.send == nil {
+		return readmodel.SendItem{}
+	}
+	return *r.send
+}
+
 func (r sendRow) selected() bool {
-	switch {
-	case r.item != nil:
-		return r.item.Selected
-	case r.resp != nil:
-		return r.resp.Selected
+	if r.send != nil {
+		return r.send.Selected
 	}
 	return r.who.Selected
 }
 
 func (r sendRow) set(on bool) {
-	switch {
-	case r.item != nil:
-		r.item.Selected = on
-	case r.resp != nil:
-		r.resp.Selected = on
-	default:
-		r.who.Selected = on
+	if r.send != nil {
+		r.send.Selected = on
+		return
 	}
+	r.who.Selected = on
 }
 
 // draft reports whether the row is a text to send (e writes it): not a resolve nor a
@@ -100,79 +111,16 @@ func (r sendRow) draft() bool {
 	return r.item != nil || (r.resp != nil && (r.kind == sendReply || r.kind == sendConv))
 }
 
-func (r sendRow) memo() bool {
-	switch {
-	case r.item != nil:
-		return r.item.Memo
-	case r.resp != nil:
-		return r.resp.Memo
-	}
-	return false
-}
-
-func (r sendRow) proposal() bool {
-	switch {
-	case r.item != nil:
-		return r.item.Proposal
-	case r.resp != nil:
-		return r.resp.Proposal
-	}
-	return false
-}
-
 // resolvesToo: the reply's thread is resolved once the reply is sent (t).
 func (r sendRow) resolvesToo() bool {
 	return r.kind == sendReply && r.resp != nil && r.resp.Resolve
 }
 
 func (r sendRow) canSend() (bool, string) {
-	switch {
-	case r.item != nil:
-		return r.item.CanSend, r.item.Why
-	case r.resp != nil:
-		return r.resp.CanSend, r.resp.Why
+	if r.send != nil {
+		return r.send.CanSend, r.send.Why
 	}
 	return r.who.CanPick() && !r.who.Requested, r.who.Why
-}
-
-func (r sendRow) body() string {
-	switch {
-	case r.item != nil:
-		return r.item.Body
-	case r.resp != nil:
-		return r.resp.Body
-	}
-	return ""
-}
-
-func (r sendRow) hidden() []string {
-	switch {
-	case r.item != nil:
-		return r.item.Hidden
-	case r.resp != nil:
-		return r.resp.Hidden
-	}
-	return nil
-}
-
-func (r sendRow) authorKind() string {
-	switch {
-	case r.item != nil:
-		return r.item.AuthorKind
-	case r.resp != nil:
-		return r.resp.AuthorKind
-	}
-	return ""
-}
-
-func (r sendRow) threadID() string {
-	switch {
-	case r.item != nil:
-		return r.item.ThreadID
-	case r.resp != nil:
-		return r.resp.ThreadID
-	}
-	return ""
 }
 
 // place is the row's place ("" for none): the line comment's or the reply's label.
@@ -235,16 +183,16 @@ func (s *sendAllView) rows() []sendRow {
 	var all []sendRow
 	if pv := s.rev; pv != nil {
 		if pv.Body != nil {
-			all = append(all, sendRow{kind: sendBody, item: pv.Body})
+			all = append(all, itemRow(sendBody, pv.Body))
 		}
 		for i := range pv.Replies {
-			all = append(all, sendRow{kind: sendReply, resp: &pv.Replies[i]})
+			all = append(all, respRow(sendReply, &pv.Replies[i]))
 		}
 		for i := range pv.Lines {
-			all = append(all, sendRow{kind: sendLine, item: &pv.Lines[i]})
+			all = append(all, itemRow(sendLine, &pv.Lines[i]))
 		}
 		for i := range pv.Resolves {
-			all = append(all, sendRow{kind: sendResolve, resp: &pv.Resolves[i]})
+			all = append(all, respRow(sendResolve, &pv.Resolves[i]))
 		}
 	}
 	if pv := s.resp; pv != nil {
@@ -253,10 +201,10 @@ func (s *sendAllView) rows() []sendRow {
 			if pv.Replies[i].Kind == string(outbox.KindComment) {
 				k = sendConv
 			}
-			all = append(all, sendRow{kind: k, resp: &pv.Replies[i]})
+			all = append(all, respRow(k, &pv.Replies[i]))
 		}
 		for i := range pv.Resolves {
-			all = append(all, sendRow{kind: sendResolve, resp: &pv.Resolves[i]})
+			all = append(all, respRow(sendResolve, &pv.Resolves[i]))
 		}
 		for i := range pv.Reviewers {
 			all = append(all, sendRow{kind: sendReviewer, who: &pv.Reviewers[i]})
@@ -264,7 +212,7 @@ func (s *sendAllView) rows() []sendRow {
 	}
 	var in, out []sendRow
 	for _, r := range all {
-		if r.memo() {
+		if r.common().Memo {
 			out = append(out, r)
 		} else {
 			in = append(in, r)
@@ -500,9 +448,9 @@ func (m *Model) sendWho(r sendRow) string {
 	switch {
 	case r.who != nil || r.kind == sendResolve:
 		return tSendYou.In(m.lang)
-	case r.authorKind() == "agent" && r.proposal():
+	case r.common().AuthorKind == "agent" && r.common().Proposal:
 		return tSendAgent.In(m.lang)
-	case r.authorKind() == "agent":
+	case r.common().AuthorKind == "agent":
 		return tSendAgentYou.In(m.lang)
 	}
 	return tSendYou.In(m.lang)
@@ -518,7 +466,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 	cur, end := 0, 1
 	in, picked := 0, 0
 	for _, r := range rows {
-		if !r.memo() && r.who == nil {
+		if !r.common().Memo && r.who == nil {
 			in++
 			if r.selected() {
 				picked++
@@ -536,14 +484,14 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			place = tSendNoLine.In(m.lang)
 		}
 		size := "-"
-		if b := r.body(); b != "" {
+		if b := r.common().Body; b != "" {
 			size = tSendLines.F(m.lang, strings.Count(b, "\n")+1)
 		}
 		if r.who != nil {
 			size = ""
 		}
 		mark := ""
-		if len(r.hidden()) > 0 {
+		if len(r.common().Hidden) > 0 {
 			mark = "⚠"
 		}
 		left := " " + box + " " + m.kindName(r.kind) + "  " + place
@@ -555,7 +503,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		var item itemLines
 		if tall {
 			head := cut(cut(left, max(w-cellWidth(also), 1))+also, w)
-			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
+			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.common().Proposal && !r.selected()) {
 				head = stDim.Render(head)
 			}
 			who := m.sendWho(r)
@@ -578,7 +526,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 				left = cut(left, max(w-cellWidth(right)-cellWidth(also)-1, 1)) + also
 			}
 			s := spread(left, right, w)
-			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
+			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.common().Proposal && !r.selected()) {
 				s = stDim.Render(s)
 			} else if word := "⚠ " + tSugWord.In(m.lang); r.suggestion() != nil {
 				if at := strings.LastIndex(s, word); at >= 0 { // (cut away: no color)
@@ -597,7 +545,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 	}
 	memo := 0
 	for i, r := range rows {
-		if r.memo() {
+		if r.common().Memo {
 			memo++
 			continue
 		}
@@ -650,7 +598,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 	if memo > 0 {
 		out = append(out, stDim.Render(cut("  "+tSendOutCounts.F(m.lang, memo), w)))
 		for i, r := range rows {
-			if r.memo() {
+			if r.common().Memo {
 				line(i, r)
 			}
 		}
@@ -732,11 +680,11 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	r := rows[min(ss.sel, len(rows)-1)]
 	head := []string{spread(" "+m.kindName(r.kind)+" "+r.place(m.lang), tSendNth.F(m.lang, ss.sel+1, len(rows))+" ", w)}
 	switch {
-	case r.memo():
+	case r.common().Memo:
 		head = append(head, stDim.Render(cut(" "+tSendMemo.In(m.lang), w)))
-	case r.authorKind() == "agent" && r.proposal():
+	case r.common().AuthorKind == "agent" && r.common().Proposal:
 		head = append(head, stWarn.Render(cut(" "+tSendWhoProposal.In(m.lang), w)))
-	case r.authorKind() == "agent":
+	case r.common().AuthorKind == "agent":
 		head = append(head, cut(" "+tSendWhoTaken.In(m.lang), w))
 	case r.draft():
 		head = append(head, cut(" "+tSendWhoYou.In(m.lang), w))
@@ -753,7 +701,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	if ss.rev != nil && r.kind == sendLine {
 		head = append(head, stDim.Render(cut(" "+tSendPlace.F(m.lang, shortOID(ss.rev.HeadOID)), w)))
 	}
-	if hid := r.hidden(); len(hid) > 0 {
+	if hid := r.common().Hidden; len(hid) > 0 {
 		head = append(head, wrap(stWarn.Render(hiddenPartsWarn(m.lang, hid)), " ", w)...)
 	}
 	if r.kind == sendResolve {
@@ -766,7 +714,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	if ss.drawn {
 		shown = tSendDrawn.In(m.lang)
 	}
-	body := mdLinesWhole(m, r.body(), " ", max(w-2, 10), !ss.drawn)
+	body := mdLinesWhole(m, r.common().Body, " ", max(w-2, 10), !ss.drawn)
 	// (3 lines of the text stay: the reason gives way first)
 	head = slices.Insert(head, sugAt, m.suggestionLines(r, w, h-len(head)-2-min(len(body), 3))...)
 	room := max(h-len(head)-2, 1)
@@ -1032,7 +980,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		// Everything that may go in, the memos too, but an agent's proposal (one at a time
 		// with space, decision 5; design-send.md 2.1).
 		for _, r := range rows {
-			if r.who == nil && !r.proposal() && ss.blocked(l, r) == "" {
+			if r.who == nil && !r.common().Proposal && ss.blocked(l, r) == "" {
 				r.set(true)
 			}
 		}
@@ -1082,8 +1030,8 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		r := rows[ss.sel]
-		return m.openInput(inputState{kind: inGHReply, thread: r.threadID(), title: m.kindName(r.kind) + " (" + r.place(l) + ")",
-			initial: r.body(), header: tSendDraftHeader.In(l)})
+		return m.openInput(inputState{kind: inGHReply, thread: r.common().ThreadID, title: m.kindName(r.kind) + " (" + r.place(l) + ")",
+			initial: r.common().Body, header: tSendDraftHeader.In(l)})
 	case "enter":
 		if len(rows) == 0 {
 			return nil
@@ -1204,7 +1152,7 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 		o, ok := was[key(r)]
 		switch {
 		case !ok:
-		case r.proposal() && r.sends() != o.sends():
+		case r.common().Proposal && r.sends() != o.sends():
 			r.set(false) // an agent's text the user has not seen: not what was put in
 		case !o.selected() || nv.blocked(l, r) == "":
 			r.set(o.selected())
@@ -1220,14 +1168,12 @@ type sentText struct {
 }
 
 func (r sendRow) sends() sentText {
-	switch {
-	case r.item != nil:
-		x := r.item
-		return sentText{label: x.Label, path: x.Path, side: x.Side, start: x.StartLine, line: x.Line, by: x.WrittenBy, body: x.Body}
-	case r.resp != nil:
-		return sentText{label: r.resp.Label, by: r.resp.WrittenBy, body: r.resp.Body}
+	x := r.common()
+	s := sentText{label: x.Label, by: x.WrittenBy, body: x.Body}
+	if r.item != nil {
+		s.path, s.side, s.start, s.line = r.item.Path, r.item.Side, r.item.StartLine, r.item.Line
 	}
-	return sentText{}
+	return s
 }
 
 // jump goes to row r's line on the diff (R6-2): the screen is kept (Model.sendKept) and the
@@ -1259,14 +1205,14 @@ func (ss *sendAllView) jump(m *Model, r sendRow) tea.Cmd {
 	rows := ss.rows()
 	sending := map[string]bool{}
 	for _, x := range rows {
-		if x.selected() && x.threadID() != "" {
-			sending[x.threadID()] = true
+		if id := x.common().ThreadID; x.selected() && id != "" {
+			sending[id] = true
 		}
 	}
 	m.sendKept = ss
 	m.syncNav() // the screen as it is now is the place H comes back to
 	cmd := m.restore(navPlace{kind: navDiff, change: ss.changeID(), file: termsafe.PathText(path), line: max(line, 1)})
-	m.dview.fromSend = &sendJump{threads: sending, thread: r.threadID(), nth: ss.sel + 1, of: len(rows)}
+	m.dview.fromSend = &sendJump{threads: sending, thread: r.common().ThreadID, nth: ss.sel + 1, of: len(rows)}
 	return cmd
 }
 

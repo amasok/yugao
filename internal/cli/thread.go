@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
@@ -335,11 +336,15 @@ func (c *commands) threadDraftReply() *cobra.Command {
 				}
 			}
 			placed := at.Path != "" || at.Line != 0 || at.StartLine != 0 || at.Side != ""
+			use, no := app.DraftUseOf(app.DraftGiven{Thread: len(args) == 1 && !placed, // (with a place, the change)
+				Body: set, Plan: plan != "", Place: placed, Rewrite: anyChanged(cmd, "new-title", "new-body-file", "base"),
+				Request: at.Request != ""})
+			if no != app.DraftTaken {
+				return i18n.Errorf(draftRefusals[no])
+			}
 			rw := app.RewriteInput{Plan: plan, Base: base, Request: at.Request}
-			rewrite := cmd.Flags().Changed("new-title") || cmd.Flags().Changed("new-body-file") || cmd.Flags().Changed("base")
+			rewrite := use == app.DraftUseRewrite
 			switch {
-			case rewrite && (placed || set):
-				return i18n.Errorf(tRewriteAlone)
 			case rewrite && (plan == "" || base == "" || len(args) == 0 || !cmd.Flags().Changed("new-title") && !cmd.Flags().Changed("new-body-file")):
 				return i18n.Errorf(tRewriteNeeds)
 			case planFile == "-" && newBodyFile == "-":
@@ -356,19 +361,15 @@ func (c *commands) threadDraftReply() *cobra.Command {
 				rw.NewBody = &s
 			}
 			switch {
-			case placed && cmd.Flags().Changed("plan-file"):
-				return i18n.Errorf(tPlanAndPlace)
-			case !set && !cmd.Flags().Changed("plan-file"):
+			case !set && plan == "":
 				return i18n.Errorf(tBodyOrPlanNeeded)
-			case placed && !set:
-				return i18n.Errorf(tBodyNeeded)
-			}
-			if !placed && len(args) == 0 {
+			case !placed && len(args) == 0:
 				return i18n.Errorf(tThreadOrPlace)
 			}
 			return c.run(cmd, func(s *Services) error {
 				thread := ""
-				if placed {
+				switch use {
+				case app.DraftUsePlace:
 					in := at
 					in.Body = b
 					if len(args) == 1 {
@@ -379,13 +380,13 @@ func (c *commands) threadDraftReply() *cobra.Command {
 						return err
 					}
 					thread = string(th.ID)
-				} else if rewrite {
+				case app.DraftUseRewrite:
 					thread = args[0]
 					rw.Thread = thread
 					if err := s.Review.DraftRewrite(cmd.Context(), by, rw); err != nil {
 						return err
 					}
-				} else {
+				default:
 					thread = args[0]
 					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, plan, at.Request); err != nil {
 						return err
@@ -424,23 +425,34 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	return cmd
 }
 
+// draftRefusals are draft-reply's words for each refusal of app.DraftUseOf.
+var draftRefusals = map[app.DraftRefusal]i18n.Text{
+	app.DraftReasonAlone:    tReasonAlone,
+	app.DraftDiscardAlone:   tDiscardAlone,
+	app.DraftDiscardNeeds:   tDiscardNeeds,
+	app.DraftRewriteAlone:   tRewriteAlone,
+	app.DraftThreadAndPlace: tThreadOrPlace, // (not reached: with a place, the argument is the change)
+	app.DraftPlanAndPlace:   tPlanAndPlace,
+}
+
+// anyChanged reports whether one of the flags was given, empty or not.
+func anyChanged(cmd *cobra.Command, flags ...string) bool {
+	return slices.ContainsFunc(flags, cmd.Flags().Changed)
+}
+
 // withdrawReason checks the flags of draft-reply --discard (#316: a thread, a reason, the
 // request and nothing else, as the MCP tool's discard) and returns the reason.
 func withdrawReason(cmd *cobra.Command, args []string, discard bool, reason, file, request string) (string, error) {
-	if !discard {
-		return "", i18n.Errorf(tReasonAlone)
-	}
-	for _, f := range []string{"body", "body-file", "plan-file", "new-title", "new-body-file", "base", "path", "line", "start-line", "side"} {
-		if cmd.Flags().Changed(f) {
-			return "", i18n.Errorf(tDiscardAlone)
-		}
-	}
 	byText, byFile := cmd.Flags().Changed("reason"), cmd.Flags().Changed("reason-file")
+	_, no := app.DraftUseOf(app.DraftGiven{Thread: len(args) == 1, Body: anyChanged(cmd, "body", "body-file"),
+		Plan: anyChanged(cmd, "plan-file"), Place: anyChanged(cmd, "path", "line", "start-line", "side"),
+		Rewrite: anyChanged(cmd, "new-title", "new-body-file", "base"),
+		Discard: discard, Reason: byText || byFile, Request: request != ""})
 	switch {
-	case byText && byFile:
+	case byText && byFile && (no == app.DraftTaken || no == app.DraftDiscardNeeds):
 		return "", i18n.Errorf(tReasonBoth)
-	case len(args) == 0 || request == "" || !byText && !byFile:
-		return "", i18n.Errorf(tDiscardNeeds)
+	case no != app.DraftTaken:
+		return "", i18n.Errorf(draftRefusals[no])
 	case byText:
 		return reason, nil
 	}

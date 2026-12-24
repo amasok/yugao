@@ -194,27 +194,12 @@ func NextEvent(e string) string {
 
 // ReviewItem is one draft of the review: a line comment, or the body.
 type ReviewItem struct {
-	ThreadID string `json:"thread_id"`
-	ReplyID  string `json:"reply_id"`
-	Label    string `json:"label"` // "parser.go:120-122 (RIGHT)", "本文"
+	SendItem // Label: "parser.go:120-122 (RIGHT)", "本文"
 	// The place on the head's diff (a line comment's): StartLine 0 for one line.
 	Path      string `json:"path,omitempty"`
 	Side      string `json:"side,omitempty"`
 	StartLine int    `json:"start_line,omitempty"`
 	Line      int    `json:"line,omitempty"`
-	// WrittenBy is who wrote the draft last; AuthorKind user or agent.
-	WrittenBy  string `json:"written_by"`
-	AuthorKind string `json:"author_kind"`
-	// Body is what is sent but the marker.
-	Body string `json:"body"`
-	// Hidden are the parts GitHub does not show, and the images it fetches from elsewhere.
-	Hidden   []string `json:"hidden,omitempty"`
-	CanSend  bool     `json:"can_send"`
-	Why      string   `json:"why,omitempty"` // why it cannot be sent
-	Selected bool     `json:"selected"`
-	// Memo and Proposal are as RespondItem's.
-	Memo     bool `json:"memo,omitempty"`
-	Proposal bool `json:"proposal,omitempty"`
 	// Capped: a picked line left out to begin with only because a review takes
 	// outbox.MaxReviewLines at most. Left so, it is not the user's leaving out: the
 	// approval keeps it picked (it does not become a memo).
