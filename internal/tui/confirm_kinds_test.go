@@ -151,6 +151,10 @@ func TestConfirmScreensShare(t *testing.T) {
 		if v.base().busy = true; !m.approvingOnTop() {
 			t.Errorf("%s: its approval running is not seen", kind)
 		}
+		// (a link's is waited for as a write: linkView)
+		if got, want := m.sendingNow(), kind != readmodel.ScreenLink; got != want {
+			t.Errorf("%s: approving counts as sending: %v, want %v", kind, got, want)
+		}
 		c, ok := v.chosen()
 		if !ok || c.screen == nil || c.screen.ScreenKind() != kind || c.screen.ScreenChange() != "chg_x" {
 			t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
