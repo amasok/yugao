@@ -580,6 +580,10 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			s := spread(left, right, w)
 			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				s = stDim.Render(s)
+			} else if word := "⚠ " + tSugWord.In(m.lang); r.suggestion() != nil {
+				if at := strings.LastIndex(s, word); at >= 0 { // (cut away: no color)
+					s = s[:at] + stWarn.Render(word) + s[at+len(word):]
+				}
 			}
 			item.add(s)
 		}

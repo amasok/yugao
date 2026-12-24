@@ -276,7 +276,7 @@ func TestSuggestedOpenedOn(t *testing.T) {
 		c.msgs = []readmodel.Message{{ID: "msg_1", Author: "user:tui", AuthorKind: "user", Kind: "say", Thread: "th_st", Body: "これは?", CreatedAt: time.Now()}}
 	})
 	tab := viewOf[*agentTab](m)
-	tab.sel, tab.open = "th_st", "th_st" // (askThread)
+	hand(m, msgsOf(m.askThread("th_st"))) // (A on the thread)
 	wdScreen(t, m)
 	if tab.sel != sugPrefix+"rp_st" || tab.open != "" {
 		t.Fatalf("opened on %q (%q)", tab.sel, tab.open)
@@ -427,6 +427,18 @@ func TestSuggestedSendScreen(t *testing.T) {
 	mpress(m, "w")
 	if m.status != "取り下げの提案はありません" {
 		t.Errorf("w with none: %q", m.status)
+	}
+}
+
+// A row of one line (a low screen) says it in the color of a warning.
+func TestSuggestedSendRowOfOneLine(t *testing.T) {
+	t.Parallel()
+	m, _, _ := sugSendModel(t, i18n.Ja, 80, 40, sugPV())
+	ss := reviewSendOf(m)
+	ss.sel = 0 // (the row picked has the colors of the pick)
+	out, _, _ := ss.listLines(m, 76, false)
+	if s := strings.Join(out, "\n"); strings.Count(s, stWarn.Render("⚠ 取り下げの提案")) != 1 {
+		t.Errorf("%q", s)
 	}
 }
 
