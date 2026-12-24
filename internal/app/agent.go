@@ -57,8 +57,9 @@ type AgentReview interface {
 	DraftRewrite(ctx context.Context, by actor.Actor, in RewriteInput) error
 	// WithdrawDraft takes back the agent's own line draft of an earlier head, still waiting,
 	// in a review it took (#316, ADR 0121): the user reads it on and puts it back. Putting it
-	// back (RestoreDraft) is not here: the user's.
-	WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawInput) error
+	// back (RestoreDraft) is not here: the user's. Of one the user accepted, the withdrawing
+	// is only suggested (suggested; #318, ADR 0122); answering that is not here either.
+	WithdrawDraft(ctx context.Context, by actor.Actor, in WithdrawInput) (suggested bool, err error)
 	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)
 	Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error)
 	// GroupApprovals puts a group of screens to approve together with the reason the agent

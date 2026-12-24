@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"reflect"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -41,6 +43,8 @@ type sendAllView struct {
 	// cramped: the lines as last drawn do not show the kind of an APPROVE as proposed.
 	cramped bool
 	leaving bool // v or p was pressed on the agent's APPROVE: they wait no more
+	// told is what w did, said once the screen is read again, that failed or not (suggested.go).
+	told string
 	// One's own pull request's: the unreviewed commits' diff (d) and the reviewer typed (a).
 	showDiff bool
 	diff     *readmodel.Diff
@@ -354,7 +358,11 @@ func (ss *sendAllView) keys(m *Model) string {
 	if ss.pending() {
 		items[0] = tSendKeysYStack
 	}
-	items = append(items, tSendKeysPick, tSendKeysWay)
+	if ss.suggested() {
+		items = append(items, tSendKeysPick, tSugKeyAll) // (p is in ?)
+	} else {
+		items = append(items, tSendKeysPick, tSendKeysWay)
+	}
 	switch {
 	case ss.rev != nil && !ss.pending():
 		items = append(items, tSendKeysKind)
@@ -554,15 +562,28 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			if mark != "" {
 				who = mark + " " + who
 			}
-			item.add(head, metaLine("       ", w, who, size))
+			second := metaLine("       ", w, who, size)
+			if r.suggestion() != nil {
+				word := cut("       ⚠ "+tSugWord.In(m.lang), w)
+				second = stWarn.Render(word) + metaLine(" "+gl().Dot+" ", max(w-cellWidth(word), 0), who, size)
+			}
+			item.add(head, second)
 		} else {
-			right := mark + " " + m.sendWho(r) + " " + size
+			who := m.sendWho(r)
+			if r.suggestion() != nil {
+				who = "⚠ " + tSugWord.In(m.lang) // (in the writer's place)
+			}
+			right := mark + " " + who + " " + size
 			if also != "" {
 				left = cut(left, max(w-cellWidth(right)-cellWidth(also)-1, 1)) + also
 			}
 			s := spread(left, right, w)
 			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				s = stDim.Render(s)
+			} else if word := "⚠ " + tSugWord.In(m.lang); r.suggestion() != nil {
+				if at := strings.LastIndex(s, word); at >= 0 { // (cut away: no color)
+					s = s[:at] + stWarn.Render(word) + s[at+len(word):]
+				}
 			}
 			item.add(s)
 		}
@@ -720,6 +741,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	case r.draft():
 		head = append(head, cut(" "+tSendWhoYou.In(m.lang), w))
 	}
+	sugAt := len(head) // where why withdrawing it is suggested goes
 	if why := ss.blocked(m.lang, r); why != "" {
 		head = append(head, stDim.Render(cut(" [-] "+why, w)))
 	}
@@ -745,6 +767,8 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		shown = tSendDrawn.In(m.lang)
 	}
 	body := mdLinesWhole(m, r.body(), " ", max(w-2, 10), !ss.drawn)
+	// (3 lines of the text stay: the reason gives way first)
+	head = slices.Insert(head, sugAt, m.suggestionLines(r, w, h-len(head)-2-min(len(body), 3))...)
 	room := max(h-len(head)-2, 1)
 	ss.toff = max(min(ss.toff, len(body)-room), 0)
 	end := min(ss.toff+room, len(body))
@@ -891,7 +915,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return false, ""
 		})
 	}
-	held := []string{"y", "space", " ", "t", "-", "+", "a", "v", "p"}
+	held := []string{"y", "space", " ", "t", "-", "+", "a", "v", "p", "w"}
 	// v and p leave the agent's APPROVE: swallowed, the next y would send it to one who
 	// thinks to have left it. Once one was taken so are those after it (v twice is Comment).
 	picks := s == "v" || s == "p"
@@ -1065,6 +1089,8 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		return ss.jump(m, rows[ss.sel])
+	case "w":
+		return ss.withdraw(m)
 	case "y":
 		return ss.approve(m)
 	}
@@ -1087,7 +1113,11 @@ func (ss *sendAllView) holdAsIs(m *Model) {
 
 // approve approves what the screen shows (the checks before are those of the screens it
 // replaces).
-func (ss *sendAllView) approve(m *Model) tea.Cmd {
+func (ss *sendAllView) approve(m *Model) tea.Cmd { return ss.approveAll(m, false) }
+
+// approveAll is approve; asked: the user said yes to sending the drafts whose withdrawing is
+// suggested (askSuggested).
+func (ss *sendAllView) approveAll(m *Model, asked bool) tea.Cmd {
 	if ss.loading {
 		m.setStatus(tReadingAgain.In(m.lang))
 		return nil
@@ -1113,6 +1143,10 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 				m.setStatus(tProposalNoRoom.In(m.lang))
 				return nil
 			}
+		}
+		if _, n := pv.SuggestionsSeen(); n > 0 && !asked {
+			ss.askSuggested(m, n)
+			return nil
 		}
 		v := *pv
 		ss.busy = true
@@ -1290,6 +1324,10 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 	if err != nil {
 		old.reads = max(old.reads-1, 0)
 		old.loading = old.reads > 0
+		if old.told != "" {
+			// The screen closes, yet the drafts are withdrawn: both are said.
+			err = errors.New(old.told + " " + gl().Dot + " " + i18n.Message(m.lang, err))
+		}
 		m.dropFailed(old, err)
 		return m.reload()
 	}
@@ -1299,6 +1337,12 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 	m.swapSend(old, nv, note == "" && nv.shows(old))
 	m.sendKept = nil
 	m.noteStatus(note)
+	if old.told != "" && note == "" {
+		m.setStatus(old.told)
+	}
+	if nv.reads > 0 {
+		nv.told = old.told // (said again after the last read, which may fail)
+	}
 	return m.reload()
 }
 

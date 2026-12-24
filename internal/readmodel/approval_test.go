@@ -81,7 +81,10 @@ var previewFields = map[string]map[string]string{
 	"ReviewItem": {"ThreadID": fieldScreen, "ReplyID": fieldScreen, "Label": fieldOut, "Path": fieldOut, "Side": fieldOut,
 		"StartLine": fieldOut, "Line": fieldOut, "WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut,
 		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen,
-		"Memo": fieldScreen, "Proposal": fieldScreen, "Capped": fieldScreen},
+		"Memo": fieldScreen, "Proposal": fieldScreen, "Capped": fieldScreen,
+		// Whether there is one is printed (withdraw_suggested); its reason is not told to the
+		// agents.
+		"Suggested": fieldSecret},
 }
 
 func TestApprovalFieldsAreSorted(t *testing.T) {
@@ -269,7 +272,7 @@ func TestApprovalKeys(t *testing.T) {
 			"push_runs,push_url,remote,unreviewed",
 		reflect.TypeFor[ApprovalPushRun](): "command,has_value,in_repo,kind,name,origin,path,scope,sha256,size,usual",
 		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path," +
-			"proposed_by,proposed_event,proposed_reason,proposed_send_mode,resolve,reviewers,selected,send_mode,side,start_line,task_link,text,why",
+			"proposed_by,proposed_event,proposed_reason,proposed_send_mode,resolve,reviewers,selected,send_mode,side,start_line,task_link,text,why,withdraw_suggested",
 		reflect.TypeFor[ApprovalEdit]():       "after,before,inherited_markers,set_body,set_title,stale",
 		reflect.TypeFor[ApprovalText]():       "body,body_external,body_omitted,bytes,hidden,title,title_external,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",

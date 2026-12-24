@@ -89,6 +89,7 @@ var (
 	tDiscardNeeds = i18n.New("--discard には、スレッドの id・--reason か --reason-file・--request が要ります",
 		"--discard needs the thread's id, --reason or --reason-file, and --request")
 	tDraftWithdrawn = i18n.New("案を取り下げました: %s (ユーザーは agent タブで読んで戻せます)", "Withdrew the draft: %s (the user can read and restore it on the agent tab)")
+	tDraftSuggested = i18n.New("取り下げを提案しました: %s (決めるのはユーザーです)", "Suggested withdrawing the draft: %s (the user decides)")
 	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
 	tThreadMade     = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
 	tReplied        = i18n.New("返信しました: %s", "Replied: %s")

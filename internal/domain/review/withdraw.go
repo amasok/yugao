@@ -40,6 +40,10 @@ type WithdrawnDraft struct {
 	Head        string // the change's head when it was withdrawn
 	WithdrawnAt time.Time
 	RestoredAt  time.Time // when the user put it back (zero: not)
+	// ByUser: the user withdrew it, as WithdrawnBy suggested (suggestion.go). The count of
+	// what went without the user's knowing (app.withdrawnTold) leaves it out; the agent
+	// tab's section, its number and restoring do not.
+	ByUser bool
 }
 
 // Restored reports whether the user put w back (it is never withdrawn again).
@@ -88,8 +92,9 @@ var (
 	tWithdrawNotReview = i18n.New("取り下げられるのは、レビューの頼みごとの中だけです",
 		"a proposal can be withdrawn only while working on a review request")
 	tWithdrawNone   = i18n.New("受け入れ待ちの案がありません", "no proposal is waiting")
-	tWithdrawPicked = i18n.New("ユーザーが選んだ下書きは取り下げられません", "a draft the user took or wrote cannot be withdrawn")
-	tWithdrawOther  = i18n.New("ほかの書き手の案は取り下げられません (ユーザーが x で捨てます)",
+	tWithdrawPicked = i18n.New("ユーザーが書いた・直した下書きは取り下げられません (要らないと思うなら会話で伝えます)",
+		"a draft the user wrote or edited cannot be withdrawn (say so in the conversation if it is not needed)")
+	tWithdrawOther = i18n.New("ほかの書き手の案は取り下げられません (ユーザーが x で捨てます)",
 		"another writer's proposal cannot be withdrawn (the user discards it with x)")
 	tWithdrawNoHead = i18n.New("どの版で書いたか分からない案は取り下げられません (ユーザーが x で捨てます)",
 		"a proposal whose head is not known cannot be withdrawn (the user discards it with x)")
@@ -114,8 +119,8 @@ var (
 	// another kind than a review (condition 4).
 	ErrWithdrawNoRequest = i18n.Errorf(tWithdrawNoRequest)
 	ErrWithdrawNotReview = i18n.Errorf(tWithdrawNotReview)
-	// ErrWithdrawNone is a thread with no draft, ErrWithdrawPicked a draft of the user's or
-	// one the user took (condition 5).
+	// ErrWithdrawNone is a thread with no draft, ErrWithdrawPicked a draft of the user's
+	// (condition 5; of one the user took, the withdrawing is suggested: suggestion.go).
 	ErrWithdrawNone   = i18n.Errorf(tWithdrawNone)
 	ErrWithdrawPicked = i18n.Errorf(tWithdrawPicked)
 	// ErrWithdrawOther is another writer's proposal (condition 6).
@@ -162,13 +167,14 @@ type Withdrawal struct {
 	By           actor.Actor
 	Restored     bool
 	InFlight     bool
+	// Of an accepted draft (CheckSuggestable), told by rows of any form: withdrawn_drafts
+	// has one of it, a suggestion was made of it before, and the user decided to keep it.
+	HasWithdrawn, Suggested, Kept bool
 }
 
-// CheckWithdrawable is nil when the agent w.By may withdraw the draft w.Reply: conditions 3
-// to 9 of design.md 2 章, in their order (the writer's kind and the change are the use
-// case's: actor.Check, Change.CheckOp, CheckLocal). The one place they are decided, for the
-// withdrawing and for the drafts told when a review is taken.
-func CheckWithdrawable(w Withdrawal) error {
+// checkPlace is nil when w is a line draft's thread and the review request w.By works on:
+// conditions 3 and 4.
+func (w Withdrawal) checkPlace() error {
 	if !w.Thread.IsLineDraftThread(w.Change) {
 		return ErrWithdrawNotLine
 	}
@@ -178,6 +184,33 @@ func CheckWithdrawable(w Withdrawal) error {
 	if w.Request.Kind != RequestReview {
 		return ErrWithdrawNotReview
 	}
+	return nil
+}
+
+// checkWritten is nil when w's draft is not being sent, is w.By's own, and was written at a
+// head known that is not the change's now: the end of condition 5, 6 and 7.
+func (w Withdrawal) checkWritten() error {
+	switch r := w.Reply; {
+	case w.InFlight:
+		return ErrReplySending
+	case r.WrittenBy != w.By:
+		return ErrWithdrawOther
+	case !ValidOID(r.HeadOID):
+		return ErrWithdrawNoHead
+	case !r.OfOldHead(w.Change):
+		return ErrWithdrawSameHead
+	}
+	return nil
+}
+
+// CheckWithdrawable is nil when the agent w.By may withdraw the draft w.Reply: conditions 3
+// to 9 of design.md 2 章, in their order (the writer's kind and the change are the use
+// case's: actor.Check, Change.CheckOp, CheckLocal). The one place they are decided, for the
+// withdrawing and for the drafts told when a review is taken.
+func CheckWithdrawable(w Withdrawal) error {
+	if err := w.checkPlace(); err != nil {
+		return err
+	}
 	r := w.Reply
 	if r == nil || r.State != ReplyDraft {
 		return ErrWithdrawNone
@@ -185,17 +218,8 @@ func CheckWithdrawable(w Withdrawal) error {
 	if !r.IsProposal() || !r.WrittenBy.IsAgent() {
 		return ErrWithdrawPicked
 	}
-	if w.InFlight {
-		return ErrReplySending
-	}
-	if r.WrittenBy != w.By {
-		return ErrWithdrawOther
-	}
-	if !ValidOID(r.HeadOID) {
-		return ErrWithdrawNoHead
-	}
-	if !r.OfOldHead(w.Change) {
-		return ErrWithdrawSameHead
+	if err := w.checkWritten(); err != nil {
+		return err
 	}
 	// Both the time and the request: the clocks of the sandbox and the host may differ.
 	if r.UpdatedAt.IsZero() || !r.UpdatedAt.Before(w.Request.CreatedAt) || w.ReplyRequest == w.Request.ID {

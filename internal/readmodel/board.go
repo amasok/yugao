@@ -79,6 +79,10 @@ type Overview struct {
 	// since the user last approved sending its review and the user did not put back, as the
 	// screen to send counts them (#316, openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章).
 	Withdrawn int `json:"-"`
+	// Suggested is how many drafts the user accepted, not set aside as memos, an agent
+	// suggests withdrawing and the user has not answered (#318, openspec/changes/archive/
+	// 2026-12-24-withdraw-accepted design.md 6 章), as the screen to send counts them.
+	Suggested int `json:"-"`
 	// TextTitle, TextBody and TextBase are, of one's own change, the title and body its
 	// threads about them are on (the proposal's of rewriting them, else GitHub's, else the
 	// change's; openspec/changes/archive/2026-12-23-body-threads design.md 3.1) and their digest, of the same

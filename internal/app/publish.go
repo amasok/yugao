@@ -836,6 +836,13 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 		if err != nil {
 			return err
 		}
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if err := checkRetrySuggested(tx, c, s); err != nil {
+			return err
+		}
 		n := 0
 		for _, o := range s.stuck {
 			if o.State != outbox.Failed {

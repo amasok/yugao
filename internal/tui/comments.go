@@ -526,6 +526,9 @@ func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]strin
 	for _, l := range boxes {
 		out = append(out, "  "+l)
 	}
+	if r := ghDraft(*e.th); r != nil && r.WithdrawSuggested {
+		out = append(out, "  "+stWarn.Render(cut(" "+tSugOnThread.In(m.lang), w-3)))
+	}
 	if e.th.Withdrawn && ghDraft(*e.th) == nil {
 		out = append(out, "  "+stDim.Render(cut(" "+tWdOnThread.In(m.lang), w-3)))
 	}

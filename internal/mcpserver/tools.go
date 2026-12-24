@@ -790,7 +790,9 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 	defer release()
 	thread := in.Thread
 	if in.Discard {
-		if err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
+		// Withdrawn or only suggested: the thread's reply_draft tells (null, or
+		// withdraw_suggested).
+		if _, err := f.Agent.Review.WithdrawDraft(ctx, by, app.WithdrawInput{Thread: in.Thread, Reason: in.Reason, Request: in.Request}); err != nil {
 			return readmodel.ThreadResult{}, err
 		}
 	} else if placed {

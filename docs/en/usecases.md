@@ -88,7 +88,7 @@ sequenceDiagram
 | Start | list `O` (also from a row of the cross-repository screen) | `start_review` with `pr` (only for repositories registered on the cross-repository screen) | (cannot start; afterwards, point at it with `pr:<number>`) |
 | Draft comments to send to GitHub | diff `c` (lines), a reply in the "conversation" thread (the body) | `draft_reply` with `path` and `line` (line comments), `draft_reply` on the "conversation" thread (the body); you send them | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
 | Discuss it locally | `c`, `C` → hand over with `s` | `add_comment`, `request_review` | `yugao thread comment`, `yugao review request` |
-| Clear the drafts no longer needed when the author has updated the PR | ask for another review with `@`; read the withdrawn drafts on the agent tab and restore one with `u` | `draft_reply` with `discard: true` (only your own drafts of an earlier version) | `yugao thread draft-reply <thread> --discard …` (the same) |
+| Clear the drafts no longer needed when the author has updated the PR | ask for another review with `@`; read the withdrawn drafts on the agent tab and restore one with `u`; answer a withdrawal suggested of an accepted draft with `w` / `x` (withdraw) or `u` (keep) | `draft_reply` with `discard: true` (only your own drafts of an earlier version; an accepted one is only suggested) | `yugao thread draft-reply <thread> --discard …` (the same) |
 | Send | overview `S` → `v`, `p`, `space` → `y` | (cannot) | (cannot) |
 
 The PR's title, body and code were written by its author, and reach the agent marked `external: true`. More in [Reviewing other people's PRs](tui.md#reviewing-other-peoples-prs).

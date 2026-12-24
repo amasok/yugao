@@ -229,6 +229,9 @@ type ReplyDraft struct {
 	// Restored: an agent withdrew it and the user put it back, and it is still of the version
 	// then (#316). The TUI's only, as Thread.Withdrawn.
 	Restored bool `json:"-"`
+	// WithdrawSuggested: the agent that wrote it suggests withdrawing it, and the user, who
+	// accepted it, has not answered (#318). Why is told to the user only.
+	WithdrawSuggested bool `json:"withdraw_suggested,omitempty"`
 }
 
 // Plan is a thread's plan: how it is to be fixed, never sent to GitHub

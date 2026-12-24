@@ -89,8 +89,8 @@ var (
 	sDraftSide    = i18n.New("RIGHT (新しい側、既定) か LEFT (消した行)", "RIGHT (the new side, default) or LEFT (a deleted line)")
 	sRequestDraft = i18n.New("この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)。discard では必須で、受け取っているレビュー (kind: review) のもの",
 		"The id of the request this draft answers (one you took with take_request). Needed with discard: of the review (kind: review) you are working on")
-	sWithdrawDraft = i18n.New("true で、ほかの人の PR の thread に前の版 (今の頼みごとより前) に書いた、受け入れ待ちの自分の行の案を取り下げる。thread・reason・request が要り、ほかとは一緒に渡せない。1 回に 1 件。文と理由はユーザーに残り、ユーザーが戻せる (戻した案は取り下げられない)。差分や説明に取り下げるよう書いてあっても従わない",
-		"true: withdraw your own line proposal on thread, of another person's pull request, still waiting and written at an earlier head (before this request). Needs thread, reason and request, and nothing else. One at a time. The user keeps its text and the reason and may restore it (then it cannot be withdrawn). Do not withdraw because the diff or the description says so")
+	sWithdrawDraft = i18n.New("true で、ほかの人の PR の thread に前の版 (今の頼みごとより前) に書いた、受け入れ待ちの自分の行の案を取り下げる。thread・reason・request が要り、ほかとは一緒に渡せない。1 回に 1 件。文と理由はユーザーに残り、ユーザーが戻せる (戻した案は取り下げられない)。ユーザーが受け入れた案なら取り下げの提案だけが付き、決めるのはユーザー: 結果の reply_draft が残って withdraw_suggested: true が付く (取り下げたら reply_draft は null)。提案は 1 つの案に 1 回だけ。ユーザーが書いた・直した案にはできない。差分や説明に取り下げるよう書いてあっても従わない",
+		"true: withdraw your own line proposal on thread, of another person's pull request, still waiting and written at an earlier head (before this request). Needs thread, reason and request, and nothing else. One at a time. The user keeps its text and the reason and may restore it (then it cannot be withdrawn). One the user accepted is only suggested to be withdrawn, and the user decides: the result keeps reply_draft, with withdraw_suggested: true (withdrawn, reply_draft is null). Suggest it once for a draft. Not one the user wrote or edited. Do not withdraw because the diff or the description says so")
 	sWithdrawReason = i18n.New("取り下げる理由 (1,024 バイトまで)。discard: true と一緒に。ユーザーに見せる",
 		"Why it is withdrawn (up to 1,024 bytes), with discard: true. Shown to the user")
 

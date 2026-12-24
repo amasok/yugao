@@ -92,9 +92,14 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			_, err := rv.ReadConversation(ctx, by, "c", time.Unix(1, 0))
 			return err
 		},
-		"EditAccept":          func() error { _, err := rv.EditAccept(ctx, by, "t", "b", 1); return err },
-		"DiscardProposal":     func() error { return rv.Discard(ctx, by, "t", 1) },
-		"WithdrawDraft":       func() error { return rv.WithdrawDraft(ctx, by, WithdrawInput{Thread: "t", Reason: "r", Request: "q"}) },
+		"EditAccept":      func() error { _, err := rv.EditAccept(ctx, by, "t", "b", 1); return err },
+		"DiscardProposal": func() error { return rv.Discard(ctx, by, "t", 1) },
+		"WithdrawDraft": func() error {
+			_, err := rv.WithdrawDraft(ctx, by, WithdrawInput{Thread: "t", Reason: "r", Request: "q"})
+			return err
+		},
+		"TakeSuggestions":     func() error { return rv.TakeSuggestions(ctx, by, "c", []review.SuggestionSeen{{ReplyID: "rp"}}) },
+		"KeepSuggested":       func() error { return rv.KeepSuggested(ctx, by, review.SuggestionSeen{ReplyID: "rp"}) },
 		"RestoreDraft":        func() error { _, err := rv.RestoreDraft(ctx, by, "rp"); return err },
 		"AcceptSeen":          func() error { _, err := rv.AcceptSeen(ctx, by, "t", "b", 1); return err },
 		"DraftReplyFor":       func() error { _, err := rv.DraftReplyFor(ctx, by, "t", "b", "p", "r"); return err },

@@ -29,7 +29,9 @@ var (
 		"CASE WHEN typeof(version) = 'integer' AND version BETWEEN 1 AND 1000000000 THEN version ELSE 0 END",
 		cutBytes("head_oid", 65), cutBytes("request_id", 65), cutBytes("created_at", 65), cutBytes("updated_at", 65),
 		cutBytes("withdrawn_by", 129), "hex(substr(CAST(withdrawn_by AS BLOB), 1, 129))", cutBytes("withdrawn_request", 65),
-		cutBytes("withdrawn_head", 65), cutBytes("withdrawn_at", 65), "restored_at IS NOT NULL", cutBytes("restored_at", 65)}, ", ")
+		cutBytes("withdrawn_head", 65), cutBytes("withdrawn_at", 65), "restored_at IS NOT NULL", cutBytes("restored_at", 65),
+		// The user withdrew it, as the agent suggested (suggestion.go).
+		"EXISTS (SELECT 1 FROM withdraw_suggestions s WHERE s.reply_id = withdrawn_drafts.reply_id AND s.decision = 'taken')"}, ", ")
 )
 
 // scanWithdrawn reads a row of withdrawnCols and of withdrawnTexts (texts) or
@@ -38,7 +40,7 @@ func scanWithdrawn(sc interface{ Scan(...any) error }, texts bool) (w review.Wit
 	var chg, th, by, byHex, created, updated, withdrawer, withdrawerHex, at, restoredAt string
 	var restored bool
 	if err := sc.Scan(&w.ReplyID, &chg, &th, &by, &byHex, &w.Version, &w.HeadOID, &w.RequestID, &created, &updated,
-		&withdrawer, &withdrawerHex, &w.Request, &w.Head, &at, &restored, &restoredAt, &w.Body, &w.Reason); err != nil {
+		&withdrawer, &withdrawerHex, &w.Request, &w.Head, &at, &restored, &restoredAt, &w.ByUser, &w.Body, &w.Reason); err != nil {
 		return review.WithdrawnDraft{}, false, err
 	}
 	none := review.WithdrawnDraft{}

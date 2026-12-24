@@ -93,6 +93,7 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 8. **数と一意**: スレッドは変更ごとに `review.MaxThreadsPerChange` (2,000) まで。GitHub のスレッドの node id は変更の中で 1 つ (`threads_gh`)、会話のスレッドは変更ごとに高々 1 つ (`threads_conversation`)、GitHub のコメントの node id はスレッドの中で 1 つ (`comments_gh`)。いずれも store の一意のインデックスで守る。
 9. **返信の下書き** (`gh_replies`、reply.go): スレッドごとに `draft` は高々 1 つ (store の一意のインデックス `gh_replies_live`)。渡さない (`Hold`) の移り方は `Hold.Next`。送るのは承認 (`respond_pr`・ほかの人の PR のレビュー) からだけ。
    - **取り下げ** (`withdrawn_drafts`、withdraw.go、[ADR 0121](adr/0121-agent-withdraws-stale-line-drafts.md)): ほかの人の PR の行の案だけの、もう 1 つの行き先。受け入れ待ち (`gh_replies` の `draft`) → `WithdrawDraft` (書いたエージェントが、頼まれた見直しの中で) → 取り下げ (`withdrawn_drafts` の行。送り出しは読まない) → `RestoreDraft` (`user:tui` だけ) → 受け入れ待ち。同じ id で移し、1 つの下書きはどちらか一方の表にだけある。戻した印のある案はもう取り下げられない。人が受け入れる・捨てる道は変わらない。
+   - **取り下げの提案** (`withdraw_suggestions`、suggestion.go、[ADR 0122](adr/0122-suggest-withdrawing-accepted-drafts.md)): 人が受け入れて送っていない案に、書いたエージェントが付ける印。1 つの下書きに 1 行だけで、下書きは動かない。効いているかは保存せず、今の下書きと比べて決める (`SuggestionStands`)。答えるのは `user:tui` だけ: 取り下げる (`TakeSuggestions`、「取り下げ」に移す) か残す (`KeepSuggested`)。画面が見せていない提案があれば、承認と送り直しは断る。
 
 ### 直す先 (スレッド)
 

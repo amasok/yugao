@@ -257,6 +257,9 @@ type ApprovalSend struct {
 	ProposedSendMode string        `json:"proposed_send_mode,omitempty"`
 	ProposedBy       termsafe.Text `json:"proposed_by,omitempty"`
 	ProposedReason   termsafe.Text `json:"proposed_reason,omitempty"`
+	// WithdrawSuggested: the agent suggests withdrawing this line comment, which the user
+	// accepted (#318). Why is on the TUI only.
+	WithdrawSuggested bool `json:"withdraw_suggested,omitempty"`
 }
 
 // ApprovalEdit is a rewrite of a pull request's title and body: GitHub's as the screen
@@ -650,7 +653,8 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			}
 			x := ApprovalSend{Op: string(outbox.KindReviewThread), Label: vis(l.Label), Text: textOf("", l.Body, MaxApprovalBody),
 				Selected: new(l.Selected), CanSend: new(l.CanSend), Why: note(l.Why),
-				Path: vis(l.Path), Side: oneOf(l.Side, true, "LEFT", "RIGHT"), StartLine: max(l.StartLine, 0), Line: max(l.Line, 0)}
+				Path: vis(l.Path), Side: oneOf(l.Side, true, "LEFT", "RIGHT"), StartLine: max(l.StartLine, 0), Line: max(l.Line, 0),
+				WithdrawSuggested: l.Suggested != nil}
 			x.Text.Hidden = notes(l.Hidden)
 			// The path is a file of the author's pull request.
 			trust(&x, l.WrittenBy, l.AuthorKind, false, true)

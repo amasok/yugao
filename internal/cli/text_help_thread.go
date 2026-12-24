@@ -116,7 +116,9 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
   draft-reply <thread> --discard (--reason R | --reason-file F) --request <id>
       頼まれたレビュー (kind: review) の中で、前の版 (今の頼みごとより前) に書いた、
       受け入れ待ちの自分の行のコメントの案を取り下げる。1 回に 1 件。文と理由は残り、
-      ユーザーは TUI で戻せる。戻した案は取り下げられない。
+      ユーザーは TUI で戻せる。戻した案は取り下げられない。ユーザーが受け入れて、まだ
+      送っていない案なら、案はそのままで取り下げの提案だけが付く (1 つの案に 1 回)。
+      取り下げるか残すかはユーザーが決める。ユーザーが書いた・直した案にはできない。
 
 %s
 
@@ -148,7 +150,9 @@ TUI's confirmation screen.
       in a review asked of you (kind: review), withdraw your own line comment's draft,
       still waiting and written at an earlier head (before this request). One at a time.
       Its text and the reason stay, and the user may restore it in the TUI; a restored
-      draft cannot be withdrawn.
+      draft cannot be withdrawn. A draft the user accepted, not sent yet, stays as it is:
+      withdrawing it is only suggested (once for a draft), and the user decides. Not for
+      a draft the user wrote or edited.
 
 %s
 

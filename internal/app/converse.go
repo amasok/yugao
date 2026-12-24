@@ -946,7 +946,9 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			continue
 		}
 		if rp != nil {
-			add(draftItemOf(th, v.change, *rp, reqs[rp.ID]), rp.Body)
+			it := draftItemOf(th, v.change, *rp, reqs[rp.ID])
+			it.WithdrawSuggested = v.suggested[th.ID]
+			add(it, rp.Body)
 		}
 		if hasPlan {
 			// The plan (design-thread.md 4.2), after the thread's reply draft.

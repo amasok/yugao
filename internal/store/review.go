@@ -514,11 +514,13 @@ func (t *Tx) SetThreadChoices(th review.Thread) error {
 }
 
 // DeleteThread removes the thread and its comments, fix links, marks, plan, proposals'
-// versions and withdrawn drafts (the foreign keys hold: they go first).
+// versions, withdrawn drafts and suggestions to withdraw (the foreign keys hold: they go
+// first).
 func (t *Tx) DeleteThread(id review.ThreadID) error {
 	for _, q := range []string{`DELETE FROM comments WHERE thread_id = ?`, `DELETE FROM fix_links WHERE thread_id = ?`,
 		`DELETE FROM thread_marks WHERE thread_id = ?`, `DELETE FROM thread_plans WHERE thread_id = ?`,
-		`DELETE FROM proposal_versions WHERE thread_id = ?`, `DELETE FROM withdrawn_drafts WHERE thread_id = ?`} {
+		`DELETE FROM proposal_versions WHERE thread_id = ?`, `DELETE FROM withdrawn_drafts WHERE thread_id = ?`,
+		`DELETE FROM withdraw_suggestions WHERE thread_id = ?`} {
 		if _, err := t.tx.ExecContext(t.ctx, q, id); err != nil {
 			return err
 		}
