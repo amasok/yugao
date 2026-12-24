@@ -92,6 +92,7 @@ func TestDraftMarksByReader(t *testing.T) {
 	}{
 		{pubUser, user, 1, 1},
 		{actor.UserWeb, user, 1, 1},
+		{actor.UserChrome, user, 1, 1},
 		{pubAgent, agent, 0, 0},
 		{pubMCP, agent, 0, 0},
 	} {
@@ -232,7 +233,8 @@ func (t countTx) WithdrawnMarks(id review.ChangeID) ([]review.WithdrawnDraft, er
 }
 
 // The readings of a change with six threads and five drafts, two of them suggested to be
-// withdrawn, make no more queries of the drafts and their marks than these.
+// withdrawn, make no more queries of the drafts and their marks than these. (An agent's
+// Thread reads the withdrawn marks too, one query, and is not told of them.)
 func TestDraftMarksQueries(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
