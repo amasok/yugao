@@ -21,6 +21,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/testsupport/fakehttp"
 )
@@ -42,8 +43,18 @@ type Server struct {
 	funcs   map[string]func(Query) answer // operations answered from a state (ServePulls)
 	cuts    map[string]int                // operations whose next answers are cut (CutAfter)
 	queries []Query
-	pulls   *Pulls  // what ServePulls serves (nil: none)
-	others  *Others // what ServeOthers serves (nil: none)
+	pulls   *Pulls        // what ServePulls serves (nil: none)
+	others  *Others       // what ServeOthers serves (nil: none)
+	ahead   time.Duration // of the machine's clock (NextSecond)
+}
+
+// NextSecond puts GitHub's clock (the Date header of the answers) a second later: GitHub's
+// time is to the second, and a reading in the same second as the last may be taken for an
+// older one.
+func (s *Server) NextSecond() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ahead += time.Second
 }
 
 // CutAfter makes the next n requests of op be handled (what they change is changed) and
@@ -130,6 +141,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	if cut {
 		s.cuts[op]--
 	}
+	w.Header().Set("Date", time.Now().Add(s.ahead).UTC().Format(http.TimeFormat))
 	s.mu.Unlock()
 	if !ok && fn != nil {
 		a, ok = fn(q), true

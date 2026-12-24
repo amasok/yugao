@@ -22,6 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/testsupport/await"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -602,12 +603,7 @@ func (l *lockedBuf) String() string {
 
 func (l *lockedBuf) waitFor(d time.Duration, ok func(s string) bool) bool {
 	end := time.Now().Add(d)
-	for time.Now().Before(end) {
-		if ok(l.String()) {
-			return true
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	await.Poll(func() bool { return ok(l.String()) || time.Now().After(end) })
 	return ok(l.String())
 }
 

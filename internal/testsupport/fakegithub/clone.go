@@ -33,6 +33,7 @@ func (s *Server) Clone(t testing.TB) (c *Server, pulls *Pulls, err error) {
 	}
 	answers := maps.Clone(s.answers)
 	cuts := maps.Clone(s.cuts)
+	ahead := s.ahead
 	queries := make([]Query, len(s.queries))
 	for i, q := range s.queries {
 		if q.Variables, err = cloneVars(q.Variables); err != nil {
@@ -54,7 +55,7 @@ func (s *Server) Clone(t testing.TB) (c *Server, pulls *Pulls, err error) {
 	if len(patterns) != 1 || patterns[0] != "POST /graphql" {
 		return nil, nil, errors.New("fakegithub: Clone of a server with routes set by the test (Handle)")
 	}
-	c = &Server{Server: h, t: t, answers: answers, funcs: map[string]func(Query) answer{}, cuts: cuts, queries: queries}
+	c = &Server{Server: h, t: t, answers: answers, funcs: map[string]func(Query) answer{}, cuts: cuts, queries: queries, ahead: ahead}
 	c.Handle("POST /graphql", c.graphql)
 	if p != nil {
 		c.servePulls(p)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -46,7 +45,7 @@ func stackedWithBody(t *testing.T) (*theirsFixture, string, readmodel.ReviewPrev
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) {
 		r.Comments = append(r.Comments, fakegithub.Comment{Author: "alice", Association: "MEMBER", Body: "見てください"})
 	})
-	time.Sleep(1100 * time.Millisecond) // GitHub's time is to the second
+	w.fake.NextSecond()
 	if _, err := w.s.Sync.SyncPR(ctx, user, id, app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
