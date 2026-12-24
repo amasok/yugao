@@ -182,9 +182,6 @@ func TestTheirsFollowsAPushAndClosesWithThePR(t *testing.T) {
 	noMutation(t, w.fake)
 
 	w.pulls.SetState(2, "CLOSED")
-	// GitHub's time is known to the second (the Date header): a reading in the same
-	// second as the last may be taken for an older one.
-	w.fake.NextSecond()
 	res, err = w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)

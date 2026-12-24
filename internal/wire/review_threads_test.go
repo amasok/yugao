@@ -48,9 +48,7 @@ func newThreadsFixture(t *testing.T) *threadsFixture {
 	w.commit(t, "c.go", "other\n", "Add c")
 	w.head = w.commit(t, "b.go", "parser fixed\n", "Fix b again")
 	w.answer(t, w.head)
-	// The sync fetches the new head (design-theirs.md 2.1). GitHub's time is known to the
-	// second: a reading in the same second as the start's may be taken for an older one.
-	w.fake.NextSecond()
+	// The sync fetches the new head (design-theirs.md 2.1).
 	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}

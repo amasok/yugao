@@ -77,7 +77,7 @@ func TestAttackLiveLockIsNotTakenOverByAge(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- x.f.Add([]Repo{{Name: "a"}}) }()
 	held := await.Poll(func() bool {
-		return len(done) > 0 || await.Blocked("filelock.", "workspace.TestAttackLiveLockIsNotTakenOverByAge")
+		return len(done) > 0 || await.Blocked("[sleep", "filelock.", "workspace.TestAttackLiveLockIsNotTakenOverByAge")
 	})
 	if len(done) > 0 || !held {
 		unlock()

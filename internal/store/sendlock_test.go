@@ -27,7 +27,7 @@ func TestSendLockHeldWhenStopped(t *testing.T) {
 		context.AfterFunc(sctx, func() { close(told) })
 		stop()
 		await.Closed(t, "what follows the stop", told)
-		for range 20 { // another process, again and again after the stop
+		for range 200 { // another process, again and again after the stop
 			if free, err := lockFile(ctx, file); !errors.Is(err, ErrSendLocked) {
 				if err == nil {
 					free()

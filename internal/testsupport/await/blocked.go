@@ -12,9 +12,21 @@ import (
 //
 // Name the function that waits, and the test (its goroutines' functions have its name), so
 // that a goroutine of a test in parallel, or one that waits for something else, is not
-// taken for it.
+// taken for it. A state can be a name too ("[select", "[sleep"), of a wait written in Go
+// only: SQLite's (C made into Go) sleeps in Go on one system and in a system call on another.
 func Blocked(names ...string) bool {
 	return blocked(traces(), names)
+}
+
+// Running reports whether there is a goroutine with all of names in its trace, waiting or
+// not: for a test that waits until none is left (!Blocked is not that). One not begun yet has
+// not the function's name, only "created by " and the function with the go statement.
+func Running(names ...string) bool {
+	return slices.ContainsFunc(strings.Split(traces(), "\n\n"), func(g string) bool { return hasAll(g, names) })
+}
+
+func hasAll(g string, names []string) bool {
+	return !slices.ContainsFunc(names, func(n string) bool { return !strings.Contains(g, n) })
 }
 
 func traces() string {
@@ -36,6 +48,6 @@ func blocked(all string, names []string) bool {
 		if slices.Contains([]string{"", "idle", "running", "runnable", "copystack", "preempted"}, state) {
 			return false
 		}
-		return !slices.ContainsFunc(names, func(n string) bool { return !strings.Contains(g, n) })
+		return hasAll(g, names)
 	})
 }

@@ -346,7 +346,9 @@ func TestServerNameLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		await.Poll(func() bool { return await.Blocked("tuiopen.(*Server).lockLane", "tuiopen.TestServerNameLock(") })
+		await.Poll(func() bool {
+			return await.Blocked("[sleep", "tuiopen.(*Server).lockLane", "tuiopen.TestServerNameLock(")
+		})
 		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
 	}()

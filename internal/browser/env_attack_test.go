@@ -24,7 +24,7 @@ func openerName() string {
 // run alone (not t.Parallel).
 func openersEnd(t *testing.T) {
 	t.Helper()
-	await.Until(t, "the end of the openers", func() bool { return !await.Blocked("exec.(*Cmd).Wait(", "internal/browser.") })
+	await.Until(t, "the end of the openers", func() bool { return !await.Running("created by github.com/amasok/yugao/internal/browser.") })
 }
 
 // An opener in the current folder (through "." or a relative or empty element of the Env's

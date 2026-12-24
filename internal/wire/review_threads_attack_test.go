@@ -36,7 +36,6 @@ func TestAttackThreadsCrossCountsOnlyTheViewersAnswered(t *testing.T) {
 		th.Comments = append(th.Comments, fakegithub.Comment{Author: "me", Association: "OWNER", Body: "了解",
 			Commit: w.first, CreatedAt: time.Now().Add(time.Hour)})
 	})
-	w.fake.NextSecond()
 	if _, err := w.s.Sync.SyncPR(ctx, user, w.id, app.SyncOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +102,6 @@ func pathFixture(t *testing.T, p, q string) (*theirsFixture, string, string) {
 	}
 	w.head = push()
 	w.answer(t, w.head)
-	w.fake.NextSecond()
 	if _, err := w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}

@@ -1,7 +1,9 @@
 package await
 
 import (
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -27,6 +29,30 @@ func TestBlocked(t *testing.T) {
 	mu.Unlock()
 	Closed(t, "heldBack's end", done)
 	Until(t, "heldBack is gone", func() bool { return !Blocked("await.heldBack") })
+}
+
+func spin(began chan<- struct{}, stop *atomic.Bool) {
+	close(began)
+	for !stop.Load() {
+		runtime.Gosched()
+	}
+}
+
+// Running sees a goroutine that does not wait, one not begun yet too.
+func TestRunning(t *testing.T) {
+	t.Parallel()
+	var stop atomic.Bool
+	began := make(chan struct{})
+	go spin(began, &stop)
+	if !Running("created by github.com/amasok/yugao/internal/testsupport/await.TestRunning") {
+		t.Error("not seen just after go")
+	}
+	Closed(t, "spin begun", began)
+	if !Running("await.spin", "TestRunning") || Blocked("await.spin") || Running("await.spin", "TestOther") {
+		t.Error("spinning: not seen, taken for a wait, or taken for another's")
+	}
+	stop.Store(true)
+	Until(t, "spin is gone", func() bool { return !Running("await.spin") })
 }
 
 func TestBlockedStates(t *testing.T) {

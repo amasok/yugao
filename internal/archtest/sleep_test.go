@@ -101,10 +101,13 @@ func (w fixedWait) at(rel string) string {
 //   - time.Sleep, called or taken as a value (under any name of the import);
 //   - a receive from time.After, time.Tick or time.NewTimer that is not a case of a select
 //     with others: it is a sleep;
-//   - time.After (as a case too) of a time written in milliseconds or less, under a second:
-//     no bound of a wait is that short, so it is a wait for nothing to happen.
+//   - time.After (as a case too), time.AfterFunc and time.NewTimer of a time written in
+//     milliseconds or less, under a second: no bound of a wait is that short, so it is a
+//     wait for nothing to happen, or for something to have happened.
 //
-// A case of a select with a longer time is the bound of a wait, and is right.
+// A case of a select with a longer time is the bound of a wait, and is right. Not found,
+// for the review: a longer one used to see that nothing happens, a time in a variable or a
+// constant, and a timer kept in a variable.
 func fixedWaits(fset *token.FileSet, f *ast.File) []fixedWait {
 	names, dot := map[string]bool{}, false
 	for _, imp := range f.Imports {
@@ -179,9 +182,11 @@ func fixedWaits(fset *token.FileSet, f *ast.File) []fixedWait {
 				}
 			}
 		case *ast.CallExpr:
-			if of(n.Fun) == "After" && len(n.Args) == 1 && underASecond(n.Args[0], of) {
-				add(n, "time.After of under a second")
-				return false
+			switch what := of(n.Fun); what {
+			case "After", "AfterFunc", "NewTimer":
+				if len(n.Args) > 0 && underASecond(n.Args[0], of) {
+					add(n, "time."+what+" of under a second")
+				}
 			}
 		case *ast.SelectorExpr:
 			if of(n) == "Sleep" {
@@ -263,6 +268,9 @@ func TestFixedWaitsFindsThem(t *testing.T) {
 		{"short bound", `"time"`, `select { case <-ch: case <-time.After(300 * time.Millisecond): }`, 1},
 		{"short, the unit first", `"time"`, `select { case <-ch: case <-time.After(time.Microsecond * 5_000): }`, 1},
 		{"short, no number", `"time"`, `select { case <-ch: case <-time.After(time.Millisecond): }`, 1},
+		{"short timers", `"time"`, `time.AfterFunc(200*time.Millisecond, f); tm := time.NewTimer(50 * time.Millisecond)`, 2},
+		{"long timer", `"time"`, `time.AfterFunc(3*time.Minute, kill)`, 0},
+		{"sleep in a short timer", `"time"`, `time.AfterFunc(time.Millisecond, func() { time.Sleep(1) })`, 2},
 		{"bound", `"time"`, `select { case <-ch: case <-time.After(10 * time.Second): }`, 0},
 		{"bound in milliseconds", `"time"`, `select { case v := <-ch: use(v); case <-time.After(1500 * time.Millisecond): }`, 0},
 		{"synctest", `"testing/synctest"`, `synctest.Sleep(1)`, 0},

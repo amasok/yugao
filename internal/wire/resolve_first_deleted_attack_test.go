@@ -82,7 +82,6 @@ func TestAttackResolveThreadWhoseFirstCommentWasDeleted(t *testing.T) {
 	w := meAnswersAlice(t)
 	_, alice := w.threadIDs(t)
 	w.deleteAlicesFirst()
-	w.fake.NextSecond()
 	if _, err := w.s.Sync.SyncPR(ctx, user, w.id, app.SyncOptions{Force: true}); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -248,7 +247,6 @@ func TestAttackRecordNotTakenFromAnotherWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.deleteFirst()
-	f.fake.NextSecond()
 	if res := f.sync(t); !res.Fresh {
 		t.Fatalf("sync = %+v", res)
 	}

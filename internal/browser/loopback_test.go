@@ -15,7 +15,7 @@ import (
 
 // fakeStart is an Env whose PATH holds a fake open and xdg-open (with a display) that
 // write the URL they are given to a file, and a function that reads the URLs opened: it
-// waits (up to 5 seconds) until there are n, as the opener is started and not waited for.
+// waits (await.Max at most) until there are n, as the opener is started and not waited for.
 func fakeStart(t *testing.T) (env.Env, func(n int) []string) {
 	t.Helper()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {

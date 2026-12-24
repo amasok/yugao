@@ -525,7 +525,17 @@ func TestServeAttackPeakAndSlotsReturn(t *testing.T) {
 	if served.Load() == 0 {
 		t.Error("none served")
 	}
-	// Slots are given back: sequential connections are all served.
+	// Slots are given back (just after the answer): sequential connections are all served.
+	await.Until(t, "a place given back", func() bool {
+		c, err := net.Dial("unix", p)
+		if err != nil {
+			return false
+		}
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(await.Max))
+		n, _ := c.Read(make([]byte, 1))
+		return n == 1
+	})
 	before := served.Load()
 	for range 10 {
 		c, err := net.Dial("unix", p)

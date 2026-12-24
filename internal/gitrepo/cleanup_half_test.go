@@ -27,18 +27,22 @@ func TestRemoveNotStoppedInTheMiddle(t *testing.T) {
 	f.head = commit(t, f.tree, "many")
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	middle := make(chan bool, 1)
 	f.repo.beforeRemove = func() {
 		go func() {
 			await.Poll(func() bool {
 				return !there(filepath.Join(f.tree, "many", "0", "0")) || !there(filepath.Join(f.tree, "b.txt"))
 			})
 			stop()
+			middle <- there(f.tree)
 		}()
 	}
 	if c, err := f.repo.RemoveWorktree(ctx, f.ask()); err != nil || c.Reason != "" || there(f.tree) {
 		t.Fatalf("%+v %v, there %v", c, err, there(f.tree))
 	}
-	<-ctx.Done()
+	if !<-middle {
+		t.Log("the files were all gone before the stop: not tried in the middle this time")
+	}
 }
 
 // Stopped before it began: nothing is removed.
