@@ -192,12 +192,12 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 		return nil
 	}
 	m.setStatus(tTheirsFetching.F(m.lang, label))
-	sy, at := m.opt.Sync, m.spot()
+	sy, at, place := m.opt.Sync, m.spot(), m.startPlace()
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
 		if err == nil && len(shown) == 0 {
-			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, number, expect, nil)
-			return startedMsg{c: c, res: res, err: err}
+			c, _, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, number, expect, nil)
+			return startedOf(place, c, err)
 		}
 		return theirsSettingsMsg{err: err, Reply: late.Of(at, theirsSettings{number: number, label: label, expect: expect, shown: shown, runs: runs})}
 	})
@@ -236,10 +236,10 @@ func (m *Model) gotTheirsSettings(ts theirsSettings) tea.Cmd {
 				return syncMsg{id: id, res: res, err: err, manual: true}
 			})
 		}
-		n, expect := ts.number, ts.expect
+		n, expect, at := ts.number, ts.expect, m.startPlace()
 		return m.track(func() tea.Msg {
-			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, n, expect, confirm)
-			return startedMsg{c: c, res: res, err: err}
+			c, _, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, n, expect, confirm)
+			return startedOf(at, c, err)
 		})
 	})
 	return nil

@@ -342,6 +342,7 @@ func (c *CrossModel) backOut() tea.Cmd {
 	}
 	if in.syncingNow() || in.inflight > 0 {
 		c.leaving = true
+		in.stay++ // left: a review being started is not opened, only told on the view
 		in.setStatus(tCrossLeaveWait.In(c.lang))
 		return nil
 	}

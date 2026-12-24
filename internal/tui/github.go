@@ -81,20 +81,55 @@ type (
 		err error
 		late.Reply[lateSpot, []review.OpenPR]
 	}
+	// startedMsg is the end of a start from a pull request: the change started, to be opened
+	// where it was asked for (openStarted), and what is said anywhere.
 	startedMsg struct {
-		c   review.Change
-		res readmodel.SyncResult
-		err error
+		number int  // the pull request linked
+		made   bool // a review started, even with err (its sync failed)
+		err    error
+		late.Reply[startPlace, string]
 	}
 	// mineStartedMsg is the start from one of the viewer's own pull requests (the cross-repo
-	// view's 自分の PR, openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章).
+	// view's 自分の PR, openspec/changes/archive/2026-12-10-cross-organize design-read.md 8 章),
+	// number as asked for; the change is the one there already when err says so.
 	mineStartedMsg struct {
 		number int
-		c      review.Change
-		res    readmodel.SyncResult
+		made   bool
 		err    error
+		late.Reply[startPlace, string]
+	}
+	// startPlace is where the user was when a start began.
+	startPlace struct {
+		change string
+		stay   int
+		top    view
+		tab    tabKind // the tab of top when it is the review screen
 	}
 )
+
+// startPlace is the place on show, for a start.
+func (m *Model) startPlace() startPlace {
+	at := startPlace{change: m.changeID, stay: m.stay, top: m.top()}
+	if t, ok := at.top.(*tabsView); ok {
+		at.tab = t.cur
+	}
+	return at
+}
+
+// openStarted opens the change a start gave where it was asked for; the user gone to
+// another screen stays there (#347), and only the lists are read again. opened tells which.
+func (m *Model) openStarted(r late.Reply[startPlace, string]) (cmd tea.Cmd, opened bool) {
+	id, ok := r.Take(late.At(m.startPlace()))
+	if !ok {
+		return m.reload(), false
+	}
+	return tea.Batch(m.loadBoard(), m.open(id)), true
+}
+
+// startedOf is the end of a start asked for at at, of a pull request.
+func startedOf(at startPlace, c review.Change, err error) startedMsg {
+	return startedMsg{number: c.PRNumber, made: c.ID != "", err: err, Reply: late.Of(at, string(c.ID))}
+}
 
 func (g *ghState) init() {
 	if g.syncing == nil {
@@ -1090,24 +1125,31 @@ func (m *Model) gotCandidates(prs []review.OpenPR) tea.Cmd {
 func (m *Model) askStart(pr review.OpenPR) {
 	sy := m.opt.Sync
 	m.ask(tGhStartAsk.F(m.lang, pr.Number, termsafe.String(pr.Title), pr.Head, pr.Base), func() tea.Cmd {
+		at := m.startPlace()
 		return m.track(func() tea.Msg {
-			c, res, err := sy.StartFromPR(m.ctx, me, pr)
-			return startedMsg{c: c, res: res, err: err}
+			c, _, err := sy.StartFromPR(m.ctx, me, pr)
+			return startedOf(at, c, err)
 		})
 	})
 }
 
 func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
-	if msg.c.ID == "" {
+	if !msg.made {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	if msg.err != nil {
+	cmd, opened := m.openStarted(msg.Reply)
+	said := tGhStarted.F(m.lang, msg.number)
+	switch {
+	case msg.err == nil:
+		m.setStatus(said)
+	case opened:
 		m.setErr(msg.err) // started and linked; the sync failed
-	} else {
-		m.setStatus(tGhStarted.F(m.lang, msg.c.PRNumber))
+	default:
+		m.setErr(msg.err)
+		m.status = tPubNoteJoin.F(m.lang, said, m.status)
 	}
-	return tea.Batch(m.loadBoard(), m.open(string(msg.c.ID)))
+	return cmd
 }
 
 // startMine starts the review of the viewer's own pull request number (head into base),
@@ -1122,9 +1164,20 @@ func (m *Model) startMine(number int, head, base, expect string) tea.Cmd {
 	}
 	m.setStatus(tMineChecking.F(m.lang, number))
 	in := app.StartMineInput{Number: number, Head: head, Base: base, Expect: expect}
+	at := m.startPlace()
 	return m.track(func() tea.Msg {
-		c, res, err := sy.StartMine(m.ctx, me, in)
-		return mineStartedMsg{number: number, c: c, res: res, err: err}
+		c, _, err := sy.StartMine(m.ctx, me, in)
+		msg := mineStartedMsg(startedOf(at, c, err))
+		msg.number = number
+		var ms *app.MineStartError
+		var ex *app.ExistsError
+		switch {
+		case errors.As(err, &ms) && ms.Reason == app.MineLinked && ms.ID != "":
+			msg.Reply = late.Of(at, ms.ID)
+		case errors.As(err, &ex):
+			msg.Reply = late.Of(at, ex.ID)
+		}
+		return msg
 	})
 }
 
@@ -1135,15 +1188,17 @@ func (m *Model) gotMineStarted(msg mineStartedMsg) tea.Cmd {
 	case errors.As(msg.err, &ms) && ms.Reason == app.MineLinked && ms.ID != "":
 		// Linked meanwhile: that change is opened.
 		m.setStatus(tMineLinkedOpen.F(m.lang, msg.number))
-		return tea.Batch(m.loadBoard(), m.open(ms.ID))
+		cmd, _ := m.openStarted(msg.Reply)
+		return cmd
 	case errors.As(msg.err, &ms):
 		m.status, m.isErr = termsafe.String(ms.Localize(m.lang)), true
 		return m.reload()
 	case errors.As(msg.err, &ex):
 		m.setStatus(tMineExists.F(m.lang, msg.number))
-		return tea.Batch(m.loadBoard(), m.open(ex.ID))
+		cmd, _ := m.openStarted(msg.Reply)
+		return cmd
 	}
-	return m.gotStarted(startedMsg{c: msg.c, res: msg.res, err: msg.err})
+	return m.gotStarted(startedMsg(msg))
 }
 
 // pickKey handles N's choice.

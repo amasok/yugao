@@ -34,7 +34,7 @@ func (c *CrossModel) saidLeaving(msg tea.Msg) {
 		msg = t.msg
 	}
 	switch msg.(type) {
-	case ffDoneMsg:
+	case ffDoneMsg, startedMsg, mineStartedMsg, plannedStartedMsg:
 		c.keepUnsaid(c.inner.status, c.inner.isErr)
 	}
 }
