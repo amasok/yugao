@@ -1,7 +1,9 @@
 package review
 
 // ThreadKind is what a thread of a change is for: the one place that tells the kinds apart
-// (#346). A new kind is added to Kind and to each switch below.
+// (#346). A new kind is added to Kind and to each switch below; look too at what still reads
+// the thread's fields: shownEmpty (who sees an empty one), IsOwnLineThread and app's
+// draftReachable.
 type ThreadKind string
 
 const (
@@ -58,7 +60,7 @@ func (k ThreadKind) IsTalk() bool {
 }
 
 // OfKind is t, as the store read it, for a thread of kind k: Local set, and without a plan's
-// times on a question. Whoever reads the talks of the store passes each through it.
+// times on a question. Whoever reads Local or a plan's times of the store's talks passes them through it.
 func (t ThreadTalk) OfKind(k ThreadKind) ThreadTalk {
 	t.Local = k.IsTalk()
 	if k == ThreadQuestion {

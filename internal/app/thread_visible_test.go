@@ -59,7 +59,8 @@ user sent                  all  all  all  all  all  all  all  all  all  all  all
 agent sent                 all  all  all  all  all  all  all  all  all  all  all
 user draft,agent sent      all  all  all  all  all  all  all  all  all  all  all
 github hidden              twc  twc  twc  twc  twc  twc  twc  twc  twc  twc  twc
-github handed              all  all  all  all  all  all  all  all  all  all  all
+github hidden by cli       twc  twc  twc  twc  twc  twc  twc  twc  twc  twc  twc
+github handed              all all  all  all  all  all  all  all  all  all  all
 github hidden,handed       all  all  all  all  all  all  all  all  all  all  all
 github hidden,user draft   twc  twc  twc  twc  twc  twc  twc  twc  twc  twc  twc
 user say                   all  all  all  all  -    all  all  -    -    all  all
@@ -84,10 +85,12 @@ var visibleParts = map[string]struct {
 	"user sent":     {cm: review.Comment{Author: actor.UserTUI, State: review.SentLocal}},
 	"agent sent":    {cm: review.Comment{Author: actor.AgentMCP("claude"), State: review.SentLocal}},
 	"github hidden": {cm: review.Comment{Author: "github:rev", State: review.SentLocal, Origin: review.OriginGitHub}},
-	"handed":        {cm: review.Comment{Author: "github:rev", State: review.SentLocal, Origin: review.OriginGitHub, AgentVisible: true}},
-	"github handed": {cm: review.Comment{Author: "github:rev", State: review.SentLocal, Origin: review.OriginGitHub, AgentVisible: true}},
-	"user say":      {talk: review.ThreadTalk{UserSays: 1, UserAt: time.Unix(5, 0)}},
-	"agent say":     {talk: review.ThreadTalk{AgentSays: 1, AgentAt: time.Unix(5, 0)}},
+	// (A row rewritten: yugao copies no comment of GitHub's as an agent's.)
+	"github hidden by cli": {cm: review.Comment{Author: actor.AgentCLI, State: review.SentLocal, Origin: review.OriginGitHub}},
+	"handed":               {cm: review.Comment{Author: "github:rev", State: review.SentLocal, Origin: review.OriginGitHub, AgentVisible: true}},
+	"github handed":        {cm: review.Comment{Author: "github:rev", State: review.SentLocal, Origin: review.OriginGitHub, AgentVisible: true}},
+	"user say":             {talk: review.ThreadTalk{UserSays: 1, UserAt: time.Unix(5, 0)}},
+	"agent say":            {talk: review.ThreadTalk{AgentSays: 1, AgentAt: time.Unix(5, 0)}},
 }
 
 func TestThreadsVisibleTable(t *testing.T) {
