@@ -3,6 +3,7 @@
 //
 //   npm run chrome:attack [-- <part of a case's name>]
 import assert from 'node:assert/strict';
+import { hashOf } from './github.mjs';
 import { FakeHost, launch, until, within, word } from './lib.mjs';
 
 const BASE = 'https://github.com/acme/tasknote/pull/', URL42 = `${BASE}42/files`, URL7 = `${BASE}7`;
@@ -18,7 +19,146 @@ const seven = () => ({ places: { th_a: { path: 'seven.go', line: 1, side: 'R' } 
 
 const badgeIs = (page, text) => until(async () => (await page.badge())?.[0] === text);
 
+const F = hashOf('filter.go'), OLD = 'c'.repeat(40), NEW = 'd'.repeat(40);
+// toLine goes from the list of the talks to the question on line 14 of filter.go.
+async function toLine(panel) {
+  await panel.click('#foot button', '行を選んで聞く');
+  await panel.click('.row', 'filter.go');
+  await panel.click('.line[data-i]', 'strings.ToLower(q)');
+  assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+}
+
 const cases = {
+  // ---- The diff here, to choose a line in (chrome-ask-panel-lines) ---------------------------------
+
+  async 'two panels, one of the diff before: what it sends is refused, and the talk of the new line is not its'({ browser, panel, host }) {
+    const pr = host.prs['acme/tasknote#42'];
+    const opened = browser.context.waitForEvent('page');
+    const { targetId } = await browser.cdp.send('Target.createTarget', { url: `${URL42}?w=1`, newWindow: true });
+    const second = await opened;
+    await second.waitForURL(u => u.search === '?w=1');
+    await second.waitForLoadState();
+    const right = await browser.openPanel(second);
+    await toLine(panel);
+    // The diff here moves on, and the other panel reads the new one: line 14 is another line now.
+    pr.head = NEW;
+    host.changed('acme/tasknote', 42);
+    assert.ok(await right.when(`view.talks?.head_oid === '${NEW}'`));
+    await toLine(right);
+    await right.type('新しい版の質問');
+    await right.click('button.p');
+    assert.ok(await right.has('新しい版の質問', '.talk'), await right.text());
+    assert.deepEqual(host.of('ask').map(q => q.head_oid), [NEW]);
+    const [thread] = Object.keys(pr.places).filter(t => t.startsWith('th_new'));
+    // The panel of the diff before stays at its question, and is not the talk of the new line.
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'), await panel.text());
+    assert.ok(await panel.when(`view.talks?.talks.some(t => t.thread === '${thread}')`));
+    assert.equal(await panel.eval(`open.at.spot`), `R14:${F}`);
+    assert.ok(!(await panel.text()).includes('新しい版の質問'), await panel.text());
+    // Sent past its button, with the version it shows: refused, and nothing is written.
+    const past = text => panel.eval(`ask({ type: 'say', ...open.at, ...open.chosen, text: ${JSON.stringify(text)} })`);
+    await past('古い版からの質問');
+    assert.ok(await browser.working(`Object.values(kept.drafts).some(d => d.text === '古い版からの質問' && d.error === 'moved')`));
+    assert.deepEqual([host.of('ask').length, host.of('say').length, pr.items[thread].length], [1, 0, 1]);
+    assert.equal(await panel.eval(`open.at.spot`), `R14:${F}`);
+    // The same after the worker was stopped and started again.
+    await browser.stopWorker(host);
+    await panel.eval('look()');
+    assert.ok(await panel.when(`view.link === 'ok' && view.talks?.head_oid === '${NEW}'`), await panel.text());
+    await past('起こし直したあとの質問');
+    assert.ok(await browser.working(`Object.values(kept.drafts).some(d => d.text === '起こし直したあとの質問' && d.error === 'moved')`));
+    assert.deepEqual([host.of('ask').length, host.of('say').length, pr.items[thread].length], [1, 0, 1]);
+    assert.equal(await panel.eval(`open.at.spot`), `R14:${F}`);
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'), await panel.text());
+    await browser.cdp.send('Target.closeTarget', { targetId });
+  },
+
+  async 'a path and a line of the diff are text, are kept nowhere and told to no page'({ browser, panel, host }) {
+    const path = '<img src=x onerror="document.title=1">.go', line = '<script>document.title = 2</script><a href="https://example.com">SECRET-LINE</a>\t**x**';
+    host.files = [[path, [['@', 0, 0, '@@ -1 +1,2 @@ <b>SECRET-HEAD</b>'], [' ', 1, 1, 'a'], ['+', 0, 2, line]], { old_path: '<i>SECRET-OLD</i>', status: 'renamed' }]];
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has(path, '.card'), await panel.text());
+    assert.ok(await panel.has('← <i>SECRET-OLD</i>', '.card'));
+    await panel.click('.row', path);
+    assert.ok(await panel.has('SECRET-LINE', '.lines'), await panel.text());
+    assert.deepEqual(await panel.eval(`[document.querySelector('.head .path').textContent, document.querySelector('.hunk').textContent, document.querySelector('.line.add .code').textContent]`),
+      [path, '@@ -1 +1,2 @@ <b>SECRET-HEAD</b>', line]);
+    await panel.click('.line[data-i]', 'SECRET-LINE');
+    assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+    assert.equal(await panel.eval(`document.querySelector('.near .sel .code').textContent`), line);
+    await panel.type('この行は?');
+    await panel.click('button.p');
+    assert.ok(await panel.has('この行は?', '.talk'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelectorAll('main :is(img, a, script, i, strong), .lines b').length + document.title`), '0yugao');
+    // Of the diff, the worker has nothing left, in memory or in storage; what was asked has the place only.
+    const left = await browser.worker.evaluate(async () => JSON.stringify([kept, [...lastPage.values()], [...prs.values()].map(p => p.view?.talks?.talks.length),
+      await chrome.storage.session.get(), await chrome.storage.local.get()]));
+    for (const words of ['SECRET', 'onerror', 'document.title']) assert.ok(!left.includes(words), left);
+    assert.deepEqual(Object.keys(host.of('ask')[0].place), ['hash', 'side', 'line']);
+    assert.ok(!JSON.stringify(host.heard).includes('SECRET'));
+  },
+
+  async 'a version that is not the diff\'s, or a request of a wrong form: no line, and nothing asked'({ panel, host }) {
+    host.prs['acme/tasknote#7'] = seven();
+    await toLine(panel);
+    const at = { repo: 'acme/tasknote', pr: 42 }, v = { base: 'b'.repeat(40), head: OLD };
+    const asked = m => panel.eval(`ask(${JSON.stringify(m)})`);
+    assert.equal((await asked({ type: 'lines', ...at, hash: F, ...v, from: 0 })).ok.lines.length, 9);
+    // The host refuses a version that is not the diff's now.
+    for (const other of [{ ...v, head: NEW }, { ...v, base: 'a'.repeat(40) }]) assert.deepEqual(await asked({ type: 'lines', ...at, hash: F, ...other, from: 0 }), { error: 'moved', retry: 0 });
+    // The worker passes on nothing of a wrong form, nor of a pull request no tab is at.
+    const n = host.heard.length;
+    for (const m of [{ ...at, hash: F, ...v, from: -1 }, { ...at, hash: F, ...v, from: (1 << 20) + 1 }, { ...at, hash: F, ...v, from: 0.5 }, { ...at, hash: F, ...v }, { ...at, hash: 'x', ...v, from: 0 },
+      { ...at, hash: `${F}0`, ...v, from: 0 }, { ...at, hash: F, base: 'x', head: OLD, from: 0 }, { ...at, hash: F, base: v.base, from: 0 }, { ...at, hash: F, ...v, head: ['c'], from: 0 },
+      { repo: 'acme/tasknote', pr: 7, hash: F, ...v, from: 0 }, { repo: '../x', pr: 42, hash: F, ...v, from: 0 }]) {
+      assert.equal(await asked({ type: 'lines', ...m }), null, JSON.stringify(m));
+    }
+    for (const m of [{ repo: 'acme/tasknote', pr: 7 }, { repo: 'acme/other', pr: 42 }, { pr: 42 }]) assert.equal(await asked({ type: 'files', ...m }), null, JSON.stringify(m));
+    assert.equal(host.heard.length, n);
+    // A question with another version, or with none, is not asked.
+    const spot = `R14:${F}`;
+    for (const [i, other] of [{ ...v, head: NEW }, { ...v, base: 'a'.repeat(40) }, {}, { base: 'x', head: 'y' }].entries()) {
+      assert.deepEqual(await asked({ type: 'check', ...at, spot, ...other }), { error: 'moved' });
+      await asked({ type: 'say', ...at, spot, ...other, text: `版の違う質問 ${i}` });
+      assert.equal((await asked({ type: 'draft', ...at, spot })).error, 'moved');
+    }
+    assert.deepEqual([host.of('ask').length, host.of('say').length], [0, 0]);
+  },
+
+  async 'a question on a line that got a talk meanwhile goes into that talk'({ panel, host }) {
+    const pr = host.prs['acme/tasknote#42'];
+    await toLine(panel);
+    await panel.type('書きかけの質問');
+    // Begun elsewhere (the TUI) on the same line of the same diff, while this one is written.
+    pr.places.th_x = { path: 'filter.go', line: 14, side: 'R', hash: F, local: true };
+    pr.items.th_x = [word('user:tui', 'TUI で始めた質問', 1)];
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('TUI で始めた質問', '.talk'), await panel.text());
+    assert.equal(await panel.eval('open.at.thread'), 'th_x');
+    assert.ok(await panel.valued('書きかけの質問'));
+    await panel.click('button.p');
+    assert.ok(await panel.has('書きかけの質問', '.talk'), await panel.text());
+    assert.deepEqual([host.of('ask').length, host.of('say').map(q => q.thread)], [0, ['th_x']]);
+  },
+
+  async 'a talk on the line the panel has not heard of: the question goes into it, not into a second one'({ browser, panel, host }) {
+    const pr = host.prs['acme/tasknote#42'];
+    await toLine(panel);
+    await panel.type('知らないうちに');
+    pr.places.th_x = { path: 'filter.go', line: 14, side: 'R', hash: F, local: true };
+    pr.items.th_x = [word('user:tui', 'TUI で始めた質問', 1)];
+    // The worker has read it, and the send comes before the panel has looked.
+    await panel.eval('globalThis.looks = look, look = async () => {}');
+    host.changed('acme/tasknote', 42);
+    assert.ok(await browser.working(`talksOf(prs.get('acme/tasknote#42')).some(t => t.thread === 'th_x')`));
+    assert.equal(await panel.eval('open.at.spot'), `R14:${F}`);
+    await panel.eval(`ask({ type: 'say', ...open.at, ...open.chosen, text: '知らないうちに' })`);
+    await panel.eval('look = looks, look()');
+    assert.ok(await panel.has('知らないうちに', '.talk'), await panel.text());
+    assert.deepEqual([host.of('ask').length, host.of('say').map(q => q.thread)], [0, ['th_x']]);
+    assert.equal(await panel.eval('open.at.thread'), 'th_x');
+  },
+
   async 'the worker stopped after the host wrote: asked once, not sent again'({ browser, panel, host }) {
     await panel.click('.row', '32 行目');
     await panel.type('書けた質問');

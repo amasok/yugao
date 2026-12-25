@@ -2,7 +2,8 @@
 //
 //   node real.mjs <the extension's folder> <the script Chrome starts> <the thread begun in the TUI>
 //
-// It writes what others are to do (watch, heard, answer, resolve) and reads a line when it is done.
+// It writes what others are to do (watch, heard, answer, resolve, resolve the last) and reads a line
+// when it is done.
 import assert from 'node:assert/strict';
 import readline from 'node:readline';
 import { hashOf } from './github.mjs';
@@ -67,6 +68,27 @@ try {
   await browser.flower(page, `td[data-line-anchor="diff-${hashOf('b.go')}R2"]`);
   await browser.frame(page, '差分に入っていない行には聞けません');
   assert.equal(browser.frames(page).length, 3);
+
+  // A line chosen in the panel, in the diff as the host reads it here. The talk on it is gone on with.
+  await panel.click('#foot button', '行を選んで聞く');
+  assert.ok(await panel.has('手元の差分', '#where'), await panel.text());
+  await panel.click('.row', 'b.go');
+  assert.ok(await panel.when(`document.querySelector('.line.add .code')?.textContent === 'parser' && !!document.querySelector('.line.add .mark')`), await panel.text());
+  await panel.click('.line[data-i]', 'parser');
+  assert.ok(await panel.has('花からの質問', '.talk'), await panel.text());
+  await panel.type('パネルで続ける');
+  await panel.click('button.p');
+  assert.ok(await panel.has('パネルで続ける', '.talk'), await panel.text());
+  // Once that one is resolved, a question is begun on the line, with no line of the page read.
+  await agent('resolve the last');
+  await panel.click('.head button', '行');
+  assert.ok(await panel.when(`!!document.querySelector('.line.add') && !document.querySelector('.line .mark')`), await panel.text());
+  await panel.click('.line[data-i]', 'parser');
+  assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+  await panel.type('パネルからの質問');
+  await panel.click('button.p');
+  assert.ok(await panel.has('パネルからの質問', '.talk'), await panel.text());
+  assert.ok(await panel.when(`!!open.at.thread`));
   assert.deepEqual(browser.said, []);
 } finally {
   await browser.close();

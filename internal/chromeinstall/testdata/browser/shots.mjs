@@ -65,6 +65,31 @@ for (const lang of ['ja', 'en']) {
       await panel.click('.row', '32');
       await shot('talk-answered');
       await panel.click('button', back);
+      // The diff here, to choose a line in: its files, the lines of one, and the line chosen.
+      const lined = sample(), files = host.files;
+      Object.assign(lined.places.th_a, { hash: hashOf('filter.go'), local: true });
+      host.files = [...files, ['assets/logo.png', [], { binary: true, lines: false }],
+        ['internal/store/migrate.go', [['@', 0, 0, '@@ -1 +1 @@'], ['+', 0, 1, 'package store']], { old_path: 'internal/store/move.go', status: 'renamed' }]];
+      lined.listed = { unnamed: 1 };
+      await show(lined);
+      await panel.click('#foot button');
+      await told(panel, '!!pick?.files');
+      await shot('pick-files');
+      await panel.click('.row', 'filter.go');
+      await told(panel, 'pick.lines?.length > 0 && !pick.busy');
+      for (let i = 0; i < 6; i++) await panel.press('ArrowDown');
+      await told(panel, 'pick.at === 6');
+      await shot('pick-lines');
+      await panel.press('Enter');
+      await told(panel, 'open?.checked?.ok');
+      await panel.type('小文字にそろえるのは、名前のほうだけで足りますか。');
+      await shot('pick-line');
+      await panel.setValue('');
+      for (const gone of ['!open', '!pick.file', '!pick']) {
+        await panel.click('.head button');
+        await told(panel, gone);
+      }
+      host.files = files;
       await show({ ...sample(), read_only: true, theirs: true });
       await shot('list-closed');
       await show({ ...sample(), theirs: true, watch: { state: 'none', names: [] } });

@@ -68,6 +68,13 @@ const isPR = m => typeof m?.repo === 'string' && REPO.test(m.repo) && Number.isI
 const isTalk = m => isPR(m) && typeof m.thread === 'string'; // "": the whole change
 const isField = m => isTalk(m) || isPR(m) && m.thread === undefined && SPOT.test(m.spot);
 
+// The version of a diff is its base and head, as the host names them.
+const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, HASH = /^[0-9a-f]{64}$/;
+const isVersion = m => typeof m?.base === 'string' && OID.test(m.base) && typeof m.head === 'string' && OID.test(m.head);
+// versionOf is the version of the diff the talks of p were last read with (null: not read).
+const versionOf = p => p?.view?.talks ? { base: p.view.talks.base_oid, head: p.view.talks.head_oid } : null;
+const sameVersion = (a, b) => !!a && !!b && a.base === b.base && a.head === b.head;
+
 const told = new Map(); // by tab, how many times its page spoke
 
 function setTab(id, w) {
@@ -381,8 +388,9 @@ const newMark = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b
 
 // send says the text in the talk: one at a time for each talk, from whichever page. The mark is
 // kept before it goes out, and is the same when the same text is sent again: the host writes a
-// text of one mark once (design.md 2.5).
-async function send(m) {
+// text of one mark once (design.md 2.5). chosen: a question on a line chosen in the panel, with
+// the version of the diff it was chosen in ({base, head}); else the page's lines are read.
+async function send(m, chosen) {
   const key = talkKey(m), was = kept.drafts[key];
   if (was?.state || typeof m.text !== 'string') return;
   const d = kept.drafts[key] = { ...whereOf(m), text: m.text,
@@ -394,8 +402,9 @@ async function send(m) {
   }
   await drafted(key);
   try {
-    const r = await (d.spot ? begin(m, d) : call('say', { repo: d.repo, pr: d.pr, thread: d.thread, body: d.text, mark: d.mark }));
-    sent(key, r?.thread);
+    const r = await (!d.spot ? call('say', { repo: d.repo, pr: d.pr, thread: d.thread, body: d.text, mark: d.mark })
+      : chosen ? beginChosen(chosen, d) : begin(m, d));
+    sent(key, r?.thread, r?.head);
   } catch (e) {
     if (e === LOST) d.state = 'checking';
     else refused(d, e);
@@ -411,7 +420,25 @@ async function begin(m, d) {
   const place = await readPlace(m.tab, d);
   if (!place) throw { kind: 'text' };
   d.rows = place.rows;
-  return call('ask', { repo: d.repo, pr: d.pr, place, head_oid: m.head, body: d.text, mark: d.mark });
+  const r = await call('ask', { repo: d.repo, pr: d.pr, place, head_oid: m.head, body: d.text, mark: d.mark });
+  return { thread: r?.thread, head: m.head };
+}
+
+// beginChosen asks on a line chosen in the panel: no line of the page is read, and the host
+// compares the version v the panel showed with the diff here. First v is compared with the
+// version of the talks read last: only of the same diff is a talk on the line of the same number
+// one on the same line, to go on with instead (design-ext.md).
+async function beginChosen(v, d) {
+  const p = prs.get(prKey(d.repo, d.pr));
+  const now = versionOf(p);
+  if (!now) throw { kind: 'failed' }; // the talks are not read: nothing is known of the diff
+  if (!sameVersion(v, now)) throw { kind: 'moved' };
+  const there = openTalkAt(d, d.spot);
+  if (there) {
+    await call('say', { repo: d.repo, pr: d.pr, thread: there, body: d.text, mark: d.mark });
+    return { thread: there };
+  }
+  return call('ask', { repo: d.repo, pr: d.pr, place: placeOf(d.spot), base_oid: v.base, head_oid: v.head, body: d.text, mark: d.mark });
 }
 
 function refused(d, e) {
@@ -421,19 +448,24 @@ function refused(d, e) {
   if (e.kind === 'mark_used') d.mark = '';
 }
 
-function sent(key, thread) {
+function sent(key, thread, head) {
   const d = kept.drafts[key], p = prs.get(prKey(d.repo, d.pr));
   delete kept.drafts[key];
   save('drafts');
-  tell({ type: 'sent', key, text: d.text });
-  if (d.spot && thread) became(d, thread, d.rows);
+  // Of a question on a line: the thread it began, and the version of the diff it was asked in.
+  const v = d.spot && thread ? { thread, ...versionOf(p), ...(head && { head }) } : {};
+  tell({ type: 'sent', key, text: d.text, ...v });
+  if (d.spot && thread) became(d, thread, d.rows, head);
   if (p) fetchTalks(p);
 }
 
 // became has the frames of a spot go on as those of the thread begun (or found) there. rows are
-// the lines it was compared with: a page with others there has it compared again.
-function became({ repo, pr, spot }, thread, rows) {
-  const at = prKey(repo, pr), key = talkKey({ repo, pr, spot });
+// the lines it was compared with: a page with others there has it compared again. The panel is
+// told too, with the version of the diff the spot was of (head: the one a frame's line was
+// compared with): one that shows the spot of another version does not take the thread for its.
+function became({ repo, pr, spot }, thread, rows, head) {
+  const at = prKey(repo, pr), key = talkKey({ repo, pr, spot }), v = versionOf(prs.get(at));
+  tell({ type: 'became', key, thread, base: v?.base, head: head ?? v?.head });
   for (const f of Object.values(kept.frames)) {
     if (f.spot !== spot || prKey(f.repo, f.pr) !== at) continue;
     f.id = f.thread = thread;
@@ -702,9 +734,11 @@ const fromPanel = {
   read: m => isTalk(m) && answer(call('read', { repo: m.repo, pr: m.pr, thread: m.thread, ...(m.after && { after: m.after }) })),
   draft: m => isField(m) && draftOf(talkKey(m)),
   write: m => isField(m) && setDraft(m),
-  // say answers true when it is over. No answer: the worker was stopped on the way.
+  // say answers true when it is over. No answer: the worker was stopped on the way. A question
+  // on a line (spot) is one chosen in the panel's list of the diff, of the version it gives.
   async say(m) {
-    if (isField(m)) await send(m);
+    if (isTalk(m)) await send(m);
+    else if (isField(m)) await send(m, isVersion(m) ? { base: m.base, head: m.head } : { base: '', head: '' });
     return true;
   },
   // shown: the talk is in sight, up to this answer.
@@ -726,7 +760,38 @@ const fromPanel = {
     const p = isPR(m) && prs.get(prKey(m.repo, m.pr));
     if (p) fetchTalks(p);
   },
+  // files and lines are the diff here, to choose a line in: of a pull request open in a tab,
+  // passed on as the host gives it and kept nowhere (design-ext.md). The version is the panel's:
+  // the host refuses one that is not the diff's now.
+  files: m => isPR(m) && prs.has(prKey(m.repo, m.pr)) ? answer(call('files', { repo: m.repo, pr: m.pr })) : null,
+  lines(m) {
+    if (!isPR(m) || !prs.has(prKey(m.repo, m.pr)) || !isVersion(m) || typeof m.hash !== 'string' || !HASH.test(m.hash)) return null;
+    if (!Number.isInteger(m.from) || m.from < 0 || m.from > MAX_FROM) return null;
+    return answer(call('lines', { repo: m.repo, pr: m.pr, hash: m.hash, base_oid: m.base, head_oid: m.head, from: m.from }));
+  },
+  // check: whether a line chosen in the version m gives can be asked about now. The host is not
+  // asked: it compares again when the question is sent.
+  check(m) {
+    if (!isField(m) || !m.spot) return null;
+    const p = prs.get(prKey(m.repo, m.pr)), now = versionOf(p);
+    if (!now) return { error: p?.view?.error ?? 'lost' };
+    if (!isVersion(m) || !sameVersion(m, now)) return { error: 'moved' };
+    // A talk begun on the line meanwhile is gone on with, and what was being written goes along.
+    const there = openTalkAt(m, m.spot), key = talkKey(m), d = kept.drafts[key];
+    const to = there && talkKey({ repo: m.repo, pr: m.pr, thread: there });
+    if (there && !d?.state && !(d && kept.drafts[to])) {
+      if (d) {
+        kept.drafts[to] = { repo: m.repo, pr: m.pr, thread: there, text: d.text };
+        delete kept.drafts[key];
+        save('drafts');
+      }
+      became(m, there);
+    }
+    return { ok: true };
+  },
 };
+
+const MAX_FROM = 1 << 20; // the host's bound
 
 // A frame asks of the talk its ticket was for, and of no other: what it says itself of the
 // talk is not looked at.
@@ -777,7 +842,7 @@ const fromFrame = {
         delete kept.drafts[key];
         save('drafts');
       }
-      became({ repo: f.repo, pr: f.pr, spot }, there, place.rows);
+      became({ repo: f.repo, pr: f.pr, spot }, there, place.rows, f.head);
     }
     return { ok: true };
   }),
@@ -797,7 +862,11 @@ const fromFrame = {
   read: inFrame(fromPanel.read),
   draft: inFrame(fromPanel.draft),
   write: inFrame(fromPanel.write),
-  say: inFrame(fromPanel.say),
+  // A frame's question on a line goes with the lines its page shows, never with a version.
+  say: inFrame(async m => {
+    if (isField(m)) await send(m);
+    return true;
+  }),
   shown: inFrame(fromPanel.shown),
   again: inFrame(fromPanel.again),
 };

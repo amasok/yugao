@@ -3,9 +3,10 @@
 //
 //   npm run chrome:test [-- <part of a case's name>]
 import assert from 'node:assert/strict';
+import { hashOf } from './github.mjs';
 import { FakeHost, launch, until, within, word } from './lib.mjs';
 
-const URL42 = 'https://github.com/acme/tasknote/pull/42/files', URL7 = 'https://github.com/acme/tasknote/pull/7';
+const BASE_URL = 'https://github.com/acme/tasknote/pull/', URL42 = `${BASE_URL}42/files`, URL7 = `${BASE_URL}7`;
 const MAC = process.platform === 'darwin';
 const HOSTILE = '<img src=x onerror="document.title=1"> あなた\n  **2 行目** https://example.com';
 
@@ -28,7 +29,259 @@ const sample = () => ({
   },
 });
 
+// ---- The diff here, to choose a line in (chrome-ask-panel-lines) -----------------------------------
+
+const F = hashOf('filter.go'), BASE = 'b'.repeat(40), HEAD = 'c'.repeat(40);
+// shown are the lines the panel shows: a heading, or the numbers, the sign and the text of a line.
+const shown = (panel, sel = '.lines') => panel.eval(`[...document.querySelector(${JSON.stringify(sel)}).children].map(r => r.classList.contains('hunk') ? r.textContent : [...r.children].map(c => c.classList.contains('mark') ? '*' : c.textContent).join('|'))`);
+// toLines goes from the list of the talks to the lines of filter.go.
+async function toLines(panel, words = 'strings.ToLower(q)') {
+  await panel.click('#foot button', '行を選んで聞く');
+  await panel.click('.row', 'filter.go');
+  assert.ok(await panel.has(words, '.lines'), await panel.text());
+}
+// choose presses the line with words in it, and waits for the field of the question there.
+async function choose(panel, words) {
+  await panel.click('.line[data-i]', words);
+  assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+}
+const begun = host => Object.keys(host.prs['acme/tasknote#42'].places).filter(t => t.startsWith('th_new'));
+// headOn moves the diff here on to another head, as bringing the pull request in does.
+async function headOn(host, panel, head = 'd'.repeat(40)) {
+  host.prs['acme/tasknote#42'].head = head;
+  host.changed('acme/tasknote', 42);
+  assert.ok(await panel.when(`view.talks?.head_oid === '${head}'`));
+}
+
 const cases = {
+  async 'a line chosen in the panel is asked about, where the page\'s lines cannot be read'({ panel, host, page }) {
+    await page.goto(`${URL42}?marks=none`);
+    assert.ok(await panel.has('行を読めません'), await panel.text());
+    assert.ok(await panel.has('新しい質問は下の「行を選んで聞く」から'));
+    assert.ok(await panel.has('行への新しい質問は、このボタンから', '#foot'));
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('filter_test.go', '.card'), await panel.text());
+    assert.equal(await panel.text('#where'), 'acme/tasknote #42 ・ 手元の差分');
+    assert.deepEqual(await panel.eval(`[...document.querySelectorAll('.row')].map(r => r.innerText.replaceAll('\\n', ' | '))`), ['filter.go | +2 −1', 'filter_test.go | +6 −0']);
+    await panel.click('.row', 'filter.go');
+    assert.ok(await panel.has('strings.ToLower(q)', '.lines'), await panel.text());
+    assert.deepEqual(await shown(panel), ['@@ -9,6 +9,7 @@ package tasknote', '9|9||', '10|10||// match は名前に q を含むか', '11|11||', '12|12||func match(t Task, q string) bool {',
+      '13||-|\treturn strings.Contains(t.Name, q)', '|13|+|\tn := strings.ToLower(t.Name)', '|14|+|\treturn strings.Contains(n, strings.ToLower(q))', '14|15||}']);
+    await choose(panel, 'strings.ToLower(q)');
+    assert.match(await panel.text('.head'), /行\s+filter\.go\s+14 行目\s+手元だけ/);
+    assert.deepEqual(await shown(panel, '.near'), ['|13|+|\tn := strings.ToLower(t.Name)', '|14|+|\treturn strings.Contains(n, strings.ToLower(q))', '14|15||}']);
+    assert.equal(host.of('check').length, 0); // the line is the host's own: no line of a page is compared
+    await panel.type('なぜ小文字にする?');
+    await panel.click('button.p');
+    assert.ok(await panel.has('なぜ小文字にする?', '.talk'), await panel.text());
+    const asks = host.of('ask');
+    assert.deepEqual(asks.map(q => ({ ...q, id: 0, mark: '' })), [{ id: 0, cmd: 'ask', repo: 'acme/tasknote', pr: 42, place: { hash: F, side: 'R', line: 14 }, base_oid: BASE, head_oid: HEAD, body: 'なぜ小文字にする?', mark: '' }]);
+    // The same screen is the talk begun: the answer comes to it, and what is asked next goes on in it.
+    const [thread] = begun(host);
+    host.say('acme/tasknote', 42, thread, 'agent:mcp:claude-code', '大文字と小文字を区別しないためです');
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('区別しないためです', '.talk'), await panel.text());
+    await panel.type('続けて聞く');
+    await panel.click('button.p');
+    assert.ok(await panel.has('続けて聞く', '.talk'));
+    assert.deepEqual(host.of('say').map(q => q.thread), [thread]);
+    assert.equal(host.of('ask').length, 1);
+    // Back in the lines, its line has the flower, and so has its file.
+    await panel.click('.head button', '行');
+    assert.ok(await panel.when(`document.querySelector('.line.sel')?.textContent.includes('ToLower(q)') && !!document.querySelector('.line.sel .mark')`), await panel.text());
+    assert.equal((await shown(panel)).filter(l => l.endsWith('*')).length, 1);
+    await panel.click('.head button', 'ファイル');
+    assert.ok(await panel.when(`document.querySelector('.row .chip')?.textContent === '1'`), await panel.text());
+    await panel.click('.head button', '戻る');
+    assert.ok(await panel.has('なぜ小文字にする?', '.card'));
+  },
+
+  async 'a line is chosen on a page that is not the diff'({ panel, host, page }) {
+    await page.goto(`${BASE_URL}42`);
+    assert.ok(await panel.has('filter_test.go'));
+    await toLines(panel);
+    await choose(panel, 'strings.Contains(t.Name, q)');
+    assert.match(await panel.text('.head'), /filter\.go\s+変更前の 13 行目/);
+    await panel.type('消した行への質問');
+    await panel.click('button.p');
+    assert.ok(await panel.has('消した行への質問', '.talk'), await panel.text());
+    assert.deepEqual(host.of('ask').map(q => q.place), [{ hash: F, side: 'L', line: 13 }]);
+  },
+
+  async 'a line with a talk goes on with it; with only a resolved one, another is begun'({ panel, host }) {
+    const pr = host.prs['acme/tasknote#42'];
+    pr.places.th_x = { path: 'filter.go', line: 13, side: 'R', hash: F, local: true };
+    pr.items.th_x = [word('user:chrome', '前に聞いたこと', 5), word('agent:cli', '前の答え', 4)];
+    pr.places.th_r = { path: 'filter.go', line: 15, side: 'R', hash: F, local: true, state: 'resolved' };
+    pr.items.th_r = [word('user:chrome', '済んだ質問', 9), word('agent:cli', '済んだ答え', 8)];
+    pr.places.th_g = { path: 'filter.go', line: 12, side: 'R', hash: F }; // GitHub's thread: not one to go on with here
+    pr.items.th_g = [word('user:tui', 'GitHub のスレッド', 9)];
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('前に聞いたこと'));
+    await toLines(panel);
+    assert.deepEqual((await shown(panel)).filter(l => l.endsWith('*')), ['|13|+|\tn := strings.ToLower(t.Name)|*']);
+    await panel.click('.line[data-i]', 'n := strings.ToLower');
+    assert.ok(await panel.has('前の答え', '.talk'), await panel.text());
+    await panel.type('続き');
+    await panel.click('button.p');
+    assert.ok(await panel.has('続き', '.talk'));
+    assert.deepEqual(host.of('say').map(q => q.thread), ['th_x']);
+    await panel.click('.head button', '行');
+    for (const [words, line] of [['}', 15], ['func match', 12]]) {
+      await choose(panel, words);
+      await panel.type(`新しい質問 ${line}`);
+      await panel.click('button.p');
+      assert.ok(await panel.has(`新しい質問 ${line}`, '.talk'), await panel.text());
+      await panel.click('.head button', '行');
+    }
+    assert.deepEqual(host.of('ask').map(q => q.place.line), [15, 12]);
+    assert.equal(host.of('say').length, 1);
+  },
+
+  async 'the keys in the lines: the arrows, enter and esc, and one stop for tab'({ panel }) {
+    await toLines(panel);
+    const at = () => panel.eval(`[document.activeElement.className, document.querySelector('.line.sel')?.children[3].textContent ?? '', document.activeElement.getAttribute('aria-activedescendant') === document.querySelector('.line.sel')?.id]`);
+    assert.deepEqual(await at(), ['lines', '', false]);
+    assert.equal(await panel.eval(`document.querySelectorAll('.lines [tabindex], .lines button, .lines a').length`), 0);
+    await panel.press('ArrowDown'); // over the heading, to the first line
+    assert.deepEqual(await at(), ['lines', '', true]);
+    assert.equal(await panel.eval(`document.querySelector('.line.sel').children[1].textContent`), '9');
+    await panel.press('ArrowDown');
+    assert.deepEqual(await at(), ['lines', '// match は名前に q を含むか', true]);
+    await panel.press('ArrowUp');
+    await panel.press('ArrowUp'); // no line before the first
+    assert.equal(await panel.eval(`document.querySelector('.line.sel').children[1].textContent`), '9');
+    for (let i = 0; i < 20; i++) await panel.press('ArrowDown'); // nor after the last
+    assert.deepEqual(await at(), ['lines', '}', true]);
+    await panel.press('Enter');
+    assert.ok(await panel.when(`open?.at.spot === 'R15:${F}'`), await panel.text());
+    await panel.click('.head button', '行');
+    assert.deepEqual(await at(), ['lines', '}', true]); // as it was left
+    await panel.press('Escape');
+    assert.ok(await panel.when(`document.activeElement?.dataset.hash === '${F}'`), await panel.text());
+    await panel.press('Escape');
+    assert.ok(await panel.when(`document.activeElement?.textContent === '行を選んで聞く' && !!document.querySelector('.card h2')`), await panel.text());
+  },
+
+  async 'the diff moved on: nothing is chosen in the old one, and it is read again'({ panel, host }) {
+    host.page = 4;
+    await toLines(panel, '// match');
+    assert.equal((await shown(panel)).length, 4);
+    await headOn(host, panel);
+    assert.ok(await panel.has('手元の差分が変わりました', '.notice'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelector('.lines').getAttribute('aria-disabled') + document.querySelectorAll('.tail button').length`), 'true0');
+    await panel.click('.line[data-i]', '// match');
+    await panel.press('ArrowDown');
+    await panel.press('Enter');
+    await panel.heard();
+    assert.equal(await panel.eval(`!!open || !!document.querySelector('.line.sel')`), false);
+    const lines = host.of('lines').length;
+    await panel.click('.notice button', '読み直す');
+    assert.ok(await panel.has('filter_test.go', '.card'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelectorAll('.notice').length`), 0);
+    await panel.click('.row', 'filter.go');
+    assert.ok(await panel.has('// match', '.lines'));
+    assert.equal(host.of('lines').at(-1).head_oid, 'd'.repeat(40));
+    assert.equal(host.of('lines').length, lines + 1);
+    // Read on, a part at a time.
+    await panel.click('.tail button', '続きを読む');
+    assert.ok(await panel.when(`document.querySelector('.lines').children.length === 8`), await panel.text());
+    assert.deepEqual(host.of('lines').slice(-2).map(q => q.from), [0, 4]);
+    await panel.click('.tail button', '続きを読む');
+    assert.ok(await panel.when(`document.querySelector('.lines').children.length === 9 && !document.querySelector('.tail button')`), await panel.text());
+    // While a question is written: the text stays, and nothing is sent.
+    await choose(panel, 'strings.ToLower(q)');
+    await panel.type('書いている間に');
+    await headOn(host, panel, 'e'.repeat(40));
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelector('button.p').disabled`), true);
+    await panel.eval(`ask({ type: 'say', ...open.at, ...open.chosen, text: '書いている間に' })`); // even past the button
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'));
+    assert.equal(await panel.value(), '書いている間に');
+    assert.equal(host.of('ask').length, 0);
+    // Read again, the same line has what was written.
+    await panel.click('#foot button', '読み直す');
+    await panel.click('.row', 'filter.go');
+    await panel.click('.tail button', '続きを読む');
+    assert.ok(await panel.has('strings.ToLower(q)', '.lines'));
+    await choose(panel, 'strings.ToLower(q)');
+    assert.ok(await panel.valued('書いている間に'));
+    await panel.click('button.p');
+    assert.ok(await panel.has('書いている間に', '.talk'), await panel.text());
+    assert.deepEqual(host.of('ask').map(q => q.head_oid), ['e'.repeat(40)]);
+  },
+
+  async 'the host says the diff moved, before the talks tell'({ panel, host }) {
+    await toLines(panel);
+    await choose(panel, 'strings.ToLower(q)');
+    await panel.type('送った瞬間に');
+    host.hook = q => q.cmd === 'ask' ? { error: 'moved' } : undefined;
+    await panel.click('button.p');
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'), await panel.text());
+    assert.equal(await panel.value(), '送った瞬間に');
+    assert.deepEqual(begun(host), []);
+    // And of the lines.
+    await panel.click('.head button', '行');
+    await panel.click('.head button', 'ファイル');
+    host.hook = q => q.cmd === 'lines' ? { error: 'moved' } : undefined;
+    await panel.click('.row', 'filter_test.go');
+    assert.ok(await panel.has('手元の差分が変わりました', '.notice'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelectorAll('.line').length`), 0);
+  },
+
+  async 'the files of one pull request are not drawn on another'({ panel, host, page }) {
+    host.prs['acme/tasknote#7'] = { places: { th_x: { path: 'x.go', line: 1, side: 'R' } }, items: { th_x: [word('user:tui', '別の PR', 1)] } };
+    const go = host.hold('files');
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('手元の差分を読んでいます'));
+    assert.ok(await host.until(() => host.of('files').length === 1));
+    await page.evaluate(u => history.pushState({}, '', u), URL7);
+    assert.ok(await panel.has('別の PR'));
+    await go();
+    await panel.heard();
+    await panel.looked();
+    assert.ok(!(await panel.text()).includes('filter.go'), await panel.text());
+    assert.ok(await panel.has('別の PR', '.card'));
+    // Nor the lines of a file left meanwhile.
+    await page.evaluate(() => history.back());
+    assert.ok(await panel.has('filter_test.go'));
+    await panel.click('#foot button', '行を選んで聞く');
+    const on = host.hold('lines');
+    await panel.click('.row', 'filter.go');
+    assert.ok(await host.until(() => host.of('lines').length === 1));
+    await panel.click('.head button', 'ファイル');
+    await panel.click('.row', 'filter_test.go');
+    await on();
+    assert.ok(await panel.has('TestMatch', '.lines'), await panel.text());
+    assert.ok(!(await panel.text('.lines')).includes('strings.'), await panel.text('.lines'));
+  },
+
+  async 'what cannot be chosen says why'({ panel, host }) {
+    host.files = [...host.files, ['logo.png', [], { binary: true, lines: false }], ['run.sh', [], { lines: false }], ['new/name.go', [['@', 0, 0, '@@ -1 +1 @@'], ['+', 0, 1, 'x']], { old_path: 'old/name.go', status: 'renamed' }]];
+    host.prs['acme/tasknote#42'].listed = { unnamed: 2, more: true };
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('logo.png', '.card'), await panel.text());
+    assert.deepEqual(await panel.eval(`[...document.querySelectorAll('.row')].map(r => [r.innerText.replaceAll('\\n', ' | '), r.disabled])`), [['filter.go | +2 −1', false], ['filter_test.go | +6 −0', false],
+      ['logo.png | バイナリ', true], ['run.sh | 行がありません', true], ['new/name.go | ← old/name.go | +1 −0', false]]);
+    assert.ok(await panel.has('名前を出せないファイルが 2 つあります'));
+    assert.ok(await panel.has('ファイルが多いので、一部を省いています'));
+    await panel.click('.head button', '戻る');
+    for (const [answer, words] of [[{ error: 'diff_too_large' }, 'この差分は大きすぎて、ここには出せません'], [{ error: 'rate', retry_after: 20 }, 'あと 20 秒'], [{ error: 'failed' }, '手元の差分を読めませんでした']]) {
+      host.hook = q => q.cmd === 'files' ? answer : undefined;
+      await panel.click('#foot button', '行を選んで聞く');
+      assert.ok(await panel.has(words, '.state'), words);
+      await panel.click('.head button', '戻る');
+    }
+    // A closed pull request has no button, and one closed meanwhile no diff.
+    host.hook = null;
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('logo.png', '.card'));
+    host.prs['acme/tasknote#42'].read_only = true;
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('この PR は閉じています (読むだけ)', '#foot'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelectorAll('#foot button').length`), 0);
+  },
+
   async 'the list, by file and line'({ page, panel, host }) {
     assert.ok(await panel.has('filter_test.go'));
     assert.match(await panel.text('#where'), /^acme\/tasknote #42 ・ 見張り中: claude-code$/);
@@ -367,7 +620,9 @@ const cases = {
     const web = { origin: 'https://github.com', url: 'https://github.com/x', frameId: 0, tab: { id: 1 } };
     const frame = { url: `chrome-extension://${id}/frame.html`, origin: `chrome-extension://${id}`, frameId: 3, tab: { id: 1 }, documentId: 'd' };
     assert.equal(await table(web), 'where,page,rows,fit,flower,ticket');
-    assert.equal(await table({ url: `chrome-extension://${id}/panel.html`, origin: `chrome-extension://${id}` }), 'view,show,read,draft,write,say,shown,again');
+    assert.equal(await table({ url: `chrome-extension://${id}/panel.html`, origin: `chrome-extension://${id}` }), 'view,show,read,draft,write,say,shown,again,files,lines,check');
+    // The diff here is the panel's alone to ask for.
+    for (const s of [web, frame]) for (const cmd of ['files', 'lines']) assert.equal(await browser.worker.evaluate(([s, cmd]) => Object.hasOwn(askable({ id: chrome.runtime.id, ...s }), cmd), [s, cmd]), false);
     assert.equal(await table(frame), 'redeem,view,check,fold,close,height,read,draft,write,say,shown,again');
     for (const s of [{ ...web, frameId: 1 }, { ...web, origin: 'https://github.com.example.com' }, { ...web, origin: 'null' }, { ...web, tab: undefined }, { ...web, documentLifecycle: 'prerender' },
       { ...web, id: 'a'.repeat(32) }, { url: `chrome-extension://${id}/other.html` }, { url: `https://example.com/panel.html` }, {},
