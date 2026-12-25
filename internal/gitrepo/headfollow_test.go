@@ -74,7 +74,7 @@ func (f *followFixture) want() outbox.HeadFollowRequest {
 }
 
 func (f *followFixture) follow() (int, error) {
-	return f.repo.FollowHead(context.Background(), f.want(), nil)
+	return f.repo.FollowPRHead(context.Background(), f.want(), nil)
 }
 
 // all is what a follow that does not go on leaves: the refs, HEAD, the index and the files.
@@ -445,7 +445,7 @@ func TestFollowHeadAsksAgain(t *testing.T) {
 	no := errors.New("the agent began")
 	fetched := false
 	f.repo.beforeGit = func(args []string) { fetched = fetched || slices.Contains(args, "fetch") }
-	_, err := f.repo.FollowHead(context.Background(), f.want(), func(context.Context) error {
+	_, err := f.repo.FollowPRHead(context.Background(), f.want(), func(context.Context) error {
 		if !fetched {
 			t.Error("asked before the fetch")
 		}
@@ -479,6 +479,7 @@ func TestFollowHeadStepsAreBounded(t *testing.T) {
 }
 
 func TestFollowHeadRefusesValuesOfNoForm(t *testing.T) {
+	t.Parallel()
 	f := newFollow(t)
 	f.update(t)
 	for name, edit := range map[string]func(*outbox.HeadFollowRequest){
@@ -495,13 +496,13 @@ func TestFollowHeadRefusesValuesOfNoForm(t *testing.T) {
 	} {
 		r := f.want()
 		edit(&r)
-		if _, err := f.repo.FollowHead(context.Background(), r, nil); err == nil {
+		if _, err := f.repo.FollowPRHead(context.Background(), r, nil); err == nil {
 			t.Errorf("%s: taken", name)
 		}
 	}
 	r := f.want()
 	r.HeadOID = f.base
-	if _, err := f.repo.FollowHead(context.Background(), r, nil); reason(err) != outbox.FFRemoteMoved {
+	if _, err := f.repo.FollowPRHead(context.Background(), r, nil); reason(err) != outbox.FFRemoteMoved {
 		t.Errorf("another head: %v", err)
 	}
 	if f.branch(t) != f.local {

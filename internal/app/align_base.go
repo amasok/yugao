@@ -153,6 +153,7 @@ type alignRead struct {
 	viewerID, viewer   string
 	theirs             *review.PRRead // another person's: the reading the fetch takes
 	theirsBase, forked string
+	defaultBranch      string // the repository's ("" for another person's, or none given)
 }
 
 // readAlign reads c's pull request of target again, and checks it is the one linked, open.
@@ -184,7 +185,8 @@ func (s *Sync) readAlign(ctx context.Context, c review.Change, m review.RepoMeta
 	if read.State != review.PROpen {
 		return alignRead{}, ErrPRClosed
 	}
-	return alignRead{base: read.BaseBranch, headOID: read.HeadOID, baseOID: read.BaseOID, viewerID: read.ViewerID, viewer: read.ViewerLogin}, nil
+	return alignRead{base: read.BaseBranch, headOID: read.HeadOID, baseOID: read.BaseOID, viewerID: read.ViewerID, viewer: read.ViewerLogin,
+		defaultBranch: read.DefaultBranch}, nil
 }
 
 // alignHow is what openAlign is for.

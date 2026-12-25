@@ -36,7 +36,7 @@ func checkHeadFollow(req outbox.HeadFollowRequest) error {
 	return nil
 }
 
-// FollowHead moves the local branch req.Branch, at req.LocalOID, to GitHub's head
+// FollowPRHead moves the local branch req.Branch, at req.LocalOID, to GitHub's head
 // req.HeadOID, with the remote-tracking refs of the base and the head, and says how many
 // commits it took in. It stops with an *outbox.FFStop, the branch and the files as they
 // were (but for FFHalfMoved), when anything F would show or stop at is there, when the work
@@ -45,7 +45,7 @@ func checkHeadFollow(req outbox.HeadFollowRequest) error {
 //
 // again is asked once more, after the fetch and right before anything is moved, whether to
 // go on (the caller's own conditions); its error is returned as it is.
-func (r *Repo) FollowHead(ctx context.Context, req outbox.HeadFollowRequest, again func(context.Context) error) (int, error) {
+func (r *Repo) FollowPRHead(ctx context.Context, req outbox.HeadFollowRequest, again func(context.Context) error) (int, error) {
 	if err := checkHeadFollow(req); err != nil {
 		return 0, err
 	}
@@ -246,7 +246,7 @@ func (f *ffRun) fetchHeadAndBase(ctx context.Context, req outbox.HeadFollowReque
 	if err := os.WriteFile(empty, nil, 0o600); err != nil {
 		return err
 	}
-	f.setVars(f.tmp, append(onlyUsersConfig(empty), "GIT_ATTR_NOSYSTEM=1"))
+	f.setVars(f.tmp, append(onlyUsersConfig(empty), noSystemAttributes...))
 	f.noAttrs = empty
 	return nil
 }

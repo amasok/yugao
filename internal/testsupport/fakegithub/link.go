@@ -35,6 +35,13 @@ func (p *Pulls) SetBase(number int, base string) {
 	}
 }
 
+// SetDefaultBranch changes the repository's default branch as LinkPR gives it (main before).
+func (p *Pulls) SetDefaultBranch(name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.defaultBranch = name
+}
+
 // baseOf is pull request pr's base's name now (its reviews' BaseRef when set, as the
 // readings of the reviews give it). The caller holds the lock.
 func (p *Pulls) baseOf(pr *PR) string {
@@ -59,7 +66,7 @@ func (p *Pulls) linkPR(q Query) answer {
 	if str(q, "o") != p.owner || str(q, "n") != p.name {
 		return p.refuse("repository", "NOT_FOUND", "Could not resolve to a Repository.")
 	}
-	repo := map[string]any{"nameWithOwner": p.owner + "/" + p.name}
+	repo := map[string]any{"nameWithOwner": p.owner + "/" + p.name, "defaultBranchRef": map[string]any{"name": or(p.defaultBranch, "main")}}
 	pr := p.pr(intVar(q, "num", 0))
 	if pr == nil {
 		repo["pullRequest"] = nil
