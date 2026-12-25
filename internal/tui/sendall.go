@@ -118,20 +118,20 @@ func (r sendRow) resolvesToo() bool {
 
 func (r sendRow) canSend() (bool, string) {
 	if r.send != nil {
-		return r.send.CanSend, r.send.Why
+		return r.send.CanSend, r.send.Why.String()
 	}
-	return r.who.CanPick() && !r.who.Requested, r.who.Why
+	return r.who.CanPick() && !r.who.Requested, r.who.Why.String()
 }
 
 // place is the row's place ("" for none): the line comment's or the reply's label.
 func (r sendRow) place(l i18n.Lang) string {
 	switch {
 	case r.item != nil && r.kind == sendLine:
-		return r.item.Label
+		return r.item.Label.String()
 	case r.resp != nil && r.kind != sendConv:
-		return r.resp.Label
+		return r.resp.Label.String()
 	case r.who != nil:
-		s := termsafe.String(r.who.Login)
+		s := r.who.Login.String()
 		if r.who.State != "" && !r.who.Requested {
 			s += " (" + reviewWord(l, r.who.State) + ")"
 		}
@@ -228,7 +228,7 @@ func (s *sendAllView) blocked(l i18n.Lang, r sendRow) string {
 		if r.who != nil && r.who.Requested {
 			return tSendRequested.In(l)
 		}
-		return termsafe.String(why)
+		return why
 	}
 	switch {
 	case s.rev != nil && r.kind == sendLine && s.rev.LinesBlocked():
@@ -280,9 +280,9 @@ func (ss *sendAllView) again(m *Model, note string) tea.Cmd {
 func (ss *sendAllView) title(m *Model) string {
 	pr := ""
 	if pv := ss.rev; pv != nil {
-		pr = pv.Repo + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
+		pr = pv.Repo.String() + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
 	} else {
-		pr = ss.resp.Repo + " PR #" + itoa(ss.resp.Number)
+		pr = ss.resp.Repo.String() + " PR #" + itoa(ss.resp.Number)
 	}
 	if ss.reapprove() {
 		return tSendTitleAgain.F(m.lang, pr)
@@ -483,7 +483,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		}
 		size := "-"
 		if b := r.common().Body; b != "" {
-			size = tSendLines.F(m.lang, strings.Count(b, "\n")+1)
+			size = tSendLines.F(m.lang, strings.Count(b.String(), "\n")+1)
 		}
 		if r.who != nil {
 			size = ""
@@ -563,13 +563,13 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 				continue
 			}
 			x := r.who
-			why := termsafe.String(x.Why)
+			why := x.Why.String()
 			if x.Requested {
 				why = tSendRequestedRow.In(m.lang)
 			} else if x.State != "" && x.Left > 0 {
 				why = tSendLeftOut.N(m.lang, x.Left, x.Left)
 			}
-			name := x.Login
+			name := x.Login.String()
 			if x.State != "" && !x.Requested {
 				name += " (" + reviewWord(m.lang, x.State) + ")"
 			}
@@ -623,7 +623,7 @@ func (ss *sendAllView) noteLines(m *Model, w int) []string {
 func (ss *sendAllView) notes(m *Model) []string {
 	l := m.lang
 	if pv := ss.rev; pv != nil {
-		notes := append([]string{}, pv.Warnings...)
+		notes := textStrings(pv.Warnings)
 		if n := proposalNote(*pv, l); n != "" {
 			notes = append(notes, n)
 		}
@@ -651,7 +651,7 @@ func (ss *sendAllView) notes(m *Model) []string {
 		return notes
 	}
 	pv := ss.resp
-	notes := append([]string{}, pv.Warnings...)
+	notes := textStrings(pv.Warnings)
 	if pv.SubmitBlocked() {
 		notes = append(notes, i18n.Message(l, app.ErrPendingExists))
 	}
@@ -700,7 +700,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		head = append(head, stDim.Render(cut(" "+tSendPlace.F(m.lang, shortOID(ss.rev.HeadOID)), w)))
 	}
 	if hid := r.common().Hidden; len(hid) > 0 {
-		head = append(head, wrap(stWarn.Render(hiddenPartsWarn(m.lang, hid)), " ", w)...)
+		head = append(head, wrap(stWarn.Render(hiddenPartsWarn(m.lang, textStrings(hid))), " ", w)...)
 	}
 	if r.kind == sendResolve {
 		return append(head, cut(" "+tSendResolveText.In(m.lang), w))
@@ -846,14 +846,14 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		return m.nameKey(&ss.add, s, ss.resp.ChangeID, true, func(n review.ReviewerName) (bool, string) {
 			for i := range ss.resp.Reviewers {
 				r := &ss.resp.Reviewers[i]
-				if r.Team != n.Team || !strings.EqualFold(r.Login, n.Name) {
+				if r.Team != n.Team || !strings.EqualFold(r.Login.String(), n.Name) {
 					continue
 				}
 				switch {
 				case r.Requested:
-					return true, tSendRequestedName.F(l, termsafe.String(r.Login))
+					return true, tSendRequestedName.F(l, r.Login.String())
 				case !r.CanPick():
-					return true, tPubNameCannot.F(l, termsafe.String(r.Why))
+					return true, tPubNameCannot.F(l, r.Why.String())
 				}
 				r.Selected = true
 				return true, ""
@@ -1029,7 +1029,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 		r := rows[ss.sel]
 		return m.openInput(inputState{kind: inGHReply, thread: r.common().ThreadID, title: m.kindName(r.kind) + " (" + r.place(l) + ")",
-			initial: r.common().Body, header: tSendDraftHeader.In(l)})
+			initial: r.common().Body.String(), header: tSendDraftHeader.In(l)})
 	case "enter":
 		if len(rows) == 0 {
 			return nil
@@ -1064,7 +1064,7 @@ func (ss *sendAllView) holdAsIs(m *Model) {
 
 // sendFlow is how the approval of the screen to send goes, of the review and of the replies
 // alike (confirm_flow.go). Only its y and the end of its approval go through there
-// (openspec/changes/approval-flow design-tui.md 4 章): it is read its own way (prepareReview,
+// (openspec/changes/archive/2026-12-25-approval-flow design-tui.md 4 章): it is read its own way (prepareReview,
 // prepareRespond, gotSendPrep), also while it is left for the diff (sendKept), where the
 // frame looks for no screen. So the fields of the reading are empty.
 func sendFlow() *confirmFlow {
@@ -1193,7 +1193,7 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 		case r.resp != nil:
 			return "r:" + r.resp.Kind + ":" + r.resp.ThreadID
 		}
-		return "w:" + r.who.ID + ":" + r.who.Login
+		return "w:" + r.who.ID + ":" + r.who.Login.String()
 	}
 	was := map[string]sendRow{}
 	for _, r := range old.rows() {
@@ -1213,9 +1213,10 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 
 // sentText is what a row's draft sends, where and by whom.
 type sentText struct {
-	label, path, side string
-	start, line       int
-	by, body          string
+	label       termsafe.Text
+	path, side  string
+	start, line int
+	by, body    termsafe.Text
 }
 
 func (r sendRow) sends() sentText {

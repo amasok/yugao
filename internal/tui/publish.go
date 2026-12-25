@@ -451,7 +451,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	if pv.Reapprove && len(pv.Changed) > 0 {
 		out = append(out, rule(tPubChangedRule.In(l), w))
 		for _, c := range pv.Changed {
-			out = append(out, "   "+c)
+			out = append(out, "   "+c.String())
 		}
 	}
 	if ps.showDiff {

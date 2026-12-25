@@ -78,7 +78,7 @@ func TestMemoSendPreviewIsTermSafe(t *testing.T) {
 		t.Fatal("no rows")
 	}
 	for _, it := range pv.Lines {
-		for _, s := range append([]string{it.Body, it.Label, it.Path}, it.Hidden...) {
+		for _, s := range append([]string{it.Body.String(), it.Label.String(), it.Path}, strs(it.Hidden)...) {
 			for _, r := range s {
 				if (r < 0x20 && r != '\n' && r != '\t') || (r >= 0x7f && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) ||
 					(r >= 0x2066 && r <= 0x2069) || (r >= 0xe0000 && r <= 0xe007f) {

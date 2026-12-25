@@ -1,6 +1,10 @@
 package readmodel
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 func TestReasonToQuote(t *testing.T) {
 	t.Parallel()
@@ -13,7 +17,7 @@ func TestReasonToQuote(t *testing.T) {
 		"直した｣ ｢ok":              "直した』 『ok",
 		"a\" “b” ＂c":            "a' 'b' 'c",
 	} {
-		if got := (&ReviewProposalView{Reason: in}).ReasonToQuote(); got != want {
+		if got := (&ReviewProposalView{Reason: termsafe.Text(in)}).ReasonToQuote(); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}

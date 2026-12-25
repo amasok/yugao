@@ -109,7 +109,7 @@ func editConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 	lines, added, removed := app.EditDiff(bodyExample, bodyShorter)
 	title := "期限のないタスクを最後に並べる"
 	pv := readmodel.EditPreview{ChangeID: m.ov.ID, Repo: "acme/tasknote", Owner: "acme", Name: "tasknote", Number: 13, PRNodeID: "PR_1",
-		Viewer: "you", ViewerID: "U_1", ReadAt: canvasNow, HasProposal: true, ProposedBy: termsafe.String(string(me)), ProposerKind: "user",
+		Viewer: "you", ViewerID: "U_1", ReadAt: canvasNow, HasProposal: true, ProposedBy: termsafe.TextOf(string(me)), ProposerKind: "user",
 		ProposedAt: canvasNow, BeforeTitle: termsafe.TextOf(title), AfterTitle: termsafe.TextOf(title), SetBody: true,
 		BeforeBody: termsafe.TextOf(bodyExample), AfterBody: termsafe.TextOf(bodyShorter), BodyDiff: lines, Added: added, Removed: removed,
 		Warnings: []termsafe.Text{}, BodyThreads: unresolved}

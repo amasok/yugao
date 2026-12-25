@@ -9,7 +9,7 @@ import (
 )
 
 // The very bytes that are signed for an approval to review, to merge and to rewrite the title
-// and body, and the fingerprints in them (openspec/changes/approval-flow design.md 3 章の 1).
+// and body, and the fingerprints in them (openspec/changes/archive/2026-12-25-approval-flow design.md 3 章の 1).
 // The approvals waiting in a store, and those recorded for the browser, were made with them:
 // a change here makes them all unsendable. Those of publish_pr and respond_pr are in
 // reviewers_attack_test.go.

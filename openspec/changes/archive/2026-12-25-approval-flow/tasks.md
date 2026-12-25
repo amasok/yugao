@@ -6,8 +6,8 @@
 
 ## 0. ブラウザで `edit_pr` を承認できない不具合 (#357、`fix-357`)
 
-- [ ] 0.1 `webui/approve.go` の `repoOf` に `EditPreview` を足す
-- [ ] 0.2 HTTP の `begin` → `finish` で 6 種類を承認するテスト。終わり: 直す前は `edit_pr` だけ失敗する
+- [x] 0.1 `webui/approve.go` の `repoOf` に `EditPreview` を足す
+- [x] 0.2 HTTP の `begin` → `finish` で 6 種類を承認するテスト。終わり: 直す前は `edit_pr` だけ失敗する
 
 ## 1. 今の動きをテストで固める (本番のコードは変えない)
 
@@ -47,15 +47,15 @@
 
 ## 5. `termsafe.Text`: マージ・リンク・題と本文・PR を出す・早送り
 
-- [ ] 5.1 `readmodel/screen_text_test.go`: `string` の欄の一覧。返信とレビューは「段 6 で直す」と書く
-- [ ] 5.2 `merge.go`・`link.go`・`edit.go`・`publish.go` の残りと、作る側 (app)・描く側 (tui・webui) の型合わせ
+- [x] 5.1 `readmodel/screen_text_test.go`: `string` の欄の一覧。返信とレビューは「段 6 で直す」と書く
+- [x] 5.2 `merge.go`・`link.go`・`edit.go`・`publish.go` の残りと、作る側 (app)・描く側 (tui・webui) の型合わせ
 
 終わり: JSON と指紋の値が同じ。
 
 ## 6. `termsafe.Text`: 返信・レビュー
 
-- [ ] 6.1 `respond.go`・`reviewsend.go`・`suggestion.go` と、作る側・描く側。送る本文は照合を通った store のもの
-- [ ] 6.2 一覧から「段 6 で直す」を消し、`docs/design/termsafe-text.md` の末尾を直す
+- [x] 6.1 `respond.go`・`reviewsend.go`・`suggestion.go` と、作る側・描く側。送る本文は照合を通った store のもの
+- [x] 6.2 一覧から「段 6 で直す」を消し、`docs/design/termsafe-text.md` の末尾を直す
 
 終わり: 一覧に残る `string` は、id・oid・決まった語・照合だけの値だけ。
 
@@ -84,6 +84,6 @@
 
 - [x] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
 - [x] 10.2 返信とレビューの承認と結果 (`approveAll`・`gotSendApproved`) を骨組みに乗せる。読む側 (`gotSendPrep`) は乗せない (design-tui.md 4.1、2026-12-25 ユーザー)
-- [ ] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する (文書は直した。archive は段 5・6 のあと)
+- [x] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
 
 終わり: 送る画面のテストが、期待を変えずに通る。骨組みの中に種類の分岐が無い。

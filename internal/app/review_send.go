@@ -148,7 +148,7 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if out, err = p.local().localReview(ctx, c, m, s, again, read, viewer.Login); err != nil {
 		return out, err
 	}
-	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
 	return out, nil
 }
 
@@ -167,12 +167,12 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 	if err != nil {
 		return out, err
 	}
-	out = readmodel.ReviewPreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
-		PRNodeID: link.NodeID, Title: termsafe.String(c.Title),
+	out = readmodel.ReviewPreview{ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()), Owner: m.Owner, Name: m.Name, Number: link.Number,
+		PRNodeID: link.NodeID, Title: termsafe.TextOf(c.Title),
 		HeadOID: c.HeadOID, SendMode: sendModeOf(p.sendMode), Event: readmodel.ReviewComment, Lines: []readmodel.ReviewItem{},
-		Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{}, Warnings: []string{}, Reapprove: again}
+		Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{}, Warnings: []termsafe.Text{}, Reapprove: again}
 	if read.Theirs != nil {
-		out.Author = termsafe.String(read.Theirs.Author.Login)
+		out.Author = termsafe.TextOf(read.Theirs.Author.Login)
 	}
 	if pr := read.Pending; pr != nil {
 		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
@@ -201,7 +201,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		// The suggestions to withdraw accepted drafts, told first (#318, openspec/changes/
 		// archive/2026-12-24-withdraw-accepted design.md 5 章): they change no choice.
 		if n := suggestedToSend(live, marks); n > 0 {
-			out.Warnings = append(out.Warnings, SuggestedNote(i18n.Default(), n))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(SuggestedNote(i18n.Default(), n)))
 		}
 		// Told until the next review is approved, whatever is pushed meanwhile (#316,
 		// openspec/changes/archive/2026-12-24-withdraw-proposals design.md 5 章): only how many.
@@ -209,7 +209,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			return err
 		}
 		if n := len(out.WithdrawnTold); n > 0 {
-			out.Warnings = append(out.Warnings, WithdrawnNote(i18n.Default(), n))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(WithdrawnNote(i18n.Default(), n)))
 		}
 		picked := 0
 		for _, th := range ths {
@@ -218,11 +218,11 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				continue
 			}
 			body := draftBody(*r)
-			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.String(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Body: body, Hidden: review.HiddenParts(body), CanSend: true,
-				Memo: r.Memo, Proposal: r.IsProposal()}
+			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
+				AuthorKind: string(r.WrittenBy.Kind()), Body: termsafe.TextOf(body), Hidden: termsafe.TextsOf(review.HiddenParts(body)),
+				CanSend: true, Memo: r.Memo, Proposal: r.IsProposal()}
 			if outbox.CheckSent(body) != nil {
-				item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
+				item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
@@ -232,13 +232,13 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				if r.OfOldHead(c) {
 					if r.IsProposal() {
 						out.OldBody = readmodel.OldBodyUnused
-						out.Warnings = append(out.Warnings, tOldBodyUnused.F(i18n.Default(), review.ShortOID(r.HeadOID)))
+						out.Warnings = append(out.Warnings, termsafe.TextOf(tOldBodyUnused.F(i18n.Default(), review.ShortOID(r.HeadOID))))
 						continue
 					}
 					out.OldBody = readmodel.OldBodyKept
-					out.Warnings = append(out.Warnings, tOldBodyKept.F(i18n.Default(), review.ShortOID(r.HeadOID)))
+					out.Warnings = append(out.Warnings, termsafe.TextOf(tOldBodyKept.F(i18n.Default(), review.ShortOID(r.HeadOID))))
 				}
-				item.Label = tBodyLabel.In(i18n.Default())
+				item.Label = termsafe.TextOf(tBodyLabel.In(i18n.Default()))
 				item.Selected = item.CanSend && r.Picked
 				b := item
 				out.Body = &b
@@ -249,13 +249,13 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 				}
 				l, why, ok := reviewLineOf(th, c.HeadOID, files)
 				if th.Anchor != nil {
-					item.Label = linePlace(th.Anchor.Path, string(th.Anchor.Side), th.Anchor.StartLine, th.Anchor.Line)
+					item.Label = termsafe.TextOf(linePlace(th.Anchor.Path, string(th.Anchor.Side), th.Anchor.StartLine, th.Anchor.Line))
 				}
 				if ok {
 					item.Path, item.Side, item.StartLine, item.Line = l.Path, l.Side, l.StartLine, l.Line
-					item.Label = linePlace(l.Path, l.Side, l.StartLine, l.Line)
+					item.Label = termsafe.TextOf(linePlace(l.Path, l.Side, l.StartLine, l.Line))
 				} else if item.CanSend {
-					item.CanSend, item.Why = false, why
+					item.CanSend, item.Why = false, termsafe.TextOf(why)
 				}
 				item.Selected = item.CanSend && r.Picked && picked < outbox.MaxReviewLines
 				item.Capped = item.CanSend && r.Picked && !item.Selected
@@ -275,11 +275,11 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 	}
 	p.applyProposal(&out)
 	if n := len(out.Lines); n > outbox.MaxReviewLines {
-		out.Warnings = append(out.Warnings, tTooManyLines.F(i18n.Default(), outbox.MaxReviewLines, n))
+		out.Warnings = append(out.Warnings, termsafe.TextOf(tTooManyLines.F(i18n.Default(), outbox.MaxReviewLines, n)))
 	}
 	if out.PendingReview != nil {
 		n := out.PendingReview.Comments
-		out.Warnings = append(out.Warnings, tPendingWarn.N(i18n.Default(), n, n))
+		out.Warnings = append(out.Warnings, termsafe.TextOf(tPendingWarn.N(i18n.Default(), n, n)))
 	}
 	return out, nil
 }
@@ -289,8 +289,8 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 // and whether a review of c was approved after it was put (decision 1 C: the outbox's
 // review_pr approvals' times, read only).
 func proposalView(p review.ReviewProposal, c review.Change, s opsState) *readmodel.ReviewProposalView {
-	v := &readmodel.ReviewProposalView{Event: p.Event, SendMode: p.SendMode, Reason: termsafe.String(p.Reason),
-		By: termsafe.String(string(p.ProposedBy)), At: p.ProposedAt, Current: p.Current(c)}
+	v := &readmodel.ReviewProposalView{Event: p.Event, SendMode: p.SendMode, Reason: termsafe.TextOf(p.Reason),
+		By: termsafe.TextOf(string(p.ProposedBy)), At: p.ProposedAt, Current: p.Current(c)}
 	for _, o := range s.all {
 		if o.ApprovalKind == outbox.ApprovalReview && sentAfter(p, o.ApprovedAt) {
 			v.SentAfter = true
@@ -412,21 +412,21 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			started := gt.StartedBy(viewer)
 			recorded := review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
 			mine := started && recorded
-			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
+			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: termsafe.TextOf(threadLabel(shown, review.LoginOf(gt.Starter))),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if hasReply {
 				body := draftBody(r)
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
-				item.WrittenBy, item.AuthorKind = termsafe.String(string(r.WrittenBy)), string(r.WrittenBy.Kind())
-				item.Body, item.Hidden = body, review.HiddenParts(body)
+				item.WrittenBy, item.AuthorKind = termsafe.TextOf(string(r.WrittenBy)), string(r.WrittenBy.Kind())
+				item.Body, item.Hidden = termsafe.TextOf(body), termsafe.TextsOf(review.HiddenParts(body))
 				item.CanSend = gt.CanReply
 				switch {
 				case !item.CanSend:
-					item.Why = tCannotReply.In(i18n.Default())
+					item.Why = termsafe.TextOf(tCannotReply.In(i18n.Default()))
 				case strings.TrimSpace(body) == "":
-					item.CanSend, item.Why = false, tReplyEmpty.In(i18n.Default())
+					item.CanSend, item.Why = false, termsafe.TextOf(tReplyEmpty.In(i18n.Default()))
 				case outbox.CheckSent(body) != nil:
-					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
+					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked
@@ -450,19 +450,19 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			switch {
 			case item.CanSend:
 			case !started:
-				item.Why = review.ErrNotStarter.Error()
+				item.Why = termsafe.ErrorText(review.ErrNotStarter)
 			case !recorded:
-				item.Why = review.ErrStarterUnknown.Error()
+				item.Why = termsafe.ErrorText(review.ErrStarterUnknown)
 			case gt.Resolved:
-				item.Why = tResolvedOnGH.In(i18n.Default())
+				item.Why = termsafe.TextOf(tResolvedOnGH.In(i18n.Default()))
 			default:
-				item.Why = tCannotResolve.In(i18n.Default())
+				item.Why = termsafe.TextOf(tCannotResolve.In(i18n.Default()))
 			}
 			item.Selected = item.CanSend
 			out.Resolves = append(out.Resolves, item)
 		}
 		if unshown > 0 {
-			out.Warnings = append(out.Warnings, tReviewUnshown.N(i18n.Default(), unshown, unshown))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tReviewUnshown.N(i18n.Default(), unshown, unshown)))
 		}
 		return nil
 	})
@@ -718,10 +718,11 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if same, _ := sameDraft(r, ok, th.ID, c.ID, item.Body, draftBodyOf(r)); !same {
+			sent, same, _ := sameDraft(r, ok, th.ID, c.ID, item.Body, draftBodyOf(r))
+			if !same {
 				return ErrChanged
 			}
-			l.ReplyID, l.Body = r.ID, item.Body
+			l.ReplyID, l.Body = r.ID, sent
 			rls = append(rls, l)
 		}
 		var rb *outbox.ReviewBody
@@ -734,10 +735,11 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if same, _ := sameDraft(r, ok, th.ID, c.ID, body.Body, draftBodyOf(r)); !same {
+			sent, same, _ := sameDraft(r, ok, th.ID, c.ID, body.Body, draftBodyOf(r))
+			if !same {
 				return ErrChanged
 			}
-			rb = &outbox.ReviewBody{ThreadID: string(th.ID), ReplyID: r.ID, Body: body.Body}
+			rb = &outbox.ReviewBody{ThreadID: string(th.ID), ReplyID: r.ID, Body: sent}
 		}
 		// A reply's and a resolve's thread: the change's review thread on GitHub, still the
 		// node the screen read (its id is GitHub's, not the store's).
@@ -759,10 +761,11 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if same, _ := sameDraft(r, ok, th.ID, c.ID, it.Body, draftBodyOf(r)); !same {
+			sent, same, _ := sameDraft(r, ok, th.ID, c.ID, it.Body, draftBodyOf(r))
+			if !same {
 				return ErrChanged
 			}
-			rrs = append(rrs, outbox.ReviewReply{ThreadID: string(th.ID), ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: it.Body,
+			rrs = append(rrs, outbox.ReviewReply{ThreadID: string(th.ID), ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: sent,
 				ID: threadIDs[i], Token: replyTokens[i]})
 		}
 		var rss []outbox.ReviewResolve
@@ -782,7 +785,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			}
 		}
 		ops, err = outbox.NewReviewApproval(outbox.ReviewApproval{ChangeID: string(c.ID), ApprovalID: approvalID, By: by, At: now,
-			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, Event: event, Body: rb, Lines: rls,
+			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()}, Whole: whole, Event: event, Body: rb, Lines: rls,
 			Replies: rrs, Resolves: rss, OpIDs: opIDs, Tokens: tokens})
 		return err
 	}()

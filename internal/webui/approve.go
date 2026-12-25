@@ -179,7 +179,7 @@ func (it beginItem) withReview(preview readmodel.Screen) beginItem {
 			it.Proposed = append(it.Proposed, "event")
 		}
 		if pv.AsProposed() {
-			it.AsProposed, it.Reason, it.ReasonBy = true, textfit.Clip(v.ReasonToQuote(), maxPointChars), textfit.OneLine(v.By)
+			it.AsProposed, it.Reason, it.ReasonBy = true, textfit.Clip(v.ReasonToQuote(), maxPointChars), textfit.OneLine(v.By.String())
 		}
 		if v.SendMode != "" && v.SendMode == it.SendMode {
 			it.Proposed = append(it.Proposed, "send_mode")

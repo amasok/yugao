@@ -171,7 +171,7 @@ func TestRespondRoundTrip(t *testing.T) {
 		t.Fatalf("replies = %+v", pv.Replies)
 	}
 	url := "https://github.com/octo/hello/pull/1/commits/" + fix
-	if want := "2 にしました\n\n修正: [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body != want {
+	if want := "2 にしました\n\n修正: [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body.String() != want {
 		t.Fatalf("body = %q, want %q", pv.Replies[0].Body, want)
 	}
 	if len(pv.Reviewers) != 1 || pv.Reviewers[0].Login != "rev" || !pv.Reviewers[0].Selected {
@@ -195,7 +195,7 @@ func TestRespondRoundTrip(t *testing.T) {
 		t.Fatalf("writes = %s", got)
 	}
 	tok, ok := outbox.MarkerAtEnd(ws[0].body)
-	if !ok || !strings.HasPrefix(ws[0].body, pv.Replies[0].Body+"\n\n") || !outbox.ValidToken(tok) {
+	if !ok || !strings.HasPrefix(ws[0].body, pv.Replies[0].Body.String()+"\n\n") || !outbox.ValidToken(tok) {
 		t.Errorf("reply body = %q", ws[0].body)
 	}
 	if len(ws[2].users) != 1 || ws[2].users[0] != "U_rev" {

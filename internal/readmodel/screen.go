@@ -2,7 +2,7 @@ package readmodel
 
 // Screen is the values of one confirmation screen, what the user approves with one y (or
 // one passkey's check): a PublishPreview, RespondPreview, MergePreview, ReviewPreview,
-// EditPreview or LinkPreview (openspec/changes/approval-flow design.md 2.1). FFPreview is
+// EditPreview or LinkPreview (openspec/changes/archive/2026-12-25-approval-flow design.md 2.1). FFPreview is
 // none: a fast-forward does not pass the outbox.
 //
 // A screen is passed as a value. A pointer to one has the methods too, so the compiler
@@ -26,25 +26,25 @@ func (p PublishPreview) isScreen()            {}
 
 func (p RespondPreview) ScreenKind() string   { return ScreenRespond }
 func (p RespondPreview) ScreenChange() string { return p.ChangeID }
-func (p RespondPreview) ScreenRepo() string   { return p.Repo }
+func (p RespondPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p RespondPreview) isScreen()            {}
 
 func (p MergePreview) ScreenKind() string   { return ScreenMerge }
 func (p MergePreview) ScreenChange() string { return p.ChangeID }
-func (p MergePreview) ScreenRepo() string   { return p.Repo }
+func (p MergePreview) ScreenRepo() string   { return p.Repo.String() }
 func (p MergePreview) isScreen()            {}
 
 func (p ReviewPreview) ScreenKind() string   { return ScreenReview }
 func (p ReviewPreview) ScreenChange() string { return p.ChangeID }
-func (p ReviewPreview) ScreenRepo() string   { return p.Repo }
+func (p ReviewPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p ReviewPreview) isScreen()            {}
 
 func (p EditPreview) ScreenKind() string   { return ScreenEdit }
 func (p EditPreview) ScreenChange() string { return p.ChangeID }
-func (p EditPreview) ScreenRepo() string   { return p.Repo }
+func (p EditPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p EditPreview) isScreen()            {}
 
 func (p LinkPreview) ScreenKind() string   { return ScreenLink }
 func (p LinkPreview) ScreenChange() string { return p.ChangeID }
-func (p LinkPreview) ScreenRepo() string   { return p.Repo }
+func (p LinkPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p LinkPreview) isScreen()            {}

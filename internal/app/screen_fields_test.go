@@ -15,7 +15,7 @@ import (
 )
 
 // What becomes of an approval when one field of its screen is not what the screen was made
-// with (openspec/changes/approval-flow design.md 2.3 (a)). The rows are written by hand:
+// with (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3 (a)). The rows are written by hand:
 // they are what the approvals did on 2026-12-25. A row that has to change is a change of
 // what an approval checks: it needs its own design. A field with no row fails: say what
 // becomes of it.
@@ -283,9 +283,9 @@ func fillRespond(pv *readmodel.RespondPreview) {
 	pv.Commits = slices.Clone(pv.Commits)
 	pv.Commits[0].Plans = []readmodel.CommitPlan{{Thread: "th_1", Version: 1}}
 	pv.Resolves = slices.Clone(pv.Resolves)
-	pv.Resolves[0].Hidden = []string{"shown"}
+	pv.Resolves[0].Hidden = shownText()
 	for i := range pv.Replies {
-		pv.Replies[i].Hidden = []string{"shown"}
+		pv.Replies[i].Hidden = shownText()
 	}
 }
 
@@ -366,7 +366,7 @@ func TestScreenFieldsMerge(t *testing.T) {
 	c[0].Ignored = review.IgnoredFiles{Count: 3, Digest: strings.Repeat("a", 64), Names: []string{".env"}}
 	// (told only)
 	c[0].Names, c[3].Runs = shownText(), []readmodel.FFRun{{Use: "shown"}}
-	pv.FailedChecks, pv.Warnings, pv.Notes = []string{"shown"}, []string{"shown"}, []string{"shown"}
+	pv.FailedChecks, pv.Warnings, pv.Notes = shownText(), shownText(), shownText()
 	none := pv
 	none.Cleanup = nil
 
@@ -506,8 +506,8 @@ func reviewScreen(t *testing.T) (*threadsFix, readmodel.ReviewPreview) {
 // fillReview puts the last ones out, and what is told only where the screen has none.
 func fillReview(pv *readmodel.ReviewPreview) {
 	pv.Lines[2].Selected, pv.Replies[1].Selected = false, false
-	pv.Warnings, pv.Body.Hidden, pv.Lines[0].Hidden = []string{"shown"}, []string{"shown"}, []string{"shown"}
-	pv.Replies[0].Hidden, pv.Resolves[0].Hidden = []string{"shown"}, []string{"shown"}
+	pv.Warnings, pv.Body.Hidden, pv.Lines[0].Hidden = shownText(), shownText(), shownText()
+	pv.Replies[0].Hidden, pv.Resolves[0].Hidden = shownText(), shownText()
 	pv.Body.Suggested, pv.WithdrawnTold = &readmodel.WithdrawSuggestion{Version: 1}, []string{"rp_shown"}
 }
 
@@ -611,6 +611,15 @@ func firstBody(th readmodel.Thread) string {
 }
 
 func shownText() []termsafe.Text { return []termsafe.Text{termsafe.TextOf("shown")} }
+
+// strs is the texts of a screen as plain strings.
+func strs(ts []termsafe.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
+}
 
 func aPushRun() []outbox.PushRun {
 	return []outbox.PushRun{{Kind: outbox.RunHook, Name: "/r/hooks/pre-push", Value: "v", InRepo: true}}

@@ -90,7 +90,7 @@ func TestGitHubLangApproveJaSendEn(t *testing.T) {
 		}
 		url := "https://github.com/octo/hello/pull/1/commits/" + fix
 		wantHead := "2 にしました\n\n修正: [" + fix[:7] + "](" + url + ")\n\n<!-- yugao:op="
-		if !strings.HasPrefix(ws[0].Body, wantHead) || !strings.HasPrefix(ws[0].Body, pv.Replies[0].Body+"\n\n") {
+		if !strings.HasPrefix(ws[0].Body, wantHead) || !strings.HasPrefix(ws[0].Body, pv.Replies[0].Body.String()+"\n\n") {
 			t.Errorf("reply body = %q, want prefix %q", ws[0].Body, wantHead)
 		}
 		if tok, ok := outbox.MarkerAtEnd(ws[0].Body); !ok || !outbox.ValidToken(tok) {
@@ -162,7 +162,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 		f, _, fix := fixed(t)
 		pv := f.prepareRespond(t)
 		url := "https://github.com/octo/hello/pull/1/commits/" + fix
-		if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body != want {
+		if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; pv.Replies[0].Body.String() != want {
 			t.Fatalf("pv body = %q, want %q", pv.Replies[0].Body, want)
 		}
 		f.approveRespond(t, false)
@@ -213,7 +213,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(again.Changed, "|") != "language of the body" {
+		if strings.Join(strs(again.Changed), "|") != "language of the body" {
 			t.Fatalf("Changed = %q, want [language of the body]", again.Changed)
 		}
 		a := showApproval(t, f.repo.Dir, "feat/x")
@@ -243,7 +243,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(again.Changed, "|") != "本文の言語" {
+		if strings.Join(strs(again.Changed), "|") != "本文の言語" {
 			t.Fatalf("Changed = %q, want [本文の言語]", again.Changed)
 		}
 	})
@@ -261,7 +261,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 			t.Fatal(err)
 		}
 		url := "https://github.com/octo/hello/pull/1/commits/" + fix
-		if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; again.Replies[0].Body != want {
+		if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; again.Replies[0].Body.String() != want {
 			t.Fatalf("reapprove reply body = %q, want %q", again.Replies[0].Body, want)
 		}
 		if _, err := f.s.Publish.ApproveRespond(ctx, user, again); err != nil {
@@ -559,7 +559,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 				}
 				continue
 			}
-			if pv.Replies[0].CanSend || pv.Replies[0].Why != outbox.ErrBodyTooLong.Error() {
+			if pv.Replies[0].CanSend || pv.Replies[0].Why.String() != outbox.ErrBodyTooLong.Error() {
 				t.Fatalf("over limit: CanSend=%v why=%q", pv.Replies[0].CanSend, pv.Replies[0].Why)
 			}
 			pv.Replies[0].CanSend = true

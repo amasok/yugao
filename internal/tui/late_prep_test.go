@@ -288,7 +288,7 @@ func TestLateLookup(t *testing.T) {
 					ss := v.(*sendAllView)
 					in = ss.add
 					for _, r := range ss.resp.Reviewers {
-						names = append(names, r.Login)
+						names = append(names, r.Login.String())
 					}
 				}
 				if want := tc.took && !fail; slices.Contains(names, "kite") != want {

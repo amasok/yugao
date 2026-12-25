@@ -250,7 +250,7 @@ func TestLinkCrossWebScreenReadsTheScope(t *testing.T) {
 	if len(link) != 1 || link[0].Change != string(id) || !link[0].Screen.Opens {
 		t.Fatalf("link_pr screens = %+v", set.Screens)
 	}
-	if pv, ok := link[0].Preview.(readmodel.LinkPreview); !ok || !strings.EqualFold(pv.Repo, r.Scope()) {
+	if pv, ok := link[0].Preview.(readmodel.LinkPreview); !ok || !strings.EqualFold(pv.Repo.String(), r.Scope()) {
 		t.Errorf("preview = %+v", link[0].Preview)
 	}
 	for _, q := range w.fake.Queries() {

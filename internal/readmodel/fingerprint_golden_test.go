@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// The very value of an approval's whole fingerprint (openspec/changes/approval-flow
+// The very value of an approval's whole fingerprint (openspec/changes/archive/2026-12-25-approval-flow
 // design.md 3 章の 1): the approvals recorded for the browser and `approval show` have it.
 //
 // It is a value the code gave on 2026-12-25. Do not write it again to make the test pass.

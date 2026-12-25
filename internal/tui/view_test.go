@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screens as views (#153): a view is tested on its own (its lines, its keys)
@@ -172,7 +173,7 @@ func TestFFViewEscAndReopen(t *testing.T) {
 
 func mergePreview(id string) readmodel.MergePreview {
 	return readmodel.MergePreview{ChangeID: id, Repo: "octo/hello", Number: 7, Viewer: "me", Head: "feat/x",
-		HeadOID: "2222222222", Base: "main", BaseRepo: "octo/hello", Approvers: []string{"octocat"},
+		HeadOID: "2222222222", Base: "main", BaseRepo: "octo/hello", Approvers: []termsafe.Text{"octocat"},
 		ReviewDecision: "APPROVED", ChecksState: "SUCCESS", MergeState: "CLEAN",
 		Methods: []string{outbox.MethodMerge, outbox.MethodSquash}, Method: outbox.MethodSquash}
 }

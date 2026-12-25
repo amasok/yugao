@@ -622,7 +622,7 @@ func (p *Publish) completePublish(ctx context.Context, l publishLocal) (readmode
 	if l.reapprove {
 		cur.ViewerID = viewer.ID
 		for _, ch := range outbox.Changes(l.earlier, cur) {
-			out.Changed = append(out.Changed, termsafe.String(ch))
+			out.Changed = append(out.Changed, termsafe.TextOf(ch))
 		}
 	}
 	cands := notViewer(l.cands, viewer.Login)

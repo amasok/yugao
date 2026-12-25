@@ -15,13 +15,22 @@ import (
 // into what it hands out (a send's report, a merge's reasons, warnings and notes) have no
 // Japanese, and the same flows in Japanese keep Japanese.
 
-func noJapanese(t *testing.T, what string, ss ...string) {
+func noJapanese[S ~string](t *testing.T, what string, ss ...S) {
 	t.Helper()
 	for _, s := range ss {
-		if i18n.HasJapanese(s) {
+		if i18n.HasJapanese(string(s)) {
 			t.Errorf("%s has Japanese: %q", what, s)
 		}
 	}
+}
+
+// strs is ss (strings, or the texts of a screen) as plain strings.
+func strs[S ~string](ss []S) []string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = string(s)
+	}
+	return out
 }
 
 func opWords(f *pubFixture, t *testing.T) []string {

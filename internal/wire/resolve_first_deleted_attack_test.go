@@ -95,7 +95,7 @@ func TestAttackResolveThreadWhoseFirstCommentWasDeleted(t *testing.T) {
 			continue
 		}
 		found = true
-		if r.CanResolve || r.Resolve || r.Mine || r.CanSend || r.Selected || r.Why != review.ErrStarterUnknown.Error() {
+		if r.CanResolve || r.Resolve || r.Mine || r.CanSend || r.Selected || r.Why.String() != review.ErrStarterUnknown.Error() {
 			t.Errorf("offered to resolve alice's thread: %+v", r)
 		}
 	}
@@ -187,7 +187,7 @@ func TestAttackRespondResolveFirstCommentDeleted(t *testing.T) {
 	for _, r := range pv.Resolves {
 		if r.NodeID != "" {
 			found = true
-			if r.Selected || r.CanSend || r.Mine || r.Why != review.ErrStarterUnknown.Error() {
+			if r.Selected || r.CanSend || r.Mine || r.Why.String() != review.ErrStarterUnknown.Error() {
 				t.Errorf("resolve item = %+v", r)
 			}
 		}

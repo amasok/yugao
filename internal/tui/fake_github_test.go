@@ -530,20 +530,20 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		}
 		out = readmodel.MergePreview{ChangeID: id, Repo: fakeRepo, Owner: "octo", Name: "hello", Number: pr.number,
 			PRNodeID: fmt.Sprint("PR_", pr.number), Viewer: "me", ViewerID: "U_me",
-			Head: string(c.ov.Head), HeadOID: c.ov.HeadOID, Base: string(c.ov.Base), BaseRepo: fakeRepo,
-			Approvers: []string{}, ReviewDecision: d.ReviewDecision, ChecksState: d.ChecksState,
+			Head: termsafe.Text(c.ov.Head), HeadOID: c.ov.HeadOID, Base: termsafe.Text(c.ov.Base), BaseRepo: fakeRepo,
+			Approvers: []termsafe.Text{}, ReviewDecision: d.ReviewDecision, ChecksState: d.ChecksState,
 			MergeState: termsafe.String(mergeState(d)), Mergeable: termsafe.String(mergeable(d)),
-			Methods: methods, Method: method, Warnings: []string{}, Notes: []string{}, Reapprove: again}
+			Methods: methods, Method: method, Warnings: []termsafe.Text{}, Notes: []termsafe.Text{}, Reapprove: again}
 		for _, r := range d.Latest {
 			if r.State == "APPROVED" && review.ValidLogin(r.Author) {
-				out.Approvers = append(out.Approvers, termsafe.String(r.Author))
+				out.Approvers = append(out.Approvers, termsafe.TextOf(r.Author))
 			}
 		}
 		if f := failedChecks(d); len(f) > 0 {
-			out.FailedChecks = f
+			out.FailedChecks = termsafe.TextsOf(f)
 		}
 		if warn != "" {
-			out.Warnings = append(out.Warnings, termsafe.String(warn))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(warn))
 		}
 		if again {
 			out.Warnings = append(out.Warnings, mergeAgainJA)
@@ -560,9 +560,9 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		}
 		switch {
 		case open > 0:
-			out.Notes = append(out.Notes, fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", n, open))
+			out.Notes = append(out.Notes, termsafe.TextOf(fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", n, open)))
 		case n > 0:
-			out.Notes = append(out.Notes, fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", n))
+			out.Notes = append(out.Notes, termsafe.TextOf(fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", n)))
 		}
 		return nil
 	})
@@ -591,7 +591,7 @@ func (p *fakePublish) ApproveMerge(_ context.Context, by actor.Actor, pv readmod
 		if c.change().State != review.StatePublished {
 			return review.ErrChangeClosed
 		}
-		if c.ov.HeadOID != pv.HeadOID || string(c.ov.Head) != pv.Head || string(c.ov.Base) != pv.Base {
+		if c.ov.HeadOID != pv.HeadOID || string(c.ov.Head) != pv.Head.String() || string(c.ov.Base) != pv.Base.String() {
 			return app.ErrChanged
 		}
 		if _, blocked := outboxState(c); blocked {
@@ -599,8 +599,8 @@ func (p *fakePublish) ApproveMerge(_ context.Context, by actor.Actor, pv readmod
 		}
 		op := outbox.Op{ID: fakeID("op_"), ChangeID: pv.ChangeID, ApprovalKind: outbox.ApprovalMerge, Seq: 1,
 			Kind: outbox.KindMerge, State: outbox.Pending, ApprovedBy: by,
-			Merge: &outbox.MergePayload{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, PRNodeID: pv.PRNodeID, Branch: pv.Head,
-				HeadOID: pv.HeadOID, BaseBranch: pv.Base, BaseRepo: pv.BaseRepo, Method: pv.Method}}
+			Merge: &outbox.MergePayload{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, PRNodeID: pv.PRNodeID, Branch: pv.Head.String(),
+				HeadOID: pv.HeadOID, BaseBranch: pv.Base.String(), BaseRepo: pv.BaseRepo.String(), Method: pv.Method}}
 		c.ov.Outbox = []readmodel.PublishOp{{ID: op.ID, Approval: string(outbox.ApprovalMerge), Kind: string(outbox.KindMerge), State: string(outbox.Pending)}}
 		c.ov.OutboxFingerprint = fakeID("fp_")
 		ops = []outbox.Op{op}

@@ -54,7 +54,7 @@ func TestProposeReviewIsTheFirstChoice(t *testing.T) {
 		t.Errorf("first choice: %q %q", pv.Event, pv.SendMode)
 	}
 	v := pv.Proposal
-	if v == nil || !v.Used() || v.By != string(pubAgent) || v.Reason != "境界の値で落ちる" || v.Event != readmodel.ReviewRequestChanges {
+	if v == nil || !v.Used() || v.By.String() != string(pubAgent) || v.Reason != "境界の値で落ちる" || v.Event != readmodel.ReviewRequestChanges {
 		t.Errorf("proposal = %+v", v)
 	}
 	// Nothing reached GitHub.

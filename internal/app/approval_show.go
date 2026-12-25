@@ -328,7 +328,7 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 	if pl.reapprove {
 		cur := pl.cur
 		cur.ViewerID = pl.earlier.ViewerID
-		pv.Changed = append(pv.Changed, outbox.Changes(pl.earlier, cur)...)
+		pv.Changed = append(pv.Changed, termsafe.TextsOf(outbox.Changes(pl.earlier, cur))...)
 	}
 	pv.Reviewers = []readmodel.PublishReviewer{}
 	for _, cd := range pl.cands {
@@ -424,7 +424,7 @@ func (a *ApprovalShow) respond(ctx context.Context, tx ReadTx, l approvalLocal, 
 		return in, outbox.ErrNothingToSend
 	}
 	if w := ciWarning(read.Snapshot); w != "" {
-		pv.Warnings = append(pv.Warnings, w)
+		pv.Warnings = append(pv.Warnings, termsafe.TextOf(w))
 	}
 	in.Respond, in.AsOf = &pv, asOf
 	return in, nil

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The very values of the fingerprint of an approval to link (openspec/changes/approval-flow
+// The very values of the fingerprint of an approval to link (openspec/changes/archive/2026-12-25-approval-flow
 // design.md 3 章の 1): the approvals recorded for the browser have them.
 //
 // These are values the code gave on 2026-12-25. Do not write them again to make the test pass.

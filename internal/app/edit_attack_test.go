@@ -166,7 +166,9 @@ func TestAttackApproveEditWithStalePreview(t *testing.T) {
 		}},
 		{"title switched on", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.SetTitle = true }},
 		{"body switched off", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.SetBody = false }},
-		{"writer forged", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.ProposedBy = string(actor.UserTUI) }},
+		{"writer forged", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) {
+			pv.ProposedBy = termsafe.Text(actor.UserTUI)
+		}},
 		{"another pull request", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.PRNodeID = "PR_999" }},
 		{"another number", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.Number = 2 }},
 		{"another repository", func(_ *testing.T, _ *sendFix, pv *readmodel.EditPreview) { pv.Owner = "evil" }},
@@ -200,7 +202,7 @@ func TestAttackApproveEditWithStalePreview(t *testing.T) {
 		f := editable(t)
 		f.proposeAdding(t, pubUser, "mine")
 		pv := f.prepareEdit(t)
-		if pv.ProposerKind != "user" || pv.ProposedBy != string(pubUser) {
+		if pv.ProposerKind != "user" || pv.ProposedBy.String() != string(pubUser) {
 			t.Fatalf("preview = %+v", pv)
 		}
 	})

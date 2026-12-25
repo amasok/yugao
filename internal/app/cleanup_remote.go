@@ -32,17 +32,18 @@ var tGHBranchUnread = i18n.New("GitHub のブランチを読めませんでし�
 // ghBranchItem is the row of GitHub's branch: it may be chosen only when nothing keeps the
 // branch as GitHub says now.
 func (u *Cleanup) ghBranchItem(ctx context.Context, pv readmodel.MergePreview) readmodel.CleanupItem {
-	it := readmodel.CleanupItem{Step: review.CleanupGHBranch, Branch: pv.Head, Shown: termsafe.VisibleText(pv.Head)}
+	head := pv.Head.String()
+	it := readmodel.CleanupItem{Step: review.CleanupGHBranch, Branch: head, Shown: termsafe.VisibleText(head)}
 	if u.opt.GitHub == nil {
 		it.None = true
 		return it
 	}
-	b, err := u.opt.GitHub.HeadBranch(ctx, pv.PRNodeID, pv.Head)
+	b, err := u.opt.GitHub.HeadBranch(ctx, pv.PRNodeID, head)
 	if err != nil {
 		it.Why = termsafe.TextOf(tGHBranchUnread.In(i18n.Default()))
 		return it
 	}
-	r := b.Kept(pv.BaseRepo, pv.Head, pv.Base, pv.HeadOID)
+	r := b.Kept(pv.BaseRepo.String(), head, pv.Base.String(), pv.HeadOID)
 	switch {
 	case r != "":
 		it.Why = stepWhy(it.Step, r, review.WorktreeCheck{})

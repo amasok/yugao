@@ -81,7 +81,8 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		Commits: []readmodel.PublishCommit{}, Warnings: []termsafe.Text{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	link, note, where := p.taskLink(ctx, c)
-	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
+	// where went through Visible in taskLink: again changes nothing, and makes it a Text.
+	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, termsafe.VisibleText(where)
 	if link != "" {
 		out.BodyWithTask = termsafe.TextOf(outbox.WithTaskLink(i18n.Default(), c.Body, link))
 	}
@@ -280,20 +281,21 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 			return l, ErrGitHubAhead
 		}
 	}
-	out := readmodel.RespondPreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
+	out := readmodel.RespondPreview{ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
-		Remote: m.Remote, PushURL: termsafe.String(pushURL), Head: c.HeadBranch, LocalOID: local, GitHubOID: ghOID, Push: push,
+		Remote: termsafe.TextOf(m.Remote), PushURL: termsafe.TextOf(pushURL), Head: termsafe.TextOf(c.HeadBranch),
+		LocalOID: local, GitHubOID: ghOID, Push: push,
 		Commits: []readmodel.PublishCommit{}, Replies: []readmodel.RespondItem{}, Resolves: []readmodel.RespondItem{},
-		Reviewers: []readmodel.RespondReviewer{}, Warnings: []string{}, Reapprove: again, SendMode: sendModeOf(p.sendMode)}
+		Reviewers: []readmodel.RespondReviewer{}, Warnings: []termsafe.Text{}, Reapprove: again, SendMode: sendModeOf(p.sendMode)}
 	if pr := read.Pending; pr != nil {
 		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
 			HasBody: pr.HasBody}
 	}
 	if fx != nil {
 		out.Fix = readmodel.FixOf(fx.req, fx.info, fx.path, fx.dirty, fx.dirtyErr)
-		out.Fix.Branch = review.FixBranch(c.PRNumber)
+		out.Fix.Branch = termsafe.TextOf(review.FixBranch(c.PRNumber))
 		// The marks first, where approval show and the web print them too.
-		out.Warnings = append(fixWarnings(fx), out.Warnings...)
+		out.Warnings = append(termsafe.TextsOf(fixWarnings(fx)), out.Warnings...)
 	}
 	if push {
 		runs, err := p.git.PushRuns(ctx, m.Remote)
@@ -303,7 +305,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 		out.PushRunsOf = outbox.PushRunsDigest(runs)
 		out.PushRuns, out.MorePushRuns = readmodel.FromPushRuns(runs, p.home, m.Remote, pushURL)
 		if out.MorePushRuns > 0 {
-			out.Warnings = append(out.Warnings, ErrTooManyPushRuns.Error())
+			out.Warnings = append(out.Warnings, termsafe.ErrorText(ErrTooManyPushRuns))
 		}
 		if err := p.pushedCommits(ctx, c, ghOID, local, &out); err != nil {
 			return l, err
@@ -319,7 +321,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	if err != nil {
 		return l, err
 	}
-	out.Warnings = append(out.Warnings, ws...)
+	out.Warnings = append(out.Warnings, termsafe.TextsOf(ws)...)
 	if err := p.respondItems(ctx, c, link, read, local, &out); err != nil {
 		return l, err
 	}

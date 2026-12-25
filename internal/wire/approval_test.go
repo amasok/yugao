@@ -187,7 +187,7 @@ func TestApprovalShowRefreshesWithoutWriting(t *testing.T) {
 		t.Errorf("reply's writer = %+v", reply)
 	}
 	pv := f.prepareRespond(t)
-	if len(pv.Replies) != 1 || pv.Replies[0].Body != reply.Text.Body.String() {
+	if len(pv.Replies) != 1 || pv.Replies[0].Body != reply.Text.Body {
 		t.Errorf("the TUI's reply = %+v, approval show's %q", pv.Replies, reply.Text.Body)
 	}
 	if s.Push == nil || s.Push.HeadOID != pv.LocalOID || !s.Push.Estimated {

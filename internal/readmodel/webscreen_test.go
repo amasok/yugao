@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The fields of kind fieldWeb (openspec/changes/archive/2026-12-07-web-approval design.md 6.1) are what
@@ -29,7 +30,9 @@ func TestWebScreenShowsTheWebFields(t *testing.T) {
 			case reflect.Int:
 				f.SetInt(7)
 			case reflect.Slice:
-				f.Set(reflect.ValueOf([]string{mark}))
+				s := reflect.MakeSlice(f.Type(), 1, 1) // of strings, or of termsafe.Texts
+				s.Index(0).SetString(mark)
+				f.Set(s)
 			case reflect.Pointer:
 				f.Set(reflect.ValueOf(&RespondPending{CommitOID: mark, Comments: 7}))
 			default:
@@ -72,8 +75,8 @@ func TestWebScreenNotOpening(t *testing.T) {
 
 // The GitHub values are washed as the rest of the screen: no control characters.
 func TestWebScreenWashesGitHubValues(t *testing.T) {
-	w := WebScreenOf(ApprovalScreenIn{Kind: ScreenMerge, Merge: &MergePreview{Approvers: []string{"oc\x1b[31mto"},
-		FailedChecks: []string{"ci\x07"}, Head: "feat/\x1bx"}}, nil)
+	w := WebScreenOf(ApprovalScreenIn{Kind: ScreenMerge, Merge: &MergePreview{Approvers: []termsafe.Text{"oc\x1b[31mto"},
+		FailedChecks: []termsafe.Text{"ci\x07"}, Head: "feat/\x1bx"}}, nil)
 	b, _ := json.Marshal(w)
 	if strings.Contains(string(b), `\u001b`) || strings.Contains(string(b), `\u0007`) {
 		t.Errorf("not washed: %s", b)

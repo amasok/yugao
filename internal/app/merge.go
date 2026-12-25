@@ -263,7 +263,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if err != nil {
 		return readmodel.MergePreview{}, err
 	}
-	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
 	return out, nil
 }
 
@@ -362,25 +362,28 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	}
 	methods, method := mergeMethods(snap.MergeMethods)
 	again, _ := mergeOps(s)
-	out = readmodel.MergePreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
+	// The branches and the base's repository are the store's (through termsafe when they were
+	// read): a Text of them is the same bytes, and the approval compares them again.
+	out = readmodel.MergePreview{ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
-		Head: c.HeadBranch, HeadOID: local, Base: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name,
-		Approvers: []string{}, ReviewDecision: snap.ReviewDecision, ChecksState: snap.Checks.State,
+		Head: termsafe.TextOf(c.HeadBranch), HeadOID: local, Base: termsafe.TextOf(c.BaseBranch),
+		BaseRepo:  termsafe.TextOf(m.Owner + "/" + m.Name),
+		Approvers: []termsafe.Text{}, ReviewDecision: snap.ReviewDecision, ChecksState: snap.Checks.State,
 		MergeState: termsafe.String(snap.MergeState), Mergeable: termsafe.String(snap.Mergeable),
-		Methods: methods, Method: method, Warnings: []string{}, Notes: []string{}, Reapprove: again}
+		Methods: methods, Method: method, Warnings: []termsafe.Text{}, Notes: []termsafe.Text{}, Reapprove: again}
 	for _, r := range snap.Reviewers {
 		if r.State == "APPROVED" {
-			out.Approvers = append(out.Approvers, termsafe.String(r.Login))
+			out.Approvers = append(out.Approvers, termsafe.TextOf(r.Login))
 		}
 	}
 	for _, name := range snap.Checks.Failed() {
-		out.FailedChecks = append(out.FailedChecks, termsafe.String(name))
+		out.FailedChecks = append(out.FailedChecks, termsafe.TextOf(name))
 	}
 	if warn != "" {
-		out.Warnings = append(out.Warnings, termsafe.String(warn))
+		out.Warnings = append(out.Warnings, termsafe.TextOf(warn))
 	}
 	if again {
-		out.Warnings = append(out.Warnings, tMergeAgainWarn.In(i18n.Default()))
+		out.Warnings = append(out.Warnings, termsafe.TextOf(tMergeAgainWarn.In(i18n.Default())))
 	}
 	n, open, err := p.localThreads(ctx, c.ID)
 	if err != nil {
@@ -388,9 +391,9 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	}
 	switch {
 	case open > 0:
-		out.Notes = append(out.Notes, tLocalThreadsOpen.N(i18n.Default(), n, n, open))
+		out.Notes = append(out.Notes, termsafe.TextOf(tLocalThreadsOpen.N(i18n.Default(), n, n, open)))
 	case n > 0:
-		out.Notes = append(out.Notes, tLocalThreads.N(i18n.Default(), n, n))
+		out.Notes = append(out.Notes, termsafe.TextOf(tLocalThreads.N(i18n.Default(), n, n)))
 	}
 	return out, nil
 }
@@ -500,8 +503,8 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	}
 	link := review.LinkOf(c, m)
 	if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||
-		c.HeadBranch != pv.Head || c.BaseBranch != pv.Base ||
-		!strings.EqualFold(m.Owner+"/"+m.Name, pv.BaseRepo) {
+		c.HeadBranch != pv.Head.String() || c.BaseBranch != pv.Base.String() ||
+		!strings.EqualFold(m.Owner+"/"+m.Name, pv.BaseRepo.String()) {
 		return nil, opsState{}, ErrChanged
 	}
 	// git is read inside the transaction (local and quick).
@@ -510,7 +513,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 		return nil, opsState{}, ErrChanged
 	}
 	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, DeleteID: pl.delID, By: by, At: pl.now,
-		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
+		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method,
 			Cleanup: cleanupOf(pv)}})

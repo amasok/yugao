@@ -12,7 +12,7 @@ import (
 )
 
 // The tables of the kinds of confirmation screens have every kind, and say of each what is
-// written here by hand (openspec/changes/approval-flow design.md 2.2). readmodel's list is
+// written here by hand (openspec/changes/archive/2026-12-25-approval-flow design.md 2.2). readmodel's list is
 // checked in its own package (screen_kinds_test.go). What each kind may be approved in, and
 // its permission, is TestScreenRange's.
 

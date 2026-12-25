@@ -58,7 +58,7 @@ func TestOldBodyUsersTextKeepsItsHead(t *testing.T) {
 			t.Helper()
 			pv := w.prepareReview(t, id)
 			if pv.Body == nil || pv.Body.Selected != picked || pv.OldBody != readmodel.OldBodyKept ||
-				!strings.Contains(strings.Join(pv.Warnings, "\n"), written[:7]) {
+				!strings.Contains(strings.Join(strs(pv.Warnings), "\n"), written[:7]) {
 				t.Errorf("mine=%v: %s: body %+v, warnings %q", mine, step, pv.Body, pv.Warnings)
 			}
 			if got := w.headOf(t, conv); got != written {
@@ -115,7 +115,7 @@ func TestOldBodyProposalCannotBeSentAround(t *testing.T) {
 		}
 		w.authorPushes(t, id)
 		pv := w.prepareReview(t, id)
-		if pv.Body != nil || pv.OldBody != readmodel.OldBodyUnused || !strings.Contains(strings.Join(pv.Warnings, "\n"), first) {
+		if pv.Body != nil || pv.OldBody != readmodel.OldBodyUnused || !strings.Contains(strings.Join(strs(pv.Warnings), "\n"), first) {
 			t.Fatalf("%s: body %+v, warnings %q (written at %s)", mode, pv.Body, pv.Warnings, first)
 		}
 		for _, on := range []bool{true, false} {
@@ -216,7 +216,7 @@ func TestOldBodyTamperedHead(t *testing.T) {
 			t.Fatal(tc.name, err)
 		}
 		pv := w.prepareReview(t, id)
-		all := strings.Join(pv.Warnings, "\n")
+		all := strings.Join(strs(pv.Warnings), "\n")
 		if (pv.Body == nil) != tc.old || strings.Contains(all, "SECRET") || strings.ContainsRune(all, 0x1b) || len(all) > 400 {
 			t.Errorf("%s: body %+v, warnings %.500q", tc.name, pv.Body, all)
 		}

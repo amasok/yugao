@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The kinds the outputs may say are those of the screens (openspec/changes/approval-flow
+// The kinds the outputs may say are those of the screens (openspec/changes/archive/2026-12-25-approval-flow
 // design.md 2.2). The app's tables are checked against the same list in internal/app
 // (approval_kinds_test.go).
 func TestScreenKindsAreEveryKind(t *testing.T) {
