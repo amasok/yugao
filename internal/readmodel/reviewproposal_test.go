@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // An agent's proposal of the review in approval show (#168,
@@ -76,7 +77,7 @@ func TestApprovalHidesAnUnusedReviewProposal(t *testing.T) {
 // The agent's reason and writer are made safe: no terminal control nor direction mark, and
 // the values out of the table are "?".
 func TestApprovalReviewProposalIsSafe(t *testing.T) {
-	p := &ReviewProposalView{Event: "DISMISS", SendMode: "later", Reason: "ok\x1b[2J‮gnp.exe\x07" + strings.Repeat("x", 5000),
+	p := &ReviewProposalView{Event: "DISMISS", SendMode: "later", Reason: termsafe.Text("ok\x1b[2J‮gnp.exe\x07" + strings.Repeat("x", 5000)),
 		By: "agent:cli\x1b]0;t\x07", At: approvalAt, Current: true}
 	x := submitOf(t, ApprovalOf(approvalAt, theirsOf(), []ApprovalScreenIn{reviewIn(p)}, map[string]bool{}, nil, ApprovalSchemaVersion))
 	for _, s := range []string{string(x.ProposedReason), string(x.ProposedBy)} {

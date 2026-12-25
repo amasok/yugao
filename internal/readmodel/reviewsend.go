@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // ReviewPreview is what the confirmation screen to send the review of another person's pull
@@ -13,17 +15,17 @@ import (
 // what the approval is checked against. Event (the kind of review) is the user's to pick; an
 // agent's proposal only makes the first choice.
 type ReviewPreview struct {
-	ChangeID string `json:"change_id"`
-	Repo     string `json:"repo"` // owner/name
-	Owner    string `json:"owner"`
-	Name     string `json:"name"`
-	Number   int    `json:"number"`
-	PRNodeID string `json:"pr_node_id"`
-	Title    string `json:"title"`  // the author's (not trusted)
-	Author   string `json:"author"` // the pull request's author's login
-	Viewer   string `json:"viewer"`
-	ViewerID string `json:"viewer_id"`
-	HeadOID  string `json:"head_oid"` // GitHub's head (the change's)
+	ChangeID string        `json:"change_id"`
+	Repo     termsafe.Text `json:"repo"` // owner/name (shown only: Owner and Name are what is compared)
+	Owner    string        `json:"owner"`
+	Name     string        `json:"name"`
+	Number   int           `json:"number"`
+	PRNodeID string        `json:"pr_node_id"`
+	Title    termsafe.Text `json:"title"`  // the author's (not trusted)
+	Author   termsafe.Text `json:"author"` // the pull request's author's login
+	Viewer   termsafe.Text `json:"viewer"`
+	ViewerID string        `json:"viewer_id"`
+	HeadOID  string        `json:"head_oid"` // GitHub's head (the change's)
 	// SendMode is SendSubmit (made and submitted at once) or SendPending (stacked on the
 	// viewer's pending review). The settings' at first; the screen's p changes it.
 	SendMode string `json:"send_mode"`
@@ -37,10 +39,10 @@ type ReviewPreview struct {
 	// Replies are the replies drafted to GitHub threads (design-review.md 4.3) and Resolves
 	// the viewer's threads to resolve without a reply: GitHub's values as read when the
 	// screen opened (Mine and CanResolve are GitHub's, never the store's).
-	Replies   []RespondItem `json:"replies"`
-	Resolves  []RespondItem `json:"resolves"`
-	Warnings  []string      `json:"warnings"`
-	Reapprove bool          `json:"reapprove"`
+	Replies   []RespondItem   `json:"replies"`
+	Resolves  []RespondItem   `json:"resolves"`
+	Warnings  []termsafe.Text `json:"warnings"`
+	Reapprove bool            `json:"reapprove"`
 	// Proposal is an agent's proposal of the kind and the way of sending (#168,
 	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 4 章), nil when there is none. It
 	// made SendMode and Event at first only when Used.
@@ -91,11 +93,11 @@ const (
 // ReviewProposalView is an agent's proposal of the review as the screen shows it. Its
 // values are the agent's (not trusted): Reason went through termsafe.
 type ReviewProposalView struct {
-	Event    string    `json:"event,omitempty"`     // "" | ReviewComment | ReviewApprove | ReviewRequestChanges
-	SendMode string    `json:"send_mode,omitempty"` // "" | SendSubmit | SendPending
-	Reason   string    `json:"reason,omitempty"`
-	By       string    `json:"by"` // agent:cli, agent:mcp:<name>: the store's column
-	At       time.Time `json:"at"`
+	Event    string        `json:"event,omitempty"`     // "" | ReviewComment | ReviewApprove | ReviewRequestChanges
+	SendMode string        `json:"send_mode,omitempty"` // "" | SendSubmit | SendPending
+	Reason   termsafe.Text `json:"reason,omitempty"`
+	By       termsafe.Text `json:"by"` // agent:cli, agent:mcp:<name>: the store's column
+	At       time.Time     `json:"at"`
 	// Current is set when it is of the change's head (an author's push makes it old).
 	Current bool `json:"current"`
 	// SentAfter is set when a review of the change was approved after it was put (decision
@@ -111,7 +113,7 @@ func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.Se
 // spaces (also those that only look like one) that would push what follows onto a line of
 // its own, and none of the marks, so that it cannot close them and go on as yugao's words.
 func (v *ReviewProposalView) ReasonToQuote() string {
-	return strings.Join(strings.FieldsFunc(strings.Map(otherMark, v.Reason), blank), " ")
+	return strings.Join(strings.FieldsFunc(strings.Map(otherMark, v.Reason.String()), blank), " ")
 }
 
 // otherMark is r, a mark of a quotation (the corner brackets, the double quotes, and their
@@ -195,7 +197,8 @@ func NextEvent(e string) string {
 // ReviewItem is one draft of the review: a line comment, or the body.
 type ReviewItem struct {
 	SendItem // Label: "parser.go:120-122 (RIGHT)", "本文"
-	// The place on the head's diff (a line comment's): StartLine 0 for one line.
+	// The place on the head's diff (a line comment's): StartLine 0 for one line. Path is
+	// compared with the store's as it is, and looked up in the diff: Label is what is shown.
 	Path      string `json:"path,omitempty"`
 	Side      string `json:"side,omitempty"`
 	StartLine int    `json:"start_line,omitempty"`

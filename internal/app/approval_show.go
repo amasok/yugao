@@ -424,7 +424,7 @@ func (a *ApprovalShow) respond(ctx context.Context, tx ReadTx, l approvalLocal, 
 		return in, outbox.ErrNothingToSend
 	}
 	if w := ciWarning(read.Snapshot); w != "" {
-		pv.Warnings = append(pv.Warnings, w)
+		pv.Warnings = append(pv.Warnings, termsafe.TextOf(w))
 	}
 	in.Respond, in.AsOf = &pv, asOf
 	return in, nil

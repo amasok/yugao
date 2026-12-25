@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The agent's proposal on the review's screen (#168 design.md 5.1): the mark only while
@@ -16,7 +17,7 @@ func TestReviewProposalMarks(t *testing.T) {
 	pv := reviewPV()
 	pv.Event = readmodel.ReviewRequestChanges
 	pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewRequestChanges, SendMode: readmodel.SendSubmit,
-		Reason: "境界の値で落ちる\nテストがない " + strings.Repeat("あ", 200), By: "agent:mcp:claude", Current: true}
+		Reason: termsafe.Text("境界の値で落ちる\nテストがない " + strings.Repeat("あ", 200)), By: "agent:mcp:claude", Current: true}
 	m := reviewModel(pv)
 	out := m.renderView(reviewSendOf(m))
 	if n := strings.Count(out, "[agent の案]"); n != 2 {
@@ -84,7 +85,7 @@ func TestReviewOldBodyNotes(t *testing.T) {
 		{"none, with an earlier kind", "", &readmodel.ReviewProposalView{By: "agent:cli"}, true},
 	} {
 		pv := reviewPV()
-		pv.OldBody, pv.Proposal, pv.Warnings = tc.old, tc.v, []string{"注意の文"}
+		pv.OldBody, pv.Proposal, pv.Warnings = tc.old, tc.v, []termsafe.Text{"注意の文"}
 		m := reviewModel(pv)
 		out := m.renderView(reviewSendOf(m))
 		if strings.Contains(out, note) != tc.note || strings.Count(out, "⚠ 注意の文") != 1 {

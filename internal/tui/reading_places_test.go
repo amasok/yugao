@@ -92,7 +92,7 @@ func placesWhole(t *testing.T, w int, body string) map[string]*Model {
 
 	send, _ := viewModel(t, nil)
 	rp := respPV("chg_x")
-	rp.Replies[0].Body = body
+	rp.Replies[0].Body = termsafe.TextOf(body)
 	sv := respSend(rp)
 	sv.drawn = true
 	send.pushView(sv)

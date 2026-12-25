@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What differs by the kind of a confirmation screen (openspec/changes/approval-flow design.md
+// What differs by the kind of a confirmation screen (openspec/changes/archive/2026-12-25-approval-flow design.md
 // 2.2), in two tables: screenKinds, which needs no Publish (the groups' digest and
 // discarding, and a challenge's check, have none), and Publish.screenFlow. A kind is added
 // to both, to review.GroupKinds and to readmodel's list; approval_kinds_test.go fails when

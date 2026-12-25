@@ -1,23 +1,28 @@
 package readmodel
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 // SendItem is what every draft on the confirmation screens has (ReviewItem, RespondItem): the
 // text sent, whose it is, and whether it goes.
 type SendItem struct {
-	ThreadID string `json:"thread_id"`
-	ReplyID  string `json:"reply_id"`
-	Label    string `json:"label"`
+	ThreadID string        `json:"thread_id"`
+	ReplyID  string        `json:"reply_id"`
+	Label    termsafe.Text `json:"label"`
 	// WrittenBy is who wrote the draft last; AuthorKind user or agent.
-	WrittenBy  string `json:"written_by"`
-	AuthorKind string `json:"author_kind"`
-	// Body is what is sent but the marker.
-	Body string `json:"body"`
+	WrittenBy  termsafe.Text `json:"written_by"`
+	AuthorKind string        `json:"author_kind"`
+	// Body is what is sent but the marker, as the screen shows it: what the approval sends is
+	// the store's, checked against it, never this field.
+	Body termsafe.Text `json:"body"`
 	// Hidden are the parts GitHub does not show, and the images it fetches from elsewhere.
-	Hidden   []string `json:"hidden"`
-	CanSend  bool     `json:"can_send"`
-	Why      string   `json:"why"` // why it cannot be sent
-	Selected bool     `json:"selected"`
+	Hidden   []termsafe.Text `json:"hidden"`
+	CanSend  bool            `json:"can_send"`
+	Why      termsafe.Text   `json:"why"` // why it cannot be sent
+	Selected bool            `json:"selected"`
 	// Memo: the draft is a local memo (left out at a past approval, design-send.md 1.2);
 	// Proposal: an agent's draft not taken yet. Neither is selected at first.
 	Memo     bool `json:"memo"`
@@ -38,22 +43,22 @@ func (i ReviewItem) MarshalJSON() ([]byte, error) {
 }
 
 type reviewItemJSON struct {
-	ThreadID   string   `json:"thread_id"`
-	ReplyID    string   `json:"reply_id"`
-	Label      string   `json:"label"`
-	Path       string   `json:"path,omitempty"`
-	Side       string   `json:"side,omitempty"`
-	StartLine  int      `json:"start_line,omitempty"`
-	Line       int      `json:"line,omitempty"`
-	WrittenBy  string   `json:"written_by"`
-	AuthorKind string   `json:"author_kind"`
-	Body       string   `json:"body"`
-	Hidden     []string `json:"hidden,omitempty"`
-	CanSend    bool     `json:"can_send"`
-	Why        string   `json:"why,omitempty"`
-	Selected   bool     `json:"selected"`
-	Memo       bool     `json:"memo,omitempty"`
-	Proposal   bool     `json:"proposal,omitempty"`
+	ThreadID   string          `json:"thread_id"`
+	ReplyID    string          `json:"reply_id"`
+	Label      termsafe.Text   `json:"label"`
+	Path       string          `json:"path,omitempty"`
+	Side       string          `json:"side,omitempty"`
+	StartLine  int             `json:"start_line,omitempty"`
+	Line       int             `json:"line,omitempty"`
+	WrittenBy  termsafe.Text   `json:"written_by"`
+	AuthorKind string          `json:"author_kind"`
+	Body       termsafe.Text   `json:"body"`
+	Hidden     []termsafe.Text `json:"hidden,omitempty"`
+	CanSend    bool            `json:"can_send"`
+	Why        termsafe.Text   `json:"why,omitempty"`
+	Selected   bool            `json:"selected"`
+	Memo       bool            `json:"memo,omitempty"`
+	Proposal   bool            `json:"proposal,omitempty"`
 }
 
 // MarshalJSON writes i as respondItemJSON.
@@ -65,21 +70,21 @@ func (i RespondItem) MarshalJSON() ([]byte, error) {
 }
 
 type respondItemJSON struct {
-	ThreadID   string   `json:"thread_id"`
-	NodeID     string   `json:"node_id,omitempty"`
-	Kind       string   `json:"kind"`
-	Label      string   `json:"label"`
-	ReplyID    string   `json:"reply_id,omitempty"`
-	WrittenBy  string   `json:"written_by,omitempty"`
-	AuthorKind string   `json:"author_kind,omitempty"`
-	Body       string   `json:"body,omitempty"`
-	Hidden     []string `json:"hidden,omitempty"`
-	CanSend    bool     `json:"can_send"`
-	Why        string   `json:"why,omitempty"`
-	Selected   bool     `json:"selected"`
-	CanResolve bool     `json:"can_resolve"`
-	Resolve    bool     `json:"resolve"`
-	Mine       bool     `json:"mine"`
-	Memo       bool     `json:"memo,omitempty"`
-	Proposal   bool     `json:"proposal,omitempty"`
+	ThreadID   string          `json:"thread_id"`
+	NodeID     string          `json:"node_id,omitempty"`
+	Kind       string          `json:"kind"`
+	Label      termsafe.Text   `json:"label"`
+	ReplyID    string          `json:"reply_id,omitempty"`
+	WrittenBy  termsafe.Text   `json:"written_by,omitempty"`
+	AuthorKind string          `json:"author_kind,omitempty"`
+	Body       termsafe.Text   `json:"body,omitempty"`
+	Hidden     []termsafe.Text `json:"hidden,omitempty"`
+	CanSend    bool            `json:"can_send"`
+	Why        termsafe.Text   `json:"why,omitempty"`
+	Selected   bool            `json:"selected"`
+	CanResolve bool            `json:"can_resolve"`
+	Resolve    bool            `json:"resolve"`
+	Mine       bool            `json:"mine"`
+	Memo       bool            `json:"memo,omitempty"`
+	Proposal   bool            `json:"proposal,omitempty"`
 }

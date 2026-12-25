@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章): sizes,
@@ -21,13 +22,13 @@ const sendHostile = "全角👍🏽ｗｉｄｅ\ttab é ZWJ👨‍👩‍👧 e
 
 func sendHostilePV() readmodel.ReviewPreview {
 	pv := sendAllPV("c1")
-	pv.Lines[0].Body = sendHostile + "\n" + strings.Repeat("長い行です ", 60) + "\n" + sendHostile
+	pv.Lines[0].Body = termsafe.Text(sendHostile + "\n" + strings.Repeat("長い行です ", 60) + "\n" + sendHostile)
 	pv.Lines[0].Label = "a" + sendHostile + ".go:3 (RIGHT)"
 	pv.Lines[0].Path = "a" + sendHostile + ".go"
 	pv.Lines[1].Body = sendHostile
 	pv.Lines[1].Label = sendHostile
-	pv.Lines[2].Body = strings.Repeat("x", 3000)
-	pv.Lines[2].Hidden = []string{sendHostile}
+	pv.Lines[2].Body = termsafe.Text(strings.Repeat("x", 3000))
+	pv.Lines[2].Hidden = []termsafe.Text{sendHostile}
 	pv.Repo = "o" + sendHostile + "/r"
 	pv.Body = &readmodel.ReviewItem{ReplyID: "rb", Body: sendHostile, CanSend: true, Selected: true}
 	return pv
@@ -139,7 +140,7 @@ func TestSendAllBackKeepsScrolls(t *testing.T) {
 	p := &rereadSender{pv: &pv}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	pv = sendAllPV(c.ov.ID)
-	pv.Lines[0].Body = strings.Repeat("行\n", 80)
+	pv.Lines[0].Body = termsafe.Text(strings.Repeat("行\n", 80))
 	m.update(reviewPrep(c.ov.ID, pv, nil))
 	ss := reviewSendOf(m)
 	if ss == nil {

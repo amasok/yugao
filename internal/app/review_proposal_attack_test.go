@@ -357,7 +357,7 @@ func TestProposeReviewReasonAttack(t *testing.T) {
 		if !strings.HasPrefix(string(got.ProposedReason), "a") {
 			t.Errorf("%s: the reason is lost: %q", name, got.ProposedReason)
 		}
-		if pv := w.prepareReview(t, id); pv.Proposal == nil || strings.ContainsAny(pv.Proposal.Reason, "\x1b\x07‮⁦") {
+		if pv := w.prepareReview(t, id); pv.Proposal == nil || strings.ContainsAny(pv.Proposal.Reason.String(), "\x1b\x07‮⁦") {
 			t.Errorf("%s: the screen's reason %+v", name, pv.Proposal)
 		}
 	}

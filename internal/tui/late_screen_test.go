@@ -41,7 +41,7 @@ func (p *lateApprovals) Approve(context.Context, actor.Actor, app.ApproveInput) 
 }
 func (p *lateApprovals) PrepareRespond(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.RespondPreview, error) {
 	pv := respPV(id)
-	pv.Replies[0].Body += fmt.Sprint(p.local)
+	pv.Replies[0].Body += termsafe.Text(fmt.Sprint(p.local))
 	return pv, p.err
 }
 func (p *lateApprovals) ApproveRespond(context.Context, actor.Actor, readmodel.RespondPreview) ([]outbox.Op, error) {
@@ -51,7 +51,7 @@ func (p *lateApprovals) ApproveRespond(context.Context, actor.Actor, readmodel.R
 func (p *lateApprovals) PrepareReview(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.ReviewPreview, error) {
 	pv := reviewPV()
 	pv.ChangeID = id
-	pv.Lines[0].Body += fmt.Sprint(p.local)
+	pv.Lines[0].Body += termsafe.Text(fmt.Sprint(p.local))
 	return pv, p.err
 }
 func (p *lateApprovals) ApproveReview(context.Context, actor.Actor, readmodel.ReviewPreview) ([]outbox.Op, error) {

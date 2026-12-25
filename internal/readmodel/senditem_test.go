@@ -5,16 +5,18 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The JSON of a draft on the confirmation screens: the names, their order and what is left
 // out when empty (they differ between the two types).
 func TestSendItemJSON(t *testing.T) {
 	line := ReviewItem{ThreadID: "th", ReplyID: "rp", Label: "a.go:1", Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 2,
-		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []string{"h"}, CanSend: true, Why: "w", Selected: true,
+		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []termsafe.Text{"h"}, CanSend: true, Why: "w", Selected: true,
 		Memo: true, Proposal: true, Capped: true, Suggested: &WithdrawSuggestion{Reason: "r", At: time.Unix(1, 0)}, Unpicked: true}
 	reply := RespondItem{ThreadID: "th", NodeID: "N", Kind: "reply_thread", Label: "a.go:1", ReplyID: "rp",
-		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []string{"h"}, CanSend: true, Why: "w", Selected: true,
+		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []termsafe.Text{"h"}, CanSend: true, Why: "w", Selected: true,
 		CanResolve: true, Resolve: true, Mine: true, Memo: true, Proposal: true}
 	for name, tc := range map[string]struct {
 		v    any

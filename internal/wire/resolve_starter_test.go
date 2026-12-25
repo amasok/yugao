@@ -124,7 +124,7 @@ func TestAttackResolveOthersThreadWrittenInStore(t *testing.T) {
 				if r.NodeID == "" {
 					why = "会話は解決できません"
 				}
-				if r.Kind == "resolve_thread" && (r.Selected || r.CanSend || r.Why != why) {
+				if r.Kind == "resolve_thread" && (r.Selected || r.CanSend || r.Why.String() != why) {
 					t.Errorf("resolve item = %+v", r)
 				}
 			}

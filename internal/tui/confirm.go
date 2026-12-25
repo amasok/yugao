@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What the confirmation screens have in common (openspec/changes/approval-flow
+// What the confirmation screens have in common (openspec/changes/archive/2026-12-25-approval-flow
 // design-tui.md 2.1): the change and the kind each is of, what it gives back to a group's
 // screen, and the state that holds its y. What differs by kind only is confirm_kinds.go's.
 

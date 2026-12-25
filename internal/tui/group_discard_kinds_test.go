@@ -9,7 +9,7 @@ import (
 )
 
 // The question before a group is discarded says a proposal is thrown away for the very
-// kinds whose proposal is (openspec/changes/approval-flow design.md 2.2). The app's table is
+// kinds whose proposal is (openspec/changes/archive/2026-12-25-approval-flow design.md 2.2). The app's table is
 // checked against the same, by hand there too (internal/app's TestScreenKindTables).
 func TestDiscardTextKinds(t *testing.T) {
 	t.Parallel()

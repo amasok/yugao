@@ -8,7 +8,7 @@ import (
 )
 
 // What differs by the kind of a confirmation screen, in one table
-// (openspec/changes/approval-flow design-tui.md 2.2). A kind of readmodel.Screen* with no
+// (openspec/changes/archive/2026-12-25-approval-flow design-tui.md 2.2). A kind of readmodel.Screen* with no
 // row here is found by TestConfirmKindsOfEveryScreen.
 
 // confirmKind is one kind of approval.

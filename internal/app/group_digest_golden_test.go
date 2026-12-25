@@ -12,7 +12,7 @@ import (
 )
 
 // The very values of the contents' digest of each kind of screen in a group
-// (openspec/changes/approval-flow design.md 3 章の 1). A group in a store is bound to them:
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 3 章の 1). A group in a store is bound to them:
 // a change here makes every group made before "changed".
 //
 // These are values the code gave on 2026-12-25. Do not write them again to make the test pass.
