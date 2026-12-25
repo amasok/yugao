@@ -376,6 +376,37 @@ func TestDiffSeenWidths(t *testing.T) {
 	}
 }
 
+// What is said of a mark counts the files of the range it was put on: with another on the
+// screen by then, or none read yet, it counts none. All seen fits the narrow screens whole.
+func TestDiffSeenSaid(t *testing.T) {
+	t.Parallel()
+	for name, move := range map[string]func(m *Model){
+		"not read yet":       func(m *Model) { m.dview.rng.mode = app.RangeSinceReview },
+		"one thread's fixes": func(m *Model) { m.dview.rng.mode, m.dview.rng.diff = app.RangeThread, m.diff },
+	} {
+		m, _, _ := seenModel(120, 40, seenFiles("a.go", "b.go"))
+		_, late := m.Update(keyMsg("v"))
+		move(m)
+		pumpUpdate(m, late)
+		if m.status != "✓ a.go を見た" {
+			t.Errorf("%s: %q", name, m.status)
+		}
+	}
+	m, _, _ := seenModel(120, 40, seenFiles("a.go", "b.go"))
+	m.dview.rng.mode = app.RangeSinceReview // (its diff on its way)
+	for _, keys := range [][]string{{"v"}, {"]", "v"}} {
+		m.setStatus("")
+		press(m, keys...)
+		wantStatus(t, m, "差分を読み直しています")
+	}
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		m, _, _ := seenModel(80, 24, seenFiles("a.go", "b.go"))
+		m.lang = l
+		seenKeys(m, "v", "]", "v", "v")
+		wantOnScreen(t, screenOf(m), tSeenAllShort.F(l, 2))
+	}
+}
+
 // hintCasesSeen are the keys' lines of the diff once the marks are read (TestKeyHintsTable).
 func hintCasesSeen() []hintCase {
 	marks := func(m *Model) {
@@ -410,6 +441,9 @@ func hintCasesSeen() []hintCase {
 			m.fseen.marks[m.diff.Files[0].PathKey] = m.diff.Files[0].Digest
 		}, three), []string{"c", "V", "v", "n/N", "R", "?"}, []i18n.Text{tKeyUnsee}},
 		{"seen: line, no last review", on(sample, func(m *Model) { m.ov.ReviewedOID = "" }, three), []string{"c", "V", "v", "n/N", "}/{", "?"}, nil},
+		{"seen: theirs, line", on(sample, func(m *Model) { m.ov.Role = "theirs" }, three), []string{"c", "i", "V", "v", "R", "?"}, []i18n.Text{tKeyDraftToSend}},
+		{"seen: theirs, line, no last review", on(sample, func(m *Model) { m.ov.Role, m.ov.ReviewedOID = "theirs", "" }, three),
+			[]string{"c", "i", "V", "v", "}/{", "?"}, []i18n.Text{tKeyDraftToSend}},
 		{"seen: Markdown", on([]readmodel.DiffFile{md}, nil, three), []string{"c", "V", "v", "p", "R", "?"}, nil},
 		{"seen: big file", on([]readmodel.DiffFile{big}, nil, func(r row) bool { return r.kind == rowLarge }), []string{"enter", "v", "n/N", "?"}, nil},
 		{"seen: binary", on([]readmodel.DiffFile{{Path: "b.png", Status: "added", Binary: true}}, nil, nil), []string{"v", "n/N", "?"}, nil},

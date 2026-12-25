@@ -42,6 +42,7 @@ type fileSeenMsg struct {
 	key, digest [32]byte
 	seen        bool
 	name        string // the file's, to say
+	mode        string // the range on the screen when v was pressed
 	onDiff      bool   // v was pressed on the diff's lines (not on the tree nor the list)
 	err         error
 }
@@ -168,6 +169,9 @@ func (m *Model) seenRefusal(f *readmodel.DiffFile) string {
 // off, and moves nothing. The mark is shown once it is written.
 func (m *Model) toggleSeen(i int, onDiff bool) tea.Cmd {
 	sd := m.shown()
+	if sd == nil && m.gitErr == "" {
+		m.setStatus(tSeenReading.In(m.lang))
+	}
 	if sd == nil || i < 0 || i >= len(sd.Files) {
 		return nil
 	}
@@ -183,7 +187,7 @@ func (m *Model) toggleSeen(i int, onDiff bool) tea.Cmd {
 	id := m.seq.Add(1)
 	m.fseen.busy = id
 	msg := fileSeenMsg{change: m.changeID, id: id, key: f.PathKey, digest: m.wholeDigests()[f.PathKey],
-		seen: s != readmodel.FileSeen, name: path.Base(oneLine(f.Path)), onDiff: onDiff}
+		seen: s != readmodel.FileSeen, name: path.Base(oneLine(f.Path)), mode: m.dview.rng.mode, onDiff: onDiff}
 	in := app.FileSeenInput{Change: msg.change, Base: m.diff.BaseOID, Head: m.diff.HeadOID, PathKey: msg.key, Digest: msg.digest, Seen: msg.seen}
 	for k := range m.wholeDigests() {
 		in.Files = append(in.Files, k)
@@ -224,16 +228,27 @@ func (m *Model) gotFileSeen(msg fileSeenMsg) tea.Cmd {
 	return m.reload()
 }
 
+// seenAllWide is the width tSeenAll fits in beside the place H goes back to.
+const seenAllWide = 120
+
 // seenSaid is what is said once the mark of msg is written.
 func (m *Model) seenSaid(msg fileSeenMsg) string {
 	l, name := m.lang, cut(msg.name, 30)
 	all, left, _ := m.seenCount()
 	part := m.inRange()
 	switch {
+	case all == 0 || msg.mode != m.dview.rng.mode:
+		// The range was changed meanwhile: its files are not those v was pressed among.
+		if msg.seen {
+			return tSeenOnAlone.F(l, name)
+		}
+		return tSeenOffAlone.In(l)
 	case !msg.seen:
 		return tSeenOff.F(l, left)
 	case left == 0 && part:
 		return tSeenAllPart.N(l, all, all)
+	case left == 0 && m.width < seenAllWide:
+		return tSeenAllShort.F(l, all)
 	case left == 0:
 		return tSeenAll.N(l, all, all)
 	case part:
@@ -249,6 +264,8 @@ func (m *Model) seenSaid(msg fileSeenMsg) string {
 func (m *Model) nextUnseen(from, step int) (i int, round bool, why string) {
 	l, sd := m.lang, m.shown()
 	switch {
+	case sd == nil && m.gitErr == "":
+		return -1, false, tSeenReading.In(l)
 	case sd == nil || len(sd.Files) == 0:
 		return -1, false, tDiffNoMoreFiles.In(l)
 	case m.dview.rng.mode == app.RangeThread:
@@ -392,11 +409,14 @@ var (
 	tKeyTreeDiff = i18n.New("l 差分へ戻る", "l back to the diff")
 	tKeyUnseen   = i18n.New("]v 次の見ていないもの", "]v next not seen")
 
-	tSeenOnDiff = i18n.New("✓ %s を見た ・ 残り %d ・ ]v で次へ ・ v で外す", "✓ %s seen · %d left · ]v next, v takes it off")
-	tSeenOn     = i18n.New("✓ %s を見た ・ 残り %d", "✓ %s seen · %d left")
-	tSeenOnPart = i18n.New("✓ %s を見た ・ 残り %d ・ 変更全体について付けました", "✓ %s seen · %d left · marked for the whole change")
-	tSeenOff    = i18n.New("「見た」を外しました ・ 残り %d", "no longer marked seen · %d left")
-	tSeenAll    = i18n.NewN("✓ 全部見ました (%d ファイル) ・ 手元の印だけ。GitHub と「送るもの」には影響しません",
+	tSeenOnDiff   = i18n.New("✓ %s を見た ・ 残り %d ・ ]v で次へ ・ v で外す", "✓ %s seen · %d left · ]v next, v takes it off")
+	tSeenOn       = i18n.New("✓ %s を見た ・ 残り %d", "✓ %s seen · %d left")
+	tSeenOnPart   = i18n.New("✓ %s を見た ・ 残り %d ・ 変更全体について付けました", "✓ %s seen · %d left · marked for the whole change")
+	tSeenOff      = i18n.New("「見た」を外しました ・ 残り %d", "no longer marked seen · %d left")
+	tSeenOnAlone  = i18n.New("✓ %s を見た", "✓ %s seen")
+	tSeenOffAlone = i18n.New("「見た」を外しました", "no longer marked seen")
+	tSeenAllShort = i18n.New("✓ 全部見ました (%d) ・ 手元の印だけ (GitHub・「送るもの」とは別)", "✓ all seen (%d) · for you only, not GitHub or sending")
+	tSeenAll      = i18n.NewN("✓ 全部見ました (%d ファイル) ・ 手元の印だけ。GitHub と「送るもの」には影響しません",
 		"✓ all seen (%d file) · marks for you only: nothing for GitHub or what to send",
 		"✓ all seen (%d files) · marks for you only: nothing for GitHub or what to send")
 	tSeenAllPart = i18n.NewN("✓ この範囲は全部見ました (%d ファイル) ・ 変更全体について付けました",

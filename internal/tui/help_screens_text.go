@@ -21,7 +21,8 @@ var (
 	// C and p, and what tells c from i come first on their lines.)
 	tDiffHelp = i18n.New(" 差分       V 範囲  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
 		"            c コメント (ほかの人の PR では GitHub に送る行の下書き)\n"+
-		"            v このファイルの「見た」を付ける / 外す (木の中でも)  ]v/[v 次・前の見ていないファイル\n"+
+		"            v このファイルの「見た」を付ける / 外す (木の中でも)\n"+
+		"            ]v/[v 次・前の見ていないファイル\n"+
 		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
@@ -39,7 +40,8 @@ var (
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
 		" Diff       V range  C whole comment  enter thread / open folded file  esc drop range\n"+
 			"            c comment (another's PR: line draft to send to GitHub)\n"+
-			"            v mark this file seen or not (in the tree too)  ]v/[v next/prev file not seen\n"+
+			"            v mark this file seen or not (in the tree too)\n"+
+			"            ]v/[v next/prev file not seen\n"+
 			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)\n"+
 			"            / search every file's lines (a capital minds case; not threads or names)  esc end search\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+

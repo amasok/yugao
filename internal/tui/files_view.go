@@ -103,6 +103,7 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 	case "G":
 		fv.cur = max(n-1, 0)
 	case "v":
+		fv.cur = max(min(fv.cur, n-1), 0) // (fewer files since it was moved)
 		return m.toggleSeen(fv.cur, false)
 	case "]v", "[v":
 		if i := m.stepUnseen(fv.cur, s); i >= 0 {
