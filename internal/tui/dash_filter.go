@@ -924,12 +924,16 @@ func (c *CrossModel) renderDashPick() string {
 			}
 			num := itoa(o.n)
 			l := "  " + mark + " " + fit(o.label, max(cw-len(num)-8, 4)) + " " + num
+			on := col == p.col && i == cur
 			switch {
-			case col == p.col && i == cur:
+			case on:
 				// The cursor's choice is marked as the lists' items are (#206).
 				l = selLine(l, cw-1, true)
 			case o.n == 0:
 				l = stDim.Render(l)
+			}
+			if !on && i%2 == 1 {
+				l = th().onStripe(l, cw-1) // (as the lists' items are, #425)
 			}
 			lines = append(lines, l)
 		}

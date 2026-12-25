@@ -508,7 +508,7 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 			if e.stage == stageWithdrawn {
 				n = withdrawn // (all of them, listed or not)
 			}
-			items.add(stDim.Render(cut(" "+band(sectionTitle(m.lang, e.stage, n), max(w-2, 1)), w)))
+			items.addHead(stDim.Render(cut(" "+band(sectionTitle(m.lang, e.stage, n), max(w-2, 1)), w)))
 		}
 		if i == at {
 			cur = len(items.starts)
@@ -521,7 +521,7 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 			items.add(m.withdrawnRow(e, t.wdOpen, tall, w)...)
 			if ws, _ := m.withdrawnShown(); e.wd != nil && es[i+1].stage != stageWithdrawn && withdrawn > len(ws) {
 				rest := withdrawn - len(ws)
-				items.add(stDim.Render(cut("    "+tWdMore.N(m.lang, rest, rest), w)))
+				items.addHead(stDim.Render(cut("    "+tWdMore.N(m.lang, rest, rest), w)))
 			}
 			continue
 		}

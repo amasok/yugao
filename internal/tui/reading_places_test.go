@@ -349,6 +349,28 @@ func TestMDPlacesFramesApart(t *testing.T) {
 	}
 }
 
+// A drawing that ends between a frame laid out raw and the end of framedBody: the raw lines
+// are not kept as the drawn ones (#422), and a list being made still learns what was asked for.
+func TestFramedBodyDrawnMeanwhile(t *testing.T) {
+	t.Parallel()
+	const body = "one\ntwo"
+	m := threadScreen(100, lineSaid(body))
+	b := commentBlock{src: body, keep: true, body: func(indent string, width int) []string {
+		ls := mdLinesOf(m, termsafe.Text(body), indent, width, m.raw, !m.hides())
+		m.mdr.Render(t.Context(), body, width, m.mdTheme(!m.hides()))
+		return ls
+	}}
+	var asked []mdJob
+	m.md.record = &asked
+	first := ansi.Strip(strings.Join(m.framedBody(b, 60), "\n"))
+	if strings.Contains(first, "one two") || len(asked) != 1 || m.md.record != &asked {
+		t.Fatalf("not raw at first, or not asked for once (%d):\n%s", len(asked), first)
+	}
+	if s := ansi.Strip(strings.Join(m.framedBody(b, 60), "\n")); !strings.Contains(s, "one two") {
+		t.Errorf("the raw lines were kept:\n%s", s)
+	}
+}
+
 // The band of the references leaves the overview over it as it was.
 func TestMDPlacesUnderBand(t *testing.T) {
 	t.Parallel()
