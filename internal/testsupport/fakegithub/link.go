@@ -9,6 +9,7 @@ package fakegithub
 
 func (p *Pulls) serveLink(s *Server) {
 	s.funcs["LinkPR"] = p.linkPR
+	s.funcs["OpenPullsOfHead"] = p.openPullsOfHead
 }
 
 // SetAuthor changes pull request number's author ("" : a deleted account).
@@ -65,6 +66,13 @@ func (p *Pulls) linkPR(q Query) answer {
 		a.errors = `[{"type":"NOT_FOUND","path":["repository","pullRequest"],"message":"Could not resolve to a PullRequest."}]`
 		return a
 	}
+	repo["pullRequest"] = p.linkNode(pr)
+	return p.data(map[string]any{"repository": repo})
+}
+
+// linkNode is pull request pr as the queries of this file give it. The caller holds the
+// lock.
+func (p *Pulls) linkNode(pr *PR) map[string]any {
 	r := p.reviews[pr.Number]
 	if r == nil {
 		r = &ReviewData{}
@@ -74,11 +82,38 @@ func (p *Pulls) linkPR(q Query) answer {
 		author = map[string]any{"login": pr.AuthorLogin}
 	}
 	cross := pr.Cross || (r.HeadRepo != "" && r.HeadRepo != p.owner+"/"+p.name)
-	repo["pullRequest"] = map[string]any{
+	return map[string]any{
 		"id": pr.ID, "number": pr.Number, "state": pr.State, "title": pr.Title,
 		"headRefName": or(r.HeadRef, pr.Head), "baseRefName": or(r.BaseRef, pr.Base), "headRefOid": r.HeadOID,
 		"isCrossRepository": cross, "viewerDidAuthor": pr.AuthorLogin != "" && pr.AuthorLogin == p.viewerLogin,
 		"author": author, "commits": map[string]any{"totalCount": r.Commits},
 	}
-	return p.data(map[string]any{"repository": repo})
+}
+
+// openPullsOfHead answers OpenPullsOfHead (#419): the open pull requests from a branch of
+// the repository's own, the newest first, a page of 20 of them. The branch is there while
+// one is open. One from a fork's branch of the same name is of another ref: it is never
+// among them.
+func (p *Pulls) openPullsOfHead(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if str(q, "o") != p.owner || str(q, "n") != p.name {
+		return p.refuse("repository", "NOT_FOUND", "Could not resolve to a Repository.")
+	}
+	nodes, total := []any{}, 0
+	for i := len(p.prs) - 1; i >= 0; i-- {
+		n := p.linkNode(&p.prs[i])
+		if n["isCrossRepository"] == true || n["headRefName"] != str(q, "head") || n["state"] != "OPEN" {
+			continue
+		}
+		if total++; len(nodes) < 20 {
+			nodes = append(nodes, n)
+		}
+	}
+	var ref any
+	if total > 0 && str(q, "ref") == "refs/heads/"+str(q, "head") {
+		ref = map[string]any{"associatedPullRequests": map[string]any{
+			"totalCount": total, "pageInfo": map[string]any{"hasNextPage": total > len(nodes)}, "nodes": nodes}}
+	}
+	return p.data(map[string]any{"repository": map[string]any{"nameWithOwner": p.owner + "/" + p.name, "ref": ref}})
 }

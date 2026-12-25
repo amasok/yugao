@@ -39,6 +39,38 @@ func TestReadLinkPR(t *testing.T) {
 	}
 }
 
+// OpenPRsOfHead (#419): the open ones of the repository's own branch, whatever the base,
+// and whether they are all.
+func TestOpenPRsOfHead(t *testing.T) {
+	imp, f, pulls, link := newImporter(t)
+	pulls.SetRate(5000, 900)
+	add := func(n int, cross bool) {
+		pulls.Add(fakegithub.PR{Number: n, Head: "feat/x", Base: "dev", Title: "T", Cross: cross})
+		pulls.EditReview(n, func(r *fakegithub.ReviewData) { r.HeadOID = goodOID })
+	}
+	add(50, false)
+	add(51, true)
+	got, rate, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x")
+	if err != nil || !got.Complete || len(got.PRs) != 2 || got.PRs[0].Number != 50 || got.PRs[0].BaseBranch != "dev" ||
+		got.PRs[1].Number != link.Number || got.PRs[1].HeadOID != goodOID || rate.Remaining != 900 {
+		t.Errorf("read %+v %+v %v", got, rate, err)
+	}
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "none"); err != nil || !got.Complete || len(got.PRs) != 0 {
+		t.Errorf("no branch: %+v %v", got, err)
+	}
+	for n := 60; n < 60+20; n++ {
+		add(n, false)
+	}
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x"); err != nil || got.Complete || len(got.PRs) != 20 {
+		t.Errorf("more than a page: %d %v %v", len(got.PRs), got.Complete, err)
+	}
+	f.Fail("OpenPullsOfHead", http.StatusTooManyRequests, "slow down")
+	var rl *review.RateLimitedError
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x"); !errors.As(err, &rl) || got.Complete {
+		t.Errorf("rate limited: %+v %v", got, err)
+	}
+}
+
 func TestReadLinkPRRefuses(t *testing.T) {
 	imp, f, _, _ := newImporter(t)
 	if _, _, err := imp.ReadLinkPR(context.Background(), "octo", "hello", 0); !errors.Is(err, review.ErrBadPRNumber) {

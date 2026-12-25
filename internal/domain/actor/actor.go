@@ -297,6 +297,11 @@ const (
 	// openspec/changes/send-all design-approve.md 2 章), and opens the screens for it: the
 	// TUI's user only. The approval of each screen's kind is checked besides.
 	OpApproveAll Op = "approve_all"
+	// OpAutoLink links an open change to the user's own pull request without asking, when
+	// every condition holds (#419, openspec/changes/send-all design-link.md 4 章), and
+	// OpUnlinkPR takes such a link off again: the TUI's user only.
+	OpAutoLink Op = "auto_link"
+	OpUnlinkPR Op = "unlink_pr"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -312,6 +317,7 @@ var Ops = []Op{
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
 	OpApproveArtifact, OpMarkSendSeen, OpApproveAll,
+	OpAutoLink, OpUnlinkPR,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -383,6 +389,8 @@ var table = map[Op][]Kind{
 	OpApproveArtifact:   {KindUser}, // the TUI's only: not in webOps
 	OpMarkSendSeen:      {KindUser}, // the TUI's only: neither in webOps nor in chromeOps
 	OpApproveAll:        {KindUser}, // the TUI's only: the same
+	OpAutoLink:          {KindUser}, // the TUI's only: the same
+	OpUnlinkPR:          {KindUser}, // the TUI's only: the same
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -453,6 +461,8 @@ var mineOnly = map[Op]bool{
 	OpAutoRequest:       true,
 	OpProposeArtifact:   true,
 	OpApproveArtifact:   true,
+	OpAutoLink:          true,
+	OpUnlinkPR:          true,
 }
 
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's
