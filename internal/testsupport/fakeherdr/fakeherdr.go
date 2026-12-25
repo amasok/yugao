@@ -1,6 +1,7 @@
 // Package fakeherdr is a herdr program for the tests (#433): the test's own binary, found as
 // "herdr" in a PATH of its own, which answers what the test wrote and writes how it was
-// run. The real herdr, and the user's screens in it, are never touched.
+// run. The real herdr, and the user's screens in it, are never touched. NewRex is the same as
+// "rex".
 //
 // A package that uses it calls Run in an init of the file with its TestMain.
 package fakeherdr
@@ -32,7 +33,7 @@ type Answer struct {
 type Call struct {
 	Args  []string `json:"args"`
 	Dir   string   `json:"dir"`
-	Env   []string `json:"env"`   // the HERDR_ variables and PWD
+	Env   []string `json:"env"`   // the HERDR_ (or REX_) variables and PWD
 	Stdin int      `json:"stdin"` // bytes read from the standard input
 }
 
@@ -45,6 +46,17 @@ type Fake struct {
 // New makes a fake with no answers: every command fails with an unknown code.
 func New(t testing.TB) *Fake {
 	t.Helper()
+	return newAs(t, "herdr")
+}
+
+// NewRex is New for a fake rex. Its commands are told without the options before them.
+func NewRex(t testing.TB) *Fake {
+	t.Helper()
+	return newAs(t, "rex")
+}
+
+func newAs(t testing.TB, name string) *Fake {
+	t.Helper()
 	f := &Fake{t: t, dir: t.TempDir()}
 	exe, err := os.Executable()
 	if err != nil {
@@ -53,7 +65,7 @@ func New(t testing.TB) *Fake {
 	if err := os.Mkdir(f.Bin(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(exe, filepath.Join(f.Bin(), "herdr")); err != nil {
+	if err := os.Symlink(exe, filepath.Join(f.Bin(), name)); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -114,7 +126,8 @@ func file(command string) string {
 // Run is the fake's own run, and ends the process, when it was started as one; else nothing.
 func Run() {
 	dir := os.Getenv(dirVar)
-	if dir == "" || filepath.Base(os.Args[0]) != "herdr" {
+	name := filepath.Base(os.Args[0])
+	if dir == "" || name != "herdr" && name != "rex" {
 		return
 	}
 	args := os.Args[1:]
@@ -122,7 +135,7 @@ func Run() {
 	wd, _ := os.Getwd()
 	c := Call{Args: args, Dir: wd, Stdin: len(in)}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "HERDR_") || strings.HasPrefix(kv, "PWD=") {
+		if strings.HasPrefix(kv, strings.ToUpper(name)+"_") || strings.HasPrefix(kv, "PWD=") {
 			c.Env = append(c.Env, kv)
 		}
 	}
@@ -147,6 +160,9 @@ func Run() {
 
 // answer is the next answer for args.
 func answer(dir string, args []string) Answer {
+	for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+		args = args[1:]
+	}
 	for n := len(args); n > 0; n-- {
 		p := filepath.Join(dir, file(strings.Join(args[:n], " ")))
 		b, err := os.ReadFile(p)
