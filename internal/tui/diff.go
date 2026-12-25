@@ -510,7 +510,7 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	if f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" && !f.PathAltered {
 		files = tDiffKeyPreview
 	}
-	// Another person's pull request (openspec/changes/tui-ask-thread design.md 2.1): c is
+	// Another person's pull request (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 2.1): c is
 	// the draft to send and i asks on the line, said so side by side.
 	theirs := m.asksOnLines()
 	ask := line && m.canAskOnLine()
@@ -928,7 +928,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	}
 	if s == "i" && at == nil && m.asksOnLines() {
 		// Off the threads of another person's pull request: a question only thread on the
-		// line (openspec/changes/tui-ask-thread design.md 3.1).
+		// line (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1).
 		return m.openLineQuestion()
 	}
 	switch s {

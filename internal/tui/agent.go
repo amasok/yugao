@@ -770,7 +770,7 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 	case "i":
 		if d := m.dview; m.asksOnLines() && m.diffFile() != nil && d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 			// A line of another person's pull request: a question only thread, with the pane
-			// or without (openspec/changes/tui-ask-thread design.md 3.1, decision 4).
+			// or without (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1, decision 4).
 			return m.openLineQuestion(), true
 		}
 		return m.sayOnLine(), true

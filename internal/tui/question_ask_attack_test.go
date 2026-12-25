@@ -15,7 +15,7 @@ import (
 )
 
 // The edges of i on a line of another person's pull request
-// (openspec/changes/tui-ask-thread design.md 3 章).
+// (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3 章).
 
 // Which threads i goes on with: only a question not resolved, not outdated, now on the very
 // lines; the newest, and of two of the same time the later in the list.

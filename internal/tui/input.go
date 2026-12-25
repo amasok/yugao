@@ -41,7 +41,7 @@ const (
 	// the screen of a rewrite, edit.go): written as the user's, sent only once approved.
 	inPREdit
 	// inQuestion is a new question only thread on lines of another person's pull request (i
-	// on the diff, openspec/changes/tui-ask-thread design.md 3 章): a talk with the agent
+	// on the diff, openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3 章): a talk with the agent
 	// from its first word, never sent to GitHub.
 	inQuestion
 )
@@ -256,7 +256,7 @@ func (m *Model) openLineDraft() tea.Cmd {
 }
 
 // asksOnLines reports whether i off the threads of the diff asks on its lines: the open
-// change is another person's pull request (openspec/changes/tui-ask-thread design.md 3.1;
+// change is another person's pull request (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1;
 // one's own keeps c for a thread on a line).
 func (m *Model) asksOnLines() bool {
 	return m.ov != nil && isTheirs(m.ov.BoardItem)
@@ -269,7 +269,7 @@ func (m *Model) canAskOnLine() bool {
 }
 
 // openLineQuestion opens the textarea, under the line (or range) the cursor is on, for a
-// question only thread of another person's pull request (i, openspec/changes/tui-ask-thread
+// question only thread of another person's pull request (i, openspec/changes/archive/2026-12-25-tui-ask-thread
 // design.md 3 章): a talk with the agent that GitHub never gets. With one not resolved on
 // the same lines, what is written goes on with the newest of them. The lines are checked as
 // a comment's on one's own change (openLineComment); a narrowed range takes them when the

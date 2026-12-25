@@ -175,7 +175,7 @@ func TestQuestionOnScreens(t *testing.T) {
 }
 
 // i on a line of another person's pull request makes a question only thread
-// (openspec/changes/tui-ask-thread design.md 2・3 章).
+// (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 2・3 章).
 
 // askRec records the writes of the diff of another person's pull request.
 type askRec struct {
@@ -509,7 +509,7 @@ func TestAskLeavesOwnChangeAndC(t *testing.T) {
 }
 
 // hintCasesAsk are the keys' lines of the diff of another person's pull request
-// (openspec/changes/tui-ask-thread design.md 2.1).
+// (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 2.1).
 func hintCasesAsk() []hintCase {
 	sample := []readmodel.DiffFile{sampleFile()}
 	theirs := func(mods ...func(m *Model)) func(t *testing.T, l i18n.Lang, w, h int) *Model {

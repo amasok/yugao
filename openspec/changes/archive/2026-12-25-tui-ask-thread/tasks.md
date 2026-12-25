@@ -9,6 +9,6 @@
 - [x] 1.3 文言: `internal/tui/text_read.go` (`c 送る下書き`・`i 質問だけ`・「差分の行の上で i を押してください」)、`text_frame.go` か `diff_tree.go` (入力欄の枠の頭。`tQuestionOnly` を使う)、`help_screens_text.go` の `tDiffHelp` (日本語と英語)
 - [x] 1.4 テスト (`internal/tui`。`question_test.go` に足す): design.md 7 章。幅 80 の案内のテスト (今の表) に、ほかの人の PR の場面を足す
 - [x] 1.5 文書: `docs/tui.md` (質問だけのスレッド・キーの表の差分・下のキーの案内・差分の横の会話) と `docs/en/tui.md`、`docs/mcp.md`・`docs/chrome.md` と英語版 (TUI でも作れること)、`go run -C scripts/helpkeys .` で `docs/guide/keys.md` と英語版
-- [ ] 1.6 仕上げ: archive と `npm run -s spec:validate`
+- [x] 1.6 仕上げ: archive と `npm run -s spec:validate`
 
 取り込んだあとに、リーダーがデザインカンプ (リポジトリの外) の差分の画面と入力欄を直す。レビューでは、design.md 2 章のモックと実際の画面を照合する。
