@@ -943,9 +943,12 @@ func folderOf(list PaneList, terminal string) string {
 // The agents' word: a mark and an order on the screen, never where the line goes.
 func (d *NudgeDesk) gotOn(ask NudgeAsk, list PaneList) string {
 	var at time.Time
-	terminal := ""
+	terminal, socket := "", list.Socket
+	if socket == "" {
+		socket = list.Server
+	}
 	for _, w := range d.o.Watches() {
-		if w.Pane == "" || w.Socket != list.Server || w.Change != ask.Change || !SameScope(w.Scope, ask.Scope) || !w.Got.After(at) {
+		if w.Pane == "" || w.Socket != socket || w.Change != ask.Change || !SameScope(w.Scope, ask.Scope) || !w.Got.After(at) {
 			continue
 		}
 		for _, p := range list.Panes {

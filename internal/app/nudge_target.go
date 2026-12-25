@@ -48,6 +48,9 @@ func (s PaneStatus) free() bool { return s == PaneIdle || s == PaneDone }
 // PaneList is the screens of one server. Whole is false when some may be left out.
 type PaneList struct {
 	Server string
+	// Socket is the server as the programs on its screens are told of it (Watch.Socket);
+	// "" when that is Server itself.
+	Socket string
 	Panes  []Pane
 	Whole  bool
 }
