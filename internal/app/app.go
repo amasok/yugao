@@ -324,6 +324,8 @@ type Tx interface {
 	// PutArtifacts writes a reading of the artifacts: its result always, the copies when it
 	// succeeded (keeping what was handed), the deletions when it saw them all.
 	PutArtifacts(changeID review.ChangeID, read review.ArtifactsRead, viewer int64, at time.Time) error
+	// PutArtifactCopy writes the copy of the one artifact the user put (artifact_send.go).
+	PutArtifactCopy(changeID review.ChangeID, a review.Artifact) error
 	// SetArtifactHanded records the user's handing of an artifact to the agent (mark "":
 	// takes it away).
 	SetArtifactHanded(changeID review.ChangeID, ghID int64, mark string, at time.Time) error

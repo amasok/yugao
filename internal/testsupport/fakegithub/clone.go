@@ -51,12 +51,12 @@ func (s *Server) Clone(t testing.TB) (c *Server, pulls *Pulls, err error) {
 	if !ok {
 		return nil, nil, errors.New("fakegithub: Clone of a server with wrappers (Wrap)")
 	}
-	if !slices.Equal(patterns, []string{"POST /graphql", artifactsRoute}) {
+	if !slices.Equal(patterns, append([]string{"POST /graphql"}, artifactRoutes...)) {
 		return nil, nil, errors.New("fakegithub: Clone of a server with routes set by the test (Handle)")
 	}
 	c = &Server{Server: h, t: t, answers: answers, funcs: map[string]func(Query) answer{}, cuts: cuts, queries: queries}
 	c.Handle("POST /graphql", c.graphql)
-	c.Handle(artifactsRoute, c.listArtifacts)
+	c.handleArtifacts()
 	if p != nil {
 		c.servePulls(p)
 	}

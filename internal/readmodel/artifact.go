@@ -72,6 +72,17 @@ type Artifacts struct {
 	// GitHub. CanPropose tells the user's side whether one may be put on this change.
 	Drafts     []ArtifactDraft `json:"drafts,omitempty"`
 	CanPropose bool            `json:"-"`
+	// Left are the names whose approval is not finished though its proposal is gone
+	// (withdrawn after the approval): the user's side can throw them away.
+	Left []ArtifactDraft `json:"-"`
+}
+
+// ArtifactOp is how the last approval of putting an artifact stands while it is not
+// finished: State is the operation's (pending, sending, held or failed), Reason why it did
+// not go on (the user's side only).
+type ArtifactOp struct {
+	State  string
+	Reason termsafe.Text
 }
 
 // PRArtifacts is the pull request's artifacts in a change's detail: counts only.
@@ -82,6 +93,11 @@ type PRArtifacts struct {
 	OKAt      string `json:"ok_at,omitempty"` // when a reading last succeeded: the counts' time
 	// Drafts counts the proposals of artifacts to put (design-write.md 3 章).
 	Drafts int `json:"drafts,omitempty"`
+	// Failed, Held and Waiting count the approvals to put one that are not finished (the
+	// user's side only).
+	Failed  int `json:"-"`
+	Held    int `json:"-"`
+	Waiting int `json:"-"`
 }
 
 // ArtifactDraft is the proposal of an artifact to put on the change's own pull request
@@ -101,6 +117,11 @@ type ArtifactDraft struct {
 	// ByUser: the user wrote or changed it last (an agent can then neither replace nor
 	// withdraw it).
 	ByUser bool `json:"by_user,omitempty"`
+	// Mark is the version shown (review.ArtifactDraft.Mark; "" when there is no proposal),
+	// which the user's side hands back with what it writes over or throws away; Op its
+	// approval when one is not finished (nil: none).
+	Mark string      `json:"-"`
+	Op   *ArtifactOp `json:"-"`
 }
 
 // ArtifactOne is what reading one artifact gives: the artifact of a number (its fields as
@@ -134,7 +155,7 @@ func FromArtifactDraft(d review.ArtifactDraft, replaces int, withBody bool) Arti
 	out := ArtifactDraft{
 		Name: termsafe.TextOf(d.Name), Type: review.ArtifactMarkdown, BodyBytes: len(d.Body),
 		ProposedBy: termsafe.String(string(d.ProposedBy)), CreatedAt: timeText(d.CreatedAt), UpdatedAt: timeText(d.UpdatedAt),
-		Replaces: replaces, ByUser: d.ProposedBy.IsUser(),
+		Replaces: replaces, ByUser: d.ProposedBy.IsUser(), Mark: d.Mark(),
 	}
 	if withBody {
 		out.Body = termsafe.TextOf(d.Body)

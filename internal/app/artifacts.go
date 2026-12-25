@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -186,9 +187,14 @@ func artifactsOf(tx ReadTx, id review.ChangeID, viewer actor.Actor, withBody boo
 		}
 	}
 	// The proposals (design-write.md 3.3): text written here, the user's and the agents'.
-	if out.Drafts, err = artifactDraftsOf(tx, id, as, state.ViewerID); err != nil {
+	if out.Drafts, err = artifactDraftsOf(tx, id, as, state.ViewerID); err != nil || agent {
 		return out, err
 	}
+	s, err := readOps(tx, id)
+	if err != nil {
+		return out, err
+	}
+	withArtifactOps(&out, s)
 	return out, nil
 }
 
@@ -280,10 +286,26 @@ func (q *Query) prArtifacts(tx ReadTx, id review.ChangeID, viewer actor.Actor) (
 	if err != nil {
 		return nil, err
 	}
-	if count == 0 && drafts == 0 {
+	out := &readmodel.PRArtifacts{Count: count, NotHanded: notHanded, Drafts: drafts}
+	if !viewer.IsAgent() {
+		s, err := readOps(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range s.artifacts {
+			switch o.State {
+			case outbox.Failed:
+				out.Failed++
+			case outbox.Held:
+				out.Held++
+			case outbox.Pending, outbox.Sending:
+				out.Waiting++
+			}
+		}
+	}
+	if count == 0 && drafts == 0 && out.Failed+out.Held+out.Waiting == 0 {
 		return nil, nil
 	}
-	out := &readmodel.PRArtifacts{Count: count, NotHanded: notHanded, Drafts: drafts}
 	if ok {
 		var read readmodel.Artifacts
 		read.FromArtifactRead(state)

@@ -112,6 +112,7 @@ var (
 	tArtDraftMany      = i18n.New("artifact を付ける案は、1 つの変更に %d までです", "a change keeps at most %d proposals of artifacts")
 	tArtDraftByUser    = i18n.New("ユーザーが書いた artifact の案は、エージェントからは置き換えも取り下げもできません", "a proposal of an artifact the user wrote cannot be replaced or withdrawn by an agent")
 	tNoArtDraft        = i18n.New("その名前の artifact の案はありません", "there is no proposal of an artifact of that name")
+	tArtDraftMoved     = i18n.New("画面に出した後に案が変わりました (書き換えても捨ててもいません)。読み直したので、確かめてください", "the proposal changed after it was shown (it was neither written over nor discarded): it was read again, check it")
 	tArtPRNotOpen      = i18n.New("PR が開いていないので、artifact の案は置けません", "the PR is not open: no artifact can be proposed")
 	tArtRedraftOther   = i18n.New("ほかの人が書いたか最後に直した artifact (と Markdown でないもの) は、付け直しの初めの値にできません", "an artifact another person wrote or changed last (or one that is not Markdown) cannot start a proposal")
 	tArtRedraftInexact = i18n.New("全文を写していないので、付け直しの初めの値にできません", "the copy is not the whole text: it cannot start a proposal")

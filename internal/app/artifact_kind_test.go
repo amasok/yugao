@@ -257,9 +257,9 @@ func TestPendingArtifactBlocksTheOthers(t *testing.T) {
 	})
 }
 
-// The overview's r and x reach a failed put_artifact too, and it keeps a change from being
-// taken away while it may be sent again.
-func TestRetryAndDiscardReachArtifacts(t *testing.T) {
+// The overview's r and x do not reach a put_artifact, which the overview does not show one
+// by one: the artifacts' screen's own do (RetryArtifact, DiscardArtifact), a name at a time.
+func TestRetryAndDiscardLeaveArtifacts(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := mergeable(t)
@@ -268,7 +268,16 @@ func TestRetryAndDiscardReachArtifacts(t *testing.T) {
 	if err := f.publish.Retry(ctx, pubAgent, f.change); !errors.Is(err, actor.ErrUserOnly) {
 		t.Fatalf("an agent retried: %v", err)
 	}
-	if err := f.publish.Retry(ctx, pubUser, f.change); err != nil {
+	if err := f.publish.Retry(ctx, pubUser, f.change); !errors.Is(err, ErrNothingToRetry) {
+		t.Fatalf("the overview's retry: %v", err)
+	}
+	if err := f.publish.Discard(ctx, pubUser, f.change); !errors.Is(err, ErrNothingToDiscard) {
+		t.Fatalf("the overview's discard: %v", err)
+	}
+	if got := f.artifactOps(t); got != "failed,held" {
+		t.Fatalf("after the overview's: %s", got)
+	}
+	if err := f.publish.RetryArtifact(ctx, pubUser, f.change, "report"); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 	if got := f.artifactOps(t); got != "pending,held" {
@@ -279,13 +288,13 @@ func TestRetryAndDiscardReachArtifacts(t *testing.T) {
 		t.Error("the merge opens while the artifact is to be sent")
 	}
 	f.exec(t, `UPDATE outbox SET state = 'failed' WHERE id = 'op_art1'`)
-	if err := f.publish.Discard(ctx, pubUser, f.change); err != nil {
+	if err := f.publish.DiscardArtifact(ctx, pubUser, ArtifactDrop{Change: f.change, Name: "report"}); err != nil {
 		t.Fatalf("discard: %v", err)
 	}
-	if got := f.artifactOps(t); got != "discarded,discarded" {
+	if got := f.artifactOps(t); got != "discarded,held" {
 		t.Errorf("after the discard: %s", got)
 	}
-	if err := f.publish.Discard(ctx, pubUser, f.change); !errors.Is(err, ErrNothingToDiscard) {
+	if err := f.publish.DiscardArtifact(ctx, pubUser, ArtifactDrop{Change: f.change, Name: "report"}); !errors.Is(err, ErrNothingToDiscard) {
 		t.Errorf("a second discard: %v", err)
 	}
 }
