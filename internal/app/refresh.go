@@ -73,6 +73,14 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id review.ChangeID
 			return nil, err
 		}
 		if !p.write {
+			if p.setUnder {
+				// Only the lower layer's head moved. A value read off the store and git:
+				// when it cannot be written now, the next refresh writes it.
+				_ = d.store.Update(ctx, func(tx Tx) error {
+					_, err := tx.SetChangeUnder(id, p.from.HeadOID, p.under)
+					return err
+				})
+			}
 			if !p.read {
 				return nil, nil
 			}
@@ -115,15 +123,84 @@ type headPlan struct {
 	// write): the TUI writes it again in its write transaction, a screen that writes
 	// nothing lays it over the links it reads (linkPlan.overlay).
 	links *linkPlan
+	// under is the lower layer's head last seen in the change's history as the refresh
+	// would leave it (underPlan), setUnder whether that is another than the change has.
+	under    string
+	setUnder bool
 }
 
 // on is change c with the head and merge-base p would write (c itself when p writes
 // nothing): what a screen that does not write reads the change as.
 func (p *headPlan) on(c review.Change) review.Change {
-	if p != nil && p.write && p.id == c.ID {
-		c.HeadOID, c.BaseOID = p.head, p.base
+	if p != nil && p.id == c.ID {
+		if p.write {
+			c.HeadOID, c.BaseOID = p.head, p.base
+		}
+		if p.setUnder {
+			c.UnderOID = p.under
+		}
 	}
 	return c
+}
+
+// underPlan is the lower layer's head last seen in change c's history, as a refresh that
+// read head and the merge-base base leaves it (openspec/changes/stacked-prs design.md
+// 3.1), and whether it is another than c has. With a lower layer (a live change of this
+// store whose head branch is c's base) whose head is in c's history, it is that head;
+// else what c has stays. With none, what c has is emptied when c's history no longer has
+// it (c was stacked again) or the base has it (it went into the trunk as it was); a base
+// that is the branch of a change closed here is no trunk, and what c has stays. What git
+// cannot tell (a commit not here) changes nothing.
+func underPlan(ctx context.Context, st ReadStore, git Git, c review.Change, head, base string) (string, bool) {
+	var lower review.Change
+	var live, was bool
+	err := st.View(ctx, func(tx ReadTx) error {
+		cs, err := tx.ChangesByHead(c.BaseBranch)
+		if err != nil {
+			return err
+		}
+		for _, x := range cs {
+			if x.ID == c.ID || x.HeadRepo != "" {
+				continue
+			}
+			if x.State == review.StateClosed {
+				was = true
+				continue
+			}
+			// One's own before another person's of the same branch name.
+			if !live || (lower.IsTheirs() && !x.IsTheirs()) {
+				lower, live = x, true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return c.UnderOID, false
+	}
+	under := c.UnderOID
+	switch {
+	case live:
+		if !review.ValidOID(lower.HeadOID) {
+			break
+		}
+		if in, err := git.IsAncestor(ctx, lower.HeadOID, head); err == nil && in {
+			under = lower.HeadOID
+		}
+	case was:
+	case under != "":
+		in, err := git.IsAncestor(ctx, under, head)
+		if err != nil {
+			break
+		}
+		if !in {
+			under = ""
+			break
+		}
+		if landed, err := git.IsAncestor(ctx, under, base); err == nil && landed {
+			under = ""
+		}
+	}
+	return under, under != c.UnderOID
 }
 
 // linksOf is the fix links of thread threadID as p would leave them.
@@ -189,6 +266,10 @@ func refreshPlanOn(ctx context.Context, st ReadStore, git Git, remote string, id
 		}
 		p.refs, p.complete = review.TrailerRefs(p.commits, &p.w)
 	}
+	if onBase == "" {
+		// Aligning the base leaves the lower layer's head as it is (design-base.md 5 章).
+		p.under, p.setUnder = underPlan(ctx, st, git, c, p.head, p.base)
+	}
 	if p.theirs && p.head == c.HeadOID && p.base == c.BaseOID {
 		return p, nil
 	}
@@ -251,6 +332,11 @@ func (p *headPlan) apply(tx Tx, by actor.Actor, now time.Time) error {
 		return err
 	} else if !ok {
 		return errRetry
+	}
+	if p.setUnder {
+		if _, err := tx.SetChangeUnder(id, p.head, p.under); err != nil {
+			return err
+		}
 	}
 	ths, err := tx.Threads(id)
 	if err != nil {

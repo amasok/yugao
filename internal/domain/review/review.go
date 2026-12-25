@@ -61,10 +61,16 @@ type Change struct {
 	// HeadRepo is the head's repository ("owner/name") of another person's pull request
 	// from a fork (ForkHead), "" when the head is in the pull request's repository or not
 	// known. It is shown only (HeadLabel): never in the signed link nor compared with GitHub.
-	HeadRepo    string
-	StartOID    string // the head when the review started
-	BaseOID     string // the merge-base of the base and the head
-	HeadOID     string
+	HeadRepo string
+	StartOID string // the head when the review started
+	BaseOID  string // the merge-base of the base and the head
+	HeadOID  string
+	// UnderOID is the head of the layer under this one (stack.go) that was last seen in
+	// this change's history ("" for none, and for a change older than the column): what a
+	// refresh writes, and what tells that the change is to be stacked again.
+	UnderOID string
+	// Stack is GitHub's stack the pull request was in when last synced (zero: none).
+	Stack       StackRef
 	ReviewedOID string // the head the user saw when last handing off ("" before the first)
 	Turn        Turn
 	Round       int

@@ -28,7 +28,7 @@ func crossMerged(ctx context.Context, tx *sql.Tx) ([]review.CrossMerged, error) 
 	for _, q := range []string{from, from + ` AND ` + leftMerged} {
 		rows, err := tx.QueryContext(ctx, `SELECT `+txt("c.id", "64")+`, `+txt("c.head_branch", "?1")+`, `+txt("c.base_branch", "?1")+`,
   `+txt("c.title", "?1")+`, CASE WHEN typeof(c.round) = 'integer' THEN c.round ELSE -1 END,
-  CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.updated_at", "64")+`
+  CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.updated_at", "64")+`, `+layerCols("c.")+`
 `+q+` ORDER BY c.updated_at DESC, c.id LIMIT ?2`, maxCrossText, review.MaxCrossMerged)
 		if err != nil {
 			return nil, err
@@ -36,10 +36,12 @@ func crossMerged(ctx context.Context, tx *sql.Tx) ([]review.CrossMerged, error) 
 		for rows.Next() {
 			m := review.CrossMerged{CrossChange: review.CrossChange{State: "closed", PRState: review.PRMerged}}
 			var updated string
-			if err := rows.Scan(&m.ID, &m.Head, &m.Base, &m.Title, &m.Round, &m.PRNumber, &updated); err != nil {
+			var l layerScan
+			if err := rows.Scan(append([]any{&m.ID, &m.Head, &m.Base, &m.Title, &m.Round, &m.PRNumber, &updated}, l.dest()...)...); err != nil {
 				rows.Close()
 				return nil, err
 			}
+			m.Layer = l.layer()
 			if seen[m.ID] {
 				continue
 			}

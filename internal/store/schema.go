@@ -1009,6 +1009,15 @@ SELECT approval_id, credential_id, challenge_input, client_data_json, authentica
 FROM web_approvals;
 DROP TABLE web_approvals;
 ALTER TABLE web_approvals_v2 RENAME TO web_approvals;`,
+
+	// 37: what a change stacked on another keeps (openspec/changes/stacked-prs design.md
+	// 3.1): the lower layer's head last seen in its history ('' for none), and GitHub's
+	// stack its pull request was in when last synced (0 for none). Only columns with a
+	// default: every row there stays as it is.
+	`ALTER TABLE changes ADD COLUMN under_oid TEXT NOT NULL DEFAULT '';
+ALTER TABLE changes ADD COLUMN stack_number INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_size INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

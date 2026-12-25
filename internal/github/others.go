@@ -49,6 +49,10 @@ type OtherPull struct {
 	// Reviews and Comments are how many reviews and comments the pull request has: of the
 	// search of the viewer's own pull requests only (0 elsewhere).
 	Reviews, Comments int
+	// HeadRefOID is the head's commit, Stack GitHub's stack the pull request is in (the
+	// zero value: none; openspec/changes/stacked-prs design-github.md 1.1).
+	HeadRefOID string
+	Stack      PullStack
 }
 
 // RepoPulls is a repository's open pull requests, the newest first.
@@ -66,7 +70,7 @@ type RepoBatch struct {
 	Rate  RateLimit
 }
 
-const pullFields = `number title isDraft updatedAt headRefName baseRefName isCrossRepository author { login __typename }`
+const pullFields = `number title isDraft updatedAt headRefName headRefOid baseRefName isCrossRepository author { login __typename } ` + stackFields
 
 const repoPullsFragment = `fragment repoPulls on Repository {
   nameWithOwner
@@ -112,8 +116,10 @@ type pullJSON struct {
 			} `json:"requestedReviewer"`
 		} `json:"nodes"`
 	} `json:"reviewRequests"`
-	Reviews  *totalCount `json:"reviews"`
-	Comments *totalCount `json:"comments"`
+	Reviews    *totalCount `json:"reviews"`
+	Comments   *totalCount `json:"comments"`
+	HeadRefOID string      `json:"headRefOid"`
+	stackJSON
 }
 
 type totalCount struct {
@@ -140,6 +146,8 @@ func (p pullJSON) pull() OtherPull {
 		Author:            p.Author,
 		Reviews:           p.Reviews.count(),
 		Comments:          p.Comments.count(),
+		HeadRefOID:        p.HeadRefOID,
+		Stack:             p.pullStack(),
 	}
 	if p.Repository != nil {
 		out.Repo = p.Repository.NameWithOwner

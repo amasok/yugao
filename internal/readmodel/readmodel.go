@@ -434,6 +434,9 @@ type ChangeSummary struct {
 	// (#367, openspec/changes/stacked-prs design-base.md 2 章); nil when it did not. Nothing is
 	// prepared or sent for the change while it is there.
 	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
+	// Stack is the stack the change is a layer of (stack.go, openspec/changes/stacked-prs
+	// design.md 3.3); nil when it is in none.
+	Stack *Stack `json:"stack,omitempty"`
 }
 
 // BaseMoved is a base GitHub changed: From the base the change records, To GitHub's now, a

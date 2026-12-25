@@ -108,6 +108,10 @@ type CrossRepo struct {
 	Reviews       map[string]ReviewMark `json:"-"`
 	ReviewsFailed bool                  `json:"-"`
 	ReviewsMore   bool                  `json:"-"`
+	// StackEntries are the layers the store gives for joining the stacks (stack.go,
+	// openspec/changes/stacked-prs design.md 2.1): its live changes and those merged within
+	// review.MergedShown. StackRepos joins them, with GitHub's lists when they were read.
+	StackEntries []StackEntry `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.
@@ -231,6 +235,8 @@ type CrossRow struct {
 	// BaseMoved: GitHub changed the pull request's base (#367, ChangeSummary.BaseMoved); nil
 	// when it did not.
 	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
+	// Stack is the stack the change is a layer of (stack.go; nil when it is in none).
+	Stack *Stack `json:"stack,omitempty"`
 
 	Mark string `json:"mark"`
 	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
@@ -490,6 +496,11 @@ type OtherPR struct {
 	UpdatedAt   time.Time       `json:"updated_at"`
 	// Scope is the registration's GitHub owner/name it was read for (not printed).
 	Scope string `json:"-"`
+	// What joins it to a stack (review.OtherPR's; not printed: the stack is the changes').
+	Head, Base termsafe.Text   `json:"-"`
+	Fork       bool            `json:"-"`
+	HeadOID    string          `json:"-"`
+	Stack      review.StackRef `json:"-"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -557,6 +568,10 @@ type MinePR struct {
 	Comments int `json:"comments"`
 	// Scope is the registration's GitHub owner/name it was read for (not printed).
 	Scope string `json:"-"`
+	// What joins it to a stack besides its branches (review.MinePR's; not printed).
+	Fork    bool            `json:"-"`
+	HeadOID string          `json:"-"`
+	Stack   review.StackRef `json:"-"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -579,7 +594,18 @@ func MinePROf(repo string, p review.MinePR) MinePR {
 		UpdatedAt: p.UpdatedAt,
 		Reviews:   max(p.Reviews, 0),
 		Comments:  max(p.Comments, 0),
+		Fork:      p.Fork,
+		HeadOID:   stackOID(p.HeadOID),
+		Stack:     review.StackRefOf(p.Stack.Number, p.Stack.Position, p.Stack.Size),
 	}
+}
+
+// stackOID is s when it is a commit's id, else "".
+func stackOID(s string) string {
+	if review.ValidOID(s) {
+		return s
+	}
+	return ""
 }
 
 // safeMinePR is p made safe again (it may not have come through MinePROf).
@@ -597,6 +623,9 @@ func safeMinePR(p MinePR) MinePR {
 		Reviews:   max(p.Reviews, 0),
 		Comments:  max(p.Comments, 0),
 		Scope:     p.Scope,
+		Fork:      p.Fork,
+		HeadOID:   stackOID(p.HeadOID),
+		Stack:     review.StackRefOf(p.Stack.Number, p.Stack.Position, p.Stack.Size),
 	}
 }
 
@@ -943,7 +972,9 @@ type CrossSync struct {
 func OtherPROf(repo string, p review.OtherPR) OtherPR {
 	out := OtherPR{Repo: repo, Number: p.Number, Title: termsafe.VisibleText(p.Title).Clip(256),
 		Author: termsafe.VisibleText(p.Author).Clip(64), Draft: p.Draft, Ask: string(p.Ask),
-		TeamsKnown: p.TeamsKnown, TeamUnsure: p.TeamUnsure, UpdatedAt: p.UpdatedAt}
+		TeamsKnown: p.TeamsKnown, TeamUnsure: p.TeamUnsure, UpdatedAt: p.UpdatedAt,
+		Head: termsafe.VisibleText(p.Head).Clip(256), Base: termsafe.VisibleText(p.Base).Clip(256),
+		Fork: p.Fork, HeadOID: stackOID(p.HeadOID), Stack: review.StackRefOf(p.Stack.Number, p.Stack.Position, p.Stack.Size)}
 	for _, t := range p.Teams {
 		out.Teams = append(out.Teams, termsafe.VisibleText(t).Clip(256))
 	}
