@@ -9,6 +9,33 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
+// GitHub said the merge failed, so it is not at it: sent again after a commit here, it is
+// held at once, and can be thrown away.
+func TestStackMergeFailedThenChanged(t *testing.T) {
+	t.Parallel()
+	f := stacked(t)
+	f.approveStack(t, 2)
+	f.send(t)
+	f.hub.FailMerge("a check failed")
+	f.send(t)
+	f.wantOp(t, "failed", "a check failed")
+	f.repo.Git("checkout", "-q", "feat/y")
+	f.repo.Write("more.txt", "a\n")
+	f.repo.Commit("more")
+	f.repo.Git("checkout", "-q", "main")
+	if err := f.s.Publish.Retry(ctx, user, f.ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t)
+	f.wantOp(t, "held", "")
+	if n := len(f.hub.Asks()); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	if err := f.s.Publish.Discard(ctx, user, f.ids[1]); err != nil {
+		t.Errorf("not discarded: %v", err)
+	}
+}
+
 // The answer to the asking was lost and then something changed: GitHub may be at the merge,
 // so the operation waits, cannot be thrown away, and ends by what the pull requests say
 // (openspec/changes/stacked-prs design-github.md 3.4).

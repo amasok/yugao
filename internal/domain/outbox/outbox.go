@@ -673,9 +673,13 @@ func (o *Op) count(msg string, now time.Time) {
 	o.touch(now)
 }
 
-// Refuse is GitHub (or git) refusing the operation: failed, with why.
+// Refuse is GitHub (or git) refusing the operation: failed, with why. GitHub is no longer at
+// a stack's merge then: what it waited for is over.
 func (o *Op) Refuse(msg string, now time.Time) {
 	o.State = Failed
+	if o.Merge != nil && o.Merge.IsStack() {
+		o.Verify = false
+	}
 	o.Result.Message = clipMsg(msg)
 	o.touch(now)
 }
