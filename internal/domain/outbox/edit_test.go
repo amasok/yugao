@@ -209,7 +209,7 @@ func TestEditCheck(t *testing.T) {
 		"title only, after": {func() EditPayload { q := p; q.SetBody, q.BeforeBody, q.AfterBody = false, "", ""; return q }(),
 			func() EditSeen { s := ok; s.Title, s.Body = after, other; return s }(), Sent, true, ""},
 	} {
-		r, decided := EditCheck(tc.p, tc.s)
+		r, decided := EditCheck(tc.p, tc.s, "")
 		if decided != tc.decided || (decided && (r.Outcome != tc.outcome || r.Message != tc.msg)) {
 			t.Errorf("%s: %+v %v", name, r, decided)
 		}
@@ -218,8 +218,77 @@ func TestEditCheck(t *testing.T) {
 		}
 	}
 	failed := &Report{Outcome: NotSent, Message: "offline"}
-	if r, decided := EditCheck(p, EditSeen{Failed: failed}); !decided || r != *failed {
+	if r, decided := EditCheck(p, EditSeen{Failed: failed}, ""); !decided || r != *failed {
 		t.Errorf("failed read: %+v %v", r, decided)
+	}
+}
+
+// GitHub changed the pull request's base (#367): the rewrite is thrown away, but only when
+// it is not there already, and a pull request gone or closed is said as before.
+func TestEditCheckBaseMoved(t *testing.T) {
+	p := editPayload()
+	before, after, other := FieldSeen{IsBefore: true}, FieldSeen{IsAfter: true}, FieldSeen{}
+	on := func(title, body FieldSeen, state, base string) EditSeen {
+		return EditSeen{Found: true, NodeID: "PR_7", State: state, Title: title, Body: body, BaseBranch: base}
+	}
+	for name, tc := range map[string]struct {
+		s       EditSeen
+		outcome Outcome
+		decided bool
+	}{
+		"same base":                {on(before, before, "OPEN", "feat/lower"), 0, false},
+		"base moved":               {on(before, before, "OPEN", "main"), BaseMoved, true},
+		"base not read":            {on(before, before, "OPEN", ""), BaseMoved, true},
+		"base moved, sent already": {on(after, after, "OPEN", "main"), Sent, true},
+		"base moved, text moved":   {on(other, before, "OPEN", "main"), BaseMoved, true},
+		"base moved, partly sent":  {on(after, before, "OPEN", "main"), BaseMoved, true},
+		"base moved, closed":       {on(before, before, "CLOSED", "main"), Moved, true},
+		"base moved, another node": {EditSeen{Found: true, NodeID: "PR_8", State: "OPEN", BaseBranch: "main"}, Moved, true},
+	} {
+		r, decided := EditCheck(p, tc.s, "feat/lower")
+		if decided != tc.decided || (decided && r.Outcome != tc.outcome) {
+			t.Errorf("%s: %+v %v", name, r, decided)
+		}
+		if r.Outcome == BaseMoved && r.Message != tBaseMoved.In(i18n.Default()) {
+			t.Errorf("%s: message %q", name, r.Message)
+		}
+	}
+}
+
+func TestBaseCheck(t *testing.T) {
+	if r, decided := BaseCheck("main", "main"); decided {
+		t.Errorf("same base decided: %+v", r)
+	}
+	for _, gh := range []string{"release", "", "Main", "main "} {
+		r, decided := BaseCheck("main", gh)
+		if !decided || r.Outcome != BaseMoved || r.Message == "" {
+			t.Errorf("%q: %+v %v", gh, r, decided)
+		}
+	}
+	// It is never applied to one operation: the sender discards it with its approval.
+	o := Op{State: Pending}
+	if err := o.Apply(Report{Outcome: BaseMoved}, time.Unix(0, 0)); err != ErrNotApplied || o.State != Pending {
+		t.Errorf("apply: %v, state %s", err, o.State)
+	}
+}
+
+func TestTriedAndNote(t *testing.T) {
+	if (Op{State: Pending}).Tried() {
+		t.Error("a new operation counts as tried")
+	}
+	for name, o := range map[string]Op{
+		"to verify":  {Verify: true},
+		"counted":    {Attempts: 1},
+		"first sent": {FirstSentAt: time.Unix(1, 0)},
+	} {
+		if !o.Tried() {
+			t.Errorf("%s: not tried", name)
+		}
+	}
+	o := Op{}
+	o.Note(strings.Repeat("あ", MaxMessage+10))
+	if n := len([]rune(o.Result.Message)); n > MaxMessage {
+		t.Errorf("note of %d characters kept", n)
 	}
 }
 

@@ -458,6 +458,20 @@ func (p *sender) sendPublishRequest(ctx context.Context, j sendJob) (bool, strin
 		// The create's result is not signed: it only has to agree with the signed link.
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tOtherPR.In(i18n.Default())}, res)
 	}
+	// Not to a pull request whose base GitHub changed since it was made (#367,
+	// openspec/changes/stacked-prs design-base.md 3 章): the signed link's pull request is
+	// read, and one not read has no base to compare.
+	var lr linkedLooker = p.remote
+	seen := lr.LookLinked(ctx, j.v, link.NodeID)
+	switch {
+	case seen.Failed != nil:
+		return p.finish(ctx, o, *seen.Failed, res)
+	case !seen.Found || seen.PullRequestID != link.NodeID:
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tPRNotRead.In(i18n.Default())}, res)
+	}
+	if r, moved := outbox.BaseCheck(c.BaseBranch, seen.BaseBranch); moved {
+		return p.finish(ctx, o, r, res)
+	}
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}

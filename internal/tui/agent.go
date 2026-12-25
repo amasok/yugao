@@ -57,6 +57,7 @@ var (
 	tConvLeftSide    = i18n.New("指せるのは head の側 (右) の行だけです。行を指さずに書きます", "only a line of the head's side can be pointed at: written without a line")
 	tConvAskKey      = i18n.New("A agent との会話", "A the conversation with the agent")
 	tConvPaneKeys    = i18n.New("i 今の行について書く  a/e/x 提案", "i write on this line  a/e/x the proposal")
+	tConvPaneKeysAsk = i18n.New("i 質問だけ  a/e/x 提案", "i ask only  a/e/x the proposal")
 )
 
 // convState is the open change's conversation and drafts, read for key (the change and the
@@ -734,7 +735,11 @@ func (m *Model) paneProposal() (readmodel.DraftItem, bool) {
 // proposal waits, a line each (their flows are in the diff; the first, which a/e/x act on,
 // marked), then the change's whole talk.
 func (m *Model) paneLines(w, room int) []string {
-	out := []string{stHeader.Render(cut(" "+tConvTitle.In(m.lang)+"  "+tConvPaneKeys.In(m.lang), w))}
+	keys := tConvPaneKeys
+	if m.asksOnLines() {
+		keys = tConvPaneKeysAsk
+	}
+	out := []string{stHeader.Render(cut(" "+tConvTitle.In(m.lang)+"  "+keys.In(m.lang), w))}
 	if !m.convHere() {
 		return append(out, " "+tConvLoading.In(m.lang))
 	}
@@ -763,6 +768,11 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 	}
 	switch s {
 	case "i":
+		if d := m.dview; m.asksOnLines() && m.diffFile() != nil && d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
+			// A line of another person's pull request: a question only thread, with the pane
+			// or without (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1, decision 4).
+			return m.openLineQuestion(), true
+		}
 		return m.sayOnLine(), true
 	case "a", "e", "x":
 		p, ok := m.paneProposal()

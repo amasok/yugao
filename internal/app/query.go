@@ -27,6 +27,7 @@ type changeView struct {
 	posted   map[review.ThreadID]*review.GHReply   // each thread's latest reply sent (a local line thread's: its line comment)
 	viewer   string                                // the pull request's viewer, as the last sync read it
 	prState  string                                // the pull request's state, as the last sync read it
+	prBase   string                                // the pull request's base on GitHub, as the last sync read it
 	link     *review.LinkProposal                  // the live proposal of linking the change (nil: none)
 	marks    map[review.ThreadID]review.ThreadMark // each thread's marks of the viewer
 	prAuthor string                                // the pull request's author (the viewer, on one's own)
@@ -46,7 +47,13 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 	if v.link != nil {
 		out.LinkProposal = readmodel.FromLinkProposal(*v.link)
 	}
+	out.BaseMoved = v.baseMoved()
 	return out
+}
+
+// baseMoved is the change's base GitHub changed (#367; nil when it did not).
+func (v *changeView) baseMoved() *readmodel.BaseMoved {
+	return readmodel.BaseMovedOf(string(v.change.State), v.prState, v.change.BaseBranch, v.prBase)
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
@@ -327,6 +334,7 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	if ok {
 		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
+		v.prBase = snap.BaseBranch
 		v.resolved = snap.ResolvedBy
 	}
 	if c.IsTheirs() && len(v.posted) > 0 {

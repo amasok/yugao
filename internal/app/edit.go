@@ -215,7 +215,7 @@ func editGate(c review.Change, s opsState, pr prSeen) error {
 	case sending:
 		return review.ErrEditSending
 	}
-	return prOpen(pr)
+	return prOpen(c, pr)
 }
 
 // PrepareEdit is the confirmation screen of rewriting the change's pull request's title
@@ -266,6 +266,9 @@ func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	}
 	if snap.State != review.PROpen {
 		return out, ErrPRNotOpen
+	}
+	if review.BaseDiffers(c.BaseBranch, snap.BaseBranch) { // GitHub changed the base (#367)
+		return out, review.ErrBaseMoved
 	}
 	var edit *review.PREdit
 	var ths []review.Thread
@@ -522,10 +525,11 @@ func (p *sender) sendEdit(ctx context.Context, j sendJob) (bool, string, error) 
 		return done, msg, err
 	}
 	// 1・2. GitHub read again: done when it has the after already, held when it has
-	// neither the before nor the after.
+	// neither the before nor the after, thrown away when GitHub changed its base (#367:
+	// the base of the link, whose signature was checked above).
 	var r EditRemote = p.remote
 	seen := r.PullRequestText(ctx, v)
-	if rep, decided := outbox.EditCheck(*ap, seen); decided {
+	if rep, decided := outbox.EditCheck(*ap, seen, c.BaseBranch); decided {
 		return p.finish(ctx, o, rep, res)
 	}
 	// 5. The rewrite at once (editWrite).

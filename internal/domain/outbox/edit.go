@@ -171,6 +171,8 @@ type EditSeen struct {
 	State       string // OPEN, CLOSED or MERGED
 	Title, Body FieldSeen
 	At          time.Time
+	// BaseBranch is the name of the pull request's base on GitHub now (#367).
+	BaseBranch string
 }
 
 // EditCheck is what the read again of a rewrite's pull request says (design.md 6.1 の 2),
@@ -178,8 +180,10 @@ type EditSeen struct {
 // that reached, or someone made it so), held when the pull request is gone or closed or a
 // field set is neither its before nor its after; decided is false when the rewrite may be
 // sent. A failed read is its report. Its words are in i18n.Default() (kept with the
-// operation).
-func EditCheck(p EditPayload, s EditSeen) (r Report, decided bool) {
+// operation). base is the base of the change's signed link: a pull request open with
+// another base on GitHub now is BaseMoved (#367), said only after the rewrite was not found
+// there already.
+func EditCheck(p EditPayload, s EditSeen, base string) (r Report, decided bool) {
 	l := i18n.Default()
 	if s.Failed != nil {
 		return *s.Failed, true
@@ -204,6 +208,9 @@ func EditCheck(p EditPayload, s EditSeen) (r Report, decided bool) {
 	}
 	if allAfter {
 		return Report{Outcome: Sent, Result: Result{At: s.At}}, true
+	}
+	if r, decided := BaseCheck(base, s.BaseBranch); decided {
+		return r, true
 	}
 	// A field set that is not its before any more (after, or someone else's) holds it: a
 	// part only sent would be sent again over the rest.

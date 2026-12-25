@@ -961,7 +961,7 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 			return ErrUnfinished
 		}
 		// A published change only when its pull request is not open on GitHub, or its link
-		// does not check out (design.md 4.1).
+		// does not check out (design.md 4.1), or GitHub changed its base (#367).
 		st, err := prStateOf(tx, c)
 		if err != nil {
 			return err
@@ -970,7 +970,12 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
-		if err := c.CheckClosable(st, linkVerified(r.verify, c, m)); err != nil {
+		snap, ok, err := tx.PRSnapshot(c.ID)
+		if err != nil {
+			return err
+		}
+		_, moved := review.RemoteBase(c, snap, ok)
+		if err := c.CheckClosable(st, linkVerified(r.verify, c, m), moved); err != nil {
 			return err
 		}
 		if err := c.Close(r.now()); err != nil {

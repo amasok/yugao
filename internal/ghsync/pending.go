@@ -70,7 +70,7 @@ func (s *Sender) readPending(ctx context.Context, gh *github.Client, p prRef) (g
 // head, and comments (the viewer's submitted reviews, or the comments a look searches).
 func seenOf(got github.PendingRead, comments []github.PostedComment, p prRef) outbox.Seen {
 	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
-		CanReply: true, At: got.Date, HeadOID: got.HeadOID}
+		CanReply: true, At: got.Date, HeadOID: got.HeadOID, BaseBranch: got.BaseBranch}
 	if got.Pending != nil {
 		out.Pending = &outbox.PendingReview{ID: got.Pending.ID, Body: got.Pending.Body, CommitID: got.Pending.CommitOID,
 			Comments: got.Pending.Comments}

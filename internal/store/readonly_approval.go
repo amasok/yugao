@@ -101,7 +101,8 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
     WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed,
   p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`,
   `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`, `+txt("c.lane", "128")+`,
-  CASE WHEN typeof(c.pr_number) = 'integer' AND c.pr_number BETWEEN 1 AND `+strconv.Itoa(review.MaxPRNumber)+` THEN c.pr_number ELSE 0 END
+  CASE WHEN typeof(c.pr_number) = 'integer' AND c.pr_number BETWEEN 1 AND `+strconv.Itoa(review.MaxPRNumber)+` THEN c.pr_number ELSE 0 END,
+  `+txt("p.base_branch", "256")+`
 FROM changes c LEFT JOIN pr_snapshots p ON p.change_id = c.id
 WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
 ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` END, c.id LIMIT ?2`, maxCrossText, max+1)
@@ -113,7 +114,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 		var created, handed, synced, lane string
 		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed,
 			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch, &lane,
-			&c.PRNumber); err != nil {
+			&c.PRNumber, &c.PRBase); err != nil {
 			rows.Close()
 			return out, err
 		}

@@ -257,6 +257,8 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 			m.setStatus(tSyncJust.In(m.lang))
 		case res.Closed:
 			m.setStatus(tSyncMerged.In(m.lang))
+		case res.BaseMoved != nil:
+			m.setStatus(tGhSyncBaseMoved.F(m.lang, oneLine(res.BaseMoved.To)))
 		default:
 			s := tSyncDone.In(m.lang)
 			if res.NewThreads+res.NewComments > 0 {
@@ -770,6 +772,10 @@ func (m *Model) ghLines(w int) []string {
 	if ov.GH != nil && ov.GH.LinkUnverified {
 		body = append(body, stWarn.Render(cut(tGhUnverified.In(l), w)))
 	}
+	if bm := ov.BaseMoved; bm != nil {
+		body = append(body, stWarn.Render(cut(tGhBaseMoved.F(l, oneLine(bm.To), oneLine(bm.From)), w)))
+		body = append(body, wrap(tGhBaseMovedHow.In(l), "     ", w)...)
+	}
 	if f, ok := m.gh.fail[ov.ID]; ok {
 		s := tGhSyncFail.F(l, f.text)
 		if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
@@ -1052,15 +1058,23 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		// A link that does not check out is not synced, so its pull request's state is never
 		// known: such a change (one merged before migration 3, say) is closed by the user
 		// (#16).
+		// One whose base GitHub changed is closed with its pull request open: nothing can be
+		// sent for it, and the way out is to start again on the new base (#367,
+		// openspec/changes/stacked-prs design-base.md 3 章).
 		unverified := ov.GH != nil && ov.GH.LinkUnverified
-		if !m.prClosed() && !unverified {
+		moved := ov.BaseMoved != nil
+		if !m.prClosed() && !unverified && !moved {
 			m.setStatus(tGhCloseOnly.In(m.lang))
 			return nil, true
 		}
 		id, l := ov.ID, m.lang
 		what := tGhClosedWhat.In(l)
-		if unverified && !m.prClosed() {
+		switch {
+		case m.prClosed():
+		case unverified:
 			what = tGhUnknownWhat.In(l)
+		case moved:
+			what = tGhBaseMovedWhat.In(l)
 		}
 		if m.unfinishedOutbox() {
 			// What was approved can no longer reach the pull request: it is put aside first
@@ -1265,6 +1279,9 @@ func listGH(l i18n.Lang, it readmodel.BoardItem) string {
 	}
 	if g.LinkUnverified {
 		return s + tGhListUnverified.In(l)
+	}
+	if it.BaseMoved != nil {
+		s += "  " + tGhListBaseMoved.In(l)
 	}
 	if d := decisionWord(l, g.ReviewDecision); d != "" {
 		s += "  " + d

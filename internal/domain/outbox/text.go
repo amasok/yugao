@@ -68,6 +68,7 @@ var (
 	tMergeGone     = i18n.New("承認した PR が GitHub にありません", "the approved PR is not on GitHub")
 	tMergeClosed   = i18n.New("PR は閉じられています", "the PR is closed")
 	tMergeMoved    = i18n.New("承認したあとに PR の head / base が変わりました", "the PR's head or base changed after the approval")
+	tBaseMoved     = i18n.New("GitHub で base が変わりました", "the base changed on GitHub")
 	tMergedOtherAt = i18n.New("承認したものと違う head (%s) で merge されました", "merged at another head (%s) than the one approved")
 	tNotMergedYet  = i18n.New("PR がまだ merge されていないので、GitHub のブランチを消しません", "the PR is not merged yet, so GitHub's branch is not deleted")
 

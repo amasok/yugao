@@ -48,6 +48,7 @@ var (
 	tRateLimited          = i18n.New("GitHub の上限に達しました", "GitHub's rate limit was reached")
 	tBranchChanged        = i18n.New("PR のブランチが変わりました (%s)", "the PR's branch changed (%s)")
 	tOtherPR              = i18n.New("結んだ PR と違う PR です", "it is not the PR linked")
+	tBaseMoved            = i18n.New("GitHub で PR の base が変わったので送れません。閉じて (概要の X)、新しい base で始め直します", "the PR's base changed on GitHub, so nothing can be sent; close the change (X on the overview) and start again on the new base")
 	tNoPR                 = i18n.New("GitHub に PR が見つかりません", "the PR is not found on GitHub")
 	tLinkUnverified       = i18n.New("PR の結び付きが確かめられません。概要の B で結び直してください", "the link to the PR cannot be verified; link it again with B on the overview")
 	tNotPublished         = i18n.New("この変更はまだ PR を出していません", "this change has no PR yet")

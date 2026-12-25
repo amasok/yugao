@@ -4,7 +4,7 @@
 
 With a GitHub pull request open, you can ask the agent on this computer about a line of the diff, and read the answer under that line. The side panel shows all the talks of the pull request and lets you go on with them. Questions and answers go into the local store; nothing is written to GitHub.
 
-Bring the pull request in first (`yugao tui <owner/name>#<number>`, [tui.md](tui.md)). The extension does not bring it in.
+Bring the pull request in first (`yugao tui <owner/name>#<number>`, [tui.md](tui.md)). The extension does not bring it in. The same question only threads can be started with `i` on a line of the TUI's diff too, and those made in either are shown in both.
 
 It works in Google Chrome (130 or later) on macOS and Linux, but not in incognito windows.
 

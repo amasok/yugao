@@ -55,6 +55,9 @@ type diffView struct {
 	// want is the place the history went back to, put on once the diff is read
 	// (Model.applyDiffWant; nil: none).
 	want *navPlace
+	// made is the question only thread just made with i, whose heading the cursor goes on
+	// once the change read again has it (placeMade; "": none).
+	made string
 	// fromSend: the diff opened from the screen to send (R6-2): its threads sent are marked
 	// and } / { go over them only.
 	fromSend *sendJump
@@ -459,10 +462,18 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	case d.rng.mode == app.RangeThread:
 		return []i18n.Text{tKeyFixBack, tKeyFiles}
 	case d.anchor >= 0:
-		if !m.canLineComment() {
-			return []i18n.Text{tKeyWiden, tKeyCancel}
+		out := []i18n.Text{tKeyWiden}
+		switch {
+		case !m.canLineComment():
+		case m.asksOnLines():
+			out = append(out, tKeyDraftToSend)
+		default:
+			out = append(out, tKeyRangeComment)
 		}
-		return []i18n.Text{tKeyWiden, tKeyRangeComment, tKeyCancel}
+		if m.canAskOnLine() {
+			out = append(out, tKeyAskOnly)
+		}
+		return append(out, tKeyCancel)
 	case d.fromSend != nil:
 		return []i18n.Text{tKeySendComments, tKeyThread, tKeySendBack}
 	}
@@ -499,17 +510,34 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	if f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" && !f.PathAltered {
 		files = tDiffKeyPreview
 	}
+	// Another person's pull request (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 2.1): c is
+	// the draft to send and i asks on the line, said so side by side.
+	theirs := m.asksOnLines()
+	ask := line && m.canAskOnLine()
+	keyC := tKeyComment
+	if theirs {
+		keyC = tKeyDraftToSend
+	}
 	if m.convPane {
-		out := []i18n.Text{tKeyOnLine}
+		var out []i18n.Text
+		switch {
+		case ask:
+			out = append(out, tKeyAskOnly)
+		case !theirs || !line: // (a closed pull request's line takes no i)
+			out = append(out, tKeyOnLine)
+		}
 		if _, ok := m.paneProposal(); ok {
 			out = append(out, tKeyAccept, tKeyEditIt, tKeyDropProposal)
 			if comment {
-				out = append(out, tKeyComment)
+				out = append(out, keyC)
 			}
 			return out
 		}
 		if comment {
-			out = append(out, tKeyComment, tKeyRange)
+			out = append(out, keyC)
+		}
+		if comment || ask {
+			out = append(out, tKeyRange)
 		}
 		return append(out, tKeyThreads, tKeyFiles)
 	}
@@ -522,8 +550,22 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 		return append([]i18n.Text{tKeyThreads, files}, rk...)
 	}
 	var out []i18n.Text
+	if ask {
+		// Six with "?": with R that works n/N (or p) waits in ?, without it C does.
+		if comment {
+			out = append(out, keyC)
+		}
+		out = append(out, tKeyAskOnly, tKeyRange, tKeyThreads)
+		switch {
+		case comment && len(rk) > 0:
+			return append(out, rk...)
+		case comment:
+			return append(out, files)
+		}
+		return append(append(out, files), rk...)
+	}
 	if comment {
-		out = append(out, tKeyComment, tKeyRange)
+		out = append(out, keyC, tKeyRange)
 	}
 	out = append(out, tKeyThreads, files)
 	if len(rk) == 0 && m.canWholeComment() {
@@ -884,6 +926,11 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	}
+	if s == "i" && at == nil && m.asksOnLines() {
+		// Off the threads of another person's pull request: a question only thread on the
+		// line (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1).
+		return m.openLineQuestion()
+	}
 	switch s {
 	case "r", "i", "a", "e", "x", "X", "tab":
 		if d.anchor < 0 && d.rng.mode != app.RangeThread {
@@ -1057,6 +1104,24 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// placeMade puts the cursor on the heading of the thread just made (made), once the change
+// as it is read now has it: a reading begun before it was made leaves it waiting.
+func (d *diffView) placeMade(m *Model) {
+	if d.made == "" || m.findThread(d.made) == nil {
+		return
+	}
+	id := d.made
+	d.made = ""
+	// What the user began meanwhile stays where it is: an input open, a range being picked.
+	if m.shown() == nil || m.input != nil || d.anchor >= 0 {
+		return
+	}
+	d.build(m)
+	if i := d.find(rowID{kind: rowThread, thread: id}); i >= 0 {
+		d.cursor = i
+	}
 }
 
 // threadAt is the thread the cursor is in (its heading or its frames), or, on a diff's line,

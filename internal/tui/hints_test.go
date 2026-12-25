@@ -321,7 +321,7 @@ func hintCases() []hintCase {
 // on it is in the screen's part of the key list (?).
 func TestKeyHintsTable(t *testing.T) {
 	t.Parallel()
-	for _, tc := range append(hintCases(), hintCases2()...) {
+	for _, tc := range slices.Concat(hintCases(), hintCases2(), hintCasesAsk()) {
 		for _, sz := range [][2]int{{80, 24}, {100, 30}} {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 				label := fmt.Sprintf("%s %dx%d %v", tc.name, sz[0], sz[1], l)
