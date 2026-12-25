@@ -110,6 +110,8 @@ func TestAttackStatusHostileStoreContent(t *testing.T) {
 		"pr_number neg":   {`UPDATE changes SET pr_number = -5`},
 		"pr_number huge":  {`UPDATE changes SET pr_number = 9223372036854775807`},
 		"future updated":  {`UPDATE changes SET updated_at = '9999-12-31T23:59:59Z'`},
+		"year past JSON":  {`UPDATE changes SET created_at = '9999-12-31T23:00:00-05:00', updated_at = '9999-12-31T23:00:00-05:00'`},
+		"year before 1":   {`UPDATE changes SET created_at = '0000-01-01T00:00:00+05:00', updated_at = '0000-01-01T00:00:00+05:00'`},
 		"checks not json": {`UPDATE pr_snapshots SET checks = '{{{'`},
 		"many changes": {`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 3000)
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title, created_by, created_at, updated_at)
@@ -130,7 +132,10 @@ SELECT 'x'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cl
 			git := filepath.Join(f.repo.Dir, ".git")
 			before := fileSums(t, git)
 			st := readStatus(t, f.repo.Dir)
-			b, _ := json.Marshal(st)
+			b, err := json.Marshal(st)
+			if err != nil {
+				t.Errorf("status as JSON: %v", err)
+			}
 			for _, bad := range []string{`\u001b`, `\u0007`, `\u009b`, `\u0085`, "‮", "⁦", `\u0000`} {
 				if strings.Contains(string(b), bad) {
 					t.Errorf("status has %q: %.300s", bad, b)

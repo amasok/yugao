@@ -88,10 +88,17 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z"
 
 func fmtTime(t time.Time) string { return t.UTC().Format(timeLayout) }
 
+// parseTime reads a time of the store. One that does not read is the zero time (no time),
+// and so is one whose year in UTC is not of 1 to 9999: a time written with a zone can read
+// and still be one (9999-12-31T23:00:00-05:00), JSON cannot hold it, and a whole list would
+// not be told for the one row.
 func parseTime(s string) time.Time {
 	t, err := time.Parse(timeLayout, s)
 	if err != nil {
 		t, _ = time.Parse(time.RFC3339Nano, s)
+	}
+	if y := t.UTC().Year(); y < 1 || y > 9999 {
+		return time.Time{}
 	}
 	return t
 }
