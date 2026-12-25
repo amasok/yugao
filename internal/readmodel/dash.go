@@ -58,6 +58,10 @@ const (
 	// DashLeft is what the cleanup after a merge left (Merged; #258, openspec/changes/
 	// archive/2026-12-23-pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
 	DashLeft DashKind = "left"
+	// DashStackRef is a layer of a stack that has no row in the section (dash_stack.go,
+	// openspec/changes/stacked-prs design.md 2.4), sections 1 to 3: a faint row among the
+	// stack's, counted nowhere (Stack seen from it, Ref the row it stands for).
+	DashStackRef DashKind = "stack_ref"
 )
 
 // DashResultItem is a result of a request to the agents: an agent's draft tied to it, or
@@ -151,6 +155,12 @@ type DashRow struct {
 	// the item of a group that sends one and still waits; openspec/changes/archive/2026-12-23-approval-marks
 	// design.md 2・3.1 章): nil when there is no change, or its marks were not read.
 	Review *ReviewMark
+	// Stack is the stack the row is a layer of, seen from it (sections 1 to 3; nil when it
+	// is in none): a change's, or that of a pull request not taken in.
+	Stack *Stack
+	// Ref is the row a faint one (DashStackRef) stands for, of another section or of
+	// another stack (nil when no section has one): what enter opens.
+	Ref *DashRow
 }
 
 // IsGroup reports whether r is a row of an agent's group of approvals (its band or an
@@ -181,6 +191,10 @@ func (r DashRow) ID() string {
 	case DashPlanned:
 		if r.Plan != nil {
 			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Plan.OpenDir())
+		}
+	case DashStackRef:
+		if r.Stack != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s\x00%d", r.Kind, r.Key, r.Stack.Chain(), r.Stack.Position)
 		}
 	}
 	return fmt.Sprintf("%s\x00%s\x00%d", r.Kind, r.Key, r.Number)
@@ -344,6 +358,11 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 		out[DashLocal] = append(out[DashLocal], DashRow{Section: DashLocal, Kind: DashPlanned, Key: p.RepoKey(), Repo: p.Repo,
 			Title: p.Branch, Head: p.Branch, Plan: &p})
 	}
+	// The stacks the rows are layers of, each stack's rows one after another.
+	dashStacks(out, byKey, others)
+	for _, sec := range dashStackSections {
+		GroupDashStacks(out[sec])
+	}
 	return out
 }
 
@@ -415,6 +434,9 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		}
 		return cmp.Compare(a.ID(), b.ID())
 	})
+	// A stack goes where its row of the highest place is, its layers together, the upper
+	// one first (openspec/changes/stacked-prs design-tui.md 2 章).
+	GroupDashStacks(rows)
 }
 
 // dashGroupRow is group g of repository cr (of key k) as its band's row, its items' rows
