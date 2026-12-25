@@ -21,7 +21,7 @@ func helpRoot() *cobra.Command {
 	root := &cobra.Command{Use: "yugao"}
 	root.AddCommand(Commands(func(context.Context) (*Services, error) { return nil, errors.New("not opened") })...)
 	root.AddCommand(StatusCommand(nil))
-	root.AddCommand(ReposCommand(nil, nil))
+	root.AddCommand(ReposCommand(nil, nil, StoreMigrateGate{}))
 	return root
 }
 

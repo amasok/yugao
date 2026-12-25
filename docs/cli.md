@@ -541,7 +541,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 
 ## repos (全体の登録)
 
-横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
+横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。`migrate` は版の古い store を移すもので、端末で `y` と答えるか、設定で許してあるときだけ動きます ([下](#migrate---all-版の古い-store-をまとめて移す))。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
 
 | コマンド | すること |
 |---|---|
@@ -551,6 +551,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `yugao repos remove <owner/name\|name\|path>` | 登録から外します。フォルダと store はそのままです |
 | `yugao repos set-worktrees [--repo <owner/name\|name\|path> [--add]] <dir>...` | PR 予定の worktree の場所 (横断の画面の `p`・`P`)。`--repo` が無ければ登録の既定 (`[planned] worktrees`、1 か所だけ)。`--repo` では、ふつうのリポジトリは相対 1 か所、bare の `.git`・`.bare` は `.`・相対・絶対を 8 か所まで (直下はいつも探す)、`name.git` は絶対パスを 8 か所まで。`--add` で今の場所の後ろに足す (無ければ全体を置き換える)。確認に今の場所 (`今:`) と書いたあとの場所 (`次:`) を全部出し、2 か所以上なら「古い yugao では repos.toml を読めなくなります」、`config.toml` への道筋を含めば「MCP の [mcp] repos が使えなくなります」も出す。`""` 1 つで無しに (ほかと一緒には渡せない) |
 | `yugao repos get <owner/name>` | 登録して `ghq get` で取ってきて、取ってきた場所を登録に書きます |
+| `yugao repos migrate --all [--json]` | 登録したリポジトリの版の古い store を、まとめて新しい版に移します。端末で `y` と答えるか、設定 `[store] migrate = "auto"` が効いているときだけ |
 
 - `search` は利用者のトークン (`gh auth token`) で GitHub を読むだけです。同じ owner は 60 秒あけ (時刻は `$XDG_STATE_HOME/yugao/repos-read.json` に、owner の名前 (小文字) と時刻だけを持ちます。読んだリポジトリは書きません)、GitHub の上限の休みの間は読みません。GraphQL の問い合わせ 1 回を、エージェントの GitHub の読み (1 時間 30 回、`agent-sync.json`) の 1 回に数えます。archived は `--archived` のときだけ出し (隠した数は `hidden_archived`)、disabled・locked は出しません。
 - `get` の確かめには、取ってくる先 (1 つ目の ghq の root の `github.com/<owner>/<name>`)・動かすコマンド・大きさ (GitHub の `diskUsage`。LFS のファイルは入りません。読めなければ「大きさは分かりません」)・fork と archived の印を出します。1 GiB を超えるときは、もう一度聞きます。取ってくる先に何かがあれば動かしません。
@@ -576,6 +577,44 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `skipped`・`refused`・`unmovable`・`unmovable_reason` | 読めなかった項目の数、登録を使えないわけ、`folders.toml` から移せないものの数とわけ |
 
 `search --json` は `{"owner","total","read","more","hidden_archived","read_at","repos":[{"github","private","visibility","archived","fork","disk_kib","pushed_at","default_branch","local","registered"}]}` です。`local` は `ok`・`bare`・`missing`・`unreadable`。名前と既定のブランチは GitHub から来た文字列です。`schema_version` が 1 の間は、キーを消したり名前を変えたりしません (足すことはあります)。
+
+### `migrate --all` (版の古い store をまとめて移す)
+
+yugao の版を上げたあとに、登録したリポジトリの版の古い store を、まとめて新しい版に移します。移し方は、横断の画面で 1 つずつ `enter` → `y` とするのと同じです (移す前に store の隣の `backups/` に写しを作る・置き場所と形の確かめ・1 つのトランザクション)。git は動かさず、store には移行のほかに何も書きません。
+
+- **確かめ**: 設定 `[store] migrate = "auto"` ([開いたときに自動で移す](tui.md#開いたときに自動で移す-store-migrate)) が効いていれば、聞かずに移します (端末でなくてもよいので、版を上げるスクリプトから呼べます)。効いていなければ、端末 (標準入力と、確かめを出す先) でだけ動き、移すリポジトリと版 (`34 → 35`)・古い yugao では開けなくなること・写しの場所を出して `y` を待ちます。どちらでもなければ、何も開かず・何も変えずに終了コード 2 で止まります。**確かめを飛ばすフラグ (`--yes` など) はありません。** 聞かずに移してよいという許しは、エージェントが書けない設定のほうで受けます。
+- 設定が効く条件は TUI と同じです: リリース版の yugao で、`config.toml` を自分だけが書けて、そこまでの道筋が、登録したリポジトリ・その worktree・動かしている場所のリポジトリの中に無いこと。効かないときは、わけ (「[store] migrate を使いません: …」) を標準エラーに出してから、端末なら `y` を聞きます。
+- **設定で許したあとは、エージェントのシェルからもこのコマンドで登録の全部を移せます** (`yugao tui` を開けば起きることと同じ範囲です)。許していなければ、端末でないシェルからは移せません。
+- 移さないもの: bare の形の登録 (横断の画面で worktree を選んで移します)、同じ版の写しがもう `backups/` にある store (前に失敗した・写しから戻した。横断の画面の `enter` → `y` で移します)、ほかの yugao が使っている store、新しい版の store。1 つ移せなくても、ほかは続けます。
+- `--all` が要ります (1 つだけ移す形はありません)。
+
+```
+acme/api         移しました (34 → 35)  写し: yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db
+acme/web         もう新しい版です
+acme/web-legacy  移せません: ほかの yugao が使っています
+acme/notes       移せません: bare は worktree を選んで TUI から移します
+2 個のうち 1 個を移しました。1 個は移せませんでした
+```
+
+`--json` は結果を標準出力に出します (確かめは標準エラーに出ます。取りやめたときは何も出しません)。手元のパスは出しません。
+
+```json
+{"schema_version":1,"version":35,
+ "repos":[{"scope":"acme/api","name":"api","result":"migrated","from":34,"backup":"yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db"},
+          {"scope":"acme/web","name":"web","result":"current"},
+          {"scope":"acme/web-legacy","name":"web-legacy","result":"not_migrated","from":34,"reason":"busy","detail":"ほかの yugao が使っています"}]}
+```
+
+| キー | 中身 |
+|---|---|
+| `version` | この yugao の store の版 |
+| `repos[].scope`・`name` | `owner/name` (登録の中でそれだけで決まらないときは `""`) と、リポジトリの名前 |
+| `repos[].result` | `migrated` (移した)・`current` (もう新しい版。ほかの yugao が先に移したものも)・`not_migrated` (そのまま) |
+| `repos[].from`・`backup` | 移す前の版と、`backups/` に作った写しのファイル名 |
+| `repos[].reason` | 移さなかったわけの決まった言葉: `busy`・`backup_failed`・`backup_exists`・`bare`・`newer`・`no_store` (store が無い)・`missing` (手元に無い)・`duplicate`・`version_changed`・`migration_failed`・`refused` (置き場所や形の確かめで断った、ほか) |
+| `repos[].detail` | 人向けの文。分岐には使いません |
+
+終了コード: 終わったときに版の古い store が残っていなければ 0 (移すものが無いときも)。1 つでも残れば 1 (版を読めない store があるとき・`y` と答えなかったときも)。`--all` が無い・設定も端末も無いときは 2。store の無い登録・手元に無い登録・新しい版の store は、残った数に入れません。
 
 ## GitHub の取り込み
 

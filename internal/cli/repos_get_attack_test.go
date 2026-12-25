@@ -27,7 +27,7 @@ func (s splitGet) Get(_ context.Context, _ app.RepoGet, _ io.Reader, out io.Writ
 func TestReposGetAttackSplitWrites(t *testing.T) {
 	f := &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return splitGet{f}, nil }, func() bool { return true }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return splitGet{f}, nil }, func() bool { return true }, StoreMigrateGate{}))
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)

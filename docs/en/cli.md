@@ -541,7 +541,7 @@ The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` 
 
 ## repos (the global registration)
 
-Reads and changes, from the CLI, the global registration that the cross-repository screen and `status` outside a repository read (`$XDG_CONFIG_HOME/yugao/repos.toml`; while it does not exist, `folders.toml` is only read). The commands that only read (`list`, `search`) run anywhere. Those that change the registration or fetch (`add`, `remove`, `set-worktrees`, `get`) run only when the standard input and output are a terminal: they print what they would change and wait for `y`. Elsewhere they print "run it on a terminal" and stop with exit code 2, changing nothing. No flag skips the confirmation (this keeps an agent's shell from changing the registration or fetching something large by mistake; it is not a boundary). MCP has no such tools ([mcp.md](mcp.md)).
+Reads and changes, from the CLI, the global registration that the cross-repository screen and `status` outside a repository read (`$XDG_CONFIG_HOME/yugao/repos.toml`; while it does not exist, `folders.toml` is only read). The commands that only read (`list`, `search`) run anywhere. Those that change the registration or fetch (`add`, `remove`, `set-worktrees`, `get`) run only when the standard input and output are a terminal: they print what they would change and wait for `y`. Elsewhere they print "run it on a terminal" and stop with exit code 2, changing nothing. No flag skips the confirmation (this keeps an agent's shell from changing the registration or fetching something large by mistake; it is not a boundary). `migrate` migrates the stores of an older version, and runs only when `y` is answered on a terminal or the settings allow it ([below](#migrate---all-migrating-the-stores-of-an-older-version-together)). MCP has no such tools ([mcp.md](mcp.md)).
 
 | Command | What it does |
 |---|---|
@@ -551,6 +551,7 @@ Reads and changes, from the CLI, the global registration that the cross-reposito
 | `yugao repos remove <owner/name\|name\|path>` | Takes one out of the registration. Its folder and store are left as they are |
 | `yugao repos set-worktrees [--repo <owner/name\|name\|path> [--add]] <dir>...` | Where the planned PRs' worktrees are (`p` and `P` on the cross-repository screen). Without `--repo`, the registration's default (`[planned] worktrees`, one place only). With `--repo`, a normal repository takes one relative place, a bare `.git` or `.bare` up to 8 places (`.`, relative or absolute; right under it is always looked in), a `name.git` up to 8 absolute paths. `--add` puts them after the places now (without it they replace all). The confirmation shows the places now (`now:`) and after (`next:`), whole; with 2 or more it says an older yugao cannot read repos.toml, and when one holds the way to `config.toml` that the MCP server's `[mcp] repos` can no longer be used. `""` alone sets none (not with others) |
 | `yugao repos get <owner/name>` | Registers it, fetches it with `ghq get`, and writes the place it was fetched to into the registration |
+| `yugao repos migrate --all [--json]` | Migrates the stores of an older version, of all the registered repositories, to the new version at once: only when `y` is answered on a terminal, or the setting `[store] migrate = "auto"` is used |
 
 - `search` only reads GitHub, with your token (`gh auth token`). The same owner is read at most once a minute (the times are kept in `$XDG_STATE_HOME/yugao/repos-read.json`, owners' names in lower case and times only; nothing that was read is written), and not while GitHub's limit is waited out. Each GraphQL query counts as one of the agents' GitHub reads (30 an hour, `agent-sync.json`). Archived repositories are shown only with `--archived` (the hidden ones are counted in `hidden_archived`); disabled and locked ones are not shown.
 - `get`'s confirmation shows where it goes (`github.com/<owner>/<name>` under ghq's first root), the command it runs, the size (GitHub's `diskUsage`, without LFS files; "the size is not known" when it cannot be read) and whether it is a fork or archived. Beyond 1 GiB it asks a second time. If something is already where it would go, it does not run.
@@ -576,6 +577,44 @@ Reads and changes, from the CLI, the global registration that the cross-reposito
 | `skipped`, `refused`, `unmovable`, `unmovable_reason` | How many entries could not be read, why the registration cannot be used, and how many entries of `folders.toml` cannot be moved and why |
 
 `search --json` is `{"owner","total","read","more","hidden_archived","read_at","repos":[{"github","private","visibility","archived","fork","disk_kib","pushed_at","default_branch","local","registered"}]}`, with `local` one of `ok`, `bare`, `missing` and `unreadable`. Names and default branches are strings from GitHub. While `schema_version` stays 1, no key is removed or renamed (keys may be added).
+
+### `migrate --all` (migrating the stores of an older version together)
+
+After upgrading yugao, this migrates the stores of an older version, of all the registered repositories, to the new version at once. A store is migrated as `enter` → `y` migrates one on the cross-repository screen (a copy is made in `backups/` beside the store first, its place and shape are checked, one transaction). No git runs, and nothing but the migration is written to a store.
+
+- **Confirmation**: when the setting `[store] migrate = "auto"` ([Migrating automatically on opening](tui.md#migrating-automatically-on-opening-store-migrate)) is used, nothing is asked (a terminal is not needed, so a script that upgrades yugao can call it). When it is not, the command runs only on a terminal (the standard input, and where the confirmation is printed): it prints the repositories and versions to migrate (`34 → 35`), that an older yugao can no longer open them, and where the copies go, and waits for `y`. With neither, it opens nothing, changes nothing and stops with exit code 2. **No flag skips the confirmation (there is no `--yes`).** Leave to migrate without asking is taken from the settings, which an agent cannot write.
+- The setting is used under the same conditions as in the TUI: a release of yugao, a `config.toml` only you can write, and a way to it that is inside no registered repository, none of their worktrees, nor the repository yugao runs in. When it is not used, why ("[store] migrate is not used: …") is printed on the standard error, and then a terminal is asked for `y`.
+- **Once the setting allows it, an agent's shell can also migrate everything registered with this command** (the same extent as what opening `yugao tui` does). Without it, a shell that is no terminal cannot migrate anything.
+- Not migrated: a registration in bare form (pick a worktree on the cross-repository screen), a store with a copy of the same version in `backups/` already (a migration failed before, or the store was put back from a copy; `enter` → `y` on the cross-repository screen migrates it), a store another yugao is using, and a store of a newer version. When one cannot be migrated, the others still are.
+- `--all` is required (there is no form that migrates one).
+
+```
+acme/api         migrated (34 → 35)  copy: yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db
+acme/web         of the new version already
+acme/web-legacy  not migrated: another yugao is using it
+acme/notes       not migrated: a bare repository is migrated from the TUI, by one of its worktrees
+migrated 1 of 2; 1 could not be migrated
+```
+
+`--json` prints how it went on the standard output (the confirmation goes to the standard error; nothing is printed when you cancel). No path of this computer is printed.
+
+```json
+{"schema_version":1,"version":35,
+ "repos":[{"scope":"acme/api","name":"api","result":"migrated","from":34,"backup":"yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db"},
+          {"scope":"acme/web","name":"web","result":"current"},
+          {"scope":"acme/web-legacy","name":"web-legacy","result":"not_migrated","from":34,"reason":"busy","detail":"another yugao is using it"}]}
+```
+
+| Key | Content |
+|---|---|
+| `version` | this yugao's version of the store |
+| `repos[].scope`, `name` | the `owner/name` (`""` when it does not name the repository alone in the registration) and the repository's name |
+| `repos[].result` | `migrated`, `current` (of the new version already, also when another yugao migrated it first) or `not_migrated` (left as it was) |
+| `repos[].from`, `backup` | the version it was migrated from, and the file name of the copy made in `backups/` |
+| `repos[].reason` | why it was not migrated, a fixed word: `busy`, `backup_failed`, `backup_exists`, `bare`, `newer`, `no_store` (no store), `missing` (not on this computer), `duplicate`, `version_changed`, `migration_failed`, `refused` (its place or shape was refused, or anything else) |
+| `repos[].detail` | text for people; do not branch on it |
+
+Exit codes: 0 when no store of an older version is left at the end (also when there was none to migrate); 1 when one is left (also when a store's version could not be read, or `y` was not answered); 2 without `--all`, or with neither the setting nor a terminal. A registration with no store, one not on this computer and a store of a newer version are not counted as left.
 
 ## Pulling in from GitHub
 

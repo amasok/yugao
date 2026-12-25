@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/store"
@@ -95,9 +96,9 @@ func placesOf(ctx context.Context, o options, dir string) (func() ([]string, boo
 
 // How MigrateStore ended (StoreMigration.Result).
 const (
-	StoreMigrated    = "migrated"     // migrated to this build's version
-	StoreCurrent     = "current"      // of this build's version already (another yugao migrated it)
-	StoreNotMigrated = "not_migrated" // left as it was: Reason says why
+	StoreMigrated    = readmodel.StoreMigrated    // migrated to this build's version
+	StoreCurrent     = readmodel.StoreCurrent     // of this build's version already (another yugao migrated it)
+	StoreNotMigrated = readmodel.StoreNotMigrated // left as it was: Reason says why
 )
 
 // Why a store was not migrated (StoreMigration.Reason): words that do not change.
@@ -141,15 +142,20 @@ type StoreMigration struct {
 // this build's version by then (another yugao migrated it) is StoreCurrent, whatever
 // stopped the migration.
 func (c *CrossServices) MigrateStore(ctx context.Context, key string, from int) StoreMigration {
+	return migrateStore(ctx, c.book, key, from)
+}
+
+// migrateStore is MigrateStore (and `yugao repos migrate`'s) on the registration book.
+func migrateStore(ctx context.Context, book workspace.Book, key string, from int) StoreMigration {
 	m := StoreMigration{Result: StoreNotMigrated, From: from, name: key}
 	not := func(reason string, err error) StoreMigration {
 		m.Reason, m.err = reason, err
 		return m
 	}
-	if c.book == nil {
+	if book == nil {
 		return not(MigrateMissing, errMissing)
 	}
-	e, ok := c.book.Lookup(key)
+	e, ok := book.Lookup(key)
 	if !ok {
 		if filepath.IsAbs(key) {
 			m.name = filepath.Base(key)

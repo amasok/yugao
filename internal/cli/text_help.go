@@ -76,6 +76,7 @@ var (
 	hReposRemove       = help{hReposRemoveShort, hReposRemoveLong}
 	hReposSetWorktrees = help{hReposSetWorktreesShort, hReposSetWorktreesLong}
 	hReposGet          = help{hReposGetShort, hReposGetLong}
+	hReposMigrate      = help{hReposMigrateShort, hReposMigrateLong}
 	hOpenspec          = help{hOpenspecShort, hOpenspecLong}
 	hOpenspecList      = help{hOpenspecListShort, hOpenspecListLong}
 	hOpenspecShow      = help{hOpenspecShowShort, hOpenspecShowLong}

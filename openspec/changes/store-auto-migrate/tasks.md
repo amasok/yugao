@@ -15,8 +15,8 @@
 
 ## 2. `yugao repos migrate --all` (design.md 6 章。小)
 
-- [ ] 2.1 `internal/cli/repos.go`: `migrate` (`--all`・`--json`)、確かめ (端末か設定)、表示と終了コード。`internal/cli` の `Repos` の面と `internal/wire` の `OpenRepos` に、1.4 の関数をつなぐ
-- [ ] 2.2 `cmd/yugao/main.go`: 設定が効いているかを渡す
-- [ ] 2.3 テスト: design.md 7 章の段 2
-- [ ] 2.4 文書: `docs/cli.md` (`yugao repos`)・`docs/mcp.md` (移さないままであること) と英語版
+- [x] 2.1 `internal/cli/repos.go`: `migrate` (`--all`・`--json`)、確かめ (端末か設定)、表示と終了コード。`internal/cli` の `Repos` の面と `internal/wire` の `OpenRepos` に、1.4 の関数をつなぐ
+- [x] 2.2 `cmd/yugao/main.go`: 設定が効いているかを渡す
+- [x] 2.3 テスト: design.md 7 章の段 2
+- [x] 2.4 文書: `docs/cli.md` (`yugao repos`)・`docs/mcp.md` (移さないままであること) と英語版
 - [ ] 2.5 仕上げ: archive と `npm run -s spec:validate`
