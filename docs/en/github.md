@@ -31,13 +31,13 @@ For a change with an opened PR, yugao reads the PR's state, reviews, threads, co
 
 ### PR artifacts
 
-At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them, and this version shows them on no screen (`yugao artifact list` and MCP's `list_artifacts` read them; see [cli.md](cli.md#artifact-read-only)).
+At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them. `a` on the TUI's overview ([tui.md](tui.md#pr-artifacts-a)), `yugao artifact list` and MCP's `list_artifacts` show them ([cli.md](cli.md#artifact-read-only)).
 
 - GraphQL does not have them, so this alone uses REST (`GET /repos/{owner}/{repo}/pulls/{number}/artifacts`). Where the token is sent, not following redirects and the limit on a response are the same as for every other query. The `repo` scope you already have is enough.
 - Limits of one reading: 50 artifacts, 65,536 bytes of body each (cut beyond that), 8 requests, 10 seconds. A page that is too large is read again from the start with half as many per page.
 - Failing to read them does not fail the pull-in (GitHub refused, the form changed, no connection). The result is kept beside the copies, and the copies read before stay as they were. Only a 401 and GitHub's rate limit are handled as for every other query (that pull-in reports the error, though the PR itself was pulled in).
-- The TUI's own pull-ins read them at most once every 5 minutes; manual pull-ins and `sync_reviews` read them every time. Pull-ins from the cross-repository screen do not read them.
-- An agent sees only those you (the gh account) attached and nobody else changed, and those the user handed over.
+- They are read by the pull-ins of the screen of an open change in the TUI, and by `sync_reviews`. The TUI's own pull-ins read them at most once every 5 minutes; `ctrl+r` and `sync_reviews` read them every time. Pull-ins from the list (its own and `g`) and from the cross-repository screen do not read the artifacts of a change that is not open (that would be one more request for every published change). A PR whose artifacts were never read is pulled in once when the TUI's artifacts screen opens.
+- An agent sees only those you (the gh account) attached and nobody else changed, and those the user handed over with `n` on the TUI's artifacts screen.
 - To stop reading them, write this in `config.toml`. The CLI and MCP do not read them either when `config.toml` cannot be read (a mistake in it, for example).
 
 ```toml

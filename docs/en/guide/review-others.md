@@ -46,6 +46,12 @@ Press `@` on the overview, choose `v` (review the whole PR) and press `ctrl+s`. 
 
 Ask again after the author has fixed it, and the agent may suggest withdrawing comments you accepted that are no longer needed. Read why under "withdrawal suggested" on the agent tab (`5`), then press `x` to withdraw one or `u` to keep it. `w` withdraws them all.
 
+## Read the documents attached to a PR (artifacts)
+
+When a pull request has artifacts (a CI report, design notes and other documents GitHub keeps beside a PR), the overview says `artifacts 3 · a opens them`. `a` opens the list and `enter` a body. HTML is never run: yugao shows the characters of its source (`o` opens GitHub to see it drawn).
+
+Your agent sees only the artifacts you handed over with `n`. Read one first, and hand over only what you are fine with it reading. More in [the TUI's page](../tui.md#pr-artifacts-a).
+
 ## If it does not work
 
 - **It is not in "1 to review"**: drop the filter with `F`, and read GitHub again with `g` (once in 60 seconds).

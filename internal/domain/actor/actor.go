@@ -273,6 +273,10 @@ const (
 	// (#318, ADR 0122), withdrawing or keeping it: the user's only, the TUI's. Suggesting is
 	// OpWithdrawDraft's.
 	OpDecideWithdraw Op = "decide_withdraw"
+	// OpHandArtifact hands an artifact of a pull request that another person wrote to the
+	// agents, or takes the handing away (#387, openspec/changes/pr-artifacts design.md 5 章):
+	// the user's only, the TUI's. An agent reads no other person's artifact before it.
+	OpHandArtifact Op = "hand_artifact"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -286,7 +290,7 @@ var Ops = []Op{
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
-	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR,
+	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -352,6 +356,7 @@ var table = map[Op][]Kind{
 	OpWithdrawDraft:     {KindAgent},
 	OpRestoreDraft:      {KindUser},
 	OpDecideWithdraw:    {KindUser},
+	OpHandArtifact:      {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

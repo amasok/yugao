@@ -82,6 +82,9 @@ type ChangeOps interface {
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
 	// SetRefs writes the change's references outside (prj, asagao; refs.go, #216).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
+	// HandArtifact hands another person's artifact of the pull request to the agents as the
+	// screen showed it (seen: its mark), or takes the handing away (artifacts.go).
+	HandArtifact(ctx context.Context, by actor.Actor, changeRef string, ghID int64, seen string, on bool) error
 }
 
 // Threads is Options.Review (*app.Review).
@@ -134,6 +137,10 @@ type Reads interface {
 	// VersionDiff is what changed in a version of one against the version before it (the
 	// response screen's V, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.5).
 	VersionDiff(ctx context.Context, viewer actor.Actor, threadRef string, kind review.ProposalKind, version int) (readmodel.VersionDiff, error)
+	// Artifacts are the pull request's artifacts as the sync copied them, without their
+	// bodies; Artifact is one with its body (artifacts.go).
+	Artifacts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Artifacts, error)
+	Artifact(ctx context.Context, viewer actor.Actor, changeRef string, number int) (readmodel.Artifact, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

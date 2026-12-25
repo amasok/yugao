@@ -31,12 +31,12 @@
 
 ## 2. TUI で読む (design-tui.md。中)
 
-- [ ] 2.1 `internal/app`: 渡す・渡さない (`HandArtifact`。`actor.OpHandArtifact` はユーザーだけ)。`internal/domain/actor` の表
-- [ ] 2.2 `internal/tui/artifacts.go` (新しい画面: 一覧)・`artifact_view.go` (本文: Markdown は `preview.go` の描き方、HTML はソースの文字)・`artifacts_keys.go` (`keyTable`)・`text_artifacts.go`。`view.go` の画面の種類、`late_msgs_test.go` の表
-- [ ] 2.3 `internal/tui/overview.go`: `a` (`key`)・GitHub の欄の 1 行 (`overviewLines`)・キーの案内 (`overviewKeysBody`)。`help_text.go`・`key_table_test.go`
-- [ ] 2.4 `o`: `internal/tui` の URL の組み立て (段 0 で形が分かれば artifact のページ、分からなければ PR の URL)
-- [ ] 2.5 テスト (偽 `fake_test.go`): design-tui.md の 4 つのモックと同じ描画、0 件、読めなかった PR、渡す・渡した後に変わる、端末のエスケープ、狭い幅
-- [ ] 2.6 文書: `docs/tui.md`・`docs/guide/` (手引きに artifacts の項、`go run -C scripts/helpkeys .` で早見表) と英語版。カンプがあれば足す
+- [x] 2.1 `internal/app`: 渡す・渡さない (`HandArtifact`。`actor.OpHandArtifact` はユーザーだけ)。`internal/domain/actor` の表
+- [x] 2.2 `internal/tui/artifacts.go` (新しい画面: 一覧)・`artifact_view.go` (本文: Markdown は `preview.go` の描き方、HTML はソースの文字)・`artifacts_keys.go` (`keyTable`)・`text_artifacts.go`。`view.go` の画面の種類、`late_msgs_test.go` の表
+- [x] 2.3 `internal/tui/overview.go`: `a` (`key`)・GitHub の欄の 1 行 (`overviewLines`)・キーの案内 (`overviewKeysBody`)。`help_text.go`・`key_table_test.go`
+- [x] 2.4 `o`: `internal/tui` の URL の組み立て (段 0 で形が分かれば artifact のページ、分からなければ PR の URL)
+- [x] 2.5 テスト (偽 `fake_test.go`): design-tui.md の 4 つのモックと同じ描画、0 件、読めなかった PR、渡す・渡した後に変わる、端末のエスケープ、狭い幅
+- [x] 2.6 文書: `docs/tui.md`・`docs/guide/` (手引きに artifacts の項、`go run -C scripts/helpkeys .` で早見表) と英語版。カンプがあれば足す
 
 終わり: ほかの人の PR の artifacts を yugao の中で読め、渡したものだけが agent に見える。
 

@@ -19,6 +19,8 @@ var keyTables = []struct {
 	anywhere []string
 }{
 	{"agentTab.key", agentKeys.forTest(), []string{"q", "esc", "gg", "G"}},
+	{"artifactsView.key", artifactsKeys.forTest(), []string{"q", "esc", "gg", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b"}},
+	{"artifactView.key", artifactKeys.forTest(), []string{"q", "esc", "gg", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b"}},
 }
 
 // tableKeys is a keyTable of any place, as the test needs it.
