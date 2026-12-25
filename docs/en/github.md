@@ -74,6 +74,16 @@ The [cross-repository screen](tui.md#cross-repository-screen), opened in a folde
 5. Creating the PR: first it checks that the remote branch is still at the approved oid (if not, `held`). The PR is created with the mark `<!-- yugao:op=<22 characters> -->` at the end of the body. Once created, the change becomes `published`, and the PR's number and URL are recorded.
 6. The review request (only when people or teams were chosen in "request reviews" on the confirmation screen): `requestReviews` (`userIds`, `teamIds`; people currently requested are not removed) is sent to the signed PR link. The ids and names of the people asked are part of the approval's fingerprint, and rewriting them in the DB makes it `held`. If GitHub refuses, the PR stays created and only the request becomes `failed`; approve again with `P`. It is also `failed` when GitHub silently drops the request ("Requests dropped silently" below).
 
+### Opening stacked PRs together
+
+When the lower layers are opened with a PR ([tui.md](tui.md#opening-stacked-prs-together-from-the-bottom)), one operation goes through them from the bottom.
+
+- The approval's fingerprint has what every layer sends (the oids of its base and head, title, body, draft, reviewers), their order, whether they become a GitHub stack, and the stack and the PRs below they join. When any layer changes, it is held.
+- Before an upper layer is pushed, the branch below on GitHub is checked to be at the approved head still. If it is not, nothing from there up is opened.
+- For each layer a PR with the marker is looked for first, so a lost answer or sending again from the middle does not open the same PR twice.
+- Once all are open they are made a stack (REST, `POST /repos/{owner}/{repo}/stacks`, or `…/stacks/{number}/add`). Before asking, it reads whether they are in one already and whether the top of the stack to add to is the same. If GitHub refuses, the PRs stay as they are.
+- When only a review request is refused, a ⚠ is kept and the next layer goes on.
+
 ### Requests dropped silently (requestReviews)
 
 This behavior was confirmed on real GitHub.
