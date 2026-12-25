@@ -132,6 +132,10 @@ var selectorRules = []selectorRule{
 	// link signed again (the TUI's user alone).
 	{pkg: "", names: []string{"AutoFollow"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI aligns a base by itself: the link is signed again"},
+	{pkg: "", names: []string{"FollowHeads"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI moves a local branch by itself, for a change its user opened"},
+	{pkg: "", names: []string{"FollowPRHead"}, allowed: []string{"internal/app", "internal/gitrepo"},
+		why: "the branch is moved by itself only through FollowHeads, which checks what is under way"},
 	{pkg: "", names: []string{"ApproveLinkProposal"}, allowed: []string{"internal/app", "internal/store"},
 		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},

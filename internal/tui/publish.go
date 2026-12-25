@@ -1053,7 +1053,12 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 		return doneMsg{status: done, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {
-				return m.askedFrom(at, func(m *Model) tea.Cmd { return m.prepare(again, keep, "") })
+				return m.askedFrom(at, func(m *Model) tea.Cmd {
+					if v := viewOf[*sendView](m); v != nil && v.change == id {
+						return v.drafted(m)
+					}
+					return m.prepare(again, keep, "")
+				})
 			}}
 	}
 }
@@ -1229,6 +1234,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 		if ov.State != "open" {
 			m.setStatus(tPubNotOpen.In(l))
 			return nil, true
+		}
+		if !m.fromGroup {
+			return m.openBefore(sendPublishKey), true
 		}
 		// A head that has a pull request is linked to it, or said to have one, first
 		// (auto_link.go).

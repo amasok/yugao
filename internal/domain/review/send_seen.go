@@ -64,10 +64,10 @@ type SendItem struct {
 // Name is the item's name.
 func (i SendItem) Name() SendItemName { return i.name }
 
-// SeenPushItem is the push of branch of repo ("owner/name") from GitHub's oid now ("" when
-// it is not known there) to oid.
-func SeenPushItem(repo, branch, github, oid string) SendItem {
-	return SendItem{SendPush, []string{strings.ToLower(repo), branch, github, oid}}
+// SeenPushItem is the push of branch of repo ("owner/name") to oid, its diff shown from the
+// commit from: GitHub's now or, before the pull request, the base's.
+func SeenPushItem(repo, branch, from, oid string) SendItem {
+	return SendItem{SendPush, []string{strings.ToLower(repo), branch, from, oid}}
 }
 
 // SeenPushRunsItem is what runs on the push, by its digest (outbox.PushRunsDigest).

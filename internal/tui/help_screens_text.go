@@ -113,11 +113,13 @@ var (
 	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3・1-3 方法 (merge commit・squash・rebase)  esc やめる\n"+
 		"            ↑/↓ 片付けの行を選ぶ  space 片付けを入れる / 外す (初めの選びは設定 [merge] cleanup)\n"+
 		"            [-] は消さない行 (わけは下に出る)。無視されたファイル (.env など) がある worktree は、入れたときだけ消す\n"+
-		"            K 入れる段を増やす (GitHub の stack。いちばん下から)  J 入れる段を減らす (GitHub の stack)",
+		"            K 入れる段を増やす (GitHub の stack。いちばん下から)  J 入れる段を減らす (GitHub の stack)\n"+
+		"            まだ merge できないときは、足りないものだけが出る: ctrl+r 読み直す  o PR を GitHub で開く",
 		" Merge      y approve and merge  1/2/3 or 1-3 how (merge commit, squash, rebase)  esc cancel\n"+
 			"            ↑/↓ pick a row of the cleanup  space put it in / take it out (chosen at first by [merge] cleanup of the settings)\n"+
 			"            [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in\n"+
-			"            K one more layer goes in (a GitHub stack, from the bottom)  J one layer fewer (a GitHub stack)")
+			"            K one more layer goes in (a GitHub stack, from the bottom)  J one layer fewer (a GitHub stack)\n"+
+			"            while it cannot be merged yet, it says what is missing: ctrl+r read again  o open the pull request on GitHub")
 
 	tPubHelp = i18n.New(" 確認の画面 y 承認して送る (題・本文に未解決のスレッドがあれば 1 回聞く)  e 題と本文を直す\n"+
 		"            c 題と本文の画面 (行に書いて agent と話す。戻ると読み直す)  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+

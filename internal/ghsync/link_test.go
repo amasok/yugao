@@ -23,7 +23,7 @@ func TestReadLinkPR(t *testing.T) {
 	}
 	want := review.LinkRead{ViewerID: "U_me", ViewerLogin: "me", Repo: "octo/hello", Number: link.Number, NodeID: link.NodeID,
 		State: review.PROpen, HeadBranch: "feat/x", BaseBranch: "main", HeadOID: goodOID, ViewerDidAuthor: true,
-		AuthorLogin: "me", Commits: 4, BaseOID: goodOID}
+		AuthorLogin: "me", Commits: 4, BaseOID: goodOID, DefaultBranch: "main"}
 	if got != want {
 		t.Errorf("read\n%+v\nwant\n%+v", got, want)
 	}

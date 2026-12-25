@@ -100,6 +100,10 @@ func noAttributes(sha256 bool) []string {
 	return []string{"GIT_ATTR_NOSYSTEM=1", "GIT_ATTR_SOURCE=" + emptyTree(sha256)}
 }
 
+// noSystemAttributes are the extra variables of a git on a bare repository of yugao's own
+// that is to read no attributes: it has none, and core.attributesFile is given too.
+var noSystemAttributes = []string{"GIT_ATTR_NOSYSTEM=1"}
+
 // onlyItsConfig are the extra variables of a git on a git directory yugao made from the
 // settings it checked (shadow.go): the objects are in the folder objects, and no other file
 // of settings is read, the user's being in that directory's config already (empty is an

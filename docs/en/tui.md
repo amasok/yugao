@@ -244,7 +244,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
   - `v`, the type: comment → approve → request changes (only when sending right away; it starts as comment). Only you can choose the type.
   - The agent's proposal (`propose_review` / `yugao review propose`): when the agent has proposed a type and a way to send, they are the first choice, and while the choice is the proposal's, the way-to-send and type lines are marked `[agent's proposal]` (it goes away when you change it with `v` or `p`, and comes back when you change it back). Below them, `agent:mcp:<name>'s reason: …` is shown on one line (up to 120 characters). Unless the setting [`approve_proposal`](#taking-an-agents-approve-proposal-approve_proposal) is on, an approve (`APPROVE`) proposal is not made the first choice (it stays comment); instead "⚠ the agent recommends approving. To approve, pick it with v" is shown. A proposal for a head before the author's push is not used, and the notes say "there is an agent's proposal for an earlier head (not used)"; when you approved a review after the proposal, they say "a review was sent after the agent's proposal". The proposal changing while the screen is open does not change your choice. When the screen is read again and the text of an agent's draft or proposed reply has changed, that line is left out (so that text you have not read is not sent); pick it again to include it.
   - A review comment of an earlier head: when the author pushed after the agent wrote a proposal that is still waiting, it is not in the list (not sent, nor made a memo) and the screen says "⚠ the agent's proposal for an earlier head (8e1f0aa) is not used; its review comment is in 5 agent (a / x)" (a proposed type for an earlier head is covered by this one line too). To use it, accept it with `a` on the agent tab, and it is back in the list. Text you wrote or accepted is never taken out and its choice is not changed; the screen only says "⚠ the review comment was written at an earlier head (8e1f0aa); check that it still fits the current version". Written again, it is of the current head. A draft written by an earlier version of yugao has no head recorded, and is listed as before. `yugao approval show`, `get_approval` and `yugao web` do the same.
-  - The screen and keys are those of "Sending replies" below (the screen before sending). `space` includes or excludes, `e` edits, `m` switches raw / rendered, and `y` approves and sends. A comment or a change request with no body and no line comments cannot be sent (only an approval can be empty). Up to 50 line comments are sent at a time.
+  - The screen and keys are those of [what to send](#what-to-send-s) below. `space` includes or excludes, `e` edits, `m` switches raw / rendered, and `y` approves and sends. A comment or a change request with no body and no line comments cannot be sent (only an approval can be empty). Up to 50 line comments are sent at a time.
   - If you have a pending review on GitHub, sending right away is not possible (switch to adding with `p`, or submit or delete it on GitHub). Line comments cannot be added to a pending review on an old commit.
   - After approval, and again just before sending, it checks the head, positions and body; if the author has pushed, it does not send and holds it (approve again with `S`). When it is unclear whether it was sent, it looks for the mark in the body on GitHub to reconcile, and never sends twice.
   - Once sent, the line at the bottom tells the type and how many of each ("sent the review: request changes · 1 review comment · 2 line comments · 1 reply · 1 resolved"; those with none are left out). The overview's sending progress keeps it too: "review (request changes · 1 review comment · 2 line comments) ✓". When it was added to your pending review: "stacked on the pending review on GitHub (2 line comments); submit it on GitHub".
@@ -680,9 +680,19 @@ While looking at a Markdown file on the diff screen, `p` switches to a rendered 
 - Threads added in the preview appear on the same lines on the diff screen, and threads added on the diff screen appear under their block in the preview. Base-side (LEFT) threads appear under "n lines removed", and outdated threads are gathered at the top.
 - Files over 1 MiB and files with more than 5,000 blocks are not previewed. The file is read directly from git (`git cat-file`), without filters or text conversion.
 
+## What to send (`S`)
+
+`S` on any tab or screen of a change shows everything there is to send to GitHub in one list. `space` puts a row in or takes it out, and one `y` approves and sends all that is in. `esc` goes back to where you were. `P` (open the pull request) and `E` (title and body) on the overview start on their row of this list.
+
+- **Only what you have seen is sent**: what an agent wrote, the push, and the pull request's title and body are not sent until their contents were shown to the end and you pressed `space`. `n` goes to the next one not read, and `enter` opens the contents. When the contents change, the row is out until you look again.
+- **Before the pull request**: the rows of the push and of the pull request always go together. `D` makes it a draft or not, `l` puts the Asana link in or out, and `a` adds a reviewer. A reviewer an agent recommends starts out for a draft and in for one that is not; switching with `D` changes only the rows you have not touched. The reviewers of the settings start out. While the pull request's row is out, the requests are not sent and not counted. With unresolved threads about the title and body, the row says how many and starts out.
+- **Another person's pull request**: a row for the review (its kind and body), then rows for the line comments, the replies and the threads to resolve. `v` changes the kind of the review (comment → approve → request changes). Taking the review's row out takes its line comments out too. While the kind is still the agent's proposal, the screen says so, and it is not sent until you have seen the proposal. With `p` it is stacked on your pending review on GitHub, and the kind is chosen there. A row an agent suggests withdrawing has `⚠` and the reason and starts out; `w` withdraws all of them.
+- **A merge is not in it**: it cannot be taken back, so it is done one pull request at a time on the screen of `M`. `M` opens also while the merge is not possible yet, and lists what is missing (`ctrl+r` reads it again).
+- A change with layers under it that have no pull request yet is approved on [the screen that opens them together](#opening-stacked-prs-together-from-the-bottom), and an item of a group on the confirmation screens below.
+
 ## Confirmation screen (opening a PR)
 
-Pressing `P` on the overview asks GitHub, then shows everything that approval will send.
+This is the screen of an item opened from a group, and of [stacked pull requests opened together](#opening-stacked-prs-together-from-the-bottom) (for one change alone, `P` opens [what to send](#what-to-send-s) above). It asks GitHub, then shows everything that approval will send.
 
 ```
  open a pull request ─ octo/hello
@@ -917,7 +927,7 @@ command = ["my-explain", "open", "{target}"]   # {target} is owner/name#number (
 
 ### Aligning the base (`b`)
 
-When a sync of the TUI finds that GitHub changed a PR's base, **yugao aligns its record without asking** and says so in one line. It checks what the screen of `b` below checks (GitHub read again, the signature of the link to the PR, the registered repository). Nothing is sent to GitHub, and your branches and files are not touched.
+When a sync of the TUI finds that GitHub changed a PR's base, **yugao aligns its record without asking** and says so in one line. It checks what the screen of `b` below checks (GitHub read again, the signature of the link to the PR, the registered repository). Nothing is sent to GitHub, and your branches and files are not touched (for the PR's own branch, see [Following Update branch by itself](#following-update-branch-by-itself)).
 
 - When the new base is not here, it is fetched from GitHub (only the remote-tracking ref moves). It is not fetched when the repository has settings of its own for git's connection or hooks: run `git fetch` and read again with `ctrl+r`, or align it with `b`.
 - **With an approval that is not sent yet, it is not aligned.** Aligning would discard that approval, so yugao says why and leaves it to the screen of `b`.
@@ -1007,7 +1017,7 @@ On your own PR the title says the place, whose thread it is, which of GitHub's t
 
 ## Sending replies
 
-`S` on the overview of a change with an opened PR (on another person's PR, `S` on its overview opens the same screen). On opening, it always pulls in from GitHub and builds the screen from the result (it does not use the copy in the local DB). The list of what is sent is on the left and the whole text of the cursor's row on the right (the design is chapter 2 of `openspec/changes/archive/2026-12-17-tui-redesign/design-send.md`).
+This is the screen of an item opened from a group (`S` on a change opens [what to send](#what-to-send-s)). On opening, it always pulls in from GitHub and builds the screen from the result (it does not use the copy in the local DB). The list of what is sent is on the left and the whole text of the cursor's row on the right (the design is chapter 2 of `openspec/changes/archive/2026-12-17-tui-redesign/design-send.md`).
 
 ```
  Before sending ─ octo/hello PR #12
@@ -1201,3 +1211,29 @@ When a commit was made only on the GitHub branch (for example with "Commit sugge
 - `y` pulls them in. Your local branch (and the working tree that has it checked out, if any) moves to the GitHub head shown on the screen. Nothing is written to GitHub.
 - When it cannot fast-forward, the screen shows the reason and a command to type yourself: you also have unpushed commits (`git pull --rebase`); the working tree has uncommitted changes or an operation in progress (such as a rebase); a path added by the incoming commits has a local file (such as an ignored `.env`); or the repository has `filter`, `lfs.*` or `hook.*` settings (`git pull --ff-only`).
 - If the settings change after the screen opens, it does nothing and reopens the screen with "The settings changed. Check them again". What runs and what does not is in [github.md](github.md#fast-forwarding-commits-that-exist-only-on-github).
+
+### Following Update branch by itself
+
+When GitHub's "Update branch" took the base in, you need no `F`: **opening the change, or `ctrl+r`, moves the branch here too**. It says "GitHub took main in, and the branch here was moved too (12 commits)", and the overview keeps it under "Aligned by yugao". Only for your own PRs.
+
+It moves only when all of these hold. When one does not, your branch and files are not touched, and one line says why (the "head" row of the overview keeps it).
+
+- All that is new on GitHub is merges of the base. The base is GitHub's default branch, or the branch of another change of yours in yugao. With an ordinary commit among them, or a merge whose conflict was resolved by hand, look at it and take it in with `F`.
+- There are no commits here that are not pushed.
+- There are no uncommitted changes, no new files git does not know, and nothing under way (a rebase, for example).
+- It is not the agent's turn, no request is under way, and there is no result of `@f` that is not accepted or not pushed. Nothing is being sent.
+- There is no setting the screen of `F` would have you check (a connection setting inside the repository, for example).
+
+| What it says | What to do |
+|---|---|
+| once the agent's work is done, ctrl+r moves the branch here too | `ctrl+r` when the work is done |
+| the agent's fix (@f) is still here, so nothing was moved | Discard it on the dashboard (`x`) if you do not need it, then `ctrl+r`. To take the commits in first, `F` |
+| something approved is not sent to the end, so nothing was moved | `ctrl+r` once it is sent, or what is held or failed is settled |
+| 3 files here are not committed, so nothing was moved | Commit or put them away, then `ctrl+r` |
+| the branch here diverged from it: it is to be stacked again | `@` opens the request with a note asking to stack it again (you read it, change it and send it). The command to type yourself is on the overview |
+| GitHub has 2 new commits of @mona | Look at them and take them in with `F` |
+
+- The list, the start, and the sync every 5 minutes never move your branch or files. Nor does it start while a screen to confirm or an input is open.
+- Stacked PRs are moved one by one from the bottom. When one stops, the others still go on.
+- Agents (CLI, MCP) and `yugao web` never move it.
+- To turn it off, write `follow_branch = false` under `[github]` in the settings ([github.md](github.md#following-update-branch)).

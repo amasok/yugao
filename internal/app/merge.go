@@ -52,14 +52,19 @@ func (e *MergeBlockedError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the error in l.
 func (e *MergeBlockedError) Localize(l i18n.Lang) string {
-	rs := e.Reasons
-	if len(e.why) > 0 {
-		rs = make([]string, len(e.why))
-		for i, w := range e.why {
-			rs[i] = i18n.Message(l, w)
-		}
+	return tMergeBlocked.F(l, strings.Join(e.Each(l), tReasonsJoin.In(l)))
+}
+
+// Each are the reasons in l, one by one.
+func (e *MergeBlockedError) Each(l i18n.Lang) []string {
+	if len(e.why) == 0 {
+		return e.Reasons
 	}
-	return tMergeBlocked.F(l, strings.Join(rs, tReasonsJoin.In(l)))
+	rs := make([]string, len(e.why))
+	for i, w := range e.why {
+		rs[i] = i18n.Message(l, w)
+	}
+	return rs
 }
 
 // Why the merge screen does not open (design.md 5.5): compared as values.

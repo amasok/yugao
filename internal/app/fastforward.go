@@ -87,6 +87,33 @@ func (f *FastForward) Stop() {
 	defer f.run.Unlock()
 }
 
+// hold takes what one move of a branch needs, till release: no other under way, the send
+// lock, and a ctx that ends with Stop, which waits for release. Nothing is taken with an
+// error.
+func (f *FastForward) hold(ctx context.Context) (_ context.Context, release func(), err error) {
+	f.run.Lock()
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(f.quit, cancel)
+	undo := func() {
+		stop()
+		cancel()
+		f.run.Unlock()
+	}
+	if err := f.quit.Err(); err != nil {
+		undo()
+		return nil, nil, err
+	}
+	unlock, err := f.lock.LockSend(ctx)
+	if err != nil {
+		undo()
+		return nil, nil, err
+	}
+	return ctx, func() {
+		unlock()
+		undo()
+	}, nil
+}
+
 // NewFastForward makes the fast-forward's use cases. home: paths under it are shown as ~.
 func NewFastForward(store Store, git Git, ffGit FFGit, clock Clock, remote FFRemote, links PRLinks, lock SendLock, home string) *FastForward {
 	mustHave("NewFastForward", "the send lock", lock)
@@ -312,19 +339,11 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 	if p.Guide != nil || p.MoreRuns > 0 || p.Request.ChangeID == "" || p.Request.ChangeID != p.ChangeID {
 		return res, i18n.Errorf(tNotFFScreen)
 	}
-	f.run.Lock()
-	defer f.run.Unlock()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer context.AfterFunc(f.quit, cancel)()
-	if err := f.quit.Err(); err != nil {
-		return res, err
-	}
-	unlock, err := f.lock.LockSend(ctx)
+	ctx, release, err := f.hold(ctx)
 	if err != nil {
 		return res, err
 	}
-	defer unlock()
+	defer release()
 	id, err := storedChange(p.ChangeID)
 	if err != nil {
 		return res, err

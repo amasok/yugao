@@ -37,6 +37,9 @@ type LinkPull struct {
 	// BaseOID is the base branch's head now ("" when the branch is gone, or its commit is
 	// not of an oid's form).
 	BaseOID string
+	// DefaultBranch is the repository's default branch now ("" when GitHub gave none, or one
+	// not of a branch's form; PullRequestForLink only).
+	DefaultBranch string
 	// Rate is the answer's rate limit; Date is its time (GitHub's clock; zero when none).
 	Rate RateLimit
 	Date time.Time
@@ -46,7 +49,7 @@ const linkPRQuery = `query LinkPR($o: String!, $n: String!, $num: Int!) {
   viewer { id login }
   rateLimit { remaining resetAt cost }
   repository(owner: $o, name: $n) {
-    nameWithOwner
+    nameWithOwner defaultBranchRef { name }
     pullRequest(number: $num) {
       id number state title headRefName baseRefName headRefOid
       isCrossRepository viewerDidAuthor author { login }
@@ -77,6 +80,9 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 		Repo *struct {
 			NameWithOwner string    `json:"nameWithOwner"`
 			PR            *linkNode `json:"pullRequest"`
+			Default       *struct {
+				Name string `json:"name"`
+			} `json:"defaultBranchRef"`
 		} `json:"repository"`
 	}
 	if err := json.Unmarshal(r.Data, &d); err != nil {
@@ -95,6 +101,9 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 		return out, err
 	}
 	got.Rate, got.Date = r.Rate, r.Date
+	if b := d.Repo.Default; b != nil && ValidRef(b.Name) {
+		got.DefaultBranch = b.Name
+	}
 	return got, nil
 }
 

@@ -109,7 +109,7 @@ func TestAttackLeftBeforeTheScreen(t *testing.T) {
 			t.Fatalf("%s: did not leave", key)
 		}
 		navPump(f.m, cmd)
-		if _, ok := f.m.top().(*pubView); ok {
+		if onTop[*sendView](f.m) {
 			t.Errorf("%s: the screen to publish opened after leaving", key)
 		}
 		if f.turn() != "user" || f.m.banner != "" {

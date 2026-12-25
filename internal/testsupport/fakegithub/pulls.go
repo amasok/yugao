@@ -29,7 +29,8 @@ type Pulls struct {
 	viewerID, viewerLogin string
 	noDrafts              bool
 	branch                func(head string) bool
-	commit                func(oid string) bool // CommitExists (Commits; nil: none)
+	headAt                func(head string) string // HeadsAt
+	commit                func(oid string) bool    // CommitExists (Commits; nil: none)
 	prs                   []PR
 	creates               []PR
 	now                   time.Time
@@ -57,6 +58,7 @@ type Pulls struct {
 	requestsUnlisted bool              // a review request's answer leaves out reviewRequests
 	teamsDropped     bool              // a review request leaves the teams out
 	arts             *artifacts        // artifacts.go
+	defaultBranch    string            // SetDefaultBranch
 	heads            map[string]string // where a branch is (SetBranchHead)
 }
 
@@ -136,6 +138,15 @@ func (p *Pulls) Commits(has func(oid string) bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.commit = has
+}
+
+// HeadsAt gives a pull request created its head's commit, at(head), as GitHub does (a test
+// reads the bare repository pushed to). Without it the head is only what a test says
+// (EditReview), and one created cannot be read until then.
+func (p *Pulls) HeadsAt(at func(head string) string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.headAt = at
 }
 
 // NoDrafts makes the repository refuse draft pull requests (or take them again).
@@ -272,6 +283,14 @@ func (p *Pulls) create(q Query) answer {
 		}
 	}
 	pr := p.add(asked)
+	if p.headAt != nil {
+		if p.reviews == nil {
+			p.reviews = map[int]*ReviewData{}
+		}
+		r := &ReviewData{HeadOID: p.headAt(asked.Head)}
+		p.reviews[pr.Number] = r
+		p.fill(pr.Number, r)
+	}
 	return p.data(map[string]any{m: map[string]any{"pullRequest": map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL}}})
 }
 

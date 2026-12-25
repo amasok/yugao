@@ -198,6 +198,7 @@ func TestConfirmChosen(t *testing.T) {
 		"edit":  &editView{blocked: &app.EditBlockedError{}},
 		"link":  &linkView{reasons: []string{"x"}},
 		"empty": &sendAllView{},
+		"merge": &mergeView{blocked: &app.MergeBlockedError{}},
 	} {
 		if c, ok := v.chosen(); ok || c.screen != nil {
 			t.Errorf("%s: did not open, gives %#v, %v", name, c, ok)

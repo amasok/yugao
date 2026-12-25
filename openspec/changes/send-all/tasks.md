@@ -50,10 +50,10 @@
 
 ## 5. 画面: PR を出す前・ほかの人の PR・merge (design.md 2.2・2.7。中)
 
-- [ ] 5.1 `internal/app/send_list.go`: `PublishPreview`・`ReviewPreview` の行。`internal/tui/send.go`: `D`・`v`・`l`・`a`。`D` で、人が触っていない agent の勧めのチェックだけを合わせる (design.md 3.3)
-- [ ] 5.2 `P` の近道。`publish.go`・`review_send.go`・`sendall.go`・`body_confirm.go` の確認の画面を消す。APPROVE の案の守りは「レビュー」の行に移す
-- [ ] 5.3 `internal/tui/merge.go`: まだできないときも画面を開き、足りないものを並べる。`M` をどのタブからでも
-- [ ] 5.4 テスト: agent が勧めるレビュアーの初めのチェック (draft・draft でない・`D` で切り替え・人が触ったあとの切り替え・未対応が残る人・頼み済みの人・設定の候補)、2 つの場面の描画と、取り下げの提案・未解決のスレッドの注意
+- [x] 5.1 `internal/app/send_list.go`: `PublishPreview`・`ReviewPreview` の行。`internal/tui/send.go`: `D`・`v`・`l`・`a`。`D` で、人が触っていない agent の勧めのチェックだけを合わせる (design.md 3.3)
+- [x] 5.2 `P` の近道。`publish.go`・`review_send.go`・`sendall.go`・`body_confirm.go` の確認の画面を消す。APPROVE の案の守りは「レビュー」の行に移す
+- [x] 5.3 `internal/tui/merge.go`: まだできないときも画面を開き、足りないものを並べる。`M` をどのタブからでも
+- [x] 5.4 テスト: agent が勧めるレビュアーの初めのチェック (draft・draft でない・`D` で切り替え・人が触ったあとの切り替え・未対応が残る人・頼み済みの人・設定の候補)、2 つの場面の描画と、取り下げの提案・未解決のスレッドの注意
 
 終わり: 3 つの場面が同じ画面とキー。`y` のあとの問いが無い。
 
@@ -107,12 +107,12 @@
 
 ## 9b. Update branch に手元を追従させる (design-follow.md 3・7 章。中〜大。9a のあと)
 
-- [ ] 9b.1 `internal/gitrepo`: 一時のリポジトリに head も取ってくる。`base を取り込んだ merge だけ` の判定。追跡の ref を早送りだけで進める
-- [ ] 9b.2 `internal/app/fastforward.go`: 自動の早送りの口 (3.1 の条件をロックの中で確かめ直す)。`git status` を新しいファイルも見る形で
-- [ ] 9b.3 `internal/config`: `[github] follow_branch`
-- [ ] 9b.4 `internal/tui`: 変更を開いた・`ctrl+r` のときだけ動かす。一言・動かせないときの案内・`@` の下書き・終わるときに待つ (`FastForward.Stop`)
-- [ ] 9b.5 テスト: design-follow.md 8 章の残り。文書 (`docs/tui.md`・`docs/github.md`・手引き) と英語版、ADR 0110 の 1・5
-- [ ] 9b.6 この段だけのセキュリティのレビュー (作業中のものを失わないか・リポジトリの中のコマンドが動かないか・知らないコミットが入らないか)
+- [x] 9b.1 `internal/gitrepo`: 一時のリポジトリに head も取ってくる。`base を取り込んだ merge だけ` の判定。追跡の ref を早送りだけで進める
+- [x] 9b.2 `internal/app/fastforward.go`: 自動の早送りの口 (3.1 の条件をロックの中で確かめ直す)。`git status` を新しいファイルも見る形で
+- [x] 9b.3 `internal/config`: `[github] follow_branch`
+- [x] 9b.4 `internal/tui`: 変更を開いた・`ctrl+r` のときだけ動かす。一言・動かせないときの案内・`@` の下書き・終わるときに待つ (`FastForward.Stop`)
+- [x] 9b.5 テスト: design-follow.md 8 章の残り。文書 (`docs/tui.md`・`docs/github.md`・手引き) と英語版、ADR 0110 の 1・5
+- [x] 9b.6 この段だけのセキュリティのレビュー (作業中のものを失わないか・リポジトリの中のコマンドが動かないか・知らないコミットが入らないか)
 
 終わり: きれいな手元は、変更を開くだけで GitHub に追いつく。作業中の手元は動かない。
 

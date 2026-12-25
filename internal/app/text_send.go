@@ -40,6 +40,8 @@ var (
 	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
 	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
 	// send_list.go
+	tSeveralLayers = i18n.New("下の層と一緒に PR を出します (層の画面で承認します)", "it is published with the layers under it, approved on their own screen")
+
 	tAlreadyAsked = i18n.New("頼み済みです", "asked already")
 	tOnlyLeft     = i18n.New("前の承認の残りです。いまは送るものがありません (x でやめられます)", "left of an earlier approval; there is nothing of it to send now (x gives it up)")
 	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")

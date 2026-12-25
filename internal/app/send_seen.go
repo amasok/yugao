@@ -260,23 +260,25 @@ func sendItemNow(ctx context.Context, tx ReadTx, runs PushRunsReader, id review.
 		if !mine {
 			return none(nil)
 		}
-		github, oid := "", c.HeadOID // before the pull request nothing says what GitHub has
+		// Before the pull request nothing says what GitHub has: what is shown, and so seen, is
+		// what is over the base, which an agent may change.
+		from, oid := c.BaseOID, c.HeadOID
 		if published {
 			snap, ok, err := tx.PRSnapshot(id)
 			if err != nil || !ok {
 				return none(err)
 			}
-			github = snap.HeadOID
+			from = snap.HeadOID
 			rs, err := tx.Requests(id)
 			if err != nil {
 				return none(err)
 			}
 			// An accepted fix (@f) is what is pushed, over the head it was asked on.
-			if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == github {
+			if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == from {
 				oid = fix.AcceptedOID
 			}
 		}
-		return review.SeenPushItem(m.Repo(), c.HeadBranch, github, oid), true, nil
+		return review.SeenPushItem(m.Repo(), c.HeadBranch, from, oid), true, nil
 	case review.SendPushRuns:
 		if !mine || runs == nil {
 			return none(nil)
@@ -436,9 +438,12 @@ func dropSendSeen(ctx context.Context, tx Tx, o outbox.Op) error {
 	}
 	switch o.Kind {
 	case outbox.KindPush:
+		if o.Push != nil {
+			return nil // (with the pull request it is pushed for: refused, both are approved again)
+		}
 		return drop(o.ChangeID, review.SendPush, review.SendPushRuns)
 	case outbox.KindCreatePR:
-		return drop(o.ChangeID, review.SendPublish)
+		return drop(o.ChangeID, review.SendPush, review.SendPushRuns, review.SendPublish)
 	case outbox.KindPublishStack:
 		if o.PublishStack == nil {
 			return nil

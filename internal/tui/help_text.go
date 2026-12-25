@@ -25,8 +25,8 @@ var (
 		" Agent      %s: the agent's tab (5); on the diff, a chat beside it, i writes on the line")
 
 	// tHelpSend is on every screen of a change with a pull request (sendKey, send.go).
-	tHelpSend = i18n.New(" 送る       S 送るもの (PR を出した変更。どのタブ・画面からも開き、esc で元の場所へ)  M merge の画面",
-		" Sending    S what to send (once there is a PR; any tab or screen, esc comes back)  M merge")
+	tHelpSend = i18n.New(" 送る       S 送るもの (どのタブ・画面からも開き、esc で元の場所へ)  M merge の画面",
+		" Sending    S what to send (on any tab or screen, esc comes back)  M merge")
 
 	tHelpVimMove = i18n.New(" j/k 1 つ  gg/G 先頭・最後  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面",
 		" j/k one  gg/G top/end  ctrl+d/ctrl+u half page  ctrl+f/ctrl+b page")

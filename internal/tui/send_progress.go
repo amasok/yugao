@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
@@ -21,6 +22,12 @@ func sendKindWord(k readmodel.SendKind) i18n.Text {
 	switch k {
 	case readmodel.SendRowPush:
 		return tToSendPush
+	case readmodel.SendRowPublish:
+		return tToSendPublish
+	case readmodel.SendRowReview:
+		return tToSendReview
+	case readmodel.SendRowLine:
+		return tToSendLine
 	case readmodel.SendRowEdit:
 		return tToSendEdit
 	case readmodel.SendRowReply, readmodel.SendRowComment:
@@ -36,9 +43,24 @@ func sendKindWord(k readmodel.SendKind) i18n.Text {
 }
 
 // kindCells is the width of the kinds' column.
-func kindCells(l i18n.Lang) int {
+func (v *sendView) kindCells(l i18n.Lang) int {
+	kinds := []i18n.Text{tToSendPush, tToSendEdit, tToSendReply, tToSendResolve, tToSendRequest, tToSendArtifact}
+	switch {
+	case v.list.Review != nil:
+		kinds = []i18n.Text{tToSendReview, tToSendLine, tToSendReply, tToSendResolve}
+	case v.before():
+		kinds = []i18n.Text{tToSendPush, tToSendPublish, tToSendRequest}
+	}
+	for _, r := range v.list.Rows {
+		kinds = append(kinds, sendKindWord(r.Kind))
+	}
+	if v.list.Sending.Active { // (else they are not on show)
+		for _, o := range v.list.Sending.Ops {
+			kinds = append(kinds, sendKindWord(o.Kind))
+		}
+	}
 	w := 0
-	for _, t := range []i18n.Text{tToSendPush, tToSendEdit, tToSendReply, tToSendResolve, tToSendRequest, tToSendArtifact, tToSendOther} {
+	for _, t := range kinds {
 		w = max(w, cellWidth(t.In(l)))
 	}
 	return w
@@ -56,6 +78,9 @@ func (v *sendView) prName(m *Model) string {
 			repo = name
 		}
 	}
+	if n == 0 {
+		return repo
+	}
 	return repo + " #" + itoa(n)
 }
 
@@ -72,8 +97,19 @@ func (v *sendView) title(m *Model) string {
 	if name == "" && m.ov != nil && m.ov.PR != nil {
 		name = oneLine(m.ov.PR.Title)
 	}
+	// Whose it is, or that there is no pull request, stays when the title is cut.
+	tail := ""
+	switch {
+	case v.before() && !v.theirs(m):
+		tail = " " + tToSendNoPRYet.In(l)
+	case v.theirs(m) && m.ov != nil && m.ov.PR != nil && m.ov.PR.Author != nil:
+		tail = " (@" + oneLine(m.ov.PR.Author.Login) + ")"
+	}
 	const least = 16 // cells of the title kept
-	need := cellWidth(head) + 1 + min(cellWidth(name), least)
+	need := cellWidth(head) + 1 + min(cellWidth(name), least) + cellWidth(tail)
+	named := func(room int) string {
+		return head + " " + cut(name, max(room-cellWidth(head)-1-cellWidth(tail), 1)) + tail
+	}
 	as := ""
 	if v.list.Viewer != "" {
 		as = tToSendAs.F(l, oneLine(v.list.Viewer))
@@ -84,13 +120,12 @@ func (v *sendView) title(m *Model) string {
 	} else if as != "" {
 		rights = []string{as + tSep.In(l) + tToSendReadAt.F(l, ago(l, m.opt.Now(), v.readAt)), as}
 	}
-	head += " " + name
 	for _, r := range rights {
 		if r != "" && w >= navWide-1 && need+cellWidth(r)+3 <= w {
-			return spreadCut(head, r, w)
+			return spreadCut(named(w-cellWidth(r)-2), r, w)
 		}
 	}
-	return cut(head, w)
+	return cut(named(w), w)
 }
 
 // branches are what the pull request puts where, in w cells: of a name too long the base's
@@ -143,10 +178,17 @@ func (v *sendView) leadSays(m *Model, w int) string {
 		parts = append(parts, tToSendLeft.N(l, left, left), again.N(l, picked, picked))
 	case v.stacks():
 		parts = append(parts, tToSendPickedShort.F(l, picked))
-		if s := v.stacked(); s > 0 {
+		if s := v.stacked(); s > 0 && v.list.Review != nil {
+			parts = append(parts, tToSendStackedAny.N(l, s, s))
+		} else if s > 0 {
 			parts = append(parts, tToSendStacked.N(l, s, s))
 		} else {
 			parts = append(parts, tToSendStackedNone.In(l))
+		}
+	case v.list.Publish != nil && picked == 0:
+		parts = append(parts, tToSendNonePicked.In(l))
+		if wide {
+			parts = append(parts, tToSendReadPublish.In(l))
 		}
 	default:
 		if wide {
@@ -234,6 +276,12 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 		top = []string{s}
 		h--
 	}
+	if v.list.Why != nil && v.list.Offline == nil && (v.before() || v.theirs(m)) {
+		// Only what an approval left is there: why nothing else is comes first.
+		why := warnLines(hang(" "+readmodel.MessageText(m.lang, v.list.Why).String(), w))
+		why = why[:min(len(why), max(h-2, 0))]
+		top, h = append(top, why...), h-len(why)
+	}
 	var t itemLines
 	cur := -1
 	for i, r := range rows {
@@ -252,12 +300,18 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 // under are the lines under the rows: whether it can be merged, and what is not sent.
 func (v *sendView) under(m *Model, w int) []string {
 	l := m.lang
-	kw := kindCells(l) + 2
+	kw := v.kindCells(l) + 2
 	out := []string{rule("", w)}
-	if pv := v.list.Respond; pv != nil && !v.list.Sending.Active {
-		for _, s := range pv.Warnings {
-			out = append(out, stWarn.Render(cut("   ⚠ "+oneLine(s), w)))
+	if !v.list.Sending.Active {
+		for _, s := range v.sceneNotes(l) {
+			out = append(out, stWarn.Render(cut("   ⚠ "+oneLine(termsafe.TextOf(s)), w)))
 		}
+	}
+	switch {
+	case v.theirs(m):
+		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendMergeOthers.In(l), w)))
+	case v.before():
+		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendMergeLater.In(l), w)))
 	}
 	if m.ov != nil && m.ov.Merge != nil {
 		st := m.ov.Merge
@@ -294,7 +348,7 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 	if r.Why != nil || r.NeedsPush && !v.pushPicked() {
 		box = " " + gl().Dot + " "
 	}
-	left := " " + box + " " + fit(sendKindWord(r.Kind).In(l), kindCells(l)+2)
+	left := " " + box + " " + fit(sendKindWord(r.Kind).In(l), v.kindCells(l)+2)
 	by, state, st := v.whoShort(m, r), "", stDim
 	switch {
 	case r.Memo:
@@ -306,11 +360,15 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 	}
 	if v.stacks() && !r.Memo && r.AllSeen() {
 		state = tToSendAtOnce.In(l)
-		if r.Kind == readmodel.SendRowReply {
+		if v.inReview(r) {
 			state = tToSendStacks.In(l)
 		}
 	}
 	what := v.what(m, r)
+	paint := func(s string) string { return s }
+	if v.approves(r) {
+		paint = func(s string) string { return stAdd.Render(s) }
+	}
 	const byCells = 9
 	sw := cellWidth(tToSendUnseen.In(l)) + 1
 	if v.stacks() {
@@ -327,7 +385,11 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 		rw += byCells
 	}
 	room := max(w-cellWidth(left)-rw-1, 4)
-	out := []string{left + fit(what, room) + " " + right}
+	if pv := v.list.Publish; r.Kind == readmodel.SendRowPublish && pv != nil && pv.Draft {
+		// The title is what is cut: that it is a draft is always said.
+		what = tToSendTitleDraft.F(l, cut(what, max(room-cellWidth(tToSendTitleDraft.F(l, "")), 1)))
+	}
+	out := []string{left + paint(fit(what, room)) + " " + right}
 	pad := strings.Repeat(" ", 5)
 	line := func(s string) { out = append(out, stWarn.Render(cut(pad+s, w))) }
 	if r.Op != nil {
@@ -344,7 +406,26 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 	if r.NeedsPush && !v.pushPicked() && r.Why == nil {
 		line("⚠ " + tToSendNeedsPush.In(l))
 	}
-	if r.Kind == readmodel.SendRowRequest && r.Agent && r.Why == nil {
+	if s := r.Suggested; s != nil {
+		for _, x := range wrap("⚠ "+tToSendSuggests.F(l, s.Reason.String()), "", max(w-5, 10)) {
+			line(x)
+		}
+	}
+	if r.NeedsReview && r.Why == nil {
+		out = append(out, stDim.Render(cut(pad+tToSendNeedsReview.In(l), w)))
+	}
+	switch {
+	case r.Kind == readmodel.SendRowPublish && r.Why == nil:
+		s := tToSendTogether
+		if r.Picked {
+			s = tToSendNotified
+		}
+		out = append(out, stDim.Render(cut(pad+s.In(l), w)))
+	case r.Kind == readmodel.SendRowReview:
+		out = append(out, v.reviewUnder(m, r, w)...)
+	case r.Kind == readmodel.SendRowRequest && r.Picked && !v.list.Goes(r):
+		out = append(out, stDim.Render(cut(pad+tToSendWithPR.In(l), w)))
+	case r.Kind == readmodel.SendRowRequest && r.Agent && r.Why == nil:
 		out = append(out, stDim.Render(cut(pad+tToSendAdvised.In(l), w)))
 	}
 	return out
@@ -363,6 +444,8 @@ func (v *sendView) whoShort(m *Model, r readmodel.SendRow) string {
 		return gl().Agent + " " + tToSendByAgent.In(m.lang)
 	case r.By != "" || r.Kind == readmodel.SendRowResolve:
 		return tToSendByYou.In(m.lang)
+	case r.Kind == readmodel.SendRowRequest && r.At >= 0 && v.list.Publish != nil && v.list.Publish.Reviewers[r.At].Source == readmodel.SourceSettings:
+		return tToSendBySettings.In(m.lang)
 	}
 	return ""
 }
@@ -372,10 +455,19 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 	l := m.lang
 	switch r.Kind {
 	case readmodel.SendRowPush:
-		if pv := v.list.Respond; pv != nil && r.At < 0 && pv.Push && r.Key == "push" {
-			n := len(pv.Commits)
-			return tToSendCommits.N(l, n, n) + "  " + shortOID(pv.GitHubOID) + " " + gl().RightArrow + " " + shortOID(pv.LocalOID)
+		if pv := v.pushed(); pv != nil && r.At < 0 && r.Key == sendPushKey {
+			n := len(pv.commits)
+			commits := tToSendCommits.N(l, n, n)
+			switch {
+			case v.list.Publish == nil:
+				return commits + "  " + shortOID(pv.from) + " " + gl().RightArrow + " " + shortOID(pv.to)
+			case pv.made:
+				return tToSendOldBranch.F(l, commits, oneLine(pv.head))
+			}
+			return tToSendNewBranch.F(l, commits, oneLine(pv.head))
 		}
+	case readmodel.SendRowReview:
+		return v.reviewWhat(m, r)
 	case readmodel.SendRowEdit:
 		if pv := v.list.Edit; pv != nil {
 			var parts []string
@@ -388,16 +480,16 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 			return strings.Join(parts, tSep.In(l))
 		}
 	case readmodel.SendRowReply:
-		if r.At >= 0 && v.list.Respond.Replies[r.At].Resolve {
+		if x := v.reply(r); x != nil && x.Resolve {
 			return tToSendWithDone.F(l, oneLine(r.Name))
 		}
 	case readmodel.SendRowResolve:
 		return tToSendYours.F(l, oneLine(r.Name))
 	case readmodel.SendRowRequest:
-		if r.At >= 0 && v.list.Respond.Reviewers[r.At].Team {
+		switch _, team, before := v.reviewer(r); {
+		case team:
 			return tToSendTeam.F(l, oneLine(r.Name))
-		}
-		if r.At >= 0 && v.list.Respond.Reviewers[r.At].State != "" {
+		case before:
 			return tToSendReviewed.F(l, oneLine(r.Name))
 		}
 		return tToSendAsked.F(l, oneLine(r.Name))
@@ -422,9 +514,9 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 func (v *sendView) runsWarn(l i18n.Lang) string {
 	var first string
 	n := 0
-	if pv := v.list.Respond; pv != nil {
-		n = pv.MorePushRuns
-		for _, r := range pv.PushRuns {
+	if pv := v.pushed(); pv != nil {
+		n = pv.moreRuns
+		for _, r := range pv.runs {
 			if r.Usual {
 				continue
 			}
@@ -495,7 +587,7 @@ func (v *sendView) opLines(m *Model, w int) (out []string, now int) {
 		case o.State == string(outbox.Sending):
 			mark, word, st = gl().Ellipsis, tToSendStSending, stHeader
 		}
-		left := " " + fit(mark, 3) + " " + fit(sendKindWord(o.Kind).In(l), kindCells(l)+2) + v.opWhat(o)
+		left := " " + fit(mark, 3) + " " + fit(sendKindWord(o.Kind).In(l), v.kindCells(l)+2) + v.opWhat(o)
 		right := word.In(l)
 		lines := []string{fit(cut(left, w-cellWidth(right)-2), w-cellWidth(right)-1) + st.Render(right)}
 		if o.Message != "" && o.State != string(outbox.Done) {
@@ -546,6 +638,9 @@ func (v *sendView) sentLine(m *Model, w int) string {
 // none are the lines when nothing is to be sent.
 func (v *sendView) none(m *Model, w int) []string {
 	l := m.lang
+	if v.list.Why != nil && (v.before() || v.theirs(m)) {
+		return append(append([]string{""}, warnLines(hang(" "+readmodel.MessageText(l, v.list.Why).String(), w))...), "")
+	}
 	out := []string{"", " " + tToSendNone.In(l), ""}
 	const kw = 14
 	row := func(k i18n.Text, s string) { out = append(out, cut("  "+fit(k.In(l), kw)+s, w)) }
@@ -590,7 +685,9 @@ func (v *sendView) progress(m *Model) tea.Cmd {
 				return nil
 			}
 			note := ""
-			if done, all := got.Count(); all > 0 && done == all {
+			made := slices.ContainsFunc(got.Ops, func(o readmodel.SendOp) bool { return o.Kind == readmodel.SendRowPublish })
+			// (A pull request made is told of with its number by the send itself.)
+			if done, all := got.Count(); all > 0 && done == all && !made {
 				note = tToSendAllArrived.N(m.lang, all, all)
 				if v.queued {
 					note = tToSendAllQueued.N(m.lang, all, all)
@@ -622,7 +719,11 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 		}
 	} else if r := v.row(); r != nil {
 		op = r.Op
-		if op == nil && (r.Kind == readmodel.SendRowEdit || r.Kind == readmodel.SendRowArtifact || rowReply(*r)) {
+		if x := v.reply(*r); op == nil && x != nil && v.list.Review != nil && x.Mine && !r.Memo {
+			m.setStatus(tSendMovedResolve.In(l)) // (what x was on the screen to review)
+			return nil
+		}
+		if op == nil && v.dropped(*r) {
 			m.setStatus(tToSendOpenDrop.In(l))
 			return nil
 		}
