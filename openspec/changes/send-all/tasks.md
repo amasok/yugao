@@ -50,10 +50,10 @@
 
 ## 5. 画面: PR を出す前・ほかの人の PR・merge (design.md 2.2・2.7。中)
 
-- [ ] 5.1 `internal/app/send_list.go`: `PublishPreview`・`ReviewPreview` の行。`internal/tui/send.go`: `D`・`v`・`l`・`a`。`D` で、人が触っていない agent の勧めのチェックだけを合わせる (design.md 3.3)
-- [ ] 5.2 `P` の近道。`publish.go`・`review_send.go`・`sendall.go`・`body_confirm.go` の確認の画面を消す。APPROVE の案の守りは「レビュー」の行に移す
-- [ ] 5.3 `internal/tui/merge.go`: まだできないときも画面を開き、足りないものを並べる。`M` をどのタブからでも
-- [ ] 5.4 テスト: agent が勧めるレビュアーの初めのチェック (draft・draft でない・`D` で切り替え・人が触ったあとの切り替え・未対応が残る人・頼み済みの人・設定の候補)、2 つの場面の描画と、取り下げの提案・未解決のスレッドの注意
+- [x] 5.1 `internal/app/send_list.go`: `PublishPreview`・`ReviewPreview` の行。`internal/tui/send.go`: `D`・`v`・`l`・`a`。`D` で、人が触っていない agent の勧めのチェックだけを合わせる (design.md 3.3)
+- [x] 5.2 `P` の近道。`publish.go`・`review_send.go`・`sendall.go`・`body_confirm.go` の確認の画面を消す。APPROVE の案の守りは「レビュー」の行に移す
+- [x] 5.3 `internal/tui/merge.go`: まだできないときも画面を開き、足りないものを並べる。`M` をどのタブからでも
+- [x] 5.4 テスト: agent が勧めるレビュアーの初めのチェック (draft・draft でない・`D` で切り替え・人が触ったあとの切り替え・未対応が残る人・頼み済みの人・設定の候補)、2 つの場面の描画と、取り下げの提案・未解決のスレッドの注意
 
 終わり: 3 つの場面が同じ画面とキー。`y` のあとの問いが無い。
 

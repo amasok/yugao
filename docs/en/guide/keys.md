@@ -153,7 +153,7 @@ The five tabs an open change has.
 | `Y` | copy its URL |
 | `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
-| `S` | what to send (once there is a PR; any tab or screen, esc comes back) |
+| `S` | what to send (on any tab or screen, esc comes back) |
 | `M` | merge |
 
 ## Overview
@@ -460,7 +460,7 @@ Tab `5`, or `A`.
 
 ## Before opening the pull request
 
-`P` on the overview.
+`P` on the overview, with layers under it that have no pull request yet. `enter` on an item of a group opens it too.
 
 | Key | What it does |
 |---|---|
@@ -480,7 +480,7 @@ Tab `5`, or `A`.
 
 ## To send
 
-`S` on any tab or screen of a change of your own with a pull request. One `y` sends the push, the title and body, replies, resolved threads, review requests and artifacts of one list.
+`S` on any tab or screen of a change: before its pull request, with it, and on another's. One `y` sends the push, the pull request, the title and body, the review, replies, resolved threads, review requests and artifacts of one list. `P` and `E` on the overview open it on their row.
 
 | Key | What it does |
 |---|---|
@@ -494,12 +494,17 @@ Tab `5`, or `A`.
 | `-` | take everything out |
 | `t` | resolve with the reply, or not |
 | `p` | how the replies go (at once / to your pending review) |
+| `v` | the review's kind (comment → approve → request changes) |
+| `w` | withdraw all the drafts suggested for it |
+| `D` | open the pull request as a draft, or not |
+| `l` | the Asana link in or out |
 | `a` | add a reviewer |
 | `d` | difference / whole (of a push: only what is not reviewed / all) |
 | `c` | open the threads of the body (on the title and body) |
 | `M` | the screen to merge |
 | `m` | raw / drawn |
 | `ctrl+r` | read again |
+| `o` | open the pull request in the browser |
 | `j` / `k` | choose |
 | `ctrl+d` / `ctrl+u` | scroll the right side |
 | `esc` | back |
@@ -524,7 +529,7 @@ Tab `5`, or `A`.
 
 ## Before sending a review
 
-`S` on the overview of another's pull request: sends the review. `enter` on an item of a group opens it too.
+`enter` on an item of a group.
 
 | Key | What it does |
 |---|---|
@@ -557,8 +562,10 @@ Tab `5`, or `A`.
 | `space` | put it in / take it out (chosen at first by [merge] cleanup of the settings) |
 | `K` | one more layer goes in (a GitHub stack, from the bottom) |
 | `J` | one layer fewer (a GitHub stack) |
+| `o` | open the pull request on GitHub |
 
 - [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in
+- while it cannot be merged yet, it says what is missing: ctrl+r read again
 
 ## Rewriting a pull request's title and body
 
