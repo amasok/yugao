@@ -366,31 +366,37 @@ func editItemNow(tx ReadTx, c review.Change) (review.SendItem, bool, error) {
 // draftItemNow is the draft on thread th of change c with where it goes: false for a draft
 // that goes nowhere (a local memo, a question, a line out of the diff) and for no draft.
 func draftItemNow(tx ReadTx, c review.Change, th review.Thread) (review.SendItem, bool, error) {
-	none := review.SendItem{}
-	if th.ChangeID != c.ID || th.Question || c.PRNodeID == "" {
-		return none, false, nil
-	}
 	rp, ok, err := tx.LiveReply(th.ID)
-	if err != nil || !ok || rp.ChangeID != c.ID {
-		return none, false, err
+	if err != nil || !ok {
+		return review.SendItem{}, false, err
+	}
+	it, ok := seenDraftItem(c, th, rp)
+	return it, ok, nil
+}
+
+// seenDraftItem is draftItemNow for rp, the draft on thread th.
+func seenDraftItem(c review.Change, th review.Thread, rp review.GHReply) (review.SendItem, bool) {
+	none := review.SendItem{}
+	if th.ChangeID != c.ID || th.Question || c.PRNodeID == "" || rp.ChangeID != c.ID {
+		return none, false
 	}
 	switch {
 	case !th.IsGitHub():
 		if !th.IsLineDraftThread(c) || th.State == review.ThreadResolved || th.Anchor == nil || th.Current == nil || th.Outdated {
-			return none, false, nil
+			return none, false
 		}
 		at := th.Current
-		return review.SeenLineItem(th.ID, c.PRNodeID, at.Path, string(th.Anchor.Side), at.StartLine, at.Line, rp.Body), true, nil
+		return review.SeenLineItem(th.ID, c.PRNodeID, at.Path, string(th.Anchor.Side), at.StartLine, at.Line, rp.Body), true
 	case th.GH.Gone:
-		return none, false, nil
+		return none, false
 	case th.GH.Subject == review.SubjectConversation && c.IsTheirs():
-		return review.SeenReviewItem(c.PRNodeID, rp.Body), true, nil
+		return review.SeenReviewItem(c.PRNodeID, rp.Body), true
 	case th.GH.Subject == review.SubjectConversation:
-		return review.SeenCommentItem(th.ID, c.PRNodeID, rp.Body), true, nil
+		return review.SeenCommentItem(th.ID, c.PRNodeID, rp.Body), true
 	case th.GH.NodeID == "":
-		return none, false, nil
+		return none, false
 	}
-	return review.SeenReplyItem(th.ID, th.GH.NodeID, rp.Body), true, nil
+	return review.SeenReplyItem(th.ID, th.GH.NodeID, rp.Body), true
 }
 
 // artifactItemNow is change c's proposal of the artifact named name, over the copy of what

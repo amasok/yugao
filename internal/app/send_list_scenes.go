@@ -278,11 +278,8 @@ func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCount,
 		if th.IsGitHub() && th.GH.Gone || !th.IsGitHub() && !th.IsLineDraftThread(c) {
 			continue
 		}
-		r, has, err := tx.LiveReply(th.ID)
-		if err != nil {
-			return err
-		}
-		has = has && !r.Memo
+		r := v.replies[th.ID]
+		has := r != nil && !r.Memo
 		switch {
 		case has && threadItem(c, th) == review.SendReview:
 			if r.OfOldHead(c) && r.IsProposal() {
@@ -297,7 +294,8 @@ func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCount,
 			}
 			continue
 		}
-		if err := add(draftItemNow(tx, c, th)); err != nil {
+		it, ok := seenDraftItem(c, th, *r)
+		if err := add(it, ok, nil); err != nil {
 			return err
 		}
 	}
