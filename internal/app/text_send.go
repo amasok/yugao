@@ -39,6 +39,9 @@ var (
 	tLabelSplit   = i18n.New("一緒に頼まれた件の片方だけは承認できません", "items asked for together cannot be approved one without the other")
 	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
 	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "the reply links to a fix commit GitHub does not have yet; it can be sent with the push")
+	// send_list.go
+	tAlreadyAsked = i18n.New("頼み済みです", "asked already")
+	tOnlyLeft     = i18n.New("前の承認の残りです。いまは送るものがありません (x でやめられます)", "left of an earlier approval; there is nothing of it to send now (x gives it up)")
 	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")
 
 	// The held and failed operations in the way (stuckGuide), and what to press (#24).

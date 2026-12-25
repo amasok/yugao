@@ -157,6 +157,7 @@ type fakeHub struct {
 	onCreate    func()         // runs after a create
 	onUpdate    func(p *hubPR) // runs after a rewrite is made, before it is answered
 	readErr     error          // ReadPR fails with it
+	reads       int            // how many times ReadPR was asked
 	// incomplete makes the readings not complete, as ghsync's Importer's are when the
 	// reading met its bound of queries (internal/github MaxReviewQueries).
 	incomplete bool
@@ -1196,6 +1197,7 @@ func (r hubReader) ReadPR(_ context.Context, link review.PRLink) (review.PRRead,
 	h := r.h
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
+	h.reads++
 	if h.readErr != nil {
 		return review.PRRead{}, review.GitHubRate{}, h.readErr
 	}
