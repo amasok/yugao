@@ -27,7 +27,7 @@ func TestGetApproval(t *testing.T) {
 
 	var a readmodel.Approval
 	mustCall(t, cs, "get_approval", map[string]any{"change": id}, &a)
-	if a.SchemaVersion != 2 || a.Status != readmodel.ApprovalOK || a.Change == nil || a.Change.ChangeID != id || len(a.Screens) != 1 ||
+	if a.SchemaVersion != 3 || a.Status != readmodel.ApprovalOK || a.Change == nil || a.Change.ChangeID != id || len(a.Screens) != 1 ||
 		a.Screens[0].Kind != readmodel.ScreenPublish {
 		t.Fatalf("approval = %+v", a)
 	}
@@ -75,13 +75,17 @@ func TestGetApproval(t *testing.T) {
 		t.Errorf("unknown change = %s", text(res))
 	}
 	// schema_version (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章): 1 is written as asked;
-	// anything but 1 and 2 is an input error.
-	var v1 readmodel.Approval
+	// anything but 1, 2 and 3 is an input error.
+	var v1, v2 readmodel.Approval
 	mustCall(t, cs, "get_approval", map[string]any{"change": id, "schema_version": 1}, &v1)
 	if v1.SchemaVersion != 1 || len(v1.Screens) != 1 {
 		t.Errorf("v1 = %+v", v1)
 	}
-	for _, v := range []int{0, 3, -1} {
+	mustCall(t, cs, "get_approval", map[string]any{"change": id, "schema_version": 2}, &v2)
+	if v2.SchemaVersion != 2 || len(v2.Screens) != 1 {
+		t.Errorf("v2 = %+v", v2)
+	}
+	for _, v := range []int{0, 4, -1} {
 		if res := call(t, cs, "get_approval", map[string]any{"change": id, "schema_version": v}, nil); !res.IsError ||
 			!strings.Contains(text(res), "schema_version") {
 			t.Errorf("schema_version %d = %s", v, text(res))

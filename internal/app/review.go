@@ -962,6 +962,8 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
+		// (An artifact's operation held or failed does not count, as when the sync closes a
+		// change merged on GitHub: nothing sends it unless the user asks again.)
 		if s.unfinished() {
 			return ErrUnfinished
 		}

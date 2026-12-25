@@ -41,7 +41,8 @@ var (
 	// ErrAlignNoBase: the new base is not in the repository here (to be fetched).
 	ErrAlignNoBase = errors.New("align: the new base is not here")
 	// ErrAlignUnfinished: an operation of the change is being sent, held or failed, or may
-	// have reached GitHub: it is finished or discarded first.
+	// have reached GitHub: it is finished or discarded first. An artifact's held or failed
+	// is not one.
 	ErrAlignUnfinished error = &keyedError{ErrUnfinished, i18n.Errorf(tAlignUnfinished)}
 )
 
@@ -125,7 +126,8 @@ func (s *Sync) alignSigner(c review.Change) error {
 // alignDrops are the operations of change id aligning throws away: those waiting that
 // were never tried. Any other not finished (being sent, held, failed, or one that may have
 // reached GitHub) is ErrAlignUnfinished: what may be on GitHub is looked for, not thrown
-// away (design-base.md 3 章).
+// away (design-base.md 3 章). One of artifact_pr held or failed neither stops it nor is
+// thrown away: it holds no base (openspec/changes/pr-artifacts design-write.md 4 章).
 func alignDrops(tx ReadTx, id review.ChangeID) ([]outbox.Op, error) {
 	ops, err := tx.OpsOfChange(id)
 	if err != nil {
@@ -134,7 +136,7 @@ func alignDrops(tx ReadTx, id review.ChangeID) ([]outbox.Op, error) {
 	var drop []outbox.Op
 	for _, o := range ops {
 		switch {
-		case o.State.Finished():
+		case o.State.Finished(), artifactSetAside(o):
 		case o.State == outbox.Pending && !o.Tried():
 			drop = append(drop, o)
 		default:

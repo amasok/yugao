@@ -465,8 +465,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
 			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt)).WithWatchers(watches, storeScopeOf(repo.CommonDir())).
 			WithAutoRequest(autoRequestMode(o))
-		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
-		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
+		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, o.noArtifacts)
+		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}), o.noArtifacts)
 		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
 		return s, nil
 	}

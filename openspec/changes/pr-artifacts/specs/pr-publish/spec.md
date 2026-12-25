@@ -13,7 +13,7 @@ yugao は、開いた・fork でない自分の PR の変更について、TUI �
 - **THEN** 「新しく作る」と出て、ほかの人の artifact は置き換えの相手にならない
 
 ### Requirement: artifact を付ける確かめの画面を開かないとき
-yugao は、次のときは artifact を付ける確かめの画面を開かない (「viewer が作った」は数の id で決める): 大文字と小文字・正規化・空白をそろえると同じ名前の、viewer が作った artifact が 2 つ以上あるか文字列の違うものがある・before が案の見ていた版と違う・before の種類が Markdown でない・before が 65,536 バイトを超えるか端末に出せない文字を含む・一覧を読み切れない・送るものが before と同じ・PR が開いていないか作者が viewer でない・この変更の操作を送っている最中。開かないときは、わけをすべて出す (MUST)。保留・失敗の `put_artifact` は、返信・merge・書き換えの画面を止めない。
+yugao は、次のときは artifact を付ける確かめの画面を開かない (「viewer が作った」は数の id で決める): 大文字と小文字・正規化・空白をそろえると同じ名前の、viewer が作った artifact が 2 つ以上あるか文字列の違うものがある・before が案の見ていた版と違う・before の種類が Markdown でない・before が 65,536 バイトを超えるか端末に出せない文字を含む・一覧を読み切れない・送るものが before と同じ・PR が開いていないか作者が viewer でない・この変更の操作を送っている最中。開かないときは、わけをすべて出す (MUST)。保留・失敗の `put_artifact` は、返信・merge・書き換えの画面も、変更を閉じること (GitHub で merge されたときの取り込みを含む)・base を合わせることも止めない。
 根拠: Issue #387 (pr-artifacts の design-write.md 4 章)
 
 #### Scenario: 案の後に GitHub で変わった

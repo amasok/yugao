@@ -197,6 +197,10 @@ const (
 	// (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 4.1・5.1): the user only (the TUI and the
 	// browser). An agent only puts the proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"
+	// OpApproveArtifact approves putting an artifact on one's own pull request (#387,
+	// openspec/changes/pr-artifacts design-write.md 5 章): the TUI's user only, neither the
+	// browser nor a group. An agent only puts the proposal (OpProposeArtifact).
+	OpApproveArtifact Op = "approve_artifact"
 	// OpProposeLink puts an agent's proposal to link a change to the user's own pull request
 	// (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 3 章): nothing is linked until the user
 	// approves it (OpApproveLink).
@@ -299,6 +303,7 @@ var Ops = []Op{
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
+	OpApproveArtifact,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -367,6 +372,7 @@ var table = map[Op][]Kind{
 	OpDecideWithdraw:    {KindUser},
 	OpHandArtifact:      {KindUser},
 	OpProposeArtifact:   {KindUser, KindAgent},
+	OpApproveArtifact:   {KindUser}, // the TUI's only: not in webOps
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -436,6 +442,7 @@ var mineOnly = map[Op]bool{
 	OpApproveLink:       true,
 	OpAutoRequest:       true,
 	OpProposeArtifact:   true,
+	OpApproveArtifact:   true,
 }
 
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's

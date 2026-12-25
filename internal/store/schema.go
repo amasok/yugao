@@ -1078,6 +1078,82 @@ CREATE TABLE pr_artifact_reads (
   PRIMARY KEY (change_id, name),
   CHECK ((seen_number IS NULL) = (seen_sha IS NULL))
 );`,
+
+	// 40: the approval to put an artifact on a pull request (#387, openspec/changes/pr-artifacts
+	// design-write.md 5・8 章). outbox is made again as in 29, every row and column copied
+	// as it is (the payloads, the fingerprints, the signatures and the marks of the
+	// revocations do not change; no table refers to it), only its CHECK changed: an
+	// approval artifact_pr has put_artifact, no other has it, and only the TUI's user
+	// approved one (design-write.md 5 章: not the browser). events is made again as
+	// in 29, with artifact_pr an approval's kind: every row keeps its seq, the next seq
+	// goes on from the last one given, and event_meta is not touched. approval_group_items
+	// is not changed: an artifact waits in no group.
+	`CREATE TABLE outbox_v9 (
+  id            TEXT PRIMARY KEY,
+  change_id     TEXT NOT NULL REFERENCES changes(id),
+  approval_id   TEXT NOT NULL,
+  approval_kind TEXT NOT NULL DEFAULT 'publish_pr',
+  seq           INTEGER NOT NULL,
+  kind          TEXT NOT NULL,
+  target        TEXT,
+  payload       TEXT NOT NULL,
+  digest        TEXT NOT NULL,
+  approved_by   TEXT NOT NULL CHECK (approved_by IN ('user:tui','user:web')),
+  approved_at   TEXT NOT NULL,
+  viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  verify        INTEGER NOT NULL DEFAULT 0,
+  marker        TEXT,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  first_sent_at TEXT,
+  result        TEXT,
+  signature     TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
+  revoke_settled INTEGER NOT NULL DEFAULT 0 CHECK (revoke_settled IN (0,1)),
+  UNIQUE (approval_id, seq),
+  CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
+      OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
+                                                     'request_reviews','pending_review','review_body'))
+      OR (approval_kind = 'merge_pr'   AND kind IN ('merge_pr','delete_branch'))
+      OR (approval_kind = 'review_pr'  AND kind IN ('reply_thread','resolve_thread','submit_review','pending_review',
+                                                     'review_thread','review_body'))
+      OR (approval_kind = 'edit_pr'    AND kind = 'update_pr')
+      OR (approval_kind = 'artifact_pr' AND kind = 'put_artifact' AND approved_by = 'user:tui'))
+);
+INSERT INTO outbox_v9 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled)
+SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled
+FROM outbox;
+DROP TABLE outbox;
+ALTER TABLE outbox_v9 RENAME TO outbox;
+CREATE INDEX outbox_change ON outbox(change_id, state);
+CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
+CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;
+CREATE TABLE events_v5 (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL CHECK (length(at) <= 40),
+  kind TEXT NOT NULL CHECK (kind IN ('thread_handed','approval_queued','approval_sent',
+                                     'approval_rejected','approval_failed','agent_request',
+                                     'user_message','plan_accepted','merged')),
+  change_id TEXT NOT NULL CHECK (length(change_id) <= 40),
+  approval TEXT CHECK (approval IS NULL OR approval IN
+    ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr','artifact_pr')),
+  reason TEXT CHECK (reason IS NULL OR reason IN ('failed','held')),
+  request TEXT CHECK (request IS NULL OR (length(request) <= 64 AND substr(request,1,4) = 'req_')),
+  request_kind TEXT CHECK (request_kind IS NULL OR request_kind IN ('reply','fix','review','ask')),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count BETWEEN 0 AND 100000),
+  message TEXT CHECK (message IS NULL OR (length(message) <= 64 AND substr(message,1,4) = 'msg_')),
+  by TEXT NOT NULL CHECK (by IN ('user','agent'))
+);
+INSERT INTO events_v5 (seq, at, kind, change_id, approval, reason, request, request_kind, count, message, by)
+SELECT seq, at, kind, change_id, approval, reason, request, request_kind, count, message, by FROM events;
+UPDATE sqlite_sequence SET seq = max(seq, (SELECT seq FROM sqlite_sequence WHERE name = 'events'))
+WHERE name = 'events_v5' AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events');
+INSERT INTO sqlite_sequence (name, seq) SELECT 'events_v5', seq FROM sqlite_sequence
+WHERE name = 'events' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events_v5');
+DROP TABLE events;
+ALTER TABLE events_v5 RENAME TO events;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

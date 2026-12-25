@@ -146,7 +146,7 @@
             "type": "string"
           },
           "schema_version": {
-            "description": "出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の画面を出さず hidden_screens に数える",
+            "description": "出力の形の版 (1・2・3 のどれか。省くと 3)。1 では edit_pr の画面を、1 と 2 では artifact_pr の画面を出さず hidden_screens に数える",
             "type": [
               "null",
               "integer"
@@ -323,7 +323,7 @@
             "type": "string"
           },
           "schema_version": {
-            "description": "出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える",
+            "description": "出力の形の版 (1・2・3 のどれか。省くと 3)。1 では edit_pr の件を、1 と 2 では artifact_pr の件を出さず hidden に数える",
             "type": [
               "null",
               "integer"

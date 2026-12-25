@@ -138,7 +138,8 @@ var (
 	tListMore       = i18n.New("ほか %d 件 (出力の上限)", "%d more (the output's bound)")
 	tListNotRead    = i18n.New("読まなかった登録", "Registrations not read")
 	tListUnscoped   = i18n.New("owner/name のない登録 %d 件", "%d registrations without owner/name")
-	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E・B で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M, E or B; yugao approval show <change_id> reads what is in it")
+	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E・B・a で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M, E, B or a; yugao approval show <change_id> reads what is in it")
+	tScreenArtifact = i18n.New("artifact を付ける", "put artifacts")
 	tScreenLink     = i18n.New("PR の取り込み", "link PR")
 	tScreenPublish  = i18n.New("PR を出す", "publish PR")
 	tScreenRespond  = i18n.New("返信を送る", "send replies")
@@ -210,6 +211,8 @@ func listScreenName(l i18n.Lang, kind string) string {
 		return tScreenEdit.In(l)
 	case readmodel.ScreenLink:
 		return tScreenLink.In(l)
+	case readmodel.ScreenArtifact:
+		return tScreenArtifact.In(l)
 	}
 	return tScreenUnknownK.In(l)
 }
@@ -503,7 +506,7 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 func screenName(l i18n.Lang, kind string) string {
 	switch kind {
 	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
-		readmodel.ScreenEdit, readmodel.ScreenLink:
+		readmodel.ScreenEdit, readmodel.ScreenLink, readmodel.ScreenArtifact:
 		return listScreenName(l, kind)
 	}
 	return ""

@@ -55,8 +55,12 @@ yugao は `yugao approval list [--json] [--repo <鍵>] [--lane <レーン>] [--s
 ## ADDED Requirements
 
 ### Requirement: 承認の中身に artifact を付ける画面を出す
-`approval show --json` と MCP の `get_approval` は、版 3 で、artifact を付ける案か、保留・失敗の `put_artifact` があるとき、`screens[].kind` に `artifact_pr` (`tui_key` は `a`) を 1 つ出し、`sends[]` に案ごとの `put_artifact` (名前・種類・置き換える番号・送る本文) を出す (MUST)。版 1・2 では `artifact_pr` の画面と `put_artifact` の操作を出さず、外した数を `hidden_screens`・`hidden_ops` に出す。
+`approval show --json` と MCP の `get_approval` は、版 3 で、artifact を付ける案か、保留・失敗の `put_artifact` があるとき、`screens[].kind` に `artifact_pr` (`tui_key` は `a`) を 1 つ出し、`sends[]` に案ごとの `put_artifact` (名前・種類・置き換える番号・送る本文) を出す (MUST)。版 1・2 では `artifact_pr` の画面と `put_artifact` の操作を出さず、外した数を `hidden_screens`・`hidden_ops` に出す。設定 `[github] artifacts = false` のときは、`artifact_pr` の画面と `approval list` の件を出さず、数にも入れない。記録された `put_artifact` の承認は、種類・名前・状態だけを出す。
 根拠: Issue #387 (pr-artifacts の design-write.md 8 章)
+
+#### Scenario: 設定で artifacts を切っている
+- **WHEN** artifact を付ける案のある変更で `config.toml` に `[github] artifacts = false` を書き、`yugao approval show --json` を動かす
+- **THEN** `screens` に `artifact_pr` がなく、案の名前も本文も出ない
 
 #### Scenario: artifact を付ける案の画面
 - **WHEN** PR を出した後の自分の変更に artifact を付ける案を置き、`yugao approval show --json` を動かす

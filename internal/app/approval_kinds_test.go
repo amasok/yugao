@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -24,6 +25,7 @@ var kindFacts = []struct {
 	discard bool // it has a proposal thrown away with its group: the same by hand in internal/tui's TestDiscardTextKinds
 	plan    bool // it has an outbox plan
 	solo    bool // it waits in no group: not in review.GroupKinds, no digest of a group
+	tuiOnly bool // the browser does not approve it
 }{
 	{kind: "publish_pr", pv: readmodel.PublishPreview{}, picks: true, plan: true},
 	{kind: "respond_pr", pv: readmodel.RespondPreview{}, picks: true, plan: true},
@@ -33,14 +35,30 @@ var kindFacts = []struct {
 	{kind: "link_pr", pv: readmodel.LinkPreview{}, discard: true},
 	// After review.GroupKinds': the kinds that wait in no group (#367).
 	{kind: "align_base", pv: readmodel.AlignBasePreview{}, solo: true},
+	// artifact_pr (#387) is in no group and not in the browser. Its row in screenFlow is
+	// there because every kind has one, and both of its functions refuse: its screen is of
+	// one proposal, opened by the proposal's name (never by a change's id alone), and its
+	// plan comes with that screen (openspec/changes/pr-artifacts tasks.md の段 5). Until
+	// then nothing can make a put_artifact.
+	{kind: "artifact_pr", pv: readmodel.ArtifactPreview{}, plan: true, solo: true, tuiOnly: true},
 }
 
 func TestScreenKindTables(t *testing.T) {
 	t.Parallel()
-	const solos = 1
+	const solos = 2
 	if len(screenKinds) != len(kindFacts) || len(review.GroupKinds) != len(kindFacts)-solos {
 		t.Fatalf("%d kinds in the table, %d in review.GroupKinds, want %d (%d in no group)", len(screenKinds), len(review.GroupKinds),
 			len(kindFacts), solos)
+	}
+	// The rows a group may approve are review.GroupKinds, in its order: no more, no fewer.
+	var grouped []string
+	for _, k := range screenKinds {
+		if k.group {
+			grouped = append(grouped, k.name)
+		}
+	}
+	if !slices.Equal(grouped, review.GroupKinds) {
+		t.Fatalf("the rows with group are %v, review.GroupKinds %v", grouped, review.GroupKinds)
 	}
 	p := newPubFix(t).publish
 	ctx := context.Background()
@@ -55,7 +73,7 @@ func TestScreenKindTables(t *testing.T) {
 			continue
 		}
 		// A kind in no group has nothing a group's digest is made of, and is not approved in one.
-		if k.op == "" || (k.materials == nil) != want.solo || k.group == want.solo || !k.web {
+		if k.op == "" || (k.materials == nil) != want.solo || k.group == want.solo || k.web == want.tuiOnly || webKind(k.name) != k.web {
 			t.Errorf("%s: a column is not written: %+v", k.name, k)
 		}
 		if (k.picks != nil) != want.picks || (k.discard != nil) != want.discard {
@@ -107,6 +125,29 @@ func TestScreenKindTables(t *testing.T) {
 	if op, err := k.opIn(pv, approvedIn{web: true}); err != nil || op != actor.OpApproveAlignBase {
 		t.Errorf("align_base in the browser: %v, %v", op, err)
 	}
+	// artifact_pr is approved alone in the TUI only: not in a group, not in the browser.
+	apv := readmodel.ArtifactPreview{}
+	bad := i18n.Errorf(tBadScreen, apv).Error()
+	k, _ = kindNamed(readmodel.ScreenArtifact)
+	for _, in := range []approvedIn{{group: true}, {web: true}, {group: true, web: true}} {
+		if op, err := k.opIn(apv, in); err == nil || err.Error() != bad || op != "" {
+			t.Errorf("artifact_pr approved in %+v: %q, %v", in, op, err)
+		}
+		if op, err := opOf(apv, in); err == nil || op != "" {
+			t.Errorf("artifact_pr's permission in %+v: %q, %v", in, op, err)
+		}
+	}
+	if op, err := k.opIn(apv, approvedIn{}); err != nil || op != actor.OpApproveArtifact {
+		t.Errorf("artifact_pr alone in the TUI: %q, %v", op, err)
+	}
+	// And so far neither its screen nor its plan is made by the entry the kinds share.
+	flow, _ := p.screenFlow(readmodel.ScreenArtifact)
+	if pv, err := flow.prepare(ctx, actor.UserTUI, "chg_x", false); pv != nil || !errors.Is(err, ErrArtifactByName) {
+		t.Errorf("artifact_pr's screen is made: %#v, %v", pv, err)
+	}
+	if pl, err := p.planOf(ctx, apv); pl != nil || !errors.Is(err, ErrArtifactByName) {
+		t.Errorf("artifact_pr has a plan: %v, %v", pl, err)
+	}
 }
 
 // Each kind's screen is written in the kind's own field of what the browser's is made of.
@@ -115,7 +156,8 @@ func TestScreenInOfPutsInItsField(t *testing.T) {
 	for _, f := range kindFacts {
 		in, _ := screenInOf(f.kind, f.pv)
 		got := map[string]bool{"publish_pr": in.Publish != nil, "respond_pr": in.Respond != nil, "merge_pr": in.Merge != nil,
-			"review_pr": in.Review != nil, "edit_pr": in.Edit != nil, "link_pr": in.LinkRead != nil, "align_base": in.Align != nil}
+			"review_pr": in.Review != nil, "edit_pr": in.Edit != nil, "link_pr": in.LinkRead != nil, "align_base": in.Align != nil,
+			"artifact_pr": len(in.Artifacts) > 0}
 		for kind, set := range got {
 			if set != (kind == f.kind) {
 				t.Errorf("%s: the field of %s is set: %v", f.kind, kind, set)

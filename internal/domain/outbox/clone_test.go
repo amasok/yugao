@@ -89,7 +89,7 @@ func shared(t *testing.T, a, b Op) []string {
 	var walk func(a, b reflect.Value, path string)
 	walk = func(a, b reflect.Value, path string) {
 		switch a.Kind() {
-		case reflect.String, reflect.Bool, reflect.Int:
+		case reflect.String, reflect.Bool, reflect.Int, reflect.Int64:
 		case reflect.Pointer:
 			switch {
 			case a.IsNil() || b.IsNil():

@@ -41,6 +41,8 @@ const (
 	EventReviewPR  EventApproval = "review_pr"
 	EventEditPR    EventApproval = "edit_pr"
 	EventLinkPR    EventApproval = "link_pr"
+	// EventArtifactPR is the approval that puts an artifact on a pull request (#387).
+	EventArtifactPR EventApproval = "artifact_pr"
 )
 
 // EventReason is how a sending did not end: failed or held.
@@ -145,7 +147,7 @@ type EventChange struct {
 
 func validEventApproval(a EventApproval) bool {
 	switch a {
-	case EventPublishPR, EventRespondPR, EventMergePR, EventReviewPR, EventEditPR, EventLinkPR:
+	case EventPublishPR, EventRespondPR, EventMergePR, EventReviewPR, EventEditPR, EventLinkPR, EventArtifactPR:
 		return true
 	}
 	return false

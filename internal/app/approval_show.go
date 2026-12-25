@@ -33,6 +33,16 @@ type ApprovalShow struct {
 	// approveProposal is the user's setting [review] approve_proposal (nil: off). Why it is
 	// not used is not known here, so that it cannot be in what an agent reads.
 	approveProposal func() bool
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts).
+	noArtifacts bool
+}
+
+// WithoutArtifacts leaves the screen artifact_pr out, its proposals and their bodies with
+// it ([github] artifacts = false). An approval of one already recorded is still told (its
+// kind, name and state; its body never is): it is what the user approved.
+func (a *ApprovalShow) WithoutArtifacts() *ApprovalShow {
+	a.noArtifacts = true
+	return a
 }
 
 // WithApproveProposal lets an agent's proposal of APPROVE be the kind shown, as on the
@@ -129,8 +139,8 @@ func (a *ApprovalShow) Show(ctx context.Context, changeRef string) (readmodel.Ap
 	return a.ShowAt(ctx, changeRef, readmodel.ApprovalSchemaVersion)
 }
 
-// ShowAt is Show of schema version (1 or 2: readmodel.CheckSchemaVersion; anything else is
-// refused before the store is opened).
+// ShowAt is Show of schema version (1 to readmodel.ApprovalSchemaVersion:
+// readmodel.CheckSchemaVersion; anything else is refused before the store is opened).
 func (a *ApprovalShow) ShowAt(ctx context.Context, changeRef string, version int) (readmodel.Approval, error) {
 	if err := readmodel.CheckSchemaVersion(version); err != nil {
 		return readmodel.Approval{}, &InputError{Field: "schema_version", Err: err}
@@ -213,7 +223,9 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 		if err != nil {
 			return err
 		}
-		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, link, place, version)
+		// The approval last recorded, one that puts an artifact too (s.newest: a version
+		// before 3 counts its operations only).
+		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.newest, link, place, version)
 		return nil
 	})
 	return out, err
@@ -263,11 +275,56 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 				err = add(in, err)
 			}
 		}
+		if err == nil {
+			var in readmodel.ApprovalScreenIn
+			var shown bool
+			if in, shown, err = a.artifacts(tx, c, m, s); err != nil || shown {
+				err = add(in, err)
+			}
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// artifacts is the screen artifact_pr of change c (openspec/changes/pr-artifacts
+// design-write.md 8 章), one a change: its proposals of artifacts as the store has them,
+// each with the number of the viewer's artifact of its name among the copies. Shown only
+// with a proposal, or with an operation of artifact_pr held or failed. GitHub is not read:
+// what is replaced there and the commit an artifact is tied to are the TUI's.
+func (a *ApprovalShow) artifacts(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenArtifact}
+	if a.noArtifacts || c.IsTheirs() || c.State != review.StatePublished {
+		return in, false, nil
+	}
+	drafts, err := tx.ArtifactDrafts(c.ID)
+	if err != nil {
+		return in, false, err
+	}
+	_, pr, err := storedPR(tx, c)
+	if err != nil {
+		return in, false, err
+	}
+	g, shown := artifactGate(c, s, pr, artifactSeen{drafts: len(drafts), stuck: len(s.artifactStuck()) > 0})
+	if !shown || g.err != nil {
+		return in, shown, g.err
+	}
+	copies, viewer, err := artifactCopies(tx, c.ID)
+	if err != nil {
+		return in, true, err
+	}
+	in.AsOf, in.Repo, in.PRNumber, in.Artifacts = g.asOf, m.Repo(), c.PRNumber, []readmodel.ArtifactPreview{}
+	for _, d := range drafts {
+		in.Artifacts = append(in.Artifacts, readmodel.ArtifactPreview{
+			ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()), Number: c.PRNumber,
+			Name: termsafe.TextOf(d.Name), Type: review.ArtifactMarkdown, Body: termsafe.TextOf(d.Body),
+			Replaces:   replacedBy(d, copies, viewer),
+			ProposedBy: termsafe.TextOf(string(d.ProposedBy)), ProposerKind: string(d.ProposedBy.Kind()), ProposedAt: d.UpdatedAt,
+		})
+	}
+	return in, true, nil
 }
 
 // link is the screen to approve change c's live link proposal (link_pr: the store's stage

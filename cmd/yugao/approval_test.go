@@ -24,7 +24,7 @@ func TestApprovalShowCommand(t *testing.T) {
 	// No store yet: nodata, exit 0, and none is made.
 	var a readmodel.Approval
 	cliJSON(t, "", &a, "approval", "show")
-	if a.SchemaVersion != 2 || a.Status != readmodel.ApprovalNoData {
+	if a.SchemaVersion != 3 || a.Status != readmodel.ApprovalNoData {
 		t.Fatalf("approval = %+v", a)
 	}
 	if _, err := os.Lstat(filepath.Join(r.Dir, ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {

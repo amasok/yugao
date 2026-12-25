@@ -17,7 +17,9 @@ import (
 // ApprovalListSchemaVersion is the version of the form of `yugao approval list --json`
 // and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章)
 // written when none is asked for. Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章)
-// adds the kind edit_pr; version 1 leaves those items out, counted in Hidden.
+// adds the kind edit_pr; version 1 leaves those items out, counted in Hidden. Version 3
+// (#387, openspec/changes/pr-artifacts design-write.md 8 章) adds the kind artifact_pr, one
+// item a change; versions 1 and 2 leave it out, counted in Hidden.
 const ApprovalListSchemaVersion = ApprovalSchemaVersion
 
 // The states of an item and the statuses of a repository the list adds to the cross-repo
@@ -279,7 +281,7 @@ type ApprovalItemIn struct {
 // set ("?" else).
 func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 	id := textfit.Clip(termsafe.Visible(in.ChangeID), maxListChangeIDChars)
-	kind := oneOf(in.Kind, false, screenKinds...)
+	kind := oneOf(in.Kind, false, listedKinds...)
 	scope := termsafe.Visible(in.Scope)
 	it := ApprovalItem{
 		Tool:      "yugao",
@@ -336,7 +338,7 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 // repositories by scope; the groups of approvals listed (of any version: they only add
 // fields), the newest first, and how many more there are.
 //
-// It is of schema version (1 or 2; anything else is the latest): an item of a kind the
+// It is of schema version (1, 2 or 3; anything else is the latest): an item of a kind the
 // version does not have is left out before the bounds, counted in Hidden and not in its
 // repository's approvals.
 //
@@ -352,7 +354,7 @@ func ApprovalListInLane(version int, lane review.Lane, mode string, readAt time.
 	var kept []ApprovalItem
 	for _, it := range items {
 		in := lane == "" || it.Lane == string(lane)
-		if slices.Contains(screenKinds, it.Kind) && !slices.Contains(kinds, it.Kind) {
+		if slices.Contains(listedKinds, it.Kind) && !slices.Contains(kinds, it.Kind) {
 			if in {
 				hidden++
 			}

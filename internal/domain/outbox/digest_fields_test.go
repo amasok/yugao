@@ -59,6 +59,9 @@ func digestCases() []digestCase {
 		{ApprovalEdit, KindUpdatePR, EditPayload{},
 			func(p any, viewerID string) string { return EditDigest(p.(EditPayload), viewerID) },
 			func(a, b any) []string { return EditChangesIn(i18n.Ja, a.(EditPayload), b.(EditPayload)) }},
+		{ApprovalArtifact, KindPutArtifact, ArtifactPayload{},
+			func(p any, viewerID string) string { return ArtifactDigest(p.(ArtifactPayload), viewerID) },
+			func(a, b any) []string { return ArtifactChangesIn(i18n.Ja, a.(ArtifactPayload), b.(ArtifactPayload)) }},
 	}
 	for _, k := range []Kind{KindPush, KindReply, KindComment, KindResolve, KindRequest, KindPendingReview, KindReviewBody} {
 		cases = append(cases, digestCase{ApprovalRespond, k, RespondPayload{},
@@ -339,6 +342,13 @@ func approvedOps(t *testing.T) (out []Op, approvals []any) {
 		SetBody: true, BeforeBody: "c", AfterBody: "d", ProposedBy: "agent:cli"}}
 	ops, err = NewEditApproval(edit)
 	add(edit, ops, err)
+
+	artifact := ArtifactApproval{ChangeID: "c_1", ApprovalID: "ap_1", ID: "op_1", By: actor.UserTUI, At: at, Viewer: viewer, Artifact: ArtifactPayload{
+		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", ViewerDBID: 7, ArtifactName: "test-report", Type: "generic",
+		HasBefore: true, BeforeNumber: 2, BeforeSHA: hash, BeforeCommit: strings.Repeat("a", 40), AfterBody: "# report",
+		CommitOID: strings.Repeat("b", 40), ProposedBy: "agent:cli"}}
+	ops, err = NewArtifactApproval(artifact)
+	add(artifact, ops, err)
 	return out, approvals
 }
 
@@ -521,7 +531,7 @@ func fill(t *testing.T, v reflect.Value, path string) {
 		v.SetString("x-" + strings.ToLower(path))
 	case reflect.Bool:
 		v.SetBool(true)
-	case reflect.Int:
+	case reflect.Int, reflect.Int64:
 		v.SetInt(7)
 	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
@@ -585,7 +595,7 @@ func mutate(v reflect.Value, path string, n *int) string {
 			v.SetString(v.String() + "-other")
 			return path + " changed"
 		}
-	case reflect.Int:
+	case reflect.Int, reflect.Int64:
 		if turn() {
 			v.SetInt(v.Int() + 1)
 			return path + " changed"

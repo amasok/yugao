@@ -25,7 +25,11 @@ import (
 // SchemaVersion no key is removed or renamed and no meaning or set of values changes.
 // Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) adds the screen edit_pr, the
 // operation update_pr and left_to_tui pr_text; version 1 is still written on request,
-// without the edit_pr screens (counted in HiddenScreens).
+// without the edit_pr screens (counted in HiddenScreens). Version 3 (#387,
+// openspec/changes/pr-artifacts design-write.md 8 章) adds the screen artifact_pr, the
+// operation put_artifact and left_to_tui artifact_on_github; versions 1 and 2 are written
+// without them (the screen counted in HiddenScreens, the operations in the record's
+// HiddenOps).
 type Approval struct {
 	SchemaVersion int               `json:"schema_version"`
 	ReadAt        time.Time         `json:"read_at"`
@@ -35,7 +39,7 @@ type Approval struct {
 	Screens       []ApprovalScreen  `json:"screens"`
 	Recorded      *ApprovalRecorded `json:"recorded,omitempty"`
 	// HiddenScreens counts the screens left out for being of a kind the version asked for
-	// does not have (version 1: edit_pr).
+	// does not have (version 1: edit_pr; versions 1 and 2: artifact_pr).
 	HiddenScreens int `json:"hidden_screens,omitempty"`
 	// Lane is the change's lane (#221; "" for none). An item of approval list that waits
 	// in a group shows the group's lane instead (approval_group.lane).
@@ -44,14 +48,19 @@ type Approval struct {
 
 // ApprovalSchemaVersion is the version of Approval's shape (and of ApprovalList's) written
 // when none is asked for.
-const ApprovalSchemaVersion = 2
+const ApprovalSchemaVersion = 3
 
-// ErrSchemaVersion is a schema version asked for that is neither 1 nor 2.
+// WebSchemaVersion is the version the browser's list is read at: `yugao web` approves no
+// artifact_pr (openspec/changes/pr-artifacts design-write.md 5 章), so its items are not
+// listed there.
+const WebSchemaVersion = 2
+
+// ErrSchemaVersion is a schema version asked for that is none of 1, 2 and 3.
 var ErrSchemaVersion = i18n.Errorf(tSchemaVersion)
 
-// CheckSchemaVersion is nil for a version approval show and approval list write (1 or 2).
+// CheckSchemaVersion is nil for a version approval show and approval list write (1, 2 or 3).
 func CheckSchemaVersion(v int) error {
-	if v == 1 || v == 2 {
+	if v >= 1 && v <= ApprovalSchemaVersion {
 		return nil
 	}
 	return ErrSchemaVersion
@@ -77,6 +86,11 @@ const (
 	// ScreenLink links one's own change to the user's own pull request an agent proposed
 	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章, version 2).
 	ScreenLink = "link_pr"
+	// ScreenArtifact puts an artifact on one's own pull request (#387,
+	// openspec/changes/pr-artifacts design-write.md 4 章, version 3). It waits in no group and
+	// the browser does not approve it. In approval show and approval list it is one screen a
+	// change (its key opens the artifacts, where each proposal has its own confirmation).
+	ScreenArtifact = "artifact_pr"
 )
 
 // ScreenKey is the TUI's key of a screen.
@@ -92,6 +106,8 @@ func ScreenKey(kind string) string {
 		return "B"
 	case ScreenAlignBase:
 		return "b"
+	case ScreenArtifact:
+		return "a"
 	}
 	return "S"
 }
@@ -111,6 +127,9 @@ const (
 	// viewer's, and its head (link_pr, version 2).
 	LeftPRAuthor = "pr_author"
 	LeftPRHead   = "pr_head"
+	// LeftArtifactOnGitHub: the TUI reads the pull request's artifacts and its head again:
+	// what is replaced and the commit the artifact is tied to (artifact_pr, version 3).
+	LeftArtifactOnGitHub = "artifact_on_github"
 )
 
 // The bounds of an approval's output (design.md 4.3).
@@ -250,6 +269,8 @@ type ApprovalSend struct {
 	Line          int                `json:"line,omitempty"`
 	// Edit is update_pr's rewrite (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
+	// Artifact is what put_artifact puts (version 3); its body is Text.
+	Artifact *ApprovalArtifact `json:"artifact,omitempty"`
 	// The proposal of an agent the submit_review's first choice came from (#168,
 	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 6 章): only while it is used
 	// (ReviewProposalView.Used). ProposedEvent may be APPROVE, which Event is from it only
@@ -276,6 +297,17 @@ type ApprovalEdit struct {
 	After            *ApprovalText `json:"after"`
 	InheritedMarkers int           `json:"inherited_markers"`
 	Stale            bool          `json:"stale"`
+}
+
+// ApprovalArtifact is the artifact a put_artifact puts on the pull request: its name and
+// type, and the number of the viewer's artifact of the same name it would replace as the
+// store's copies have it (left out: none, a new one is made). GitHub is not read: the
+// commit it is tied to and what it replaces there are the TUI's to read
+// (openspec/changes/pr-artifacts design-write.md 8 章).
+type ApprovalArtifact struct {
+	Name     termsafe.Text `json:"name"`
+	Type     string        `json:"type"`
+	Replaces int           `json:"replaces,omitempty"`
 }
 
 // ApprovalText is a text a send carries, cut at its bound.
@@ -347,6 +379,9 @@ type ApprovalRecordedOp struct {
 	Fingerprint string          `json:"fingerprint"`
 	// Edit is update_pr's rewrite as the payload approved it (version 2 only).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
+	// Artifact is put_artifact's artifact as the payload approved it, without its body
+	// (version 3 only).
+	Artifact *ApprovalArtifact `json:"artifact,omitempty"`
 	// URL is where a done operation's comment, reply or review is on GitHub, made again
 	// from the registration, the change's pull request and the mark of the store's URL
 	// alone (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2); Pending that it is stacked on the
@@ -434,6 +469,12 @@ type ApprovalScreenIn struct {
 	// Align is align_base as the browser's screen opened it: GitHub read again (WebScreenOf
 	// writes it in WebScreen.Align). Approval show never has one.
 	Align *AlignBasePreview
+	// Artifacts is artifact_pr: one screen's values a proposal, in the order of their names,
+	// on the store alone. Not nil (it may be empty: only an operation held or failed is
+	// left) when the screen opens; Repo and PRNumber are then its pull request's.
+	Artifacts []ArtifactPreview
+	Repo      string
+	PRNumber  int
 	// Group is the group the screen waits in (nil for none), whether it opens or not.
 	Group *ApprovalScreenGroup
 }
@@ -446,15 +487,21 @@ var (
 		string(outbox.KindPendingReview)}
 	// approvalOps and approvalKinds are version 1's sets; approvalOpsV2 and screenKinds
 	// version 2's.
-	approvalOpsV2  = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR), string(outbox.KindDeleteBranch))
+	approvalOpsV2 = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR), string(outbox.KindDeleteBranch))
+	// approvalOpsV3 and listedKinds are version 3's.
+	approvalOpsV3  = append(slices.Clone(approvalOpsV2), string(outbox.KindPutArtifact))
 	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
-	// screenKinds are the kinds a screen may be of: version 2's (the browser's too).
+	// screenKinds are the kinds a screen that may wait in a group is of (review.GroupKinds):
+	// version 2's, and the browser's list's.
 	screenKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit, ScreenLink}
-	// everyScreenKind are screenKinds and the kinds only the TUI's and the browser's own
+	// listedKinds are the kinds approval show and approval list write: version 3's, with
+	// artifact_pr (in no group, not in the browser).
+	listedKinds = append(slices.Clone(screenKinds), ScreenArtifact)
+	// everyScreenKind are listedKinds and the kinds only the TUI's and the browser's own
 	// screens are of (align_base: in no group, and not in approval show's output).
-	everyScreenKind = append(slices.Clone(screenKinds), ScreenAlignBase)
+	everyScreenKind = append(slices.Clone(listedKinds), ScreenAlignBase)
 	authorKinds     = []string{"user", "agent", "github", "unknown"}
 	reviewerSource  = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
 )
@@ -467,31 +514,37 @@ func ApprovalNotRead(readAt time.Time, status, reason string, version int) Appro
 		Reason: note(reason), Screens: []ApprovalScreen{}}
 }
 
-// versionOf is the version written for v asked for: 1, else the latest.
+// versionOf is the version written for v asked for: 1 or 2, else the latest.
 func versionOf(v int) int {
-	if v == 1 {
-		return 1
+	if v == 1 || v == 2 {
+		return v
 	}
 	return ApprovalSchemaVersion
 }
 
 // kindsAt and opsAt are the screens' kinds and the operations of version v.
 func kindsAt(v int) []string {
-	if v == 1 {
+	switch v {
+	case 1:
 		return approvalKinds
+	case 2:
+		return screenKinds
 	}
-	return screenKinds
+	return listedKinds
 }
 
 func opsAt(v int) []string {
-	if v == 1 {
+	switch v {
+	case 1:
 		return approvalOps
+	case 2:
+		return approvalOpsV2
 	}
-	return approvalOpsV2
+	return approvalOpsV3
 }
 
 // ApprovalOfLinked writes change c's screens and its latest approval (recorded: its operations)
-// as the output of schema version (1 or 2; anything else is the latest), showing only the
+// as the output of schema version (1, 2 or 3; anything else is the latest), showing only the
 // threads visible lists (those every agent may read, design.md 4.1): an item or an
 // operation of another thread is only counted. A screen of a kind the version does not
 // have is only counted (HiddenScreens). The whole is kept within MaxApprovalOutput as
@@ -515,7 +568,7 @@ func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScree
 			PRNumber: prNumber(int64(c.PRNumber))},
 		Screens: []ApprovalScreen{}, Lane: string(review.LaneOf(string(c.Lane)))}
 	for _, in := range screens {
-		if slices.Contains(screenKinds, in.Kind) && !slices.Contains(kindsAt(version), in.Kind) {
+		if slices.Contains(listedKinds, in.Kind) && !slices.Contains(kindsAt(version), in.Kind) {
 			a.HiddenScreens++
 			continue
 		}
@@ -534,7 +587,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	kind := oneOf(in.Kind, false, everyScreenKind...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind), ApprovalGroup: in.Group}
 	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil ||
-		in.LinkRead != nil || in.Align != nil
+		in.LinkRead != nil || in.Align != nil || in.Artifacts != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -630,6 +683,21 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		trust(&x, pv.ProposedBy.String(), pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
 		warnings = append(append(textStrings(pv.Warnings), BodyNotes(pv.BodyThreads)...), tEditInTUI.In(i18n.Default()))
+	case in.Artifacts != nil:
+		// The proposals of artifacts (openspec/changes/pr-artifacts design-write.md 8 章): one
+		// send a proposal, the body the proposal's (its writer the store's column). What it
+		// replaces on GitHub and the commit it is tied to are read by the TUI.
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftArtifactOnGitHub}
+		s.Repo, s.PRNumber = vis(in.Repo), prNumber(int64(in.PRNumber))
+		for _, pv := range in.Artifacts {
+			x := ApprovalSend{Op: string(outbox.KindPutArtifact),
+				Label:    termsafe.TextOf(tLabelArtifact.F(i18n.Default(), vis(pv.Name))),
+				Artifact: &ApprovalArtifact{Name: vis(pv.Name), Type: oneOf(pv.Type, false, review.ArtifactMarkdown), Replaces: max(pv.Replaces, 0)},
+				Text:     textOf("", pv.Body.String(), MaxApprovalPRBody)}
+			trust(&x, pv.ProposedBy.String(), pv.ProposerKind, false, false)
+			s.Sends = append(s.Sends, x)
+		}
+		warnings = []string{tArtifactInTUI.In(i18n.Default())}
 	case in.Link != nil:
 		// The proposal's row (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): what the
 		// screen reads again on GitHub is left to the TUI.
@@ -851,6 +919,11 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 			r.HiddenOps++
 			continue
 		}
+		// An operation the version does not have (put_artifact before 3) is only counted.
+		if o.Kind == outbox.KindPutArtifact && !slices.Contains(opsAt(version), string(o.Kind)) {
+			r.HiddenOps++
+			continue
+		}
 		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: oneOf(string(o.State), false, approvalStates...),
 			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
 			Fingerprint: digestOf(o.Digest)}
@@ -862,6 +935,10 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 		}
 		if p := o.Edit; p != nil && version >= 2 && o.Kind == outbox.KindUpdatePR {
 			x.Edit = recordedEdit(*p)
+		}
+		if p := o.Artifact; p != nil && o.Kind == outbox.KindPutArtifact {
+			x.Artifact = &ApprovalArtifact{Name: vis(p.ArtifactName), Type: oneOf(p.Type, false, review.ArtifactMarkdown),
+				Replaces: max(p.BeforeNumber, 0)}
 		}
 		if o.Merge != nil && o.Kind == outbox.KindMerge {
 			for _, s := range o.Merge.Cleanup.Steps() {

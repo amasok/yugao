@@ -84,6 +84,9 @@ func KindOf(a ApprovalKind, k Kind) bool {
 	case ApprovalEdit:
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 5.1.
 		return k == KindUpdatePR
+	case ApprovalArtifact:
+		// openspec/changes/pr-artifacts design-write.md 1 章.
+		return k == KindPutArtifact
 	}
 	return false
 }
@@ -366,13 +369,14 @@ type Op struct {
 	Kind         Kind
 	// Target is the thread (its id here) a reply, a comment or a resolve is for.
 	Target      string
-	Push        *PushPayload    // KindPush of publish_pr
-	Create      *CreatePayload  // KindCreatePR
-	Respond     *RespondPayload // every operation of respond_pr
-	Merge       *MergePayload   // the operation of merge_pr
-	Request     *RequestPayload // KindRequest of publish_pr
-	Review      *ReviewPayload  // every operation of review_pr
-	Edit        *EditPayload    // the operation of edit_pr (#166)
+	Push        *PushPayload     // KindPush of publish_pr
+	Create      *CreatePayload   // KindCreatePR
+	Respond     *RespondPayload  // every operation of respond_pr
+	Merge       *MergePayload    // the operation of merge_pr
+	Request     *RequestPayload  // KindRequest of publish_pr
+	Review      *ReviewPayload   // every operation of review_pr
+	Edit        *EditPayload     // the operation of edit_pr (#166)
+	Artifact    *ArtifactPayload // the operation of artifact_pr (#387)
 	Digest      string
 	ApprovedBy  actor.Actor
 	ApprovedAt  time.Time

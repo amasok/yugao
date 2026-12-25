@@ -703,7 +703,7 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 	// A bare form's rows have no web_path: the cross-repo web does not open its stages
 	// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.1).
 	bare := f.Form.Bare()
-	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub, bare: bare} })
+	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub, bare: bare} }, m.o.noArtifacts)
 	st.WithWatchers(watchReaderOf(m.o), nil).WithAutoRequest(autoRequestMode(m.o)) // the watchers: only when asked
 	return st, list, nil
 }
