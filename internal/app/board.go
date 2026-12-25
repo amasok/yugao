@@ -15,6 +15,7 @@ func (q *Query) boardItem(tx ReadTx, v *changeView, viewer actor.Actor) (readmod
 	it := readmodel.FromBoard(c, v.repo, v.counts(viewer))
 	it.ThreadStates = v.states(viewer)
 	it.BaseMoved = v.baseMoved()
+	it.Stack = v.stack // (Overview's alone: Board does not read it)
 	for _, th := range v.visible(viewer) {
 		cms := v.comments[th.ID]
 		it.Drafts += readmodel.CountDrafts(cms, viewer)
@@ -89,6 +90,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		v, err := loadView(tx, c)
 		if err != nil {
+			return err
+		}
+		if err := q.putStack(tx, v); err != nil {
 			return err
 		}
 		if out.BoardItem, err = q.boardItem(tx, v, viewer); err != nil {

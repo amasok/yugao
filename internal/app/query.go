@@ -407,23 +407,33 @@ func (q *Query) viewStack(ctx context.Context, changeRef string) (*changeView, e
 		return nil, err
 	}
 	var v *changeView
-	var entries []readmodel.StackEntry
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
 		}
-		if v, err = loadView(tx, c); err != nil || c.State == review.StateClosed {
+		if v, err = loadView(tx, c); err != nil {
 			return err
 		}
-		entries, err = stackEntries(tx, q.now(), map[review.ChangeID]int{c.ID: v.awaitingOf()})
-		return err
+		return q.putStack(tx, v)
 	})
 	if err != nil {
 		return nil, err
 	}
-	v.stack = readmodel.StacksOf(entries)[string(id)]
 	return v, nil
+}
+
+// putStack puts in v the stack its change is a layer of (none for a closed change).
+func (q *Query) putStack(tx ReadTx, v *changeView) error {
+	if v.change.State == review.StateClosed {
+		return nil
+	}
+	entries, err := stackEntries(tx, q.now(), map[review.ChangeID]int{v.change.ID: v.awaitingOf()})
+	if err != nil {
+		return err
+	}
+	v.stack = readmodel.StacksOf(entries)[string(v.change.ID)]
+	return nil
 }
 
 // Changes are the repository's changes, the newest first.

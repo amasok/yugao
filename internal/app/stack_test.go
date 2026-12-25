@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -91,12 +92,20 @@ func (f *stackFix) forget(t *testing.T, id review.ChangeID) {
 	}
 }
 
-// stack is the stack of change id as get_review gives it (nil: in none).
+// stack is the stack of change id as get_review gives it (nil: in none), and as the TUI's
+// overview does.
 func (f *stackFix) stack(t *testing.T, id review.ChangeID) *readmodel.Stack {
 	t.Helper()
 	d, err := f.query.Detail(context.Background(), pubAgent, string(id))
 	if err != nil {
 		t.Fatal(err)
+	}
+	ov, err := f.query.Overview(context.Background(), pubAgent, string(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ov.Stack, d.Stack) {
+		t.Errorf("the overview's stack of %s: %+v\nwant get_review's: %+v", id, ov.Stack, d.Stack)
 	}
 	return d.Stack
 }
