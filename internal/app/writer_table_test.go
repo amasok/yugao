@@ -34,7 +34,7 @@ var writerTable = []struct{ answers, rows string }{
 		Review.AcceptFix Review.AcceptPlan Review.AcceptRewrite Review.AcceptSeen Review.Cancel Review.Close
 		Review.DeleteDraft Review.DeleteReply Review.Discard Review.DiscardAcceptedPlan Review.DiscardFix
 		Review.DiscardPlan Review.EditAccept Review.EditDraft Review.EditPlan Review.EditRewrite Review.HandArtifact
-		Review.HandOff Review.HandOffAgain Review.KeepSuggested Review.MarkHeadSeen Review.MarkSeen Review.PickSeen
+		Review.HandOff Review.HandOffAgain Review.KeepSuggested Review.MarkHeadSeen Review.MarkSeen Review.PickSeen Review.MarkSendSeen
 		Review.ReadConversation Review.Reopen Review.Request Review.Resolve Review.RestoreDraft Review.SetHold
 		Review.SetResolveOnSend Review.TakeBack Review.TakeBackRound Review.TakeSuggestions
 		Sync.ApproveLink Sync.DiscardLinkProposal Sync.FindLink Sync.LinkPR Sync.MarkSeen Sync.StartCandidates

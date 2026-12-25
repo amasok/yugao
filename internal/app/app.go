@@ -180,6 +180,9 @@ type ReadTx interface {
 	// of another person's pull request (#168): only the screen's first choice. A row not of
 	// a proposal's form is none.
 	ReviewProposal(changeID review.ChangeID) (review.ReviewProposal, bool, error)
+	// SendSeen is the record that the user saw item of the change (#419, send_seen.go): not
+	// trusted, sendSeenOf checks it.
+	SendSeen(changeID review.ChangeID, item review.SendItemName) (review.SendSeen, bool, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -349,6 +352,9 @@ type Tx interface {
 	// The review's proposal (#168): replaced when put again; deleting none is nothing.
 	PutReviewProposal(p review.ReviewProposal) error
 	DeleteReviewProposal(changeID review.ChangeID) error
+	// The record of what the user saw: one an item, replaced; deleting none is nothing.
+	PutSendSeen(s review.SendSeen) error
+	DeleteSendSeen(changeID review.ChangeID, item review.SendItemName) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 
@@ -491,6 +497,10 @@ type Review struct {
 	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts): no proposal of
 	// one is taken.
 	noArtifacts bool
+	// seen signs what the user saw of what is to be sent, and pushRuns reads what runs on a
+	// push for it (WithSendSeen; nil: nothing is recorded).
+	seen     SeenSigner
+	pushRuns PushRunsReader
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

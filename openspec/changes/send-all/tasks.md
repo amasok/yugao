@@ -9,11 +9,11 @@
 
 ## 1. 見た記録 (design-approve.md 1 章。中)
 
-- [ ] 1.1 `internal/domain/review/send_seen.go`: item の名前・`SeenDigest`・署名のメッセージ (`SeenMessage`)
-- [ ] 1.2 `internal/store/schema.go` の末尾に `send_seen`、`internal/store/send_seen.go`: 読み・置き換え・消す
-- [ ] 1.3 `internal/domain/actor`: `OpMarkSendSeen` (`user:tui` だけ)。専用の鍵 (`SignLink` と同じ作り方)。`internal/app/send_seen.go`: `MarkSendSeen`・`sendSeenOf` (署名と指紋を確かめて item ごとに返す)
-- [ ] 1.4 `internal/app/converse.go` の `AcceptSeen`・`rewrite.go` の `AcceptRewrite`・TUI から下書きを保存する口で、同じ Tx に記録する
-- [ ] 1.5 テスト: design-approve.md 6 章の「見た記録」と「権限」
+- [x] 1.1 `internal/domain/review/send_seen.go`: item の名前・`SeenDigest`・署名のメッセージ (`SeenMessage`)
+- [x] 1.2 `internal/store/schema.go` の末尾に `send_seen`、`internal/store/send_seen.go`: 読み・置き換え・消す
+- [x] 1.3 `internal/domain/actor`: `OpMarkSendSeen` (`user:tui` だけ)。専用の鍵 (`SignLink` と同じ作り方)。`internal/app/send_seen.go`: `MarkSendSeen`・`sendSeenOf` (署名と指紋を確かめて item ごとに返す)
+- [x] 1.4 `internal/app/converse.go` の `AcceptSeen`・`rewrite.go` の `AcceptRewrite`・TUI から下書きを保存する口で、同じ Tx に記録する
+- [x] 1.5 テスト: design-approve.md 6 章の「見た記録」と「権限」
 
 終わり: 記録が書かれ、書き換えると外れる。画面と承認は変わらない。
 

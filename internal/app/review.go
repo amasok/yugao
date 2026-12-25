@@ -1059,15 +1059,19 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane rev
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
-			if err := proposeEdit(tx, c, by, lane, title, body, r.now()); err != nil {
+			if err := r.keepSeenTexts(ctx, tx, by, c, title, body, func() error {
+				return proposeEdit(tx, c, by, lane, title, body, r.now())
+			}); err != nil {
 				return err
 			}
 			return laneNow(tx, &c)
 		}
-		if err := c.UpdateDescription(title, body, r.now()); err != nil {
-			return err
-		}
-		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+		return r.keepSeenTexts(ctx, tx, by, c, title, body, func() error {
+			if err := c.UpdateDescription(title, body, r.now()); err != nil {
+				return err
+			}
+			return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+		})
 	})
 	return c, err
 }

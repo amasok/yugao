@@ -258,7 +258,9 @@ func (r *Review) takeRewrite(ctx context.Context, by actor.Actor, lane review.La
 		if err := tx.UpdatePlan(*p); err != nil {
 			return err
 		}
-		if err := writeTexts(tx, c, by, lane, *p.Rewrite, at); err != nil {
+		if err := r.keepSeenTexts(ctx, tx, by, c, p.Rewrite.Title, p.Rewrite.Body, func() error {
+			return writeTexts(tx, c, by, lane, *p.Rewrite, at)
+		}); err != nil {
 			return err
 		}
 		msgID, err := r.keepPlan(tx, before, th, kind, at)

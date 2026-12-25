@@ -112,6 +112,9 @@ func (r *Review) ProposeArtifact(ctx context.Context, by actor.Actor, in Artifac
 		if err := tx.PutArtifactDraft(d); err != nil {
 			return err
 		}
+		if err := r.keepSeen(ctx, tx, by, id, review.ArtifactItemName(d.Name)); err != nil {
+			return err
+		}
 		shown := readmodel.FromArtifactDraft(d, d.SeenNumber, false)
 		shown.Mark = "" // the store may write the time shorter: a mark is of a row read
 		out = readmodel.ArtifactProposed{Change: string(id), Draft: &shown, NextAction: readmodel.ArtifactNext(false)}
