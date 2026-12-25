@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -332,7 +333,7 @@ func (v *artConfirmView) key(m *Model, s string) tea.Cmd {
 		}
 		return m.editArtifactDraft(v.name)
 	case "x":
-		m.dropArtifactDraft(v.name, v.mark, v.pv.Confirm != nil && v.pv.Confirm.Reapprove)
+		m.dropArtifactDraft(v.name, v.mark, v.approved(m))
 	case "y":
 		if !v.blocked && !v.seen {
 			// Nothing is approved that was not on show: the first y goes to the end.
@@ -369,6 +370,16 @@ func (m *Model) rewriteArtifactDraft(name string) tea.Cmd {
 		}
 		return edit()
 	}
+}
+
+// approved: an approval of the proposal is not finished. One that did not open says none
+// (Confirm is nil), and the list under it does.
+func (v *artConfirmView) approved(m *Model) bool {
+	if v.pv.Confirm != nil && v.pv.Confirm.Reapprove {
+		return true
+	}
+	list := viewOf[*artifactsView](m)
+	return list != nil && slices.ContainsFunc(list.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == v.name && d.Op != nil })
 }
 
 // dropArtifactDraft is x on the proposal named name (seen: its version shown; "": it is

@@ -45,7 +45,7 @@ At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML d
 artifacts = false
 ```
 
-While they are off, no artifact is attached either, and `artifact_pr` is not in `yugao approval show`, `approval list`, or MCP's `get_approval` and `list_approvals`. One approved before and not sent yet is not sent: it becomes `⏸ held`.
+While they are off, no artifact is attached either, and `artifact_pr` is not in `yugao approval show`, `approval list`, or MCP's `get_approval` and `list_approvals`. The dashboard's "4 approvals" does not list them either. One approved before and not sent yet is not sent: it becomes `⏸ held`.
 
 #### Attaching an artifact
 

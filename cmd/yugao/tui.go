@@ -211,7 +211,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
 		wire.WithArtifacts(cfg.GitHub.ReadsArtifacts()),
 		wire.WithCleanup(wire.CleanupSetup{Steps: cfg.Merge.Cleanup, OpenAt: desk.openAt})}
-	r := &tuiRun{theme: theme, settings: settings}
+	r := &tuiRun{theme: theme, settings: settings, noArtifacts: !cfg.GitHub.ReadsArtifacts()}
 	defer r.close()
 	// The socket of the places given from outside (tui-open design.md 2.2), made before
 	// the terminal is taken by the cross-repo view only.

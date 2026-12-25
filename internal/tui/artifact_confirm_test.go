@@ -324,7 +324,8 @@ func TestArtifactDraftReplacedMeanwhile(t *testing.T) {
 	replaced := func(c *fakeChange) { c.arts.Drafts[0].Mark, c.arts.Drafts[0].Body = "m2", "the agent's\n" }
 	m.opt.Query.(*fakeQuery).write(c.ov.ID, replaced) // (not read by the screens yet)
 	artKeys(m, "ctrl+s")
-	if m.input == nil || m.input.body() != "typed\n" || m.input.saving || m.status != i18n.Message(i18n.Ja, review.ErrArtifactDraftMoved) {
+	if m.input == nil || m.input.body() != "typed\n" || m.input.saving || !m.isErr ||
+		!strings.Contains(m.status, i18n.Message(i18n.Ja, review.ErrArtifactDraftMoved)) || !strings.Contains(m.status, "書いた文は残っています") {
 		t.Fatalf("e: input %+v, status %q", m.input, m.status)
 	}
 	m.input = nil
@@ -362,15 +363,17 @@ func opFixture(t *testing.T, state, reason string) (*Model, *fakeChange, *fakePu
 func TestArtifactApprovalInTheList(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		state, says string
-		calls       []string // of r
-		status      string
+		state, reason, says string
+		calls               []string // of r
+		status              string
 	}{
-		{"failed", "✗ 失敗: GitHub の答え: 404", []string{"retry user:tui test-report", "send"}, ""},
-		{"pending", "… 承認済み。まだ送っていません (r で送る)", []string{"send"}, ""},
-		{"held", "⏸ 保留: GitHub の答え: 404", nil, "保留の案は、enter で"},
+		{"failed", "GitHub の答え: 404", "✗ 失敗: GitHub の答え: 404", []string{"retry user:tui test-report", "send"}, ""},
+		{"pending", "", "… 承認済み。まだ送っていません (r で送る)", []string{"send"}, ""},
+		// Asked to wait, or not known whether it arrived: why, and not "not sent yet".
+		{"pending", "GitHub が待つよう言っています (〜 10:52)", "… 送信待ち: GitHub が待つよう言っています (〜 10:52) (r で送る)", []string{"send"}, ""},
+		{"held", "GitHub の答え: 404", "⏸ 保留: GitHub の答え: 404", nil, "保留の案は、enter で"},
 	} {
-		m, _, p := opFixture(t, tc.state, "GitHub の答え: 404")
+		m, _, p := opFixture(t, tc.state, tc.reason)
 		artKeys(m, "a")
 		wantOnScreen(t, screenOf(m), tc.says, "✎  gone ", "案はもうありません (承認だけが残っています)", "⏸ 保留: 承認の後に案が変わりました")
 		artKeys(m, "r")
@@ -396,6 +399,19 @@ func TestArtifactApprovalInTheList(t *testing.T) {
 	if len(p.hand.calls) != 0 {
 		t.Errorf("r where nothing waits: %q", p.hand.calls)
 	}
+}
+
+// x on a screen that did not open says that the approval not finished goes too.
+func TestArtifactConfirmBlockedDrop(t *testing.T) {
+	t.Parallel()
+	m, _, p := opFixture(t, "held", "わけ")
+	p.blocked = []string{"わけ"}
+	artKeys(m, "a", "enter")
+	if !artTop(t, m).blocked {
+		t.Fatal("it opened")
+	}
+	artKeys(m, "x")
+	wantOnScreen(t, screenOf(m), "終わっていない承認ごと捨てますか? (y/N)")
 }
 
 // The name of an approval left does not keep a new proposal from being written.

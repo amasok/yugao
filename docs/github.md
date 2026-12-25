@@ -45,7 +45,7 @@ PR を出した変更について、PR の状態・レビュー・スレッド�
 artifacts = false
 ```
 
-切ってあるあいだは、artifact を付けることもしません。`yugao approval show`・`approval list`、MCP の `get_approval`・`list_approvals` に `artifact_pr` は出ません。切る前に承認して、まだ送っていないものは、送らずに `⏸ 保留` にします。
+切ってあるあいだは、artifact を付けることもしません。`yugao approval show`・`approval list`、MCP の `get_approval`・`list_approvals` に `artifact_pr` は出ません。ダッシュボードの「4 承認待ち」にも出ません。切る前に承認して、まだ送っていないものは、送らずに `⏸ 保留` にします。
 
 #### artifact を付ける
 

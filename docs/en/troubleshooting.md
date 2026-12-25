@@ -136,7 +136,7 @@ To send with the current content, press `P` on the overview (`S` for replies, `M
 
 ### An artifact cannot be attached to the PR
 
-Open the artifacts screen with `a` on the overview: the proposal's row says why. The overview's `r`, `x`, `P` and `S` do nothing to an artifact; use this screen.
+Open the artifacts screen with `a` on the overview: the proposal's row says why. Sending a failed one again (`r`), discarding (`x`) and approving again are done on this screen, not on the overview.
 
 - **"could not put the artifact on this PR (GitHub answered 404)"**: the feature preview Pull Request Artifacts is not on in your GitHub settings, or you cannot write to the PR. Turn it on from your icon at the top right of GitHub → Feature preview, then send again with `r`. The repository or its organization may also not have it.
 - **`⏸ held`**: after you approved, the head moved, or GitHub's artifact or the proposal changed, for example. `enter` shows what is there now; approve again.

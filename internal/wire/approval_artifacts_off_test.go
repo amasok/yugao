@@ -82,6 +82,25 @@ func TestApprovalReadersWithoutArtifacts(t *testing.T) {
 			}
 		}
 
+		// The dashboard's rows (there is nothing to open them on when they are off).
+		cs, err := OpenCross(ctx, lf.outside, WithEnv(tenv(t)), WithArtifacts(on))
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg, err := cs.Cross.Registration(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waits, rows := false, 0
+		for _, repo := range reg.Repos {
+			for _, r := range cs.Cross.Peek(ctx, repo.RepoKey()).Rows {
+				rows, waits = rows+1, waits || r.Artifacts.NeedYou()
+			}
+		}
+		if waits != on || rows == 0 {
+			t.Errorf("the dashboard, artifacts %v: an artifact waits %v, of %d rows", on, waits, rows)
+		}
+
 		// The web's version lists none, and counts it only when they are on.
 		cw, err := OpenCrossWeb(ctx, WithEnv(tenv(t)), WithArtifacts(on))
 		if err != nil {

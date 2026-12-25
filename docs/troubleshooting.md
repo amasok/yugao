@@ -134,7 +134,7 @@ PR を出す前の自分の変更では、エージェントが全部のスレ�
 
 ### PR に artifact を付けられない
 
-概要の `a` で artifacts の画面を開くと、案の行にわけが出ます。概要の `r`・`x`・`P`・`S` は artifact には効きません。この画面で操作します。
+概要の `a` で artifacts の画面を開くと、案の行にわけが出ます。失敗のやり直し (`r`)・取り消し (`x`)・承認し直しは、概要ではなくこの画面でします。
 
 - **「この PR に artifact を付けられませんでした (GitHub の答え: 404)」**: GitHub の Feature preview の Pull Request Artifacts を有効にしていないか、PR に書き込めません。GitHub の右上のアイコン → Feature preview で有効にしてから、`r` でもう一度送ります。リポジトリや組織の側で使えないこともあります。
 - **`⏸ 保留`**: 承認した後に、head が進んだ・GitHub の artifact や案が変わった、などです。`enter` で今の中身を見て、承認し直します。

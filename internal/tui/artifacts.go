@@ -376,6 +376,11 @@ func opLines(l i18n.Lang, op *readmodel.ArtifactOp, indent string, w int) []stri
 		s, warn = tArtOpSending.In(l), false
 	default:
 		s, warn = tArtOpWaiting.In(l), false
+		// A send that did not end says why: GitHub asked to wait, or it is not known whether
+		// it arrived (so "not sent yet" would not be true).
+		if op.Reason != "" {
+			s = tArtOpWaitingWhy.F(l, oneLine(op.Reason))
+		}
 	}
 	out := wrap(s, "", max(w-cellWidth(indent), 10))
 	for i := range out {
@@ -666,6 +671,9 @@ func (m *Model) saveArtifact(text string) tea.Cmd {
 	status := tArtDraftSaved.F(m.lang, oneLine(name))
 	return func() tea.Msg {
 		_, err := rv.ProposeArtifact(m.ctx, me, app.ArtifactInput{Change: id, Name: name, Body: body, Seen: &seen})
+		if errors.Is(err, review.ErrArtifactDraftMoved) {
+			err = i18n.Errorf(tArtEditMoved, err)
+		}
 		return doneMsg{status: status, err: err, saved: true, after: func(m *Model) {
 			m.input = nil
 			if v := viewOf[*artifactsView](m); v != nil && m.changeID == id {
