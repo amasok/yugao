@@ -920,7 +920,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 			}
 			return m.fetchTheirs(ov.ID)
 		case "S":
-			return m.sendTheirs()
+			return m.sendTheirs("")
 		case "r", "x", "o":
 			if cmd, ok := m.publishOverviewKey(s); ok {
 				return cmd

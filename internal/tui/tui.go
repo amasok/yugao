@@ -1067,6 +1067,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		if onTop[*sendView](m) || onTop[*sendItemView](m) {
 			return m.screenKey(s) // (its own reading of GitHub)
 		}
+		if ms, ok := m.top().(*mergeView); ok && ms.blocked != nil {
+			return m.screenKey(s)
+		}
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		// It pulls the pull request in as g did (g begins gg now, design.md 3.2), once the

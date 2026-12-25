@@ -170,7 +170,7 @@ func (l *listing) review() error {
 		if err != nil {
 			return err
 		}
-		row := readmodel.SendRow{Kind: readmodel.SendRowLine, Key: keyThread + x.ThreadID, At: i}
+		row := readmodel.SendRow{Kind: readmodel.SendRowLine, Key: keyThread + x.ThreadID, At: i, Suggested: x.Suggested}
 		it := l.drafted(&row, x.SendItem, r, review.SeenLineItem(th.ID, pv.PRNodeID, x.Path, x.Side, x.StartLine, x.Line, r.Body))
 		if x.Path == "" {
 			it, row.Name = nil, x.Label // (its line is not in the diff)
@@ -246,7 +246,7 @@ func (l *listing) pickScene() {
 		case readmodel.SendRowReview:
 			r.Picked = !l.out.Review.IsPending() || !l.out.Review.BodyBlocked()
 		case readmodel.SendRowLine:
-			r.Picked = l.out.Review.Lines[r.At].Suggested == nil && !l.out.Review.LinesBlocked()
+			r.Picked = r.Suggested == nil && !l.out.Review.LinesBlocked()
 		case readmodel.SendRowReply:
 			r.Picked = true
 		case readmodel.SendRowResolve:
@@ -327,7 +327,9 @@ func (l *listing) keptScene() error {
 		}
 	}
 	for _, th := range l.v.visible(actor.UserTUI) {
-		if !th.IsGitHub() && !rows[string(th.ID)] {
+		// (Of another person's only the talks stay here: a line's thread without a draft was
+		// sent, or has nothing to send.)
+		if !th.IsGitHub() && !rows[string(th.ID)] && (!l.c.IsTheirs() || th.Kind(l.c) == review.ThreadQuestion) {
 			k.Talks++
 		}
 	}

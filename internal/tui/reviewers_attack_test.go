@@ -42,12 +42,12 @@ func (f *pubFixture) propose(t *testing.T, names ...string) {
 	}
 }
 
-// openPublish opens the confirmation screen to publish.
+// openPublish opens the confirmation screen to publish an item of the agent's group.
 func openPublish(r *run) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("レビューを頼む (")
 }
 

@@ -34,6 +34,9 @@ type mergeView struct {
 	// moved: yugao took the base as the change's by itself, and this is the first screen to
 	// merge since (auto_follow.go; nil: neither).
 	moved *readmodel.AutoFollow
+	// blocked is why it cannot be merged yet: the screen says it, and takes no y
+	// (merge_wait.go; nil: it can).
+	blocked *app.MergeBlockedError
 }
 
 // mergeMethods are the keys of the methods, in the order the screen shows them.
@@ -63,6 +66,10 @@ func mergeFlow() *confirmFlow {
 			return got
 		},
 		open: func(m *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
+			var why *app.MergeBlockedError
+			if errors.As(got.err, &why) {
+				return waitingMerge(m, msg.id, why), msg.note, nil
+			}
 			if got.err != nil {
 				return nil, "", got.err
 			}
@@ -107,6 +114,8 @@ func (ms *mergeView) title(m *Model) string {
 
 func (ms *mergeView) keys(m *Model) string {
 	switch {
+	case ms.blocked != nil:
+		return tMergeWaitKeys.In(m.lang)
 	case ms.asked:
 		return tMergeWaitingKeys.In(m.lang)
 	case ms.pv.Stack != nil && ms.pv.Cleanup.Any():
@@ -123,6 +132,9 @@ func (ms *mergeView) keys(m *Model) string {
 func (*mergeView) help(m *Model) []string { return helpOf(m, tMergeHelp) }
 
 func (ms *mergeView) lines(m *Model, w, room int) []string {
+	if ms.blocked != nil {
+		return scrolled(ms.waitLines(m, w), &ms.off, room)
+	}
 	all, at := ms.all(m.lang, w)
 	if ms.follow && at >= 0 {
 		ms.off, ms.follow = scrollSpan(ms.off, at, at+1, room, len(all)), false
@@ -208,6 +220,9 @@ func (ms *mergeView) methodLine(l i18n.Lang) string {
 }
 
 func (ms *mergeView) key(m *Model, s string) tea.Cmd {
+	if ms.blocked != nil {
+		return ms.waitKey(m, s)
+	}
 	if ms.asked && (s == "esc" || s == "q") {
 		m.pop() // (nothing is cancelled: GitHub is at it)
 		return nil

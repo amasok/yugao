@@ -1,7 +1,9 @@
 package tui
 
-// The screen of everything one's own pull request sends (#419, openspec/changes/send-all
-// design.md 2・3 章, design-entry.md 1 章): S opens it from any tab and screen of the change.
+// The screen of everything a change sends (#419, openspec/changes/send-all design.md 2・3 章,
+// design-entry.md 1 章): S opens it from any tab and screen of the change, one's own with a
+// pull request or before it, and another person's (what those two have of their own:
+// send_scenes.go).
 // A row is one thing to send; y approves what is picked, all at once, with nothing asked
 // after it, and the same screen then shows how the sending goes (send_progress.go). A row's
 // contents are on the right, or over the screen (send_item.go), where a text is read before
@@ -92,10 +94,11 @@ type sendView struct {
 	sel    string          // the key of the row under the cursor, or keptKey
 	at     int             // its place, for when it is gone
 	memos  bool            // the local memos are shown
-	way    string          // how the replies go, once p was pressed ("": as the settings say)
 	add    *nameInput
 	item   *sendItemView // the contents over the screen (nil: closed)
 	readAt time.Time
+	// choices are what was chosen of the whole approval (send_scenes.go).
+	choices sendChoices
 
 	// The contents: their scroll, drawn (m) and whole (d; of a push, what is not reviewed).
 	toff         int
@@ -133,12 +136,14 @@ func (*sendView) asksAgent() {}
 // sendStamp is what of the change makes its list be read again.
 type sendStamp struct {
 	rows, unseen, held, failed int
-	head, github               string
+	head, github, text         string
+	suggested                  int
 	draft                      bool
 }
 
 func sendStampOf(ov *readmodel.Overview) sendStamp {
-	s := sendStamp{rows: ov.ToSend.Rows, unseen: ov.ToSend.Unseen, held: ov.ToSend.Held, failed: ov.ToSend.Failed, head: ov.HeadOID}
+	s := sendStamp{rows: ov.ToSend.Rows, unseen: ov.ToSend.Unseen, held: ov.ToSend.Held, failed: ov.ToSend.Failed, head: ov.HeadOID,
+		text: ov.TextBase, suggested: ov.Suggested}
 	if ov.PR != nil {
 		s.github, s.draft = ov.PR.GitHubHeadOID, ov.PR.IsDraft
 	}
@@ -156,24 +161,55 @@ func (m *Model) toSendView() *sendView {
 // sendKey is S and M on every tab and screen of the change (design-entry.md 1 章): sel is
 // the row the cursor goes on ("": the first not read). false: the key is another.
 func (m *Model) sendKey(s, sel string) (tea.Cmd, bool) {
-	ov, l := m.ov, m.lang
+	ov := m.ov
 	if !(s == "S" || s == "M") || ov == nil {
 		return nil, false
 	}
-	if isTheirs(ov.BoardItem) {
-		if s == "M" {
-			m.setStatus(tOvNotOnTheirs.In(l))
-			return nil, true
-		}
-		return m.sendTheirs(), true
-	}
-	if m.opt.Publish == nil || ov.State != "published" {
+	theirs := isTheirs(ov.BoardItem)
+	switch {
+	case !theirs && (m.opt.Publish == nil || ov.State != "open" && ov.State != "published"):
 		return nil, false
-	}
-	if s == "M" {
-		return m.openMerge(), true
+	case s == "M":
+		return m.mergeKey(), true
+	case theirs:
+		return m.sendTheirs(sel), true
+	case ov.State == "open":
+		return m.openBefore(sel), true
 	}
 	return m.openToSend(sel, ""), true
+}
+
+// mergeKey is M on a change: the merge's own screen, or why there is none.
+func (m *Model) mergeKey() tea.Cmd {
+	switch {
+	case m.ov == nil:
+	case isTheirs(m.ov.BoardItem):
+		m.setStatus(tOvNotOnTheirs.In(m.lang))
+	case m.ov.State == "published":
+		return m.openMerge()
+	default:
+		m.setStatus(tMergeNotYet.In(m.lang))
+	}
+	return nil
+}
+
+// openBefore is S and P (sel: the row of the pull request) on a change without a pull
+// request: a head that has one is linked to it, or said to have one, first (auto_link.go).
+func (m *Model) openBefore(sel string) tea.Cmd {
+	if m.linkProposed() {
+		m.setStatus(tPubLinkWait.In(m.lang))
+		return nil
+	}
+	if v := m.toSendView(); v != nil && v.change == m.ov.ID {
+		return m.askToSend(sel, "")
+	}
+	return m.autoFirst(func(m *Model) tea.Cmd {
+		note := ""
+		if m.ov.State == "published" {
+			note = tToSendPRMade.In(m.lang) // (linked meanwhile)
+		}
+		return m.openToSend(sel, note)
+	})
 }
 
 // openMerge is M on one's own pull request.
@@ -186,8 +222,9 @@ func (m *Model) openMerge() tea.Cmd {
 }
 
 // sendTheirs is S on another person's pull request: the review to send
-// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
-func (m *Model) sendTheirs() tea.Cmd {
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章). On an item of the
+// agent's group it is that item's screen.
+func (m *Model) sendTheirs(sel string) tea.Cmd {
 	ov := m.ov
 	switch {
 	case m.opt.Publish == nil:
@@ -195,6 +232,8 @@ func (m *Model) sendTheirs() tea.Cmd {
 	case ov.State != "open":
 		m.setStatus(tNotOpen.In(m.lang))
 		return nil
+	case !m.fromGroup:
+		return m.openToSend(sel, "")
 	case m.unfinishedOutbox() && !m.stuck():
 		m.setStatus(tOvSending.In(m.lang))
 		return nil
@@ -215,8 +254,11 @@ func (m *Model) openToSend(sel, note string) tea.Cmd {
 			m.setErr(app.ErrPRNotOpen)
 			return nil
 		}
-		cmd := m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-			func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
+		timed, untimed, refuse := tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond
+		if ov.State == "open" && !isTheirs(ov.BoardItem) {
+			timed, untimed, refuse = tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish
+		}
+		cmd := m.askTakeBack(timed, untimed, refuse, func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
 		if m.confirm != nil && m.anyTurn() {
 			m.confirm.no = func() tea.Cmd { return m.askToSend(sel, note) }
 		}
@@ -257,6 +299,9 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 	case !ok:
 		m.notOpened(msg.at)
 		return nil
+	case errors.Is(got.err, app.ErrSeveralLayers):
+		// Published with the layers under it, on the screen of the layers.
+		return m.askedFrom(msg.at, func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, msg.note) })
 	case got.err != nil:
 		m.setErr(got.err)
 		return m.reload()
@@ -407,7 +452,12 @@ func (v *sendView) shows(l readmodel.SendList) bool {
 	plain := func(l readmodel.SendList) ([]readmodel.SendRow, []string) {
 		rows, texts := slices.Clone(l.Rows), []string{}
 		for i := range rows {
-			rows[i].Picked, rows[i].TakenOut, rows[i].Seen, rows[i].RunsSeen = false, false, false, false
+			r := &rows[i]
+			r.Picked, r.TakenOut, r.Seen, r.RunsSeen = false, false, false, false
+			r.Verdict, r.VerdictSeen, r.NeedsReview = "", false, false
+			if r.Kind == readmodel.SendRowPublish {
+				r.By, r.Agent = "", false // (seen, it says nobody)
+			}
 		}
 		if l.Respond != nil {
 			texts = append(texts, l.Respond.LocalOID, l.Respond.GitHubOID, l.Respond.PushRunsOf)
@@ -415,11 +465,29 @@ func (v *sendView) shows(l readmodel.SendList) bool {
 				texts = append(texts, r.Body.String())
 			}
 		}
+		if pv := l.Publish; pv != nil {
+			texts = append(texts, pv.Title.String(), pv.Body.String(), pv.TaskLink, pv.HeadOID, pv.BaseOID, pv.PushRunsOf)
+		}
+		if pv := l.Review; pv != nil {
+			texts = append(texts, l.Verdict, pv.HeadOID)
+			if v.choices.event == "" {
+				texts = append(texts, pv.Event) // (else the user's stays)
+			}
+			if pv.Body != nil {
+				texts = append(texts, pv.Body.Body.String())
+			}
+			for _, x := range pv.Lines {
+				texts = append(texts, x.Label.String(), x.Body.String())
+			}
+			for _, x := range pv.Replies {
+				texts = append(texts, x.Body.String())
+			}
+		}
 		return rows, texts
 	}
 	a, at := plain(v.list)
 	b, bt := plain(l)
-	return v.list.Draft == l.Draft && reflect.DeepEqual(a, b) && slices.Equal(at, bt)
+	return (v.list.Draft == l.Draft || l.Publish != nil) && reflect.DeepEqual(a, b) && slices.Equal(at, bt)
 }
 
 // put makes l the list, with what the user chose on its rows before.
@@ -427,6 +495,15 @@ func (v *sendView) put(m *Model, l readmodel.SendList) {
 	if l.Respond != nil {
 		pv := cloneRespond(*l.Respond)
 		l.Respond = &pv
+	}
+	if l.Publish != nil {
+		pv := *l.Publish
+		pv.Reviewers = slices.Clone(pv.Reviewers)
+		l.Publish = &pv
+	}
+	if l.Review != nil {
+		pv := *l.Review
+		l.Review = &pv
 	}
 	l.Rows = slices.Clone(l.Rows)
 	for _, r := range m.picks().added[v.change] {
@@ -454,25 +531,23 @@ func (v *sendView) put(m *Model, l readmodel.SendList) {
 }
 
 // settle picks the rows as the user chose, or as they are at first; a reply that links to
-// commits GitHub does not have goes only with the push.
+// commits GitHub does not have goes only with the push, the pull request is made only with
+// it, and a review goes as one.
 func (v *sendView) settle(m *Model) {
 	l := &v.list
-	if l.Respond != nil && v.way != "" {
-		l.Respond.SendMode = v.way
-	}
+	v.choices.choose(l)
 	picks := m.picks().picks[v.change]
-	push := false
 	for i := range l.Rows {
 		r := &l.Rows[i]
-		r.Picked, r.TakenOut = v.first[r.Key], false
+		r.Picked, r.TakenOut = v.wish(*r), false
 		if p, ok := picks[r.Key]; ok && p.token == sendToken(*r) {
 			r.Picked, r.TakenOut = p.on, p.out
 		}
 		r.Picked = r.Picked && v.cannot(m, *r) == ""
-		if r.Kind == readmodel.SendRowPush {
-			push = r.Picked
-		}
 	}
+	l.JoinPublish()
+	l.JoinReview()
+	push := v.pushPicked()
 	for i := range l.Rows {
 		if r := &l.Rows[i]; r.NeedsPush && !push {
 			r.Picked = false
@@ -500,6 +575,14 @@ func (v *sendView) cannot(m *Model, r readmodel.SendRow) string {
 	}
 	if pv := v.list.Respond; pv != nil && rowReply(r) && r.At >= 0 && pv.BlockedBody(pv.Replies[r.At]) {
 		return pv.BodyWhy()
+	}
+	if pv := v.list.Review; pv != nil {
+		switch {
+		case r.Kind == readmodel.SendRowReview && r.Item != "":
+			return pv.BodyWhy()
+		case r.Kind == readmodel.SendRowLine && pv.LinesBlocked():
+			return i18n.Message(m.lang, app.ErrLinesBlocked)
+		}
 	}
 	return ""
 }
@@ -544,24 +627,30 @@ func (v *sendView) nextUnread(i int) int {
 func (v *sendView) picked() int {
 	n := 0
 	for _, r := range v.list.Rows {
-		if r.Picked {
+		if v.list.Goes(r) {
 			n++
 		}
 	}
 	return n
 }
 
-// stacks reports whether the replies go to the pending review, with a reply there.
+// stacks reports whether what goes in a review is put on the pending review, with something
+// of it there.
 func (v *sendView) stacks() bool {
-	return v.list.Respond != nil && v.list.Respond.IsPending() &&
-		slices.ContainsFunc(v.list.Rows, func(r readmodel.SendRow) bool { return r.Kind == readmodel.SendRowReply })
+	pending := v.list.Respond != nil && v.list.Respond.IsPending() || v.list.Review != nil && v.list.Review.IsPending()
+	return pending && slices.ContainsFunc(v.list.Rows, v.inReview)
+}
+
+// inReview reports whether r goes to GitHub in a review.
+func (v *sendView) inReview(r readmodel.SendRow) bool {
+	return r.Kind == readmodel.SendRowReply || r.Kind == readmodel.SendRowLine || r.Kind == readmodel.SendRowReview
 }
 
 // stacked is how many of the rows picked go to the pending review.
 func (v *sendView) stacked() int {
 	n := 0
 	for _, r := range v.list.Rows {
-		if r.Picked && r.Kind == readmodel.SendRowReply && v.stacks() {
+		if r.Picked && v.inReview(r) && v.stacks() {
 			n++
 		}
 	}
@@ -576,10 +665,17 @@ func (v *sendView) kept(m *Model) string {
 	if v.memos {
 		memos = tToSendMemosShut
 	}
+	talks := tToSendTalks
+	switch {
+	case v.theirs(m):
+		talks = tToSendTalksTheirs
+	case v.before():
+		talks = tToSendTalksLocal
+	}
 	for _, x := range []struct {
 		n int
 		t i18n.Text
-	}{{k.Memos, memos}, {k.Talks, tToSendTalks}, {k.Lines, tToSendLines}} {
+	}{{k.Memos, memos}, {k.Talks, talks}, {k.Lines, tToSendLines}, {k.Arts, tToSendArtsLater}} {
 		if x.n > 0 {
 			parts = append(parts, x.t.F(l, x.n))
 		}
@@ -604,16 +700,12 @@ func (v *sendView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (v *sendView) nameKey(m *Model, s string) tea.Cmd {
 	return m.nameKey(&v.add, s, v.change, true, func(n review.ReviewerName) (bool, string) {
-		if v.list.Respond == nil {
-			return false, ""
-		}
 		for i := range v.list.Rows {
 			r := &v.list.Rows[i]
 			if r.Kind != readmodel.SendRowRequest || r.At < 0 {
 				continue
 			}
-			x := v.list.Respond.Reviewers[r.At]
-			if x.Team != n.Team || !strings.EqualFold(x.Login.String(), n.Name) {
+			if name, team, _ := v.reviewer(*r); team != n.Team || !strings.EqualFold(name, n.Name) {
 				continue
 			}
 			if why := v.cannot(m, *r); why != "" {
@@ -629,15 +721,21 @@ func (v *sendView) nameKey(m *Model, s string) tea.Cmd {
 
 // addReviewer puts the reviewer x in l as a row, unless it is there.
 func addReviewer(l *readmodel.SendList, x readmodel.RespondReviewer) (key string) {
-	if l.Respond == nil {
+	if l.Respond == nil && l.Publish == nil {
 		return ""
 	}
 	key = sendRequestKey + strings.ToLower(x.Login.String())
 	if slices.ContainsFunc(l.Rows, func(r readmodel.SendRow) bool { return r.Key == key }) {
 		return key
 	}
-	l.Respond.Reviewers = append(l.Respond.Reviewers, x)
-	row := readmodel.SendRow{Kind: readmodel.SendRowRequest, Key: key, At: len(l.Respond.Reviewers) - 1, Name: x.Login}
+	row := readmodel.SendRow{Kind: readmodel.SendRowRequest, Key: key, Name: x.Login}
+	if pv := l.Publish; pv != nil {
+		pv.Reviewers = append(pv.Reviewers, readmodel.PublishReviewer{ID: x.ID, Name: x.Login, Team: x.Team, Source: x.Source})
+		row.At = len(pv.Reviewers) - 1
+	} else {
+		l.Respond.Reviewers = append(l.Respond.Reviewers, x)
+		row.At = len(l.Respond.Reviewers) - 1
+	}
 	at := len(l.Rows)
 	for i, r := range l.Rows {
 		if r.Kind == readmodel.SendRowArtifact || r.Kind == readmodel.SendRowOther {
@@ -672,6 +770,9 @@ func (v *sendView) addedReviewer(m *Model, x readmodel.PublishReviewer) (why str
 // pick puts r in or out as the user's own choice.
 func (v *sendView) pick(m *Model, r *readmodel.SendRow, on bool) {
 	m.picks().set(v.change, *r, on, !on)
+	if on {
+		v.withPair(m, *r)
+	}
 	v.settle(m)
 	m.countToSend(v)
 }
@@ -721,23 +822,27 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		m.keyMoved(tToSendMovedTab, "enter")
 		return nil
 	}
-	if m.confirmHeld(s, "y", "space", " ", "x", "+", "-", "p", "t", "a", "e") {
+	if m.confirmHeld(s, "y", "space", " ", "x", "+", "-", "p", "t", "a", "e", "D", "l", "v", "w") {
 		return nil // (late_screen.go)
 	}
 	switch s {
 	case "x":
 		return v.stop(m)
 	case "M":
-		return m.openMerge()
+		return m.mergeKey()
+	case "o":
+		cmd, _ := m.publishOverviewKey("o") // (a pull request made says this key)
+		return cmd
 	}
+	const works = " y space n enter e + - t p a d c m D l v w "
 	switch {
 	case v.list.Sending.Active:
-		if strings.Contains(" y space n enter e + - t p a d c m ", " "+s+" ") {
+		if strings.Contains(works, " "+s+" ") {
 			m.setStatus(tToSendBusy.In(l))
 		}
 		return nil
 	case v.list.Offline != nil:
-		if strings.Contains(" y space n enter e + - t p a d c m ", " "+s+" ") {
+		if strings.Contains(works, " "+s+" ") {
 			m.setStatus(tToSendAwayKeys.In(l))
 		}
 		return nil
@@ -769,12 +874,16 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		}
 	case "+":
 		for _, x := range v.list.Rows {
-			if !x.Memo && !v.warned(x) && x.Kind != readmodel.SendRowRequest && v.cannot(m, x) == "" {
+			if !x.Memo && !x.Offer && !v.warned(x) && x.Kind != readmodel.SendRowRequest && v.cannot(m, x) == "" {
 				m.picks().set(v.change, x, true, false)
 			}
 		}
 		v.settle(m)
+		m.countToSend(v)
 		m.setStatus(tToSendAllIn.In(l))
+		if v.list.Publish != nil {
+			m.keyMoved(tPubMovedAdd, "a") // (it opened the input of a reviewer's name before)
+		}
 	case "-":
 		for _, x := range v.list.Rows {
 			if x.Picked {
@@ -786,12 +895,31 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 	case "p":
 		return v.nextWay(m)
 	case "a":
-		if v.list.Respond != nil {
+		switch {
+		case v.list.Respond != nil || v.list.Publish != nil:
 			v.add = &nameInput{}
-		} else if v.list.Why != nil {
+		case v.list.Why != nil:
 			m.setErr(v.list.Why)
+		default:
+			m.setStatus(tToSendNoAdd.In(l))
+		}
+	case "D":
+		v.toggleDraft(m)
+	case "l":
+		v.toggleTask(m)
+	case "v":
+		v.nextKind(m)
+	case "w":
+		return v.withdraw(m)
+	case "r":
+		if v.before() {
+			m.setStatus(tToSendMovedAsk.In(l))
 		}
 	case "t":
+		if v.before() {
+			m.setStatus(tToSendMovedTask.In(l)) // (it was t on the screen to publish)
+			return nil
+		}
 		return v.resolveToo(m, r)
 	case "d", "m":
 		v.look(m, r, s)
@@ -812,7 +940,7 @@ func (v *sendView) move(d int) {
 		at = n
 	}
 	last := n - 1
-	if k := v.list.Kept; k.Memos+k.Talks+k.Lines > 0 && !v.list.Sending.Active {
+	if k := v.list.Kept; k.Memos+k.Talks+k.Lines+k.Arts > 0 && !v.list.Sending.Active {
 		last = n
 	}
 	at = max(min(at+d, last), 0)
@@ -827,7 +955,7 @@ func (v *sendView) move(d int) {
 
 // warned reports whether r has a warning to be read before it goes (design.md 3.4).
 func (v *sendView) warned(r readmodel.SendRow) bool {
-	return r.RunsDigest != "" || r.Threads > 0
+	return r.RunsDigest != "" || r.Threads > 0 || r.Suggested != nil
 }
 
 // toggle is space on r: it takes it out, puts it in, or, not read yet, opens its contents
@@ -853,7 +981,7 @@ func (v *sendView) toggle(m *Model, r *readmodel.SendRow) tea.Cmd {
 	}
 	v.pick(m, r, true)
 	if !r.Picked {
-		m.setStatus(tToSendNeedsPush.In(m.lang))
+		m.setStatus(v.outWhy(*r).In(m.lang))
 		return nil
 	}
 	m.setStatus(tToSendIn.In(m.lang))
@@ -862,18 +990,24 @@ func (v *sendView) toggle(m *Model, r *readmodel.SendRow) tea.Cmd {
 
 // nextWay is p: how the replies go, for this approval only.
 func (v *sendView) nextWay(m *Model) tea.Cmd {
-	pv := v.list.Respond
-	if pv == nil {
+	pending := false
+	switch {
+	case v.list.Respond != nil:
+		pending = v.list.Respond.IsPending()
+	case v.list.Review != nil:
+		pending = v.list.Review.IsPending()
+	default:
 		return nil
 	}
-	if pv.IsPending() {
-		v.way = readmodel.SendSubmit
+	if pending {
+		v.choices.way = readmodel.SendSubmit
 		m.setStatus(tSendNow.In(m.lang))
 	} else {
-		v.way = readmodel.SendPending
+		v.choices.way = readmodel.SendPending
 		m.setStatus(tSendStack.In(m.lang))
 	}
 	v.settle(m)
+	m.countToSend(v)
 	return nil
 }
 
@@ -883,7 +1017,7 @@ func (v *sendView) resolveToo(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tToSendNoResolve.In(m.lang))
 		return nil
 	}
-	x := v.list.Respond.Replies[r.At]
+	x := v.reply(*r)
 	switch {
 	case !x.Mine:
 		m.setStatus(i18n.Message(m.lang, review.ErrNotStarter))
@@ -916,7 +1050,7 @@ func (v *sendView) look(m *Model, r *readmodel.SendRow, s string) {
 
 // threads is c on the title and the body: their threads, after which the list is read again.
 func (v *sendView) threads(m *Model, r *readmodel.SendRow) tea.Cmd {
-	if r == nil || r.Kind != readmodel.SendRowEdit {
+	if r == nil || r.Kind != readmodel.SendRowEdit && r.Kind != readmodel.SendRowPublish {
 		m.setStatus(tToSendNoThreads.In(m.lang))
 		return nil
 	}
@@ -937,8 +1071,12 @@ func (v *sendView) edit(m *Model, r *readmodel.SendRow) tea.Cmd {
 	var moved *app.EditBlockedError
 	var artMoved *app.ArtifactBlockedError
 	switch {
-	case rowReply(*r) && r.At >= 0:
-		x := v.list.Respond.Replies[r.At]
+	case r.Kind == readmodel.SendRowPublish && v.list.Publish != nil:
+		pv := v.list.Publish
+		return m.openInput(inputState{kind: inDescription, title: tPubEditTitle.In(m.lang),
+			initial: pv.Title.String() + "\n\n" + pv.Body.String(), change: pv.ChangeID, base: pv.Base.String(), head: pv.Head.String()})
+	case v.draft(*r) != nil:
+		x := v.draft(*r)
 		body := x.Body.String()
 		if th := m.findThread(r.Thread); th != nil {
 			// The draft as written: the screen has the links to its fixes after it.
@@ -983,16 +1121,26 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 	}
 	screens := v.list.Screens()
 	for _, s := range screens {
-		if s.ScreenKind() != readmodel.ScreenRespond {
-			continue
+		var err error
+		switch p := s.(type) {
+		case readmodel.RespondPreview:
+			switch {
+			case p.SubmitBlocked():
+				err = app.ErrPendingExists
+			case p.Ops() > outbox.MaxRespondOps:
+				err = outbox.ErrTooManyOps
+			}
+		case readmodel.ReviewPreview:
+			lines, _ := p.Picked()
+			switch {
+			case p.SubmitBlocked():
+				err = app.ErrPendingExists
+			case lines > outbox.MaxReviewLines:
+				err = outbox.ErrTooManyLines
+			}
 		}
-		p := s.(readmodel.RespondPreview)
-		if p.SubmitBlocked() {
-			m.setErr(app.ErrPendingExists)
-			return nil
-		}
-		if p.Ops() > outbox.MaxRespondOps {
-			m.setErr(outbox.ErrTooManyOps)
+		if err != nil {
+			m.setErr(err)
 			return nil
 		}
 	}
@@ -1030,8 +1178,9 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	// What was sent is chosen anew the next time, and so is the user's draft that became a
 	// memo (out by itself, until it is taken again); what else was taken out stays out.
 	picks := m.picks().picks[v.change]
+	v.choices.event = "" // (of the review approved only)
 	for _, r := range v.list.Rows {
-		if r.Picked || r.TakenOut && rowReply(r) && !r.Agent {
+		if r.Picked || r.TakenOut && (rowReply(r) || r.Kind == readmodel.SendRowLine || r.Kind == readmodel.SendRowReview) && !r.Agent {
 			delete(picks, r.Key)
 		}
 		if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {
@@ -1045,7 +1194,11 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	if here {
 		v.queued, v.whats = v.stacked() > 0, map[readmodel.SendKind]string{}
 		for _, r := range v.list.Rows {
-			if r.Kind == readmodel.SendRowPush || r.Kind == readmodel.SendRowEdit {
+			switch r.Kind {
+			case readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowPublish, readmodel.SendRowReview:
+				if r.Memo {
+					break
+				}
 				v.whats[r.Kind] = v.what(m, r)
 			}
 		}
@@ -1094,12 +1247,21 @@ func (m *Model) toSendDue() tea.Cmd {
 func (m *Model) markPushSeen() tea.Cmd {
 	t, ok := m.top().(*tabsView)
 	ov, sn := m.ov, m.opt.Seen
-	if !ok || t.cur != tabDiff || sn == nil || m.unlooked || m.peeking || m.statOnly || ov == nil || ov.PR == nil ||
-		ov.State != "published" || isTheirs(ov.BoardItem) || m.covered() {
+	if !ok || t.cur != tabDiff || sn == nil || m.unlooked || m.peeking || m.statOnly || ov == nil || isTheirs(ov.BoardItem) || m.covered() {
 		return nil
 	}
-	d, from := m.shown(), ov.PR.GitHubHeadOID
-	if d == nil || from == "" || from == ov.HeadOID || d.BaseOID != from || d.HeadOID != ov.HeadOID {
+	d, from, begins := m.shown(), "", ov.BaseOID // (before the pull request: all since the base)
+	switch {
+	case ov.State == "published" && ov.PR != nil:
+		from = ov.PR.GitHubHeadOID
+		begins = from
+		if from == "" || from == ov.HeadOID {
+			return nil
+		}
+	case ov.State != "open":
+		return nil
+	}
+	if d == nil || begins == "" || d.BaseOID != begins || d.HeadOID != ov.HeadOID {
 		return nil
 	}
 	seen := review.SeenDigest(review.SeenPushItem(ov.Repo.String(), ov.Head.String(), from, ov.HeadOID))

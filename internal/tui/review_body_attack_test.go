@@ -62,9 +62,9 @@ func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
 	r.waitFor("t コメント")
 	r.key("S")
 	// The user's draft is in to begin with (design-send.md 2.2).
-	r.waitFor("[✓] レビュー全体のコメント")
+	r.waitFor("[✓] レビュー    コメント ・ 本文 1 行")
 	r.waitFor("全体として良いと思います")
-	r.key("y")
+	r.yAgain()
 	r.waitFor("送りました")
 	ws := f.pulls.ReviewWrites()
 	if len(ws) != 1 || ws[0].Body == "" || len(ws[0].Threads) != 0 {

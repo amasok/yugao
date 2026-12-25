@@ -490,7 +490,13 @@ func (c *fakeChange) toSend() readmodel.SendCount {
 			n.All++
 		}
 	}
-	if n.Active || c.ov.PR == nil {
+	if n.Active {
+		return n
+	}
+	if c.ov.State == string(review.StateOpen) && c.ov.Role != string(review.RoleTheirs) {
+		return readmodel.SendCount{Rows: 2, Unseen: 1} // (the push, and the pull request)
+	}
+	if c.ov.PR == nil {
 		return n
 	}
 	if c.ov.PR.GitHubHeadOID != c.ov.HeadOID {

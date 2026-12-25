@@ -20,17 +20,35 @@ type toSendPlace struct {
 	stack   bool // the replies go to the pending review
 	narrow  bool
 	merge   bool // nothing to send, and the pull request is open
+	before  bool // the pull request is not made yet
+	kind    bool // a review's kind can be picked
+	none    bool // nothing is picked
 }
 
 func (p toSendPlace) open() bool { return !p.sending && !p.away && p.rows }
+
+// yes reports whether y is on the line: before the pull request, only with something in.
+func (p toSendPlace) yes() bool { return p.open() && !(p.before && p.none) }
+
+// crowded reports whether the line has as many keys as it takes, ? among them, without esc
+// (design-entry.md 4 章).
+func (p toSendPlace) crowded() bool {
+	n := 0
+	for _, on := range []bool{p.yes(), p.unread, p.stop || p.stack, p.before || p.kind} {
+		if on {
+			n++
+		}
+	}
+	return p.open() && (p.before || p.kind) && n > 2
+}
 
 // (The words of y have where its counts go: toSendYes fills them.)
 var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: [][]keyRow[toSendPlace]{
 	{
 		{keys: "y", does: tToSendDoesYes, foot: []footKey[toSendPlace]{
-			{10, tToSendKeyYes, func(p toSendPlace) bool { return p.open() && !p.stack && !p.narrow }},
-			{11, tToSendKeyYesShort, func(p toSendPlace) bool { return p.open() && !p.stack && p.narrow }},
-			{12, tToSendKeyYesStack, func(p toSendPlace) bool { return p.open() && p.stack }},
+			{10, tToSendKeyYes, func(p toSendPlace) bool { return p.yes() && !p.stack && !p.narrow }},
+			{11, tToSendKeyYesShort, func(p toSendPlace) bool { return p.yes() && !p.stack && p.narrow }},
+			{12, tToSendKeyYesStack, func(p toSendPlace) bool { return p.yes() && p.stack }},
 		}},
 	},
 	{
@@ -68,6 +86,19 @@ var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: []
 		}},
 	},
 	{
+		{keys: "v", does: tToSendDoesKind, foot: []footKey[toSendPlace]{
+			{32, tToSendKeyKind, func(p toSendPlace) bool { return p.open() && p.kind && !p.narrow }},
+			{33, tToSendKeyKindTiny, func(p toSendPlace) bool { return p.open() && p.kind && p.narrow }},
+		}},
+		{keys: "w", does: tToSendDoesWithdraw},
+	},
+	{
+		{keys: "D", does: tToSendDoesDraft, foot: []footKey[toSendPlace]{
+			{52, tToSendKeyDraft, func(p toSendPlace) bool { return p.open() && p.before }},
+		}},
+		{keys: "l", does: tToSendDoesTask},
+	},
+	{
 		{keys: "a", does: tToSendDoesAdd},
 		{keys: "d", does: tToSendDoesWhole},
 	},
@@ -80,12 +111,13 @@ var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: []
 	{
 		{keys: "m", does: tToSendDoesDraw},
 		{keys: "ctrl+r", does: tToSendDoesReread},
+		{keys: "o", does: tToSendDoesWeb},
 	},
 	{
 		{keys: "j/k", does: tToSendDoesMove},
 		{keys: "ctrl+d/ctrl+u", does: tToSendDoesScroll},
 		{keys: "esc", does: tToSendDoesBack, foot: []footKey[toSendPlace]{
-			{60, tToSendKeyBack, func(p toSendPlace) bool { return !p.sending }},
+			{60, tToSendKeyBack, func(p toSendPlace) bool { return !p.sending && !p.crowded() }},
 			{61, tToSendKeyClose, func(p toSendPlace) bool { return p.sending }},
 		}},
 	},
@@ -99,7 +131,8 @@ func toSendYes(keys string, n, stacked int) string {
 // toSendItemPlace is what the keys' line of a row's contents depends on.
 type toSendItemPlace struct {
 	end    bool // shown to the end: space puts it in
-	text   bool // a text, which can be edited and discarded
+	text   bool // a text, which can be edited
+	drop   bool // one that can be discarded
 	push   bool
 	narrow bool
 }
@@ -118,8 +151,8 @@ var toSendItemKeys = keyTable[toSendItemPlace]{name: tToSendItemKeysName, col: 1
 	},
 	{
 		{keys: "x", does: tToSendItemDoesDrop, foot: []footKey[toSendItemPlace]{
-			{30, tToSendKeyDrop, func(p toSendItemPlace) bool { return p.text && !p.narrow }},
-			{31, tToSendKeyDropTiny, func(p toSendItemPlace) bool { return p.text && p.narrow }},
+			{30, tToSendKeyDrop, func(p toSendItemPlace) bool { return p.drop && !p.narrow }},
+			{31, tToSendKeyDropTiny, func(p toSendItemPlace) bool { return p.drop && p.narrow }},
 		}},
 	},
 	{
@@ -153,7 +186,8 @@ func (v *sendView) place(m *Model) toSendPlace {
 	r := v.row()
 	return toSendPlace{sending: v.list.Sending.Active, away: v.list.Offline != nil, rows: len(v.shown()) > 0, unread: v.nextUnread(-1) >= 0,
 		stop: r != nil && r.Op != nil, stack: v.stacks(), narrow: max(m.width, 20) < navWide,
-		merge: len(v.shown()) == 0 && !v.list.Sending.Active && v.list.Offline == nil}
+		merge:  len(v.shown()) == 0 && !v.list.Sending.Active && v.list.Offline == nil && !v.before() && !v.theirs(m),
+		before: v.list.Publish != nil, kind: v.list.Review != nil && !v.list.Review.IsPending(), none: v.picked() == 0}
 }
 
 func (v *sendView) keys(m *Model) string {
@@ -172,7 +206,7 @@ func (iv *sendItemView) keys(m *Model) string {
 	if r == nil {
 		return hintJoin(m.lang, tToSendKeyList)
 	}
-	return toSendItemKeys.foot(m.lang, toSendItemPlace{end: iv.s.done(m, r), text: r.Kind == readmodel.SendRowEdit || r.Kind == readmodel.SendRowArtifact || rowReply(*r),
+	return toSendItemKeys.foot(m.lang, toSendItemPlace{end: iv.s.done(m, r), text: iv.s.hasText(*r), drop: iv.s.dropped(*r),
 		push: r.Kind == readmodel.SendRowPush, narrow: max(m.width, 20) < navWide})
 }
 

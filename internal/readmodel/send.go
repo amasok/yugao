@@ -105,8 +105,11 @@ type SendRow struct {
 	NeedsReview bool
 	// GivenUp: the user gave up sending it, and has not written it again since.
 	GivenUp bool
-	// Threads counts the threads about the title and the body not resolved (an edit's).
+	// Threads counts the threads about the title and the body not resolved (an edit's, and
+	// the pull request's made).
 	Threads int
+	// Suggested is the agent's suggestion to withdraw a line comment (nil: none stands).
+	Suggested *WithdrawSuggestion
 	// Offer: a reviewer the settings name, one GitHub asks already, or a review with nothing
 	// in it yet: shown, not counted.
 	Offer bool

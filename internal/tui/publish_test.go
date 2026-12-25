@@ -51,6 +51,7 @@ func newPubFixture(t *testing.T) *pubFixture {
 	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &pubFixture{bare: bare, fake: fakegithub.New(t)}
 	f.pulls = f.fake.ServePulls("octo", "hello")
+	f.pulls.HeadsAt(f.remoteOID)
 	f.fixture = openFixture(t, r)
 	// The TUI's services, with the fake GitHub.
 	s, err := wire.Open(context.Background(), r.Dir, wire.WithGitHubClient(f.client), wire.WithWriteGap(time.Millisecond),
@@ -82,7 +83,7 @@ func (f *pubFixture) client(context.Context) (*github.Client, error) {
 
 func (f *pubFixture) options() Options {
 	o := f.fixture.options()
-	o.Publish = f.tui.Publish
+	o.Publish, o.Seen = f.tui.Publish, f.tui.Review
 	o.OpenURL = func(u string) error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -107,13 +108,22 @@ func TestPublishFlow(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("PR を出す ─ octo/hello")
-	r.waitFor("@me として作る")
-	r.waitFor("リモートにブランチがない → 新しく作る")
-	r.waitFor("[ ] draft (既定はしない)")
+	r.waitFor("送るもの ─ octo/hello 三と四を英語に (PR はまだ)")
+	r.waitFor("@me として送る")
+	r.waitFor("→ 新しいブランチ")
+	r.waitFor("main ← feat/x ・ draft にしない (D)")
 	r.waitFor("a.go の 3 行と 4 行を変える")
-	r.key("y")
+	// Nothing is in to begin with, and y sends nothing.
+	r.yAgain()
+	r.waitFor("まだ何も選んでいません")
+	r.readAll()
+	if len(f.pulls.Creates()) != 0 || f.remoteOID("feat/x") != "" {
+		t.Fatal("sent before y")
+	}
+	r.waitFor("y 2 件を承認して送る")
+	r.yAgain()
 	r.waitFor("PR #1 を作りました")
+	r.key("esc")
 	r.waitFor("PR の作成 ✓ #1 https://github.com/octo/hello/pull/1")
 	if got := f.remoteOID("feat/x"); got != f.repo.OID("feat/x") {
 		t.Errorf("the bare repository has %q", got)
@@ -147,7 +157,7 @@ func TestPublishBodyMarkdown(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("PR を出す ─ octo/hello")
 	r.waitFor("• a")
 	r.waitFor("見える文字 ⟨https://evil.example/x⟩")
@@ -166,10 +176,11 @@ func TestPublishDraftKey(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("[ ] draft")
+	r.waitFor("draft にしない (D)")
 	r.key("D")
-	r.waitFor("[x] draft")
-	r.key("y")
+	r.waitFor("draft で出す (D)")
+	r.readAll()
+	r.yAgain()
 	r.waitFor("PR #1 を作りました")
 	if cs := f.pulls.Creates(); len(cs) != 1 || !cs[0].Draft {
 		t.Errorf("creates = %+v", cs)
@@ -186,13 +197,15 @@ func TestPublishChangedWhileOpen(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("@me として作る")
+	r.waitFor("(PR はまだ)")
+	r.readAll()
+	r.waitFor("y 2 件を承認して送る")
 	body := "エージェントが書き換えた本文"
 	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
-	r.key("y")
-	r.waitFor("画面を開いたあとに内容が変わりました")
+	r.yAgain()
+	r.waitFor("見ていない")
 	r.waitFor(body)
 	if len(f.pulls.Creates()) != 0 {
 		t.Error("a pull request was made")
@@ -223,7 +236,7 @@ func TestPublishNotes(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("ローカルのスレッド 1 件 (agent との会話を含む) は PR に載りません ・ 未解決 1")
 	r.waitFor("レビューしていないコミットが 1 件あります")
 	r.waitFor("after the request  ← 最後に頼まれたあとのコミット (未レビュー)")
@@ -247,7 +260,7 @@ func TestPublishShowsPushRuns(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("push のときに動くもの")
 	r.waitFor("フック  ")
 	r.waitFor("pre-push  (sha256:")
@@ -316,9 +329,9 @@ func TestPublishHeldAndApproveAgain(t *testing.T) {
 	r.waitFor("⏸ 保留")
 	r.waitFor("承認したあとに内容が変わりました: head が")
 	r.key("P")
-	r.waitFor("承認し直す ─ octo/hello")
 	r.waitFor("承認したあとに変わった点")
-	r.key("y")
+	r.readAll()
+	r.yAgain()
 	r.waitFor("PR #1 を作りました")
 	if got := f.remoteOID("feat/x"); got != f.repo.OID("feat/x") {
 		t.Errorf("the bare repository has %q", got)
@@ -334,9 +347,10 @@ func TestPublishLostAnswerAndR(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
-	r.waitFor("@me として作る")
-	r.key("y")
+	r.sendPR()
+	r.waitFor("送れたか分からないので確かめています")
+	r.settle()
+	r.key("esc")
 	r.waitFor("PR の作成 (送れたか分からないので確かめています)")
 	// The progress line says it; no note under it says it again (issue #14).
 	s := r.screen()

@@ -73,14 +73,16 @@ type pushMade struct {
 }
 
 func (v *sendView) pushOf() pushOf {
-	if v.list.Respond == nil {
-		return pushOf{}
+	if p := v.pushed(); p != nil {
+		return p.pushOf
 	}
-	return pushOf{v.list.Respond.GitHubOID, v.list.Respond.LocalOID}
+	return pushOf{}
 }
 
 // endKey is what of r is shown to its end: another text of the row is another.
-func endKey(r readmodel.SendRow) string { return r.Key + "\x00" + r.Digest + "\x00" + r.RunsDigest }
+func endKey(r readmodel.SendRow) string {
+	return strings.Join([]string{r.Key, r.Digest, r.RunsDigest, r.Verdict}, "\x00")
+}
 
 // done reports whether r was shown to the end, so that space puts it in.
 func (v *sendView) done(_ *Model, r *readmodel.SendRow) bool {
@@ -190,6 +192,9 @@ func (v *sendView) read(m *Model, r *readmodel.SendRow, then func(*Model) tea.Cm
 	if r.RunsDigest != "" && !r.RunsSeen {
 		things = append(things, seenThing{review.SendPushRuns, r.RunsDigest})
 	}
+	if r.Verdict != "" && !r.VerdictSeen {
+		things = append(things, seenThing{review.SendVerdict, r.Verdict})
+	}
 	return v.mark(m, *r, things, true, then)
 }
 
@@ -224,10 +229,17 @@ func (v *sendView) mark(m *Model, r readmodel.SendRow, things []seenThing, pick 
 				for _, t := range things {
 					x.Seen = x.Seen || t.item == x.Item
 					x.RunsSeen = x.RunsSeen || t.item == review.SendPushRuns
+					if t.item == review.SendVerdict && t.digest == v.list.Verdict {
+						v.list.VerdictSeen = true
+						x.VerdictSeen = x.Verdict == t.digest
+					}
 				}
 				if pick {
 					v.pick(m, x, true)
 					m.setStatus(tToSendIn.In(m.lang))
+					if !x.Picked && x.AllSeen() {
+						m.setStatus(v.outWhy(*x).In(m.lang))
+					}
 				}
 			}
 			v.adopt, v.gen = true, m.ovGen // (the change moved by this alone)
@@ -296,7 +308,7 @@ func (iv *sendItemView) space(m *Model, r *readmodel.SendRow) tea.Cmd {
 	if !r.Picked {
 		v.pick(m, r, true)
 		if !r.Picked {
-			m.setStatus(tToSendNeedsPush.In(m.lang))
+			m.setStatus(v.outWhy(*r).In(m.lang))
 		}
 	}
 	return iv.next(m)
@@ -385,8 +397,8 @@ func (p pushMade) last() int {
 
 // unreviewed is d on the push: only what was not reviewed, or all that is sent.
 func (v *sendView) unreviewed(m *Model) tea.Cmd {
-	pv, p := v.list.Respond, m.opt.Publish
-	if pv == nil || pv.Unreviewed == 0 || pv.Fix != nil {
+	pv, p := v.pushed(), m.opt.Publish
+	if pv == nil || pv.unreviewed == 0 || pv.fix != nil {
 		m.setStatus(tPubNoUnreviewed.In(m.lang))
 		return nil
 	}
@@ -395,7 +407,7 @@ func (v *sendView) unreviewed(m *Model) tea.Cmd {
 		return nil
 	}
 	v.push.unrevAsked = true
-	of, from := v.push.of, pv.UnreviewedOf
+	of, from := v.push.of, pv.unreviewedOf
 	return func() tea.Msg {
 		d, err := p.UnreviewedDiff(m.ctx, v.change, from)
 		return late.Of(v, func(m *Model) tea.Cmd {
@@ -491,18 +503,22 @@ func (v *sendView) discard(m *Model, r *readmodel.SendRow) tea.Cmd {
 	case r.Kind == readmodel.SendRowArtifact:
 		m.dropArtifactDraft(r.Name.String(), v.artMark(*r), r.Op != nil, gone)
 	case rv == nil:
-	case rowReply(*r):
+	case v.draft(*r) != nil:
 		th := m.findThread(r.Thread)
 		var d *readmodel.ReplyDraft
 		if th != nil {
 			d = th.Draft()
 		}
-		if d == nil || r.At < 0 || d.ID != v.list.Respond.Replies[r.At].ReplyID {
+		if d == nil || d.ID != v.draft(*r).ReplyID {
 			m.setStatus(tReadingAgain.In(l))
 			return v.again(m, "", false)
 		}
 		thread, reply, version := r.Thread, d.ID, d.Version
-		m.ask(tToSendDropAsk.In(l), func() tea.Cmd {
+		ask := tToSendDropAsk
+		if !rowReply(*r) {
+			ask = tToSendDropDraft
+		}
+		m.ask(ask.In(l), func() tea.Cmd {
 			return m.write(tToSendDropped.In(l), func(ctx context.Context) error {
 				return rv.DeleteReply(ctx, me, thread, reply, version)
 			}, gone)
@@ -601,7 +617,7 @@ func (v *sendView) contents(m *Model, r *readmodel.SendRow, w, room int, full bo
 		if v.toff > 0 {
 			s = tToSendRange.F(l, v.toff+1, end, n)
 		}
-		if r.Kind == readmodel.SendRowEdit || r.Kind == readmodel.SendRowArtifact || rowReply(*r) {
+		if v.hasText(*r) {
 			s += tSep.In(l) + tToSendEditable.In(l)
 		}
 		if full && b.counts && !r.AllSeen() && r.Why == nil && r.Kind != readmodel.SendRowPush {
@@ -663,10 +679,16 @@ func (v *sendView) body(m *Model, r readmodel.SendRow, w int, full bool) rowText
 	add := func(ls ...string) { b.lines = append(b.lines, ls...) }
 	warn := func(s string) { add(warnLines(hang(" ⚠ "+s, w))...) }
 	switch {
-	case r.Kind == readmodel.SendRowPush && v.list.Respond != nil:
+	case r.Kind == readmodel.SendRowPush && v.pushed() != nil:
 		return v.pushBody(m, r, w, full)
-	case rowReply(r) && r.At >= 0:
-		x := v.list.Respond.Replies[r.At]
+	case r.Kind == readmodel.SendRowPublish && v.list.Publish != nil:
+		return v.publishBody(m, r, w)
+	case r.Kind == readmodel.SendRowReview && v.list.Review != nil:
+		return v.reviewBody(m, r, w)
+	case r.Kind == readmodel.SendRowLine && v.list.Review != nil:
+		return v.lineBody(m, r, w, full)
+	case v.reply(r) != nil:
+		x := v.reply(r)
 		if len(x.Hidden) > 0 {
 			add(warnLines(hang(" "+hiddenPartsWarn(l, textStrings(x.Hidden)), w))...)
 		}
@@ -754,6 +776,9 @@ func (v *sendView) body(m *Model, r readmodel.SendRow, w int, full bool) rowText
 		add(v.threadContext(m, r, w)...)
 	case r.Kind == readmodel.SendRowRequest:
 		add(wrap(tToSendRequestWhat.In(l), " ", w)...)
+		if v.list.Publish != nil {
+			add(wrap(tToSendRequestLater.In(l), " ", w)...)
+		}
 	default:
 		add(wrap(tToSendLeftWhat.In(l), " ", w)...)
 	}
@@ -798,16 +823,16 @@ func (v *sendView) threadContext(m *Model, r readmodel.SendRow, w int) []string 
 // pushBody is a push: what runs on it when that is not the usual, its commits and, over the
 // whole screen, the diff it sends.
 func (v *sendView) pushBody(m *Model, r readmodel.SendRow, w int, full bool) rowText {
-	l, pv := m.lang, v.list.Respond
+	l, pv := m.lang, v.pushed()
 	b := rowText{counts: true}
 	add := func(ls ...string) { b.lines = append(b.lines, ls...) }
 	if r.RunsDigest != "" {
-		add(pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
+		add(pushRunLines(l, pv.runs, pv.moreRuns, w)...)
 		b.runs = len(b.lines)
 	}
-	add(m.fixLines(pv.Fix, w)...)
+	add(m.fixLines(pv.fix, w)...)
 	add(rule(tToSendCommitRule.In(l), w))
-	for _, c := range pv.Commits {
+	for _, c := range pv.commits {
 		add(pubCommitLine(l, c, w))
 	}
 	if r.RunsDigest == "" {
@@ -854,16 +879,20 @@ func (iv *sendItemView) title(m *Model) string {
 	}
 	what := sendKindWord(r.Kind).In(l)
 	switch {
-	case r.Kind == readmodel.SendRowPush && v.list.Respond != nil:
-		pv := v.list.Respond
-		what = tToSendPushHead.N(l, len(pv.Commits), len(pv.Commits))
+	case r.Kind == readmodel.SendRowPush && v.pushed() != nil:
+		pv := v.pushed()
+		from := pv.from
+		if from == "" && v.push.diff != nil {
+			from = v.push.diff.BaseOID
+		}
+		what = tToSendPushHead.N(l, len(pv.commits), len(pv.commits))
 		if d := v.push.diff; d != nil {
 			add, del := 0, 0
 			for _, f := range d.Files {
 				a, b := fileStats(f)
 				add, del = add+a, del+b
 			}
-			what += "   " + tToSendPushFiles.F(l, shortOID(pv.GitHubOID), shortOID(pv.LocalOID), len(d.Files), add, del)
+			what += "   " + tToSendPushFiles.F(l, shortOID(from), shortOID(pv.to), len(d.Files), add, del)
 		}
 	case r.Kind != readmodel.SendRowEdit:
 		what += " " + oneLine(r.Name)
