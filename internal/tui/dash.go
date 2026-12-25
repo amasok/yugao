@@ -424,6 +424,8 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			c.setStatus(baseFixLine(c.lang, r.Stack))
 			return nil
 		case r.Stack != nil && r.Stack.Restack != nil && r.ChangeID != "":
+		case r.Kind == readmodel.DashChange && r.ChangeID != "" && r.Number == 0 && !r.Closed:
+			// (One's own before its pull request: its base is changed.)
 		default:
 			c.setStatus(tBaseNothing.In(c.lang))
 			return nil

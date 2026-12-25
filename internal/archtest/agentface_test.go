@@ -37,9 +37,9 @@ const appPkgPath = modulePath + "/internal/app"
 // fails TestAgentFaceIsPinned until it is written here, where the review sees it.
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "DraftReplyFor",
-		"DraftRewrite", "Finish", "GroupApprovals", "MarkAddressed", "ProposeArtifact", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "SetRefs",
+		"DraftRewrite", "Finish", "GroupApprovals", "MarkAddressed", "ProposeArtifact", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "SetBase", "SetRefs",
 		"StartReview", "Take", "UpdateDescription", "WithdrawArtifact", "WithdrawDraft"},
-	"AgentQuery": {"Artifact", "ArtifactDraft", "Artifacts", "AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
+	"AgentQuery": {"Artifact", "ArtifactDraft", "Artifacts", "AskPoint", "AskText", "BaseChoices", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
 		"OpenspecFile", "RequestTaken", "Requests", "Restack", "Summary", "Thread", "ThreadMessages", "Threads", "Wait", "WaitRequests",
 		"WaitThreadMessages"},
 	"AgentSync": {"StartTheirs", "SyncPR"},

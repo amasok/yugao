@@ -76,7 +76,7 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id review.ChangeID
 			if p.under.dirty() {
 				// Only the lower layer's head moved. A value read off the store and git:
 				// when it cannot be written now, the next refresh writes it.
-				_ = d.store.Update(ctx, func(tx Tx) error { return p.under.write(tx, id, p.from.HeadOID) })
+				d.writeUnder(ctx, p.under, p.from)
 			}
 			if !p.read {
 				return nil, nil
@@ -289,8 +289,20 @@ func (d *deps) recordUnder(ctx context.Context, id review.ChangeID) {
 		return
 	}
 	if u := underPlan(ctx, d.store, d.git, c, c.HeadOID, c.BaseOID); u.dirty() {
-		_ = d.store.Update(ctx, func(tx Tx) error { return u.write(tx, id, c.HeadOID) })
+		d.writeUnder(ctx, u, c)
 	}
+}
+
+// writeUnder writes u, read for change c as it was, unless its base was changed meanwhile
+// (SetBase: u is of the lower layer before). A failure is left to the next refresh.
+func (d *deps) writeUnder(ctx context.Context, u underPlanned, c review.Change) {
+	_ = d.store.Update(ctx, func(tx Tx) error {
+		cur, err := tx.Change(c.ID)
+		if err != nil || cur.BaseBranch != c.BaseBranch {
+			return err
+		}
+		return u.write(tx, c.ID, c.HeadOID)
+	})
 }
 
 // linksOf is the fix links of thread threadID as p would leave them.
@@ -412,7 +424,8 @@ func (p *headPlan) apply(tx Tx, by actor.Actor, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
+	// (The base too: SetBase may have changed it and left the merge base as it was.)
+	if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID || cur.BaseBranch != c.BaseBranch {
 		return errRetry
 	}
 	if cur.State == review.StateClosed {

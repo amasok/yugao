@@ -116,8 +116,10 @@ type fakeGit struct {
 	checkErr   error      // CheckObjects fails so (an object that does not match its id)
 	checked    [][]string // what CheckObjects was asked: base, head, from…
 
-	diff    []anchor.File
-	diffErr error
+	diff      []anchor.File
+	diffErr   error
+	worktrees map[string]bool // the branches checked out somewhere (Tips)
+	tipsErr   error
 	// blames are Blame's answers by path, blameRuns those read.
 	blames    map[string][]string
 	blameRuns int
@@ -327,6 +329,26 @@ func (g *fakeGit) MergeBase(_ context.Context, remote, base, headOID string) (st
 		o = c.parents[0]
 	}
 	return "", errors.New("no merge base with " + base)
+}
+
+// Tips are the branches (checked out: worktrees) and the tracking refs in headOID's history.
+func (g *fakeGit) Tips(_ context.Context, remote, headOID string) ([]review.BranchTip, error) {
+	g.call()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	in := g.ancestors(headOID)
+	var out []review.BranchTip
+	for name, oid := range g.branches {
+		if in[oid] {
+			out = append(out, review.BranchTip{Name: name, OID: oid, Worktree: g.worktrees[name]})
+		}
+	}
+	for ref, oid := range g.tracking {
+		if name, ok := strings.CutPrefix(ref, remote+"/"); ok && in[oid] {
+			out = append(out, review.BranchTip{Name: name, OID: oid})
+		}
+	}
+	return out, g.tipsErr
 }
 
 func (g *fakeGit) IsAncestor(_ context.Context, a, b string) (bool, error) {

@@ -891,6 +891,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case restackMsg:
 		m.gotRestack(msg)
 		return m, nil
+	case baseChoicesMsg:
+		m.gotBaseChoices(msg)
+		return m, nil
+	case baseSetMsg:
+		return m, m.gotBaseSet(msg)
 	case restackAskedMsg:
 		return m, m.gotRestackAsked(msg)
 	case wkMsg:

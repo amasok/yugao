@@ -34,6 +34,9 @@ type AgentReview interface {
 	// SetRefs puts or takes away the change's references outside (any keys; #216):
 	// never a key the user wrote or cleared (refs.go).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
+	// SetBase changes the base of one's own change before its pull request (set_base.go):
+	// refused with one, and while an approval of the change is not finished.
+	SetBase(ctx context.Context, by actor.Actor, changeRef, base string) (review.Change, error)
 	// DiscardEdit takes away the proposal of rewriting the pull request's title and body
 	// (openspec/changes/archive/2026-12-15-pr-edit design.md 3.2): it sends nothing.
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
@@ -82,6 +85,8 @@ type AgentQuery interface {
 	// Restack is what is to be stacked again seen from the change, and the commands that do
 	// it (restack.go; it only reads).
 	Restack(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Restack, error)
+	// BaseChoices are what the change may be stacked on (base_candidates.go; it only reads).
+	BaseChoices(ctx context.Context, viewer actor.Actor, changeRef string, sizes bool) (readmodel.BaseChoices, error)
 	// Describe is update_description's result: the change and the proposal of rewriting its
 	// pull request (openspec/changes/archive/2026-12-15-pr-edit).
 	Describe(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.DescribeResult, error)

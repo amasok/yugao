@@ -371,6 +371,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Enter:          enterFunc(cs, theme, extra...),
 		Peek:           peekFunc(cs, theme, extra...),
 		StartPlanned:   plannedFunc(cs, theme, extra...),
+		PlannedBases:   cs.PlannedBases,
 		StartMine:      mineFunc(cs, theme, extra...),
 		Stamp:          cs.Stamp,
 		Start:          theme.start,
@@ -510,9 +511,9 @@ func createFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Optio
 // plannedFunc builds the screen of a registered repository to start a planned branch's
 // review in (openspec/changes/cross-planned design.md 4.2): the worktree and git checked
 // again first, the store made only when the user was shown there was none.
-func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name, dir, branch string, create bool) (tui.Options, func() error, error) {
-	return func(ctx context.Context, name, dir, branch string, create bool) (tui.Options, func() error, error) {
-		s, err := cs.OpenPlanned(ctx, name, dir, branch, create, extra...)
+func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name, dir, branch, base string, create bool) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name, dir, branch, base string, create bool) (tui.Options, func() error, error) {
+		s, err := cs.OpenPlannedOn(ctx, name, dir, branch, base, create, extra...)
 		if err != nil {
 			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
 		}

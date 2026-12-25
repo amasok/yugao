@@ -33,6 +33,8 @@ func (NoGit) MergeBase(context.Context, string, string, string) (string, error) 
 	return "", ErrNoGit
 }
 
+func (NoGit) Tips(context.Context, string, string) ([]review.BranchTip, error) { return nil, ErrNoGit }
+
 func (NoGit) Diff(context.Context, string, string) ([]anchor.File, error) { return nil, ErrNoGit }
 
 func (NoGit) Commits(context.Context, string, string) ([]review.Commit, error) {

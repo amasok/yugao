@@ -160,7 +160,9 @@ PR は TUI か MCP (start_review) で取ってきます。
 --json は {"change": {...}, "next_action": "..."} を出します。change は id・repo・head・
 base・head_oid・base_oid・turn ("user" か "agent")・round・state ("open"・"published"・
 "closed")・title・role ("mine" か "theirs")・threads ({"open"・"addressed"・
-"resolved"} の数) を持ちます。`,
+"resolved"} の数) を持ちます。base_candidates は、head の履歴の途中にあるブランチ (base に
+できるもの) を近い順に並べたもの ([{branch, commits}]。無ければ欄なし) です。base は
+yugao review base --set で変えられます (PR を出す前だけ)。`,
 		`Start a local review (a change) of the branch --head against --base. What is reviewed is
 the diff from their merge-base to the head. Nothing is pushed or sent to GitHub.
 A branch that already has a change is refused, and the error names it.
@@ -174,7 +176,9 @@ to GitHub. Fetch another person's pull request from the TUI or MCP (start_review
 --json prints {"change": {...}, "next_action": "..."}. change has id, repo, head, base,
 head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" or
 "closed"), title, role ("mine" or "theirs") and threads ({"open", "addressed",
-"resolved"} counts).`)
+"resolved"} counts). base_candidates are the branches in the head's history it may be
+based on, nearest first ([{branch, commits}]; absent when there are none): change the
+base with yugao review base --set (before the pull request only).`)
 	hfStartTitle = i18n.New("題 (必須。1 行、256 文字まで)", "the title (required; one line, up to 256 characters)")
 	hfStartHead  = i18n.New("レビューするブランチ (既定: 今のブランチ)", "the branch to review (default: the current branch)")
 	hfStartBase  = i18n.New("取り込む先のブランチ (既定: リポジトリの既定のブランチ)", "the branch to merge into (default: the repository's default branch)")
