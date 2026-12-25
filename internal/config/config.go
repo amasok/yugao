@@ -88,6 +88,11 @@ func LoadFile(path string) (Config, error) {
 			cfg.OpenCommandRefused = tConfigInvalid.In(i18n.Default())
 		}
 		cfg.Open.Command = nil
+		if cfg.Agent.NotifyMode() != settings.NotifyWait {
+			// Nothing is put in a terminal from settings that were refused.
+			cfg.NotifyRefused = tConfigInvalid.In(i18n.Default())
+		}
+		cfg.Agent.Notify, cfg.Agent.Terminal = settings.NotifyWait, ""
 		return cfg, err
 	}
 	if hasGoneAgentKeys(b) {
@@ -126,6 +131,9 @@ func LoadFile(path string) (Config, error) {
 	// openspec/changes/archive/2026-12-25-open-command design.md 2 章・5.1): its form, then the same guards. A
 	// mistake in its form is not an error of the settings (the TUI opens, and says why).
 	checkOpenCommand(&cfg, path, fi)
+	// [agent] notify puts text in the input box of an agent's terminal (#433,
+	// openspec/changes/agent-nudge design.md 1 章): the same guards.
+	checkNotify(&cfg, path, fi)
 	return cfg, nil
 }
 
@@ -195,6 +203,12 @@ func validate(c Config) error {
 	}
 	if !slices.Contains(settings.AutoRequestModes, c.Agent.AutoRequest) {
 		return fmt.Errorf("agent.auto_request: unknown value %q (want off or reply)", termsafe.String(c.Agent.AutoRequest))
+	}
+	if !slices.Contains(settings.NotifyModes, c.Agent.Notify) {
+		return fmt.Errorf("agent.notify: unknown value %q (want wait, paste or submit)", termsafe.Clip(c.Agent.Notify, 64))
+	}
+	if !slices.Contains(settings.Terminals, c.Agent.Terminal) {
+		return fmt.Errorf("agent.terminal: unknown value %q (want herdr or rex)", termsafe.Clip(c.Agent.Terminal, 64))
 	}
 	return nil
 }

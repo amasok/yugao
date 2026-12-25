@@ -7,6 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 )
@@ -29,7 +30,8 @@ func watchLogOf(o options, in []approvalkey.Inside) app.WatchLog {
 	if err != nil {
 		return nil
 	}
-	return agentWatchLog{approvalkey.NewAgentWatches(filepath.Join(state, approvalkey.AgentWatchFile), in)}
+	pane, socket := approvalkey.WatchTerminal(env.Get(o.env, "HERDR_PANE_ID"), env.Get(o.env, "HERDR_SOCKET_PATH"))
+	return agentWatchLog{a: approvalkey.NewAgentWatches(filepath.Join(state, approvalkey.AgentWatchFile), in), pane: pane, socket: socket}
 }
 
 // watchReaderOf is the record as the statuses read it (they write none).
@@ -59,8 +61,13 @@ func storeScopeOf(common repopath.Common) func(context.Context) string {
 	}
 }
 
-// agentWatchLog makes approvalkey's record an app.WatchLog.
-type agentWatchLog struct{ a *approvalkey.AgentWatches }
+// agentWatchLog makes approvalkey's record an app.WatchLog. pane and socket are the herdr
+// screen this process runs in, as its environment says (#433, openspec/changes/agent-nudge
+// design-agents.md 1.3; "" for none): written with its waits, only a mark on the screens.
+type agentWatchLog struct {
+	a            *approvalkey.AgentWatches
+	pane, socket string
+}
 
 func (l agentWatchLog) Mark(w app.Watch) (bool, error) {
 	now := w.Since
@@ -68,7 +75,8 @@ func (l agentWatchLog) Mark(w app.Watch) (bool, error) {
 		now = w.Ended
 	}
 	return l.a.Mark(approvalkey.WatchRecord{Scope: w.Scope, Writer: w.Writer, Via: w.Via, Lane: string(w.Lane),
-		Change: string(w.Change), ServerLane: string(w.ServerLane), Since: w.Since, Until: w.Until, Ended: w.Ended, Idle: w.Idle}, now)
+		Change: string(w.Change), ServerLane: string(w.ServerLane), Since: w.Since, Until: w.Until, Ended: w.Ended, Idle: w.Idle,
+		Pane: l.pane, Socket: l.socket}, now)
 }
 
 func (l agentWatchLog) Watches() []app.Watch {
@@ -76,7 +84,8 @@ func (l agentWatchLog) Watches() []app.Watch {
 	out := make([]app.Watch, 0, len(rs))
 	for _, r := range rs {
 		w := app.Watch{Scope: r.Scope, Writer: r.Writer, Via: r.Via, Lane: review.Lane(r.Lane),
-			ServerLane: review.Lane(r.ServerLane), Since: r.Since, Until: r.Until, Ended: r.Ended, Idle: r.Idle}
+			ServerLane: review.Lane(r.ServerLane), Since: r.Since, Until: r.Until, Ended: r.Ended, Idle: r.Idle,
+			Pane: r.Pane, Socket: r.Socket, Got: r.Got}
 		if r.Change != "" {
 			id, err := review.ParseChangeID(r.Change)
 			if err != nil {

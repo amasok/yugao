@@ -64,11 +64,8 @@ func settingsOutside(chain []string, reg *workspace.Registry, here func() ([]str
 	case reg == nil:
 		return &outsideRefusal{why: tApproveNoRegistry}
 	}
-	es, err := reg.Load()
-	// An entry left out is a repository whose places are not known (one of the same path
-	// as another is that one's).
-	u := es.Unmovable
-	if err != nil || es.Refused != "" || es.Skipped > 0 || u.Unusable != "" || u.Over+u.Bad > 0 {
+	es, ok := wholeEntries(reg)
+	if !ok {
 		return &outsideRefusal{why: tApproveNoRegistry}
 	}
 	var dirs []string
@@ -90,6 +87,15 @@ func settingsOutside(chain []string, reg *workspace.Registry, here func() ([]str
 		return &outsideRefusal{why: tApproveInRepo}
 	}
 	return nil
+}
+
+// wholeEntries is the registration; ok is false when it cannot be read whole: an entry left
+// out is a repository whose places are not known (one of the same path as another is that
+// one's).
+func wholeEntries(reg *workspace.Registry) (es workspace.Entries, ok bool) {
+	es, err := reg.Load()
+	u := es.Unmovable
+	return es, err == nil && es.Refused == "" && es.Skipped == 0 && u.Unusable == "" && u.Over+u.Bad == 0
 }
 
 // entryShown is the registered entry e as a refusal names it: its owner/name, else its

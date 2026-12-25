@@ -55,12 +55,13 @@ type CrossServices struct {
 }
 
 // Watches are the agents' waits of every repository (agent_watch.go), for the dashboard:
-// the file is read again only when it changed.
+// the file is read again only when it changed. One for each writer and narrowing
+// (app.MergeWatches); NudgeDesk reads them all.
 func (c *CrossServices) Watches() []app.Watch {
 	if c.watch == nil {
 		return nil
 	}
-	return c.watch.Watches()
+	return app.MergeWatches(c.watch.Watches(), app.SystemClock{}.Now())
 }
 
 // OpenCross builds the global cross-repo view (launched from folder), using repos.toml
