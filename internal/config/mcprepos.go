@@ -101,6 +101,29 @@ func checkStoreMigrate(cfg *settings.Config, path string, fi fs.FileInfo) {
 	cfg.ReadChain = chain
 }
 
+// checkNotify keeps [agent] notify = "paste" or "submit" of cfg, read from path (the open
+// file fi), on checkApproveProposal's conditions; otherwise it is "wait" and NotifyRefused
+// says why. "" is made "wait". Called after checkMCPRepos (whose refusal empties the way).
+func checkNotify(cfg *settings.Config, path string, fi fs.FileInfo) {
+	if cfg.Agent.NotifyMode() == settings.NotifyWait {
+		cfg.Agent.Notify = settings.NotifyWait
+		return
+	}
+	refuse := func(t i18n.Text) {
+		cfg.Agent.Notify, cfg.NotifyRefused = settings.NotifyWait, t.In(i18n.Default())
+	}
+	if writableByOthers(fi) {
+		refuse(tConfigWritable)
+		return
+	}
+	chain, ok := checkedChain(path, fi)
+	if !ok {
+		refuse(tConfigChain)
+		return
+	}
+	cfg.ReadChain = chain
+}
+
 // openMarkShown is how much of a mark that is not known is shown.
 const openMarkShown = 40
 
