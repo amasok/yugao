@@ -391,6 +391,236 @@ const cases = {
     host.changed('acme/tasknote', 42);
     assert.ok(await panel.has('直った後の答え', '.talk'), await panel.text());
   },
+
+  // ---- The diff here: closed meanwhile, lost on the way, late and ill-formed answers ----------------
+
+  async 'panel lines: cut after the question on a chosen line was written: the same screen is the talk, one thread'({ panel, host }) {
+    await toLine(panel);
+    await panel.type('切れる前に書けた');
+    host.hook = async q => {
+      if (q.cmd !== 'ask') return undefined;
+      host.hook = null;
+      await host.answer(q);
+      host.cut();
+      return null;
+    };
+    await panel.click('button.p');
+    assert.ok(await panel.when(`open?.at.thread?.startsWith('th_new')`), await panel.text());
+    assert.ok(await panel.has('切れる前に書けた', '.talk'), await panel.text());
+    assert.ok(await panel.valued(''), await panel.value());
+    assert.equal(host.of('ask').length, 1);
+  },
+
+  async 'panel lines: cut before the question on a chosen line was written: the text stays, and goes once'({ panel, host }) {
+    await toLine(panel);
+    await panel.type('届かなかった');
+    host.hook = q => {
+      if (q.cmd !== 'ask') return undefined;
+      host.hook = null;
+      host.cut();
+      return null;
+    };
+    await panel.click('button.p');
+    assert.ok(await panel.has('送れていませんでした', '.status'), await panel.text());
+    assert.equal(await panel.value(), '届かなかった');
+    assert.equal(await panel.eval('open.at.spot'), `R14:${F}`);
+    await panel.click('button.p');
+    assert.ok(await panel.has('届かなかった', '.talk'), await panel.text());
+    const [first, second] = host.of('ask');
+    assert.equal(first.mark, second.mark);
+    assert.equal(Object.keys(host.prs['acme/tasknote#42'].places).filter(t => t.startsWith('th_new')).length, 1);
+  },
+
+  async 'panel lines: the worker stopped after the host wrote a chosen line\'s question: the same screen is the talk'({ browser, panel, host }) {
+    await toLine(panel);
+    await panel.type('働き手が止まる');
+    host.hook = async q => {
+      if (q.cmd !== 'ask') return undefined;
+      host.hook = null;
+      await host.answer(q);
+      return null;
+    };
+    await panel.click('button.p');
+    assert.ok(await host.until(() => host.of('ask').length === 1));
+    await browser.stopWorker(host);
+    await panel.eval('look()');
+    assert.ok(await panel.when(`open?.at.thread?.startsWith('th_new')`), await panel.text());
+    assert.ok(await panel.has('働き手が止まる', '.talk'), await panel.text());
+    assert.ok(await panel.valued(''), await panel.value());
+    assert.ok(!(await panel.text()).includes('手元の差分が変わりました'), await panel.text());
+    assert.equal(host.of('ask').length, 1);
+  },
+
+  async 'panel lines: only the base moved: nothing is chosen or sent'({ panel, host }) {
+    await toLine(panel);
+    await panel.type('base が動く前');
+    host.prs['acme/tasknote#42'].base = 'e'.repeat(40);
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('手元の差分が変わりました', '.status'), await panel.text());
+    assert.equal(await panel.eval(`document.querySelector('button.p').disabled`), true);
+    await panel.eval(`document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }))`);
+    await panel.eval(`ask({ type: 'say', ...open.at, ...open.chosen, text: 'base が動く前' })`);
+    await panel.click('.head button', '行');
+    assert.ok(await panel.has('手元の差分が変わりました', '.notice'), await panel.text());
+    await panel.click('.line[data-i]', 'strings.ToLower(q)');
+    await panel.press('ArrowDown');
+    await panel.press('Enter');
+    await panel.heard();
+    assert.equal(await panel.eval('!!open'), false);
+    assert.deepEqual([host.of('ask').length, host.of('say').length], [0, 0]);
+  },
+
+  async 'panel lines: reading on is asked once, whatever changes meanwhile, and no line comes twice'({ panel, host }) {
+    host.page = 4;
+    await panel.click('#foot button', '行を選んで聞く');
+    await panel.click('.row', 'filter.go');
+    assert.ok(await panel.when(`!!document.querySelector('.tail button')`), await panel.text());
+    const go = host.hold('lines');
+    await panel.click('.tail button', '続きを読む');
+    assert.ok(await host.until(() => host.of('lines').length === 2));
+    host.say('acme/tasknote', 42, 'th_a', 'agent:cli', '読んでいる間');
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.when(`view.talks?.talks.some(t => t.items === 3)`));
+    assert.equal(await panel.eval(`document.querySelectorAll('.tail button').length`), 0);
+    // A line read before is chosen while the next are on their way, and left again.
+    await panel.click('.line[data-i]', '// match');
+    assert.ok(await panel.when('!!open'));
+    await go();
+    await panel.heard();
+    await panel.click('.head button', '行');
+    assert.ok(await panel.when(`document.querySelector('.lines')?.children.length === 8`), await panel.text());
+    assert.equal(await panel.eval(`new Set([...document.querySelectorAll('.line')].map(r => r.innerText)).size === document.querySelectorAll('.line').length`), true);
+    assert.equal(host.of('lines').length, 2);
+  },
+
+  async 'panel lines: the answer of a diff left, or read again, is not drawn over the one asked last'({ panel, host }) {
+    const gates = [];
+    const gated = cmd => host.hook = q => q.cmd === cmd && !gates.length ? new Promise(r => gates.push(r)) : undefined;
+    gated('files');
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await host.until(() => gates.length === 1));
+    await panel.click('.head button', '戻る');
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('filter_test.go', '.card'), await panel.text());
+    gates[0]({ result: { base_oid: 'b'.repeat(40), head_oid: OLD, files: [{ hash: F, path: 'LATE.go', lines: true }] } });
+    await panel.heard();
+    assert.ok(!(await panel.text()).includes('LATE'), await panel.text());
+    // The same file left and opened again: the first answer comes last.
+    gates.length = 0;
+    gated('lines');
+    await panel.click('.row', 'filter.go');
+    assert.ok(await host.until(() => gates.length === 1));
+    await panel.click('.head button', 'ファイル');
+    await panel.click('.row', 'filter.go');
+    assert.ok(await panel.has('strings.ToLower(q)', '.lines'), await panel.text());
+    const n = await panel.eval(`document.querySelector('.lines').children.length`);
+    gates[0]({ result: { base_oid: 'b'.repeat(40), head_oid: OLD, hash: F, from: 0, lines: [{ new: 1, text: 'LATE' }] } });
+    await panel.heard();
+    assert.equal(await panel.eval(`document.querySelector('.lines').children.length`), n);
+    assert.ok(!(await panel.text()).includes('LATE'), await panel.text());
+  },
+
+  async 'panel lines: files of an ill form: the panel goes on, and nothing is HTML'({ panel, host }) {
+    const v = { base_oid: 'b'.repeat(40), head_oid: OLD };
+    for (const result of [{ ...v, files: { length: 3 } }, { files: [] }, { ...v, head_oid: 7, files: [] }]) {
+      host.hook = q => q.cmd === 'files' ? { result } : undefined;
+      await panel.click('#foot button', '行を選んで聞く');
+      assert.ok(await panel.when(`!!document.querySelector('.card.state button')`), await panel.text());
+      await panel.click('.head button', '戻る');
+    }
+    host.hook = q => q.cmd === 'files' ? { result: { ...v, unnamed: '<b>x</b>', more: 'no', files: [null, 5, 'x', { hash: 7, path: 'no.go' },
+      { hash: F, path: { a: 1 }, old_path: ['<i>old</i>'], additions: '<b>', deletions: {}, lines: true }] } } : undefined;
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.when(`document.querySelectorAll('.row').length === 1`), await panel.text());
+    assert.equal(await panel.eval(`document.querySelectorAll('main :is(b.b, i, img)').length`), 0);
+    assert.ok(!(await panel.text()).includes('<b>x'), await panel.text());
+    await panel.press('Escape');
+    assert.ok(await panel.when(`!!document.querySelector('.card h2')`), await panel.text());
+  },
+
+  async 'panel lines: lines of an ill form: only whole numbers are chosen, and nothing is read on by itself'({ panel, host }) {
+    const v = { base_oid: 'b'.repeat(40), head_oid: OLD, hash: F, from: 0 };
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('filter.go', '.card'));
+    for (const other of [{ hash: hashOf('x') }, { head_oid: NEW }, { base_oid: NEW }, { from: 1 }, { from: '0' }, { lines: { length: 2 } }]) {
+      host.hook = q => q.cmd === 'lines' ? { result: { ...v, lines: [{ new: 1, text: 'WRONG' }], ...other } } : undefined;
+      await panel.click('.row', 'filter.go');
+      assert.ok(await panel.when(`!!document.querySelector('.tail .bad') && !document.querySelector('.line')`), JSON.stringify(other));
+      await panel.click('.head button', 'ファイル');
+    }
+    const lines = [null, 3, 'x', {}, { new: '14', text: 'string' }, { new: 1.5, text: 'half' }, { new: -1, text: 'minus' }, { old: 0, text: 'zero' },
+      { hunk: ['<img src=x>'] }, { new: 2 }, { new: 3, text: '<img src=x onerror="document.title=1">' }];
+    for (const next of [0, -5, '9', 1.5]) {
+      host.hook = q => q.cmd === 'lines' ? { result: { ...v, next, lines } } : undefined;
+      const asked = host.of('lines').length;
+      await panel.click('.row', 'filter.go');
+      assert.ok(await panel.has('onerror', '.lines'), await panel.text());
+      await panel.heard();
+      assert.deepEqual(await panel.eval(`[...document.querySelectorAll('.line[data-i] .code')].map(c => c.textContent)`), ['', lines.at(-1).text], String(next));
+      assert.equal(await panel.eval(`document.querySelectorAll('.tail button, main img').length + document.title`), '0yugao');
+      for (let i = 0; i < 4; i++) await panel.press('ArrowDown');
+      assert.equal(await panel.eval(`document.querySelector('.line.sel .code').textContent`), lines.at(-1).text);
+      assert.equal(host.of('lines').length, asked + 1);
+      await panel.click('.head button', 'ファイル');
+    }
+  },
+
+  async 'panel lines: keys while the lines are on their way, a conversion\'s esc, and esc in the field'({ panel, host }) {
+    await panel.click('#foot button', '行を選んで聞く');
+    assert.ok(await panel.has('filter.go', '.card'));
+    const go = host.hold('lines');
+    await panel.click('.row', 'filter.go');
+    assert.ok(await host.until(() => host.of('lines').length === 1));
+    for (const key of ['ArrowUp', 'ArrowDown', 'Enter']) await panel.press(key);
+    assert.equal(await panel.eval('!!open'), false);
+    await go();
+    assert.ok(await panel.has('strings.ToLower(q)', '.lines'), await panel.text());
+    const key = (sel, more) => panel.eval(`document.querySelector('${sel}').dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(more)} }))`);
+    await panel.press('ArrowDown');
+    await key('.lines', { key: 'Enter', isComposing: true });
+    await key('.lines', { key: 'Escape', isComposing: true });
+    await key('.lines', { key: 'Escape', keyCode: 229 });
+    assert.equal(await panel.eval(`!open && !!document.querySelector('.lines .sel')`), true);
+    await panel.press('Enter');
+    assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+    await panel.type('消えない');
+    await panel.press('Escape');
+    await key('body', { key: 'Escape' });
+    await panel.heard();
+    assert.equal(await panel.eval(`open?.at.spot?.startsWith('R') && document.querySelector('textarea').value`), '消えない');
+  },
+
+  async 'panel lines: a page and a frame cannot ask for the diff, and are told nothing of it'({ browser, panel, host }) {
+    host.files = [['filter.go', [['@', 0, 0, '@@ -14 +14 @@ SECRET-HEAD'], ['+', 0, 14, 'SECRET-LINE']]]];
+    const p = browser.context.pages().find(x => x.url() === URL42);
+    assert.ok(await browser.working(`Object.values(kept.tabs).some(t => t.diff)`));
+    await browser.settle(p);
+    await browser.inPage(p, `void chrome.runtime.onMessage.addListener(m => { (globalThis.got ??= []).push(JSON.stringify(m)); })`);
+    await panel.click('#foot button', '行を選んで聞く');
+    await panel.click('.row', 'filter.go');
+    await panel.click('.line[data-i]', 'SECRET-LINE');
+    assert.ok(await panel.when(`open?.checked?.ok && !document.querySelector('textarea').hidden`), await panel.text());
+    await panel.type('行の下にも出る');
+    assert.ok(await browser.changing(p, () => browser.frames(p).length === 1));
+    const [f] = browser.frames(p), at = { repo: 'acme/tasknote', pr: 42 }, v = { base: 'b'.repeat(40), head: OLD };
+    const asks = [{ type: 'files', ...at }, { type: 'lines', ...at, hash: F, ...v, from: 0 }, { type: 'check', ...at, spot: `R14:${F}`, ...v }];
+    const before = [host.of('files').length, host.of('lines').length];
+    for (const m of asks) {
+      assert.equal(await browser.inPage(p, `chrome.runtime.sendMessage(${JSON.stringify(m)}).then(r => JSON.stringify(r ?? null), () => 'null')`), 'null', `page ${m.type}`);
+    }
+    for (const m of asks.slice(0, 2)) {
+      assert.equal(await f.evaluate(async m => JSON.stringify(await chrome.runtime.sendMessage(m).catch(() => null) ?? null), m), 'null', `frame ${m.type}`);
+    }
+    assert.deepEqual([host.of('files').length, host.of('lines').length], before);
+    const view = await f.evaluate(async () => JSON.stringify(await chrome.runtime.sendMessage({ type: 'view' })));
+    await panel.click('button.p');
+    assert.ok(await panel.has('行の下にも出る', '.talk'), await panel.text());
+    await browser.settle(p);
+    const told = await browser.inPage(p, `JSON.stringify(globalThis.got ?? [])`);
+    assert.ok(told.includes('became') || told.includes('R14'), told);
+    for (const all of [told, view, browser.said.join('\n'), JSON.stringify(host.heard)]) assert.ok(!all.includes('SECRET'), all.slice(0, 500));
+    assert.ok(!told.includes('filter.go'), told);
+  },
 };
 
 async function run(name, c) {
