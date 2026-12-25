@@ -14,9 +14,9 @@ Ask your agent, and tell it the base too.
 
 > Start a yugao review of feat/b with feat/a as its base
 
-To start it yourself, use a worktree of [a registered repository](many-repos.md).
+To start it yourself, use a worktree of [a registered repository](many-repos.md). The first time, tell yugao the folder of your worktrees: `R`, then `P` on the dashboard, check the folder (such as `.worktrees`), `enter`, and `esc` to go back.
 
-1. Press `3` on the dashboard, then `enter` on a "planned PR" row.
+1. Press `3` on the dashboard, then `enter` on a row marked `planned`.
 2. yugao asks what to stack on. Pick the base with `j`/`k`. The nearest branch is picked at first.
 3. Layers below that yugao does not have yet are listed under "start together". Leave out what you do not need with `space`.
 4. Look at "it will be stacked so", and press `y`.
@@ -59,10 +59,16 @@ When commits are added to a layer, the one above says `⚠ #364 below changed`. 
 3. Rebase, in one of two ways.
    - **Ask your agent**: `@`, then `y`. The agent does the rebases only.
    - **Do it yourself**: run the copied commands from the top, each in the worktree it names.
-4. Press `ctrl+r`, and check the diff with `d`.
+4. When the rebases are done (your agent tells you), press `ctrl+r`, and check the diff with `d`.
 5. Take the `#` off the push line you kept, and run it in your terminal. Layers with no pull request yet have no push line.
 
-For a GitHub stack, you can also press `o` on the screen of `b` to open the pull request, and use "Rebase stack" in the browser.
+For a GitHub stack, you can also press `o` on the screen of `b` to open the pull request, and use "Rebase stack" in the browser. The branches here are old after that, so bring them to GitHub's. Run this for each layer, in the worktree of its branch.
+
+```sh
+git pull --rebase origin feat/b   # feat/b is the layer's branch
+```
+
+Then press `ctrl+r` in yugao.
 
 ## 5. Merge
 
@@ -73,7 +79,8 @@ For a GitHub stack, you can also press `o` on the screen of `b` to open the pull
 3. Choose the method with `1`, `2` or `3`, and what to clean up with `space`.
 4. Press `y` to merge. All of the chosen layers go in, or none does.
 5. When the layer left above says `⚠ base changed`, press `b` on its overview. This screen takes GitHub's new base into yugao's record. If "The local branch" shows commands, copy them with `c`.
-6. Press `y` to align it. Run the copied commands in your terminal, and the local branch is as GitHub's.
+6. Press `y` to align it. Run the copied commands in the worktree of that layer, and the local branch is as GitHub's.
+7. If there is one more layer above and it says `⚠ lower layer changed`, GitHub has rebased it. Run `git pull --rebase origin <branch>` in the worktree of that layer, and press `ctrl+r`.
 
 ### Joined by their bases only
 
@@ -87,10 +94,11 @@ Merge them one at a time, from the bottom.
 
 ## If it does not work
 
+- **There is no `planned` row**: the folder of your worktrees is not set, or is another one. Set it with `R`, then `P` on the dashboard.
 - **`J` or `K` says "is not opened here yet"**: yugao does not have that layer yet. Open it with `enter` on its row on the dashboard.
 - **You cannot choose "make them a GitHub stack"**: the pull request below is another person's, or is in the middle of a stack. The screen says why. You can still open them joined by their bases.
-- **`b` says "No commands are given"**: GitHub has commits that are not here. If someone else pushed them, bring them here first. If you have stacked again already, only the push you kept is left.
-- **`M` says "merge #364 below first"**: they are joined by their bases only. Merge from the bottom layer.
+- **`b` says "No commands are given"**: GitHub has commits that are not here. If someone else pushed them, bring them here first. If GitHub rebased the stack, run `git pull --rebase origin <branch>` in the worktree of that layer. If you have stacked again already, only the push you kept is left.
+- **`M` says "#364 below is merged first"**: they are joined by their bases only. Merge from the bottom layer.
 - **`M` says "open #364 below in yugao first"**: open the layer below with `enter` on the dashboard, then press `M` again.
 - **It stays at "GitHub is merging…"**: yugao keeps looking for the result even if you leave with `esc`. A merge once asked for cannot be cancelled.
 

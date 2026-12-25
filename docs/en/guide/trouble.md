@@ -42,7 +42,7 @@ The base of the pull request (where it is merged) changed on GitHub. It happens 
 1. Press `b` on the overview. It shows the base before and after.
 2. If "The local branch" shows commands, copy them with `c`.
 3. Press `y` to align it. Only yugao's record changes; nothing is sent to GitHub.
-4. If you copied commands, run them in your terminal.
+4. If you copied commands, run them in the worktree of that branch.
 
 What you approved before the base changed is dropped. Approve it again.
 
