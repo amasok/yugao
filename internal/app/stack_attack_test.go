@@ -39,7 +39,8 @@ func TestStackUnderGitErrorAttack(t *testing.T) {
 func TestStackAlignKeepsUnderAttack(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
-	f.refreshOf(t, f.y.ID)
+	// Nothing is recorded yet, though the lower head is in y's history: an ordinary
+	// refresh would record it.
 	p, err := refreshPlanOn(context.Background(), testStore{f.st}, f.git, f.git.remote, f.y.ID, nil, "main")
 	if err != nil {
 		t.Fatal(err)
