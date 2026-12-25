@@ -22,12 +22,12 @@ func TestBaseMovedOnTheOverview(t *testing.T) {
 	}
 	m.ov.BaseMoved = &readmodel.BaseMoved{From: "feat/lower", To: "main"}
 	s := screenOf(m)
-	for _, want := range []string{"⚠ base が main に変わった (記録は feat/lower)", "base が変わったので送れません。閉じて (X)、", "始め直します"} {
+	for _, want := range []string{"⚠ base が main に変わった (記録は feat/lower)", "base が変わったので送れません。b で合わせます", "(閉じて始め直すなら"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in\n%s", want, s)
 		}
 	}
-	if !strings.Contains(m.overviewKeys(), "X 閉じる") {
+	if !strings.Contains(m.overviewKeys(), "b base を合わせる  X 閉じる") {
 		t.Errorf("keys = %q", m.overviewKeys())
 	}
 	m.key(keyMsg("X"))

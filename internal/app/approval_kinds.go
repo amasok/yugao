@@ -14,7 +14,8 @@ import (
 // 2.2), in two tables: screenKinds, which needs no Publish (the groups' digest and
 // discarding, and a challenge's check, have none), and Publish.screenFlow. A kind is added
 // to both, to review.GroupKinds and to readmodel's list; approval_kinds_test.go fails when
-// one is forgotten. The fast-forward is in neither: it does not pass the outbox.
+// one is forgotten. The fast-forward is in neither: it does not pass the outbox. A kind that
+// waits in no group (align_base) comes after those of review.GroupKinds, and is not in it.
 
 // screenKind is a kind of confirmation screen. What is not written is refused: a kind is
 // approved in a group, or in the browser, only when its row says so.
@@ -128,6 +129,12 @@ var screenKinds = []screenKind{
 		materials: linkMaterials,
 		discard:   discardLinkProposalTx,
 	}),
+	// The base GitHub changed taken as the change's (#367): in no group (an agent proposes
+	// nothing of it), in the browser as in the TUI.
+	kindOf(screenRow[readmodel.AlignBasePreview]{
+		op: actor.OpApproveAlignBase, web: true,
+		put: func(in *readmodel.ApprovalScreenIn, pv *readmodel.AlignBasePreview) { in.Align = pv },
+	}),
 }
 
 // kindNamed is the row of the kind named name.
@@ -229,6 +236,11 @@ func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 				return readmodel.LinkPreview{}, ErrLinkNoReader
 			}
 			return p.sync.PrepareLink(ctx, by, change)
+		})}, true
+	case readmodel.ScreenAlignBase:
+		// No outbox plan either: approved by Sync.approveAlign only.
+		return screenFlow{prepare: prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.AlignBasePreview, error) {
+			return p.PrepareAlignBase(ctx, by, change)
 		})}, true
 	}
 	return screenFlow{}, false

@@ -93,6 +93,7 @@ The first screen `yugao` shows.
 | `s` | change the order (3: newest update / your turn first) |
 | `p` | show/hide the preview |
 | `enter` | open the review |
+| `b` | align the base (a row with ⚠ base changed) |
 | `y` | copy the row's PR (acme/api#52) |
 | `Y` | copy its URL |
 | `ctrl+r` | read and sort again |
@@ -194,6 +195,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close the change (PR closed) |
 | `E` | rewrite title and body (check, approve; held/failed: again) |
 | `F` | fast-forward (pull commits only on GitHub) |
+| `b` | align the base (when GitHub changed it; others' PRs too) |
 
 **Others' PRs**
 
@@ -511,6 +513,16 @@ Tab `5`, or `A`.
 | `y` | approve and link (nothing is sent to GitHub) |
 | `d` | drop the proposal |
 | `esc` | back |
+
+## Aligning the base
+
+`b` on the overview or the dashboard, when GitHub changed the pull request's base.
+
+| Key | What it does |
+|---|---|
+| `y` | approve and align (nothing is sent to GitHub) |
+| `c` | copy the commands that put the local branch on GitHub's head |
+| `esc` | cancel |
 
 ## Group of approvals
 

@@ -23,6 +23,7 @@ var kindFacts = []struct {
 	picks   bool // something can be picked on it in the browser
 	discard bool // it has a proposal thrown away with its group: the same by hand in internal/tui's TestDiscardTextKinds
 	plan    bool // it has an outbox plan
+	solo    bool // it waits in no group: not in review.GroupKinds, no digest of a group
 }{
 	{kind: "publish_pr", pv: readmodel.PublishPreview{}, picks: true, plan: true},
 	{kind: "respond_pr", pv: readmodel.RespondPreview{}, picks: true, plan: true},
@@ -30,22 +31,31 @@ var kindFacts = []struct {
 	{kind: "review_pr", pv: readmodel.ReviewPreview{}, picks: true, discard: true, plan: true},
 	{kind: "edit_pr", pv: readmodel.EditPreview{}, discard: true, plan: true},
 	{kind: "link_pr", pv: readmodel.LinkPreview{}, discard: true},
+	// After review.GroupKinds': the kinds that wait in no group (#367).
+	{kind: "align_base", pv: readmodel.AlignBasePreview{}, solo: true},
 }
 
 func TestScreenKindTables(t *testing.T) {
 	t.Parallel()
-	if len(screenKinds) != len(kindFacts) || len(review.GroupKinds) != len(kindFacts) {
-		t.Fatalf("%d kinds in the table, %d in review.GroupKinds, want %d", len(screenKinds), len(review.GroupKinds), len(kindFacts))
+	const solos = 1
+	if len(screenKinds) != len(kindFacts) || len(review.GroupKinds) != len(kindFacts)-solos {
+		t.Fatalf("%d kinds in the table, %d in review.GroupKinds, want %d (%d in no group)", len(screenKinds), len(review.GroupKinds),
+			len(kindFacts), solos)
 	}
 	p := newPubFix(t).publish
 	ctx := context.Background()
 	for i, want := range kindFacts {
 		k := screenKinds[i]
-		if k.name != want.kind || review.GroupKinds[i] != want.kind {
-			t.Errorf("kind %d is %s in the table, %s in review.GroupKinds, want %s", i, k.name, review.GroupKinds[i], want.kind)
+		grouped := ""
+		if i < len(review.GroupKinds) {
+			grouped = review.GroupKinds[i]
+		}
+		if k.name != want.kind || (grouped != want.kind) != want.solo || want.solo != (grouped == "") {
+			t.Errorf("kind %d is %s in the table, %q in review.GroupKinds, want %s", i, k.name, grouped, want.kind)
 			continue
 		}
-		if k.op == "" || k.materials == nil || !k.group || !k.web {
+		// A kind in no group has nothing a group's digest is made of, and is not approved in one.
+		if k.op == "" || (k.materials == nil) != want.solo || k.group == want.solo || !k.web {
 			t.Errorf("%s: a column is not written: %+v", k.name, k)
 		}
 		if (k.picks != nil) != want.picks || (k.discard != nil) != want.discard {
@@ -85,6 +95,18 @@ func TestScreenKindTables(t *testing.T) {
 	if _, err := p.planOf(ctx, readmodel.LinkPreview{}); err == nil || err.Error() != i18n.Errorf(tBadScreen, readmodel.LinkPreview{}).Error() {
 		t.Errorf("link_pr has an outbox plan: %v", err)
 	}
+	// Nor has align_base (Sync.approveAlign), which no group's approval takes.
+	pv := readmodel.AlignBasePreview{}
+	if _, err := p.planOf(ctx, pv); err == nil || err.Error() != i18n.Errorf(tBadScreen, pv).Error() {
+		t.Errorf("align_base has an outbox plan: %v", err)
+	}
+	k, _ := kindNamed(readmodel.ScreenAlignBase)
+	if _, err := k.opIn(pv, approvedIn{group: true}); err == nil {
+		t.Error("align_base is approved in a group")
+	}
+	if op, err := k.opIn(pv, approvedIn{web: true}); err != nil || op != actor.OpApproveAlignBase {
+		t.Errorf("align_base in the browser: %v, %v", op, err)
+	}
 }
 
 // Each kind's screen is written in the kind's own field of what the browser's is made of.
@@ -93,7 +115,7 @@ func TestScreenInOfPutsInItsField(t *testing.T) {
 	for _, f := range kindFacts {
 		in, _ := screenInOf(f.kind, f.pv)
 		got := map[string]bool{"publish_pr": in.Publish != nil, "respond_pr": in.Respond != nil, "merge_pr": in.Merge != nil,
-			"review_pr": in.Review != nil, "edit_pr": in.Edit != nil, "link_pr": in.LinkRead != nil}
+			"review_pr": in.Review != nil, "edit_pr": in.Edit != nil, "link_pr": in.LinkRead != nil, "align_base": in.Align != nil}
 		for kind, set := range got {
 			if set != (kind == f.kind) {
 				t.Errorf("%s: the field of %s is set: %v", f.kind, kind, set)

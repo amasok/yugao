@@ -56,7 +56,8 @@ type fakeHub struct {
 	merges   []fakegithub.Merge // the merges asked (refused ones too), in order
 	worktree string             // where the head branches are checked out (FFPreview.Worktree)
 	pending  map[string]outbox.Op
-	links    map[string]*fakeLink // change id → an agent's proposal of linking it
+	links    map[string]*fakeLink  // change id → an agent's proposal of linking it
+	aligns   map[string]*fakeAlign // change id → its base GitHub changed (align_base_test.go)
 }
 
 // fakePR is one change's pull request.

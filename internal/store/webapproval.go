@@ -20,7 +20,7 @@ func (t *Tx) InsertWebApproval(w outbox.WebApproval) error {
 	}
 	switch {
 	case kind == outbox.WebKindOutbox && w.Fingerprint == "":
-	case kind == outbox.WebKindLinkPR && review.ValidFingerprint(w.Fingerprint):
+	case (kind == outbox.WebKindLinkPR || kind == outbox.WebKindAlignBase) && review.ValidFingerprint(w.Fingerprint):
 	default:
 		return fmt.Errorf("store: a web approval of kind %q with fingerprint %q", kind, w.Fingerprint)
 	}

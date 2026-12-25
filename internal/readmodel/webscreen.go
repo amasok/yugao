@@ -21,6 +21,9 @@ type WebScreen struct {
 	// 章), in place of approval show's link (the proposal's row). It holds nothing that
 	// changes at every read (no time read): begin compares the screen's JSON.
 	Link *WebLink `json:"link,omitempty"`
+	// Align is align_base as GitHub was read again when the screen was made (#367,
+	// openspec/changes/stacked-prs design-tui.md 8 章): the browser's only.
+	Align *WebAlign `json:"align,omitempty"`
 	// Choices is what the user may pick on the screen (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 	// design-web.md 4 章): of a screen that opens only, never approval show's. The values
 	// picked now are sends[]' own fields.
@@ -167,6 +170,10 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 			HeadOID: code(pv.HeadOID), ProposedOID: code(pv.ProposedOID), Pushed: pv.Pushed,
 			PRNodeID: code(pv.PRNodeID), Author: vis(pv.Author), Viewer: vis(pv.Viewer), ProposedBy: code(pv.ProposedBy),
 			ProposedAt: pv.ProposedAt.UTC()}
+		return w
+	}
+	if pv := in.Align; pv != nil {
+		w.Align = webAlign(pv)
 		return w
 	}
 	w.Choices = choicesOf(in, visible, len(w.Sends))

@@ -33,6 +33,11 @@ func TestScreenKindsAreEveryKind(t *testing.T) {
 	if !slices.Equal(kinds, screenKinds) {
 		t.Errorf("the screens are of %v, the list is %v", kinds, screenKinds)
 	}
+	// align_base waits in no group (#367): a screen, of no version of approval show.
+	kinds, types = append(kinds, AlignBasePreview{}.ScreenKind()), append(types, "AlignBasePreview")
+	if !slices.Equal(kinds, everyScreenKind) || slices.Contains(review.GroupKinds, ScreenAlignBase) {
+		t.Errorf("every screen is of %v, the list is %v", kinds, everyScreenKind)
+	}
 	// A new type of screen is added to the list above, and so to every table.
 	slices.Sort(types)
 	if got := screenTypes(t); !slices.Equal(got, types) {

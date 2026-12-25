@@ -139,6 +139,14 @@ func (p *headPlan) linksOf(threadID review.ThreadID, links []review.FixLink) []r
 // (openspec/changes/archive/2026-12-07-approval-show design.md 3.1). It reads the store and git only: it
 // writes nothing.
 func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id review.ChangeID, to *headTo) (*headPlan, error) {
+	return refreshPlanOn(ctx, st, git, remote, id, to, "")
+}
+
+// refreshPlanOn is refreshPlan with the merge-base of one's own change read against the
+// branch onBase in place of the base the change records ("": the change's): what aligning
+// the base to GitHub's would write (#367, align_base.go). onBase must have passed
+// CheckBranch.
+func refreshPlanOn(ctx context.Context, st ReadStore, git Git, remote string, id review.ChangeID, to *headTo, onBase string) (*headPlan, error) {
 	p := &headPlan{id: id, complete: true}
 	var ths []review.Thread
 	if err := st.View(ctx, func(tx ReadTx) error {
@@ -169,7 +177,11 @@ func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id r
 		if p.head, err = git.BranchOID(ctx, c.HeadBranch); err != nil {
 			return nil, err
 		}
-		if p.base, err = git.MergeBase(ctx, remote, c.BaseBranch, p.head); err != nil {
+		base := c.BaseBranch
+		if onBase != "" {
+			base = onBase
+		}
+		if p.base, err = git.MergeBase(ctx, remote, base, p.head); err != nil {
 			return nil, err
 		}
 		if p.commits, err = git.Log(ctx, p.base, p.head); err != nil {
@@ -219,55 +231,57 @@ func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id r
 // writeRefresh writes p (p.write): only over the head and merge-base p began from, else
 // errRetry (another writer moved them, or made a line thread, meanwhile).
 func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) error {
+	return d.store.Update(ctx, func(tx Tx) error { return p.apply(tx, by, d.now()) })
+}
+
+// apply is writeRefresh's work in tx at now (also a part of aligning the base, #367).
+func (p *headPlan) apply(tx Tx, by actor.Actor, now time.Time) error {
 	id, c := p.id, p.from
-	return d.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Change(id)
-		if err != nil {
-			return err
+	cur, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
+		return errRetry
+	}
+	if cur.State == review.StateClosed {
+		return nil
+	}
+	if ok, err := tx.SetChangeHead(review.HeadMove{ID: id, FromHead: c.HeadOID, Head: p.head, Base: p.base}, now); err != nil {
+		return err
+	} else if !ok {
+		return errRetry
+	}
+	ths, err := tx.Threads(id)
+	if err != nil {
+		return err
+	}
+	for _, th := range ths {
+		// A GitHub thread's position and outdated are GitHub's: only the sync
+		// writes them (design.md 2.4 の 4).
+		if th.Anchor == nil || th.Outdated || th.IsGitHub() {
+			continue
 		}
-		if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
-			return errRetry
+		pl, ok := p.moved[th.ID]
+		if !ok {
+			return errRetry // made while git was read
 		}
-		if cur.State == review.StateClosed {
-			return nil
-		}
-		now := d.now()
-		if ok, err := tx.SetChangeHead(review.HeadMove{ID: id, FromHead: c.HeadOID, Head: p.head, Base: p.base}, now); err != nil {
-			return err
-		} else if !ok {
-			return errRetry
-		}
-		ths, err := tx.Threads(id)
-		if err != nil {
-			return err
-		}
-		for _, th := range ths {
-			// A GitHub thread's position and outdated are GitHub's: only the sync
-			// writes them (design.md 2.4 の 4).
-			if th.Anchor == nil || th.Outdated || th.IsGitHub() {
-				continue
-			}
-			pl, ok := p.moved[th.ID]
-			if !ok {
-				return errRetry // made while git was read
-			}
-			if r, ok := p.touch[th.ID]; ok && r.checked != "" {
-				if err := tx.PutTouched(th.ID, r.touched, r.checked); err != nil {
-					return err
-				}
-			}
-			if !pl.place(&th) {
-				continue
-			}
-			if err := tx.UpdateThread(th); err != nil {
+		if r, ok := p.touch[th.ID]; ok && r.checked != "" {
+			if err := tx.PutTouched(th.ID, r.touched, r.checked); err != nil {
 				return err
 			}
 		}
-		if p.theirs {
-			return nil
+		if !pl.place(&th) {
+			continue
 		}
-		return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
-	})
+		if err := tx.UpdateThread(th); err != nil {
+			return err
+		}
+	}
+	if p.theirs {
+		return nil
+	}
+	return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
 }
 
 // touchLocal checks the commits of change id's local line threads (ths) that are not

@@ -37,6 +37,7 @@
       kind_review_pr: "レビューを送る",
       kind_edit_pr: "題と本文の書き換え",
       kind_link_pr: "PR を取り込む",
+      kind_align_base: "base を合わせる",
       st_waiting: "承認待ち",
       st_excluded: "外した",
       st_changed: "中身が変わった",
@@ -57,6 +58,7 @@
       failed: "失敗しました ({0})",
       join: "・",
       sum_link: "PR #{0} ({1} → {2}) と結ぶ",
+      sum_align: "base {0} → {1} に合わせる",
       sum_push: "push {0} コミット → {1}",
       repos_count: "登録した {0} のリポジトリ",
       waiting_n: "承認待ち {0}",
@@ -128,6 +130,21 @@
       sends: "送るもの",
       link_sends: "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます",
       link_how: "案を捨てるのは TUI の B の画面の d で行います",
+      align_base: "base",
+      align_base_moved: "{0} → {1} (GitHub で変えられた)",
+      align_head_same: "{0} (GitHub と同じ)",
+      align_head_moved: "手元 {0} / GitHub {1} (分かれています。TUI の b の画面にコマンドがあります)",
+      align_diff: "差分",
+      align_diff_size: "+{0} −{1} → +{2} −{3}",
+      align_diff_unknown: "新しい base のコミットが手元に無いので、まだ分かりません (承認のときに取ってきます)",
+      align_mixed: "合わせると、前の base の下にあったコミットが差分に入ります。ブランチを新しい base に載せ直すと消えます",
+      align_threads: "スレッド",
+      align_threads_n: "{0} 件の位置を読み直します。古くなるもの {1} 件",
+      align_outdated: "古くなる",
+      align_more: "ほか {0} 件",
+      align_dropped: "捨てる承認",
+      align_dropped_n: "送っていない承認 {0} 件 ({1}) を捨てます。合わせたあとで承認し直します",
+      align_sends: "GitHub には何も送りません。この変更の base と差分の起点を変え、PR との結び付きを署名し直します",
       picking: "選びを当てています…",
       picks_head: "選び (この画面の中だけ。保存しません)",
       agent_mark: "  [agent の案]",
@@ -262,6 +279,7 @@
       kind_review_pr: "Send the review",
       kind_edit_pr: "Rewrite of the title and body",
       kind_link_pr: "Take in the PR",
+      kind_align_base: "Align the base",
       st_waiting: "waiting",
       st_excluded: "excluded",
       st_changed: "changed",
@@ -282,6 +300,7 @@
       failed: "failed ({0})",
       join: ", ",
       sum_link: "link with PR #{0} ({1} → {2})",
+      sum_align: "align the base {0} → {1}",
       sum_push: "push {0} commits → {1}",
       repos_count: "{0} registered repositories",
       waiting_n: "{0} waiting",
@@ -353,6 +372,21 @@
       sends: "Sends",
       link_sends: "Nothing is sent to GitHub: this change is linked to the PR (signed), and the PR is taken in right after the approval",
       link_how: "drop the proposal with d on the TUI's B screen",
+      align_base: "Base",
+      align_base_moved: "{0} → {1} (changed on GitHub)",
+      align_head_same: "{0} (the same as on GitHub)",
+      align_head_moved: "here {0} / GitHub {1} (they went apart; the TUI's b screen has the commands)",
+      align_diff: "Diff",
+      align_diff_size: "+{0} −{1} → +{2} −{3}",
+      align_diff_unknown: "not known yet: the new base's commit is not here (it is fetched when you approve)",
+      align_mixed: "once aligned, commits that were under the earlier base get in the diff; they go away when the branch is put on the new base",
+      align_threads: "Threads",
+      align_threads_n: "{0} read again for their places; {1} go out of date",
+      align_outdated: "Goes out of date",
+      align_more: "{0} more",
+      align_dropped: "Approvals dropped",
+      align_dropped_n: "{0} approvals not sent yet ({1}) are thrown away; approve them again once aligned",
+      align_sends: "Nothing is sent to GitHub: this change's base and where its diff starts are changed, and its link to the PR is signed again",
       picking: "putting the pick on…",
       picks_head: "Picks (this screen only; not saved)",
       agent_mark: "  [agent's proposal]",
@@ -568,6 +602,7 @@
     const s = sc.screen;
     const parts = [];
     if (s.link) parts.push(t("sum_link", s.pr_number || "?", s.link.head, s.link.base));
+    if (s.align) parts.push(t("sum_align", s.align.from, s.align.to));
     if (s.push) parts.push(t("sum_push", (s.push.commits || []).length, s.push.base || ""));
     for (const sd of s.sends || []) parts.push(sd.label);
     return parts.slice(0, 4).join(t("join"));
@@ -1002,6 +1037,27 @@
     dl(d, t("edit_how"), t("link_how"));
   }
 
+  // showAlign draws align_base (#367, openspec/changes/stacked-prs design-tui.md 8 章): what
+  // GitHub changed and what aligning changes here, each value by textContent; the branches'
+  // names came from GitHub.
+  function showAlign(d, a) {
+    const short = (o) => (o || "").slice(0, 7);
+    dl(d, t("align_base"), t("align_base_moved", a.from, a.to), true);
+    dl(d, "head", a.head + "  " + (a.head_moved ? t("align_head_moved", short(a.local_oid), short(a.github_oid)) :
+      t("align_head_same", short(a.github_oid))));
+    dl(d, t("align_diff"), a.sized ? t("align_diff_size", a.was_additions, a.was_deletions, a.additions, a.deletions) :
+      t("align_diff_unknown"));
+    if (a.mixed) dl(d, t("note"), t("align_mixed"));
+    dl(d, t("align_threads"), t("align_threads_n", a.threads || 0, (a.outdated || []).length + (a.more_outdated || 0)));
+    const out = (a.outdated || []).map((x) => x.path + ":" + x.line + "  " + x.by);
+    if (a.more_outdated) out.push(t("align_more", a.more_outdated));
+    if (out.length) dl(d, t("align_outdated"), out.join("\n") + "\n");
+    const dropped = a.dropped || [];
+    if (dropped.length) dl(d, t("align_dropped"), t("align_dropped_n", dropped.length, dropped.map((k) => word("kind_", k)).join(t("join"))));
+    dl(d, t("node_id"), a.pr_node_id);
+    dl(d, t("sends"), t("align_sends"));
+  }
+
   // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 6
   // 章): the parts are made with the DOM, their words by textContent only. A change is sent
   // to the server (POST /api/screens/pick) and the screen it returns is drawn; nothing is
@@ -1268,8 +1324,9 @@
     clear(body);
     const d = el("dl");
     dl(d, t("to"), s.repo + (s.pr_number ? " #" + s.pr_number : ""));
-    if (s.link) {
-      showLink(d, s.link);
+    if (s.link || s.align) {
+      if (s.link) showLink(d, s.link);
+      else showAlign(d, s.align);
       for (const w of s.warnings || []) dl(d, t("note"), w);
       body.appendChild(d);
       const box = $("detail-pick");

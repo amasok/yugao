@@ -100,6 +100,8 @@ var screens = []screen{
 		texts: []string{"tFFHelp"}, label: pair{"早送り", "Fast-forward"}},
 	{title: pair{"PR を結ぶ (取り込みの案)", "Linking a pull request"}, open: pair{"エージェントの取り込みの案があるとき、概要の `B`。", "`B` on the overview, when an agent proposed the link."},
 		texts: []string{"tLinkHelp"}, label: pair{"取り込み", "Link"}},
+	{title: pair{"base を合わせる", "Aligning the base"}, open: pair{"GitHub で PR の base が変わったとき、概要かダッシュボードの `b`。", "`b` on the overview or the dashboard, when GitHub changed the pull request's base."},
+		texts: []string{"tAlignHelp"}, label: pair{"base を合わせる", "Align the base"}},
 	{title: pair{"組の画面", "Group of approvals"}, open: pair{"ダッシュボードの `4 承認待ち` の `◆ 組` の帯で `enter`。", "`enter` on a `◆ group` band in the dashboard's section 4."},
 		texts: []string{"tGroupHelp", "tConfirmGroupHelp"}, label: pair{"組の画面", "Group"},
 		subs: []sub{{name: pair{"組の件", "Group item"}}}},

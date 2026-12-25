@@ -115,12 +115,13 @@ func confirmScreens() map[string]confirmScreen {
 	pub, ed, ms, lv := &pubView{}, &editView{}, &mergeView{}, &linkView{}
 	pub.pv.ChangeID, ed.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x", "chg_x"
 	return map[string]confirmScreen{
-		readmodel.ScreenPublish: pub,
-		readmodel.ScreenEdit:    ed,
-		readmodel.ScreenMerge:   ms,
-		readmodel.ScreenLink:    lv,
-		readmodel.ScreenReview:  &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}},
-		readmodel.ScreenRespond: &sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_x"}},
+		readmodel.ScreenAlignBase: &alignView{pv: readmodel.AlignBasePreview{ChangeID: "chg_x"}},
+		readmodel.ScreenPublish:   pub,
+		readmodel.ScreenEdit:      ed,
+		readmodel.ScreenMerge:     ms,
+		readmodel.ScreenLink:      lv,
+		readmodel.ScreenReview:    &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}},
+		readmodel.ScreenRespond:   &sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_x"}},
 	}
 }
 
@@ -151,11 +152,18 @@ func TestConfirmScreensShare(t *testing.T) {
 		if v.base().busy = true; !m.approvingOnTop() {
 			t.Errorf("%s: its approval running is not seen", kind)
 		}
-		// (a link's is waited for as a write: linkView)
-		if got, want := m.sendingNow(), kind != readmodel.ScreenLink; got != want {
+		// (a link's is waited for as a write: linkView; as is align_base's)
+		if got, want := m.sendingNow(), kind != readmodel.ScreenLink && kind != readmodel.ScreenAlignBase; got != want {
 			t.Errorf("%s: approving counts as sending: %v, want %v", kind, got, want)
 		}
 		c, ok := v.chosen()
+		if kind == readmodel.ScreenAlignBase {
+			// In no group: nothing of it is given to one.
+			if ok || c.screen != nil {
+				t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
+			}
+			continue
+		}
 		if !ok || c.screen == nil || c.screen.ScreenKind() != kind || c.screen.ScreenChange() != "chg_x" {
 			t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
 		}

@@ -144,10 +144,13 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 	if ov.State == "published" {
 		unverified := ov.GH != nil && ov.GH.LinkUnverified
 		switch {
-		case m.prClosed() || unverified || ov.BaseMoved != nil: // base moved: nothing is sent, X closes (#367)
+		case m.prClosed() || unverified || ov.BaseMoved != nil: // base moved: nothing is sent; b aligns it, X closes (#367)
 			items := []i18n.Text{tKeyClose}
-			if unverified {
+			switch {
+			case unverified:
 				items = append(items, tKeyRelink)
+			case !m.prClosed():
+				items = []i18n.Text{tKeyAlign, tKeyClose}
 			}
 			return whole(append(append(items, diff...), tKeyOpenPR))
 		case ov.Turn == "agent":
