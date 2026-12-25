@@ -1,6 +1,6 @@
 # 設計: 積んだ PR (`stacked-prs`)
 
-画面のモックは [design-tui.md](design-tui.md)、差分と base の選び方は [design-local.md](design-local.md)、GitHub の API・merge・PR を出す流れは [design-github.md](design-github.md)。ここは、言葉・データ・読む型・安全の決まり・段の分け方。
+画面のモックは [design-tui.md](design-tui.md)、base が変わったとき (#367) は [design-base.md](design-base.md)、差分と base の選び方は [design-local.md](design-local.md)、GitHub の API・merge・PR を出す流れは [design-github.md](design-github.md)。ここは、言葉・データ・読む型・安全の決まり・段の分け方。
 
 ## 1. 言葉
 
@@ -27,13 +27,13 @@
 | 材料 | 出どころ | 段になる条件 |
 |---|---|---|
 | 自分の変更 | store の開いている変更 (`LiveChangeByHead` と同じ範囲) | いつも |
-| 取り込んでいない自分の PR | ダッシュボードの一覧の読み込み (`MinePR`) | 開いている |
+| 取り込んでいない自分の PR | ダッシュボードの一覧の読み込み (`MinePR`) | 開いていて、head が同じリポジトリ |
 | ほかの人の PR | 同じく (`OtherPR`)・取り込んだ変更 (role theirs) | 開いていて、head が同じリポジトリ (fork でない) |
 
 - 同じ PR が変更と一覧の両方にあれば、変更を使う (今の一覧と同じ決まり)。
 - merge 済み・閉じた段は、ダッシュボードが薄く残す間 (今の 24 時間) だけ段として数える。消えて 1 枚になれば、重なりの表示もなくなる。
 - 土台は、いちばん下の段の base。既定のブランチでなくてもよい。
-- 材料は、ダッシュボードと概要が既に読んでいるものだけ。重なりを作るために git も GitHub も呼ばない。
+- 一覧の型に、今は無い欄を足す: `OtherPR` に head・base の名前・fork かどうか・head の oid、`MinePR` に fork かどうか・head の oid。一覧の問い合わせ (`github/others.go` の `pullFields`) は head・base の名前と `isCrossRepository` を既に読んでいるので、足すのは `headRefOid` と stack の欄だけ。**問い合わせの回数は増やさず、重なりを作るために git は呼ばない。**
 
 ### 2.2 GitHub の stack
 
@@ -53,21 +53,36 @@ GitHub の stack にあるのに base がつながらない (読み込みの途�
 
 ## 3. データ
 
-### 3.1 足す列 (マイグレーション。番号は取り込む順にリーダーが決める。今は 35 まで)
+### 3.1 足す列と表 (マイグレーション。番号は取り込む順にリーダーが決める。今は 35 まで)
 
-| 表 | 列 | 中身 | 足す段 |
+| 表 | 足すもの | 中身 | 段 |
 |---|---|---|---|
-| `changes` | `remote_base` TEXT NOT NULL DEFAULT '' | 最後の取り込みで GitHub が返した base。手元の `base_branch` と同じなら空 | 1 |
+| `web_approvals` | `kind` の CHECK に `align_base` (表の作り直し) | ブラウザで base を合わせた記録 | 2 |
 | `changes` | `under_oid` TEXT NOT NULL DEFAULT '' | 下の段の head のうち、この段の履歴に入っていると最後に確かめたもの | 3 |
-| `changes` | `stack_number` INTEGER NOT NULL DEFAULT 0・`stack_position`・`stack_size` | 最後の取り込みで読んだ GitHub の stack (無ければ 0) | 3 |
-| `operations` | `request_ref` TEXT NOT NULL DEFAULT '' | 非同期の merge の依頼の番号 (uuid)。ほかの種類では空 | 8 |
+| `changes` | `stack_number`・`stack_position`・`stack_size` INTEGER NOT NULL DEFAULT 0 | 最後の取り込みで読んだ GitHub の stack (無ければ 0) | 3 |
+| `outbox` | `state` の CHECK に `waiting`、`request_ref` TEXT NOT NULL DEFAULT '' (表の作り直し) | 非同期の merge の結果待ちと、依頼の番号 (uuid) | 8 |
+| `outbox_layers` (新しい表) | `op_id`・`change_id`・`position` | 段をまたぐ操作が、どの変更の話か (design-github.md 3.2) | 8 |
+| `outbox` | 承認と操作の種類の CHECK に `publish_stack` (表の作り直し) | 2 枚以上を出す操作 | 9 |
+
+表を作り直すマイグレーションは、既にある行・署名・指紋が変わらないことをテストする。
 
 - **親の列は足さない。** 上下は 2.1 の決まりで毎回引く。列で持つと、ブランチの名前を変えた・変更を閉じた・PR を結び直したときに直す所が増え、ずれたときにどちらが正しいか決められない。
-- `under_oid` は「下が変わった」の判定と、積み直しのコマンドの材料。読み直し (`refresh`・取り込み) のとき、下の段の `head_oid` がこの段の head の祖先なら、その値に書き換える。祖先でなければ**前の値を残す**。
-  - 下が変わった ⇔ 下の段の `head_oid` ≠ この段の `under_oid` (どちらも空でないとき)。git を呼ばずに比べられる。
-  - 積み直しのコマンドは `git rebase --onto <下のブランチ> <under_oid>`。`base_oid` (merge-base) では足りない: 下が rebase・amend されると merge-base が前に戻り、前の下の段のコミットまで載せ直してしまう。
-  - 下の段が store に無い (一覧だけの PR) ときは、一覧の `headRefOid` を下の head として使う。
-- GitHub から来た値 (`remote_base`・stack の土台の名前) は、store の driver の termsafe を通る。ブランチの名前として使う前に `CheckBranch` を通す。
+- **base が変わったことも列にしない。** 取り込みが書く `pr_snapshots.base_branch` と `changes.base_branch` の違いで引く (design-base.md 2 章。文の中では `remote_base` と呼ぶ)。
+- `under_oid` は「積み直しが要る」の判定と、積み直しのコマンドの材料。読み直し (`refresh`・取り込み) のときに決める。
+  - 下の段があり、その `head_oid` がこの段の head の祖先 → その値に書き換える。祖先でなければ**前の値を残す**。
+  - 下の段が無い (base が土台) → 空でない `under_oid` が、head の祖先でない (積み直された) か、base の先頭の祖先 (もう土台に入っている) なら空にする。どちらでもなければ残す。
+  - base を合わせるときは書き換えない (design-base.md 5 章)。
+- **積み直しが要る (`Stale`)** と、そのわけ:
+
+  | わけ | 条件 |
+  |---|---|
+  | `lower_added`・`lower_rewritten` | 下の段があり、その `head_oid` ≠ `under_oid` (前の head が下の履歴に残っていれば added、無ければ rewritten) |
+  | `lower_landed` | 下の段が無く、`under_oid` が空でなく、`base_oid` ≠ `under_oid` (下が squash・rebase で土台に入ったのに、この段はまだ前の下の段の上にある) |
+  | `unknown_lower` | `under_oid` が空 (この変更より前からある変更) で、下の段の `head_oid` ≠ `base_oid`。コマンドは `under_oid` なしの形にする |
+  | `trunk_moved` | GitHub の stack で、土台が先へ進み、GitHub が積み直しを求めている (取り込みで読む PR の merge の状態が「遅れている」)。積み直しの画面は「GitHub で積み直す」を先に出す |
+
+  判定は store の値の比べだけで、画面を描くたびに git を呼ばない。積み直しのコマンドは `git rebase --onto <載せる先> <under_oid>`。`base_oid` (merge-base) では足りない: 下が rebase・amend されると merge-base が前に戻り、前の下の段のコミットまで載せ直してしまう。
+- GitHub から来た値 (snapshot の base・stack の土台の名前) は、store の driver の termsafe を通る。ブランチの名前として使う前に `CheckBranch` を通す。
 
 ### 3.2 読む型 `readmodel.Stack`
 
@@ -92,7 +107,8 @@ type StackLayer struct {
     Link     string        // 下とのつなぎ: github / base / "" (いちばん下)
     State    string        // before_pr / open / approved / changes_requested / merged / closed
     CI       string
-    Here, Elsewhere, Stale, BaseMoved bool // 見ている段 / 薄い行 / 積み直しが要る / base が変わった
+    Here, Elsewhere, BaseMoved bool // 見ている段 / 薄い行 / base が変わった
+    Stale    string        // 積み直しが要るわけ (3.1。要らなければ "")
     Counts   …             // 一覧の行と同じ印 (未読・自分の番・案)
 }
 type StackNext struct {
@@ -107,15 +123,18 @@ type StackNext struct {
 
 | 順 | `Kind` | 条件 (自分の重なり) | 案内するキー |
 |---|---|---|---|
-| 1 | `align_base` | 見ている段の `remote_base` が空でない | `b` |
-| 2 | `restack` | 見ている段か、その下の自分の段が `Stale` | `b` |
-| 3 | `reply` | 見ている段に、返事をしていない指摘がある | `S`・`enter` |
-| 4 | `publish` | 見ている段か、その下に PR を出していない段がある | `P` |
-| 5 | `wait_lower` | 下の段が承認待ち・CI 待ち | なし |
-| 6 | `merge` | いちばん下から見ている段まで merge できる (つないだだけなら、見ている段がいちばん下のとき) | `M` |
+| 1 | `align_base` | 見ている段の base が GitHub で変わった | `b` |
+| 2 | `fix_base` | 見ている段の base のブランチが、merge 済みの PR のもの (下を merge したのに base が付け替わっていない) | `o` (GitHub で base を変える。そのあと 1 になる) |
+| 3 | `restack` | 見ている段か、その下の自分の段が `Stale` | `b` |
+| 4 | `reply` | 見ている段に、返事をしていない指摘がある | `S`・`enter` |
+| 5 | `publish` | 見ている段か、その下に PR を出していない段がある | `P` |
+| 6 | `wait_lower` | 下の段が承認待ち・CI 待ち | なし |
+| 7 | `merge` | いちばん下から見ている段まで merge できる (つないだだけなら、見ている段がいちばん下のとき) | `M` |
 | — | `none` | どれでもない | |
 
-ほかの人の重なりでは、あなたから見たものにする: `reply` (あなたの指摘に返事が来た)、`review_lower` (下にまだ見ていない段がある。勧めるだけで、どの段からでも見られる)、`none`。
+- `fix_base` は、取り込んだ変更の中に「base のブランチを head にする merge 済みの変更」があるとき (薄く残る 24 時間の間) と、merge の準備が GitHub で見つけたとき (design-local.md 2 章) に立つ。
+- GitHub の stack の `merge` は、段 8 が入るまで「GitHub で merge する (`o`)」と案内する (yugao からはまだ merge できないため)。
+- ほかの人の重なりでは、あなたから見たものにする: `align_base` (同じ)、`reply` (あなたの指摘に返事が来た)、`review_lower` (下にまだ見ていない段がある。勧めるだけで、どの段からでも見られる)、`none`。
 
 ### 3.3 どこに載せるか
 
@@ -129,27 +148,7 @@ type StackNext struct {
 
 ## 4. #367: base が GitHub で変わったとき
 
-### 4.1 段 1 (抜け出せるようにする)
-
-- `ghsync/importer.go` の `checkRead`: base の名前の違いを `BranchChangedError` にしない。`PRRead` に GitHub の base (`RemoteBase`) を入れて返す。PR の番号・node id・head の名前・リポジトリの違いは、今までどおり断る。
-- `app/sync.go` (`syncRead`・`apply`): 取り込みを最後まで進め (状態・スレッド・CI)、`changes.remote_base` に書く。base が戻っていれば空にする。
-- **`remote_base` が空でない間は、GitHub に書く操作の準備と送信を断る** (返信・レビュー・題と本文・merge・依頼)。わけは「GitHub で base が `<新>` に変わりました。base を合わせてから送ります」。既に承認済みで送っていない操作も送らない (保留にして、合わせたあと作り直しを案内する)。前の base で見た差分に付けた承認を、別の base の PR に使わないため。
-- 閉じる (`X`) は、取り込めるようになるので今の条件のまま通る (GitHub で閉じた・merge 済みなら閉じられる)。開いたままでも、ローカルの変更として閉じる道 (今の `X` の確かめ) は変えない。
-- 画面: 概要の GitHub の欄と一覧の行に `⚠ base が main に変わった`。CLI・MCP は変更の `base_moved: {from, to}`。
-- 署名した結び付き (`PRLink`。base を含む) は、この段では書き換えない。照合は「base 以外が合う」ことを確かめ、base の違いは `remote_base` として扱う。
-
-### 4.2 段 2 (`b` で合わせる)
-
-手元の記録を GitHub に合わせる。**GitHub には何も送らない**が、結び付きの署名を作り直すので、ユーザーの承認にする (結び直し `approve_link` と同じ扱い。TUI とブラウザ。agent はできない)。
-
-1. 開くとき GitHub を読み直し、base がまだ違うことを確かめる (戻っていれば「合っています」で終わる)。
-2. 画面に、前と後の base・head、わけ (下の PR が merge された / GitHub で変えられた)、合わせたあとの差分の大きさ、古くなるスレッド、使えなくなる承認を出す (design-tui.md 8 章)。
-3. `y`: 1 つのトランザクションで、`base_branch` を新しい base に、`base_oid`・`under_oid` を計算し直し、スレッドの位置を今の差分で読み直し ([ADR 0105](../../../docs/design/adr/0105-anchor-and-outdated.md) の古くなる扱い)、この変更の送っていない承認を取り消し、結び付きに署名し直し、`remote_base` を空にする。
-4. 指紋: 変更の id・PR の番号と node id・head の名前・**前の base と新しい base**・承認する人。承認の直前に GitHub をもう一度読み、新しい base が画面と同じでなければ断る。
-
-新しい base は GitHub が返したものだけで、ユーザーも agent も選べない。手元にそのブランチの参照が無いときは、合わせる前に fetch を案内して断る (差分を作れないため)。
-
-GitHub が積み直した (head も変わった) ときは、合わせたあとに「手元のブランチが前の下の段の上にある」ことを積み直しの画面と同じコマンドで案内する。早送り (`F`) は、履歴が分かれているので今までどおり断る。
+[design-base.md](design-base.md)。段 1 で「取り込める・送らない・抜け出せる」、段 2 で「`b` で合わせる (ユーザーの承認)」。
 
 ## 5. 差分
 
@@ -159,12 +158,14 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 
 | 操作 | 承認 | 指紋に入れるもの | 送る直前の照合 |
 |---|---|---|---|
-| base を合わせる | ユーザー (TUI・ブラウザ) | 4.2 の 4 | GitHub の base が画面と同じ |
-| 2 枚以上を出す | 全部の段を見たあとの `y` 1 回 | 段ごとの今の指紋 (push 先・base と base の oid・head と head の oid・題・本文・draft) を下から順に並べたもの + stack にするか + 足す先の stack の番号 | 段ごとに今の PR を出す照合。上の段は、下の段が今できた PR であること |
-| 正式な stack の merge | `y` 1 回 | stack の番号・土台・入れる段を下から順に (PR の番号・node id・head のブランチ・head の oid)・方法・片付け・承認する人 | GitHub の stack を読み直し、下から選んだ段までの並び・head・開いていることが同じ |
+| base を合わせる | ユーザー (TUI・ブラウザ) | design-base.md 4 章の 3 | GitHub の base と head が画面と同じ・前の署名が正しい |
+| 2 枚以上を出す | 全部の段を見たあとの `y` 1 回。操作は 1 つ (`publish_stack`) | 段ごとの PR を出す指紋の材料 (push 先・base と base の oid・head と head の oid・題・本文・draft・依頼) を下から順に + stack にするか + 足す先の stack の番号 | 段ごとに、今の PR を出す照合。上の段は、GitHub の下のブランチが承認した oid であること |
+| GitHub の stack の merge | `y` 1 回。操作は 1 つ | stack の番号・土台・入れる段を下から順に (PR の番号・node id・head のブランチ・head の oid)・方法・片付け・承認する人 | GitHub の stack を読み直し、下から選んだ段までの並び・head・開いていることが同じ |
 | つないだだけの merge | 今の merge (1 枚) | 今のまま | 今のまま + design-local.md 2 章の守り |
 
 - 1 枚の merge・1 枚の PR を出す指紋は変えない (今ある固定値のテストがそのまま通る)。
+- **まとめて出す・まとめて merge する段は、全部が自分の PR (自分の変更) で、yugao に取り込んであるものに限る。多くて 10 枚。** ほかの人の段・取り込んでいない段が入るときは、わけを言って断る (「下の #364 を先に開きます」「#364 は octocat の PR です。GitHub で merge します」)。今の merge も自分の PR だけ (`OpApproveMerge`)。
+- 段をまたぐ操作は、入っている変更のどれから見ても「進んでいる操作」として見え、終わるまで、その変更の別の承認 (返信・push・merge) を作れない (design-github.md 3.2)。
 - 途中で失敗したときと、状態があいまいなときの扱いは design-github.md 3・4 章。どれも GitHub を読んで自動で照合し、ユーザーに「送れましたか」と聞かない。
 - 積み直し・base を変える (PR の前) は GitHub にも git にも書かないので、承認は要らない。
 
@@ -179,7 +180,7 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 ### 6.2 今の決まりとの関係
 
 - [ADR 0102](../../../docs/design/adr/0102-one-fix-one-commit.md) (公開した履歴は書き換えない): yugao は rebase も force push もしない。積み直しは、ユーザーが選んだときに agent に頼む・コマンドを写す・GitHub で開く、のどれか。agent に頼むのは手元の rebase までで、push はユーザーが打つ。ADR 0102 に、この例外 (ユーザーが積み直しを頼んだとき) を書き足す。
-- [ADR 0103](../../../docs/design/adr/0103-github-api.md) (GitHub には GraphQL だけ): stack を作る操作と非同期の merge は REST にしか無い。ADR 0103 の「REST が要る操作が出たら書き直す」に従い、段 8 で書き直す (REST は、この 2 つの用途の決まったパスだけ)。
+- [ADR 0103](../../../docs/design/adr/0103-github-api.md) (GitHub には GraphQL だけ): stack を作る操作と非同期の merge は REST にしか無い。ADR 0103 の「REST が要る操作が出たら書き直す」に従い、段 8a で書き直す (REST は、この 2 つの用途の決まったパスだけ)。
 - ユーザーに判断を押し付けない: `b` がどの画面を開くか (合わせる / 積み直し / base を変える) は yugao が決める。
 
 ## 7. merge の守り・始めるとき・base を変える
@@ -192,18 +193,20 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 
 | 段 | 中身 | 書き込み | 大きさ |
 |---|---|---|---|
-| 1 | #367: 取り込みを止めない・送るのを止める・閉じられる・知らせる | store | 中 |
-| 2 | #367: `b` で base を合わせる (承認の種類を 1 つ足す。TUI・ブラウザ) | store・署名 | 中〜大 |
-| 3 | 重なりを読む: 2 章の決まり、`under_oid`・stack の列、GitHub の stack の読み込み、`readmodel.Stack`、CLI・MCP | store | 中 |
-| 4 | 重なりを見せる (TUI): ダッシュボード・プレビュー・位置の行・概要・`J`/`K`・狭い幅 | なし | 大 |
+| 1 | #367: 取り込める・送る直前に base を見る・開いたままでも閉じられる・知らせる | store | 中 |
+| 2 | #367: `b` で base を合わせる (承認の種類を 1 つ足す。TUI・ブラウザ・ほかの人の PR) | store・署名 | 中〜大 |
+| 3 | 重なりを読む: 2 章の決まり、`under_oid`・stack の列、一覧の欄、GitHub の stack の読み込み、`readmodel.Stack`、CLI・MCP | store | 中 |
+| 4a | 重なりを見せる: ダッシュボード・プレビュー・狭い幅 | なし | 中 |
+| 4b | 重なりを見せる: 位置の行・概要・`J`/`K` | なし | 中 |
 | 5 | 差分: `↑ #n`・main から全部・同じ行へ | なし | 中 |
 | 6 | 積み直しの画面 (`b`) と、merge の守り | なし | 中 |
 | 7 | 始める画面の base の候補・一緒に始める・base を変える (TUI・CLI・MCP) | store | 中 |
-| 8 | 正式な stack の merge (REST・非同期・片付け・merge のあとの知らせ・ブラウザ) | GitHub | 大 |
+| 8a | GitHub の stack の merge: REST・段をまたぐ操作・頼む・結果を見る・変更を閉じる (片付けなし、TUI だけ) | GitHub | 大 |
+| 8b | 同じく: 段ごとの片付け・merge のあとの知らせ・ブラウザ | GitHub・手元 | 中 |
 | 9 | 2 枚以上を出す・stack を作る (ブラウザも) | GitHub | 大 |
 | 10 | 使う人向けの文書 (手引き・キー・CLI・MCP、日英) と archive | なし | 小 |
 
-段 4 が大きすぎれば、4a (ダッシュボードとプレビュー) と 4b (タブ・概要・`J`/`K`) に分ける。段 8 と 9 は、段 3 が入っていれば順を入れ替えられる。
+段 1 と 2 は同じリリースに入れる。段 9 は 8a のあと (段をまたぐ操作の仕組みを使う)。
 
 ## 9. 選ばなかった案
 
@@ -211,10 +214,9 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 - **base の違いを取り込みで自動で合わせる** (確認なし): スレッドが古くなり、承認が消える。署名した結び付きも変わるので、ユーザーが 1 回見て `y` を押す形にする。違いを見つけて知らせる所までは自動。
 - **agent が base を合わせる**: 結び付きの署名はユーザーの鍵。agent には状態 (`base_moved`) と「次」(`align_base`) を返すだけにする。
 - **yugao が rebase する**: ADR 0102。ぶつかったときの直し方を yugao が持つことにもなる。
-- **正式な stack でも `mergePullRequest` を 1 枚ずつ**: GitHub が断る (design-github.md 1 章)。
 - **つないだだけの重なりを、下から順に 1 枚ずつ自動で merge**: 1 枚目のあと GitHub が上の base を付け替えるのを待って取り込み直す流れになり、途中で止まったときの状態が多い。ユーザーの決めたとおり、いちばん下の 1 枚だけにする。
-- **段を移るキーを `]s`/`[s`**: 2 回押すことになる。ユーザーが `J`/`K` に決めた。
-- **`↑ #n` を全部のファイルで先に計算**: 大きな変更で重い。開いたファイルだけにする。
+- **承認の組 (`approval-groups`) で 2 枚以上を出す**: 組は agent が作るもので、署名は操作ごと。送る順を止める単位も承認ごとなので、下が失敗しても上へ進んでしまう。段の並びを持つ 1 つの操作にする。
+- **base が変わったことを列で持つ**: 取り込みの snapshot に同じ値がある。
 - **つないだだけの PR をあとから stack にする操作・stack から外す操作**: GitHub の画面でできる。要る人が出てから足す。
 
 ## 10. まだ分からないこと (本物の GitHub では試していない)
@@ -223,13 +225,13 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 
 | 何が | 影響 | 分からないままのときの扱い |
 |---|---|---|
-| GraphQL の `PullRequest.stack`・`stackEntry` の欄の名前 | 段 3 | 欄の名前が違えば読む問い合わせだけ直す。読めなければ REST の一覧 (`GET …/stacks?pull_request=n`) に替える |
 | stack の機能が使えないリポジトリで、作るときに返るもの | 段 9 | 404・422 は「stack にできなかった」として PR は残し、つないだだけにする |
-| 非同期の merge が、下の段の head を何で照合するか (`sha` はいちばん上の段だけ) | 段 8 | 送る直前に全部の段の head を読み直す。merge のあと、段ごとの merge された head を承認した値と比べ、違えば目立つ形で知らせる (design-github.md 3.4) |
-| 下の段を merge したあと、GitHub が残りのブランチを書き換える (head が変わる) かどうか・方法ごとの違い | 段 2・8 | head が変わっても変わらなくても、取り込みが `remote_base` と head の違いを見つけて `b` へ案内する |
-| つないだだけのとき、下のブランチを消すと上の PR の base が付け替わること | 段 6・1 | 付け替われば 4 章、付け替わらなければ design-local.md 2 章の守りが止める |
-| merge queue が必須のリポジトリ | 段 8 | 扱わない。直接の merge を頼み、断られたら失敗の文を出す |
-| 非同期の merge の失敗の文の形 | 段 8 | `clip` と termsafe を通して、そのまま 1 行で出す。文で分岐しない |
+| 非同期の merge が、下の段の head を何で照合するか (`sha` はいちばん上の段だけ) | 段 8a | 送る直前に全部の段の head を読み直す。merge のあと、段ごとの merge された head を承認した値と比べ、違えば目立つ形で知らせる (design-github.md 3.4) |
+| 下の段を merge したあと、GitHub が残りのブランチを書き換える (head が変わる) かどうか・方法ごとの違い | 段 2・8 | head が変わっても変わらなくても、取り込みが base と head の違いを見つけて `b` へ案内する |
+| 土台が進んだ GitHub の stack を、PR の merge の状態のどの値で見分けられるか | 段 3 | 見分けられなければ `trunk_moved` を出さず、merge の結果の失敗の文で知らせる |
+| つないだだけのとき、下を merge したあと上の PR の base が付け替わるか (リポジトリの「ブランチを自動で消す」設定による。yugao の片付けは、開いた PR の base になっているブランチを消さない) | 段 6・1 | 付け替われば `align_base`、付け替わらなければ `fix_base` (GitHub で base を変える) |
+| merge queue が必須のリポジトリ | 段 8a | 扱わない。直接の merge を頼み、断られたら失敗の文を出す |
+| 非同期の merge の失敗の文の形 | 段 8a | `clip` と termsafe を通して、そのまま 1 行で出す。文で分岐しない |
 
 ## 11. 決めたこと (2026-12-25 ユーザー)
 
@@ -245,4 +247,6 @@ GitHub が積み直した (head も変わった) ときは、合わせたあと�
 |---|---|---|---|
 | A | PR の前の変更の base を、agent (CLI・MCP) も変えられるか | (1) 変えられる (2) ユーザーだけ | (1)。今も agent は始めるときに base を選べる。GitHub にも署名にも触れない |
 | B | 枝分かれの見せ方 | (1) 2.3 のとおり片方だけつなぎ、もう片方は下を薄い行で出す (2) 枝分かれした所から上は重なりにしない | (1)。どの段も「下に何があるか」が分かる |
-| C | merge の確認で、段を減らす・増やすのをブラウザ (`yugao web`) でもできるようにするか | (1) 段 8 で入れる (2) ブラウザは「今の段まで」の固定 | (1)。TUI とそろえる。片付けの選びと同じ仕組みで足せる |
+| C | merge の確認で、段を減らす・増やすのをブラウザ (`yugao web`) でもできるようにするか | (1) 段 8b で入れる (2) ブラウザは「今の段まで」の固定 | (1)。TUI とそろえる。片付けの選びと同じ仕組みで足せる |
+| D | つないだだけの重なりで下を merge したあと、上の PR の base が merge 済みのブランチのまま残ったとき | (1) GitHub で base を変えるよう案内する (`o`)。変わったら `b` で合わせる (2) yugao から base を変える承認を足す (段を 1 つ足す) | (1)。まず案内だけで出し、手間が多ければ (2) を別の Issue で足す。GitHub の stack なら GitHub が付け替えるので起きない |
+| E | まとめて merge する段に、ほかの人の PR が入るとき | (1) 断って GitHub へ案内する (2) 作者を見せて認める | (1)。今も yugao はほかの人の PR を merge しない |

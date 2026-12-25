@@ -1,6 +1,6 @@
 # 作業: 積んだ PR (`stacked-prs`)
 
-1 段 = 1 PR。ブランチは `stacked-prs-<段>`。順に取り込む (段 8 と 9 は入れ替えてよい)。
+1 段 = 1 PR。ブランチは `stacked-prs-<段>`。順に取り込む。段 1 と 2 は同じリリースに入れる。段 9 は 8a のあと。
 
 どの段も、終わりの条件に次を含める。
 - `gofmt -l ./cmd ./internal` が空、`go build ./... && go vet ./...`、変えたパッケージのテスト (`internal/tui`・`internal/wire` は `-run` で絞る) が通る。
@@ -8,54 +8,61 @@
 - 人に見せる文は `internal/i18n` の組 (日本語と英語)。GitHub から来た文字列は termsafe を通す。
 - 重なりの無い変更では、画面の描画・JSON・指紋が変わらない (今あるテストの期待を変えずに通す)。
 - 画面を変える段は、デザインカンプとの照合をレビューに入れる (design-tui.md 12 章の違いは、わけを確かめる)。
-- GitHub か store に書く段 (1・2・3・7・8・9) は、セキュリティの観点を入れたレビューと、tester の両方。
+- GitHub か store に書く段 (1・2・3・7・8a・8b・9) は、セキュリティの観点を入れたレビューと、tester の両方。表を作り直すマイグレーションは、既にある行・署名・指紋が変わらないテストを付ける。
 
-## 1. #367: base が変わっても取り込める・閉じられる (design.md 4.1)
+## 1. #367: 取り込める・送らない・抜け出せる (design-base.md 1〜3 章)
 
-- [ ] 1.1 `internal/store/schema.go`: `changes.remote_base` を足すマイグレーション。`store/review.go` の `changeCols` と読み書き。`domain/review/review.go` の `Change.RemoteBase`
-- [ ] 1.2 `internal/ghsync/importer.go` の `checkRead`: base の名前の違いを断らず、`review.PRRead.RemoteBase` に入れる。ほかの違い (番号・node id・head・リポジトリ) は今のまま
-- [ ] 1.3 `internal/app/sync.go` (`syncRead`・`apply`): 取り込みを進めて `remote_base` を書く・戻っていれば空にする。結び付きの照合は「base 以外が合う」
-- [ ] 1.4 送るのを止める: `internal/app/approval_gate.go` (準備と送信の共通の門) に `remote_base` の確かめを足す。対象は `approval_kinds.go` の表の GitHub に書く種類すべて。承認済みで送っていない操作は保留にする (`sender.go`)
-- [ ] 1.5 読む型: `readmodel` の変更の型に `BaseMoved {From, To}`。`internal/cli/status.go`・`review.go`、`internal/mcpserver/tools.go` (`get_status`・`get_review`) が出す
-- [ ] 1.6 TUI: 概要の GitHub の欄 (`overview.go` の `overviewLines`) と一覧の行 (`dash.go` の `tallLines`・`dashColumns`) に `⚠ base が … に変わった`。取り込みの結果の 1 行 (`github.go`)
-- [ ] 1.7 テスト: 偽の GitHub で PR の base を変える → 取り込みが通る・`remote_base` が入る・返信と merge の準備が断られる・GitHub で merge 済みなら閉じられる・base を戻すと空になる。承認済みの返信が送られない
+- [ ] 1.1 `internal/ghsync/importer.go` の `checkRead`: base の名前の違いを断らず、`review.PRRead` に GitHub の base を入れる (自分の PR・ほかの人の PR)。`internal/app/theirs.go` の同じ照合も。ほかの違いは今のまま
+- [ ] 1.2 `internal/app/sync.go` (`syncRead`・`apply`): 取り込みを進め、`pr_snapshots.base_branch` に書く。`internal/domain/review` に、snapshot と変更から「base が変わった」を引く関数 (`RemoteBase`)。列は足さない
+- [ ] 1.3 送る直前: `internal/domain/outbox/respond.go` の `Seen` に base の名前、その問い合わせ (`internal/github/respond.go`・`review.go`・`text.go`・`reviewers.go` の look)、照合 (`internal/app/respond_send.go`・`review_send.go`・`edit.go`・`sender.go`。push も)。違えば送らずに取り消し、わけを残す
+- [ ] 1.4 準備で断る: `PrepareRespond`・`PrepareReview`・`PrepareEdit`・`PrepareMerge` と依頼の準備の初め
+- [ ] 1.5 抜け出す: `internal/domain/review` の `CheckClosable`・`CheckLinkable` に「base が変わった」、`internal/tui/github.go` の `X`・`B` の条件と確かめの文
+- [ ] 1.6 読む型: `readmodel` の変更の型に `BaseMoved {From, To}`。`internal/cli/status.go`・`review.go`、`internal/mcpserver/tools.go` (`get_status`・`get_review`)。`docs/cli.md`・`docs/mcp.md` (日英)
+- [ ] 1.7 TUI: 概要の GitHub の欄 (`overview.go` の `overviewLines`)、一覧の行 (`dash.go` の `tallLines`・`dashColumns`)、取り込みの結果の 1 行
+- [ ] 1.8 テスト: design-base.md 6 章の初めの 2 項目。偽の GitHub に「PR の base を変える」操作と、look が base を返すこと
 
-終わり: #367 の 3 つ (取り込み・閉じる・始め直し) が、GitHub で base を戻さずにできる。1.4 の確かめを外すとテストが落ちる (`/mutation`)。
+終わり: #367 の 3 つ (取り込み・閉じる・結び直し) が、GitHub で base を戻さずにできる。取り込みのあとに base が変わっても、承認済みの操作が送られない。1.3 の照合を種類ごとに外すとテストが落ちる (`/mutation`)。
 
-## 2. #367: `b` で base を合わせる (design.md 4.2、design-tui.md 8 章)
+## 2. #367: `b` で base を合わせる (design-base.md 4・5 章、design-tui.md 8 章)
 
-- [ ] 2.1 `internal/domain/actor`: `OpApproveAlignBase` (ユーザーだけ)。`internal/domain/outbox`: `AlignBaseDigest` (変更・PR・head・前と新しい base・承認する人)
-- [ ] 2.2 `internal/app/align_base.go`: `PrepareAlignBase` (GitHub を読み直す・差分の大きさ・古くなるスレッド・使えなくなる承認を数える)・`ApproveAlignBase` (1 つのトランザクションで `base_branch`・`base_oid`・スレッドの位置・承認の取り消し・結び付きの署名・`remote_base`)。結び付きの署名は `link_approve.go` の `linkApproval.apply` と同じ道
-- [ ] 2.3 `internal/app/approval_kinds.go` の `screenKinds` に種類を足す (組: 不可、ブラウザ: 可)。`readmodel` に `AlignBasePreview` (`Screen` を満たす)
-- [ ] 2.4 TUI: `internal/tui/align_base.go` (確認の画面。`confirm_kinds.go` の表に足す)、`b` のキー (`dash.go` の `dashKey`・`overview.go`)、`key_table.go`・`help_text.go`
-- [ ] 2.5 ブラウザ: `internal/app/webscreens.go` (`webScreenOf`)・`internal/webui/approve.go` に描画
-- [ ] 2.6 テスト: 合わせたあと取り込み・返信の準備が通る。承認の直前に GitHub の base がまた変わると断る。新しい base の参照が手元に無いと断る。agent (`agent:cli`・`agent:mcp:*`) は承認できない。前の base で作った承認が送られない。指紋の固定値
+- [ ] 2.1 `internal/domain/actor`: `OpApproveAlignBase` (ユーザーだけ)。`internal/domain/outbox` (か `review`): 指紋 (design-base.md 4 章の 3)
+- [ ] 2.2 `internal/app/align_base.go`: `PrepareAlignBase`・`ApproveAlignBase`。前の署名の確かめは `link_approve.go` の `linkVerified` と同じ確かめ、署名し直しは `linkApproval.apply` と同じ書き方。`under_oid` (段 3 のあとは) を書き換えない。ほかの人の PR の起点の作り直し (`theirs.go` の `followTheirs` の道)
+- [ ] 2.3 `internal/app/approval_kinds.go` の `screenKinds` に種類 (組: 不可、ブラウザ: 可)。`readmodel` に `AlignBasePreview` (`Screen` を満たす)
+- [ ] 2.4 TUI: `internal/tui/align_base.go` (`confirm_kinds.go` の表に足す)、`b` のキー (`dash.go` の `dashKey`・`overview.go`)、`key_table.go`・`help_text.go`。段 1 の文を「`b` で合わせる」に変える
+- [ ] 2.5 ブラウザ: マイグレーション (`web_approvals.kind` の CHECK に `align_base`。表の作り直し)、`internal/app/webscreens.go` (`webScreenOf`)・`webapprove.go`・`internal/webui/approve.go`
+- [ ] 2.6 テスト: design-base.md 6 章の残り
 
-終わり: カンプ (base) と照合済み。`ApproveAlignBase` の照合を 1 つずつ外すとテストが落ちる。
+終わり: カンプ (base) と照合済み。`ApproveAlignBase` の照合 (GitHub の base・head、前の署名、登録済みのリポジトリ、書き手) を 1 つずつ外すとテストが落ちる。
 
 ## 3. 重なりを読む (design.md 2・3 章、design-github.md 1.1)
 
 - [ ] 3.1 マイグレーション: `changes.under_oid`・`stack_number`・`stack_position`・`stack_size`
-- [ ] 3.2 `internal/github` (`prhead.go`・`pulls.go`・`others.go` の問い合わせ) に stack の欄。`domain/review` の `PRRead`・`OpenPR`・`MinePR`・ほかの人の PR の型に `StackRef {Number, Position, Size}`。値の検査 (枚数 20 まで・位置 ≦ 枚数)。偽の GitHub (`fakegithub/stacks.go`) に stack の表と欄
-- [ ] 3.3 `under_oid` の更新: `internal/app/refresh.go`・`sync.go` の読み直しで、下の段の head が祖先なら書き換える (`gitrepo` の祖先の確かめを使う)
+- [ ] 3.2 一覧と取り込みの欄: `internal/github/others.go` の `pullFields` に `headRefOid`・`stack {number size baseRefName}`・`stackEntry {position}`、`prhead.go`・`pulls.go` の PR の読み込みにも。`domain/review` の `OtherPR` に head・base・fork かどうか・head の oid、`MinePR` に fork かどうか・head の oid、`PRRead`・`OpenPR` と合わせて `StackRef {Number, Position, Size}`。`readmodel/cross.go` の対応する型。値の検査 (枚数 20 まで・位置 ≦ 枚数)。偽の GitHub (`fakegithub/stacks.go`) に stack の表と欄
+- [ ] 3.3 `under_oid` と `Stale`: `internal/app/refresh.go` (`refreshPlan`)・`sync.go` の読み直しで design.md 3.1 の決まり (祖先の確かめは `gitrepo`)。わけ 5 つ。`trunk_moved` は、取り込みで読む PR の merge の状態から
 - [ ] 3.4 `internal/domain/review/stack.go`: つなぐ決まり (同じリポジトリ・fork でない・枝分かれの選び方・輪と 20 枚の上限)。ファイルにもプロセスにも触れない純粋な関数
-- [ ] 3.5 `internal/readmodel/stack.go`: `Stack`・`StackLayer`・`StackNext`・`StackPos` と「次」の順。`internal/app/stack.go`: 変更と一覧から組み立てる (`Query.Stack(changeRef)`・一覧用)
+- [ ] 3.5 `internal/readmodel/stack.go`: `Stack`・`StackLayer`・`StackNext`・`StackPos` と「次」の順 (`fix_base` を含む)。`internal/app/stack.go`: 変更と一覧から組み立てる
 - [ ] 3.6 CLI: `internal/cli/status.go`・`review.go` の `--json` に `stack`、人向けに位置と「次」の 1 行ずつ。MCP: `get_review`・`get_status {reviews: true}`。`docs/cli.md`・`docs/mcp.md` (日英)
-- [ ] 3.7 テスト: 決まりの表 (3 枚・混ざったつなぎ目・セクションまたぎ・枝分かれ・fork・輪・merge 済みの段・絞り込み)。「次」の 6 つの順。`under_oid` (下にコミットが入る・下が rebase される・下が squash で入る)。重なりの無い変更の JSON が変わらない
+- [ ] 3.7 テスト: 決まりの表 (3 枚・混ざったつなぎ目・セクションまたぎ・枝分かれ・fork・輪・merge 済みの段・絞り込み)。「次」の順 (GitHub の stack の `merge` は、段 8a まで「GitHub で」)。`under_oid` と `Stale` (下にコミットが入る・下が rebase される・下が squash で入る・前からある変更・土台が進む)。重なりの無い変更の JSON が変わらない。一覧の問い合わせの回数が増えない
 
 終わり: CLI と MCP が、位置・段の一覧・「次」を同じ形で返す。画面は変わらない。
 
-## 4. 重なりを見せる (design-tui.md 1〜4・10 章)
+## 4a. 重なりを見せる: 一覧 (design-tui.md 1・2・10 章)
 
-- [ ] 4.1 `internal/readmodel/dash.go`: `DashRow.Stack`、薄い行の種類 `DashStackRef`、`DashRows` で重なりを続けて並べる、`SortDash` の「重なりはまとめて並べる」
-- [ ] 4.2 `internal/tui/dash.go` (`tallLines`・`dashColumns`・`line`)・新しい `dash_stack.go`: 線 (実線・点線)・位置・`⚠`・薄い行・凡例。`dash_merged.go` (`dashCounted`): 薄い行を数えない
-- [ ] 4.3 `internal/tui/dash_preview.go` (`dashPreview`・`previewLocal`): 段の一覧と「次」
-- [ ] 4.4 `internal/tui/tabs.go`: 位置の行 (5 つのタブ共通、狭い幅の短い形)
-- [ ] 4.5 `internal/tui/overview.go` (`overviewLines`)・`overview_local.go`・`overview_split.go`: 段の一覧と「次」、スレッドの見出しの「この段の分」
-- [ ] 4.6 `J`/`K`: `internal/tui/nav.go`・`history.go` (履歴に残す)・`key_table.go`・`help_text.go`・`hints.go`。移る先が無いときの 1 行
-- [ ] 4.7 テスト (偽 `fake_test.go`): カンプの 5 枚 (dash-local・dash-theirs・overview・narrow・merged の一覧) と同じ並びの描画、色なしでも線の形が違う、`J`/`K` と `H`/`L`、薄い行の `enter`
+- [ ] 4a.1 `internal/readmodel/dash.go`: `DashRow.Stack`、薄い行の種類 `DashStackRef`、`DashRows` で重なりを続けて並べる、`SortDash` の「重なりはまとめて並べる」
+- [ ] 4a.2 `internal/tui/dash.go` (`tallLines`・`dashColumns`・`line`)・新しい `dash_stack.go`: 線 (実線・点線)・位置・`⚠`・薄い行・凡例。`dash_merged.go` (`dashCounted`): 薄い行を数えない
+- [ ] 4a.3 `internal/tui/dash_preview.go` (`dashPreview`・`previewLocal`): 段の一覧と「次」
+- [ ] 4a.4 テスト (偽 `fake_test.go`): カンプの 4 枚 (Main・dash-local・dash-theirs・narrow の一覧) と同じ並びの描画、色なしでも線の形が違う、薄い行の `enter`、絞り込みで一部だけ残る
 
-終わり: カンプと照合済み。大きすぎれば 4a (4.1〜4.3) と 4b (4.4〜4.7) に分ける。
+終わり: カンプと照合済み。
+
+## 4b. 重なりを見せる: タブと概要 (design-tui.md 1・3・4 章)
+
+- [ ] 4b.1 `internal/tui/tabs.go`: 位置の行 (5 つのタブ共通、狭い幅の短い形)
+- [ ] 4b.2 `internal/tui/overview.go` (`overviewLines`)・`overview_local.go`・`overview_split.go`: 段の一覧と「次」、スレッドの見出しの「この段の分」
+- [ ] 4b.3 `J`/`K`: `internal/tui/nav.go`・`history.go` (履歴に残す)・`key_table.go`・`help_text.go`・`hints.go`。移る先が無いときの 1 行
+- [ ] 4b.4 テスト: カンプの 2 枚 (overview・narrow の概要)、`J`/`K` と `H`/`L`、取り込んでいない段へ移らない
+
+終わり: カンプと照合済み。キーの早見表 (`go run -C scripts/helpkeys . -check`) が合う。
 
 ## 5. 差分 (design-local.md 1 章、design-tui.md 5 章)
 
@@ -69,12 +76,12 @@
 
 ## 6. 積み直しの画面と merge の守り (design-tui.md 7 章、design-local.md 2 章)
 
-- [ ] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料)。コマンドの文字列は `CheckBranch`・`ValidOID` を通った値だけで作り、引用する
-- [ ] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分けに足す
-- [ ] 6.3 CLI・MCP: 変更の `stack.restack` (段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
-- [ ] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。偽の GitHub にも
+- [ ] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料: remote の名前・載せる先・`under_oid`・GitHub にある oid)。コマンドの文字列は `CheckBranch`・`ValidOID`・remote の名前の検査を通った値だけで作り、引用する
+- [ ] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分け (design-tui.md 1 章の 5 つ)
+- [ ] 6.3 CLI・MCP: 変更の `stack.restack` (わけ・段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
+- [ ] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。`fix_base` を「次」に。偽の GitHub にも
 - [ ] 6.5 `docs/design/adr/0102-one-fix-one-commit.md` に、積み直しの扱いを書き足す
-- [ ] 6.6 テスト: わけの 3 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
+- [ ] 6.6 テスト: わけの 5 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
 
 終わり: カンプ (restack) と照合済み。yugao が rebase・push を 1 度も動かさない (git の呼び出しをテストで見る)。
 
@@ -88,25 +95,35 @@
 
 終わり: カンプ (start) と照合済み。決めてほしいこと A の答えに合わせる (agent が base を変えられるか)。
 
-## 8. GitHub の stack の merge (design-github.md 2・3 章、design-tui.md 9 章)
+## 8a. GitHub の stack の merge: 頼む・結果を見る (design-github.md 2 章・3.1〜3.4、design-tui.md 9 章)
 
-- [ ] 8.1 `docs/design/adr/0103-github-api.md` を書き直す。`internal/github/rest.go` (決まったパス・ヘッダー・上限・エラーの分け方)・`stacks.go` (読む)・`merge_async.go` (頼む・結果)
-- [ ] 8.2 偽の GitHub: `fakegithub/stacks.go` に REST の 5 つのパスと、合図で結果を出す非同期の merge、stack の PR への `mergePullRequest` を断ること
-- [ ] 8.3 マイグレーション: `operations.request_ref`。`internal/domain/outbox/merge.go`: `MergePayload.Stack`・`Layers`、`MergeDigest` (今の指紋は変えない)
-- [ ] 8.4 `internal/app/merge.go`: `PrepareMerge` (入れる段・そろわない段)・`build`・`sendMerge` (読み直し・頼む・結果を見る・あいまいなときの照合)・段ごとの片付け (`cleanup.go`)。`internal/ghsync/merge.go` にポートの実装
-- [ ] 8.5 TUI: `internal/tui/merge.go` (`mergeFlow`。入れる段・`J`/`K`・残る段・待つ表示)・`merge_cleanup.go` (段ごと)・`dash_results.go` (「残り 1 枚」)
-- [ ] 8.6 ブラウザ: `webscreens.go`・`internal/webui` の merge の画面に段 (決めてほしいこと C の答えに合わせる)
-- [ ] 8.7 テスト: design-github.md 3.4 の表を 1 行ずつ (応答が切れる・uuid を書く前に落ちる・404・409・head が違う)。承認のあとに下の段へ push されたら送らない。`failed` のとき 1 枚も閉じない。段を変えると指紋が変わる。REST の宛先が偽のサーバーだけ (ほかのホスト・リダイレクトを拒む)
+- [ ] 8a.1 `docs/design/adr/0103-github-api.md` を書き直す。`internal/github/rest.go` (決まったパス・ヘッダー・上限・エラーの分け方・`strictjson` の `BytesNewer`)・`merge_async.go` (頼む・結果)、stack の段の読み込み (`stack {entries}`)
+- [ ] 8a.2 偽の GitHub: `fakegithub/stacks.go` に、合図で結果を出す非同期の merge (202・200 の 2 通り・409・`failed`)、stack の PR への `mergePullRequest` を断ること、余分な欄
+- [ ] 8a.3 マイグレーション: `outbox` の `state` に `waiting`・`request_ref` (表の作り直し)、新しい表 `outbox_layers`。`internal/domain/outbox/outbox.go` の状態と、`waiting` を取り戻さない・捨てない決まり
+- [ ] 8a.4 段をまたぐ操作: `internal/store` の `readOps` が `outbox_layers` を通すこと、段と payload が同じことの確かめ、段の変更での「進んでいる操作」の扱い (承認を作れない・閉じられない)
+- [ ] 8a.5 `internal/domain/outbox/merge.go`: `MergePayload.Stack`・`Layers`、`MergeDigest` (今の指紋は変えない)。`internal/app/merge.go`: `PrepareMerge` (入れる段・自分の取り込んだ変更だけ・そろわない段)・`build`・`sendMerge` (design-github.md 3.3 の 1〜5)・段ごとの記録 (`recordMerged`)。`internal/ghsync/merge.go` にポートの実装。送信のロックを待つ間は放す
+- [ ] 8a.6 TUI: `internal/tui/merge.go` (`mergeFlow`。入れる段・`J`/`K`・残る段・待つ表示)。片付けの段は、この段では出さない (「片付けは次の版で」ではなく、今の 1 枚ずつの片付けを merge のあとに案内する)
+- [ ] 8a.7 テスト: design-github.md 3.4 の表を 1 行ずつ。応答が切れたあとに merge が済んでいても成功になる。200 の `enqueued`。409 で `bypass_rules`・`merge_action` が違う依頼を引き継がない。承認のあとに下の段へ push されたら送らない。`failed` のとき 1 枚も閉じない。待つ間、段の変更で返信・merge の承認を作れない・ほかの変更の送信は進む。ほかの人の段・取り込んでいない段が入ると断る。段を変えると指紋が変わる。REST の宛先が偽のサーバーだけ (ほかのホスト・リダイレクトを拒む)
 
-終わり: カンプ (merge・merged) と照合済み。照合を 1 つずつ外すとテストが落ちる。
+終わり: カンプ (merge) と照合済み (片付けの枠を除く)。照合を 1 つずつ外すとテストが落ちる。
+
+## 8b. GitHub の stack の merge: 片付け・知らせ・ブラウザ (design-github.md 3.5、design-tui.md 2.2・9 章)
+
+- [ ] 8b.1 段ごとの片付け: payload の `MergeLayer.Cleanup`、`internal/app/cleanup.go`・`cleanup_remote.go` (段ごとの `delete_branch`)・`cleanup_retry.go` (base の付け替えを見てからの 1 回)。`internal/tui/merge_cleanup.go`
+- [ ] 8b.2 merge のあとの知らせ: `internal/tui/dash_results.go` (「残り 1 枚」)、merge 済みの薄い行と重なりの位置
+- [ ] 8b.3 ブラウザ: `internal/app/webscreens.go`・`webpicks.go`・`internal/webui` の merge の画面に、入れる段・残る段・段ごとの片付け (決めてほしいこと C の答えに合わせる)
+- [ ] 8b.4 テスト: 片付けは全部の段が入ってから。片付けの失敗で merge を戻さない。merge された head が承認と違う段は片付けない。いちばん上に入れた段のブランチを、付け替えのあとに消す
+
+終わり: カンプ (merge・merged) と照合済み。
 
 ## 9. 2 枚以上を出す (design-github.md 4 章、design-tui.md 6 章)
 
-- [ ] 9.1 `internal/domain/outbox`: 操作 `stack_prs` の payload と指紋。`internal/app/approval_kinds.go` に種類
-- [ ] 9.2 `internal/app/publish.go`: `Prepare` を段の並びに広げる (`PrepareStack`)・承認の組でのまとめ (`group_approve.go`・`group_digest.go`)・下から順に送る・途中の失敗で止める・`stack_prs` の送信と照合 (`internal/ghsync/sender.go`)
-- [ ] 9.3 TUI: `internal/tui/publish.go` (`pubFlow`。出す順・見た印・`s`・全部見るまで `y` を通さない)
-- [ ] 9.4 ブラウザ: 組の承認の画面 (`group_web.go`) に、出す順と stack にするか
-- [ ] 9.5 テスト: 2 枚目の push が失敗 → 1 枚目の PR は残り、続きから送れる。応答が切れても PR を 2 つ作らない。`stack_prs` が 422・404 → PR はつないだだけで見える。見ていない段があると `y` が通らない。段の中身が変わると全部の承認が外れる。`s` で外すと `stack_prs` が無い
+- [ ] 9.1 マイグレーション: `outbox` の承認と操作の種類の CHECK に `publish_stack` (表の作り直し)。`internal/domain/outbox`: payload・指紋。`internal/app/approval_kinds.go` に種類
+- [ ] 9.2 準備: `internal/app/approval_local.go` (`approvalLocal.current`) と `publish.go` (`Prepare`・`githubBase`) に「下の段が同じ承認で先に出る」段の読み方 (base は下の段の手元の head、`base_oid` は下の承認する `head_oid`)。`PrepareStack`
+- [ ] 9.3 送る: `internal/app/publish.go` (`sendPublish` に当たる所)・`internal/ghsync/sender.go`: design-github.md 4.3 の 1〜4。段ごとの記録 (`completePublish`)。stack の REST (`internal/github/stacks.go`)
+- [ ] 9.4 TUI: `internal/tui/publish.go` (`pubFlow`。出す順・見た印・`s`・全部見るまで `y` を通さない)
+- [ ] 9.5 ブラウザ: `webscreens.go`・`internal/webui` に、出す順と段ごとの中身と stack にするか
+- [ ] 9.6 テスト: 2 枚目の push が失敗 → 1 枚目の PR は残り、上の段へ進まず、続きから送れる。応答が切れても PR を 2 つ作らない。下のブランチが承認した oid でなければ上を出さない。stack が 422・404 → PR はつないだだけで見える。見ていない段があると `y` が通らない。段の中身が変わると承認が外れる。`s` で外すと stack の呼び出しが無い。下がほかの人の PR のとき
 
 終わり: カンプ (publish) と照合済み。
 
