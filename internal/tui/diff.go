@@ -850,7 +850,7 @@ func (d *diffState) moveTo(step int) int {
 func (d *diffView) shownRows(m *Model) int {
 	w, room := max(m.width, 20), m.frameRoom(d.keys(m))
 	if _, ok := m.top().(*tabsView); ok {
-		room = tabRoom(room)
+		room = m.tabRoom(room)
 		if m.convPane {
 			w, room = besideConvPane(w, room)
 		}

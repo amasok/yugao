@@ -151,6 +151,7 @@ The five tabs an open change has.
 | `esc` | to the list |
 | `y` | copy the change's PR (acme/api#52) |
 | `Y` | copy its URL |
+| `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
 
 ## Overview

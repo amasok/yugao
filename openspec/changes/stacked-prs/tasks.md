@@ -57,13 +57,13 @@
 
 ## 4b. 重なりを見せる: タブと概要 (design-tui.md 1・3・4 章)
 
-- [ ] 4b.1 `internal/tui/tabs.go`: 位置の行 (5 つのタブ共通、狭い幅の短い形)
-- [ ] 4b.2 `internal/tui/overview.go` (`overviewLines`)・`overview_local.go`・`overview_split.go`: 段の一覧と「次」、スレッドの見出しの「この段の分」
-- [ ] 4b.3 `J`/`K`: `internal/tui/nav.go`・`history.go` (履歴に残す)・`key_table.go`・`help_text.go`・`hints.go`。移る先が無いときの 1 行
-- [ ] 4b.4 テスト: カンプの 2 枚 (overview・narrow の概要)、`J`/`K` と `H`/`L`、取り込んでいない段へ移らない
-- [ ] 4b.5 ほかの人の段の「✓ 承認した」: `readmodel.StackLayer` にあなた自身のレビューの状態を持たせ、一覧のプレビューと概要の段の一覧に出す (4a は GitHub 全体の承認を出さず「まだ見ていない」「レビュー中」だけ)
+- [x] 4b.1 `internal/tui/tabs.go`: 位置の行 (5 つのタブ共通、狭い幅の短い形)
+- [x] 4b.2 `internal/tui/overview.go` (`overviewLines`)・`overview_local.go`・`overview_split.go`: 段の一覧と「次」、スレッドの見出しの「この段の分」
+- [x] 4b.3 `J`/`K`: `internal/tui/nav.go`・`history.go` (履歴に残す)・`key_table.go`・`help_text.go`・`hints.go`。移る先が無いときの 1 行
+- [x] 4b.4 テスト: カンプの 2 枚 (overview・narrow の概要)、`J`/`K` と `H`/`L`、取り込んでいない段へ移らない
+- [x] 4b.5 ほかの人の段の「✓ 承認した」: `readmodel.StackLayer` にあなた自身のレビューの状態を持たせ、一覧のプレビューと概要の段の一覧に出す (4a は GitHub 全体の承認を出さず「まだ見ていない」「レビュー中」だけ)
 
-終わり: カンプと照合済み。キーの早見表 (`go run -C scripts/helpkeys . -check`) が合う。
+終わり: カンプと照合済み。キーの早見表 (`go run -C scripts/helpkeys . -check`) が合う。設計・カンプと変えた所は [design-tui-notes.md](design-tui-notes.md)。
 
 ## 5. 差分 (design-local.md 1 章、design-tui.md 5 章)
 

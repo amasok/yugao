@@ -943,7 +943,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		o.rowAt = append(o.rowAt, len(body))
 		body = append(body, line)
 	}
-	body = append(body, rule(m.ghThreadsTitle(gh), w))
+	body = append(body, rule(m.stackThreadsTitle(m.ghThreadsTitle(gh)), w))
 	for _, th := range gh {
 		row(cut(ghThreadLine(m.lang, th, w), w))
 	}
