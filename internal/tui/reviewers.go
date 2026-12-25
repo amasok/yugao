@@ -125,7 +125,7 @@ func reviewerLine[S ~string](l i18n.Lang, name S, source string, team, selected,
 
 // reviewerText is one reviewer's row: the box (none when it cannot be picked), the name,
 // where it comes from, whether it is a team, and why it cannot be picked.
-// name is a termsafe.Text (drawn as it is), or a string of a preview not made a Text yet.
+// name is a termsafe.Text (drawn as it is), or a string made of one and the app's own words.
 func reviewerText[S ~string](l i18n.Lang, name S, source string, team, selected, canPick bool, why string) string {
 	box := "    "
 	if canPick {
