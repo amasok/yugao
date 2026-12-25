@@ -174,9 +174,6 @@ func (t *tabsView) key(m *Model, s string) tea.Cmd {
 		// and the input took y before the screen's keys (Model.key).
 		return m.copyKey(s == "Y")
 	case "S", "M":
-		if m.ov == nil || m.ov.State != "published" && !isTheirs(m.ov.BoardItem) {
-			break // (the overview says why there is nothing)
-		}
 		if cmd, ok := m.sendKey(s, t.sendRow(m)); ok {
 			return cmd
 		}

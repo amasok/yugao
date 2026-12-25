@@ -6,20 +6,18 @@
 
 **What you need**: a login with `gh auth login`, and a repository with a remote on GitHub.
 
-## 1. Open the confirmation screen
+## 1. Open what to send
 
 1. Open the change in `yugao` (`3`, then `enter` on its row).
-2. Press `P` on the overview. yugao asks GitHub, then shows the confirmation screen. Nothing has been sent yet.
+2. Press `P` on the overview. yugao asks GitHub, then opens the list of what to send on the row of the pull request. Nothing has been sent yet.
 
 ## 2. Check what will be sent
 
-From the top:
+Read the contents and put a row in with `space`. `n` goes to the next row not read, and `enter` opens the contents. What was not shown to the end is not sent.
 
-- **Push target, base and head**: is it going to the right place?
-- **Title and body**: edit them with `e` (save with `ctrl+s`).
-- **Reviewers**: add one by name with `a`. `r` goes into the list, and `space` puts one in or out.
-- **Commits to push**: a commit with `⚠` is one you have not read. `d` shows its diff.
-- **What runs on push**: git hooks and the like. Check there is nothing you do not know.
+- **The push**: where it goes and its commits. `enter` shows the diff. Check also that nothing you do not know runs on the push (git hooks and the like).
+- **The pull request**: its title and body. Edit them with `e` (save with `ctrl+s`). It goes together with the push.
+- **Requests**: who to ask for a review. Add one by name with `a`.
 
 Press `D` to make it a [draft](glossary.md#draft).
 

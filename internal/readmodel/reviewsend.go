@@ -75,6 +75,12 @@ func (p ReviewPreview) AsProposed() bool {
 	return p.FromProposal && !p.IsPending() && p.Event == ReviewApprove
 }
 
+// AsTheAgentSays reports whether approving the screen would submit the review as the kind an
+// agent proposed, whichever it is, and the user has not picked it.
+func (p ReviewPreview) AsTheAgentSays() bool {
+	return !p.EventPicked && !p.IsPending() && p.Proposal.Used() && p.Proposal.Event == p.Event
+}
+
 // Same reports whether v and o are the same proposal, all its fields, as the screen shows
 // it (false when either is nil).
 func (v *ReviewProposalView) Same(o *ReviewProposalView) bool {

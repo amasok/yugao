@@ -59,7 +59,7 @@ var keysMoved = map[string][]string{
 	"commentsTab.key":  {"c"},
 	"sendAllView.key":  {"x"},
 	"pubView.key":      {"+"},
-	"sendView.key":     {"tab"},
+	"sendView.key":     {"tab", "r"},
 }
 
 // anywhereKeys mean the same on every screen (K3): looked for in the whole key list (the

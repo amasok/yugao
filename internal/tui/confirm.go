@@ -102,7 +102,12 @@ func (v *alignView) screenOf() (string, string) { return v.pv.ChangeID, readmode
 func (v *alignView) chosen() (choice, bool)     { return choice{}, false }
 
 func (v *mergeView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenMerge }
-func (v *mergeView) chosen() (choice, bool)     { return choice{screen: v.pv}, true }
+func (v *mergeView) chosen() (choice, bool) {
+	if v.blocked != nil {
+		return choice{}, false
+	}
+	return choice{screen: v.pv}, true
+}
 
 func (v *sendAllView) screenOf() (string, string) {
 	switch {

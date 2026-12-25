@@ -100,7 +100,12 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if p.work.answered(msg) {
 		return p, nil
 	}
-	_, cmd := p.m.Update(msg)
+	var cmd tea.Cmd
+	if on, ok := msg.(onModel); ok {
+		cmd = on(p.m)
+	} else {
+		_, cmd = p.m.Update(msg)
+	}
 	p.ovRead.Store(p.m.ovRead.seq)
 	if _, ok := msg.(syncTickMsg); ok {
 		p.syncs.Add(1)
@@ -254,6 +259,58 @@ func (r *run) yAgain() {
 	r.settle()
 	r.clk.add(remoteWaitY)
 	r.key("y")
+}
+
+// onModel is run on the program's model, as one of its keys is.
+type onModel func(*Model) tea.Cmd
+
+// groupKey is the key k as enter on an item of the agent's group runs it: the screens of
+// the group's items are not S's list.
+func (r *run) groupKey(k string) {
+	r.t.Helper()
+	r.settle()
+	r.tm.Send(onModel(func(m *Model) tea.Cmd {
+		m.fromGroup = true
+		defer func() { m.fromGroup = false }()
+		cmd, _ := m.publishOverviewKey(k)
+		return cmd
+	}))
+}
+
+// readAll reads all of S's list that was not, as the user does: n to the next, and space,
+// a second apart, until each was shown to its end and is in.
+func (r *run) readAll() {
+	r.t.Helper()
+	const unseen = "見ていない"
+	for range 40 {
+		r.settle()
+		list := strings.Contains(r.screen(), "送るもの ─")
+		switch {
+		case strings.Contains(r.screen(), unseen):
+		case list:
+			return
+		default:
+			r.key("esc") // (a push is seen as its diff came on show)
+			continue
+		}
+		r.clk.add(remoteWaitY)
+		if list {
+			r.key("n")
+			r.settle()
+		}
+		r.clk.add(remoteWaitY)
+		r.key("space")
+	}
+	r.t.Fatalf("not all read:\n%s", r.screen())
+}
+
+// sendPR is P: the pull request and its push are read, and approved with one y.
+func (r *run) sendPR() {
+	r.t.Helper()
+	r.key("P")
+	r.waitFor("(PR はまだ)")
+	r.readAll()
+	r.yAgain()
 }
 
 func (r *run) typeText(s string) { r.tm.Type(s) }

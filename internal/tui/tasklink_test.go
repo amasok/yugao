@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The Asana line of the confirmation screen and t (openspec/changes/archive/2026-12-05-asana-task-link
@@ -19,7 +21,7 @@ func TestPublishTaskLinkKey(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("[x] https://app.asana.com/0/0/1203455468597469")
 	r.waitFor(".asana.json から")
 	r.waitFor("Asana のタスク: https://app.asana.com/0/0/1203455468597469")
@@ -38,7 +40,7 @@ func TestPublishTaskLinkKey(t *testing.T) {
 	}
 }
 
-// Left out with t and approved: no link is sent.
+// Left out with l on S's list and approved: no link is sent. t, the key before, only says so.
 func TestPublishTaskLinkLeftOut(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
@@ -50,10 +52,16 @@ func TestPublishTaskLinkLeftOut(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("[x] https://app.asana.com/0/0/12")
+	r.waitFor("Asana のタスク: https://app.asana.com/0/0/12")
 	r.key("t")
-	r.waitFor("[ ] 外しました")
-	r.key("y")
+	r.waitFor(tToSendMovedTask.In(i18n.Ja))
+	if !strings.Contains(r.screen(), "Asana のタスク: https://app.asana.com/0/0/12") {
+		t.Fatalf("t took the link out:\n%s", r.screen())
+	}
+	r.key("l")
+	r.waitUntil("no link", screenWait, func(s string) bool { return !strings.Contains(s, "Asana のタスク: https://") })
+	r.readAll()
+	r.yAgain()
 	r.waitFor("PR #1 を作りました")
 	if cs := f.pulls.Creates(); len(cs) != 1 || strings.Contains(cs[0].Body, "asana") {
 		t.Errorf("creates = %+v", cs)

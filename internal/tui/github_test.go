@@ -22,12 +22,13 @@ func (f *pubFixture) syncOptions() Options {
 	return o
 }
 
-// publishOnScreen makes pull request #1 from the overview.
+// publishOnScreen makes pull request #1 from the overview, as an item of the agent's group:
+// S's list would read the pull request once it is made, before the test says what is on it.
 func publishOnScreen(r *run) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.groupKey("P")
 	r.waitFor("@me として作る")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")

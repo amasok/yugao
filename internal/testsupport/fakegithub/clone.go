@@ -97,7 +97,7 @@ func (p *Pulls) clone() *Pulls {
 		noDrafts: p.noDrafts,
 		heads:    maps.Clone(p.heads),
 		// branch: a function of the test that set it (the caller sets it again)
-		// commit: the same (Commits; the caller sets it again)
+		// commit, headAt: the same (Commits, HeadsAt; the caller sets them again)
 		prs:     slices.Clone(p.prs),
 		creates: slices.Clone(p.creates),
 		now:     p.now,

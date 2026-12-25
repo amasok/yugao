@@ -17,7 +17,10 @@ type SendKind string
 
 const (
 	SendRowPush     SendKind = "push"
+	SendRowPublish  SendKind = "publish"  // the pull request made, with its title and body
 	SendRowEdit     SendKind = "edit"     // the pull request's title and body rewritten
+	SendRowReview   SendKind = "review"   // of another person's: its kind and its body
+	SendRowLine     SendKind = "line"     // a line comment of the review
 	SendRowReply    SendKind = "reply"    // to a review thread
 	SendRowComment  SendKind = "comment"  // on the conversation
 	SendRowResolve  SendKind = "resolve"  // of a thread without a reply
@@ -41,7 +44,19 @@ type SendList struct {
 	Respond   *RespondPreview
 	Edit      *EditPreview
 	Artifacts []ArtifactPreview
-	// Why nothing of the replies' part can go, however many rows it has (nil: it can).
+	// Publish is, before the pull request is made, the screen that makes it, and Review, of
+	// another person's, the screen to review: each the only one then.
+	Publish *PublishPreview
+	Review  *ReviewPreview
+	// PushFrom is, with Publish, the base's commit the push is shown from (PushDiff).
+	PushFrom string
+	// Verdict is the record that the user saw the agent's proposal of the review ("": none
+	// is there to use). The row of the review asks for it while the kind is the proposal's
+	// (AskVerdict). VerdictSeen: there is one.
+	Verdict     string
+	VerdictSeen bool
+	// Why nothing of the replies' part (before the pull request, and of another person's:
+	// nothing at all) can go, however many rows it has (nil: it can).
 	Why error
 	// Offline is why GitHub was not read: only what Sending has is known (nil: it was read).
 	Offline error
@@ -57,8 +72,9 @@ type SendRow struct {
 	Kind SendKind
 	// Key tells the row from the others of the change, and stays when the list is read again.
 	Key string
-	// At is the row's place in Respond.Replies (a reply, a comment), Respond.Resolves,
-	// Respond.Reviewers or Artifacts; -1 when its screen did not open.
+	// At is the row's place in Replies (a reply, a comment) or Resolves of Respond or Review,
+	// Reviewers of Respond or Publish, Review.Lines or Artifacts; -1 when its screen did not
+	// open.
 	At int
 	// Name is the thing as the user sees it: a thread's label, a reviewer, an artifact.
 	Name termsafe.Text
@@ -75,6 +91,10 @@ type SendRow struct {
 	// RunsDigest is, of a push, the record what runs on it asks for ("": all is usual).
 	RunsDigest string
 	RunsSeen   bool
+	// Verdict is, of a review, the record that the agent's proposal of its kind was seen, asked
+	// for while the kind is the proposal's (SendList.AskVerdict).
+	Verdict     string
+	VerdictSeen bool
 	// Picked is whether it goes: at first as design.md 3.3 has it, then as the user has it.
 	// TakenOut: the user took it out.
 	Picked, TakenOut bool
@@ -82,9 +102,18 @@ type SendRow struct {
 	Why error
 	// NeedsPush: a reply that links to a commit GitHub gets only by the push.
 	NeedsPush bool
-	// Threads counts the threads about the title and the body not resolved (an edit's).
+	// NeedsReview: a line comment (or a body set aside) out because the review it is of is
+	// (JoinReview).
+	NeedsReview bool
+	// GivenUp: the user gave up sending it, and has not written it again since.
+	GivenUp bool
+	// Threads counts the threads about the title and the body not resolved (an edit's, and
+	// the pull request's made).
 	Threads int
-	// Offer: a reviewer the settings name, or one GitHub asks already: shown, not counted.
+	// Suggested is the agent's suggestion to withdraw a line comment (nil: none stands).
+	Suggested *WithdrawSuggestion
+	// Offer: a reviewer the settings name, one GitHub asks already, or a review with nothing
+	// in it yet: shown, not counted.
 	Offer bool
 	// Memo: the user's draft set aside as a local memo.
 	Memo bool
@@ -99,6 +128,12 @@ type SendRow struct {
 // (SendItem.Aside).
 func (l SendList) Screens() []Screen {
 	var out []Screen
+	if pv, picked := l.publish(); picked {
+		out = append(out, pv)
+	}
+	if pv, picked := l.review(); picked {
+		out = append(out, pv)
+	}
 	if pv, picked := l.respond(); picked {
 		out = append(out, pv)
 	}
@@ -119,7 +154,7 @@ func (l SendList) Screens() []Screen {
 // (SendSelection.TakenOut). nil: there is no such.
 func (l SendList) TakenOut() *RespondPreview {
 	pv, picked := l.respond()
-	if picked || !slices.ContainsFunc(l.Rows, func(r SendRow) bool {
+	if l.Respond == nil || picked || !slices.ContainsFunc(l.Rows, func(r SendRow) bool {
 		return r.TakenOut && r.At >= 0 && (r.Kind == SendRowReply || r.Kind == SendRowComment)
 	}) {
 		return nil
@@ -156,9 +191,158 @@ func (l SendList) respond() (pv RespondPreview, picked bool) {
 	return pv, picked
 }
 
+// publish is the screen to make the pull request with what is picked in l, and whether it is
+// made: the push and the making go together.
+func (l SendList) publish() (pv PublishPreview, picked bool) {
+	if l.Publish == nil {
+		return pv, false
+	}
+	pv = *l.Publish
+	pv.Reviewers = slices.Clone(pv.Reviewers)
+	for _, r := range l.Rows {
+		if r.Kind == SendRowRequest && r.At >= 0 {
+			pv.Reviewers[r.At].Selected = r.Picked
+		}
+	}
+	return pv, l.makesPR()
+}
+
+// makesPR reports whether the rows of the push and of the pull request are both picked.
+func (l SendList) makesPR() bool {
+	n := 0
+	for _, r := range l.Rows {
+		if r.Picked && (r.Kind == SendRowPush || r.Kind == SendRowPublish) {
+			n++
+		}
+	}
+	return n == 2
+}
+
+// JoinPublish puts out the push and the making of the pull request unless both are picked.
+func (l *SendList) JoinPublish() {
+	if l.Publish == nil || l.makesPR() {
+		return
+	}
+	for i := range l.Rows {
+		if r := &l.Rows[i]; r.Kind == SendRowPush || r.Kind == SendRowPublish {
+			r.Picked = false
+		}
+	}
+}
+
+// Goes reports whether y sends r of l: picked and, of a request before the pull request is
+// made, that one too.
+func (l SendList) Goes(r SendRow) bool {
+	return r.Picked && (r.Kind != SendRowRequest || l.Publish == nil || l.makesPR())
+}
+
+// review is the screen to review with what is picked in l, and whether anything is. Without
+// the review's row nothing is submitted: the replies and the resolves go alone.
+func (l SendList) review() (pv ReviewPreview, picked bool) {
+	if l.Review == nil {
+		return pv, false
+	}
+	pv = *l.Review
+	pv.Lines, pv.Replies, pv.Resolves = slices.Clone(pv.Lines), slices.Clone(pv.Replies), slices.Clone(pv.Resolves)
+	if pv.Body != nil {
+		b := *pv.Body
+		b.Selected, b.Aside = false, true
+		pv.Body = &b
+	}
+	put := func(it *SendItem, r SendRow) { it.Selected, it.Aside = r.Picked, !r.Picked && !r.TakenOut }
+	for _, r := range l.Rows {
+		switch {
+		case r.Kind == SendRowReview:
+			if pv.Body != nil && r.Thread == pv.Body.ThreadID {
+				put(&pv.Body.SendItem, r)
+			}
+			if !r.Memo && !r.Picked && !pv.IsPending() {
+				pv.Event, pv.FromProposal = ReviewComment, false
+			}
+		case r.At < 0:
+			continue
+		case r.Kind == SendRowLine:
+			put(&pv.Lines[r.At].SendItem, r)
+		case r.Kind == SendRowReply:
+			put(&pv.Replies[r.At].SendItem, r)
+			pv.Replies[r.At].Resolve = pv.Replies[r.At].Resolve && r.Picked
+		case r.Kind == SendRowResolve:
+			pv.Resolves[r.At].Selected = r.Picked
+		default:
+			continue
+		}
+		picked = picked || r.Picked
+	}
+	return pv, picked
+}
+
+// AskVerdict makes the row of the review ask for the record of the agent's proposal while
+// the review is submitted as the kind it proposes and the user picked none.
+func (l *SendList) AskVerdict() {
+	pv := l.Review
+	if pv == nil {
+		return
+	}
+	for i := range l.Rows {
+		r := &l.Rows[i]
+		if r.Kind != SendRowReview || r.Memo {
+			continue
+		}
+		r.Verdict, r.VerdictSeen = "", false
+		if pv.AsTheAgentSays() {
+			r.Verdict, r.VerdictSeen = l.Verdict, l.VerdictSeen
+		}
+	}
+}
+
+// CapLines leaves out of the line comments picked by themselves those beyond what one review
+// takes; those chosen says the user picked stay and count first (nil: none was).
+func (l *SendList) CapLines(chosen func(SendRow) bool) {
+	mine := func(r SendRow) bool { return chosen != nil && chosen(r) }
+	line := func(r SendRow) bool { return r.Kind == SendRowLine && r.Picked }
+	n := 0
+	for _, r := range l.Rows {
+		if line(r) && mine(r) {
+			n++
+		}
+	}
+	for i := range l.Rows {
+		if r := &l.Rows[i]; line(*r) && !mine(*r) {
+			n++
+			r.Picked = n <= outbox.MaxReviewLines
+		}
+	}
+}
+
+// JoinReview puts out of the rows picked those that cannot go as they are: of a review made
+// and submitted at once the line comments go only with the row of the review, and that one
+// only with something in it. What is stacked on the pending review goes each alone.
+func (l *SendList) JoinReview() {
+	pv := l.Review
+	if pv == nil {
+		return
+	}
+	at := slices.IndexFunc(l.Rows, func(r SendRow) bool { return r.Kind == SendRowReview && !r.Memo })
+	if at < 0 {
+		return
+	}
+	of := &l.Rows[at]
+	in := !pv.IsPending() && pv.Event == ReviewApprove || of.Item != ""
+	for i := range l.Rows {
+		r := &l.Rows[i]
+		if i == at || r.Kind != SendRowLine && r.Kind != SendRowReview {
+			continue
+		}
+		r.NeedsReview = !pv.IsPending() && !of.Picked
+		r.Picked = r.Picked && !r.NeedsReview
+		in = in || r.Picked && !pv.IsPending()
+	}
+	of.Picked = of.Picked && in
+}
+
 // AllSeen reports whether everything of r the user is to see was seen.
 func (r SendRow) AllSeen() bool {
-	return (r.Item == "" || r.Seen) && (r.RunsDigest == "" || r.RunsSeen)
+	return (r.Item == "" || r.Seen) && (r.RunsDigest == "" || r.RunsSeen) && (r.Verdict == "" || r.VerdictSeen)
 }
 
 // SendOp is one approved operation as the list shows it.
@@ -242,6 +426,7 @@ type SendKept struct {
 	Talks int // the threads of here only
 	Memos int // the drafts set aside (in Rows, Memo)
 	Lines int // the new line comments, which one's own pull request cannot send
+	Arts  int // the artifacts proposed, which go once the pull request is made
 }
 
 // SendCount is the number at the right of the tabs (design-entry.md 2 章): from the store
