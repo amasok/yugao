@@ -96,7 +96,7 @@ func TestAlignBaseAligns(t *testing.T) {
 	f.approveRespondOnMain(t)
 	pv := f.prepare(t)
 	// (The head here is ahead of GitHub's, by the fix not pushed: a push does, no command.)
-	if pv.From != "main" || pv.To != "release" || pv.Number != 1 || pv.Repo != "octo/hello" || pv.Theirs || !pv.HeadMoved ||
+	if pv.From != "main" || pv.To != "release" || pv.Number != 1 || pv.Repo != "octo/hello" || pv.Theirs || !pv.HeadMoved || pv.HeadRel != readmodel.AlignAhead ||
 		!review.ValidFingerprint(pv.Fingerprint) || !slices.Equal(pv.Dropped, []string{readmodel.ScreenRespond}) || len(pv.Commands) != 0 ||
 		!pv.Sized() || pv.Mixed {
 		t.Fatalf("screen = %+v", pv)

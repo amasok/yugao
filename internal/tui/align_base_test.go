@@ -103,7 +103,7 @@ func TestAlignBaseOnScreen(t *testing.T) {
 	r.waitFor("feat/lower → main")
 	r.waitFor("GitHub で変えられた")
 	r.waitFor("✓ 差分 +31 −6 (前と同じ)")
-	r.waitFor("y 合わせる  esc やめる")
+	r.waitFor("y 合わせる  @ agent に頼む  d 差分  esc やめる")
 	if s := r.screen(); strings.Contains(s, "手元のブランチ") || strings.Contains(s, "c コマンドを写す") {
 		t.Fatalf("the local branch's frame with a head that did not move:\n%s", s)
 	}
@@ -176,10 +176,10 @@ func TestAlignBaseLines(t *testing.T) {
 	t.Parallel()
 	pv := readmodel.AlignBasePreview{ChangeID: "chg_1", Repo: "acme/tasknote", Number: 368, Head: "feat/due-list",
 		From: "feat/due-sort", To: "main", LocalOID: strings.Repeat("5e0c2aa", 6)[:40], GitHubOID: strings.Repeat("b21f0aa", 6)[:40],
-		HeadMoved: true, Additions: 80, Deletions: 17, WasAdditions: 31, WasDeletions: 6, Mixed: true, Threads: 3,
+		HeadMoved: true, HeadRel: readmodel.AlignApart, Additions: 80, Deletions: 17, WasAdditions: 31, WasDeletions: 6, Mixed: true, Threads: 3,
 		Outdated: []readmodel.AlignThread{{ID: "th_1", Path: "sort.go", Line: 7, By: "github:octocat"}}, MoreOutdated: 1,
 		Dropped:  []string{readmodel.ScreenRespond},
-		Commands: []string{"git fetch 'origin'", "git rebase --onto 'origin/feat/due-list' '5e0c2aa' 'feat/due-list'"}}
+		Commands: []string{"git fetch 'origin' 'feat/due-list'", "git rebase --onto 'b21f0aa' '5e0c2aa' 'feat/due-list'"}}
 	// (Each column apart, its wrapped lines joined: beside each other they are interleaved.)
 	words := func(lines []string) string {
 		return strings.Join(strings.Fields(ansi.Strip(strings.Join(lines, "\n"))), " ")
@@ -187,7 +187,7 @@ func TestAlignBaseLines(t *testing.T) {
 	m, av := &Model{lang: i18n.Ja}, &alignView{pv: pv}
 	for _, w := range []int{66, 51, 80} {
 		left, right := words(av.left(m, w)), words(av.right(m, w))
-		for _, want := range []string{"feat/due-sort → main", "5e0c2aa → b21f0aa", "GitHub で変えられた", "+80 −17 (今は +31 −6)",
+		for _, want := range []string{"feat/due-sort → main", "5e0c2aa → b21f0aa", "分かれています)", "GitHub で変えられた", "+80 −17 (今は +31 −6)",
 			"スレッド 3 件の位置を読み直す うち 2 件は古くなる", "承認 1 件は使わない (返事を送る", "github:octocat sort.go:7", "ほか 1 件"} {
 			if !strings.Contains(left, want) {
 				t.Errorf("width %d: no %q in\n%s", w, want, left)
@@ -212,8 +212,29 @@ func TestAlignBaseLines(t *testing.T) {
 		}
 	}
 	// The whole command is on the screen whatever the width (it is what c copies).
-	if s := strings.Join(strings.Fields(alignShown(pv, i18n.Ja, 60)), " "); !strings.Contains(s, "git rebase --onto 'origin/feat/due-list' '5e0c2aa'") {
+	if s := strings.Join(strings.Fields(alignShown(pv, i18n.Ja, 60)), ""); !strings.Contains(s, "gitrebase--onto'b21f0aa''5e0c2aa''feat/due-list'") {
 		t.Errorf("the command is cut:\n%s", s)
+	}
+	// How the two heads stand is said as it is: only what went apart is called so, and
+	// the frame is there for it even with no commands to offer (it says why there are none).
+	for rel, want := range map[string]string{readmodel.AlignAhead: "まだ push していないコミットがあります", readmodel.AlignBehind: "GitHub の方が進んでいます",
+		"": "手元と GitHub で違います"} {
+		p := pv
+		p.HeadRel, p.Commands = rel, nil
+		if s := alignShown(p, i18n.Ja, 120); !strings.Contains(s, want) || strings.Contains(s, "分かれています") || strings.Contains(s, "手元のブランチ") {
+			t.Errorf("head %q:\n%s", rel, s)
+		}
+	}
+	apart := pv
+	apart.Commands = nil
+	if s := strings.Join(strings.Fields(alignShown(apart, i18n.Ja, 80)), " "); !strings.Contains(s, "手元のブランチ") ||
+		!strings.Contains(s, "載せ直すコマンドは出せません") || strings.Contains(s, "c コマンドを写す") {
+		t.Errorf("apart with no commands:\n%s", s)
+	}
+	theirs := apart
+	theirs.Theirs = true
+	if s := alignShown(theirs, i18n.Ja, 120); strings.Contains(s, "手元のブランチ") {
+		t.Errorf("another person's pull request has a local branch's frame:\n%s", s)
 	}
 	if s := alignShown(pv, i18n.En, 120); i18n.HasJapanese(s) || !strings.Contains(s, "changed on GitHub") {
 		t.Errorf("in English:\n%s", s)
@@ -245,5 +266,26 @@ func TestAlignBaseCopiesCommands(t *testing.T) {
 	m.status = ""
 	if cmd := av.key(m, "c"); cmd != nil || m.status != "" || strings.Contains(av.keys(m), "写す") {
 		t.Errorf("c without commands = %v, status %q, keys %q", cmd != nil, m.status, av.keys(m))
+	}
+}
+
+// @ and d leave the screen with nothing aligned: @ for the screen of asking an agent, d for
+// the diff.
+func TestAlignBaseAskAndDiff(t *testing.T) {
+	t.Parallel()
+	r, h, _, _ := movedOnScreen(t)
+	r.key("b")
+	r.waitFor("y 合わせる  @ agent に頼む  d 差分  esc やめる")
+	r.key("@")
+	r.waitFor("▶ (●) a 一言で頼む")
+	r.key("esc")
+	r.key("b")
+	r.waitFor("y 合わせる")
+	r.key("d")
+	r.waitUntil("the screen left", screenWait, func(s string) bool { return !strings.Contains(s, "y 合わせる") })
+	h.q.mu.Lock()
+	defer h.q.mu.Unlock()
+	if len(h.aligns) != 1 { // (y takes the entry away)
+		t.Errorf("aligned by a key that is not y: %v", h.aligns)
 	}
 }

@@ -522,6 +522,8 @@ Tab `5`, or `A`.
 |---|---|
 | `y` | approve and align (nothing is sent to GitHub) |
 | `c` | copy the commands that put the local branch on GitHub's head |
+| `@` | ask an agent |
+| `d` | open the diff |
 | `esc` | cancel |
 
 ## Group of approvals

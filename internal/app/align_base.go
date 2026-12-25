@@ -309,6 +309,9 @@ func droppedKinds(drop []outbox.Op) []string {
 // those that go out of date, and the commands that put the local branch on GitHub's head.
 func (s *Sync) alignEffects(ctx context.Context, o *alignOpened, read alignRead) error {
 	c, p, pv := o.c, o.plan, &o.pv
+	if pv.HeadMoved {
+		pv.HeadRel = s.alignHeadRel(ctx, o.seen.LocalOID, read.headOID)
+	}
 	if p == nil {
 		pv.Additions, pv.Deletions, pv.WasAdditions, pv.WasDeletions = -1, -1, -1, -1
 		return nil
@@ -360,6 +363,31 @@ func (s *Sync) alignEffects(ctx context.Context, o *alignOpened, read alignRead)
 	return nil
 }
 
+// alignHeadRel is how the head here (local) stands to GitHub's (gh), which differ: "" when
+// GitHub's commit is not here, or git cannot tell.
+func (s *Sync) alignHeadRel(ctx context.Context, local, gh string) string {
+	if has, err := s.git.HasCommit(ctx, gh); err != nil || !has {
+		return ""
+	}
+	ahead, err1 := s.git.IsAncestor(ctx, gh, local)
+	behind, err2 := s.git.IsAncestor(ctx, local, gh)
+	switch {
+	case err1 != nil || err2 != nil:
+		return ""
+	case ahead:
+		return readmodel.AlignAhead
+	case behind:
+		return readmodel.AlignBehind
+	}
+	return readmodel.AlignApart
+}
+
+// localBaseGit is a git that tells whether a remote's branches are read from the local
+// ones (a bare repository with no remote-tracking refs: TrackingOID's comment).
+type localBaseGit interface {
+	LocalBase(ctx context.Context, remote string) bool
+}
+
 // diffSize is the lines files add and take away.
 func diffSize(files []anchor.File) (add, del int) {
 	for _, f := range files {
@@ -374,9 +402,19 @@ func diffSize(files []anchor.File) (add, del int) {
 // push stay on top. None when the branch is only ahead or behind (a push or a fast-forward
 // does), or when what was last pushed cannot be told (nothing is guessed: a wrong oid would
 // drop commits). Made of names and oids that passed their checks only, each quoted.
+//
+// The commits are put on GitHub's oid itself, fetched by the branch's name: not on
+// <remote>/<branch>, which a fetch does not move in every clone (one that fetches only some
+// branches). None in a repository whose remote's branches are read from the local ones (a
+// bare one with no remote-tracking refs): what was last pushed is not recorded there, and
+// the local branch read in its place would drop every commit not pushed.
 func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh string) []string {
 	remote, err := s.remote(ctx)
-	if err != nil || !alignRemoteRE.MatchString(remote) || !review.ValidRef(c.HeadBranch) || s.git.CheckBranch(ctx, c.HeadBranch) != nil {
+	if err != nil || !alignRemoteRE.MatchString(remote) || !review.ValidRef(c.HeadBranch) || s.git.CheckBranch(ctx, c.HeadBranch) != nil ||
+		!review.ValidOID(gh) {
+		return nil
+	}
+	if lb, ok := s.git.(localBaseGit); !ok || lb.LocalBase(ctx, remote) {
 		return nil
 	}
 	if has, err := s.git.HasCommit(ctx, gh); err == nil && has {
@@ -395,8 +433,8 @@ func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh str
 		return nil
 	}
 	return []string{
-		"git fetch " + shQuote(remote),
-		"git rebase --onto " + shQuote(remote+"/"+c.HeadBranch) + " " + shQuote(pushed) + " " + shQuote(c.HeadBranch),
+		"git fetch " + shQuote(remote) + " " + shQuote(c.HeadBranch),
+		"git rebase --onto " + shQuote(gh) + " " + shQuote(pushed) + " " + shQuote(c.HeadBranch),
 	}
 }
 

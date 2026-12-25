@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -128,7 +129,7 @@ func (av *alignView) lines(m *Model, w, room int) []string {
 // all are the screen's lines, unscrolled: the local branch's frame beside the rest when
 // there is room, under it otherwise.
 func (av *alignView) all(m *Model, w int) []string {
-	if len(av.pv.Commands) == 0 {
+	if !av.framed() {
 		return av.left(m, w)
 	}
 	if w < alignTwoCols {
@@ -148,13 +149,24 @@ func (av *alignView) left(m *Model, w int) []string {
 	out := []string{rule(tAlignWhat.In(l), w)}
 	out = append(out, cut(label(tAlignBase, oneLine(pv.From)+arrow+oneLine(pv.To)), w))
 	if pv.HeadMoved {
-		out = append(out, hang(label(tAlignHead, tAlignHeads.F(l, shortOID(pv.LocalOID), shortOID(pv.GitHubOID))), w)...)
+		how := tAlignHeads
+		switch pv.HeadRel {
+		case readmodel.AlignAhead:
+			how = tAlignHeadsAhead
+		case readmodel.AlignBehind:
+			how = tAlignHeadsBehind
+		case readmodel.AlignApart:
+			how = tAlignHeadsApart
+		}
+		out = append(out, hang(label(tAlignHead, how.F(l, shortOID(pv.LocalOID), shortOID(pv.GitHubOID))), w)...)
 	}
 	out = append(out, cut(label(tAlignWhy, tAlignWhyGitHub.In(l)), w))
 	out = append(out, rule(tAlignThen.In(l), w))
 	switch {
-	case !pv.Sized():
+	case !pv.Sized() && pv.Theirs:
 		out = append(out, hang(tAlignSizeUnknown.In(l), w)...)
+	case !pv.Sized():
+		out = append(out, hang(tAlignSizeUnread.In(l), w)...)
 	case pv.Mixed:
 		out = append(out, warnLines(hang(tAlignMixed.F(l, pv.Additions, pv.Deletions, pv.WasAdditions, pv.WasDeletions), w))...)
 	case pv.Additions == pv.WasAdditions && pv.Deletions == pv.WasDeletions:
@@ -190,11 +202,21 @@ func (av *alignView) left(m *Model, w int) []string {
 	return out
 }
 
+// framed reports whether the local branch's frame is shown: one's own branch that has
+// commands to put it on GitHub's head, or that went apart from it with none to offer.
+func (av *alignView) framed() bool {
+	return !av.pv.Theirs && (len(av.pv.Commands) > 0 || av.pv.HeadRel == readmodel.AlignApart)
+}
+
 // right is the local branch's frame: why it is not moved here, and the commands.
 func (av *alignView) right(m *Model, w int) []string {
 	pv, l := av.pv, m.lang
 	out := []string{rule(tAlignLocal.In(l), w)}
 	out = append(out, wrap(tAlignLocalWhy.F(l, oneLine(pv.Head)), " ", w)...)
+	if len(pv.Commands) == 0 {
+		// (What was last pushed cannot be told: no oid is guessed.)
+		return append(out, wrap(tAlignNoCommands.In(l), " ", w)...)
+	}
 	out = append(out, cut(tAlignCopyKey.In(l), w))
 	out = append(out, stDim.Render(cut(tAlignWorktree.F(l, oneLine(pv.Head)), w)))
 	for _, c := range pv.Commands {
@@ -244,6 +266,18 @@ func (av *alignView) key(m *Model, s string) tea.Cmd {
 		}
 		m.setStatus(tAlignCopied.In(m.lang))
 		return tea.SetClipboard(strings.Join(av.pv.Commands, "\n") + "\n")
+	case "@":
+		// Asking an agent in a line, as @ on the overview does: the screen is left, nothing
+		// aligned. (The line is the user's to write: no text is made here.)
+		m.pop()
+		return m.openAsk(review.RequestAsk)
+	case "d":
+		// The diff's tab of the review screen under this one.
+		m.pop()
+		if t, ok := m.top().(*tabsView); ok {
+			return t.switchTo(m, tabDiff)
+		}
+		return nil
 	case "y":
 		return m.confirmYes(av)
 	}

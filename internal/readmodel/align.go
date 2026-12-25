@@ -26,11 +26,14 @@ type AlignBasePreview struct {
 	From termsafe.Text `json:"from"`
 	To   termsafe.Text `json:"to"`
 	// LocalOID is the head here, GitHubOID the head on GitHub; HeadMoved when they differ.
-	LocalOID  string        `json:"local_oid"`
-	GitHubOID string        `json:"github_oid"`
-	HeadMoved bool          `json:"head_moved,omitempty"`
-	Viewer    termsafe.Text `json:"viewer"`
-	ViewerID  string        `json:"viewer_id"`
+	LocalOID  string `json:"local_oid"`
+	GitHubOID string `json:"github_oid"`
+	HeadMoved bool   `json:"head_moved,omitempty"`
+	// HeadRel is how the head here stands to GitHub's when they differ (Align*; "" when it
+	// cannot be told: GitHub's commit is not here).
+	HeadRel  string        `json:"head_rel,omitempty"`
+	Viewer   termsafe.Text `json:"viewer"`
+	ViewerID string        `json:"viewer_id"`
 	// Additions and Deletions are the diff's size once aligned, Was* its size now; all -1
 	// when it is not known (the new base's commit is not here yet: Sized).
 	Additions    int `json:"additions"`
@@ -54,6 +57,13 @@ type AlignBasePreview struct {
 	// Fingerprint is review.AlignFingerprint of what was read (64 lower hex).
 	Fingerprint string `json:"fingerprint"`
 }
+
+// How the head here stands to GitHub's (AlignBasePreview.HeadRel).
+const (
+	AlignAhead  = "ahead"  // commits here that GitHub has not (a push does)
+	AlignBehind = "behind" // commits on GitHub that are not here
+	AlignApart  = "apart"  // both: the branch was rewritten on one side
+)
 
 // AlignThread is a thread that goes out of date when the base is aligned.
 type AlignThread struct {
@@ -83,6 +93,8 @@ type WebAlign struct {
 	LocalOID     string        `json:"local_oid"`
 	GitHubOID    string        `json:"github_oid"`
 	HeadMoved    bool          `json:"head_moved,omitempty"`
+	HeadRel      string        `json:"head_rel,omitempty"`
+	Commands     bool          `json:"commands,omitempty"` // the TUI's screen has commands for the local branch
 	PRNodeID     string        `json:"pr_node_id"`
 	Viewer       termsafe.Text `json:"viewer"`
 	Sized        bool          `json:"sized,omitempty"` // the four sizes below are known
@@ -100,7 +112,8 @@ type WebAlign struct {
 // webAlign is pv as the browser's screen shows it.
 func webAlign(pv *AlignBasePreview) *WebAlign {
 	w := &WebAlign{Theirs: pv.Theirs, Head: vis(pv.Head), From: vis(pv.From), To: vis(pv.To),
-		LocalOID: code(pv.LocalOID), GitHubOID: code(pv.GitHubOID), HeadMoved: pv.HeadMoved, PRNodeID: code(pv.PRNodeID),
+		LocalOID: code(pv.LocalOID), GitHubOID: code(pv.GitHubOID), HeadMoved: pv.HeadMoved,
+		HeadRel: oneOf(pv.HeadRel, true, AlignAhead, AlignBehind, AlignApart), Commands: len(pv.Commands) > 0, PRNodeID: code(pv.PRNodeID),
 		Viewer: vis(pv.Viewer), Sized: pv.Sized(), Additions: max(pv.Additions, 0), Deletions: max(pv.Deletions, 0),
 		WasAdditions: max(pv.WasAdditions, 0), WasDeletions: max(pv.WasDeletions, 0), Mixed: pv.Mixed,
 		Threads: max(pv.Threads, 0), MoreOutdated: max(pv.MoreOutdated, 0)}

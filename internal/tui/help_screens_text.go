@@ -95,8 +95,8 @@ var (
 	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  esc 戻る",
 		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  esc back")
 
-	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  esc やめる",
-		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  esc cancel")
+	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  @ agent に頼む  d 差分  esc やめる",
+		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  @ ask an agent  d diff  esc cancel")
 
 	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3・1-3 方法 (merge commit・squash・rebase)  esc やめる\n"+
 		"            ↑/↓ 片付けの行を選ぶ  space 片付けを入れる / 外す (初めの選びは設定 [merge] cleanup)\n"+

@@ -429,17 +429,42 @@ func TestAttackAlignCommands(t *testing.T) {
 	}
 	f.git.setTracking("origin/"+branch, pushed)
 	const q = `'feat/a'\'';b$(c)` + "`d`'"
-	want := []string{
-		"git fetch 'origin'",
-		`git rebase --onto 'origin/feat/a'\'';b$(c)` + "`d`' '" + pushed + "' " + q,
+	// The commits since the last push are put on GitHub's oid itself (fetched by the
+	// branch's name), not on <remote>/<branch>: a fetch does not move that in every clone.
+	wantOn := func(ghOID string) []string {
+		return []string{"git fetch 'origin' " + q, "git rebase --onto '" + ghOID + "' '" + pushed + "' " + q}
 	}
-	if got := cmds(local, gh); !slices.Equal(got, want) {
-		t.Errorf("commands = %q, want %q", got, want)
+	if got := cmds(local, gh); !slices.Equal(got, wantOn(gh)) {
+		t.Errorf("commands = %q, want %q", got, wantOn(gh))
 	}
 	// GitHub's commit not fetched yet: still offered.
-	if got := cmds(local, strings.Repeat("d", 40)); !slices.Equal(got, want) {
+	notHere := strings.Repeat("d", 40)
+	if got := cmds(local, notHere); !slices.Equal(got, wantOn(notHere)) {
 		t.Errorf("head not here: %q", got)
 	}
+	if got := cmds(local, "--exec=x"); got != nil {
+		t.Errorf("GitHub's head that is no oid: %q", got)
+	}
+	// A bare repository with no remote-tracking refs: what TrackingOID reads there is the
+	// local branch, and a rebase from it would drop every commit not pushed. No commands.
+	f.git.setTracking("origin/"+branch, local)
+	f.git.mu.Lock()
+	f.git.localBase = true
+	f.git.mu.Unlock()
+	if got := cmds(local, gh); got != nil {
+		t.Errorf("remote's branches read from the local ones: %q", got)
+	}
+	f.git.mu.Lock()
+	f.git.localBase = false
+	f.git.mu.Unlock()
+	f.git.setTracking("origin/"+branch, pushed)
+	// A git that cannot tell (none here): no commands.
+	real := f.sync.git
+	f.sync.git = NoGit{}
+	if got := cmds(local, gh); got != nil {
+		t.Errorf("a git that cannot tell: %q", got)
+	}
+	f.sync.git = real
 	if got := cmds(local, pushed); got != nil {
 		t.Errorf("only ahead: %q", got)
 	}

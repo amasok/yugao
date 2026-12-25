@@ -133,7 +133,11 @@
       align_base: "base",
       align_base_moved: "{0} → {1} (GitHub で変えられた)",
       align_head_same: "{0} (GitHub と同じ)",
-      align_head_moved: "手元 {0} / GitHub {1} (分かれています。TUI の b の画面にコマンドがあります)",
+      align_head_moved: "手元 {0} / GitHub {1} (違います)",
+      align_head_ahead: "手元 {0} / GitHub {1} (手元に、まだ push していないコミットがあります)",
+      align_head_behind: "手元 {0} / GitHub {1} (GitHub の方が進んでいます)",
+      align_head_apart: "手元 {0} / GitHub {1} (分かれています)",
+      align_commands: "手元のブランチを載せ直すコマンドは、TUI の b の画面にあります",
       align_diff: "差分",
       align_diff_size: "+{0} −{1} → +{2} −{3}",
       align_diff_unknown: "新しい base のコミットが手元に無いので、まだ分かりません (承認のときに取ってきます)",
@@ -375,7 +379,11 @@
       align_base: "Base",
       align_base_moved: "{0} → {1} (changed on GitHub)",
       align_head_same: "{0} (the same as on GitHub)",
-      align_head_moved: "here {0} / GitHub {1} (they went apart; the TUI's b screen has the commands)",
+      align_head_moved: "here {0} / GitHub {1} (they differ)",
+      align_head_ahead: "here {0} / GitHub {1} (there are commits here that are not pushed yet)",
+      align_head_behind: "here {0} / GitHub {1} (GitHub is ahead)",
+      align_head_apart: "here {0} / GitHub {1} (they went apart)",
+      align_commands: "the commands that put the local branch on GitHub's head are on the TUI's b screen",
       align_diff: "Diff",
       align_diff_size: "+{0} −{1} → +{2} −{3}",
       align_diff_unknown: "not known yet: the new base's commit is not here (it is fetched when you approve)",
@@ -1043,8 +1051,13 @@
   function showAlign(d, a) {
     const short = (o) => (o || "").slice(0, 7);
     dl(d, t("align_base"), t("align_base_moved", a.from, a.to), true);
-    dl(d, "head", a.head + "  " + (a.head_moved ? t("align_head_moved", short(a.local_oid), short(a.github_oid)) :
-      t("align_head_same", short(a.github_oid))));
+    const lo = short(a.local_oid), gh = short(a.github_oid);
+    const heads = !a.head_moved ? t("align_head_same", gh) :
+      a.head_rel === "ahead" ? t("align_head_ahead", lo, gh) :
+      a.head_rel === "behind" ? t("align_head_behind", lo, gh) :
+      a.head_rel === "apart" ? t("align_head_apart", lo, gh) : t("align_head_moved", lo, gh);
+    dl(d, "head", a.head + "  " + heads);
+    if (a.commands) dl(d, t("note"), t("align_commands"));
     dl(d, t("align_diff"), a.sized ? t("align_diff_size", a.was_additions, a.was_deletions, a.additions, a.deletions) :
       t("align_diff_unknown"));
     if (a.mixed) dl(d, t("note"), t("align_mixed"));
