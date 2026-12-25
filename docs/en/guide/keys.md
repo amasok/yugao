@@ -151,6 +151,7 @@ The five tabs an open change has.
 | `esc` | to the list |
 | `y` | copy the change's PR (acme/api#52) |
 | `Y` | copy its URL |
+| `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
 
 ## Overview
@@ -209,6 +210,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close |
 | `enter` | open the selected thread |
 | `n` | do not hand (both once its row shows) |
+| `O` | hand the pull request to your own command (only with `[open] command` in the settings) |
 
 ## Comments
 

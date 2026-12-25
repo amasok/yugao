@@ -105,7 +105,7 @@ func (*overviewView) hidesMD(*Model) bool { return true }
 
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
-func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
+func (*overviewView) help(m *Model) []string { return m.withOpenHelp(helpOf(m, tOverviewHelp)) }
 
 // clampSel keeps the selected thread among n (o nil: none).
 func (o *overviewView) clampSel(n int) {
@@ -118,7 +118,7 @@ func (o *overviewView) clampSel(n int) {
 // state's own keys first, then the diff and the comments. @ is in the overview's box (@a)
 // and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
-	items := m.overviewKeysBody()
+	items := m.withOpenHint(m.overviewKeysBody()) // (O first: the user's own setting)
 	if m.artifactCounts() != nil && len(items) < hintMax-1 {
 		items = append(items, tKeyArtifacts) // (pr-artifacts design-tui.md 4.1: where there is room)
 	}
@@ -314,12 +314,14 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		if local {
 			// How the review goes before the description, which may be long (local-canvas
 			// design-review.md 1.1).
-			body = append(m.overviewHead(w), m.reviewStatusLines(w, m.opt.Now())...)
+			body = append(append(m.overviewHead(w), m.ovStackLines(w, false)...), m.reviewStatusLines(w, m.opt.Now())...)
 			body = append(append(body, m.overviewDesc(w)...), m.overviewSent(w)...)
 			body = append(append(body, m.commitLines(w, true)...), m.askBox(w, m.opt.Now())...)
 			body = append(body, m.filesAndThreads(w)...)
 		} else {
-			body = append(m.overviewLeft(w), m.overviewRight(w)...)
+			// The stack before the description, which may be long (as the local one's).
+			body = append(append(m.overviewHead(w), m.ovStackLines(w, false)...), m.overviewDesc(w)...)
+			body = append(body, m.overviewRight(w)...)
 		}
 	case o.side != ovBoth:
 		body = m.overviewAlone(o.side, w)
@@ -408,6 +410,9 @@ func (m *Model) overviewHead(w int) []string {
 			add, del = add+s[0], del+s[1]
 		}
 		state = append(state, sep, headPart{"+" + itoa(add), stAdd}, headPart{" ", stDim}, headPart{"−" + itoa(del), stDel})
+		if m.stackShown() != nil {
+			state = append(state, sep, headPart{tStackThisLayer.In(m.lang), stDim})
+		}
 	}
 	made := styled(whoStyle(ov.BoardItem).Render, foldHead(whoMade(m.lang, ov.BoardItem), w-1))
 	out := styled(stTitle.Render, foldHead(oneLine(title), w-1))
@@ -894,6 +899,10 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	}
 	ov := m.ov
 	if ov == nil {
+		return nil
+	}
+	if s == "O" {
+		m.openKey() // the user's command (opencmd.go)
 		return nil
 	}
 	if isTheirs(ov.BoardItem) {

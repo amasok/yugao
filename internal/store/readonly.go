@@ -333,6 +333,9 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 	// With each, how many of the viewer's threads someone answered (design-review.md 4.1:
 	// the sync writes gh_awaiting only on those), not those kept from the agent, as one's own
 	// pull request counts them.
+	// With each, whether the viewer's own latest review approves it (stacked-prs tasks
+	// 4b.5): the snapshot's reviewer of the viewer's login, the list not trusted (as
+	// changesBy reads it).
 	// With each, its title, turn and head, and the pull request's state and head as last
 	// synced (cross-repo-first tasks 1.1: screen 2's rows and 新しい push), the texts cut
 	// in the SQL.
@@ -343,9 +346,14 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
   `+txt("c.head_branch", "?2")+`, `+txt("c.base_branch", "?2")+`, `+txt("s.base_branch", "?2")+`, ifnull(c.head_repo, '') <> '',
   `+txt("s.review_decision", "32")+`,
   CASE WHEN json_valid(s.checks) THEN `+txt("json_extract(s.checks, '$.state')", "32")+` ELSE '' END,
-  `+txt("s.merge_state", "32")+`, `+layerCols("c.")+`
+  `+txt("s.merge_state", "32")+`,
+  (SELECT count(*) FROM json_each(CASE WHEN length(s.reviewers) > ?3 OR NOT json_valid(s.reviewers) THEN '[]'
+     WHEN json_type(s.reviewers) = 'array' THEN s.reviewers ELSE '[]' END) e
+   WHERE typeof(s.viewer_login) = 'text' AND s.viewer_login <> '' AND CASE WHEN e.type = 'object'
+     THEN json_extract(e.value, '$.login') = s.viewer_login AND json_extract(e.value, '$.state') = 'APPROVED' ELSE 0 END) > 0,
+  `+layerCols("c.")+`
 FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
-WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
+WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText, maxReviewersJSON)
 	if err != nil {
 		return out, err
 	}
@@ -357,7 +365,7 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		var updated, lane, mergeState string
 		var l layerScan
 		if err := trows.Scan(append([]any{&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated, &lane,
-			&t.HeadBranch, &t.Base, &t.PRBase, &t.Fork, &t.ReviewDecision, &t.Checks, &mergeState}, l.dest()...)...); err != nil {
+			&t.HeadBranch, &t.Base, &t.PRBase, &t.Fork, &t.ReviewDecision, &t.Checks, &mergeState, &t.ViewerApproved}, l.dest()...)...); err != nil {
 			trows.Close()
 			return out, err
 		}

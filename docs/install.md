@@ -16,6 +16,14 @@ protocol = "ssh"   # 既定は https
 bare = true        # ghq get --bare (既定は無し)
 ```
 
+概要の `O` で自分のコマンドに PR を渡す設定 (任意。[自分のコマンドに PR を渡す](tui.md#自分のコマンドに-pr-を渡す-o)) も、同じファイルに書きます。シェルは通さず、`{target}` が `owner/name#番号` になります。
+
+```toml
+# $XDG_CONFIG_HOME/yugao/config.toml
+[open]
+command = ["my-explain", "open", "{target}"]
+```
+
 ## Homebrew
 
 ```sh

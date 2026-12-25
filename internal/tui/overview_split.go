@@ -78,7 +78,7 @@ func (m *Model) splitAt(w int) int {
 func (m *Model) overviewWidth(o *overviewView) int {
 	w, room := max(m.width, 20), m.frameRoom(o.keys(m))
 	if _, ok := m.top().(*tabsView); ok {
-		room = tabRoom(room)
+		room = m.tabRoom(room)
 	}
 	if w < panelLeastW || room < panelLeastH {
 		return w
@@ -201,11 +201,13 @@ func (m *Model) gitErrLine(w int) []string {
 
 // rightColumn is the overview's right column folded to w cells.
 func (m *Model) rightColumn(w int) []string {
+	// The change's stack first, made at the width it has (overview_stack.go).
 	if !beforePR(m.ov) {
-		return reflow(m.overviewRight(reflowWidth), w)
+		return append(m.ovStackLines(w, true), reflow(m.overviewRight(reflowWidth), w)...)
 	}
 	// The columns of the commits and of the review are made at the width they have.
-	right := append(reflow(m.overviewSent(reflowWidth), w), m.commitLines(w, true)...)
+	right := append(m.ovStackLines(w, true), reflow(m.overviewSent(reflowWidth), w)...)
+	right = append(right, m.commitLines(w, true)...)
 	right = append(right, m.reviewStatusLines(w, m.opt.Now())...)
 	return append(right, reflow(append(m.askBox(reflowWidth, m.opt.Now()), m.filesAndThreads(reflowWidth)...), w)...)
 }

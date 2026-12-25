@@ -123,6 +123,13 @@ var (
 	tApproveInRepo     = i18n.New("config.toml がリポジトリの中にあります", "config.toml is inside a repository")
 )
 
+// open_command.go (#395): why [open] command is not used (the reasons above and
+// internal/config's, and the registered repository a place of which could not be checked).
+var (
+	tOpenCommandUnused    = i18n.New("[open] command を使いません: %s", "[open] command is not used: %s")
+	tOpenCommandUnusedFor = i18n.New("[open] command を使いません: %s (%s)", "[open] command is not used: %s (%s)")
+)
+
 // store_migrate.go (#377): why [store] migrate = "auto" is not used (the reasons above and
 // internal/config's, and the registered repository a place of which could not be checked),
 // and why a store was not migrated, without the repository's name. No path.
