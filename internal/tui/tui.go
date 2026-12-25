@@ -610,6 +610,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cc := m.diffCodeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
+	if mc := m.marksCmd(); mc != nil {
+		cmd = tea.Batch(cmd, mc)
+	}
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
@@ -738,6 +741,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, askRead(m, msg.err, msg.Reply, m.gotTheirsSettings)
 	case rangeMsg:
 		return m, m.gotRange(msg)
+	case marksMsg:
+		m.gotMarks(msg)
+		return m, nil
 	case refreshedMsg:
 		return m, m.refreshed(msg)
 	case gitMsg:
@@ -788,6 +794,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
 				m.cband.stale = true // the group's band is read again (an item excluded elsewhere)
+				m.dview.marks.seen++ // and a layer's marks (the layer over may have a new head)
 			}
 			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
 		}

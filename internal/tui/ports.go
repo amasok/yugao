@@ -122,6 +122,8 @@ type Reads interface {
 	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
 	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).
+	StackMarks(ctx context.Context, viewer actor.Actor, in app.StackMarksInput) (readmodel.StackMarks, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)

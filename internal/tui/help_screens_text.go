@@ -25,7 +25,7 @@ var (
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
 		"            z カーソルのスレッド (差分の行ではその行のスレッド) を畳む / 開く  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
-		"            R 範囲 (全体 / 前回から / 前回の送信から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
+		"            R 範囲 (全体 / 前回から / 前回の送信から / 重なりの段は土台から全部)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
 		"            r スレッドに書く (ローカルは agent との会話、GitHub は返事の下書き)  i スレッドの agent に質問 (送らない。ローカルは r と同じ)\n"+
 		"            a・e・x スレッドの案を受け入れる・直す・捨てる (案がなければ e は下書きを直す)  tab 案を替える  X 解決 / 開き直す\n"+
 		"            i ほかの人の PR の行で: 質問だけ (GitHub に送らない) のスレッドを作って agent に聞く\n"+
@@ -40,7 +40,7 @@ var (
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
 			"            p Markdown preview (on .md)  f file list (with no tree shown)  t file tree (narrower than 100)\n"+
 			"            z fold/open the thread at the cursor (on a diff line: its thread)  Z fold/open all (folds if any is open)\n"+
-			"            R range (all / since last / since last sent)  F a thread's fix diff (esc back)\n"+
+			"            R range (all / since last / since last sent / in a stack: all from trunk)  F a thread's fix diff (esc back)\n"+
 			"            r write on a thread (local: talk with the agent; GitHub: reply draft)  i ask the agent on it (not sent; local: as r)\n"+
 			"            a, e, x accept, edit, drop its proposal (none: e edits the draft)  tab switch proposal  X resolve / reopen\n"+
 			"            i on a line of another's PR: ask the agent in a question only thread (never sent)\n"+

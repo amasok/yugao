@@ -51,6 +51,8 @@ func (NoGit) LastTouched(context.Context, string, string) (map[string]review.Com
 	return nil, ErrNoGit
 }
 
+func (NoGit) Blame(context.Context, string, string, string) ([]string, error) { return nil, ErrNoGit }
+
 func (NoGit) Subjects(context.Context, []string) (map[string]string, error) {
 	return nil, ErrNoGit
 }

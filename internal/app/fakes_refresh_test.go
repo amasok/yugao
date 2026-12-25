@@ -35,6 +35,7 @@ type refGit struct {
 	base  string                      // main's commit the change starts from
 	// diffBase is the diff of base to any head (the change's own line: a.go's line 42).
 	diffBase []anchor.File
+	diffRuns int // the diffs read
 }
 
 // changed42 is the diff of a.go whose line 42 changed (of 60 lines).
@@ -215,6 +216,7 @@ func (g *refGit) Diff(_ context.Context, from, to string) ([]anchor.File, error)
 	g.call()
 	g.rmu.Lock()
 	defer g.rmu.Unlock()
+	g.diffRuns++
 	if d, ok := g.diffs[[2]string{from, to}]; ok {
 		return d, nil
 	}
