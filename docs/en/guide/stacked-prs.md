@@ -94,7 +94,7 @@ Merge them one at a time, from the bottom.
 
 ## If it does not work
 
-- **There is no `planned` row**: the folder of your worktrees is not set, or is another one. Set it with `R`, then `P` on the dashboard.
+- **There is no `planned` row**: the folder of your worktrees is not set, or is another one. Set it with `R`, then `P` on the dashboard. When one is set already, `P`, then `e` changes it.
 - **`J` or `K` says "is not opened here yet"**: yugao does not have that layer yet. Open it with `enter` on its row on the dashboard.
 - **You cannot choose "make them a GitHub stack"**: the pull request below is another person's, or is in the middle of a stack. The screen says why. You can still open them joined by their bases.
 - **`b` says "No commands are given"**: GitHub has commits that are not here. If someone else pushed them, bring them here first. If GitHub rebased the stack, run `git pull --rebase origin <branch>` in the worktree of that layer. If you have stacked again already, only the push you kept is left.
