@@ -319,6 +319,9 @@ func (c *Client) Program(ctx context.Context, sv Server, id string) (Program, er
 		return Program{}, err
 	}
 	f := d.Foreground
+	if f == nil && d.Child != nil {
+		return Program{}, ErrAnswer // (something runs, and rex could not tell what)
+	}
 	if f == nil || f.PID <= 0 {
 		return Program{}, nil
 	}
@@ -367,7 +370,8 @@ func (c *Client) Status(ctx context.Context, sv Server, id string, p Program) (s
 	seen := map[string]bool{}
 	for _, r := range d.Records {
 		switch {
-		case r.Owner == nil && r.State == Blocked: // (whose is not known: no answer is given to it)
+		case r.State == Blocked && (r.Owner == nil || p.PID > 0 && r.Owner.PID == p.PID):
+			// (it may be p's, under another name or none: no answer is given to it)
 		case r.Owner == nil || p.PID <= 0 || r.Owner.PID != p.PID || r.Owner.Name != p.Name:
 			continue
 		}
@@ -454,7 +458,8 @@ func (c *Client) put(ctx context.Context, sv Server, id, text string, enter bool
 	out, err := c.run(ctx, sv.Socket, c.write, maxSmall, append(args, string(b))...)
 	if err != nil {
 		var f *Failure
-		if errors.Is(err, ErrStopped) || errors.Is(err, ErrAnswer) || errors.As(err, &f) && f.ran {
+		// (the server answered just now: one not reached may have been lost after the text)
+		if errors.Is(err, ErrStopped) || errors.Is(err, ErrAnswer) || errors.Is(err, ErrNoServer) || errors.As(err, &f) && f.ran {
 			return ErrUnsure
 		}
 		return err

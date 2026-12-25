@@ -234,6 +234,22 @@ func TestRexList(t *testing.T) {
 			t.Errorf("%+v", l)
 		}
 	})
+	t.Run("the person is on it", func(t *testing.T) {
+		t.Parallel()
+		_, e := fakeRexIn(t, "/src")
+		if l := list(t, e); len(l.Panes) != 3 || !l.Panes[0].Focused || l.Panes[1].Focused || l.Panes[2].Focused {
+			t.Errorf("%+v", l)
+		}
+	})
+	t.Run("a session cannot be read", func(t *testing.T) {
+		t.Parallel()
+		f, e := fakeRexIn(t, "/src")
+		f.Answer("ls", rexSessions(2))
+		f.Answer("session inspect "+rexID("session", 2), fakeherdr.Answer{Out: "x"})
+		if l := list(t, e); l.Whole || len(l.Panes) != 3 {
+			t.Errorf("%+v", l)
+		}
+	})
 	t.Run("one closed since", func(t *testing.T) {
 		t.Parallel()
 		f, e := fakeRexIn(t, "/src")

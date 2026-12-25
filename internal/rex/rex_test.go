@@ -247,6 +247,10 @@ func TestProgram(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, p, err)
 		}
 	}
+	f.Answer("block call -b "+block1+" process", answer{Out: `{"child":` + proc(1, "zsh", "") + `}`})
+	if p, err := c.Program(ctx, server, block1); !errors.Is(err, ErrAnswer) {
+		t.Errorf("something not told runs: %+v, %v", p, err)
+	}
 	f.Answer("block call -b "+block1+" process", answer{Out: `{"child":` + proc(1, "zsh", `,"cwd":"/c"`) + `,"foreground":` + proc(7, "claude", `,"cwd":"rel"`) + `}`})
 	if p, err := c.Program(ctx, server, block1); err != nil || p.ChildCwd != "/c" || p.Cwd != "" {
 		t.Errorf("folders: %+v, %v", p, err)
@@ -272,6 +276,7 @@ func TestStatus(t *testing.T) {
 		"another process's":        {records(record("idle", 8, "claude")), Unknown},
 		"the number used again":    {records(record("idle", 7, "zsh")), Unknown},
 		"one gone waited":          {records(record("blocked", 8, "claude"), me("idle")), Idle},
+		"it waits, renamed":        {records(record("blocked", 7, "node"), me("idle")), Blocked},
 		"no owner":                 {records(`{"state":"idle"}`), Unknown},
 		"whoever waits, no owner":  {records(`{"state":"blocked"}`, me("idle")), Blocked},
 		"owner of the unknown pid": {records(record("idle", 0, "claude")), Unknown},
@@ -330,7 +335,7 @@ func TestPutIsNotRunAgain(t *testing.T) {
 		want error
 	}{
 		"gone":           {answer{Code: 3, Err: "Error: block not found"}, ErrGone},
-		"no server":      {answer{Code: 4, Err: "Error: none"}, ErrNoServer},
+		"no server":      {answer{Code: 4, Err: "Error: none"}, ErrUnsure},
 		"no such method": {answer{Code: 1, Err: `Error: block x has no method "input"; methods: write`}, ErrOld},
 		"other words":    {answer{Code: 1, Err: "Error: the connection was lost"}, ErrUnsure},
 		"no words":       {answer{Code: 1}, ErrUnsure},

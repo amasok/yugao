@@ -73,7 +73,11 @@ func (r rexPanes) List(ctx context.Context, names bool) (app.PaneList, error) {
 			continue // (closed since)
 		}
 		if errs[i] != nil {
-			return app.PaneList{}, rexErr(errs[i])
+			if ctx.Err() != nil || errors.Is(errs[i], rex.ErrNoServer) {
+				return app.PaneList{}, rexErr(errs[i])
+			}
+			whole = false
+			continue
 		}
 		whole = whole && s.Whole
 		for _, b := range s.Blocks {
@@ -107,7 +111,7 @@ func (r rexPanes) List(ctx context.Context, names bool) (app.PaneList, error) {
 		switch err := errs[i]; {
 		case errors.Is(err, rex.ErrGone):
 			continue
-		case errors.Is(err, rex.ErrNoServer), errors.Is(err, rex.ErrStopped):
+		case err != nil && ctx.Err() != nil, errors.Is(err, rex.ErrNoServer):
 			return app.PaneList{}, rexErr(err)
 		case err != nil:
 			out.Whole = false // (it may be an agent's)

@@ -144,7 +144,7 @@ notify = "paste"     # only puts the line; you press Enter. "submit" presses Ent
 ```
 
 - The agent is one working in a folder of the same repository (its worktrees included). yugao looks in its own tab, then in the other tabs of the same session: one agent there is taken, and among two or more you choose. When yugao runs outside rex, you always choose.
-- An agent is known by the name of the program in front of the screen (`claude`, `codex`). One wrapped under another name is a screen not known to be an agent's: `a` in the choosing window shows those.
+- An agent is known by the name of the program in front of the screen (`claude`, `codex`). One wrapped under another name is a screen not known to be an agent's: `a` in the choosing window shows those. One started as the screen's first program (`rex run -- sbx …`) cannot be told from a shell, so nothing is put there.
 - Whether an agent waits for an answer is known from the state its program tells rex. Claude Code tells it. An agent that does not is shown as "state not known": press `y` only after seeing its input box. Enter is not pressed then, even with `submit`.
 - Nothing is put in a screen that waits for a permission or an answer, nor in one with a shell in front. An agent that begins to wait in the short time between the check and the line cannot be ruled out.
 - `submit` needs a rex that can put text and press Enter in one step. rex 1.0.1 cannot: nothing is put, and yugao says so. Use `paste`.

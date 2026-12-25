@@ -115,7 +115,7 @@ func TestAttackRexPutRunsOnce(t *testing.T) {
 	}{
 		"ok":               {answer{Out: `{}`}, nil},
 		"gone":             {answer{Code: 3, Err: "Error: not found"}, ErrGone},
-		"no server":        {answer{Code: 4}, ErrNoServer},
+		"no server":        {answer{Code: 4}, ErrUnsure}, // (it answered just before: the text may have come)
 		"an old rex":       {answer{Code: 1, Err: `Error: the block has no method "input"`}, ErrOld},
 		"fails in words":   {answer{Code: 1, Err: "Error: boom"}, ErrUnsure},
 		"fails silently":   {answer{Code: 2}, ErrUnsure},
