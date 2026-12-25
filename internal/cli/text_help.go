@@ -79,6 +79,9 @@ var (
 	hOpenspec          = help{hOpenspecShort, hOpenspecLong}
 	hOpenspecList      = help{hOpenspecListShort, hOpenspecListLong}
 	hOpenspecShow      = help{hOpenspecShowShort, hOpenspecShowLong}
+	hArtifact          = help{hArtifactShort, hArtifactLong}
+	hArtifactList      = help{hArtifactListShort, hArtifactListLong}
+	hArtifactShow      = help{hArtifactShowShort, hArtifactShowLong}
 )
 
 // hl is t in the help's language: a flag's usage.

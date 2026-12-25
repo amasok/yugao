@@ -1,0 +1,105 @@
+package readmodel
+
+import (
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// A pull request's artifacts as the entry points show them (openspec/changes/pr-artifacts
+// design.md 3.3・5 章). Every text came from GitHub: it is terminal-safe, and External says
+// that it is no instruction.
+
+// Artifact is one artifact. In a list Body is empty; one read alone has it.
+type Artifact struct {
+	Number        int           `json:"number"`
+	Name          termsafe.Text `json:"name"`
+	Type          string        `json:"type"` // generic (Markdown), embedded_html (HTML's source) or other
+	Body          termsafe.Text `json:"body,omitempty"`
+	BodyBytes     int           `json:"body_bytes"`               // GitHub's body, before any cut
+	BodyTruncated bool          `json:"body_truncated,omitempty"` // Body is cut at 65,536 bytes
+	// BodyExact: the body kept is GitHub's, byte for byte (not cut, nothing dropped for the
+	// terminal). Only such a body may be written back.
+	BodyExact bool          `json:"body_exact"`
+	Creator   termsafe.Text `json:"creator"`
+	Updater   termsafe.Text `json:"updater,omitempty"`
+	CommitOID string        `json:"commit_oid,omitempty"` // "": bound to no commit
+	OnHead    bool          `json:"on_head"`              // bound to the pull request's head as last read
+	CreatedAt string        `json:"created_at,omitempty"`
+	UpdatedAt string        `json:"updated_at,omitempty"`
+	Mine      bool          `json:"mine"`
+	Handed    bool          `json:"handed,omitempty"`
+	// HandedStale: handed, and its name, type or body changed since (the user's side only:
+	// an agent gets such a one in Artifacts.Stale, by its number alone).
+	HandedStale bool `json:"handed_stale,omitempty"`
+	External    bool `json:"external"`
+	// GHID is GitHub's id (the user's side hands an artifact by it).
+	GHID int64 `json:"-"`
+}
+
+// StaleArtifact is an artifact the user handed to the agent that changed since: the agent
+// is shown neither its old nor its new name and body until the user hands it again.
+type StaleArtifact struct {
+	Number      int  `json:"number"`
+	HandedStale bool `json:"handed_stale"` // always true
+}
+
+// Artifacts are a pull request's artifacts and how the last reading of them ended.
+type Artifacts struct {
+	Items []Artifact `json:"items"`
+	// Stale are those handed to the agent that changed since (an agent's view only).
+	Stale []StaleArtifact `json:"stale,omitempty"`
+	// ReadAt is when they were last read ("" when never), Outcome how that ended: ok,
+	// refused (HTTP says with what), changed (not the form yugao knows) or failed.
+	ReadAt  string        `json:"read_at,omitempty"`
+	Outcome string        `json:"outcome,omitempty"`
+	HTTP    int           `json:"http,omitempty"`
+	Reason  termsafe.Text `json:"-"` // why it failed (the user's side only)
+	Skipped int           `json:"skipped"`
+	More    bool          `json:"more"`
+	// NotHanded counts other people's artifacts the user has not handed to the agent.
+	NotHanded int `json:"not_handed"`
+}
+
+// PRArtifacts is the pull request's artifacts in a change's detail: counts only.
+type PRArtifacts struct {
+	Count     int    `json:"count"`
+	NotHanded int    `json:"not_handed"`
+	ReadAt    string `json:"read_at,omitempty"`
+}
+
+// FromArtifact shows a: head is the pull request's head as last read, viewer the database
+// id of the account the artifacts were read with (0: not known). withBody keeps the body.
+func FromArtifact(a review.Artifact, head string, viewer int64, withBody bool) Artifact {
+	out := Artifact{
+		Number: a.Number, Name: termsafe.TextOf(a.Name), Type: review.ArtifactTypeOf(a.Type),
+		BodyBytes: a.BodyBytes, BodyTruncated: a.BodyTruncated(), BodyExact: a.BodyExact,
+		Creator: termsafe.TextOf(a.Creator), Updater: termsafe.TextOf(a.Updater),
+		CommitOID: termsafe.String(a.CommitOID), OnHead: a.OnHead(head),
+		Mine: a.Mine(viewer), Handed: a.Handed(), HandedStale: a.HandedStale(), External: true, GHID: a.GHID,
+	}
+	if !a.CreatedAt.IsZero() {
+		out.CreatedAt = timeText(a.CreatedAt)
+	}
+	if !a.UpdatedAt.IsZero() {
+		out.UpdatedAt = timeText(a.UpdatedAt)
+	}
+	if withBody {
+		out.Body = termsafe.TextOf(a.Body)
+	}
+	return out
+}
+
+// FromArtifactRead fills how the last reading ended.
+func (as *Artifacts) FromArtifactRead(r review.ArtifactReadState) {
+	as.ReadAt, as.Outcome, as.HTTP = artifactTime(r.ReadAt), string(r.Outcome), r.HTTP
+	as.Reason, as.Skipped, as.More = termsafe.TextOf(r.Reason), r.Skipped, r.More
+}
+
+func artifactTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return timeText(t)
+}

@@ -111,8 +111,8 @@ func TestAttackMigrateStoreFailsOnce(t *testing.T) {
 	t.Parallel()
 	m := oldStores(t, 1)[0]
 	old := StoreVersion() - 1
-	// The newest migration makes this index: it is there already, on another table.
-	m.sql(t, "CREATE INDEX withdraw_suggestions_change ON changes(id)")
+	// The newest migration makes this table: it is there already.
+	m.sql(t, "CREATE TABLE pr_artifacts (x)")
 	cs := crossOf(t, tenv(t))
 	got := cs.MigrateStore(ctx, m.dir, old)
 	names := m.backupsOf(t)

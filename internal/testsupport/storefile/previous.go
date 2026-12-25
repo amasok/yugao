@@ -8,9 +8,9 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 35: the suggestions to withdraw drafts (withdraw-accepted).
-	lastMigration     = 35
-	undoLastMigration = `DROP TABLE withdraw_suggestions;`
+	// 36: a pull request's artifacts and their readings (pr-artifacts).
+	lastMigration     = 36
+	undoLastMigration = `DROP TABLE pr_artifact_reads; DROP TABLE pr_artifacts;`
 )
 
 // Previous is the SQL that makes a store of this build's version (version:

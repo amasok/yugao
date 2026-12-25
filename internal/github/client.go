@@ -1,7 +1,9 @@
-// Package github is yugao's client of GitHub's GraphQL API. This is its base: sending a
+// Package github is yugao's client of GitHub's GraphQL API, and of the one thing GraphQL
+// has not, read over REST from the same host (a pull request's artifacts: rest.go,
+// artifacts.go; ADR 0103). This is its base: sending a
 // query with a token and reading the answer. The queries are fixed strings, with every
-// value passed as a GraphQL variable. The token is sent to Endpoint only (redirects are
-// refused), never written to an error, and the texts GitHub sends back in errors are made
+// value passed as a GraphQL variable. The token is sent to Endpoint and RESTBase only
+// (redirects are refused), never written to an error, and the texts GitHub sends back in errors are made
 // terminal-safe and cut short. The token is borrowed from `gh auth token` (gh.go). The entry
 // points do not import the package: internal/ghsync and the wiring do.
 package github
@@ -114,6 +116,7 @@ type Response struct {
 // Client asks GitHub's GraphQL API with one token.
 type Client struct {
 	endpoint string
+	rest     string // the base of the REST API (rest.go)
 	http     *http.Client
 	token    string
 	now      func() time.Time
@@ -122,9 +125,11 @@ type Client struct {
 // Option changes a new client.
 type Option func(*Client)
 
-// WithEndpoint points the client at url instead of Endpoint. For the tests only (a fake
-// GitHub).
-func WithEndpoint(url string) Option { return func(c *Client) { c.endpoint = url } }
+// WithEndpoint points the client at url instead of Endpoint, and its REST requests at the
+// same server (url without its "/graphql"). For the tests only (a fake GitHub).
+func WithEndpoint(url string) Option {
+	return func(c *Client) { c.endpoint, c.rest = url, strings.TrimSuffix(url, "/graphql") }
+}
 
 // WithHTTPClient sends through hc (its transport and timeout); redirects are still refused.
 func WithHTTPClient(hc *http.Client) Option {
@@ -142,7 +147,7 @@ func New(token string, opts ...Option) (*Client, error) {
 	if !validToken(token) {
 		return nil, ErrBadToken
 	}
-	c := &Client{endpoint: Endpoint, http: &http.Client{Timeout: 60 * time.Second}, token: token, now: time.Now}
+	c := &Client{endpoint: Endpoint, rest: RESTBase, http: &http.Client{Timeout: 60 * time.Second}, token: token, now: time.Now}
 	for _, o := range opts {
 		o(c)
 	}
@@ -343,6 +348,10 @@ func (c *Client) rateOf(data json.RawMessage, h http.Header) RateLimit {
 type Viewer struct {
 	ID    string
 	Login string
+	// DatabaseID is the account's number, the one the REST API calls a user's id (0 when
+	// the answer had none, or one that is not a positive number). Only the reading of a
+	// pull request for the sync asks for it (PullRequestReview).
+	DatabaseID int64
 }
 
 const viewerQuery = `query Viewer {
@@ -380,6 +389,15 @@ func viewerOf(r Response) (Viewer, error) {
 		return Viewer{}, &APIError{Status: http.StatusOK, Message: "the viewer's id or login is malformed"}
 	}
 	return Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login}, nil
+}
+
+// databaseID is a databaseId as JSON decoded it: a whole number from 1 to 2^53, else 0.
+func databaseID(v any) int64 {
+	f, ok := v.(float64)
+	if !ok || f < 1 || f > 1<<53 || f != float64(int64(f)) {
+		return 0
+	}
+	return int64(f)
 }
 
 // ValidNodeID reports whether id is a GraphQL node id yugao keeps: 1-100 ASCII letters,

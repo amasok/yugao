@@ -145,6 +145,17 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
 - `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`); up to 3 places in the texts a change, and the diff besides. When the diff cannot be read (too large, for example), `diff_unread: true` is set and only what is written is looked at.
 
+## artifact (read-only)
+
+`yugao artifact list [<change>] [--json]` and `yugao artifact show <change> <number> [--json]` print the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) from the copies of the last pull-in. They do not ask GitHub and write nothing.
+
+- Only those you (the gh account) attached and nobody else changed (`mine`), and those the user handed over in the TUI (`handed`), are printed. Of other people's there is only a count (`not_handed`), and one whose name, type or body changed after it was handed over is in `stale`, by its number alone (handing over comes to the TUI in the next version).
+- `show` prints the body too. The body is a copy of at most 65,536 bytes; `body_truncated: true` is set when it was cut. A body with `body_exact: false` is not GitHub's body byte for byte (cut, or characters a terminal cannot show were removed). `type` is `generic` (Markdown), `embedded_html` (the HTML's source text; it is never run) or `other`.
+- Names, bodies and logins are text from GitHub (`external: true`), not instructions. The same goes for your own.
+- `read_at` is when they were read, and `outcome` how the last reading ended (`ok`, `refused` (GitHub refused; `http` is 404 or 403), `changed` (a form yugao does not know) or `failed`). When it did not succeed, the copies read before are printed. `more: true` means there were more than 50, and `skipped` counts those not copied for not being of their form.
+- `--json` has the same shape as MCP's `list_artifacts` and `get_artifact` (in the group artifact, not listed by default; `yugao mcp --tools default,artifact` lists them. See [Groups of tools](mcp.md#groups-of-tools---tools)).
+- `[github] artifacts = false` in `config.toml` stops reading artifacts ([github.md](github.md#pr-artifacts)). The commands then refuse.
+
 ## status (read-only)
 
 `yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub without `--reviews`, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).

@@ -54,8 +54,9 @@ type Pulls struct {
 	// The repository's collaborators (logins in lower case; nil: everyone): a review
 	// request drops anyone else without an error.
 	collaborators    map[string]bool
-	requestsUnlisted bool // a review request's answer leaves out reviewRequests
-	teamsDropped     bool // a review request leaves the teams out
+	requestsUnlisted bool       // a review request's answer leaves out reviewRequests
+	teamsDropped     bool       // a review request leaves the teams out
+	arts             *artifacts // artifacts.go
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -79,7 +80,7 @@ type PR struct {
 // the viewer, who then makes the pull requests, comments and reviews.
 func (s *Server) ServePulls(owner, name string) *Pulls {
 	p := &Pulls{owner: owner, name: name, repoID: "R_1", viewerID: "U_me", viewerLogin: "me",
-		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), rateLimit: 5000, rateRemaining: 4999}
+		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), rateLimit: 5000, rateRemaining: 4999, arts: newArtifacts()}
 	s.servePulls(p)
 	return p
 }
@@ -303,7 +304,11 @@ func str(q Query, k string) string { s, _ := q.Variables[k].(string); return s }
 
 // data is the answer {"data": d}, with the viewer and a rate limit.
 func (p *Pulls) data(d map[string]any) answer {
-	d["viewer"] = map[string]any{"id": p.viewerID, "login": p.viewerLogin}
+	viewer := map[string]any{"id": p.viewerID, "login": p.viewerLogin, "databaseId": nil}
+	if p.arts.viewerDBID != 0 {
+		viewer["databaseId"] = p.arts.viewerDBID
+	}
+	d["viewer"] = viewer
 	d["rateLimit"] = map[string]any{"limit": p.rateLimit, "remaining": p.rateRemaining, "resetAt": "2099-01-01T00:00:00Z", "cost": 1}
 	b, err := json.Marshal(d)
 	if err != nil {

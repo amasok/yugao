@@ -7,6 +7,10 @@ import "github.com/amasok/yugao/internal/i18n"
 // read model or a sync's result are written in i18n.Default() as they are made
 // (openspec/changes/archive/2026-12-20-i18n/design.md 4.3, 4.4).
 var (
+	// artifacts.go
+	tArtifactsOff = i18n.New("artifacts は設定で切ってあります ([github] artifacts = false)", "artifacts are turned off in the settings ([github] artifacts = false)")
+	tNoArtifact   = i18n.New("その番号の artifact はありません (ほかの人のものは、ユーザーが TUI で渡したものだけ読めます)", "no artifact of that number (another person's can be read only after the user hands it over in the TUI)")
+
 	// openspec.go
 	tSpecBadName   = i18n.New("openspec の変更の名前の形が違います (a-z・0-9・. _ - の 100 字まで)", "not the form of an openspec change's name (a-z, 0-9, . _ -, up to 100 characters)")
 	tSpecNotFound  = i18n.New("その openspec の変更は、PR の説明・コメント・差分のどこにも見つかりません", "that openspec change is not found in the PR's description, comments or diff")

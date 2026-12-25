@@ -98,6 +98,10 @@ type AgentQuery interface {
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 	RequestTaken(ctx context.Context, viewer actor.Actor, id string) (readmodel.RequestTaken, error)
 	WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (readmodel.RequestWait, error)
+	// Artifacts and Artifact read the pull request's artifacts (artifacts.go): an agent gets
+	// its user's own and those the user handed to it. Handing one is not here: the user's.
+	Artifacts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Artifacts, error)
+	Artifact(ctx context.Context, viewer actor.Actor, changeRef string, number int) (readmodel.Artifact, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

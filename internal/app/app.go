@@ -140,6 +140,10 @@ type ReadTx interface {
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
 	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
+	// The pull request's artifacts as last copied, in the order of their numbers, and how
+	// the last reading of them ended (false: never read; openspec/changes/pr-artifacts).
+	Artifacts(changeID review.ChangeID) ([]review.Artifact, error)
+	ArtifactRead(changeID review.ChangeID) (review.ArtifactReadState, bool, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
 	// Cleanups are the steps of change changeID's cleanup after its merge, and CleanupsToDo
 	// those of every change pending or running (#258): how they went, never what they are
@@ -295,6 +299,12 @@ type Tx interface {
 	SetPRLink(l review.SignedPRLink, now time.Time) error
 	SetPRLinkSig(changeID review.ChangeID, sig string) error
 	PutPRSnapshot(s review.PRSnapshot) error
+	// PutArtifacts writes a reading of the artifacts: its result always, the copies when it
+	// succeeded (keeping what was handed), the deletions when it saw them all.
+	PutArtifacts(changeID review.ChangeID, read review.ArtifactsRead, viewer int64, at time.Time) error
+	// SetArtifactHanded records the user's handing of an artifact to the agent (mark "":
+	// takes it away).
+	SetArtifactHanded(changeID review.ChangeID, ghID int64, mark string, at time.Time) error
 	PutPREdit(e review.PREdit) error
 	DeletePREdit(changeID review.ChangeID) error
 	// The link proposal (#169): put while not approved, approved once, deleted only while
@@ -475,6 +485,8 @@ type Query struct {
 	// server's lane written with it.
 	watch     WatchLog
 	watchLane review.Lane
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts): none is shown.
+	noArtifacts bool
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.

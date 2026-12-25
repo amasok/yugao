@@ -143,7 +143,7 @@ func TestMCPToolsRefused(t *testing.T) {
 		args         []string
 		want         string
 	}{
-		{"unknown", "", []string{"--tools", "core,wach"}, `--tools: "wach" is not known. Groups: core, review, approval, request, conversation, watch, openspec. all for every tool, default for the default`},
+		{"unknown", "", []string{"--tools", "core,wach"}, `--tools: "wach" is not known. Groups: core, review, approval, request, conversation, watch, openspec, artifact. all for every tool, default for the default`},
 		{"capital", "", []string{"--tools", "Core"}, `--tools: "Core" is not known.`},
 		{"prefixed", "", []string{"--tool-prefix", "yugao_", "--tools", "yugao_get_openspec"}, "--tools takes the name without --tool-prefix: get_openspec"},
 		{"empty flag", "", []string{"--tools", ""}, "--tools: write the name of a group"},

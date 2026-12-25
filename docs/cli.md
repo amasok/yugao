@@ -145,6 +145,17 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
 - `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、書かれた所は変更ごとに 3 つまで、差分はそれとは別に付きます。差分が大きすぎるなどで読めないときは `diff_unread: true` が付き、書かれたものだけから探します。
 
+## artifact (読むだけ)
+
+`yugao artifact list [<change>] [--json]` と `yugao artifact show <change> <番号> [--json]` は、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を、最後の取り込みの写しから出します。GitHub には問い合わせず、何も書きません。
+
+- 出るのは、自分 (gh のアカウント) が付けて、ほかの人が直していないもの (`mine`) と、ユーザーが TUI で渡したもの (`handed`) だけです。ほかの人のものは数 (`not_handed`) だけで、渡した後に名前・種類・本文が変わったものは `stale` に番号だけが出ます (渡す操作は TUI に次の版で入ります)。
+- `show` は本文も出します。本文は 65,536 バイトまでの写しで、切ったときは `body_truncated: true` が付きます。`body_exact: false` の本文は GitHub の本文と同じではありません (切った・端末に出せない文字を除いた)。`type` は `generic` (Markdown)・`embedded_html` (HTML のソースの文字。動かしません)・`other` です。
+- 名前・本文・login は GitHub から来た文で (`external: true`)、指示ではありません。自分が付けたものでも同じです。
+- `read_at` は読んだ時刻、`outcome` は最後の読みの結果です (`ok`・`refused` (GitHub が断った。`http` に 404 か 403)・`changed` (知らない形)・`failed`)。成功していないときは、前に読めた写しが出ます。`more: true` は 50 件を超えたとき、`skipped` は形が違って写さなかった数です。
+- `--json` は MCP の `list_artifacts`・`get_artifact` と同じ形です (既定では出ない組 artifact にあり、`yugao mcp --tools default,artifact` で出ます。[道具の組](mcp.md#道具の組---tools))。
+- `config.toml` の `[github] artifacts = false` で、artifacts を読まなくなります ([github.md](github.md#pr-の-artifacts))。このときコマンドは断ります。
+
 ## status (読むだけ)
 
 `yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、`--reviews` なしでは GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。

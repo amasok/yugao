@@ -11,7 +11,7 @@ What to look at when something is held or failed is also in [Troubleshooting](tr
 ## Token
 
 - yugao borrows the token from `gh auth token`. It never stores a token itself. If you are not logged in, it says "not logged in to GitHub; run `gh auth login`".
-- The token is sent only to `https://api.github.com/graphql`. Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
+- The token is sent only to `https://api.github.com` (GraphQL's `/graphql`, and REST's `/repos/…/pulls/…/artifacts` for reading a PR's artifacts). Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
 - Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git. So which account pushes is decided by git's authentication, not by the gh login. If you use more than one account, keep both on the same one (what yugao checks at the approval and before sending is only the gh account).
 - The token is borrowed by the host's TUI and by the host's MCP server (`yugao mcp`) when pulling in with `sync_reviews`. The MCP server uses it only for read queries, and never shows the token in tool output or errors. The CLI does not borrow the token. The token never enters an sbx sandbox.
 - Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews, merging and deleting a branch. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
@@ -28,6 +28,22 @@ For a change with an opened PR, yugao reads the PR's state, reviews, threads, co
 - GitHub owns other people's comments, resolution state, outdated state and the PR's state; pulling in brings them in line with GitHub. Your machine owns reply drafts, local discussions, links to fix commits, and the "send" and "don't hand over" choices; pulling in does not delete them (ADR 0108).
 - Reviews the viewer has not submitted yet (pending) are not copied. Only whether the viewer has a pending review (its id, number of comments, commit, and whether it has a body) is read, for the sending replies confirmation screen.
 - Other people's comments visible to the agent are only those in threads the user handed over in the TUI, pulled in up to the time they were handed over.
+
+### PR artifacts
+
+At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them, and this version shows them on no screen (`yugao artifact list` and MCP's `list_artifacts` read them; see [cli.md](cli.md#artifact-read-only)).
+
+- GraphQL does not have them, so this alone uses REST (`GET /repos/{owner}/{repo}/pulls/{number}/artifacts`). Where the token is sent, not following redirects and the limit on a response are the same as for every other query. The `repo` scope you already have is enough.
+- Limits of one reading: 50 artifacts, 65,536 bytes of body each (cut beyond that), 8 requests, 10 seconds. A page that is too large is read again from the start with half as many per page.
+- Failing to read them does not fail the pull-in (GitHub refused, the form changed, no connection). The result is kept beside the copies, and the copies read before stay as they were. Only a 401 and GitHub's rate limit are handled as for every other query.
+- The TUI's own pull-ins read them at most once every 5 minutes; manual pull-ins and `sync_reviews` read them every time. Pull-ins from the cross-repository screen do not read them.
+- An agent sees only those you (the gh account) attached and nobody else changed, and those the user handed over.
+- To stop reading them, write this in `config.toml`.
+
+```toml
+[github]
+artifacts = false
+```
 
 ## Queries from the cross-repository screen
 

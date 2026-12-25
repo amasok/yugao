@@ -197,7 +197,7 @@ type PRReview struct {
 
 const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: String!, $number: Int!, $threads: String, $comments: String,
   $reviews: String, $nThreads: Int!, $nComments: Int!) {
-  viewer { id login }
+  viewer { id login databaseId }
   rateLimit { limit remaining resetAt cost }
   repository(owner: $owner, name: $name) {
     owner { __typename }
@@ -239,8 +239,9 @@ const threadCommentsQuery = `query ThreadComments($id: ID!, $after: String, $n: 
 
 type prPage struct {
 	Viewer *struct {
-		ID    string `json:"id"`
-		Login string `json:"login"`
+		ID         string `json:"id"`
+		Login      string `json:"login"`
+		DatabaseID any    `json:"databaseId"`
 	} `json:"viewer"`
 	Repo *struct {
 		Owner *struct {
@@ -444,7 +445,7 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 		if first {
 			first = false
 			if d.Viewer != nil {
-				out.Viewer = Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login}
+				out.Viewer = Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login, DatabaseID: databaseID(d.Viewer.DatabaseID)}
 			}
 			out.MergeCommitAllowed, out.SquashMergeAllowed, out.RebaseMergeAllowed =
 				d.Repo.MergeCommitAllowed, d.Repo.SquashMergeAllowed, d.Repo.RebaseMergeAllowed
