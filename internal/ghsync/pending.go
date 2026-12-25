@@ -31,7 +31,13 @@ func refOf(o outbox.Op) (prRef, bool) {
 	switch {
 	case o.Respond != nil:
 		p := o.Respond
-		return prRef{Owner: p.Owner, Name: p.Name, Number: p.Number, PRNodeID: p.PRNodeID, HeadOID: p.HeadOID, Body: p.Body,
+		head := p.HeadOID
+		if !p.Push {
+			// The push may have been left out (#419): the local head is then one GitHub does
+			// not have.
+			head = p.GitHubOID
+		}
+		return prRef{Owner: p.Owner, Name: p.Name, Number: p.Number, PRNodeID: p.PRNodeID, HeadOID: head, Body: p.Body,
 			Pending: p.IsPending()}, true
 	case o.Review != nil:
 		p := o.Review
@@ -45,7 +51,7 @@ func refOf(o outbox.Op) (prRef, bool) {
 func (s *Sender) readFailed(err error) outbox.Report {
 	s.forget(err)
 	r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPendingUnreadable, err.Error())}
-	if github.DeliveryOf(err) == github.NotReached {
+	if notRead(err) {
 		r.Outcome = outbox.NotSent
 	}
 	return r
@@ -96,11 +102,12 @@ func (s *Sender) lookPending(ctx context.Context, gh *github.Client, o outbox.Op
 }
 
 // EnsurePending finds the viewer's pending review of the pull request of pending_review o,
-// or makes one on the approved head (the push before it, if any, made it GitHub's): done,
-// with its id. GitHub refusing it as one there already is read again. body is the review
-// body of the same approval to put on the review it makes (nil: none): GitHub lets a body
-// be put on a pending review only as it is made, so the review_body after it finds the body
-// by its marker. A pending review there already is used as it is (its body is not touched).
+// or makes one on the approved head (the push before it made it GitHub's; without a push,
+// GitHub's when approved): done, with its id. GitHub refusing it as one there already is
+// read again. body is the review body of the same approval to put on the review it makes
+// (nil: none): GitHub lets a body be put on a pending review only as it is made, so the
+// review_body after it finds the body by its marker. A pending review there already is used
+// as it is (its body is not touched).
 func (s *Sender) EnsurePending(ctx context.Context, v outbox.Verified, vbody *outbox.Verified) outbox.Report {
 	o := v.Op()
 	p, ok := refOf(o)
@@ -142,7 +149,7 @@ func (s *Sender) EnsurePending(ctx context.Context, v outbox.Verified, vbody *ou
 				return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: again.Pending.ID, At: again.Date.UTC()}, Found: true}
 			}
 		}
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(date)
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: id, At: date.UTC()}}

@@ -324,7 +324,7 @@ func TestPublishHeldAfterApproval(t *testing.T) {
 			if r.Sent != 0 || !strings.Contains(r.Stopped, "承認したあとに内容が変わりました") {
 				t.Errorf("send = %+v", r)
 			}
-			if got := f.states(t); got != "held,pending" {
+			if got := f.states(t); got != "held,held" {
 				t.Errorf("ops = %s", got)
 			}
 			if f.remote.writes() != 0 {
@@ -371,7 +371,7 @@ func TestPublishObjectsChecked(t *testing.T) {
 		if r.Sent != 0 {
 			t.Errorf("send = %+v", r)
 		}
-		if got := f.states(t); got != "held,pending" {
+		if got := f.states(t); got != "held,held" {
 			t.Errorf("ops = %s", got)
 		}
 		if f.remote.writes() != 0 {
@@ -420,7 +420,7 @@ func TestPublishViewerChanged(t *testing.T) {
 	f.approve(t)
 	f.remote.setViewer("U_other", "other")
 	f.send(t)
-	if got := f.states(t); got != "held,pending" {
+	if got := f.states(t); got != "held,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if ops := f.ops(t); !strings.Contains(string(ops[0].Message), "@me → @other") {
@@ -590,7 +590,7 @@ func TestPublishPushRefused(t *testing.T) {
 	if !strings.Contains(r.Stopped, "リモートのブランチに手元にないコミットがあります") {
 		t.Errorf("send = %+v", r)
 	}
-	if got := f.states(t); got != "failed,pending" {
+	if got := f.states(t); got != "failed,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if f.remotePushed("feat/x") || f.remote.called("Create") != 0 {

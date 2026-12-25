@@ -139,7 +139,8 @@ func settledApprovals(ops []outbox.Op, have map[string]bool) []string {
 // owedRevokes are what the operations done of ops (every operation of each approval with
 // one done, by approval) revoke, as the finishes revoke them: an approval whose every
 // operation is done, the approval; an approval to publish with a review request whose
-// create is done, its push and its create alone (finishCreate); an approval to merge whose
+// create is done, its push and its create alone (finishCreate); an approval to respond whose
+// review request is done, that request alone (finishRespond); an approval to merge whose
 // merge is done, with a branch on GitHub not, what is done alone (revokeDone). An approval with an
 // operation not done (pending, sending, failed, held, discarded) is otherwise not revoked
 // here: what it has still to send is not stopped, and one discarded was revoked when it
@@ -165,6 +166,12 @@ func owedRevokes(ops []outbox.Op) []string {
 		case a[0].ApprovalKind == outbox.ApprovalPublish && request && created:
 			for _, x := range a {
 				if x.State == outbox.Done && (x.Kind == outbox.KindPush || x.Kind == outbox.KindCreatePR) {
+					out = append(out, revokeID(x.ApprovalID, x.Seq))
+				}
+			}
+		case a[0].ApprovalKind == outbox.ApprovalRespond:
+			for _, x := range a {
+				if x.State == outbox.Done && x.Kind == outbox.KindRequest {
 					out = append(out, revokeID(x.ApprovalID, x.Seq))
 				}
 			}

@@ -37,6 +37,8 @@ type sender struct {
 	pause func(ctx context.Context, d time.Duration) error
 	// handlers is what is sent, and how (opHandlers).
 	handlers map[opKey]opHandler
+	// away is what the operation sendOne tried last did not reach (finish; drain clears it).
+	away reach
 }
 
 // sender is p's sending side, with what p was given since NewPublish (With*).
@@ -50,8 +52,8 @@ func (p *Publish) sender() *sender {
 func (p *sender) core() approvalCore { return approvalCore{store: p.store, signer: p.signer} }
 
 // Send sends the approved operations (design.md 7.3): holding the send lock, those left
-// sending by a process that ended are put back to be looked for first; then each
-// approval's operations go in order, each only after the one before is done.
+// sending by a process that ended are put back to be looked for first; then each change's
+// operations go in order, each only after those it waits for are done (outbox.NextOf).
 func (p *Publish) Send(ctx context.Context) (readmodel.SendResult, error) {
 	s := p.sender()
 	for try := 1; ; try++ {
@@ -77,7 +79,8 @@ const (
 	busyPause = time.Second
 )
 
-// maxSendSteps bounds one send (every approval's operations, a few times over).
+// maxSendSteps is how many operations one send tries besides those pending when it began
+// (approved meanwhile).
 const maxSendSteps = 64
 
 // drain is Send.
@@ -93,6 +96,7 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	}
 	defer unlock()
 	now := p.now()
+	steps := maxSendSteps
 	if err := p.store.Update(ctx, func(tx Tx) error {
 		left, err := tx.OpsInState(outbox.Sending)
 		if err != nil {
@@ -104,7 +108,9 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 				return err
 			}
 		}
-		return nil
+		pending, err := tx.OpsInState(outbox.Pending)
+		steps = maxSendSteps + len(pending)
+		return err
 	}); err != nil {
 		return res, err
 	}
@@ -116,60 +122,39 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	if err := p.lookAsked(ctx, &res); err != nil {
 		return res, err
 	}
-	skip := map[string]bool{} // approvals that stopped in this send
-	for range maxSendSteps {
-		var next *outbox.Op
-		if err := p.store.View(ctx, func(tx ReadTx) error {
-			pending, err := tx.OpsInState(outbox.Pending)
-			if err != nil {
-				return err
-			}
-			for _, o := range pending {
-				if skip[o.ApprovalID] {
-					continue
-				}
-				ops, err := tx.OpsOfApproval(o.ApprovalID)
-				if err != nil {
-					return err
-				}
-				if n := outbox.Next(ops); n != nil && n.State == outbox.Pending {
-					next = n
-					return nil
-				}
-				skip[o.ApprovalID] = true // behind a held or failed one
-			}
-			return nil
-		}); err != nil {
+	// The operations tried in this send: each is tried once, whatever became of it, so that
+	// the send ends (one to be looked for or tried again waits for the next send).
+	tried := map[string]bool{}
+	for range steps {
+		next, ops, err := p.pick(ctx, tried)
+		if err != nil || next == nil {
 			return res, err
 		}
-		if next == nil {
-			return res, nil
-		}
+		tried[next.ID] = true
+		p.away = reachedAll
 		done, msg, err := p.sendOne(ctx, *next, &res)
 		if err != nil {
 			return res, err
 		}
-		if !done {
-			// The deletion of a layer's branch refused does not keep the other layers' (Next);
-			// one to be tried again later does, so that this send ends.
-			skip[next.ApprovalID] = next.Kind != outbox.KindDeleteBranch || p.stillPending(ctx, next.ID)
-			if msg != "" {
-				res.Stopped = msg
+		if done {
+			continue
+		}
+		if msg != "" {
+			res.Stopped = msg
+		}
+		if err := p.holdBehind(ctx, next.ChangeID); err != nil {
+			return res, err
+		}
+		switch p.away {
+		case gitHubAway:
+			return res, nil // the others would not go either: left pending
+		case remoteAway:
+			for _, o := range ops {
+				tried[o.ID] = tried[o.ID] || outbox.NeedsPush(o, ops)
 			}
 		}
 	}
 	return res, nil
-}
-
-// stillPending reports whether operation id waits to be sent (or cannot be read).
-func (p *sender) stillPending(ctx context.Context, id string) bool {
-	pending := true
-	err := p.store.View(ctx, func(tx ReadTx) error {
-		o, err := tx.Op(id)
-		pending = o.State == outbox.Pending
-		return err
-	})
-	return err != nil || pending
 }
 
 // sendJob is one operation to send, verified, with its handler and what was read for it.
@@ -375,6 +360,7 @@ func (p *sender) dropForBase(ctx context.Context, o outbox.Op, r outbox.Report) 
 // finish records what came of o, and, when it is done, what its handler records of it
 // (finishFunc), in the same transaction; what the handler tells and revokes follows.
 func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
+	p.away = awayOf(o.ApprovalKind, r)
 	if r.Outcome == outbox.BaseMoved {
 		return p.dropForBase(ctx, o, r)
 	}
@@ -403,6 +389,11 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 			sent := o
 			sent.State, sent.Result = cur.State, cur.Result
 			if after, err = h.finish(p, ctx, tx, sent, cur, r, now); err != nil {
+				return err
+			}
+		}
+		if cur.State == outbox.Done {
+			if err := dropSendSeen(ctx, tx, o); err != nil {
 				return err
 			}
 		}
@@ -651,6 +642,9 @@ func publishRequestWrite(p *sender, ctx context.Context, j sendJob) (outbox.Repo
 // body when it may go with it (bodyToMake).
 func pendingWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, error) {
 	body, err := p.bodyToMake(ctx, j.v.Op(), j.approval, j.c, j.m)
+	if r, away := unreadReport(err); away {
+		return r, nil
+	}
 	if err != nil {
 		return outbox.Report{}, err
 	}
@@ -788,8 +782,15 @@ func finishRespond(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _
 		return nil, err
 	}
 	through, err := approvalDone(tx, cur.ApprovalID)
-	if err != nil || !through {
+	switch {
+	case err != nil:
 		return nil, err
+	case !through && cur.Kind == outbox.KindRequest:
+		// A resolve is left (the request does not wait for it): the request alone is revoked,
+		// for nothing on GitHub tells that it was sent (owedRevokes).
+		return func(res *readmodel.SendResult) { p.revokeDone(res, cur, false) }, nil
+	case !through:
+		return nil, nil
 	}
 	ops, err := tx.OpsOfApproval(cur.ApprovalID)
 	if err != nil {
@@ -1038,7 +1039,9 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 		refuse, err := githubBase(ctx, p.reads, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
 		switch {
 		case err != nil:
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
+			// What git says (a key refused, a commit not read) is this push's trouble alone.
+			r, api := unreadReport(err)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, RemoteAway: !api || r.RemoteAway, Message: termsafe.ErrorText(err).String()}, res)
 		case refuse != nil:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 				Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, res)

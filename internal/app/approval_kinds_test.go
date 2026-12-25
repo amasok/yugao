@@ -77,6 +77,12 @@ func TestScreenKindTables(t *testing.T) {
 		if (k.picks != nil) != want.picks || (k.discard != nil) != want.discard {
 			t.Errorf("%s: picks %v, discard %v", k.name, k.picks != nil, k.discard != nil)
 		}
+		// The merge and the base's alignment are approved on their own screens only (#419).
+		if alone := k.name == "merge_pr" || k.name == "align_base"; (k.seen == nil) != alone {
+			t.Errorf("%s: what was seen of it is asked: %v", k.name, k.seen != nil)
+		} else if op, err := k.opIn(want.pv, approvedIn{together: true}); (err != nil) != alone || !alone && op != k.op {
+			t.Errorf("%s with others: %q, %v", k.name, op, err)
+		}
 		flow, ok := p.screenFlow(k.name)
 		if !ok || flow.prepare == nil || (flow.plan != nil) != want.plan {
 			t.Errorf("%s: flow %v, prepare %v, plan %v", k.name, ok, flow.prepare != nil, flow.plan != nil)
@@ -95,7 +101,7 @@ func TestScreenKindTables(t *testing.T) {
 				continue
 			}
 			// (Its own, of zero values, is refused for another reason.)
-			if _, err := flow.plan(ctx, other.pv); err == nil || (err.Error() == bad) == own {
+			if _, err := flow.plan(ctx, other.pv, planIn{}); err == nil || (err.Error() == bad) == own {
 				t.Errorf("the plan of %s with %T: %v", k.name, other.pv, err)
 			}
 		}
@@ -108,12 +114,12 @@ func TestScreenKindTables(t *testing.T) {
 		}
 	}
 	// link_pr is approved by its own way only (Sync.planLink).
-	if _, err := p.planOf(ctx, readmodel.LinkPreview{}); err == nil || err.Error() != i18n.Errorf(tBadScreen, readmodel.LinkPreview{}).Error() {
+	if _, err := p.planOf(ctx, readmodel.LinkPreview{}, planIn{}); err == nil || err.Error() != i18n.Errorf(tBadScreen, readmodel.LinkPreview{}).Error() {
 		t.Errorf("link_pr has an outbox plan: %v", err)
 	}
 	// Nor has align_base (Sync.approveAlign), which no group's approval takes.
 	pv := readmodel.AlignBasePreview{}
-	if _, err := p.planOf(ctx, pv); err == nil || err.Error() != i18n.Errorf(tBadScreen, pv).Error() {
+	if _, err := p.planOf(ctx, pv, planIn{}); err == nil || err.Error() != i18n.Errorf(tBadScreen, pv).Error() {
 		t.Errorf("align_base has an outbox plan: %v", err)
 	}
 	k, _ := kindNamed(readmodel.ScreenAlignBase)
@@ -144,7 +150,7 @@ func TestScreenKindTables(t *testing.T) {
 	if pv, err := flow.prepare(ctx, actor.UserTUI, "chg_x", false); pv != nil || !errors.Is(err, ErrArtifactByName) {
 		t.Errorf("artifact_pr's screen is made: %#v, %v", pv, err)
 	}
-	if pl, err := p.planOf(ctx, apv); pl != nil || !errors.Is(err, ErrChanged) {
+	if pl, err := p.planOf(ctx, apv, planIn{}); pl != nil || !errors.Is(err, ErrChanged) {
 		t.Errorf("artifact_pr has a plan: %v, %v", pl, err)
 	}
 }

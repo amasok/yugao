@@ -31,6 +31,16 @@ var (
 	tTooManyReviewers = i18n.New("一度に頼めるのは %d 人までです", "at most %d people can be asked at once")
 	tPRNotOpenErr     = i18n.New("PR が開いていません", "the pull request is not open")
 
+	// approve_all.go
+	tStillSending = i18n.New("まだ送っている途中です。送り終えてから承認してください", "still sending; approve when it is done")
+	tNotSeen      = i18n.New("まだ見ていないものがあります", "there is something you have not looked at yet")
+	tNotSeenN     = i18n.NewN("まだ見ていないものが %d 件あるので、何も承認していません。開いて確かめてください", "nothing was approved: %d thing has not been looked at yet; open it first",
+		"nothing was approved: %d things have not been looked at yet; open them first")
+	tLabelSplit   = i18n.New("一緒に頼まれた件の片方だけは承認できません", "items asked for together cannot be approved one without the other")
+	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
+	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
+	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")
+
 	// The held and failed operations in the way (stuckGuide), and what to press (#24).
 	tStuckHeldFailedMerge = i18n.New("保留・失敗の merge ", "held and failed merges")
 	tStuckFailedMerge     = i18n.New("失敗した merge ", "failed merges")
@@ -62,6 +72,9 @@ var (
 	tNoMergePayload    = i18n.New("merge の中身がありません", "the merge has no contents")
 	tNoRequestPayload  = i18n.New("レビューの依頼の中身がありません", "the review request has no contents")
 	tCannotReadBranch  = i18n.New("GitHub のブランチを読めません: %s", "cannot read GitHub's branch: %s")
+	tBehindPush        = i18n.New("push が届いていないので、送っていません", "not sent: the push did not reach GitHub")
+	tBehind            = i18n.New("先に送るものが届いていないので、送っていません", "not sent: what goes before it did not reach GitHub")
+	tPushedMoved       = i18n.New("push したあとに GitHub のブランチが動いたので、送っていません", "not sent: GitHub's branch moved after the push")
 	tAuthorPushed      = i18n.New("作者が push しました。もう一度 S で開いてください", "the author pushed; open it again with S")
 	tNoCreateYet       = i18n.New("PR の作成が済んでいません", "the pull request is not made yet")
 	tOtherPR           = i18n.New("送り先の PR が、この承認で作った PR と違います", "the pull request it goes to is not the one this approval made")

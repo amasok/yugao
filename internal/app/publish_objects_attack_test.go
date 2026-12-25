@@ -51,7 +51,7 @@ func TestAttackSendHeldThenRecovers(t *testing.T) {
 	if f.remote.writes() != 0 {
 		t.Fatal("something was sent while the check failed")
 	}
-	if got := f.states(t); got != "held,pending" {
-		t.Errorf("ops = %s, want held,pending", got)
+	if got := f.states(t); got != "held,held" {
+		t.Errorf("ops = %s, want held,held", got)
 	}
 }

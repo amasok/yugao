@@ -592,25 +592,6 @@ func (o *Op) FoundSent(r Result, now time.Time) {
 	o.touch(now)
 }
 
-// Next is the operation of one approval to send now: the first, by seq, that is not
-// finished. nil when all are finished. The caller sends it only when it is pending. The
-// deletion of a layer's branch held or failed does not keep the other layers' from being
-// sent: nothing of them waits for it (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.5).
-func Next(ops []Op) *Op {
-	stuck := func(o *Op) bool { return o.Kind == KindDeleteBranch && (o.State == Held || o.State == Failed) }
-	var next *Op
-	for i := range ops {
-		o := &ops[i]
-		if o.State.Finished() {
-			continue
-		}
-		if next == nil || stuck(next) && !stuck(o) || stuck(next) == stuck(o) && o.Seq < next.Seq {
-			next = o
-		}
-	}
-	return next
-}
-
 func (o *Op) touch(now time.Time) { o.UpdatedAt = now }
 
 // Recover puts an operation left sending (its process ended) back to pending, to be looked
@@ -793,6 +774,9 @@ type Report struct {
 	Message string // why, in words (terminal-safe, ≤200 characters)
 	Result  Result // what was made (Sent)
 	Found   bool   // Sent: the pull request was found (an earlier send made it), not made now
+	// RemoteAway: NotSent because the git remote was not reached. GitHub's API may be: only
+	// what needs a push waits for it (openspec/changes/send-all design-approve.md 4.2).
+	RemoteAway bool
 	// Dropped: Refused because GitHub took a review request but dropped reviewers it will
 	// drop again (not collaborators, the author): asking again the same is no use.
 	Dropped bool

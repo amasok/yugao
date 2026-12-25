@@ -43,6 +43,7 @@ func prRows() handlings {
 const (
 	whyShownRow  = "how the row is shown: the draft is compared by its ids and its body"
 	whyNotPicked = "of a row not picked: nothing of it is sent"
+	whyTogether  = "of the list of what to send: only ApproveAll looks at it"
 )
 
 // sendItemRows are the rows of a picked row's SendItem, at path (with its "[]").
@@ -50,7 +51,8 @@ func sendItemRows(path string) handlings {
 	return rowsOf(
 		rows(checked, under(path, "ThreadID ReplyID Body CanSend")),
 		rows(sent, under(path, "Selected")),
-		rows(told(whyShownRow), under(path, "Label WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Why Memo Proposal")))
+		rows(told(whyShownRow), under(path, "Label WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Why Memo Proposal")),
+		rows(told(whyTogether), under(path, "Aside")))
 }
 
 // unpickedRows are the rows of a row the user put out, at path: its draft becomes a memo.
@@ -209,7 +211,7 @@ func TestScreenFieldsPublishStack(t *testing.T) {
 
 func respondRows() handlings {
 	return rowsOf(prRows(),
-		rows(checked, "Head LocalOID Push PushURL PushRunsOf SendMode Fix+"),
+		rows(checked, "Head LocalOID Push PushOff PushURL PushRunsOf SendMode Fix+"),
 		rows(sent, "GitHubOID"), // GitHub's: compared with GitHub's when it is sent
 		rows(told("\"\" is to send at once, as the screen's"), "SendMode="),
 		rows(told("nothing is held or failed: approving again is approving"), "Reapprove"),
@@ -233,7 +235,7 @@ func respondRows() handlings {
 		// A resolve without a reply.
 		rows(sent, "Resolves[]- Resolves[].Selected"),
 		rows(checked, "Resolves[]+ Resolves[].ThreadID Resolves[].NodeID Resolves[].CanSend"), // (a thread is resolved once)
-		rows(told("a resolve has no draft"), under("Resolves[]", "ReplyID Body Kind Resolve WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Memo Proposal")),
+		rows(told("a resolve has no draft"), under("Resolves[]", "ReplyID Body Kind Resolve WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Memo Proposal Aside")),
 		rows(told("shown only"), "Resolves[].Label Resolves[].Why"),
 		rows(told("CanSend is what a resolve without a reply goes by"), "Resolves[].CanResolve"),
 		// One who reviewed and two proposed, all picked; one not; and one that cannot be.
@@ -540,6 +542,7 @@ func reviewRows() handlings {
 		rows(refusedWith(ErrPendingExists), "PendingReview+"),
 		rows(told("the pull request's, shown only"), "Title Author"),
 		rows(told("words to know"), "Warnings[]+ Warnings[]- Warnings[] OldBody ApproveProposalRefused"),
+		rows(told(whyTogether), "EventPicked"),
 		rows(told("nothing is held or failed: approving again is approving"), "Reapprove"),
 		rows(told("one told that was not withdrawn hides nothing"), "WithdrawnTold[]+ WithdrawnTold[]- WithdrawnTold[]"),
 		rows(told(whyUsersKind), "FromProposal Proposal- "+under("Proposal", "Event SendMode Reason By At Current SentAfter")),
@@ -564,7 +567,7 @@ func reviewRows() handlings {
 		// A resolve without a reply.
 		rows(sent, "Resolves[]- Resolves[].Selected"),
 		rows(checked, "Resolves[]+ "+under("Resolves[]", "ThreadID NodeID CanResolve Mine")),
-		rows(told("a resolve has no draft"), under("Resolves[]", "ReplyID Body Kind Resolve WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Memo Proposal")),
+		rows(told("a resolve has no draft"), under("Resolves[]", "ReplyID Body Kind Resolve WrittenBy AuthorKind Hidden[]+ Hidden[] Hidden[]- Memo Proposal Aside")),
 		rows(told("CanResolve and Mine are what a resolve goes by"), "Resolves[].Label Resolves[].Why Resolves[].CanSend"))
 }
 

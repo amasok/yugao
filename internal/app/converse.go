@@ -424,7 +424,10 @@ func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen
 			return err
 		}
 		out = cur
-		return tx.UpdateReply(cur)
+		if err := tx.UpdateReply(cur); err != nil {
+			return err
+		}
+		return r.keepSeenThread(ctx, tx, by, c, th)
 	})
 	return out, err
 }

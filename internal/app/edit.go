@@ -232,6 +232,10 @@ func editGate(c review.Change, s opsState, pr prSeen) error {
 // *EditBlockedError with what is not. Without a proposal it opens with the after the
 // before (Unchanged).
 func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error) {
+	return p.prepareEdit(ctx, by, changeRef, opening{})
+}
+
+func (p *Publish) prepareEdit(ctx context.Context, by actor.Actor, changeRef string, how opening) (readmodel.EditPreview, error) {
 	var out readmodel.EditPreview
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
@@ -262,6 +266,9 @@ func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	}
 	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
+		return out, err
+	}
+	if s, _, err = how.on(s, outbox.ApprovalEdit); err != nil {
 		return out, err
 	}
 	if err := c.CheckEditable(); err != nil {
@@ -395,7 +402,7 @@ func (p *Publish) ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planEdit(ctx, pv)
+	pl, err := p.planEdit(ctx, pv, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +415,7 @@ type editPlan struct {
 	pv         readmodel.EditPreview
 	id         review.ChangeID
 	apID, opID string
-	now        time.Time
+	planIn
 }
 
 func (pl *editPlan) at() time.Time { return pl.now }
@@ -416,7 +423,7 @@ func (pl *editPlan) at() time.Time { return pl.now }
 func (pl *editPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenEdit }
 
 // planEdit checks pv before the transaction and makes the new operation's ids.
-func (p *Publish) planEdit(ctx context.Context, pv readmodel.EditPreview) (*editPlan, error) {
+func (p *Publish) planEdit(ctx context.Context, pv readmodel.EditPreview, in planIn) (*editPlan, error) {
 	id, err := p.changeID(ctx, pv.ChangeID)
 	if err != nil {
 		return nil, err
@@ -435,7 +442,7 @@ func (p *Publish) planEdit(ctx context.Context, pv readmodel.EditPreview) (*edit
 	if err != nil {
 		return nil, err
 	}
-	return &editPlan{p: p, pv: pv, id: id, apID: apID, opID: opID, now: p.now()}, nil
+	return &editPlan{p: p, pv: pv, id: id, apID: apID, opID: opID, planIn: in}, nil
 }
 
 // build compares the screen's values with the change and its proposal as they are now and
@@ -454,6 +461,14 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 	s, err := readOps(tx, pl.id)
 	if err != nil {
 		return nil, opsState{}, err
+	}
+	if pl.together {
+		if s, err = s.together(outbox.ApprovalEdit); err != nil {
+			return nil, opsState{}, err
+		}
+		if !pv.Reapprove && s.unfinished() {
+			return nil, opsState{}, ErrChanged
+		}
 	}
 	snap, ok, err := tx.PRSnapshot(pl.id)
 	if err != nil {
@@ -532,6 +547,10 @@ func (p *sender) sendEdit(ctx context.Context, j sendJob) (bool, string, error) 
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
+	moved, stop, err := p.pushMoved(ctx, j)
+	if err != nil {
+		return false, "", err
+	}
 	// 1・2. GitHub read again: done when it has the after already, held when it has
 	// neither the before nor the after, thrown away when GitHub changed its base (#367:
 	// the base of the link, whose signature was checked above).
@@ -539,6 +558,9 @@ func (p *sender) sendEdit(ctx context.Context, j sendJob) (bool, string, error) 
 	seen := r.PullRequestText(ctx, v)
 	if rep, decided := outbox.EditCheck(*ap, seen, c.BaseBranch); decided {
 		return p.finish(ctx, o, rep, res)
+	}
+	if stop {
+		return p.finish(ctx, o, moved, res)
 	}
 	// 5. The rewrite at once (editWrite).
 	return p.sendNow(ctx, j, o)

@@ -433,7 +433,7 @@ type layersPlan struct {
 	now      time.Time
 }
 
-func (p *Publish) planLayers(ctx context.Context, in ApproveInput) (approvalPlan, error) {
+func (p *Publish) planLayers(ctx context.Context, in ApproveInput, now time.Time) (approvalPlan, error) {
 	id, err := p.changeID(ctx, in.Change)
 	if err != nil {
 		return nil, err
@@ -444,7 +444,7 @@ func (p *Publish) planLayers(ctx context.Context, in ApproveInput) (approvalPlan
 	if n := len(in.With); n > 0 && in.With[n-1].Head.String() != in.Layers[0].Base {
 		return nil, ErrChanged // (the lowest layer shown is not among them)
 	}
-	pl := &layersPlan{p: p, in: in, id: id, now: p.now()}
+	pl := &layersPlan{p: p, in: in, id: id, now: now}
 	for _, l := range in.Layers {
 		lid, err := review.ParseChangeID(l.Change)
 		if err != nil {

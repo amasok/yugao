@@ -301,7 +301,7 @@ func gitReport(err error) outbox.Report {
 	var pe *gitrepo.PushError
 	switch {
 	case errors.As(err, &re) && re.NotReached, errors.As(err, &pe) && pe.NotReached:
-		return outbox.Report{Outcome: outbox.NotSent, Message: sayf(tNotReachedRemot, err.Error())}
+		return outbox.Report{Outcome: outbox.NotSent, RemoteAway: true, Message: sayf(tNotReachedRemot, err.Error())}
 	case errors.Is(err, gitrepo.ErrNotTheRepository), errors.Is(err, gitrepo.ErrInvalid):
 		return outbox.Report{Outcome: outbox.Refused, Message: clip(err.Error())}
 	}
@@ -361,13 +361,23 @@ func (s *Sender) create(ctx context.Context, o outbox.Op, tokens []string) outbo
 		}
 		return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
 	}
-	switch github.DeliveryOf(err) {
-	case github.NotReached:
-		return outbox.Report{Outcome: outbox.NotSent, Message: sayf(tNotReachedGH, err.Error())}
-	case github.Unknown:
-		return outbox.Report{Outcome: outbox.Unsure, Message: say(tUnsure)}
+	return sentReport(err)
+}
+
+// sentReport is a write that failed as an outcome (writeReport), with a token GitHub refused
+// (401) told as not sent: GitHub did nothing, and it may go once the user logged in again
+// (openspec/changes/send-all design-approve.md 4.2).
+func sentReport(err error) outbox.Report {
+	if errors.Is(err, github.ErrUnauthorized) {
+		return clientReport(loginErr(err))
 	}
-	return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
+	return writeReport(err)
+}
+
+// notRead reports whether err, a reading of GitHub that failed, says that GitHub cannot be
+// asked now: not reached, a rate limit, or the token refused.
+func notRead(err error) bool {
+	return github.DeliveryOf(err) == github.NotReached || errors.Is(err, github.ErrUnauthorized)
 }
 
 // clientReport is a failure to get a client (gh) as an outcome: nothing was sent. A client
@@ -400,7 +410,7 @@ func (s *Sender) find(ctx context.Context, o outbox.Op, tokens []string, firstSe
 	if err != nil {
 		s.forget(err)
 		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tFindFailed, err.Error())}
-		if github.DeliveryOf(err) == github.NotReached {
+		if notRead(err) {
 			r.Outcome = outbox.NotSent
 		}
 		return outbox.Lookup{Failed: &r}

@@ -105,7 +105,7 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 // planOf checks preview (any screen but link_pr's, which has no outbox plan, with the
 // screen's values: the TUI's first choices and the browser's picks put on them) before
 // the transaction. Whether the writer may approve it is asked before (opOf).
-func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen) (approvalPlan, error) {
+func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen, in planIn) (approvalPlan, error) {
 	k, err := kindOfScreen(preview)
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (p *Publish) planOf(ctx context.Context, preview readmodel.Screen) (approva
 	if !ok || flow.plan == nil {
 		return nil, i18n.Errorf(tBadScreen, preview)
 	}
-	return flow.plan(ctx, preview)
+	return flow.plan(ctx, preview, in)
 }
 
 // ApprovalDigests is the whole fingerprint (readmodel.ApprovalFingerprint) of what
@@ -151,7 +151,7 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 		}
 		return ChallengeItem{Change: pv.ChangeID, Kind: readmodel.ScreenAlignBase, Fingerprint: pv.Fingerprint}, nil
 	}
-	plan, err := p.planOf(ctx, preview)
+	plan, err := p.planOf(ctx, preview, planIn{now: p.now()})
 	if err != nil {
 		return ChallengeItem{}, err
 	}
@@ -398,7 +398,7 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview r
 	if pv, ok := preview.(readmodel.AlignBasePreview); ok {
 		return nil, p.approveAlignVerified(ctx, by, pv, proof, whole, scope)
 	}
-	plan, err := p.planOf(ctx, preview)
+	plan, err := p.planOf(ctx, preview, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}

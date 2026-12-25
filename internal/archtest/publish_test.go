@@ -98,6 +98,11 @@ var selectorRules = []selectorRule{
 	// TUI's user, or by the browser's with the passkey's check.
 	{pkg: "", names: []string{"ApproveGroup"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a group of approvals (the user)"},
+	// openspec/changes/send-all design-approve.md 2 章: everything at once is the TUI's only.
+	{pkg: "", names: []string{"ApproveAll", "PrepareTogether"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves everything at once (the user)"},
+	{pkg: "", names: []string{"WithSeenVerifier"}, allowed: []string{"internal/wire", "internal/app"},
+		why: "only the wiring gives the approvals what checks the records of what was seen"},
 	{pkg: "", names: []string{"ApproveVerifiedGroup"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves a group with the passkey's check (user:web)"},
 	// openspec/changes/archive/2026-12-15-web-anywhere design.md 8 章: the cross-repo `yugao web` (its lock, the
@@ -127,6 +132,14 @@ var selectorRules = []selectorRule{
 		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
+	// openspec/changes/send-all design-approve.md 1 章: what was seen is recorded for the
+	// TUI's user only, and the wiring alone gives the key that signs it.
+	{pkg: "", names: []string{"WithSendSeen", "SignSeen"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
+		why: "the key that signs what was seen is built for the TUI only"},
+	{pkg: "", names: []string{"MarkSendSeen"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI records what the user saw"},
+	{pkg: "", names: []string{"PutSendSeen"}, allowed: []string{"internal/app", "internal/store"},
+		why: "only the use cases write what was seen, signed"},
 	// #338: the port that sends, and the operations it takes, are named by the sender's side
 	// only (where in internal/app: TestOnlyTheSenderHoldsWhatSends).
 	{pkg: "internal/app", names: []string{"RemoteSender", "RespondRemote", "ReviewRemote", "MergeRemote", "EditRemote", "ArtifactRemote"},

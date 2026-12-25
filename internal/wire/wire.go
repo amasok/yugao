@@ -423,6 +423,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
 	rv.WithFixTrees(repo)
+	if !o.agent && !o.chrome {
+		// What the user saw is signed with a key of its own (the dashboard's preview accepts
+		// proposals too): neither the MCP server nor Chrome's host gets it.
+		rv.WithSendSeen(keyAdapter{ak}, repo)
+	}
 	// An agent's groups of approvals (#213): made by the agents through Review, excluded,
 	// restored, discarded and read by the user's screens through Groups.
 	groups := app.NewGroups(sa, repo, app.SystemClock{}).
@@ -488,7 +493,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// One ghsync.Sender: the screens get its reading side, the app's sender the sending one.
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo).
-		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home))
+		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home)).
+		WithSeenVerifier(key)
 	if o.noArtifacts {
 		s.Publish.WithoutArtifacts()
 	}
@@ -535,6 +541,17 @@ func (a keyAdapter) SignTheirs(msg []byte) (string, error) { return a.k.SignThei
 
 func (a keyAdapter) VerifyLink(msg []byte, sig string) (bool, error) {
 	ok, err := a.k.VerifyLink(msg, sig)
+	if errors.Is(err, approvalkey.ErrNoKey) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// SignSeen and VerifySeen make the key an app.SeenSigner.
+func (a keyAdapter) SignSeen(msg []byte) (string, error) { return a.k.SignSeen(msg) }
+
+func (a keyAdapter) VerifySeen(msg []byte, sig string) (bool, error) {
+	ok, err := a.k.VerifySeen(msg, sig)
 	if errors.Is(err, approvalkey.ErrNoKey) {
 		return false, nil
 	}
@@ -648,6 +665,7 @@ var (
 	_ app.SendLock      = storeAdapter{}
 	_ app.Signer        = keyAdapter{}
 	_ app.LinkSigner    = keyAdapter{}
+	_ app.SeenSigner    = keyAdapter{}
 	_ app.LinkVerifier  = linkVerifier{}
 	_ app.PRReader      = (*ghsync.Importer)(nil)
 	_ app.TheirsGit     = (*gitrepo.Repo)(nil)

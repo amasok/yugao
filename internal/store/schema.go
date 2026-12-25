@@ -1263,6 +1263,19 @@ ALTER TABLE outbox_v11 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;`,
+
+	// 43: what the user saw of what is to be sent (#419, openspec/changes/send-all
+	// design-approve.md 1.1): one row an item of a change (review.SendItemName), the digest of
+	// the content seen and its signature, without which a row says nothing. No row is made for
+	// what was accepted or written before: it is seen again once.
+	`CREATE TABLE send_seen (
+  change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  item      TEXT NOT NULL,
+  digest    TEXT NOT NULL,
+  seen_at   TEXT NOT NULL,
+  mac       TEXT NOT NULL,
+  PRIMARY KEY (change_id, item)
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

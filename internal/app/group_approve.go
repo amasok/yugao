@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -35,30 +36,40 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 	if may != nil {
 		return nil, may
 	}
+	in := planIn{now: p.now()}
 	plans := make([]groupPlan, len(previews))
 	for i, preview := range previews {
-		if pv, ok := preview.(readmodel.LinkPreview); ok {
-			if err := actor.Check(by, actor.OpApproveLinkInTUI); err != nil {
-				return nil, err
-			}
-			if p.sync == nil {
-				return nil, ErrLinkNoReader
-			}
-			l, err := p.sync.planLink(ctx, by, pv, pv.Fingerprint)
-			if err != nil {
-				return nil, err
-			}
-			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l}
-			continue
-		}
-		plan, err := p.planOf(ctx, preview)
+		gp, err := p.planInTUI(ctx, by, preview, in)
 		if err != nil {
 			return nil, err
 		}
-		id, kind := plan.screen()
-		plans[i] = groupPlan{change: id, kind: kind, plan: plan}
+		plans[i] = gp
 	}
-	return p.approveGroup(ctx, by, groupID, rev, plans)
+	return p.approveGroup(ctx, by, groupID, rev, plans, in.now)
+}
+
+// planInTUI checks preview, a screen of any kind but one approved from its own screen only,
+// before the transaction it is approved in with others (ApproveGroup, ApproveAll).
+func (p *Publish) planInTUI(ctx context.Context, by actor.Actor, preview readmodel.Screen, in planIn) (groupPlan, error) {
+	if pv, ok := preview.(readmodel.LinkPreview); ok {
+		if err := actor.Check(by, actor.OpApproveLinkInTUI); err != nil {
+			return groupPlan{}, err
+		}
+		if p.sync == nil {
+			return groupPlan{}, ErrLinkNoReader
+		}
+		l, err := p.sync.planLink(ctx, by, pv, pv.Fingerprint)
+		if err != nil {
+			return groupPlan{}, err
+		}
+		return groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l}, nil
+	}
+	plan, err := p.planOf(ctx, preview, in)
+	if err != nil {
+		return groupPlan{}, err
+	}
+	id, kind := plan.screen()
+	return groupPlan{change: id, kind: kind, plan: plan}, nil
 }
 
 // ApproveVerifiedGroup is ApproveGroup in the browser, with proof (design-approve.md
@@ -75,6 +86,7 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 	if err != nil {
 		return nil, err
 	}
+	in := planIn{now: p.now()}
 	plans := make([]groupPlan, len(previews))
 	for i, preview := range previews {
 		if pv, ok := preview.(readmodel.LinkPreview); ok {
@@ -96,7 +108,7 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 				record: webLinkRecord(proof, scope, item, rec), web: true}
 			continue
 		}
-		plan, err := p.planOf(ctx, preview)
+		plan, err := p.planOf(ctx, preview, in)
 		if err != nil {
 			return nil, err
 		}
@@ -108,7 +120,7 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 		plans[i] = groupPlan{change: id, kind: kind, plan: plan, check: webCheck(proof, scope, item, rec, plan.at()),
 			web: true}
 	}
-	return p.approveGroup(ctx, by, groupID, rev, plans)
+	return p.approveGroup(ctx, by, groupID, rev, plans, in.now)
 }
 
 // groupMay checks the writer may approve every screen of previews, in, and that they are 1
@@ -132,13 +144,18 @@ func groupMay(by actor.Actor, previews []readmodel.Screen, in approvedIn) error 
 	return nil
 }
 
-// approveGroup is the group's transaction with plans, then the changes of link_pr's items
-// forgotten by the sync and synced (the first sync that fails is the *LinkedSyncError).
-func (p *Publish) approveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan) ([]outbox.Op, error) {
-	ops, err := p.core().queueGroup(ctx, by, groupID, rev, plans, p.now())
+// approveGroup is the group's transaction with plans at now, then syncLinks.
+func (p *Publish) approveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan, now time.Time) ([]outbox.Op, error) {
+	ops, err := p.core().queueGroup(ctx, by, groupID, rev, plans, now)
 	if err != nil {
 		return nil, err
 	}
+	return ops, p.syncLinks(ctx, by, plans)
+}
+
+// syncLinks is what follows plans' transaction: the changes link_pr linked are forgotten by
+// the sync and synced (the first sync that fails is the *LinkedSyncError).
+func (p *Publish) syncLinks(ctx context.Context, by actor.Actor, plans []groupPlan) error {
 	var first error
 	for _, gp := range plans {
 		if gp.linkAp == nil {
@@ -152,5 +169,5 @@ func (p *Publish) approveGroup(ctx context.Context, by actor.Actor, groupID stri
 			}
 		}
 	}
-	return ops, first
+	return first
 }
