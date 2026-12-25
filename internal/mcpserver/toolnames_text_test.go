@@ -102,6 +102,7 @@ var replyWords = []string{
 	"yugao thread draft-reply",
 	"add a reply",
 	"the reply is",
+	"the reply links to",
 	"the reply has no content",
 	"reply body",
 	"a reply sent before",
