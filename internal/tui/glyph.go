@@ -66,6 +66,7 @@ type glyphSet struct {
 	RangeBar string // ▍ the lines of a range thread, beside their numbers
 	Unread   string // ✉ the agents' words not read (agent-watch design-status.md 11.3)
 	Awaiting string // ⏳ waiting for the agent's answer
+	Draft    string // ✎ a proposal of an artifact, not on GitHub yet (artifacts.go)
 
 	RightArrow, LeftArrow, UpArrow, DownArrow string // → ← ↑ ↓
 }
@@ -82,7 +83,7 @@ var glyphASCII = map[string]string{
 	"…": "...", "⋯": "...",
 	"▾": "v", "▸": ">", "▍": "|",
 	"→": ">", "←": "<", "↑": "^", "↓": "v",
-	"✉": "m", "⏳": "w",
+	"✉": "m", "⏳": "w", "✎": "+",
 	// Not drawn by the screens' code, but in their texts and in the Markdown drawn.
 	"–": "-", "—": "-", "ⓘ": "i", "•": "*",
 }
@@ -109,7 +110,7 @@ func makeGlyphs(ascii bool) *glyphSet {
 
 		New: g("●"), Other: g("○"), Agent: g("◆"), Here: g("▶"), More: g("▼"),
 		Full: g("■"), Empty: g("□"), Dot: g("·"), Ellipsis: g("…"), Waiting: "…",
-		Unfold: g("▾"), Folded: g("▸"), RangeBar: g("▍"), Unread: g("✉"), Awaiting: g("⏳"),
+		Unfold: g("▾"), Folded: g("▸"), RangeBar: g("▍"), Unread: g("✉"), Awaiting: g("⏳"), Draft: g("✎"),
 
 		RightArrow: g("→"), LeftArrow: g("←"), UpArrow: g("↑"), DownArrow: g("↓"),
 	}

@@ -31,7 +31,7 @@ PR を出した変更について、PR の状態・レビュー・スレッド�
 
 ### PR の artifacts
 
-取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。読むだけです。TUI の概要の `a` ([tui.md](tui.md#pr-の-artifacts-a))、`yugao artifact list`、MCP の `list_artifacts` で読めます ([cli.md](cli.md#artifact-読むだけ))。
+取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。読むだけです。TUI の概要の `a` ([tui.md](tui.md#pr-の-artifacts-a))、`yugao artifact list`、MCP の `list_artifacts` で読めます ([cli.md](cli.md#artifact))。
 
 - GraphQL に無いので、ここだけ REST (`GET /repos/{owner}/{repo}/pulls/{番号}/artifacts`) を使います。トークンの送り先・リダイレクトに従わないこと・応答の上限は、ほかの問い合わせと同じです。権限は今までの `repo` の scope で足ります。
 - 1 回の読みの上限: 50 件、本文は 1 件 65,536 バイト (超えたら切る)、問い合わせ 8 回、10 秒。大きすぎるページは、1 ページの数を半分にして初めから読み直します。

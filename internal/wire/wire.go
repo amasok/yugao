@@ -431,6 +431,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	q.WithSendMode(o.sendMode)
 	if o.noArtifacts {
 		q.WithoutArtifacts()
+		rv.WithoutArtifacts()
 	}
 	// Who waits is written in the state folder (agent_watch.go): the waits are reads, and
 	// write no store.

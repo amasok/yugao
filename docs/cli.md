@@ -148,9 +148,9 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
 - `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、書かれた所は変更ごとに 3 つまで、差分はそれとは別に付きます。差分が大きすぎるなどで読めないときは `diff_unread: true` が付き、書かれたものだけから探します。
 
-## artifact (読むだけ)
+## artifact
 
-`yugao artifact list [<change>] [--json]` と `yugao artifact show <change> <番号> [--json]` は、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を、最後の取り込みの写しから出します。GitHub には問い合わせず、何も書きません。
+`yugao artifact list [<change>] [--json]` と `yugao artifact show <change> <番号> [--json]` は、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を、最後の取り込みの写しから出します。GitHub には問い合わせず、何も書きません。`yugao artifact propose` は、自分の PR に付ける artifact の**案**を置きます (下)。これもローカルの store に書くだけで、GitHub には送りません。
 
 - 出るのは、自分 (gh のアカウント) が付けて、ほかの人が直していないもの (`mine`) と、ユーザーが TUI で渡したもの (`handed`) だけです。ほかの人のものは数 (`not_handed`) だけで、渡した後に名前・種類・本文が変わったものは `stale` に番号だけが出て、`show` は「渡した後に変わりました」と断ります (渡すのは、TUI の artifacts の画面の `n` です。[tui.md](tui.md#pr-の-artifacts-a))。`review show --json` の `pr.artifacts` は数だけです (`count`・`not_handed`・`read_at`・`ok_at`)。
 - `show` は本文も出します。本文は 65,536 バイトまでの写しで、切ったときは `body_truncated: true` が付きます。`body_exact: false` の本文は GitHub の本文と同じではありません (切った・端末に出せない文字を除いた)。`type` は `generic` (Markdown)・`embedded_html` (HTML のソースの文字。動かしません)・`other` です。
@@ -158,6 +158,17 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `read_at` は最後に読もうとした時刻、`ok_at` は最後に読めた時刻 (写しの時刻。読めたことが無ければ欄がない)、`outcome` は最後の読みの結果です (`ok`・`refused` (GitHub が断った。`http` に 404 か 403)・`changed` (知らない形)・`failed`)。成功していないときは、前に読めた写しが出ます。`more: true` は 50 件を超えたとき、`skipped` は形が違って写さなかった数です。
 - `--json` は MCP の `list_artifacts`・`get_artifact` と同じ形です (既定では出ない組 artifact にあり、`yugao mcp --tools default,artifact` で出ます。[道具の組](mcp.md#道具の組---tools))。
 - `config.toml` の `[github] artifacts = false` で、artifacts を読まなくなります ([github.md](github.md#pr-の-artifacts))。このときコマンドは断ります。
+
+### artifact propose (付ける案)
+
+`yugao artifact propose [<change>] --name <名前> --body-file <ファイル> [--json]` は、自分の PR に付ける artifact (Markdown) の案を置きます。同じ名前の案があれば置き換えます。`--body-file -` は標準入力から読みます。`yugao artifact propose [<change>] --name <名前> --withdraw` は、案を取り下げます。**GitHub には何も送りません。** 送るのは、ユーザーが確認の画面で承認した後です (承認と送り出しは、この後の版で入ります)。
+
+- 置けるのは、PR を出していて開いている自分の変更だけです (PR の前・ほかの人の PR・fork の PR・閉じた PR は断ります)。取り下げは、PR が閉じた後でもできます。
+- 名前は、文字・数字・空白 (続けない)・`.`・`-`・`_` だけで、初めと終わりは文字か数字、200 バイトまでです。数字だけの名前は使えません (GitHub が番号として読むため)。大文字と小文字・英数字の全角と半角・空白の数だけが違う名前の案は、同じ変更に 2 つ置けません。
+- 本文は 65,536 バイトまでの UTF-8 で、端末に出せない文字 (制御文字など) があると断ります。改行は LF にそろえます。案は、変更ごとに 10 個までです。
+- ユーザーが TUI で書いた・直した案 (`by_user: true`) は、エージェントから置き換えも取り下げもできません。
+- 案は `artifact list` の初め (`drafts`。本文なし) に出て、`yugao artifact show <change> --draft <名前>` で本文とともに読めます (`--json` では `draft` の下)。`replaces` は、今の写しにある、同じ名前の自分の artifact の番号です (無ければ新しく作ります。目安で、送る前に GitHub を読み直して確かめます)。`review show --json` の `pr.artifacts.drafts` は案の数です。
+- `--json` は MCP の `propose_artifact` と同じ形です。TUI では、artifacts の画面の `c`・`e`・`x` です ([tui.md](tui.md#pr-の-artifacts-a))。
 
 ## status (読むだけ)
 

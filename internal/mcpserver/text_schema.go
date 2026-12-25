@@ -153,7 +153,11 @@ var (
 	sGroup = i18n.New("任意の印 (英数字と . _ - の 64 字まで)。同じ印の件は、人が外すときに一緒に外れる",
 		"An optional mark (letters, digits and . _ - up to 64 characters). Items with the same mark are taken out together when a person takes one out")
 
-	sArtifactNumber = i18n.New("artifact の番号 (list_artifacts の number)", "The artifact's number (list_artifacts' number)")
+	sArtifactNumber   = i18n.New("artifact の番号 (list_artifacts の number)。draft とは一緒に使えない", "The artifact's number (list_artifacts' number). Not with draft")
+	sArtifactDraft    = i18n.New("番号の代わりに、付ける案の名前 (list_artifacts の drafts の name)。その案を本文とともに draft に返す", "Instead of a number: the name of a proposal (name in list_artifacts' drafts). That proposal is returned with its body under draft")
+	sArtifactName     = i18n.New("artifact の名前。文字・数字・空白 (続けない)・「.」「-」「_」だけで、初めと終わりは文字か数字、数字だけは不可、200 バイトまで", "The artifact's name: letters, digits, single spaces, '.', '-' and '_', starting and ending with a letter or a digit, not digits alone, up to 200 bytes")
+	sArtifactBody     = i18n.New("本文 (Markdown)。空でない UTF-8 で 65,536 バイトまで。制御文字など端末に出せない文字は断る。withdraw とは一緒に使えない", "The body (Markdown): UTF-8, not empty, up to 65,536 bytes. Characters a terminal cannot show (controls, ...) are refused. Not with withdraw")
+	sArtifactWithdraw = i18n.New("true で、その名前の案を取り下げる (ユーザーが書いた案は取り下げられない)", "true withdraws the proposal of that name (one the user wrote cannot be withdrawn)")
 
 	sOpenspecName = i18n.New("openspec の変更の名前 (changes の name)。省くと見つけた変更の一覧",
 		"The openspec change's name (changes' name). Left out, the list of the changes found")
@@ -279,6 +283,10 @@ var schemaTexts = map[string]i18n.Text{
 	"kind":                    sKind,
 	"group":                   sGroup,
 	"artifact_number":         sArtifactNumber,
+	"artifact_draft":          sArtifactDraft,
+	"artifact_name":           sArtifactName,
+	"artifact_body":           sArtifactBody,
+	"artifact_withdraw":       sArtifactWithdraw,
 	"openspec_name":           sOpenspecName,
 	"openspec_file":           sOpenspecFile,
 	"schema_version_list":     sSchemaVersionList,

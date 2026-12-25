@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -66,6 +67,11 @@ type Artifacts struct {
 	More    bool          `json:"more"`
 	// NotHanded counts other people's artifacts the user has not handed to the agent.
 	NotHanded int `json:"not_handed"`
+	// Drafts are the artifacts the change proposes to put on its pull request, without
+	// their bodies, in the order of their names (design-write.md 3.3): none of them is on
+	// GitHub. CanPropose tells the user's side whether one may be put on this change.
+	Drafts     []ArtifactDraft `json:"drafts,omitempty"`
+	CanPropose bool            `json:"-"`
 }
 
 // PRArtifacts is the pull request's artifacts in a change's detail: counts only.
@@ -74,6 +80,66 @@ type PRArtifacts struct {
 	NotHanded int    `json:"not_handed"`
 	ReadAt    string `json:"read_at,omitempty"`
 	OKAt      string `json:"ok_at,omitempty"` // when a reading last succeeded: the counts' time
+	// Drafts counts the proposals of artifacts to put (design-write.md 3 章).
+	Drafts int `json:"drafts,omitempty"`
+}
+
+// ArtifactDraft is the proposal of an artifact to put on the change's own pull request
+// (design-write.md 3 章). It is text written here, by the user or an agent: not external.
+// In a list Body is empty; one read alone has it.
+type ArtifactDraft struct {
+	Name       termsafe.Text `json:"name"`
+	Type       string        `json:"type"` // always generic (Markdown)
+	Body       termsafe.Text `json:"body,omitempty"`
+	BodyBytes  int           `json:"body_bytes"`
+	ProposedBy string        `json:"proposed_by"` // the last to write it: shown, not trusted
+	CreatedAt  string        `json:"created_at"`
+	UpdatedAt  string        `json:"updated_at"`
+	// Replaces is the number of the viewer's artifact of the same name among the copies now
+	// (0: none, a new one would be made). A hint: the confirmation screen reads GitHub.
+	Replaces int `json:"replaces,omitempty"`
+	// ByUser: the user wrote or changed it last (an agent can then neither replace nor
+	// withdraw it).
+	ByUser bool `json:"by_user,omitempty"`
+}
+
+// ArtifactOne is what reading one artifact gives: the artifact of a number (its fields as
+// they are), or, asked by a proposal's name, that proposal under draft.
+type ArtifactOne struct {
+	*Artifact
+	Draft *ArtifactDraft `json:"draft,omitempty"`
+}
+
+// ArtifactProposed is the result of putting or withdrawing a proposal (propose_artifact,
+// yugao artifact propose): the proposal as it is now (none once withdrawn), and what
+// happens next. Nothing was sent to GitHub.
+type ArtifactProposed struct {
+	Change     string         `json:"change"`
+	Draft      *ArtifactDraft `json:"draft,omitempty"`
+	Withdrawn  termsafe.Text  `json:"withdrawn,omitempty"` // the name of the one taken away
+	NextAction string         `json:"next_action"`
+}
+
+// ArtifactNext is ArtifactProposed's next action: of one put, or (withdrawn) taken away.
+func ArtifactNext(withdrawn bool) string {
+	if withdrawn {
+		return tNextArtifactGone.In(i18n.Default())
+	}
+	return tNextArtifact.In(i18n.Default())
+}
+
+// FromArtifactDraft shows d: replaces is the number of the artifact it would replace among
+// the copies now (0: none). withBody keeps the body.
+func FromArtifactDraft(d review.ArtifactDraft, replaces int, withBody bool) ArtifactDraft {
+	out := ArtifactDraft{
+		Name: termsafe.TextOf(d.Name), Type: review.ArtifactMarkdown, BodyBytes: len(d.Body),
+		ProposedBy: termsafe.String(string(d.ProposedBy)), CreatedAt: timeText(d.CreatedAt), UpdatedAt: timeText(d.UpdatedAt),
+		Replaces: replaces, ByUser: d.ProposedBy.IsUser(),
+	}
+	if withBody {
+		out.Body = termsafe.TextOf(d.Body)
+	}
+	return out
 }
 
 // FromArtifact shows a: head is the pull request's head as last read, viewer the database

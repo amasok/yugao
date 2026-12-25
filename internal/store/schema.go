@@ -1060,6 +1060,24 @@ CREATE TABLE pr_artifact_reads (
   more      INTEGER NOT NULL DEFAULT 0 CHECK (more IN (0,1)),
   viewer_id INTEGER NOT NULL DEFAULT 0
 );`,
+
+	// 39: the artifacts a change proposes to put on its own pull request (#387,
+	// openspec/changes/pr-artifacts design-write.md 3.1): one for a name, kept until the
+	// user approves and sends it or it is withdrawn. proposed_by is the last to write it
+	// (shown, never trusted). seen_number and seen_sha are the viewer's artifact of the
+	// same name among the copies when it was written (NULL: none). Only a new table.
+	`CREATE TABLE artifact_drafts (
+  change_id   TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL CHECK (length(CAST(name AS BLOB)) BETWEEN 1 AND 200),
+  body        TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 65536),
+  proposed_by TEXT NOT NULL,
+  seen_number INTEGER CHECK (seen_number IS NULL OR seen_number > 0),
+  seen_sha    TEXT CHECK (seen_sha IS NULL OR length(seen_sha) = 64),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  PRIMARY KEY (change_id, name),
+  CHECK ((seen_number IS NULL) = (seen_sha IS NULL))
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -52,3 +52,41 @@ func TestClip(t *testing.T) {
 		t.Errorf("Clip of 1000 to 300: %d runes", utf8.RuneCountInString(got))
 	}
 }
+
+// Fold makes the same of names that differ in case, in the full width forms of ASCII and
+// in their spaces only, and of nothing else.
+func TestFold(t *testing.T) {
+	same := [][]string{
+		{"test-report", "Test-Report", "TEST-REPORT", "ｔｅｓｔ－ｒｅｐｏｒｔ", "Ｔｅｓｔ-Ｒｅｐｏｒｔ"},
+		{"a b", "A  B", " a\tb ", "a\u3000b", "a\u00a0b"},
+		{"straße", "STRAßE"},
+		{"ǆ", "ǅ", "Ǆ"}, // three cases
+		{"σ", "Σ", "ς"},
+		{"k", "K", "\u212a"}, // the Kelvin sign
+		{"設計メモ"},
+		{"v１", "V1"},
+	}
+	for i, names := range same {
+		for _, n := range names {
+			if Fold(n) != Fold(names[0]) {
+				t.Errorf("Fold(%q) = %q, Fold(%q) = %q", n, Fold(n), names[0], Fold(names[0]))
+			}
+			if Fold(Fold(n)) != Fold(n) {
+				t.Errorf("Fold of Fold(%q) = %q", n, Fold(Fold(n)))
+			}
+		}
+		for j, others := range same {
+			if i != j && Fold(names[0]) == Fold(others[0]) {
+				t.Errorf("%q and %q fold to the same", names[0], others[0])
+			}
+		}
+	}
+	for _, differ := range [][2]string{{"test-report", "test_report"}, {"ab", "a b"}, {"report", "reports"}, {"メモ", "めも"}} {
+		if Fold(differ[0]) == Fold(differ[1]) {
+			t.Errorf("%q and %q fold to the same", differ[0], differ[1])
+		}
+	}
+	if got := Fold("a\xffb"); !utf8.ValidString(got) {
+		t.Errorf("Fold of what is not UTF-8 = %q", got)
+	}
+}

@@ -70,6 +70,10 @@ var (
 	tSchemaVersion = i18n.New("schema_version は 1 か 2 です", "schema_version is 1 or 2")
 	tNextEdit      = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
 		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
+	// The proposal of an artifact (#387, openspec/changes/pr-artifacts design-write.md 3.3).
+	tNextArtifact = i18n.New("artifact の案を置きました。GitHub にはまだ送っていません。送るのは、ユーザーが TUI の artifacts の画面で確かめて承認した後です",
+		"The proposal of the artifact is put; nothing is sent to GitHub yet. It is sent only after the user checks and approves it on the artifacts screen of the TUI")
+	tNextArtifactGone = i18n.New("artifact の案を取り下げました。GitHub には何も送っていません", "The proposal of the artifact is withdrawn; nothing was sent to GitHub")
 	// The local threads, their talks with the agent with them (openspec/changes/archive/2026-12-22-review-layout
 	// design-local.md 7 章): how many, and how many of them are not resolved.
 	tNoteLocal = i18n.NewN("ローカルのスレッド %d 件 (agent との会話を含む) は PR に載りません",

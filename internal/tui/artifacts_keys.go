@@ -21,17 +21,27 @@ var (
 	tArtKeyBrowser  = i18n.New("o ブラウザ", "o browser")
 	tArtKeyRaw      = i18n.New("m 整形/原文", "m drawn/raw")
 	tArtKeyPull     = i18n.New("ctrl+r 取り込む", "ctrl+r read again")
+
+	// The proposals to put (design-write.md 3.3).
+	tArtDoesWrite = i18n.New("付ける案を新しく書く (自分の PR だけ。自分の artifact の上では、その名前が初めに入り、変えなければその本文から付け直す。GitHub には承認まで送らない)", "write a new proposal (your own pull request only; on your own artifact its name is filled in, and kept, the proposal starts from that one's body. Nothing is sent to GitHub before you approve)")
+	tArtDoesEdit  = i18n.New("付ける案を直す", "edit a proposal")
+	tArtDoesDrop  = i18n.New("付ける案を捨てる (確かめてから)", "discard a proposal (asks first)")
+	tArtKeyWrite  = i18n.New("c 新しく書く", "c write new")
+	tArtKeyEdit   = i18n.New("e 直す", "e edit")
+	tArtKeyDrop   = i18n.New("x 捨てる", "x discard")
+	// The keys' line while the name of a new proposal is typed.
+	tArtNameKeys = i18n.New("enter 本文へ  esc やめる", "enter its body  esc cancel")
 )
 
 // artifactsPlace is what the list's keys' line depends on: whether an artifact is under the
-// cursor.
-type artifactsPlace struct{ on bool }
+// cursor (on), or a proposal (draft), and whether one may be written (write).
+type artifactsPlace struct{ on, draft, write bool }
 
 var artifactsKeys = keyTable[artifactsPlace]{name: tArtsKeysName, col: 12, lines: [][]keyRow[artifactsPlace]{
 	{
 		{keys: "j/k", does: tArtsDoesMove},
 		{keys: "enter", does: tArtsDoesOpen, foot: []footKey[artifactsPlace]{
-			{10, tArtKeyOpen, func(p artifactsPlace) bool { return p.on }},
+			{10, tArtKeyOpen, func(p artifactsPlace) bool { return p.on || p.draft }},
 		}},
 		{keys: "o", does: tArtDoesBrowser, foot: []footKey[artifactsPlace]{
 			{30, tArtKeyBrowser, func(artifactsPlace) bool { return true }},
@@ -43,12 +53,24 @@ var artifactsKeys = keyTable[artifactsPlace]{name: tArtsKeysName, col: 12, lines
 		}},
 	},
 	{
+		{keys: "c", does: tArtDoesWrite, foot: []footKey[artifactsPlace]{
+			{25, tArtKeyWrite, func(p artifactsPlace) bool { return p.write }},
+		}},
+		{keys: "e", does: tArtDoesEdit, foot: []footKey[artifactsPlace]{
+			{21, tArtKeyEdit, func(p artifactsPlace) bool { return p.draft }},
+		}},
+		{keys: "x", does: tArtDoesDrop, foot: []footKey[artifactsPlace]{
+			{22, tArtKeyDrop, func(p artifactsPlace) bool { return p.draft }},
+		}},
+	},
+	{
 		{does: tArtsNotePull},
 	},
 }}
 
-// artifactPlace is what one artifact's keys' line depends on: whether it is Markdown.
-type artifactPlace struct{ md bool }
+// artifactPlace is what one artifact's keys' line depends on: whether it is Markdown, and
+// whether it is a proposal (which is not handed, and can be edited and discarded).
+type artifactPlace struct{ md, draft bool }
 
 var artifactKeys = keyTable[artifactPlace]{name: tArtKeysName, col: 12, lines: [][]keyRow[artifactPlace]{
 	{
@@ -62,22 +84,34 @@ var artifactKeys = keyTable[artifactPlace]{name: tArtKeysName, col: 12, lines: [
 	},
 	{
 		{keys: "n", does: tArtDoesHand, foot: []footKey[artifactPlace]{
-			{20, tArtKeyHand, func(artifactPlace) bool { return true }},
+			{20, tArtKeyHand, func(p artifactPlace) bool { return !p.draft }},
+		}},
+	},
+	{
+		{keys: "e", does: tArtDoesEdit, foot: []footKey[artifactPlace]{
+			{21, tArtKeyEdit, func(p artifactPlace) bool { return p.draft }},
+		}},
+		{keys: "x", does: tArtDoesDrop, foot: []footKey[artifactPlace]{
+			{22, tArtKeyDrop, func(p artifactPlace) bool { return p.draft }},
 		}},
 	},
 }}
 
 func (v *artifactsView) keys(m *Model) string {
+	if v.naming {
+		return tArtNameKeys.In(m.lang)
+	}
 	_, on := v.current()
+	_, draft := v.draft()
 	// ctrl+r is every screen's key (it reads the pull request again, the artifacts with it):
 	// said here after the screen's own.
-	return artifactsKeys.foot(m.lang, artifactsPlace{on: on}) + "  " + tArtKeyPull.In(m.lang)
+	return artifactsKeys.foot(m.lang, artifactsPlace{on: on, draft: draft, write: v.list.CanPropose}) + "  " + tArtKeyPull.In(m.lang)
 }
 
 func (*artifactsView) help(m *Model) []string { return artifactsKeys.help(m.lang) }
 
 func (v *artifactView) keys(m *Model) string {
-	return artifactKeys.foot(m.lang, artifactPlace{md: v.isMD()})
+	return artifactKeys.foot(m.lang, artifactPlace{md: v.isMD(), draft: v.draft != ""})
 }
 
 func (*artifactView) help(m *Model) []string { return artifactKeys.help(m.lang) }
