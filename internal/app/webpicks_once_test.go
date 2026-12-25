@@ -11,6 +11,7 @@ import (
 // too takes the place of the thread's own row of a resolve, so that the approval, which
 // refuses a thread named twice (#365), is not refused for what the screen let be picked.
 func TestApplyThreadsResolvesAThreadOnce(t *testing.T) {
+	t.Parallel()
 	ours := map[string]bool{KeyReply: true, KeyResolve: true}
 	screen := func() (replies, resolves []readmodel.RespondItem) {
 		return []readmodel.RespondItem{{ThreadID: "t1", Kind: string(outbox.KindReply), CanSend: true, CanResolve: true, Mine: true}},
