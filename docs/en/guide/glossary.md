@@ -86,7 +86,7 @@ Stopped and not sent, because something changed after you approved. Look at it a
 
 ### Fast-forward
 
-Adding commits that are only on GitHub's branch to the branch on your computer.
+Adding commits that are only on GitHub's branch to the branch on your computer. When only "Update branch" was pressed on GitHub, it happens by itself as you open the change. Another person's commits and the like, look at and take in with `F`.
 
 ### Cleanup
 

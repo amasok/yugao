@@ -119,6 +119,7 @@ func (p *Pulls) clone() *Pulls {
 		requestsUnlisted: p.requestsUnlisted,
 		teamsDropped:     p.teamsDropped,
 		arts:             p.arts.clone(),
+		defaultBranch:    p.defaultBranch,
 	}
 	if p.reviews != nil {
 		c.reviews = make(map[int]*ReviewData, len(p.reviews))

@@ -214,7 +214,14 @@ type GitHubConfig struct {
 	// public preview; openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章). nil (not set) is true;
 	// false asks nothing and shows no artifacts anywhere.
 	Artifacts *bool `toml:"artifacts"`
+	// FollowBranch is whether the TUI fast-forwards the local branch by itself when only
+	// the base was merged into it on GitHub (openspec/changes/send-all design-follow.md 3・7
+	// 章). nil (not set) is true; false only says that GitHub is ahead (F takes it in).
+	FollowBranch *bool `toml:"follow_branch"`
 }
+
+// FollowsBranch reports whether [github] follow_branch lets the TUI do that.
+func (g GitHubConfig) FollowsBranch() bool { return g.FollowBranch == nil || *g.FollowBranch }
 
 // ReadsArtifacts reports whether [github] artifacts lets the sync read artifacts.
 func (g GitHubConfig) ReadsArtifacts() bool { return g.Artifacts == nil || *g.Artifacts }

@@ -269,6 +269,7 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 		m.gh.artDue = ""
 	}
 	if msg.err != nil {
+		delete(m.gh.follow.heads, msg.id)
 		var bo *app.BackoffError
 		if errors.As(msg.err, &bo) {
 			m.gh.paused = m.opt.Now().Add(bo.RetryAfter)
@@ -772,6 +773,14 @@ func (m *Model) headWords() (string, string) {
 	where := tHeadWhere.F(l, oneLine(m.ov.Head))
 	if h.Worktree != "" {
 		where = termsafe.Visible(h.Worktree)
+	}
+	// Why the branch was not brought to GitHub's by itself (follow_head.go), and git's own
+	// command for one that diverged. (With nothing more to say than F, the words below.)
+	if x, ok := m.headStays(); ok && x.Stay != app.StayLook {
+		if x.Stay == app.StayDiverged {
+			return tHeadSplit.F(l, s), headStayWords(l, x) + "\n" + tHeadSplitTodo.F(l, where)
+		}
+		return tHeadAhead.F(l, s), headStayWords(l, x)
 	}
 	switch {
 	case h.Same():

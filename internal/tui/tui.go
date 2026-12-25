@@ -544,6 +544,7 @@ func (m *Model) reload() tea.Cmd {
 // open opens the change id's review screen (tabs.go) on its overview's tab.
 func (m *Model) open(id string) tea.Cmd {
 	cmd := m.enter(id)
+	m.touch(id)
 	m.pushView(m.newTabs(tabOverview))
 	return tea.Batch(cmd, m.markHeadSeen(id))
 }
@@ -1090,6 +1091,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			if !m.isErr { // (a warning of the read stays)
 				m.setStatus(tPulling.In(m.lang))
 			}
+			m.touch(id)
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})
 	}

@@ -917,7 +917,7 @@ command = ["my-explain", "open", "{target}"]   # {target} is owner/name#number (
 
 ### Aligning the base (`b`)
 
-When a sync of the TUI finds that GitHub changed a PR's base, **yugao aligns its record without asking** and says so in one line. It checks what the screen of `b` below checks (GitHub read again, the signature of the link to the PR, the registered repository). Nothing is sent to GitHub, and your branches and files are not touched.
+When a sync of the TUI finds that GitHub changed a PR's base, **yugao aligns its record without asking** and says so in one line. It checks what the screen of `b` below checks (GitHub read again, the signature of the link to the PR, the registered repository). Nothing is sent to GitHub, and your branches and files are not touched (for the PR's own branch, see [Following Update branch by itself](#following-update-branch-by-itself)).
 
 - When the new base is not here, it is fetched from GitHub (only the remote-tracking ref moves). It is not fetched when the repository has settings of its own for git's connection or hooks: run `git fetch` and read again with `ctrl+r`, or align it with `b`.
 - **With an approval that is not sent yet, it is not aligned.** Aligning would discard that approval, so yugao says why and leaves it to the screen of `b`.
@@ -1201,3 +1201,29 @@ When a commit was made only on the GitHub branch (for example with "Commit sugge
 - `y` pulls them in. Your local branch (and the working tree that has it checked out, if any) moves to the GitHub head shown on the screen. Nothing is written to GitHub.
 - When it cannot fast-forward, the screen shows the reason and a command to type yourself: you also have unpushed commits (`git pull --rebase`); the working tree has uncommitted changes or an operation in progress (such as a rebase); a path added by the incoming commits has a local file (such as an ignored `.env`); or the repository has `filter`, `lfs.*` or `hook.*` settings (`git pull --ff-only`).
 - If the settings change after the screen opens, it does nothing and reopens the screen with "The settings changed. Check them again". What runs and what does not is in [github.md](github.md#fast-forwarding-commits-that-exist-only-on-github).
+
+### Following Update branch by itself
+
+When GitHub's "Update branch" took the base in, you need no `F`: **opening the change, or `ctrl+r`, moves the branch here too**. It says "GitHub took main in, and the branch here was moved too (12 commits)", and the overview keeps it under "Aligned by yugao". Only for your own PRs.
+
+It moves only when all of these hold. When one does not, your branch and files are not touched, and one line says why (the "head" row of the overview keeps it).
+
+- All that is new on GitHub is merges of the base. The base is GitHub's default branch, or the branch of another change of yours in yugao. With an ordinary commit among them, or a merge whose conflict was resolved by hand, look at it and take it in with `F`.
+- There are no commits here that are not pushed.
+- There are no uncommitted changes, no new files git does not know, and nothing under way (a rebase, for example).
+- It is not the agent's turn, no request is under way, and there is no result of `@f` that is not accepted or not pushed. Nothing is being sent.
+- There is no setting the screen of `F` would have you check (a connection setting inside the repository, for example).
+
+| What it says | What to do |
+|---|---|
+| once the agent's work is done, ctrl+r moves the branch here too | `ctrl+r` when the work is done |
+| the agent's fix (@f) is still here, so nothing was moved | Discard it on the dashboard (`x`) if you do not need it, then `ctrl+r`. To take the commits in first, `F` |
+| something approved is not sent to the end, so nothing was moved | `ctrl+r` once it is sent, or what is held or failed is settled |
+| 3 files here are not committed, so nothing was moved | Commit or put them away, then `ctrl+r` |
+| the branch here diverged from it: it is to be stacked again | `@` opens the request with a note asking to stack it again (you read it, change it and send it). The command to type yourself is on the overview |
+| GitHub has 2 new commits of @mona | Look at them and take them in with `F` |
+
+- The list, the start, and the sync every 5 minutes never move your branch or files. Nor does it start while a screen to confirm or an input is open.
+- Stacked PRs are moved one by one from the bottom. When one stops, the others still go on.
+- Agents (CLI, MCP) and `yugao web` never move it.
+- To turn it off, write `follow_branch = false` under `[github]` in the settings ([github.md](github.md#following-update-branch)).

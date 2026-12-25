@@ -294,10 +294,12 @@ func (s *Sync) holdFollow(id review.ChangeID, to, here string, err error) error 
 	return st.err
 }
 
-// retryFollow has the base of change id tried again at once: the user asked for a sync.
+// retryFollow has the base and the head of change id tried again at once: the user asked for
+// a sync.
 func (s *Sync) retryFollow(id review.ChangeID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	delete(s.headStops, id)
 	st, ok := s.followStops[id]
 	switch {
 	case !ok:
