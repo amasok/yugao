@@ -8,9 +8,9 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 43: what the user saw of what is to be sent (send-all): the table send_seen.
-	lastMigration     = 43
-	undoLastMigration = `DROP TABLE send_seen;`
+	// 44: what yugao moved by itself to be as on GitHub (send-all): the table auto_follows.
+	lastMigration     = 44
+	undoLastMigration = `DROP TABLE auto_follows;`
 )
 
 // Previous is the SQL that makes a store of this build's version (version:
