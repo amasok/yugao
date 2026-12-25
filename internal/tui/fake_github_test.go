@@ -194,9 +194,6 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	if !review.ValidOID(d.HeadOID) {
 		return nil, errBadPRHead // GitHub's read is refused whole: nothing is written
 	}
-	if d.BaseRef != "" && d.BaseRef != string(c.ov.Base) {
-		return nil, fmt.Errorf("PR のブランチが変わりました (base が %s です)", termsafe.String(d.BaseRef))
-	}
 	state := review.PROpen
 	if pr.merged {
 		state = "MERGED"
@@ -217,9 +214,15 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	gh.SyncedAt = &now
 	c.ov.GH, c.ov.PR, c.synced = &gh, ps, &d
 	cp := *ps
+	// A base GitHub changed is read in and marked, not refused: nothing is sent to it
+	// (openspec/changes/stacked-prs design-base.md 2 章).
+	c.ov.BaseMoved = nil
 	if pr.merged {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub
 	} else {
+		if baseMoved(c, d) {
+			c.ov.BaseMoved = readmodel.BaseMovedOf(string(review.StatePublished), review.PROpen, string(c.ov.Base), d.BaseRef)
+		}
 		// The overview of a published change has GitHub's title and body as copied
 		// (readmodel.PRState.WithMine): the pull request was made with the change's, and
 		// yugao's one marker at the end of the body. The sync's result has not.
@@ -228,6 +231,11 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 		c.ov.PR = &ov
 	}
 	return &cp, nil
+}
+
+// baseMoved: the pull request d is on a base that is not c's (GitHub changed it; "" is c's).
+func baseMoved(c *fakeChange, d fakegithub.ReviewData) bool {
+	return d.BaseRef != "" && d.BaseRef != string(c.ov.Base)
 }
 
 // errBadPRHead is ghsync's refusal of a pull request whose head is not an oid.
@@ -256,7 +264,7 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		if err != nil {
 			return err
 		}
-		res = readmodel.SyncResult{PR: ps, Fresh: true, Complete: true,
+		res = readmodel.SyncResult{PR: ps, Fresh: true, Complete: true, BaseMoved: c.ov.BaseMoved,
 			GitHubRate: review.GitHubRate{Limit: 5000, Remaining: 4999, Known: true}}
 		return nil
 	})
@@ -384,6 +392,7 @@ type fakePublish struct {
 const (
 	whyAgentTurnJA   = "エージェントの番です。取り戻してから"
 	whyGitHubAheadJA = "GitHub のブランチに手元にないコミットがあります。F で取り込んでから"
+	whyBaseMovedJA   = "PR の base が結び付けたときと違います"
 	whyUnfinishedJA  = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
 	whyChangesJA     = "変更の依頼が残っています"
 	whyBlockedJA     = "保護のルールで止まっています (必須のレビュー・必須の check など)"
@@ -463,6 +472,9 @@ func (c *fakeChange) mergeWhy(d fakegithub.ReviewData) (why []string, warn strin
 	if d.HeadOID != c.ov.HeadOID {
 		why = append(why, whyGitHubAheadJA)
 	}
+	if baseMoved(c, d) {
+		why = append(why, whyBaseMovedJA)
+	}
 	if _, blocked := outboxState(c); blocked {
 		why = append(why, whyUnfinishedJA)
 	}
@@ -519,6 +531,9 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 			return app.ErrPRNotOpen
 		}
 		d := pr.data
+		if baseMoved(c, d) {
+			return review.ErrBaseMoved // GitHub changed the base: no screen, nothing is sent (#367)
+		}
 		why, warn, methods := c.mergeWhy(d)
 		again, _ := outboxState(c)
 		if len(why) > 0 {
