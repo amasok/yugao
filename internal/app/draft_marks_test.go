@@ -153,7 +153,7 @@ func TestDraftMarksByReader(t *testing.T) {
 	}
 
 	pv := w.prepareReview(t, id)
-	if got, want := strings.Join(pv.Warnings, "\n"), SuggestedNote(i18n.Ja, 1)+"\n"+WithdrawnNote(i18n.Ja, 1); got != want {
+	if got, want := strings.Join(strs(pv.Warnings), "\n"), SuggestedNote(i18n.Ja, 1)+"\n"+WithdrawnNote(i18n.Ja, 1); got != want {
 		t.Errorf("the screen's warnings = %q, want %q", got, want)
 	}
 	for name, thread := range threads {

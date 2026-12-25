@@ -352,9 +352,9 @@ func TestFixWarnedFirst(t *testing.T) {
 	fg.dirty = true
 	fg.warns = []review.FixWarn{{Path: ".github/workflows/ci.yml", Why: review.FixWhyGitHub}, {Path: "run\x1b[2J.sh", Why: review.FixWhyExec}}
 	pv := f.prepareRespond(t)
-	if len(pv.Warnings) < 3 || !strings.Contains(pv.Warnings[0], ".github/workflows/ci.yml") ||
-		!strings.Contains(pv.Warnings[1], "実行の印") || strings.Contains(pv.Warnings[1], "\x1b") ||
-		!strings.Contains(pv.Warnings[2], "書きかけ") {
+	if len(pv.Warnings) < 3 || !strings.Contains(pv.Warnings[0].String(), ".github/workflows/ci.yml") ||
+		!strings.Contains(pv.Warnings[1].String(), "実行の印") || strings.Contains(pv.Warnings[1].String(), "\x1b") ||
+		!strings.Contains(pv.Warnings[2].String(), "書きかけ") {
 		t.Fatalf("warnings = %q", pv.Warnings)
 	}
 	if !pv.Fix.Dirty || len(pv.Fix.Warns) != 2 {

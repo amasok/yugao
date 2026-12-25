@@ -10,7 +10,7 @@ import (
 )
 
 // What a confirmation screen shows that came from outside is a termsafe.Text
-// (openspec/changes/approval-flow design.md 2.4, docs/design/termsafe-text.md). A field
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 2.4, docs/design/termsafe-text.md). A field
 // of the screens that is a plain string is in the list below, with why it may be one: an
 // id, an oid, one of a few words the code decides, or a value that is compared as it is.
 // A string field not in the list fails: make it a Text, or say here why it is none.
@@ -20,14 +20,10 @@ const (
 	whyID       = "an id (GitHub's node id, or one yugao made)"
 	whyOID      = "an oid, a digest or a fingerprint (hex)"
 	whyWord     = "one of a few words: the code's, or GitHub's and git's through termsafe (compared as a word)"
-	whyCompared = "compared with the store's as it is (Repo is what is shown)"
+	whyCompared = "compared with the store's as it is (Repo, or the row's Label, is what is shown)"
 	whySigned   = "what the approval signs, as git has it (Shown is what is shown)"
 	whyTaskLink = "yugao's own URL, made of a gid's digits (outbox.TaskURL): what the approval compares"
 	whyOwnWords = "yugao's own words only, with nothing from outside in them"
-	// The screens to reply and to send a review, and their parts, are made Texts in stage 6
-	// (openspec/changes/approval-flow tasks.md 6): it takes these rows out, or gives each
-	// one of the reasons above.
-	whyStage6 = "stage 6 makes it a Text, or says why it is none"
 )
 
 // screenStrings are the string fields of the screens and of the types they hold: why,
@@ -64,20 +60,33 @@ var screenStrings = [][3]string{
 	{whyWord, "FFRun", "Use"},
 	{whyWord, "FFGuide", "Reason"},
 
-	{whyStage6, "RespondPreview", "ChangeID Repo Owner Name PRNodeID Viewer ViewerID Head Remote PushURL LocalOID GitHubOID " +
-		"UnreviewedOf PushRunsOf SendMode Warnings"},
-	{whyStage6, "RespondFix", "Request OID Branch HeadOID"},
-	{whyStage6, "FixFile", "Status"},
-	{whyStage6, "FixWarn", "Why"},
-	{whyStage6, "RespondPending", "NodeID CommitOID"},
-	{whyStage6, "RespondItem", "Kind NodeID"},
-	{whyStage6, "RespondReviewer", "ID Login State Source Why"},
-	{whyStage6, "ReviewPreview", "ChangeID Repo Owner Name PRNodeID Title Author Viewer ViewerID HeadOID Event SendMode OldBody " +
-		"Warnings ApproveProposalRefused WithdrawnTold"},
-	{whyStage6, "ReviewProposalView", "By Event SendMode Reason"},
-	{whyStage6, "ReviewItem", "Path Side"},
-	{whyStage6, "SendItem", "ThreadID ReplyID Label WrittenBy AuthorKind Body Hidden Why"},
-	{whyStage6, "WithdrawSuggestion", "ID ThreadID Request Head SuggestedHead"},
+	{whyID, "RespondPreview", "ChangeID PRNodeID ViewerID"},
+	{whyCompared, "RespondPreview", "Owner Name"},
+	{whyOID, "RespondPreview", "LocalOID GitHubOID UnreviewedOf PushRunsOf"},
+	{whyWord, "RespondPreview", "SendMode"},
+	{whyID, "RespondFix", "Request"},
+	{whyOID, "RespondFix", "OID HeadOID"},
+	{whyWord, "FixFile", "Status"}, // git's letter for what became of the file
+	{whyWord, "FixWarn", "Why"},
+	{whyID, "RespondPending", "NodeID"},
+	{whyOID, "RespondPending", "CommitOID"},
+	{whyID, "RespondItem", "NodeID"},
+	{whyWord, "RespondItem", "Kind"},
+	{whyID, "RespondReviewer", "ID"},
+	{whyWord, "RespondReviewer", "State Source"},
+
+	{whyID, "ReviewPreview", "ChangeID PRNodeID ViewerID WithdrawnTold"},
+	{whyCompared, "ReviewPreview", "Owner Name"},
+	{whyOID, "ReviewPreview", "HeadOID"},
+	{whyWord, "ReviewPreview", "Event SendMode OldBody"},
+	{whyOwnWords, "ReviewPreview", "ApproveProposalRefused"},
+	{whyWord, "ReviewProposalView", "Event SendMode"},
+	{whyCompared, "ReviewItem", "Path"}, // and looked up in the diff
+	{whyWord, "ReviewItem", "Side"},
+	{whyID, "SendItem", "ThreadID ReplyID"},
+	{whyWord, "SendItem", "AuthorKind"},
+	{whyID, "WithdrawSuggestion", "ID ThreadID Request"},
+	{whyOID, "WithdrawSuggestion", "Head SuggestedHead"},
 }
 
 // foreignTypes are the structs of other packages the screens hold. They are not walked:

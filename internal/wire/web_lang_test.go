@@ -22,7 +22,7 @@ func TestWebEnglishRespondHeading(t *testing.T) {
 	}
 	url := "https://github.com/octo/hello/pull/1/commits/" + fix
 	head := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"
-	if len(pv.Replies) == 0 || pv.Replies[0].Body != head {
+	if len(pv.Replies) == 0 || pv.Replies[0].Body.String() != head {
 		t.Fatalf("replies = %+v, want %q", pv.Replies, head)
 	}
 	proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)

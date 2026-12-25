@@ -158,7 +158,7 @@ func TestProposeReviewAttackPreview(t *testing.T) {
 		t.Fatalf("proposal = %+v", v)
 	}
 	for _, s := range []string{"\x1b", "\x07", "‮", "⁦", "​", "\x7f", "\u009b"} {
-		if strings.Contains(v.Reason, s) || strings.Contains(v.By, s) {
+		if strings.Contains(v.Reason.String(), s) || strings.Contains(v.By.String(), s) {
 			t.Errorf("%q in the preview's proposal: %+v", s, v)
 		}
 	}

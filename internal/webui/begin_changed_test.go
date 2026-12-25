@@ -49,7 +49,7 @@ func (p changedLater) ApprovalDigests(ctx context.Context, by actor.Actor, previ
 }
 
 // Begin leaves out a screen that is not the one the page drew, though its approval would sign
-// the very same (openspec/changes/approval-flow design.md 3 章の 7): only a warning is another, only
+// the very same (openspec/changes/archive/2026-12-25-approval-flow design.md 3 章の 7): only a warning is another, only
 // the change's last approval, or only whether the browser may approve it.
 func TestBeginChangedWithTheSameFingerprint(t *testing.T) {
 	t.Parallel()

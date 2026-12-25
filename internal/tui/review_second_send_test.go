@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The second review of another person's pull request at 120 columns (openspec/changes/archive/
@@ -15,8 +16,8 @@ import (
 func TestSecondReviewScreens(t *testing.T) {
 	t.Parallel()
 	reply := func(id, label, body string, resolve bool) readmodel.RespondItem {
-		return readmodel.RespondItem{ThreadID: id, NodeID: "N" + id, Kind: "reply_thread", Label: label, ReplyID: "rp_" + id,
-			WrittenBy: "user:tui", AuthorKind: "user", Body: body, CanSend: true, Selected: true, CanResolve: true, Mine: true, Resolve: resolve}
+		return readmodel.RespondItem{ThreadID: id, NodeID: "N" + id, Kind: "reply_thread", Label: termsafe.Text(label), ReplyID: "rp_" + id,
+			WrittenBy: "user:tui", AuthorKind: "user", Body: termsafe.Text(body), CanSend: true, Selected: true, CanResolve: true, Mine: true, Resolve: resolve}
 	}
 	m := theirsModel(120, 34, "list Foo で foo も出るようにします。", sentThreads()...)
 	const warn = "前の head (67e61e0) への agent の案は使っていません。レビュー全体のコメントは 5 agent で (a / x)"
@@ -24,7 +25,7 @@ func TestSecondReviewScreens(t *testing.T) {
 		HeadOID: strings.Repeat("a", 40), SendMode: readmodel.SendSubmit, Event: readmodel.ReviewApprove,
 		Replies: []readmodel.RespondItem{reply("th_A", "filter.go:9 (you)", "確認しました。ありがとうございます。", true),
 			reply("th_B", "main.go:6 (you)", "直っています。", true), reply("th_C", "filter.go:9 (you)", "この版で大丈夫です。", false)},
-		Warnings: []string{warn}, OldBody: readmodel.OldBodyUnused,
+		Warnings: []termsafe.Text{warn}, OldBody: readmodel.OldBodyUnused,
 		Proposal: &readmodel.ReviewProposalView{Event: readmodel.ReviewRequestChanges, By: "agent:cli"}}
 	m.stack = append(m.stack, reviewSend(pv))
 	send := ansi.Strip(m.renderView(reviewSendOf(m)))

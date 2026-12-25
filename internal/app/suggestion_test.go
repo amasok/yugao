@@ -453,7 +453,7 @@ func TestApproveSuggested(t *testing.T) {
 		}
 		// Read again, it is shown first, with the reason and the same choice.
 		pv = w.prepareReview(t, id)
-		if len(pv.Warnings) == 0 || pv.Warnings[0] != SuggestedNote(i18n.Ja, 1) {
+		if len(pv.Warnings) == 0 || pv.Warnings[0].String() != SuggestedNote(i18n.Ja, 1) {
 			t.Errorf("warnings = %q", pv.Warnings)
 		}
 		var line *readmodel.ReviewItem

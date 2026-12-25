@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
-// The way of a confirmation screen, the same for every kind (openspec/changes/approval-flow
+// The way of a confirmation screen, the same for every kind (openspec/changes/archive/2026-12-25-approval-flow
 // design-tui.md 2.3): askConfirm reads it, gotConfirmRead opens it or puts it in place of
 // the one read again, confirmYes approves it and gotConfirmDone ends it. What differs is in
 // the kind's confirmFlow; nothing here asks which kind it is.

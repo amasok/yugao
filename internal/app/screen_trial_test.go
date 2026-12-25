@@ -304,7 +304,7 @@ type movedCase struct {
 }
 
 // handling is what becomes of an approval when one field of its screen is changed
-// (openspec/changes/approval-flow design.md 2.3 (a)).
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3 (a)).
 type handling struct {
 	how string
 	err error  // of a field that is refused

@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The kind on a review's screen read again while the user's setting approve_proposal gave
@@ -36,7 +37,7 @@ func (p *proposedApprovals) ApproveReview(_ context.Context, _ actor.Actor, pv r
 func proposedPV(reason string) readmodel.ReviewPreview {
 	pv := reviewPV()
 	pv.Event, pv.FromProposal = readmodel.ReviewApprove, true
-	pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewApprove, Reason: reason,
+	pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewApprove, Reason: termsafe.Text(reason),
 		By: "agent:mcp:claude", At: time.Unix(1, 0), Current: true}
 	return pv
 }

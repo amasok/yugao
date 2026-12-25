@@ -59,13 +59,23 @@ func itoa(n int) string { return strconv.Itoa(n) }
 func oneLine[S ~string](s S) string { return textfit.OneLine(string(s)) }
 
 // shown is s as it is drawn: a termsafe.Text as it is (it went through termsafe in
-// readmodel, #155), any other string (typed, an agent's answer, a value of a readmodel type
-// not made a Text yet) through termsafe.String.
+// readmodel, #155), any other string (typed, an agent's answer, a line made of a Text and
+// the app's own words) through termsafe.String.
 func shown[S ~string](s S) string {
 	if t, ok := any(s).(termsafe.Text); ok {
 		return t.String()
 	}
 	return termsafe.String(string(s))
+}
+
+// textStrings is ts as strings (never nil), for the lines made of them and of the app's own
+// words.
+func textStrings(ts []termsafe.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
 }
 
 // shownVisible is shown for a name or a branch: a string other than a termsafe.Text

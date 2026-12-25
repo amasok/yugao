@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screen to send says which replies resolve their thread too, on the row and by the
@@ -21,7 +22,7 @@ func TestSendShowsResolveToo(t *testing.T) {
 				m.lang = l
 				m.stack = append(m.stack, reviewSend(readmodel.ReviewPreview{ChangeID: "chg_a", Repo: "acme/tasknote", Number: 42,
 					HeadOID: strings.Repeat("a", 40), SendMode: readmodel.SendSubmit, Event: readmodel.ReviewComment,
-					Replies: []readmodel.RespondItem{{ThreadID: "th_A", NodeID: "N", Kind: "reply_thread", Label: label, ReplyID: "rp_A",
+					Replies: []readmodel.RespondItem{{ThreadID: "th_A", NodeID: "N", Kind: "reply_thread", Label: termsafe.Text(label), ReplyID: "rp_A",
 						WrittenBy: "user:tui", AuthorKind: "user", Body: "ok", CanSend: true, Selected: true, CanResolve: true, Mine: true}}}))
 				ss := reviewSendOf(m)
 				row, after := tGhResolveToo.In(l), "送ったあと解決します"

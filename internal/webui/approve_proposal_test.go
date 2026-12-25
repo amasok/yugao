@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // An APPROVE as an agent proposed it in the browser (#303, openspec/changes/archive/2026-12-23-approve-proposal
@@ -17,7 +18,7 @@ func TestBeginItemAsProposed(t *testing.T) {
 	pv := func(event string, from, pending bool) readmodel.ReviewPreview {
 		p := readmodel.ReviewPreview{Event: event, FromProposal: from, SendMode: readmodel.SendSubmit,
 			Proposal: &readmodel.ReviewProposalView{Event: event, Current: true, By: "agent:mcp:claude",
-				Reason: "一行目\n" + strings.Repeat("長", 500)}}
+				Reason: termsafe.Text("一行目\n" + strings.Repeat("長", 500))}}
 		if pending {
 			p.SendMode = readmodel.SendPending
 		}

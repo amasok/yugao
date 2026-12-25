@@ -312,7 +312,7 @@ next:
 		if !cd.name.Team {
 			for j := range out.Reviewers {
 				r := &out.Reviewers[j]
-				if r.Team || !strings.EqualFold(r.Login, cd.name.Name) {
+				if r.Team || !strings.EqualFold(r.Login.String(), cd.name.Name) {
 					continue
 				}
 				if r.Source == "" {
@@ -324,7 +324,7 @@ next:
 				continue next
 			}
 		}
-		row := readmodel.RespondReviewer{ID: f.ID, Login: string(shownName(f)), Team: cd.name.Team, Source: cd.source, Why: f.Why}
+		row := readmodel.RespondReviewer{ID: f.ID, Login: shownName(f), Team: cd.name.Team, Source: cd.source, Why: termsafe.TextOf(f.Why)}
 		if asked(cd.name, f.ID) {
 			row.Requested, row.Why = true, ""
 		}
@@ -336,7 +336,7 @@ next:
 	var keys []string
 	for _, r := range out.Reviewers {
 		if r.CanPick() {
-			keys = append(keys, reviewerKey(r.Team, r.ID, r.Login))
+			keys = append(keys, reviewerKey(r.Team, r.ID, r.Login.String()))
 		}
 	}
 	return keys
