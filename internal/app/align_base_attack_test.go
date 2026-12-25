@@ -197,6 +197,65 @@ func TestAttackAlignOtherPullRequestShapes(t *testing.T) {
 	}
 }
 
+// numberedTheirs reads another person's pull request under another number.
+type numberedTheirs struct{ hubReader }
+
+func (r numberedTheirs) ReadTheirs(ctx context.Context, owner, name string, number int) (review.PRRead, review.GitHubRate, error) {
+	read, rate, err := r.hubReader.ReadTheirs(ctx, owner, name, number)
+	read.Snapshot.Number = number + 7
+	return read, rate, err
+}
+
+// commitOnMergeBase commits to the change's branch as git is first asked for a merge-base:
+// after the head was read for the screen, before what would be written is computed.
+type commitOnMergeBase struct {
+	Git
+	commit func()
+}
+
+func (g *commitOnMergeBase) MergeBase(ctx context.Context, remote, base, head string) (string, error) {
+	if commit := g.commit; commit != nil {
+		g.commit = nil
+		commit()
+	}
+	return g.Git.MergeBase(ctx, remote, base, head)
+}
+
+// A commit made while the approval reads git: the head written would not be the one the
+// user saw, so nothing is.
+func TestAttackAlignCommittedWhileRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := alignable(t)
+	pv := f.prepare(t)
+	was := f.stored(t)
+	f.wired(t)
+	f.sync.git = &commitOnMergeBase{Git: f.sync.git, commit: func() { f.git.commit("feat/x", "meanwhile") }}
+	if _, err := f.publish.ApproveAlignBase(ctx, pubUser, pv); !errors.Is(err, ErrChanged) {
+		t.Errorf("approve: %v, want ErrChanged", err)
+	}
+	if got := f.stored(t); got != was {
+		t.Errorf("wrote %q, was %q", got, was)
+	}
+}
+
+// Another person's pull request read under another number is not the one linked.
+func TestAttackAlignTheirsAnotherNumber(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	_, f := theirsAlignable(t, mainAsRelease)
+	pv := f.prepare(t)
+	was := f.stored(t)
+	f.wired(t)
+	f.sync.theirs.reader = numberedTheirs{hubReader{h: f.hub}}
+	if _, err := f.publish.ApproveAlignBase(ctx, pubUser, pv); !errors.Is(err, ErrAlignOtherPR) {
+		t.Errorf("approve: %v, want ErrAlignOtherPR", err)
+	}
+	if got := f.stored(t); got != was {
+		t.Errorf("wrote %q, was %q", got, was)
+	}
+}
+
 // theirsAlignable is another person's pull request #2 whose base GitHub changed to release,
 // at baseOID there.
 func theirsAlignable(t *testing.T, baseOID func(w *theirsFix) string) (*theirsFix, *alignFix) {
