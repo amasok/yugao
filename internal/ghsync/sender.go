@@ -233,6 +233,11 @@ func (s *Sender) Push(ctx context.Context, v outbox.Verified) outbox.Report {
 	if !ok {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoPush)}
 	}
+	return s.push(ctx, p)
+}
+
+// push is Push of p, the payload of a verified operation.
+func (s *Sender) push(ctx context.Context, p outbox.PushPayload) outbox.Report {
 	oid, found, err := s.repo.LsRemote(ctx, p.PushURL, p.Branch)
 	if err != nil {
 		return gitReport(err)
@@ -308,7 +313,11 @@ func gitReport(err error) outbox.Report {
 // the markers of every create of the change (discarded ones too): a pull request GitHub
 // says already exists is looked for among them.
 func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string) outbox.Report {
-	o := v.Op()
+	return s.create(ctx, v.Op(), tokens)
+}
+
+// create is Create of o, an operation that was verified.
+func (s *Sender) create(ctx context.Context, o outbox.Op, tokens []string) outbox.Report {
 	c := o.Create
 	if c == nil {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoCreate)}
@@ -343,7 +352,7 @@ func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string)
 	case github.IsDraftUnsupported(err):
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoDraft)}
 	case github.IsPullRequestExists(err):
-		f := s.Find(ctx, v, tokens, time.Time{})
+		f := s.find(ctx, o, tokens, time.Time{})
 		switch {
 		case f.Found != nil:
 			return outbox.Report{Outcome: outbox.Sent, Result: *f.Found, Found: true}
@@ -376,7 +385,11 @@ func clientReport(err error) outbox.Report {
 // one of tokens. firstSent is when o was first sent (zero: not known), to tell that a
 // look that did not read every pull request still read all those made since.
 func (s *Sender) Find(ctx context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup {
-	o := v.Op()
+	return s.find(ctx, v.Op(), tokens, firstSent)
+}
+
+// find is Find of o, a create that was verified.
+func (s *Sender) find(ctx context.Context, o outbox.Op, tokens []string, firstSent time.Time) outbox.Lookup {
 	c := o.Create
 	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {

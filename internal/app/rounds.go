@@ -34,7 +34,7 @@ func sendingsOf(ops []outbox.Op) []sending {
 	at := map[string]int{}
 	var all []sending
 	for _, o := range ops {
-		publish := o.ApprovalKind == outbox.ApprovalPublish
+		publish := o.ApprovalKind == outbox.ApprovalPublish || o.ApprovalKind == outbox.ApprovalPublishStack
 		if !publish && o.ApprovalKind != outbox.ApprovalRespond {
 			continue
 		}
@@ -67,11 +67,15 @@ type headSent struct {
 // request or answered on it, the earliest first. An operation counts by itself: a push done
 // reached GitHub though the rest of its approval was discarded, and an answer that pushed
 // nothing (the branch was pushed by hand) went on GitHub's head as approved.
-func headsSent(ops []outbox.Op) []headSent {
+func headsSent(ops []outbox.Op, id review.ChangeID) []headSent {
 	var out []headSent
 	for _, o := range ops {
 		if o.State != outbox.Done {
 			continue
+		}
+		if l, ok := o.PublishLayer(layerOf(o, id), outbox.KindCreatePR); ok {
+			l.UpdatedAt = o.UpdatedAt // of several layers, the change's own
+			o = l
 		}
 		h := headSent{at: o.UpdatedAt}
 		switch p := o.Respond; {
@@ -109,9 +113,9 @@ func headAt(heads []headSent, t time.Time) string {
 	return oid
 }
 
-// sentHead is the head last sent to GitHub by ops ("" for none).
-func sentHead(ops []outbox.Op) string {
-	heads := headsSent(ops)
+// sentHead is the head of change id last sent to GitHub by ops ("" for none).
+func sentHead(ops []outbox.Op, id review.ChangeID) string {
+	heads := headsSent(ops, id)
 	if len(heads) == 0 {
 		return ""
 	}
@@ -208,7 +212,7 @@ func readRounds(tx ReadTx, v *changeView, ops []outbox.Op) ([]round, error) {
 	if err != nil {
 		return nil, err
 	}
-	return planRounds(roundsIn{sends: sends, heads: headsSent(ops), threads: v.threads, comments: v.comments, messages: msgs, viewer: v.viewer}), nil
+	return planRounds(roundsIn{sends: sends, heads: headsSent(ops, v.change.ID), threads: v.threads, comments: v.comments, messages: msgs, viewer: v.viewer}), nil
 }
 
 // withRoundFixes gives rs their fix commits, read from git outside any transaction: the

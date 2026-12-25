@@ -156,7 +156,7 @@ func typedName(s string) (review.ReviewerName, error) {
 // dropped, the line would wait for it for good (#347).
 func (m *Model) gotLookup(msg revLookupMsg) {
 	var in *nameInput
-	snd, ps := m.sendShown(msg.id), confirmOn[*pubView](m, msg.id)
+	snd, ps := m.sendShown(msg.id), m.pubPart(msg.id)
 	switch {
 	case msg.send && snd != nil && snd.resp != nil:
 		in = snd.add

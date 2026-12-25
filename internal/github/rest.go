@@ -59,6 +59,15 @@ func (c *Client) restPut(ctx context.Context, path string, body any) (restAnswer
 	return c.restDo(ctx, http.MethodPut, path, b)
 }
 
+// restPost is restPut with POST: once, too.
+func (c *Client) restPost(ctx context.Context, path string, body any) (restAnswer, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return restAnswer{}, err
+	}
+	return c.restDo(ctx, http.MethodPost, path, b)
+}
+
 // restDo sends one request.
 func (c *Client) restDo(ctx context.Context, method, path string, body []byte) (restAnswer, error) {
 	// Whether the request was written decides what a transport error means, as for Query.

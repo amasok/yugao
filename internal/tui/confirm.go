@@ -74,6 +74,7 @@ func (v *pubView) chosen() (choice, bool) {
 func (v *pubView) chosenPreview() readmodel.PublishPreview {
 	pv := v.pv
 	pv.Draft, pv.TaskOff = v.draft, v.taskOff
+	pv.Stack = v.chosenStack()
 	return pv
 }
 

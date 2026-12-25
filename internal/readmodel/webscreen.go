@@ -47,6 +47,52 @@ type WebChoices struct {
 	// Stack is the merge of a GitHub stack's layers (merge_pr; openspec/changes/stacked-prs
 	// design.md 12 章の C): the cleanup's rows are then those of the layers that go in.
 	Stack *WebStack `json:"stack,omitempty"`
+	// Publish are the several layers published by one approval (publish_pr;
+	// openspec/changes/stacked-prs design-tui.md 6 章): the picks but the stack's are then
+	// each layer's own.
+	Publish *WebPublishStack `json:"publish_stack,omitempty"`
+}
+
+// WebPublishStack are the layers of a PublishStack for the browser.
+type WebPublishStack struct {
+	Layers []WebPublishLayer `json:"layers"` // from the bottom
+	Under  []WebPublishUnder `json:"under"`
+	Trunk  termsafe.Text     `json:"trunk"`
+	// Stack: they are put in a GitHub stack, of Size pull requests, With those there already
+	// (from the bottom), on top of the stack AddTo (0: a new one).
+	Stack    bool          `json:"stack"`
+	CanStack bool          `json:"can_stack"`
+	Why      termsafe.Text `json:"why,omitempty"`
+	AddTo    int           `json:"add_to,omitempty"`
+	With     []int         `json:"with,omitempty"`
+	Size     int           `json:"size,omitempty"`
+}
+
+// WebPublishLayer is one layer: the screen to publish it, as it would be alone.
+type WebPublishLayer struct {
+	Change string        `json:"change"` // what a pick names it by
+	Head   termsafe.Text `json:"head"`
+	Screen WebScreen     `json:"screen"`
+}
+
+// WebPublishUnder is a layer with a pull request already.
+type WebPublishUnder struct {
+	Number int           `json:"number"`
+	Head   termsafe.Text `json:"head"`
+	Mine   bool          `json:"mine"`
+}
+
+// Parts are the screens whose content an approval of w signs: each layer's of the several
+// published at once, or w alone.
+func (w WebScreen) Parts() []WebScreen {
+	if w.Choices == nil || w.Choices.Publish == nil {
+		return []WebScreen{w}
+	}
+	var out []WebScreen
+	for _, l := range w.Choices.Publish.Layers {
+		out = append(out, l.Screen)
+	}
+	return out
 }
 
 // WebStack are the layers of a stack on the browser's screen to merge: all of them, so that
@@ -277,6 +323,10 @@ func choicesOf(in ApprovalScreenIn, visible map[string]bool, sent int) *WebChoic
 	switch {
 	case in.Publish != nil:
 		pv := in.Publish
+		if pv.Stack != nil {
+			c.Publish = webPublishStack(pv.Stack, visible)
+			break
+		}
 		c.Draft = new(pv.Draft)
 		if pv.TaskLink != "" {
 			c.Task = new(!pv.TaskOff)
@@ -380,6 +430,24 @@ func webStack(s *MergeStack) *WebStack {
 			w.Approvers = append(w.Approvers, vis(a))
 		}
 		out.Layers = append(out.Layers, w)
+	}
+	return out
+}
+
+// webPublishStack is the stack s for the browser, each layer with its own screen.
+func webPublishStack(s *PublishStack, visible map[string]bool) *WebPublishStack {
+	out := &WebPublishStack{Layers: []WebPublishLayer{}, Under: []WebPublishUnder{}, Trunk: vis(s.Trunk), Stack: s.Stack && s.CanStack,
+		CanStack: s.CanStack, Why: clipText(s.Why, maxApprovalNote), AddTo: s.AddTo, Size: s.Size}
+	for _, x := range s.Layers {
+		x.Stack = nil
+		out.Layers = append(out.Layers, WebPublishLayer{Change: code(x.ChangeID), Head: vis(x.Head),
+			Screen: WebScreenOf(ApprovalScreenIn{Kind: ScreenPublish, Publish: &x}, visible)})
+	}
+	for _, x := range s.Under {
+		out.Under = append(out.Under, WebPublishUnder{Number: x.Number, Head: vis(x.Head), Mine: x.Mine})
+	}
+	for _, x := range s.With {
+		out.With = append(out.With, x.Number)
 	}
 	return out
 }

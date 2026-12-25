@@ -309,6 +309,9 @@ type Tx interface {
 	// SettleRevokes marks approvals whose every operation is finished and whose revocations
 	// are made: OpStatesOfDone does not read them again (#237).
 	SettleRevokes(approvalIDs ...string) error
+	// UseProposals empties change id's proposals of reviewers when one of them was asked, by
+	// the review request of a layer (openspec/changes/stacked-prs design-github.md 4.3).
+	UseProposals(id review.ChangeID, asked []string) error
 	// InsertWebApproval keeps the passkey's result of an approval in the browser.
 	InsertWebApproval(w outbox.WebApproval) error
 	SetPublished(p review.PRCreated, now time.Time) error

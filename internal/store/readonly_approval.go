@@ -538,9 +538,9 @@ func opsOfChanges(in string) string {
 
 const opsOfChangesTimes = 3
 
-// ofLayer is the SQL of the operation o being a merge whose payload has the change of l, a
-// row of outbox_layers, among its layers.
-const ofLayer = `o.kind = 'merge_pr' AND CASE WHEN json_valid(o.payload) THEN
+// ofLayer is the SQL of the operation o being a merge, or a making of several pull
+// requests, whose payload has the change of l, a row of outbox_layers, among its layers.
+const ofLayer = `o.kind IN ('merge_pr', 'publish_stack') AND CASE WHEN json_valid(o.payload) THEN
     EXISTS (SELECT 1 FROM json_each(o.payload, '$.layers') j
       WHERE CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.change_id') = l.change_id ELSE 0 END) ELSE 0 END`
 

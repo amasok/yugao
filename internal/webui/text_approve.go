@@ -73,6 +73,9 @@ var (
 	tQueuedFailed     = i18n.New("積みました。送れませんでした (TUI を開くか r で送ります): %s", "queued; could not send (open the TUI, or press r in it, to send): %s")
 	tSendStopped      = i18n.New("途中で止まりました: %s", "stopped partway: %s")
 	tSentPR           = i18n.New("送りました (PR #%d)", "sent (PR #%d)")
+	tSentPRs          = i18n.New("送りました (PR %s)", "sent (PRs %s)")
+	tSentPRsStacked   = i18n.New("送りました (PR %s。GitHub の stack にしました)", "sent (PRs %s, put in a GitHub stack)")
+	tSentSomePRs      = i18n.New("PR %s は出しました。途中で止まりました: %s", "PR %s is out; stopped partway: %s")
 	tSent             = i18n.New("送りました", "sent")
 	tCleanFailed      = i18n.New("片付けを終えられませんでした: %s", "the cleanup did not end: %s")
 	tCleanLeft        = i18n.New("残った片付けは、yugao web か TUI を開いている間 (merge から 10 分まで) にやり直します",

@@ -566,18 +566,23 @@ func changesOf(t reflect.Type, v reflect.Value, path string, at []func(reflect.V
 
 // fieldsOf are the paths of the fields of t, those in its slices and pointers too, as
 // changesOf writes them (without "+", "-" and "=": those of a slice of values are its own).
-func fieldsOf(t reflect.Type, path string) []string {
+// A type within itself (a layer's screen in the screen of several) is not looked into again;
+// in are the types path is in.
+func fieldsOf(t reflect.Type, path string, in ...reflect.Type) []string {
 	switch {
 	case t.Kind() == reflect.Pointer:
-		return fieldsOf(t.Elem(), path)
+		return fieldsOf(t.Elem(), path, in...)
 	case t.Kind() == reflect.Slice:
-		return fieldsOf(t.Elem(), path+"[]")
+		return fieldsOf(t.Elem(), path+"[]", in...)
 	case !isStruct(t):
 		return []string{path}
+	case slices.Contains(in, t):
+		return nil
 	}
 	var out []string
+	in = append(slices.Clone(in), t)
 	for i := range t.NumField() {
-		out = append(out, fieldsOf(t.Field(i).Type, fieldPath(path, t.Field(i)))...)
+		out = append(out, fieldsOf(t.Field(i).Type, fieldPath(path, t.Field(i)), in...)...)
 	}
 	return out
 }

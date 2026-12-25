@@ -38,6 +38,18 @@ var sendHolders = map[string]string{
 	"writeWith":        "makes a write of the table",
 	"reviewWrite":      "makes a write of the table",
 
+	// One send of the layers of a stack (publish_stack.go), made by the sender's handler.
+	"layersSend.p":          "the sender it is a send of",
+	"layersSend.layer":      "a step of it: one layer",
+	"layersSend.read":       "a step of it: the change's row",
+	"layersSend.make":       "a step of it: the push and the pull request of a layer",
+	"layersSend.base":       "a step of it: the branch under a layer is as approved",
+	"layersSend.asApproved": "a step of it: a layer is as approved",
+	"layersSend.write":      "a step of it: how far it went",
+	"layersSend.link":       "a step of it: a layer's link",
+	"layersSend.request":    "a step of it: a layer's reviewers",
+	"layersSend.stack":      "a step of it: the stack of the pull requests made",
+
 	"Publish.FollowMerges": "runs the sender's looks at the merges GitHub was asked for (it asks nothing of its own)",
 }
 

@@ -204,6 +204,8 @@ func signedV2(o Op) []byte {
 	switch {
 	case akind == ApprovalMerge:
 		payload = o.Merge
+	case akind == ApprovalPublishStack:
+		payload = o.PublishStack
 	case akind == ApprovalReview:
 		payload = o.Review
 	case akind == ApprovalEdit:

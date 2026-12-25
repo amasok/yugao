@@ -46,7 +46,9 @@ var previewFields = map[string]map[string]string{
 		// Said in Warnings, printed.
 		"BodyThreads":  fieldScreen,
 		"MorePushRuns": fieldOut, "PushRunsOf": fieldSecret, "TaskLink": fieldOut, "TaskFrom": fieldScreen,
-		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut},
+		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut,
+		// (the layers below are said in Warnings: tAlsoLayers)
+		"Stack": fieldScreen},
 	"RespondPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Remote": fieldOut, "PushURL": fieldOut,
 		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,

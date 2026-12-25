@@ -55,6 +55,9 @@ func scanOp(sc interface{ Scan(...any) error }) (outbox.Op, error) {
 	case o.ApprovalKind == outbox.ApprovalMerge:
 		o.Merge = &outbox.MergePayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Merge)
+	case o.ApprovalKind == outbox.ApprovalPublishStack:
+		o.PublishStack = &outbox.PublishStackPayload{}
+		err = termsafe.Unmarshal([]byte(payload), o.PublishStack)
 	case o.ApprovalKind == outbox.ApprovalReview:
 		o.Review = &outbox.ReviewPayload{}
 		err = termsafe.Unmarshal([]byte(payload), o.Review)
@@ -100,6 +103,10 @@ func opPayload(o outbox.Op) (string, error) {
 		v = o.Merge
 	case o.ApprovalKind == outbox.ApprovalMerge:
 		return "", fmt.Errorf("store: an operation to merge without its payload")
+	case o.ApprovalKind == outbox.ApprovalPublishStack && o.PublishStack != nil:
+		v = o.PublishStack
+	case o.ApprovalKind == outbox.ApprovalPublishStack:
+		return "", fmt.Errorf("store: an operation to publish several layers without its payload")
 	case o.ApprovalKind == outbox.ApprovalReview && o.Review != nil:
 		v = o.Review
 	case o.ApprovalKind == outbox.ApprovalReview:
@@ -154,7 +161,7 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 		o.ID, o.ChangeID, o.ApprovalID, string(o.ApprovalKind), o.Seq, string(o.Kind), nullStr(o.Target), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
 		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
 		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
-	if err != nil || !ofLayers(o) {
+	if err != nil || !outbox.OfLayers(o) {
 		return err
 	}
 	for i, id := range outbox.ChangesOf(o) {
@@ -164,10 +171,6 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 	}
 	return nil
 }
-
-// ofLayers reports whether o is an operation of several changes (a stack's merge): only
-// one has rows of outbox_layers and a request_ref.
-func ofLayers(o outbox.Op) bool { return o.Merge != nil && o.Merge.IsStack() }
 
 // UpdateOp writes what sending moves: the state, verify, the tries, the time first sent
 // and the result. The approval (payload, digest, viewer, marker) never changes.
@@ -191,7 +194,7 @@ func (t *Tx) UpdateOp(o outbox.Op) error {
 	if err := affectedOne(res, err); err != nil {
 		return err
 	}
-	if ofLayers(o) {
+	if outbox.OfLayers(o) { // (only one has a request_ref)
 		if _, err := t.tx.ExecContext(t.ctx, `UPDATE outbox SET request_ref = ? WHERE id = ?`, nullStr(o.RequestRef), o.ID); err != nil {
 			return err
 		}
@@ -244,7 +247,7 @@ func (t *ReadTx) scanOps(q string, args ...any) ([]outbox.Op, error) {
 // readLayers reads what only an operation of several changes has: GitHub's id of what was
 // asked, and the rows of its changes.
 func (t *ReadTx) readLayers(o *outbox.Op) error {
-	if !ofLayers(*o) {
+	if !outbox.OfLayers(*o) {
 		return nil
 	}
 	var ref sql.NullString
@@ -277,9 +280,9 @@ func (t *ReadTx) OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error) {
 	ops, err := t.ops(`WHERE change_id = ?1 OR id IN (SELECT op_id FROM outbox_layers WHERE change_id = ?1)
   OR kind = 'delete_branch' AND approval_id IN (SELECT o.approval_id FROM outbox_layers l JOIN outbox o ON o.id = l.op_id WHERE l.change_id = ?1)
   ORDER BY created_at, approval_id, seq`, string(changeID))
-	of := map[string]bool{} // the approvals of the merges it is a layer of
+	of := map[string]bool{} // the approvals it is a layer of
 	for _, o := range ops {
-		if o.Kind == outbox.KindMerge && o.Merge != nil && o.Merge.IsStack() && outbox.LayersMatch(o) && slices.Contains(outbox.ChangesOf(o), string(changeID)) {
+		if (o.Kind == outbox.KindMerge || o.Kind == outbox.KindPublishStack) && outbox.OfLayers(o) && outbox.LayersMatch(o) && slices.Contains(outbox.ChangesOf(o), string(changeID)) {
 			of[o.ApprovalID] = true
 		}
 	}

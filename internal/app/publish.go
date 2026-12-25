@@ -56,6 +56,7 @@ type RemoteSender interface {
 	ReviewRemote
 	MergeRemote
 	StackRemote
+	LayerRemote
 	EditRemote
 	ArtifactRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
@@ -509,7 +510,7 @@ func unfinishedFF(s opsState) error {
 func (s opsState) tokens() []string {
 	var out []string
 	for _, o := range s.all {
-		if o.Kind == outbox.KindCreatePR && o.Marker != "" {
+		if (o.Kind == outbox.KindCreatePR || o.Kind == outbox.KindPublishStack) && o.Marker != "" {
 			out = append(out, o.Marker)
 		}
 	}
@@ -558,16 +559,33 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 		return f, nil, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err))
 	}
 	f.PushURL = u
-	base, ok, err := p.git.TrackingOID(ctx, m.Remote, c.BaseBranch)
-	if err != nil {
-		return f, nil, err
+	if p.below != nil {
+		// Its base is the layer the same approval publishes first, at the head approved of it.
+		if c.BaseBranch != p.below.branch {
+			return f, nil, ErrChanged
+		}
+		f.BaseOID = p.below.oid
+	} else {
+		base, ok, err := p.git.TrackingOID(ctx, m.Remote, c.BaseBranch)
+		if err != nil {
+			return f, nil, err
+		}
+		if !ok {
+			return f, nil, i18n.Errorf(tWithDetail, ErrNoTrackingBase, m.Remote+"/"+c.BaseBranch)
+		}
+		f.BaseOID = base
 	}
-	if !ok {
-		return f, nil, i18n.Errorf(tWithDetail, ErrNoTrackingBase, m.Remote+"/"+c.BaseBranch)
-	}
-	f.BaseOID = base
 	if f.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
 		return f, nil, err
+	}
+	if p.below != nil {
+		on, err := p.git.IsAncestor(ctx, f.BaseOID, f.HeadOID)
+		if err != nil {
+			return f, nil, err
+		}
+		if !on || f.HeadOID == f.BaseOID {
+			return f, nil, i18n.Errorf(tNotOnBelow, termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
+		}
 	}
 	// The fingerprint binds the ids only: what the screen shows of them, and what the push
 	// sends, must be their content (the screen lists the commits from the change's base).
@@ -667,6 +685,14 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if _, err := p.refresh(ctx, by, id); err != nil {
 		return out, err
 	}
+	// Layers under it without a pull request go first, by the same approval (publish_stack.go).
+	under, err := p.local().layersUnder(ctx, id, p.now())
+	if err != nil {
+		return out, err
+	}
+	if len(under.ids) > 0 {
+		return p.prepareLayers(ctx, by, id, under, again)
+	}
 	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
 	}
@@ -674,34 +700,42 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err != nil {
 		return out, err
 	}
-	return p.completePublish(ctx, l)
+	viewer, repoID, err := p.publishAs(ctx, m)
+	if err != nil {
+		return out, err
+	}
+	return p.completePublish(ctx, l, viewer, repoID, false)
+}
+
+// publishAs is who publishes, and the repository's id.
+func (p *Publish) publishAs(ctx context.Context, m review.RepoMeta) (viewer outbox.Viewer, repoID string, err error) {
+	if viewer, err = p.remote.Viewer(ctx); err != nil {
+		return viewer, "", err
+	}
+	repoID, err = p.remote.RepositoryID(ctx, m.Owner, m.Name)
+	return viewer, repoID, err
 }
 
 // completePublish is the GitHub stage of the screen to publish (Prepare): the viewer, the
 // repository's id, GitHub's head branch, what changed since the approval approved again,
-// and the reviewers looked up (kept in memory for the approval).
-func (p *Publish) completePublish(ctx context.Context, l publishLocal) (readmodel.PublishPreview, error) {
+// and the reviewers looked up (kept in memory for the approval). onBelow: its base is a
+// layer GitHub gets first by the same approval, and is looked for there when it is sent.
+func (p *Publish) completePublish(ctx context.Context, l publishLocal, viewer outbox.Viewer, repoID string, onBelow bool) (readmodel.PublishPreview, error) {
 	out, c, m, cur := l.out, l.c, l.m, l.cur
-	viewer, err := p.remote.Viewer(ctx)
-	if err != nil {
-		return readmodel.PublishPreview{}, err
-	}
-	repoID, err := p.remote.RepositoryID(ctx, m.Owner, m.Name)
-	if err != nil {
-		return readmodel.PublishPreview{}, err
-	}
 	remoteOID, remoteHas, err := p.remote.RemoteBranch(ctx, cur.PushURL, c.HeadBranch)
 	if err != nil {
 		return readmodel.PublishPreview{}, err
 	}
 	// The base the approval binds is GitHub's, or one GitHub's has: said here, before the
 	// user approves, as the sender refuses it.
-	refuse, err := githubBase(ctx, p.remote, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
-	if err == nil {
-		err = refuse
-	}
-	if err != nil {
-		return readmodel.PublishPreview{}, err
+	if !onBelow {
+		refuse, err := githubBase(ctx, p.remote, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
+		if err == nil {
+			err = refuse
+		}
+		if err != nil {
+			return readmodel.PublishPreview{}, err
+		}
 	}
 	out.RepoID, out.Viewer, out.ViewerID = repoID, termsafe.TextOf(viewer.Login), viewer.ID
 	out.RemoteHas, out.RemoteOID = remoteHas, remoteOID
@@ -744,6 +778,15 @@ type ApproveInput struct {
 	// request is made (openspec/changes/archive/2026-12-05-request-reviewers design.md 4.4), each one the
 	// screen showed as one that may be asked, with the same id and name.
 	Reviewers []readmodel.PublishReviewer
+
+	// Layers are the layers the screen publishes together, from the bottom, the last of
+	// Change (nil: Change alone; openspec/changes/stacked-prs design-github.md 4 章): what
+	// each sends is its own, and only Change, Repo, ViewerID, Viewer, RepoID and PushURL
+	// above are read besides. Stack, AddTo and With are readmodel.PublishStack's.
+	Layers []ApproveInput
+	Stack  bool
+	AddTo  int
+	With   []readmodel.PublishWith
 }
 
 // Approve queues the push and the making of the pull request the user approved (spec: 承認は
@@ -755,11 +798,23 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planPublish(ctx, in)
+	pl, err := p.planPublishing(ctx, in)
 	if err != nil {
 		return nil, err
 	}
 	return p.core().queue(ctx, by, pl, nil)
+}
+
+// planPublishing is planPublish, or of several layers planLayers.
+func (p *Publish) planPublishing(ctx context.Context, in ApproveInput) (approvalPlan, error) {
+	if len(in.Layers) > 0 {
+		return p.planLayers(ctx, in)
+	}
+	pl, err := p.planPublish(ctx, in)
+	if err != nil {
+		return nil, err // (not a nil *publishPlan in an interface)
+	}
+	return pl, nil
 }
 
 // publishPlan is an approval to publish, checked before its transaction: what build makes
@@ -784,14 +839,9 @@ func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPla
 	if in.ViewerID == "" || in.RepoID == "" {
 		return nil, ErrChanged
 	}
-	var picked []readmodel.PublishReviewer
-	for _, r := range in.Reviewers {
-		if r.Selected {
-			picked = append(picked, r)
-		}
-	}
-	if len(picked) > outbox.MaxRequestReviewers {
-		return nil, i18n.Errorf(tTooManyRequests, outbox.MaxRequestReviewers)
+	picked, err := pickedOf(in.Reviewers)
+	if err != nil {
+		return nil, err
 	}
 	now := p.now()
 	token, err := p.token()
@@ -809,6 +859,20 @@ func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPla
 		}
 	}
 	return &publishPlan{p: p, in: in, id: id, picked: picked, token: token, ids: ids, now: now}, nil
+}
+
+// pickedOf are the rows picked, not more than one approval asks.
+func pickedOf(rows []readmodel.PublishReviewer) ([]readmodel.PublishReviewer, error) {
+	var picked []readmodel.PublishReviewer
+	for _, r := range rows {
+		if r.Selected {
+			picked = append(picked, r)
+		}
+	}
+	if len(picked) > outbox.MaxRequestReviewers {
+		return nil, i18n.Errorf(tTooManyRequests, outbox.MaxRequestReviewers)
+	}
+	return picked, nil
 }
 
 // build compares the values shown with the change and git as they are now (ErrChanged
@@ -830,26 +894,43 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	if err := canApprove(c, s, in.Again); err != nil {
 		return nil, opsState{}, err
 	}
-	// git is read inside the transaction: nothing else writes the store meanwhile, and
-	// these reads are local and quick.
-	cur, runs, err := p.local().current(ctx, c, m)
-	var pre *pushRunsError
-	if errors.As(err, &pre) {
-		// The screen read them: git's settings or hooks changed since (#43).
-		return nil, opsState{}, changedBy(pushRunsWhat, pre.err)
-	}
+	cur, users, teams, err := p.asShown(ctx, p.local(), c, m, in, pl.picked)
 	if err != nil {
 		return nil, opsState{}, err
 	}
+	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: string(id), ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],
+		Token: pl.token, By: by, At: pl.now, Remote: m.Remote, RepoID: in.RepoID,
+		Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
+		RequestID: pl.ids[3], Users: users, Teams: teams})
+	return ops, s, err
+}
+
+// asShown is what change c sends as it is there now, read by loc in the approval's
+// transaction, when the screen showed the very same (in; else ErrChanged), and who of picked
+// is asked to review, each checked to be one the screen offered.
+func (p *Publish) asShown(ctx context.Context, loc approvalLocal, c review.Change, m review.RepoMeta, in ApproveInput,
+	picked []readmodel.PublishReviewer) (outbox.Fingerprint, []outbox.Reviewer, []outbox.TeamReviewer, error) {
+	none := outbox.Fingerprint{}
+	// git is read inside the transaction: nothing else writes the store meanwhile, and
+	// these reads are local and quick.
+	cur, runs, err := loc.current(ctx, c, m)
+	var pre *pushRunsError
+	if errors.As(err, &pre) {
+		// The screen read them: git's settings or hooks changed since (#43).
+		return none, nil, nil, changedBy(pushRunsWhat, pre.err)
+	}
+	if err != nil {
+		return none, nil, nil, err
+	}
 	if len(runs) > readmodel.MaxPushRuns {
-		return nil, opsState{}, ErrTooManyPushRuns
+		return none, nil, nil, ErrTooManyPushRuns
 	}
 	cur.Draft, cur.ViewerID = in.Draft, in.ViewerID
 	// The link is the user's choice of what the screen showed: left in, it must be the
 	// one the .asana.json gives now (design.md 5 章).
 	if in.TaskLink != "" {
-		if link, _, _ := p.local().taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
-			return nil, opsState{}, ErrChanged
+		if link, _, _ := loc.taskLink(ctx, c); !outbox.ValidTaskLink(in.TaskLink) || link != in.TaskLink {
+			return none, nil, nil, ErrChanged
 		}
 	}
 	cur.TaskLink = in.TaskLink
@@ -858,20 +939,20 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 	// written after the screen opened, and the push goes where the row says.
 	owner, name, ok := strings.Cut(in.Repo, "/")
 	if !ok || in.Head == "" || in.Base == "" {
-		return nil, opsState{}, ErrChanged
+		return none, nil, nil, ErrChanged
 	}
 	shown.Owner, shown.Name, shown.HeadBranch, shown.BaseBranch = owner, name, in.Head, in.Base
 	shown.PushURL, shown.BaseOID, shown.HeadOID, shown.Title, shown.Body = in.PushURL, in.BaseOID, in.HeadOID, in.Title, in.Body
 	shown.PushRuns = in.PushRuns
 	if shown.Digest() != cur.Digest() {
-		return nil, opsState{}, ErrChanged
+		return none, nil, nil, ErrChanged
 	}
 	var users []outbox.Reviewer
 	var teams []outbox.TeamReviewer
-	for _, r := range pl.picked {
+	for _, r := range picked {
 		name := string(r.Name)
-		if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, name); err != nil {
-			return nil, opsState{}, err
+		if err := p.checkPicked(string(c.ID), m.Owner, r.Team, r.ID, name); err != nil {
+			return none, nil, nil, err
 		}
 		if r.Team {
 			teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: name})
@@ -879,11 +960,7 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			users = append(users, outbox.Reviewer{ID: r.ID, Login: name})
 		}
 	}
-	ops, err := outbox.NewApproval(outbox.Approval{ChangeID: string(id), ApprovalID: pl.ids[0], PushID: pl.ids[1], CreateID: pl.ids[2],
-		Token: pl.token, By: by, At: pl.now, Remote: m.Remote, RepoID: in.RepoID,
-		Viewer: outbox.Viewer{ID: in.ViewerID, Login: in.Viewer}, Values: cur,
-		RequestID: pl.ids[3], Users: users, Teams: teams})
-	return ops, s, err
+	return cur, users, teams, nil
 }
 
 func (pl *publishPlan) at() time.Time { return pl.now }

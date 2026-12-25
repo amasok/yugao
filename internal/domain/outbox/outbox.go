@@ -87,6 +87,9 @@ func KindOf(a ApprovalKind, k Kind) bool {
 	case ApprovalArtifact:
 		// openspec/changes/pr-artifacts design-write.md 1 章.
 		return k == KindPutArtifact
+	case ApprovalPublishStack:
+		// openspec/changes/stacked-prs design-github.md 4.2.
+		return k == KindPublishStack
 	}
 	return false
 }
@@ -363,6 +366,10 @@ type Result struct {
 	// UnreadSince is since when GitHub, reached, gives no reading of what a waiting operation
 	// waits for (zero: it was read at the last look).
 	UnreadSince time.Time `json:"unread_since,omitzero"`
+	// Through is how many of the lowest layers of a publish_stack have nothing left to send
+	// (LayerThrough): a review is not asked for twice by one that goes on halfway. That a
+	// layer's pull request is made is told by its change's signed link, not by this.
+	Through int `json:"through,omitempty"`
 }
 
 // Op is one operation of an approval.
@@ -376,28 +383,30 @@ type Op struct {
 	Seq          int
 	Kind         Kind
 	// Target is the thread (its id here) a reply, a comment or a resolve is for.
-	Target      string
-	Push        *PushPayload     // KindPush of publish_pr
-	Create      *CreatePayload   // KindCreatePR
-	Respond     *RespondPayload  // every operation of respond_pr
-	Merge       *MergePayload    // the operation of merge_pr
-	Request     *RequestPayload  // KindRequest of publish_pr
-	Review      *ReviewPayload   // every operation of review_pr
-	Edit        *EditPayload     // the operation of edit_pr (#166)
-	Artifact    *ArtifactPayload // the operation of artifact_pr (#387)
-	Digest      string
-	ApprovedBy  actor.Actor
-	ApprovedAt  time.Time
-	Viewer      Viewer
-	State       State
-	Verify      bool   // the create may have been made: look for it before sending again
-	Marker      string // the create's token
-	Attempts    int
-	FirstSentAt time.Time // GitHub's time the create was first sent (zero before)
-	Result      Result
-	Signature   string // the host's HMAC of SignedMessage (hex)
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	Target   string
+	Push     *PushPayload     // KindPush of publish_pr
+	Create   *CreatePayload   // KindCreatePR
+	Respond  *RespondPayload  // every operation of respond_pr
+	Merge    *MergePayload    // the operation of merge_pr
+	Request  *RequestPayload  // KindRequest of publish_pr
+	Review   *ReviewPayload   // every operation of review_pr
+	Edit     *EditPayload     // the operation of edit_pr (#166)
+	Artifact *ArtifactPayload // the operation of artifact_pr (#387)
+	// PublishStack is the operation of publish_stack (openspec/changes/stacked-prs design-github.md 4 章).
+	PublishStack *PublishStackPayload
+	Digest       string
+	ApprovedBy   actor.Actor
+	ApprovedAt   time.Time
+	Viewer       Viewer
+	State        State
+	Verify       bool   // the create may have been made: look for it before sending again
+	Marker       string // the create's token
+	Attempts     int
+	FirstSentAt  time.Time // GitHub's time the create was first sent (zero before)
+	Result       Result
+	Signature    string // the host's HMAC of SignedMessage (hex)
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 	// RequestRef is GitHub's id of what was asked (Waiting; "" when it gave none: a merge
 	// queue). It is not signed: what GitHub says of it is always checked on the pull requests.
 	RequestRef string

@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -40,6 +41,19 @@ type pubView struct {
 	revLine int
 	add     *nameInput
 	addLine int // the line of the + line, kept on the screen with why under it
+	// Of several layers (publish_stack.go): st is set on their screen, and layer on each
+	// layer's own in it; baseNote is what its base is ("" the remote's branch), and wide
+	// whether they were drawn side by side.
+	st       *pubStack
+	layer    bool
+	baseNote string
+	wide     bool
+}
+
+// goOn takes over the reviewers' section and a name being typed on was: its letters are not
+// keys here.
+func (ps *pubView) goOn(was *pubView) {
+	ps.revOn, ps.revSel, ps.add = was.revOn, min(was.revSel, max(len(ps.pv.Reviewers)-1, 0)), was.add
 }
 
 type (
@@ -61,7 +75,7 @@ func (ps *pubView) diffOf() diffOf {
 
 // gotPubDiff is gotRespDiff for the screen to make the pull request.
 func (m *Model) gotPubDiff(msg pubDiffMsg) {
-	ps := confirmOn[*pubView](m, msg.change)
+	ps := m.pubPart(msg.change)
 	if ps == nil {
 		return
 	}
@@ -118,6 +132,10 @@ type pubKeep struct {
 	draft, taskOff, hadLink bool
 	picks                   map[string]bool
 	typed                   []string
+	// Of several layers: each one's, by its change, and whether GitHub makes them a stack
+	// (when it could: hadStack).
+	layers          map[string]*pubKeep
+	stack, hadStack bool
 }
 
 // reviewerPick is a reviewer row's key in pubKeep.picks.
@@ -126,6 +144,18 @@ func reviewerPick(team bool, name string) string {
 		return "t:" + strings.ToLower(name)
 	}
 	return "u:" + strings.ToLower(name)
+}
+
+// lost reports whether one of the names typed that k keeps is not a row of ps, or of its
+// layer.
+func (k *pubKeep) lost(ps *pubView) bool {
+	if ps.st == nil {
+		return ps.lostTyped(k.typed)
+	}
+	return slices.ContainsFunc(ps.st.layers, func(x *pubView) bool {
+		of := k.layers[x.pv.ChangeID]
+		return of != nil && x.lostTyped(of.typed)
+	})
 }
 
 // lostTyped reports whether one of the names typed (reviewerPick) is not a row of ps.
@@ -158,6 +188,12 @@ func (ps *pubView) choices() *pubKeep {
 			k.typed = append(k.typed, reviewerPick(r.Team, r.Name.String()))
 		}
 	}
+	if ps.st != nil {
+		k.layers, k.stack, k.hadStack = map[string]*pubKeep{}, ps.st.on, ps.st.pv.CanStack
+		for _, x := range ps.st.layers {
+			k.layers[x.pv.ChangeID] = x.choices()
+		}
+	}
 	return k
 }
 
@@ -181,9 +217,9 @@ func pubFlow() *confirmFlow {
 		view: reflect.TypeFor[*pubView](), reading: tPubAsking,
 		open: openPub,
 		same: func(v, old confirmScreen) bool {
-			ps, was := v.(*pubView), old.(*pubView)
-			return ps.draft == was.draft && ps.taskOff == was.taskOff && reflect.DeepEqual(ps.pv, was.pv)
+			return v.(*pubView).sameAs(old.(*pubView))
 		},
+		refuse: refusePub,
 		failed: func(m *Model, old confirmScreen, err error) tea.Cmd {
 			if ps, ok := old.(*pubView); ok {
 				ps.reads, ps.unread = max(ps.reads-1, 0), true
@@ -194,7 +230,11 @@ func pubFlow() *confirmFlow {
 			return nil
 		},
 		ask: func(m *Model, v confirmScreen, yes func() tea.Cmd) tea.Cmd {
-			return m.askUnresolved(v.(*pubView).pv.BodyThreads, v, yes)
+			n := 0
+			for _, x := range v.(*pubView).parts() {
+				n += x.pv.BodyThreads
+			}
+			return m.askUnresolved(n, v, yes)
 		},
 		approve: func(m *Model, v confirmScreen) func(context.Context) (readmodel.SyncResult, error) {
 			// What is approved is the values the screen showed, as plain strings of the use case.
@@ -214,7 +254,7 @@ func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (
 		return nil, "", got.err
 	}
 	pv := got.screen.(readmodel.PublishPreview)
-	ps := &pubView{pv: pv, draft: pv.Draft, taskOff: pv.TaskOff}
+	ps := newPubView(pv)
 	was, _ := old.(*pubView)
 	keep, note := msg.keep, msg.note
 	if keep != nil {
@@ -222,7 +262,7 @@ func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (
 			keep = was.choices() // (with what was chosen while it was read)
 		}
 		keep.put(ps)
-		if ps.lostTyped(keep.typed) {
+		if keep.lost(ps) {
 			lost := tPubLostTyped.In(m.lang)
 			if note == "" {
 				note = lost
@@ -231,15 +271,29 @@ func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (
 			}
 		}
 	}
-	if was != nil {
-		// The reviewers' section and a name being typed go on: its letters are not keys here.
-		ps.revOn, ps.revSel, ps.add = was.revOn, min(was.revSel, max(len(ps.pv.Reviewers)-1, 0)), was.add
+	switch {
+	case was == nil:
+	case ps.st == nil && was.st == nil:
+		ps.goOn(was)
+	case ps.st != nil && was.st != nil:
+		ps.st.follow(was.st)
 	}
 	return ps, note, nil
 }
 
 // put puts the choices k on ps, a screen just read.
 func (k *pubKeep) put(ps *pubView) {
+	if ps.st != nil {
+		if k.hadStack && ps.st.pv.CanStack {
+			ps.st.on = k.stack
+		}
+		for _, x := range ps.st.layers {
+			if of := k.layers[x.pv.ChangeID]; of != nil {
+				of.put(x)
+			}
+		}
+		return
+	}
 	ps.draft = k.draft
 	if k.hadLink {
 		ps.taskOff = k.taskOff
@@ -290,6 +344,8 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	switch {
 	case msg.err != nil:
 		m.setErr(msg.err)
+	case len(msg.res.Published) > 0:
+		m.sayPublished(msg.res)
 	case msg.res.PRNumber > 0:
 		did := tPubMade
 		if msg.res.PRFound {
@@ -394,6 +450,9 @@ func (m *Model) sayOfRevokes(note string) {
 
 func (ps *pubView) keys(m *Model) string {
 	l := m.lang
+	if ps.st != nil {
+		return ps.stackKeys(m)
+	}
 	if ps.add != nil {
 		return tAddNameKeys.In(l)
 	}
@@ -420,9 +479,12 @@ const pubKeysWide = 84
 func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
 
 // showsMD: the body, drawn or raw (m), and not the unreviewed diff in its place.
-func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
+func (ps *pubView) showsMD(*Model) bool { return !ps.cur().showDiff }
 
 func (ps *pubView) title(m *Model) string {
+	if ps.st != nil {
+		return ps.stackTitle(m)
+	}
 	if ps.pv.Reapprove {
 		return tPubTitleAgain.In(m.lang) + oneLine(ps.pv.Repo)
 	}
@@ -434,6 +496,9 @@ func (ps *pubView) title(m *Model) string {
 const pubPinHeight = 12
 
 func (ps *pubView) lines(m *Model, w, room int) []string {
+	if ps.st != nil {
+		return ps.stackLines(m, w, room)
+	}
 	lines := ps.all(m, w)
 	var pin []string
 	if !ps.showDiff && len(lines) > room && m.height >= pubPinHeight {
@@ -479,7 +544,11 @@ func (ps *pubView) all(m *Model, w int) []string {
 		where = tPubRemoteAdvance.F(l, oneLine(pv.Head), shortOID(pv.RemoteOID))
 	}
 	out = append(out, label(tPubPushTo.In(l), oneLine(pv.PushURL)+"  "+where))
-	base := oneLine(pv.Base) + " @ " + shortOID(pv.BaseOID) + " (" + oneLine(pv.BaseRef) + ")"
+	from := oneLine(pv.BaseRef)
+	if ps.baseNote != "" {
+		from = ps.baseNote
+	}
+	base := oneLine(pv.Base) + " @ " + shortOID(pv.BaseOID) + " (" + from + ")"
 	out = append(out, label("base", base))
 	for _, wn := range pv.Warnings {
 		out = append(out, "            "+stWarn.Render("⚠ "+wn.String()))
@@ -509,7 +578,11 @@ func (ps *pubView) all(m *Model, w int) []string {
 	out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
 	// The notes come before the body, which may be long. The same words approval show prints
 	// (readmodel.ApprovalOfLinked).
-	out = append(out, confirmNoteLines(l, readmodel.PublishNotes(pv.BodyThreads, pv.Local, pv.Unresolved, pv.Unreviewed), pv.BodyThreads, w)...)
+	if ps.layer { // (the rest is told once for all of them)
+		out = append(out, confirmNoteLines(l, readmodel.BodyNotes(pv.BodyThreads), 0, w)...)
+	} else {
+		out = append(out, confirmNoteLines(l, readmodel.PublishNotes(pv.BodyThreads, pv.Local, pv.Unresolved, pv.Unreviewed), pv.BodyThreads, w)...)
+	}
 	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
 		out = append(out, rule(tPubBodyRule.In(l), w), stDim.Render(tPubNoBody.In(l)))
 	} else {
@@ -521,6 +594,9 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, rule(tPubBodyRule.In(l)+hint.In(l), w))
 		// (all of it: what it hides would be approved unseen)
 		out = append(out, mdLinesWhole(m, body, "   ", w, m.pubRaw)...)
+	}
+	if ps.layer {
+		return out
 	}
 	return append(out, ps.sendSection(l, w)...)
 }
@@ -785,7 +861,7 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 }
 
 // grabbing: a name is being typed on the a line.
-func (ps *pubView) grabbing() bool { return ps.add != nil && !ps.busy }
+func (ps *pubView) grabbing() bool { return ps.cur().add != nil && !ps.busy }
 
 // grab takes the keys while a name is typed on the a line: its letters are not the keys
 // that move (H, L, g, motion.go).
@@ -800,6 +876,14 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	if ps.busy {
 		return nil // approving: what comes of it closes the screen
 	}
+	if ps.st != nil {
+		return ps.stackKey(m, s)
+	}
+	return ps.ownKey(m, s)
+}
+
+// ownKey is a key of the screen of one pull request, a layer's of several too.
+func (ps *pubView) ownKey(m *Model, s string) tea.Cmd {
 	if ps.add != nil {
 		return ps.nameKey(m, s)
 	}
@@ -860,6 +944,10 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		// (what a is, before: + on the screen to send puts everything in)
 		if !ps.showDiff {
 			m.keyMoved(tPubMovedAdd, "a")
+		}
+	case "s":
+		if !ps.layer {
+			m.setStatus(tPubStackNotHere.In(m.lang))
 		}
 	case "e", "c":
 		if ps.rereading() {
@@ -1016,6 +1104,7 @@ func (m *Model) overviewOutbox(w int) []string {
 		}
 	}
 	title, again := tOutboxPublish.In(l), "P"
+	layers := ov.State == "published" && ov.Outbox[0].Approval == string(outbox.ApprovalPublishStack)
 	switch {
 	case m.responding():
 		title, again = tOutboxRespond.In(l), "S"
@@ -1044,6 +1133,8 @@ func (m *Model) overviewOutbox(w int) []string {
 	switch {
 	case m.stuck() && m.merging() && ov.State == "closed":
 		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
+	case m.stuck() && layers:
+		out = append(out, stWarn.Render(cut(tOutboxStuckLayers.In(l), w)))
 	case m.stuck():
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
 	}

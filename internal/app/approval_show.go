@@ -376,12 +376,31 @@ func whyNot(err error) ([]string, error) {
 func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPlan, c review.Change, m review.RepoMeta,
 	s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenPublish}
+	// Layers under it without a pull request are published first, by the same approval
+	// (publish_stack.go): what they send is on their own screens, and this one says so.
+	under, err := l.layersUnder(ctx, c.ID, a.clock.Now())
+	if err != nil {
+		return in, err
+	}
+	if n := len(under.ids); n > 0 {
+		if under.stale != nil {
+			return in, under.stale
+		}
+		oid, err := l.git.BranchOID(ctx, under.heads[n-1])
+		if err != nil {
+			return in, err
+		}
+		l = l.on(&layerBelow{branch: under.heads[n-1], oid: oid})
+	}
 	// The notes count the threads as the user sees them, as the TUI's screen does.
 	pl, err := l.localPublish(ctx, actor.UserTUI, c, m, s, again, hp)
 	if err != nil {
 		return in, err
 	}
 	pv := pl.out
+	if n := len(under.ids); n > 0 {
+		pv.Warnings = append(pv.Warnings, termsafe.TextOf(tAlsoLayers.N(i18n.Default(), n, n, joined(under.heads))))
+	}
 	if pl.reapprove {
 		cur := pl.cur
 		cur.ViewerID = pl.earlier.ViewerID

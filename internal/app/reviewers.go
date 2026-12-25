@@ -342,11 +342,17 @@ next:
 	return keys
 }
 
-// earlierNames are the names the review requests of ops ask (the request of an approval
-// being approved again).
-func earlierNames(ops []outbox.Op) []string {
+// earlierNames are the names the review requests of ops ask of change id (the request of an
+// approval being approved again; of one of several layers, its own layer's).
+func earlierNames(ops []outbox.Op, id review.ChangeID) []string {
 	var out []string
 	for _, o := range ops {
+		if i := layerOf(o, id); i >= 0 {
+			if o, ok := o.PublishLayer(i, outbox.KindRequest); ok {
+				out = append(out, outbox.RequestNames(o)...)
+			}
+			continue
+		}
 		out = append(out, outbox.RequestNames(o)...)
 	}
 	return out

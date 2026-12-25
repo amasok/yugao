@@ -271,7 +271,7 @@ func (q *Query) sinceSent(ctx context.Context, c review.Change) (string, termsaf
 	if !c.IsTheirs() && c.PRNumber != 0 {
 		if err := q.store.View(ctx, func(tx ReadTx) error {
 			ops, err := tx.OpsOfChange(c.ID)
-			sent = sentHead(ops)
+			sent = sentHead(ops, c.ID)
 			return err
 		}); err != nil {
 			return "", "", err

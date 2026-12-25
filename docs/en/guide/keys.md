@@ -488,6 +488,7 @@ Tab `5`, or `A`.
 | `d` | the diff not reviewed |
 | `m` | body formatted / raw |
 | `esc` | cancel |
+| `s` | a GitHub stack or not (when several are published: up and down choose the layer, and D, t, r, e and d are of it) |
 
 ## Before sending replies or a review
 

@@ -174,6 +174,19 @@
       clean_upper: "残る段の base になっているブランチは、GitHub では base が変わってから、手元では b のあとに消します (merge から 10 分を過ぎたら、TUI の一覧の ⚠ の行の X で)",
       rv_layers: "入れる段 (下から順に、全部入るか 1 枚も入らないか):",
       rv_layers_left: "開いたまま残る段: {0}",
+      pub_order: "出す順 (下から {0} 枚)",
+      pub_goes: "今から出す",
+      pub_there: "PR #{0} (もうある)",
+      pub_how: "つなぎ方",
+      pub_stack: "GitHub の stack にする ({0} 枚)",
+      pub_stack_with: "GitHub の stack にする ({0} と合わせて {1} 枚)",
+      pub_stack_on: "GitHub の stack に足す (#{0} の上。全部で {1} 枚)",
+      pub_off: "外すと、base でつなぐだけになります",
+      pub_stops: "下から順に push と PR の作成をします。途中で失敗したら、そこで止めます。先に出した PR は残り、続きから出し直せます",
+      pub_layer: "{0} 番目: {1}",
+      rv_pub: "出す PR (下から順に):",
+      rv_pub_layer: "{0} → {1}  {2}  commit {3} 個",
+      rv_pub_no_stack: "GitHub の stack にはしません (base でつなぐだけ)",
       cleanup: "merge したあとの片付け",
       step_worktree: "worktree を消す",
       step_branch: "ローカルのブランチを消す",
@@ -438,6 +451,19 @@
       clean_upper: "a branch that is the base of a layer left is deleted on GitHub once that base changed, and here after b (past 10 minutes from the merge, by X on the ⚠ row of the TUI's list)",
       rv_layers: "the layers that go in (from the bottom; all or none):",
       rv_layers_left: "layers left open: {0}",
+      pub_order: "In this order (from the bottom: {0})",
+      pub_goes: "goes now",
+      pub_there: "PR #{0} (there already)",
+      pub_how: "How they are joined",
+      pub_stack: "make them a GitHub stack ({0})",
+      pub_stack_with: "make them a GitHub stack ({1} with {0})",
+      pub_stack_on: "add them to the GitHub stack (on #{0}, {1} in all)",
+      pub_off: "without it they are only joined by their bases",
+      pub_stops: "pushed and made from the bottom; if one fails, it stops there. The pull requests made stay, and the rest can be sent from there",
+      pub_layer: "{0}: {1}",
+      rv_pub: "the pull requests to make (from the bottom):",
+      rv_pub_layer: "{0} → {1}  {2}  commits: {3}",
+      rv_pub_no_stack: "not made a GitHub stack (only joined by their bases)",
       cleanup: "Cleanup after the merge",
       step_worktree: "remove the worktree",
       step_branch: "delete the local branch",
@@ -647,6 +673,8 @@
     const parts = [];
     if (s.link) parts.push(t("sum_link", s.pr_number || "?", s.link.head, s.link.base));
     if (s.align) parts.push(t("sum_align", s.align.from, s.align.to));
+    const ps = s.choices && s.choices.publish_stack;
+    if (ps) return t("pub_order", ps.layers.length) + ": " + ps.layers.map((x) => x.head).join(" → ");
     if (s.push) parts.push(t("sum_push", (s.push.commits || []).length, s.push.base || ""));
     for (const sd of s.sends || []) parts.push(sd.label);
     return parts.slice(0, 4).join(t("join"));
@@ -1129,8 +1157,14 @@
   // expectOf is what the page shows a screen sends, as the server's begin item has it
   // (beginItem.withSends): the dialog is drawn from the server's, and a screen whose values
   // differ from these is not approved from it.
-  function expectOf(sc) {
-    const s = sc.screen;
+  function expectOf(sc) { return expectScreen(sc.screen); }
+  function expectScreen(s) {
+    const ps = s.choices && s.choices.publish_stack;
+    if (ps) {
+      let n = 0;
+      for (const x of ps.layers) n += expectScreen(x.screen).sends;
+      return { publish: ps, stack: null, cleanup: [], send_mode: "", method: "", draft: null, task: null, sends: n, reviewers: [], event: "" };
+    }
     let sends = 0;
     const reviewers = [];
     for (const sd of s.sends || []) {
@@ -1140,7 +1174,7 @@
     const draft = firstOf(s, "draft");
     const task = s.choices && s.choices.task !== undefined && s.choices.task !== null ? s.choices.task : null;
     const cleanup = ((s.choices && s.choices.cleanup) || []).filter((c) => c.selected);
-    return { stack: (s.choices && s.choices.stack) || null, cleanup: cleanup, send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
+    return { publish: null, stack: (s.choices && s.choices.stack) || null, cleanup: cleanup, send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
       task: task, sends: sends, reviewers: reviewers, event: eventOf(s) || "" };
   }
   function sameAsPage(it, sc) {
@@ -1152,7 +1186,8 @@
     return (it.send_mode || "") === e.send_mode && (it.method || "") === e.method && v(it.draft) === e.draft &&
       v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers) &&
       JSON.stringify(it.cleanup || []) === JSON.stringify(e.cleanup) &&
-      JSON.stringify(it.stack || null) === JSON.stringify(e.stack);
+      JSON.stringify(it.stack || null) === JSON.stringify(e.stack) &&
+      JSON.stringify(it.publish_stack || null) === JSON.stringify(e.publish);
   }
 
   // layerWords are a stack's layer in words: the same in the screen and in the dialog.
@@ -1190,6 +1225,41 @@
     list.appendChild(el("div", t("layers_all"), "ext"));
     if (st.merging < st.layers.length) list.appendChild(el("div", t("layers_left", (sc.screen.github || {}).base || "base"), "ext"));
     r.appendChild(list);
+  }
+
+  // stackWords are how the layers published at once are joined when they are made a stack.
+  function stackWords(ps) {
+    const has = ps.with || [];
+    if (ps.add_to) return t("pub_stack_on", has.length ? has[has.length - 1] : "?", ps.size);
+    if (has.length) return t("pub_stack_with", has.map((n) => "#" + n).join(", "), ps.size);
+    return t("pub_stack", ps.size || ps.layers.length);
+  }
+
+  // showPublishStack draws the several layers published by one approval (openspec/changes/
+  // stacked-prs design-tui.md 6 章): the order (the topmost first) and how they are joined,
+  // then all that each of them sends, from the bottom. None is folded away.
+  function showPublishStack(body, sc, ps) {
+    const box = el("div", undefined, "picks");
+    const list = el("div", undefined, "pick-items");
+    for (let i = ps.layers.length - 1; i >= 0; i--) list.appendChild(el("div", "▌ " + t("pub_layer", i + 1, ps.layers[i].head) + "  " + t("pub_goes"), "layer-in"));
+    for (const x of ps.under || []) list.appendChild(el("div", "   " + x.head + "  " + t("pub_there", x.number)));
+    list.appendChild(el("div", "   " + ps.trunk));
+    row(box, t("pub_order", ps.layers.length)).appendChild(list);
+    const how = el("div", undefined, "pick-items");
+    checkbox(how, stackWords(ps), ps.stack, !ps.can_stack, (on) => choose(sc, { what: "stack", on: on }));
+    how.appendChild(ps.can_stack ? el("div", t("pub_off"), "ext") : el("div", ps.why || "", "why"));
+    row(box, t("pub_how")).appendChild(how);
+    box.appendChild(el("p", t("pub_stops"), "ext"));
+    body.appendChild(box);
+    ps.layers.forEach((x, i) => {
+      const part = el("div", undefined, "layer");
+      part.appendChild(el("h3", t("pub_layer", i + 1, x.head)));
+      if (x.screen.choices) part.appendChild(picksBox(sc, x.screen, x.change));
+      const d = el("dl");
+      facts(d, sc, x.screen);
+      part.appendChild(d);
+      body.appendChild(part);
+    });
   }
 
   // cleanSteps are the steps of c, those of one step of a stack's layers together.
@@ -1330,8 +1400,11 @@
     return cb;
   }
 
-  function picksBox(sc) {
-    const s = sc.screen, c = s.choices;
+  // picksBox is what may be picked on sc: of its layer, whose screen s is, where several are
+  // published at once.
+  function picksBox(sc, s, layer) {
+    const c = s.choices;
+    const pickHere = (p) => choose(sc, layer ? Object.assign({ layer: layer }, p) : p);
     const box = el("div", undefined, "picks");
     box.appendChild(el("h3", t("picks_head")));
     const userPicked = new Set(sc.picked || []);
@@ -1387,10 +1460,10 @@
     }
     cleanBox(box, sc, c);
     if (c.draft !== undefined && c.draft !== null) {
-      checkbox(row(box, "draft"), t("draft_out"), firstOf(s, "draft"), false, (on) => choose(sc, { what: "draft", on: on }));
+      checkbox(row(box, "draft"), t("draft_out"), firstOf(s, "draft"), false, (on) => pickHere({ what: "draft", on: on }));
     }
     if (c.task !== undefined && c.task !== null) {
-      checkbox(row(box, t("task")), t("task_link"), c.task, false, (on) => choose(sc, { what: "task", on: on }));
+      checkbox(row(box, t("task")), t("task_link"), c.task, false, (on) => pickHere({ what: "task", on: on }));
     }
     if ((c.items || []).length) {
       const r = row(box, t("sends"));
@@ -1415,7 +1488,7 @@
       for (const rv of c.reviewers) {
         const line = el("div");
         checkbox(line, rv.name + " (" + rv.source + ")", rv.selected, !rv.selected && !rv.can_pick,
-          (v) => choose(sc, { what: "reviewer", key: rv.key, on: v }));
+          (v) => pickHere({ what: "reviewer", key: rv.key, on: v }));
         if (rv.why) line.appendChild(el("span", "  " + rv.why, "why"));
         list.appendChild(line);
       }
@@ -1426,36 +1499,8 @@
     return box;
   }
 
-  // show draws sc's screen; pressed (byUser) from the list, the path becomes the screen's
-  // own, the list it came from kept in history.state (design-ui.md 3.1). Drawn again (a
-  // pick, the list read again, an approval) it leaves the path as it is.
-  function show(sc, byUser) {
-    current = sc;
-    opened.add(sc.id);
-    const own = screenPath(sc);
-    if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
-    const s = sc.screen;
-    // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
-    $("detail").classList.toggle("warn", approves(s));
-    $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + word("kind_", s.kind) +
-      (sc.lane ? t("lane_in_title", sc.lane) : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
-    groupBand(sc);
-    const body = $("detail-body");
-    clear(body);
-    const d = el("dl");
-    dl(d, t("to"), s.repo + (s.pr_number ? " #" + s.pr_number : ""));
-    if (s.link || s.align) {
-      if (s.link) showLink(d, s.link);
-      else showAlign(d, s.align);
-      for (const w of s.warnings || []) dl(d, t("note"), w);
-      body.appendChild(d);
-      const box = $("detail-pick");
-      box.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
-      box.checked = picked.get(pickKey(sc)) === sc.id;
-      $("detail").hidden = false;
-      reloadOthers();
-      return;
-    }
+  // facts adds to d what the screen s sends (sc's own, or that of one of its layers).
+  function facts(d, sc, s) {
     if (s.push) {
       const p = s.push;
       dl(d, "push", p.remote + " " + p.head + " (head " + (p.head_oid || "").slice(0, 7) + ") → " + (p.base || ""));
@@ -1524,8 +1569,43 @@
     }
     for (const w of s.warnings || []) dl(d, t("note"), w);
     for (const c of s.changed || []) dl(d, t("changed_since"), c);
-    if (s.choices) body.appendChild(picksBox(sc));
+  }
+
+  // show draws sc's screen; pressed (byUser) from the list, the path becomes the screen's
+  // own, the list it came from kept in history.state (design-ui.md 3.1). Drawn again (a
+  // pick, the list read again, an approval) it leaves the path as it is.
+  function show(sc, byUser) {
+    current = sc;
+    opened.add(sc.id);
+    const own = screenPath(sc);
+    if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
+    const s = sc.screen;
+    // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
+    $("detail").classList.toggle("warn", approves(s));
+    $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + word("kind_", s.kind) +
+      (sc.lane ? t("lane_in_title", sc.lane) : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
+    groupBand(sc);
+    const body = $("detail-body");
+    clear(body);
+    const d = el("dl");
+    dl(d, t("to"), s.repo + (s.pr_number ? " #" + s.pr_number : ""));
+    if (s.link || s.align) {
+      if (s.link) showLink(d, s.link);
+      else showAlign(d, s.align);
+      for (const w of s.warnings || []) dl(d, t("note"), w);
+      body.appendChild(d);
+      const box = $("detail-pick");
+      box.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
+      box.checked = picked.get(pickKey(sc)) === sc.id;
+      $("detail").hidden = false;
+      reloadOthers();
+      return;
+    }
+    const ps = s.choices && s.choices.publish_stack;
+    if (!ps) facts(d, sc, s);
+    if (s.choices && !ps) body.appendChild(picksBox(sc, s));
     body.appendChild(d);
+    if (ps) showPublishStack(body, sc, ps);
     const pickBox = $("detail-pick");
     pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
     pickBox.checked = picked.get(pickKey(sc)) === sc.id;
@@ -1656,6 +1736,20 @@
         li.appendChild(ll);
         const left = it.stack.layers.filter((y) => !y.in);
         if (left.length) li.appendChild(el("div", t("rv_layers_left", left.map((x) => "#" + x.number).join(", "))));
+      }
+      if (it.publish_stack) {
+        const ps = it.publish_stack;
+        li.appendChild(el("div", t("rv_pub")));
+        const ll = el("ul", undefined, "points");
+        for (const x of ps.layers) {
+          const e = expectScreen(x.screen), p = x.screen.push || {};
+          const w = [t("rv_pub_layer", x.head, p.base || "", (firstOf(x.screen, "text") || {}).title || "", (p.commits || []).length), t("rv_draft", e.draft ? t("yes") : t("no"))];
+          if (e.task !== null) w.push(t("rv_task", e.task ? t("attach") : t("no_attach")));
+          if (e.reviewers.length) w.push(t("rv_reviewers", e.reviewers.join(", ")));
+          ll.appendChild(el("li", w.join("  ")));
+        }
+        li.appendChild(ll);
+        li.appendChild(el("div", ps.stack ? stackWords(ps) : t("rv_pub_no_stack")));
       }
       if (it.kind === "merge_pr") {
         li.appendChild(el("div", (it.cleanup || []).length ? t("rv_clean") : t("rv_no_clean")));

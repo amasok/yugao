@@ -124,8 +124,15 @@ func (p MergePayload) CleanupsValid() bool {
 }
 
 // ChangesOf are the changes o is of as its payload says: its own, or those of the layers it
-// merges, from the bottom.
+// merges or makes the pull requests of, from the bottom.
 func ChangesOf(o Op) []string {
+	if p := o.PublishStack; p != nil && len(p.Layers) > 0 {
+		out := make([]string, len(p.Layers))
+		for i, l := range p.Layers {
+			out[i] = l.ChangeID
+		}
+		return out
+	}
 	if o.Merge == nil || len(o.Merge.Layers) == 0 {
 		return []string{o.ChangeID}
 	}
@@ -136,10 +143,17 @@ func ChangesOf(o Op) []string {
 	return out
 }
 
+// OfLayers reports whether o is an operation of several changes (a stack's merge, or the
+// making of several pull requests): only one has rows of the changes it is of.
+func OfLayers(o Op) bool { return o.Merge != nil && o.Merge.IsStack() || o.PublishStack != nil }
+
 // LayersMatch reports whether the store's rows of the changes o is of say what its payload
 // (which the signature covers) does. An operation whose rows do not is never sent, and is
 // not taken for another change's: rows written from elsewhere bind no change to it.
 func LayersMatch(o Op) bool {
+	if o.PublishStack != nil {
+		return slices.Equal(o.LayerChanges, ChangesOf(o)) && o.PublishStack.check(o.ChangeID) == nil
+	}
 	if o.Merge == nil || !o.Merge.IsStack() {
 		return len(o.LayerChanges) == 0
 	}
