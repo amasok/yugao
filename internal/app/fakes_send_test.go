@@ -474,7 +474,11 @@ func hubRefOf(o outbox.Op) hubRef {
 	switch {
 	case o.Respond != nil:
 		p := o.Respond
-		return hubRef{number: p.Number, prID: p.PRNodeID, headOID: p.HeadOID, body: p.Body, pending: p.IsPending(), present: true}
+		head := p.HeadOID
+		if !p.Push {
+			head = p.GitHubOID
+		}
+		return hubRef{number: p.Number, prID: p.PRNodeID, headOID: head, body: p.Body, pending: p.IsPending(), present: true}
 	case o.Review != nil:
 		p := o.Review
 		return hubRef{number: p.Number, prID: p.PRNodeID, headOID: p.HeadOID, body: p.Body, pending: p.IsPending(), present: true}
@@ -761,6 +765,11 @@ func (h *fakeHub) EnsurePending(_ context.Context, v outbox.Verified, vbody *out
 	}
 	if pr.pending != nil {
 		return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: pr.pending.id, At: h.Now()}, Found: true}
+	}
+	// A test may pin GitHub's head (hubPR.headOID) and push after it: the branch's is GitHub's
+	// too.
+	if pushed, _ := h.remoteOID(pr.head); ref.headOID != h.headOf(pr) && ref.headOID != pushed {
+		return refused("the review's commit " + ref.headOID + " is not GitHub's")
 	}
 	fail, lost := h.write(hubWrite{op: "AddPendingReview", target: ref.prID, body: text, commit: ref.headOID})
 	if fail != nil {

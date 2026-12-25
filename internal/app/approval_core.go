@@ -204,6 +204,11 @@ func (gp groupPlan) build(ctx context.Context, tx Tx, by actor.Actor, now time.T
 // discarded, whose contents' digest is still the item's. nil when there is none (an item
 // excluded or changed does not hold the screen back).
 func inGroup(ctx context.Context, tx ReadTx, git GroupGit, id review.ChangeID, kind string) error {
+	return inOtherGroup(ctx, tx, git, id, kind, "")
+}
+
+// inOtherGroup is inGroup of the groups but own ("": of all).
+func inOtherGroup(ctx context.Context, tx ReadTx, git GroupGit, id review.ChangeID, kind string, own review.GroupID) error {
 	live, err := tx.LiveGroupItemsFor(id)
 	if err != nil || len(live) == 0 {
 		return err
@@ -213,7 +218,7 @@ func inGroup(ctx context.Context, tx ReadTx, git GroupGit, id review.ChangeID, k
 		return err
 	}
 	for _, it := range live {
-		if it.Kind != kind {
+		if it.Kind != kind || it.GroupID == own {
 			continue
 		}
 		gr, ok, err := tx.Group(it.GroupID)

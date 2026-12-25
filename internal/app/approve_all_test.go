@@ -304,7 +304,18 @@ func TestApproveAllPushOff(t *testing.T) {
 		t.Errorf("alone = %v, want ErrChanged", err)
 	}
 
-	f = newSendFix(t)
+	for _, mode := range []string{readmodel.SendSubmit, readmodel.SendPending} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			pushOff(t, mode)
+		})
+	}
+}
+
+// pushOff sends a reply by mode and an artifact, the push taken out.
+func pushOff(t *testing.T, mode string) {
+	t.Helper()
+	f := newSendFix(t)
 	f.published(t)
 	f.reviewed()
 	f.syncPR(t)
@@ -318,7 +329,8 @@ func TestApproveAllPushOff(t *testing.T) {
 	f.proposeArt(t, pubUser, "plan", "# plan")
 	f.markSeen(t, review.ArtifactItemName("plan"))
 	screens := f.together(t, readmodel.ScreenRespond, readmodel.ScreenArtifact)
-	rpv := off(screens[0])
+	rpv := screens[0].(readmodel.RespondPreview)
+	rpv.PushOff, rpv.SendMode = true, mode
 	if !rpv.Push {
 		t.Fatal("nothing to push")
 	}
@@ -339,6 +351,14 @@ func TestApproveAllPushOff(t *testing.T) {
 	f.send(t)
 	if n := f.hub.wrote("AddThreadReply"); n != 1 {
 		t.Errorf("replied %d times: %s", n, f.states(t))
+	}
+	for _, w := range f.hub.writesOf() {
+		if w.op == "AddPendingReview" && w.commit != head {
+			t.Errorf("the pending review is on %s, want %s", w.commit, head)
+		}
+	}
+	if n := f.hub.wrote("AddPendingReview"); (n == 1) != (mode == readmodel.SendPending) {
+		t.Errorf("%d pending reviews made", n)
 	}
 	if got, _ := f.remote.remoteOID("feat/x"); got != head {
 		t.Errorf("GitHub's branch = %s, want %s", got, head)

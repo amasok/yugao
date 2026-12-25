@@ -117,8 +117,9 @@ func screenOr[T readmodel.Screen](pv T, err error) (readmodel.Screen, error) {
 // ApproveAll approves every screen of sel in one transaction: all of them, or none. Only
 // the TUI's user approves here. It is refused while anything of the changes is on its way
 // (ErrStillSending), when a screen is not what is there now (ErrChanged and each kind's own),
-// when something it would send was not seen (*NotSeenError), and when it takes one item of a
-// group's label without the others (ErrLabelSplit). A merge, an alignment of the base and
+// when something it would send was not seen (*NotSeenError), when a screen waits in a group
+// that is not sel's (review.ErrInGroup), and when it takes one item of a group's label
+// without the others (ErrLabelSplit). A merge, an alignment of the base and
 // several layers at once are approved on their own screens only. The operations queued are
 // given; the changes link_pr linked are synced after the transaction, and a sync that fails
 // is a *LinkedSyncError (the approval stands).
@@ -170,21 +171,23 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 			if err := noneSending(tx, plans); err != nil {
 				return nil, err
 			}
-			if sel.GroupID == "" {
-				for _, gp := range plans {
-					if err := inGroup(ctx, tx, p.git, gp.change, gp.kind); err != nil {
-						return nil, err
-					}
+			if sel.GroupID != "" {
+				gr, items, err := groupFor(tx, sel.GroupID, sel.GroupRev)
+				if err != nil {
+					return nil, err
 				}
-				return plans, nil
+				gid = gr.ID
+				if marks, err = itemPlans(items, plans); err != nil {
+					return nil, err
+				}
 			}
-			gr, items, err := groupFor(tx, sel.GroupID, sel.GroupRev)
-			if err != nil {
-				return nil, err
+			// What waits in another group is approved as that group's, with its labels.
+			for _, gp := range plans {
+				if err := inOtherGroup(ctx, tx, p.git, gp.change, gp.kind, gid); err != nil {
+					return nil, err
+				}
 			}
-			gid = gr.ID
-			marks, err = itemPlans(items, plans)
-			return plans, err
+			return plans, nil
 		},
 		built: func(tx Tx, ops [][]outbox.Op) error {
 			return p.allSeen(ctx, tx, sel.Screens, kinds, plans, ops)
