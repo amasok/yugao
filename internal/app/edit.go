@@ -452,8 +452,7 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 		return nil, opsState{}, err
 	}
 	link := review.LinkOf(c, m)
-	if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
-		link.Number != pv.Number || link.NodeID != pv.PRNodeID {
+	if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) {
 		return nil, opsState{}, ErrChanged
 	}
 	e, ok, err := tx.PREdit(pl.id)

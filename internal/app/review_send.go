@@ -381,12 +381,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 		if err != nil {
 			return err
 		}
-		live := map[review.ThreadID]review.GHReply{}
-		for _, r := range replies {
-			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
-				live[r.ThreadID] = r
-			}
-		}
+		live := liveDrafts(replies, c.ID)
 		unshown := 0
 		for _, th := range v.threads {
 			if !th.IsGitHub() || th.GH.Gone || th.GH.Subject == review.SubjectConversation {
@@ -682,8 +677,8 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			return err
 		}
 		link := review.LinkOf(c, m)
-		if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
-			link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadOID != pv.HeadOID || c.BaseOID != c0.BaseOID {
+		if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||
+			c.HeadOID != pv.HeadOID || c.BaseOID != c0.BaseOID {
 			return ErrChanged
 		}
 		if pv.AsProposed() {
@@ -719,7 +714,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != item.Body {
+			if same, _ := sameDraft(r, ok, th.ID, c.ID, item.Body, draftBodyOf(r)); !same {
 				return ErrChanged
 			}
 			l.ReplyID, l.Body = r.ID, item.Body
@@ -735,7 +730,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != body.Body {
+			if same, _ := sameDraft(r, ok, th.ID, c.ID, body.Body, draftBodyOf(r)); !same {
 				return ErrChanged
 			}
 			rb = &outbox.ReviewBody{ThreadID: string(th.ID), ReplyID: r.ID, Body: body.Body}
@@ -760,7 +755,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			if err != nil {
 				return err
 			}
-			if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID || draftBody(r) != it.Body {
+			if same, _ := sameDraft(r, ok, th.ID, c.ID, it.Body, draftBodyOf(r)); !same {
 				return ErrChanged
 			}
 			rrs = append(rrs, outbox.ReviewReply{ThreadID: string(th.ID), ThreadNodeID: it.NodeID, ReplyID: r.ID, Body: it.Body,

@@ -39,9 +39,9 @@
 
 ## 4. 照合の部品
 
-- [ ] 4.1 `app/approval_match.go` の `samePR` (4 つの `build`)
-- [ ] 4.2 `sameDraft` (レビュー 3・返信 1) と `liveDrafts` (画面を作る 2 か所)
-- [ ] 4.3 材料を足すときの決まりを `approvalPlan` のコメントに書く
+- [x] 4.1 `app/approval_match.go` の `samePR` (4 つの `build`)
+- [x] 4.2 `sameDraft` (レビュー 3・返信 1) と `liveDrafts` (画面を作る 2 か所)
+- [x] 4.3 材料を足すときの決まりを `approvalPlan` のコメントに書く
 
 終わり: 触るのは app の `approval_match.go`・`respond.go`・`review_send.go`・`merge.go`・`edit.go` と、コメントだけの `approval_core.go`。`/mutation` で各条件を外すと落ちる。
 

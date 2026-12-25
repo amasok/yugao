@@ -22,6 +22,20 @@ import (
 // build checks it against the store and git as they are in tx, and makes its operations
 // without writing anything: Approve*, ApproveVerified and ApprovalDigests share it, so the
 // fingerprint a screen is bound to is the one its approval queues.
+//
+// When an approval comes to depend on something more (a column of the store, a reading of
+// git, a setting), the rule is:
+//
+//   - The screen gets a field for it, and build compares that field with what tx and git
+//     say now (ErrChanged when they differ). screen_fields_test.go sees only the fields a
+//     screen has: what build reads and no screen shows, no test finds.
+//   - The field gets a row in that test's table, with what changing it does (refused,
+//     sent, kept or told) written by hand, not made from the code.
+//   - The pull request and a draft are compared with samePR and sameDraft
+//     (approval_match.go), in the order the kind's build had: the first difference is
+//     the error the user reads. What only one kind compares stays in its build.
+//   - A check made before the transaction is made again in build: only what build sees is
+//     what was approved.
 type approvalPlan interface {
 	build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error)
 	at() time.Time
