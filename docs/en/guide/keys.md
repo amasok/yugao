@@ -354,6 +354,9 @@ Tab `5`, or `A`.
 | `enter` | open its body |
 | `o` | open the pull request on GitHub (browser) |
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
+| `c` | write a new proposal (your own pull request only; on your own artifact, it starts from that one's name and body. Nothing is sent to GitHub before you approve) |
+| `e` | edit a proposal |
+| `x` | discard a proposal (asks first) |
 
 - to read them again: ctrl+r (the pull request, and its artifacts with it)
 
@@ -367,6 +370,8 @@ Tab `5`, or `A`.
 | `m` | Markdown drawn / raw (HTML is always its source) |
 | `o` | open the pull request on GitHub (browser) |
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
+| `e` | edit a proposal |
+| `x` | discard a proposal (asks first) |
 
 ## Thread
 

@@ -118,7 +118,13 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Finish":              func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
 		"AcceptFix":           func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
 		"DiscardFix":          func() error { return rv.DiscardFix(ctx, by, "r") },
-		"SetRefs":             func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
+		"HandArtifact":        func() error { return rv.HandArtifact(ctx, by, "c", 1, "m", true) },
+		"ProposeArtifact": func() error {
+			_, err := rv.ProposeArtifact(ctx, by, ArtifactInput{Change: "c", Name: "n", Body: "b"})
+			return err
+		},
+		"WithdrawArtifact": func() error { _, err := rv.WithdrawArtifact(ctx, by, "c", "n"); return err },
+		"SetRefs":          func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
 		// The TUI's approval of a group: the browser approves one with its proof only.

@@ -31,14 +31,15 @@ func field[T any](name string) fieldKey { return fieldKey{reflect.TypeFor[T](), 
 // guides: they name the tools.
 var guideFields = map[fieldKey]bool{
 	// What to call next.
-	field[readmodel.ChangeResult]("NextAction"):    true,
-	field[readmodel.DetailResult]("NextAction"):    true,
-	field[readmodel.DescribeResult]("NextAction"):  true,
-	field[readmodel.RequestResult]("NextAction"):   true,
-	field[readmodel.AddressedResult]("NextAction"): true,
-	field[readmodel.WaitResult]("NextAction"):      true,
-	field[readmodel.GroupCreated]("NextAction"):    true,
-	field[readmodel.RequestTaken]("OldDraftsHint"): true,
+	field[readmodel.ChangeResult]("NextAction"):     true,
+	field[readmodel.DetailResult]("NextAction"):     true,
+	field[readmodel.DescribeResult]("NextAction"):   true,
+	field[readmodel.RequestResult]("NextAction"):    true,
+	field[readmodel.AddressedResult]("NextAction"):  true,
+	field[readmodel.WaitResult]("NextAction"):       true,
+	field[readmodel.GroupCreated]("NextAction"):     true,
+	field[readmodel.ArtifactProposed]("NextAction"): true,
+	field[readmodel.RequestTaken]("OldDraftsHint"):  true,
 	// yugao's notes, warnings and why a thing cannot be read.
 	field[readmodel.RequestResult]("Warnings"):   true,
 	field[readmodel.Diff]("Note"):                true,

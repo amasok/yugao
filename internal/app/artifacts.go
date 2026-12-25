@@ -185,6 +185,10 @@ func artifactsOf(tx ReadTx, id review.ChangeID, viewer actor.Actor, withBody boo
 			out.Stale = append(out.Stale, readmodel.StaleArtifact{Number: a.Number, HandedStale: true})
 		}
 	}
+	// The proposals (design-write.md 3.3): text written here, the user's and the agents'.
+	if out.Drafts, err = artifactDraftsOf(tx, id, as, state.ViewerID); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
@@ -200,11 +204,15 @@ func (q *Query) Artifacts(ctx context.Context, viewer actor.Actor, changeRef str
 	}
 	var out readmodel.Artifacts
 	err = q.store.View(ctx, func(tx ReadTx) error {
-		if _, err := tx.Change(id); err != nil {
+		c, err := tx.Change(id)
+		if err != nil {
 			return err
 		}
-		out, err = artifactsOf(tx, id, viewer, false)
-		return err
+		if out, err = artifactsOf(tx, id, viewer, false); err != nil {
+			return err
+		}
+		out.CanPropose = artifactTarget(tx, q.verify, c) == nil
+		return nil
 	})
 	return out, err
 }
@@ -257,17 +265,29 @@ func (q *Query) prArtifacts(tx ReadTx, id review.ChangeID, viewer actor.Actor) (
 	if q.noArtifacts {
 		return nil, nil
 	}
-	all, err := artifactsOf(tx, id, viewer, false)
+	// Counted without the bodies: every look at a change reads this. Every copy is one of
+	// the three for an agent (shown, changed since it was handed, or not handed), so the
+	// count is the same for the user and the agent.
+	state, ok, err := tx.ArtifactRead(id)
 	if err != nil {
 		return nil, err
 	}
-	// Every copy is one of the three: shown, changed since it was handed, or not handed.
-	count := len(all.Items) + len(all.Stale)
-	if viewer.IsAgent() {
-		count += all.NotHanded
+	count, notHanded, err := tx.ArtifactCounts(id, state.ViewerID)
+	if err != nil {
+		return nil, err
 	}
-	if count == 0 {
+	drafts, err := tx.CountArtifactDrafts(id)
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 && drafts == 0 {
 		return nil, nil
 	}
-	return &readmodel.PRArtifacts{Count: count, NotHanded: all.NotHanded, ReadAt: all.ReadAt, OKAt: all.OKAt}, nil
+	out := &readmodel.PRArtifacts{Count: count, NotHanded: notHanded, Drafts: drafts}
+	if ok {
+		var read readmodel.Artifacts
+		read.FromArtifactRead(state)
+		out.ReadAt, out.OKAt = read.ReadAt, read.OKAt
+	}
+	return out, nil
 }

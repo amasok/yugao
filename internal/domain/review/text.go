@@ -100,6 +100,22 @@ var (
 	tEditTooLong = i18n.New("GitHub の PR の本文が 65,536 バイトを超えていて、元の本文を読めないので、本文の案は置けません",
 		"the PR's body on GitHub is over 65,536 bytes and cannot be read whole, so a body cannot be proposed")
 
+	// artifact_draft.go (#387)
+	tArtDraftName = i18n.New("artifact の名前は、文字・数字・空白 (続けない)・「.」「-」「_」だけで、初めと終わりは文字か数字、%d バイトまでです",
+		"an artifact's name is letters, digits, single spaces, '.', '-' and '_', starting and ending with a letter or a digit, of at most %d bytes")
+	tArtDraftDigits = i18n.New("数字だけの名前は付けられません (GitHub が番号として読みます)", "a name of digits alone cannot be used (GitHub reads it as a number)")
+	tArtDraftClash  = i18n.New("大文字と小文字・全角と半角などをそろえると同じになる名前の案が、もうあります。同じ名前にするか、別の名前にしてください",
+		"there is a proposal already whose name is the same once case and width are folded: use that very name, or another")
+	tArtDraftEmpty     = i18n.New("artifact の本文が空です", "the artifact's body is empty")
+	tArtDraftLong      = i18n.New("artifact の本文は %d バイトまでです", "an artifact's body is at most %d bytes")
+	tArtDraftUnsafe    = i18n.New("artifact の本文に、画面に出せない文字 (制御文字・向きを変える文字・UTF-8 でない並びなど) があります", "the artifact's body has characters that cannot be shown on screen (control or direction characters, bytes that are not UTF-8, ...)")
+	tArtDraftMany      = i18n.New("artifact を付ける案は、1 つの変更に %d までです", "a change keeps at most %d proposals of artifacts")
+	tArtDraftByUser    = i18n.New("ユーザーが書いた artifact の案は、エージェントからは置き換えも取り下げもできません", "a proposal of an artifact the user wrote cannot be replaced or withdrawn by an agent")
+	tNoArtDraft        = i18n.New("その名前の artifact の案はありません", "there is no proposal of an artifact of that name")
+	tArtPRNotOpen      = i18n.New("PR が開いていないので、artifact の案は置けません", "the PR is not open: no artifact can be proposed")
+	tArtRedraftOther   = i18n.New("ほかの人が書いたか最後に直した artifact (と Markdown でないもの) は、付け直しの初めの値にできません", "an artifact another person wrote or changed last (or one that is not Markdown) cannot start a proposal")
+	tArtRedraftInexact = i18n.New("全文を写していないので、付け直しの初めの値にできません", "the copy is not the whole text: it cannot start a proposal")
+
 	// body_thread.go (#253)
 	tBodyMoved = i18n.New("本文が変わりました。読み直してください", "the title or body changed; read it again")
 	tBodyRange = i18n.New("本文の行の範囲が正しくありません (1 から本文の行数まで。題には行を付けない)", "not lines of the body (from 1 to its number of lines; the title takes none)")

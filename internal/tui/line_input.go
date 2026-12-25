@@ -26,6 +26,8 @@ var (
 	ownerEntry     = lineInput{max: maxOwnerInput, clean: oneLine[string]}
 	dashWordsInput = lineInput{max: maxDashInput, clean: oneLine[string]}
 	dashPickInput  = lineInput{max: 40, clean: oneLine[string]}
+	// artNameEntry is the name of an artifact proposed (200 bytes at most, checked on enter).
+	artNameEntry = lineInput{max: 200, clean: oneLine[string]}
 	// searchInput keeps a tab: a line of the diff may have one.
 	searchInput = lineInput{max: searchMax, clean: func(s string) string { return s }}
 )
@@ -96,6 +98,10 @@ func (m *Model) pasted(msg tea.PasteMsg) tea.Cmd {
 			var cmd tea.Cmd
 			v.ta, cmd = v.ta.Update(msg)
 			return cmd
+		}
+	case *artifactsView:
+		if v.naming {
+			artNameEntry.add(&v.name, msg.Content)
 		}
 	case *refsView:
 		// Only the spaces and line breaks around it are dropped: a character the field

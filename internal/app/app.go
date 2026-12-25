@@ -147,6 +147,13 @@ type ReadTx interface {
 	// the last reading of them ended (false: never read; openspec/changes/pr-artifacts).
 	Artifacts(changeID review.ChangeID) ([]review.Artifact, error)
 	ArtifactRead(changeID review.ChangeID) (review.ArtifactReadState, bool, error)
+	// ArtifactCounts counts the copies without reading their bodies: all of them, and those
+	// that are not the viewer's (the account's database id) and were never handed.
+	ArtifactCounts(changeID review.ChangeID, viewer int64) (total, notHanded int, err error)
+	// ArtifactDrafts are the artifacts the change proposes to put on its pull request, in
+	// the order of their names (design-write.md 3 章); CountArtifactDrafts how many.
+	ArtifactDrafts(changeID review.ChangeID) ([]review.ArtifactDraft, error)
+	CountArtifactDrafts(changeID review.ChangeID) (int, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
 	// Cleanups are the steps of change changeID's cleanup after its merge, and CleanupsToDo
 	// those of every change pending or running (#258): how they went, never what they are
@@ -316,6 +323,10 @@ type Tx interface {
 	// SetArtifactHanded records the user's handing of an artifact to the agent (mark "":
 	// takes it away).
 	SetArtifactHanded(changeID review.ChangeID, ghID int64, mark string, at time.Time) error
+	// PutArtifactDraft writes a proposal in the place of the one of its name;
+	// DeleteArtifactDraft takes one away (none: review.ErrNotFound).
+	PutArtifactDraft(d review.ArtifactDraft) error
+	DeleteArtifactDraft(changeID review.ChangeID, name string) error
 	PutPREdit(e review.PREdit) error
 	DeletePREdit(changeID review.ChangeID) error
 	// The link proposal (#169): put while not approved, approved once, deleted only while
@@ -465,6 +476,9 @@ type Review struct {
 	fix FixGit
 	// groups makes an agent's groups of approvals (#213; nil: refused).
 	groups *Groups
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts): no proposal of
+	// one is taken.
+	noArtifacts bool
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

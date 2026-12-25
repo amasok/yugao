@@ -85,6 +85,10 @@ type ChangeOps interface {
 	// HandArtifact hands another person's artifact of the pull request to the agents as the
 	// screen showed it (seen: its mark), or takes the handing away (artifacts.go).
 	HandArtifact(ctx context.Context, by actor.Actor, changeRef string, ghID int64, seen string, on bool) error
+	// ProposeArtifact and WithdrawArtifact put and take away the proposal of an artifact on
+	// one's own pull request (artifacts.go): the store alone is written.
+	ProposeArtifact(ctx context.Context, by actor.Actor, in app.ArtifactInput) (readmodel.ArtifactProposed, error)
+	WithdrawArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactProposed, error)
 }
 
 // Threads is Options.Review (*app.Review).
@@ -141,6 +145,10 @@ type Reads interface {
 	// bodies; Artifact is one with its body (artifacts.go).
 	Artifacts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Artifacts, error)
 	Artifact(ctx context.Context, viewer actor.Actor, changeRef string, number int) (readmodel.Artifact, error)
+	// ArtifactDraft is one proposal of an artifact with its body; ArtifactRedraft the name
+	// and body a proposal starts from when one's own artifact is written again.
+	ArtifactDraft(ctx context.Context, viewer actor.Actor, changeRef, name string) (readmodel.ArtifactDraft, error)
+	ArtifactRedraft(ctx context.Context, viewer actor.Actor, changeRef string, number int) (name, body string, err error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

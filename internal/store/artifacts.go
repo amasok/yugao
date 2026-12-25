@@ -62,6 +62,44 @@ func (t *ReadTx) Artifacts(id review.ChangeID) ([]review.Artifact, error) {
 	return out, rows.Err()
 }
 
+// ArtifactCounts counts the artifacts copied for change id without reading their bodies
+// (the overview reads them with every look): all of those Artifacts would give, and of
+// them the ones that are not the viewer's own (the account's database id; 0: not known)
+// and were never handed to the agent.
+func (t *ReadTx) ArtifactCounts(id review.ChangeID, viewer int64) (total, notHanded int, err error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT gh_id, number, name, type, body_bytes, body_sha, creator_id,
+  updater, updater_id, commit_oid, created_at, updated_at, handed_mark
+  FROM pr_artifacts WHERE change_id = ? ORDER BY number, gh_id`, id)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() && total < review.MaxArtifacts {
+		var a review.Artifact
+		var updater, commit, created, updated, mark sql.NullString
+		var updaterID sql.NullInt64
+		if err := rows.Scan(&a.GHID, &a.Number, &a.Name, &a.Type, &a.BodyBytes, &a.BodySHA, &a.CreatorID,
+			&updater, &updaterID, &commit, &created, &updated, &mark); err != nil {
+			return 0, 0, err
+		}
+		a.Updater, a.UpdaterID, a.CommitOID, a.HandedMark = updater.String, updaterID.Int64, commit.String, mark.String
+		if created.Valid {
+			a.CreatedAt = parseTime(created.String)
+		}
+		if updated.Valid {
+			a.UpdatedAt = parseTime(updated.String)
+		}
+		if !artifactOK(a) {
+			continue
+		}
+		total++
+		if !a.Mine(viewer) && a.HandedMark == "" {
+			notHanded++
+		}
+	}
+	return total, notHanded, rows.Err()
+}
+
 // artifactOK reports whether a row read is of the form the sync writes.
 func artifactOK(a review.Artifact) bool {
 	return a.GHID > 0 && review.ValidArtifactNumber(a.Number) && review.ValidArtifactName(a.Name) &&

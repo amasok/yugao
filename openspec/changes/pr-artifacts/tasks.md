@@ -42,13 +42,13 @@
 
 ## 3. 付ける案 (design-write.md 1〜3 章。中)
 
-- [ ] 3.1 `internal/domain/review/artifact_draft.go`: 名前 (畳んだ名前を含む)・本文・数の決まり、見ていた版 (`seen_*`)、書き手の決まり (ユーザーの案を agent が変えられない)。`internal/domain/actor`: `OpProposeArtifact`
-- [ ] 3.2 `internal/store/schema.go`: `artifact_drafts`。`internal/store/artifact_drafts.go`
-- [ ] 3.3 `internal/app/artifact_propose.go`: `ProposeArtifact`・`WithdrawArtifact` (対象の確かめ: 自分の・PR を出した後・開いた・fork でない)。`agent.go` の面に足す
-- [ ] 3.4 `internal/cli/artifact.go`: `artifact propose` (`--name`・`--body-file`・`--withdraw`)。`internal/mcpserver`: `propose_artifact`、`list_artifacts` の `drafts`、`get_artifact` の `draft`
-- [ ] 3.5 `internal/tui/artifacts.go`: 「付ける案」の節、`c` (名前 → 本文の入力欄)・`e`・`x`、`Mine` で `body_exact` の行からの付け直し
-- [ ] 3.6 テスト: design-write.md 9 章の「案」
-- [ ] 3.7 文書: `docs/cli.md`・`docs/mcp.md`・`docs/tui.md` と英語版
+- [x] 3.1 `internal/domain/review/artifact_draft.go`: 名前 (畳んだ名前を含む)・本文・数の決まり、見ていた版 (`seen_*`)、書き手の決まり (ユーザーの案を agent が変えられない)。`internal/domain/actor`: `OpProposeArtifact`
+- [x] 3.2 `internal/store/schema.go`: `artifact_drafts`。`internal/store/artifact_drafts.go`
+- [x] 3.3 `internal/app/artifact_propose.go`: `ProposeArtifact`・`WithdrawArtifact` (対象の確かめ: 自分の・PR を出した後・開いた・fork でない)。`agent.go` の面に足す
+- [x] 3.4 `internal/cli/artifact.go`: `artifact propose` (`--name`・`--body-file`・`--withdraw`)。`internal/mcpserver`: `propose_artifact`、`list_artifacts` の `drafts`、`get_artifact` の `draft`
+- [x] 3.5 `internal/tui/artifacts.go`: 「付ける案」の節、`c` (名前 → 本文の入力欄)・`e`・`x`、`Mine` で `body_exact` の行からの付け直し
+- [x] 3.6 テスト: design-write.md 9 章の「案」
+- [x] 3.7 文書: `docs/cli.md`・`docs/mcp.md`・`docs/tui.md` と英語版
 
 終わり: agent とユーザーが案を置ける。GitHub には何も届かない (偽の GitHub への書き込みが 0 回)。
 

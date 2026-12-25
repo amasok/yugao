@@ -31,7 +31,7 @@ var toolGroups = []toolGroup{
 	{"conversation", []string{"post_message", "list_messages"}},
 	{"watch", []string{"list_events", "get_status"}},
 	{"openspec", []string{"get_openspec"}},
-	{"artifact", []string{"list_artifacts", "get_artifact"}},
+	{"artifact", []string{"list_artifacts", "get_artifact", "propose_artifact"}},
 }
 
 // groupOrder are the groups' names, in order.

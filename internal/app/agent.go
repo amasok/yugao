@@ -67,6 +67,11 @@ type AgentReview interface {
 	// the store and git only, sends nothing and approves nothing. Excluding, restoring,
 	// discarding and approving are the user's.
 	GroupApprovals(ctx context.Context, by actor.Actor, in GroupInput) (readmodel.GroupCreated, error)
+	// ProposeArtifact and WithdrawArtifact put and take away the proposal of an artifact on
+	// one's own pull request (artifact_propose.go; #387): the store alone is written.
+	// Approving and sending one are not here: the user's.
+	ProposeArtifact(ctx context.Context, by actor.Actor, in ArtifactInput) (readmodel.ArtifactProposed, error)
+	WithdrawArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactProposed, error)
 }
 
 // AgentQuery are the reads an agent may make.
@@ -102,6 +107,8 @@ type AgentQuery interface {
 	// its user's own and those the user handed to it. Handing one is not here: the user's.
 	Artifacts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Artifacts, error)
 	Artifact(ctx context.Context, viewer actor.Actor, changeRef string, number int) (readmodel.Artifact, error)
+	// ArtifactDraft reads one proposal of an artifact with its body (artifact_propose.go).
+	ArtifactDraft(ctx context.Context, viewer actor.Actor, changeRef, name string) (readmodel.ArtifactDraft, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

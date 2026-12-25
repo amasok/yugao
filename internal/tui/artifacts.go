@@ -22,6 +22,8 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
@@ -41,45 +43,75 @@ type (
 		number int
 		one    *readmodel.Artifact
 		oneErr error
+		// draftName is the proposal open when it was asked for ("": none), draft it with its
+		// body (oneErr why there is none).
+		draftName string
+		draft     *readmodel.ArtifactDraft
 	}
 )
 
-// artifactsView is the list (a view, view.go).
+// artifactsView is the list (a view, view.go): the proposals to put (artifact_drafts.go),
+// then GitHub's. The cursor goes over both, the proposals first.
 type artifactsView struct {
-	list   readmodel.Artifacts
-	items  []readmodel.Artifact // the newest number first
-	loaded bool
-	cur    int
-	curID  int64 // GitHub's id of the one under the cursor: it stays there when they are read again
-	off    int
-	asked  int  // the last reading asked for (Model.artAsked then): only its answer is taken
-	synced bool // the sync of a pull request whose artifacts were never read was started
+	list    readmodel.Artifacts
+	drafts  []readmodel.ArtifactDraft // in the order of their names
+	items   []readmodel.Artifact      // the newest number first
+	loaded  bool
+	cur     int    // over the proposals, then the artifacts
+	curID   int64  // GitHub's id of the one under the cursor: it stays there when they are read again
+	curName string // the name of the proposal under the cursor, likewise
+	off     int
+	asked   int  // the last reading asked for (Model.artAsked then): only its answer is taken
+	synced  bool // the sync of a pull request whose artifacts were never read was started
+	// naming: the name of a new proposal is being typed (c), name what was typed.
+	naming bool
+	name   string
 }
 
-// current is the artifact under the cursor.
+// count is how many rows the cursor goes over.
+func (v *artifactsView) count() int { return len(v.drafts) + len(v.items) }
+
+// current is the artifact under the cursor (false on a proposal).
 func (v *artifactsView) current() (readmodel.Artifact, bool) {
-	if v.cur < 0 || v.cur >= len(v.items) {
+	i := v.cur - len(v.drafts)
+	if i < 0 || i >= len(v.items) {
 		return readmodel.Artifact{}, false
 	}
-	return v.items[v.cur], true
+	return v.items[i], true
 }
 
-// move puts the cursor on item i.
+// draft is the proposal under the cursor (false on an artifact).
+func (v *artifactsView) draft() (readmodel.ArtifactDraft, bool) {
+	if v.cur < 0 || v.cur >= len(v.drafts) {
+		return readmodel.ArtifactDraft{}, false
+	}
+	return v.drafts[v.cur], true
+}
+
+// move puts the cursor on row i.
 func (v *artifactsView) move(i int) {
-	v.cur = max(min(i, len(v.items)-1), 0)
-	v.curID = 0
+	v.cur = max(min(i, v.count()-1), 0)
+	v.curID, v.curName = 0, ""
 	if a, ok := v.current(); ok {
 		v.curID = a.GHID
+	} else if d, ok := v.draft(); ok {
+		v.curName = d.Name.String()
 	}
 }
 
-// set takes a reading: the cursor stays on its artifact.
+// set takes a reading: the cursor stays on its artifact or its proposal.
 func (v *artifactsView) set(list readmodel.Artifacts) {
 	v.list, v.loaded = list, true
+	v.drafts = slices.Clone(list.Drafts)
 	v.items = slices.Clone(list.Items)
 	slices.SortStableFunc(v.items, func(a, b readmodel.Artifact) int { return b.Number - a.Number })
-	if i := slices.IndexFunc(v.items, func(a readmodel.Artifact) bool { return a.GHID == v.curID }); v.curID != 0 && i >= 0 {
+	if i := slices.IndexFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == v.curName }); v.curName != "" && i >= 0 {
 		v.cur = i
+	} else if i := slices.IndexFunc(v.items, func(a readmodel.Artifact) bool { return a.GHID == v.curID }); v.curID != 0 && i >= 0 {
+		v.cur = len(v.drafts) + i
+	} else if v.curID != 0 && v.curName == "" {
+		// Its artifact is gone: the cursor stays among the artifacts.
+		v.cur = max(v.cur, len(v.drafts))
 	}
 	v.move(v.cur)
 }
@@ -215,31 +247,105 @@ func (v *artifactsView) lines(m *Model, w, room int) []string {
 		return []string{tListLoading.In(l)}
 	}
 	head := v.notes(m, w)
+	if v.naming {
+		// The name being typed stays in sight, above everything.
+		head = append(v.nameLines(m, w), head...)
+	}
+	var tail []string // what stands in the place of GitHub's list when it has none
 	switch {
 	case len(v.items) > 0:
-		head = append(head, tArtHead.F(l, len(v.items)))
 	case v.list.ReadAt == "" && m.gh.syncing[m.changeID]:
-		return append(head, tArtReadingNow.In(l))
+		tail = []string{tArtReadingNow.In(l)}
 	case v.list.ReadAt == "":
-		return append(head, tArtNeverRead.In(l))
-	case len(head) == 0 || review.ArtifactOutcome(v.list.Outcome) == review.ArtifactsOK:
-		return append(head, tArtNone.In(l))
-	default:
-		return head
+		tail = []string{tArtNeverRead.In(l)}
+	case len(v.notes(m, w)) == 0 || review.ArtifactOutcome(v.list.Outcome) == review.ArtifactsOK:
+		tail = []string{tArtNone.In(l)}
 	}
+	drafts, items := v.rows(m, w)
+	if len(drafts) == 0 {
+		// GitHub's alone, as before there were proposals: their heading stays above the list.
+		if len(v.items) == 0 {
+			return append(head, tail...)
+		}
+		head = append(head, tArtHead.F(l, len(v.items)))
+		var t itemLines
+		for _, row := range items {
+			t.add(row...)
+		}
+		if len(head) >= room {
+			head = head[len(head)-1:] // (the notes give way to the list)
+		}
+		return append(head, t.view(&v.off, v.cur, room-len(head), w)...)
+	}
+	// Both: one list, whose headings are rows the cursor never stands on.
 	var t itemLines
-	for _, row := range v.rows(m, w) {
+	at := make([]int, 0, v.count()) // the row of t each row of the cursor is
+	t.add(tArtDraftsHead.In(l))
+	for _, row := range drafts {
+		at = append(at, len(t.starts))
+		t.add(row...)
+	}
+	if len(v.items) > 0 {
+		t.add("", tArtHead.F(l, len(v.items)))
+	} else if len(tail) > 0 {
+		t.add(append([]string{""}, tail...)...)
+	}
+	for _, row := range items {
+		at = append(at, len(t.starts))
 		t.add(row...)
 	}
 	if len(head) >= room {
-		head = head[len(head)-1:] // (the notes give way to the list)
+		head = head[len(head)-1:]
 	}
-	return append(head, t.view(&v.off, v.cur, room-len(head), w)...)
+	room -= len(head)
+	cur := at[min(max(v.cur, 0), len(at)-1)]
+	// The heading above the row under the cursor stays in sight when both fit.
+	if s, _ := t.span(cur - 1); v.off > s {
+		if _, e := t.span(cur); e-s <= room && !slices.Contains(at, cur-1) {
+			v.off = s
+		}
+	}
+	return append(head, t.view(&v.off, cur, room, w)...)
 }
 
-// rows are the items' lines: one each from artifactsWide cells, else two (the name, type
-// and size; under them who wrote it, its commit and whether it is handed).
-func (v *artifactsView) rows(m *Model, w int) [][]string {
+// nameLines is the line the name of a new proposal is typed on, and what a name may be.
+func (v *artifactsView) nameLines(m *Model, w int) []string {
+	l := m.lang
+	return []string{cut(tArtNamePrompt.F(l, v.name)+gl().ThinBar, w), stDim.Render(cut(tArtNameRule.In(l), w)), ""}
+}
+
+// draftTime is when a proposal was written, in the list's short words: the time alone
+// when it was today.
+func draftTime(m *Model, t string) string {
+	at, err := time.Parse(time.RFC3339, t)
+	if err != nil {
+		return ""
+	}
+	at = at.Local()
+	if now := m.opt.Now().Local(); now.Year() == at.Year() && now.YearDay() == at.YearDay() {
+		return at.Format("15:04")
+	}
+	return at.Format("01-02 15:04")
+}
+
+// draftMeta are the parts after a proposal's name, type and size in the list: who wrote
+// it and when, and what sending it would do (as the copies have it: a hint).
+func draftMeta(m *Model, d readmodel.ArtifactDraft) []string {
+	l := m.lang
+	by := tArtDraftBy.F(l, oneLine(d.ProposedBy))
+	if at := draftTime(m, d.UpdatedAt); at != "" {
+		by += " " + at
+	}
+	if d.Replaces > 0 {
+		return []string{by, tArtDraftReplaces.F(l, d.Replaces)}
+	}
+	return []string{by, tArtDraftNew.In(l)}
+}
+
+// rows are the lines of the proposals and of the artifacts: one each from artifactsWide
+// cells, else two (the name, type and size; under them who wrote it and the rest). Both
+// are set in the same columns.
+func (v *artifactsView) rows(m *Model, w int) (drafts, items [][]string) {
 	l := m.lang
 	numW, nameW, typeW, sizeW := 0, 0, 0, 0
 	for _, a := range v.items {
@@ -248,6 +354,12 @@ func (v *artifactsView) rows(m *Model, w int) [][]string {
 		typeW = max(typeW, cellWidth(artType(l, a.Type)))
 		sizeW = max(sizeW, cellWidth(artBytes(a.BodyBytes)))
 	}
+	for _, d := range v.drafts {
+		numW = max(numW, cellWidth(gl().Draft))
+		nameW = max(nameW, cellWidth(oneLine(d.Name)))
+		typeW = max(typeW, cellWidth(artType(l, d.Type)))
+		sizeW = max(sizeW, cellWidth(artBytes(d.BodyBytes)))
+	}
 	wide := w >= artifactsWide
 	if wide {
 		nameW = min(nameW, max(w/3, 12))
@@ -255,23 +367,75 @@ func (v *artifactsView) rows(m *Model, w int) [][]string {
 		nameW = min(nameW, max(w-numW-typeW-sizeW-7, 8))
 	}
 	sep := tSep.In(l)
-	out := make([][]string, 0, len(v.items))
-	for _, a := range v.items {
-		size := artBytes(a.BodyBytes)
-		first := "  " + fit("#"+strconv.Itoa(a.Number), numW) + " " + fit(a.Name, nameW) + "  " + fit(artType(l, a.Type), typeW) +
+	row := func(mark string, name termsafe.Text, typ string, bytes int, meta []string) []string {
+		size := artBytes(bytes)
+		first := "  " + fit(mark, numW) + " " + fit(name, nameW) + "  " + fit(artType(l, typ), typeW) +
 			"  " + strings.Repeat(" ", sizeW-cellWidth(size)) + size
-		meta := artMeta(l, a)
 		if wide {
-			out = append(out, []string{cut(first+"  "+strings.Join(meta, sep), w)})
-			continue
+			return []string{cut(first+"  "+strings.Join(meta, sep), w)}
 		}
-		out = append(out, []string{cut(first, w), cut(strings.Repeat(" ", numW+3)+strings.Join(meta, sep), w)})
+		return []string{cut(first, w), cut(strings.Repeat(" ", numW+3)+strings.Join(meta, sep), w)}
 	}
-	return out
+	for _, d := range v.drafts {
+		drafts = append(drafts, row(gl().Draft, d.Name, d.Type, d.BodyBytes, draftMeta(m, d)))
+	}
+	for _, a := range v.items {
+		items = append(items, row("#"+strconv.Itoa(a.Number), a.Name, a.Type, a.BodyBytes, artMeta(l, a)))
+	}
+	return drafts, items
+}
+
+// grabbing: the name of a new proposal is being typed.
+func (v *artifactsView) grabbing() bool { return v.naming }
+
+// grab takes the keys while the name is typed: its letters are not the keys of the list,
+// nor those of every screen (?).
+func (v *artifactsView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !v.naming {
+		return nil, false
+	}
+	switch k.String() {
+	case "esc", "ctrl+c":
+		v.naming, v.name = false, ""
+		m.setStatus(tCancelled.In(m.lang))
+	case "enter":
+		return v.named(m), true
+	default:
+		artNameEntry.key(&v.name, k)
+	}
+	return nil, true
+}
+
+// named is enter on the name typed: a name that may be one opens the input of its body (of
+// the proposal of that name, when there is one: it is edited).
+func (v *artifactsView) named(m *Model) tea.Cmd {
+	name := v.name
+	if name == "" {
+		v.naming = false
+		return nil
+	}
+	if err := review.ValidArtifactDraftName(name, termsafe.Safe, textfit.Fold); err != nil {
+		m.setErr(err)
+		return nil
+	}
+	// What the use case would refuse once the body is written is said now (it checks again).
+	switch {
+	case slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == name }):
+		v.naming, v.name = false, ""
+		return m.editArtifactDraft(name)
+	case slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return textfit.Fold(d.Name.String()) == textfit.Fold(name) }):
+		m.setErr(review.ErrArtifactDraftClash)
+		return nil
+	case len(v.drafts) >= review.MaxArtifactDrafts:
+		m.setErr(review.ErrArtifactDraftMany)
+		return nil
+	}
+	v.naming, v.name = false, ""
+	return m.openArtifactInput(name, "")
 }
 
 func (v *artifactsView) key(m *Model, s string) tea.Cmd {
-	n := len(v.items)
+	n := v.count()
 	switch s {
 	case "q", "esc":
 		m.pop()
@@ -290,14 +454,146 @@ func (v *artifactsView) key(m *Model, s string) tea.Cmd {
 			m.pushView(&artifactView{number: a.Number})
 			return m.loadArtifacts()
 		}
+		if d, ok := v.draft(); ok {
+			m.pushView(&artifactView{draft: d.Name.String()})
+			return m.loadArtifacts()
+		}
 	case "n":
 		if a, ok := v.current(); ok {
 			return m.handArtifact(a)
 		}
 	case "o":
 		return m.openArtifactPage()
+	case "c":
+		return v.write(m)
+	case "e":
+		if d, ok := v.draft(); ok {
+			return m.editArtifactDraft(d.Name.String())
+		}
+		m.setStatus(tArtEditOnDraft.In(m.lang))
+	case "x":
+		if d, ok := v.draft(); ok {
+			m.withdrawArtifactDraft(d.Name.String())
+			return nil
+		}
+		m.setStatus(tArtDropOnDraft.In(m.lang))
 	}
 	return nil
+}
+
+// write is c: a new proposal. On the user's own artifact it starts from that one's name
+// and body (written again after a push); elsewhere a name is asked for first.
+func (v *artifactsView) write(m *Model) tea.Cmd {
+	if !v.loaded {
+		return nil
+	}
+	if !v.list.CanPropose {
+		m.setStatus(tArtCannotPropose.In(m.lang))
+		return nil
+	}
+	if a, ok := v.current(); ok && a.Mine {
+		return m.redraftArtifact(a)
+	}
+	v.naming, v.name = true, ""
+	m.status = ""
+	return nil
+}
+
+// artifactEditMsg is the name and the body the input of a proposal opens with: those of
+// the proposal edited (e), or of the user's own artifact written again (c on it).
+type (
+	artifactEditMsg = late.Reply[changeTicket, artifactEdit]
+	artifactEdit    struct {
+		name, body string
+		err        error
+	}
+)
+
+// editArtifactDraft is e on the proposal named name: its body is read, then edited.
+func (m *Model) editArtifactDraft(name string) tea.Cmd {
+	id, q := m.changeID, m.opt.Query
+	return func() tea.Msg {
+		d, err := q.ArtifactDraft(m.ctx, me, id, name)
+		return late.Of(changeTicket(id), artifactEdit{name: name, body: d.Body.String(), err: err})
+	}
+}
+
+// redraftArtifact is c on the user's own artifact a: a proposal of its name starts from
+// its body, when the copy is the whole of it (design-write.md 3.3 の「付け直し」). The
+// proposal of that name there already is the one edited.
+func (m *Model) redraftArtifact(a readmodel.Artifact) tea.Cmd {
+	if v := viewOf[*artifactsView](m); v != nil &&
+		slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name == a.Name }) {
+		return m.editArtifactDraft(a.Name.String())
+	}
+	id, q, number := m.changeID, m.opt.Query, a.Number
+	return func() tea.Msg {
+		name, body, err := q.ArtifactRedraft(m.ctx, me, id, number)
+		return late.Of(changeTicket(id), artifactEdit{name: name, body: body, err: err})
+	}
+}
+
+// gotArtifactEdit opens the input with what was read, on the change it was read for and
+// while the artifacts' screens are still on show with nothing else being written.
+func (m *Model) gotArtifactEdit(msg artifactEditMsg) tea.Cmd {
+	e, ok := msg.Take(m.changeSlot())
+	if !ok || m.input != nil || viewOf[*artifactsView](m) == nil {
+		return nil
+	}
+	if e.err != nil {
+		m.setErr(e.err)
+		return m.loadArtifacts()
+	}
+	return m.openArtifactInput(e.name, e.body)
+}
+
+// openArtifactInput opens the textarea for the body of the proposal named name, with body
+// in it.
+func (m *Model) openArtifactInput(name, body string) tea.Cmd {
+	l := m.lang
+	return m.openInput(inputState{kind: inArtifact, change: m.changeID, artName: name, initial: body,
+		title: tArtInputTitle.F(l, oneLine(name)), header: tArtInputHeader.In(l)})
+}
+
+// saveArtifact writes the input as the user's proposal of an artifact: the store alone is
+// written, and nothing is sent.
+func (m *Model) saveArtifact(text string) tea.Cmd {
+	in := m.input
+	body, err := review.CheckArtifactDraftBody(text, termsafe.Safe)
+	if err != nil {
+		m.setErr(err)
+		return nil
+	}
+	in.saving = true
+	id, name, rv := in.change, in.artName, m.opt.Review
+	status := tArtDraftSaved.F(m.lang, oneLine(name))
+	return func() tea.Msg {
+		_, err := rv.ProposeArtifact(m.ctx, me, app.ArtifactInput{Change: id, Name: name, Body: body})
+		return doneMsg{status: status, err: err, saved: true, after: func(m *Model) {
+			m.input = nil
+			if v := viewOf[*artifactsView](m); v != nil && m.changeID == id {
+				v.curID, v.curName = 0, name // the cursor goes on what was written
+			}
+		}}
+	}
+}
+
+// withdrawArtifactDraft is x on the proposal named name: it is taken away once the user
+// says so.
+func (m *Model) withdrawArtifactDraft(name string) {
+	l := m.lang
+	id, rv := m.changeID, m.opt.Review
+	m.ask(tArtDropAsk.F(l, oneLine(name)), func() tea.Cmd {
+		return m.write(tArtDropped.F(l, oneLine(name)), func(ctx context.Context) error {
+			_, err := rv.WithdrawArtifact(ctx, me, id, name)
+			return err
+		}, func(m *Model) {
+			// The screen of the one taken away closes.
+			if one := viewOf[*artifactView](m); one != nil && one.draft == name {
+				m.drop(one)
+			}
+		})
+	})
 }
 
 // openArtifacts opens the list of the open change's artifacts (the overview's a). A change
@@ -321,9 +617,9 @@ func (m *Model) loadArtifacts() tea.Cmd {
 	if v == nil || m.changeID == "" {
 		return nil
 	}
-	id, q, number := m.changeID, m.opt.Query, 0
+	id, q, number, draft := m.changeID, m.opt.Query, 0, ""
 	if one := viewOf[*artifactView](m); one != nil {
-		number = one.number
+		number, draft = one.number, one.draft
 	}
 	// The count is the model's, not the list's: a list opened again never takes the answer
 	// a list since closed asked for.
@@ -331,9 +627,17 @@ func (m *Model) loadArtifacts() tea.Cmd {
 	v.asked = m.artAsked
 	seq := v.asked
 	return func() tea.Msg {
-		r := artifactsRead{seq: seq, number: number}
+		r := artifactsRead{seq: seq, number: number, draftName: draft}
 		r.list, r.err = q.Artifacts(m.ctx, me, id)
-		if r.err == nil && number > 0 {
+		switch {
+		case r.err != nil:
+		case draft != "":
+			d, err := q.ArtifactDraft(m.ctx, me, id, draft)
+			if err == nil {
+				r.draft = &d
+			}
+			r.oneErr = err
+		case number > 0:
 			one, err := q.Artifact(m.ctx, me, id, number)
 			if err == nil {
 				r.one = &one
@@ -364,12 +668,14 @@ func (m *Model) gotArtifacts(msg artifactsMsg) tea.Cmd {
 		return nil
 	}
 	v.set(read.list)
-	if one != nil && one.number == read.number {
+	if one != nil && one.number == read.number && one.draft == read.draftName {
 		switch {
+		case read.draft != nil:
+			one.setDraft(read.draft)
 		case read.one != nil:
 			one.set(read.one)
-		case errors.Is(read.oneErr, app.ErrNoArtifact):
-			one.art, one.gone = nil, true
+		case errors.Is(read.oneErr, app.ErrNoArtifact), errors.Is(read.oneErr, review.ErrNoArtifactDraft):
+			one.art, one.dr, one.gone = nil, nil, true
 		default:
 			m.setErr(read.oneErr)
 		}
@@ -385,14 +691,17 @@ func (m *Model) gotArtifacts(msg artifactsMsg) tea.Cmd {
 }
 
 // handArtifact is n on a: another person's artifact is handed to the agents as it was shown
-// (its mark), or, handed as it is now, taken back. One's own needs no handing.
+// (its mark), or, handed before, taken back. One's own needs no handing. One that changed
+// since it was handed is taken back too, its mark alone: the new text is handed only by
+// another n, once the user has looked at it (it is never handed on the way to taking it
+// back).
 func (m *Model) handArtifact(a readmodel.Artifact) tea.Cmd {
 	l := m.lang
 	if a.Mine {
 		m.setStatus(i18n.Message(l, app.ErrArtifactMine))
 		return nil
 	}
-	id, r, on := m.changeID, m.opt.Review, !a.Handed
+	id, r, on := m.changeID, m.opt.Review, !a.Handed && !a.HandedStale
 	status := tArtTakenBack.F(l, a.Number, oneLine(a.Name))
 	if on {
 		status = tArtHandedDone.F(l, a.Number, oneLine(a.Name))
@@ -420,7 +729,12 @@ func (m *Model) artifactsLine(w int) []string {
 	if n == nil {
 		return nil
 	}
-	if n.NotHanded > 0 {
+	switch {
+	case n.Drafts > 0 && n.NotHanded > 0:
+		return []string{cut(tArtOvLineNotDrafts.F(m.lang, n.Count, n.NotHanded, n.Drafts), w)}
+	case n.Drafts > 0:
+		return []string{cut(tArtOvLineDrafts.F(m.lang, n.Count, n.Drafts), w)}
+	case n.NotHanded > 0:
 		return []string{cut(tArtOvLineNot.F(m.lang, n.Count, n.NotHanded), w)}
 	}
 	return []string{cut(tArtOvLine.F(m.lang, n.Count), w)}
@@ -428,7 +742,7 @@ func (m *Model) artifactsLine(w int) []string {
 
 // artifactCounts are the counts of the open change's artifacts (nil: it has none).
 func (m *Model) artifactCounts() *readmodel.PRArtifacts {
-	if m.ov == nil || m.ov.PR == nil || m.ov.PR.Artifacts == nil || m.ov.PR.Artifacts.Count == 0 {
+	if m.ov == nil || m.ov.PR == nil || m.ov.PR.Artifacts == nil || m.ov.PR.Artifacts.Count == 0 && m.ov.PR.Artifacts.Drafts == 0 {
 		return nil
 	}
 	return m.ov.PR.Artifacts

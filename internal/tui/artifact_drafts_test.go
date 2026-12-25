@@ -1,0 +1,363 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The proposals of artifacts on the fakes (openspec/changes/pr-artifacts design-tui.md
+// 4.1・4.2, design-write.md 3.3, tasks.md 3.5).
+
+// ArtifactDraft is the fake's one proposal, with its body.
+func (q *fakeQuery) ArtifactDraft(_ context.Context, viewer actor.Actor, ref, name string) (readmodel.ArtifactDraft, error) {
+	if viewer != me {
+		return readmodel.ArtifactDraft{}, fmt.Errorf("a proposal read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.ArtifactDraft{}, err
+	}
+	for _, d := range c.arts.Drafts {
+		if d.Name.String() == name {
+			return d, nil
+		}
+	}
+	return readmodel.ArtifactDraft{}, review.ErrNoArtifactDraft
+}
+
+// ArtifactRedraft is the fake's start of writing one's own artifact again, as app decides it.
+func (q *fakeQuery) ArtifactRedraft(_ context.Context, viewer actor.Actor, ref string, number int) (string, string, error) {
+	if viewer != me {
+		return "", "", fmt.Errorf("a redraft read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return "", "", err
+	}
+	for _, a := range c.arts.Items {
+		if a.Number != number {
+			continue
+		}
+		switch {
+		case !a.Mine:
+			return "", "", review.ErrArtifactRedraftOthers
+		case !a.BodyExact:
+			return "", "", review.ErrArtifactRedraftInexact
+		}
+		return a.Name.String(), a.Body.String(), nil
+	}
+	return "", "", app.ErrArtifactGone
+}
+
+// ProposeArtifact records the proposal and writes it to the fake, as the user's.
+func (h *fakeHand) ProposeArtifact(_ context.Context, by actor.Actor, in app.ArtifactInput) (readmodel.ArtifactProposed, error) {
+	h.calls = append(h.calls, fmt.Sprintf("propose %s %s %q", by, in.Name, in.Body))
+	if h.err != nil {
+		return readmodel.ArtifactProposed{}, h.err
+	}
+	d := readmodel.ArtifactDraft{Name: termsafe.TextOf(in.Name), Type: review.ArtifactMarkdown, Body: termsafe.TextOf(in.Body),
+		BodyBytes: len(in.Body), ProposedBy: string(by), CreatedAt: draftAt, UpdatedAt: draftAt, ByUser: true}
+	h.q.write(in.Change, func(c *fakeChange) {
+		c.arts.Drafts = slices.DeleteFunc(c.arts.Drafts, func(o readmodel.ArtifactDraft) bool { return o.Name == d.Name })
+		c.arts.Drafts = append(c.arts.Drafts, d)
+		slices.SortFunc(c.arts.Drafts, func(a, b readmodel.ArtifactDraft) int { return strings.Compare(a.Name.String(), b.Name.String()) })
+		c.countArts()
+	})
+	return readmodel.ArtifactProposed{Draft: &d}, nil
+}
+
+// WithdrawArtifact records the withdrawal and takes the proposal out of the fake.
+func (h *fakeHand) WithdrawArtifact(_ context.Context, by actor.Actor, id, name string) (readmodel.ArtifactProposed, error) {
+	h.calls = append(h.calls, fmt.Sprintf("withdraw %s %s", by, name))
+	if h.err != nil {
+		return readmodel.ArtifactProposed{}, h.err
+	}
+	h.q.write(id, func(c *fakeChange) {
+		c.arts.Drafts = slices.DeleteFunc(c.arts.Drafts, func(o readmodel.ArtifactDraft) bool { return o.Name.String() == name })
+		c.countArts()
+	})
+	return readmodel.ArtifactProposed{Withdrawn: termsafe.TextOf(name)}, nil
+}
+
+const draftAt = "2026-12-25T10:31:00Z"
+
+// draftFixture is the design's example (4.2) on one's own pull request: the three artifacts
+// and the agent's proposal test-report.
+func draftFixture(t *testing.T, w, h int, lang i18n.Lang) (*Model, *fakeChange, *fakeHand) {
+	t.Helper()
+	m, c, hand := artFixture(t, w, h, lang)
+	at, _ := time.Parse(time.RFC3339, draftAt)
+	m.opt.Now = func() time.Time { return at.Add(10 * time.Minute) }
+	settleWrite(m, c, func(c *fakeChange) {
+		c.ov.Role = "mine"
+		c.arts.CanPropose = true
+		c.arts.Drafts = []readmodel.ArtifactDraft{{Name: "test-report", Type: review.ArtifactMarkdown, Body: "# Report\n\nall green\n",
+			BodyBytes: 1229, ProposedBy: "agent:mcp:claude-code", CreatedAt: draftAt, UpdatedAt: draftAt}}
+		c.countArts()
+	})
+	return m, c, hand
+}
+
+// typeText types s on the screen, a key a character.
+func typeName(m *Model, s string) {
+	for _, r := range s {
+		artKeys(m, string(r))
+	}
+}
+
+// The overview's line (4.1) and the list (4.2) as the design draws them.
+func TestArtifactDraftsDrawn(t *testing.T) {
+	t.Parallel()
+	m, c, _ := draftFixture(t, 120, 30, i18n.Ja)
+	// (The line is the one the overview's GitHub section and another's pull request draw.)
+	if got := strings.Join(m.artifactsLine(120), "\n"); got != "   artifacts 3 (渡していない 1) ・ 案 1 ・ a で開く" {
+		t.Errorf("the overview's line = %q", got)
+	}
+	// All handed: the counts of the artifacts and of the proposals. Proposals alone: said too.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[2].Handed = true; c.countArts() })
+	if got := strings.Join(m.artifactsLine(120), "\n"); got != "   artifacts 3 ・ 案 1 ・ a で開く" {
+		t.Errorf("the overview's line = %q", got)
+	}
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items = nil; c.countArts() })
+	if got := strings.Join(m.artifactsLine(120), "\n"); got != "   artifacts 0 ・ 案 1 ・ a で開く" {
+		t.Errorf("the overview's line = %q", got)
+	}
+	m, _, _ = draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a")
+	hhmm := func() string { at, _ := time.Parse(time.RFC3339, draftAt); return at.Local().Format("15:04") }()
+	s := screenOf(m)
+	wantOnScreen(t, s,
+		"│ 付ける案 (GitHub にはまだありません) ",
+		"│▌ ✎  test-report     Markdown  1.2 KiB  案: agent:mcp:claude-code "+hhmm+" ・ 新しく作る ",
+		"│ GitHub (3) ",
+		"│  #3 coverage        Markdown  4.0 KiB  ○ github:ci-bot ・ 今の head ",
+		" enter 開く  e 直す  x 捨てる  c 新しく書く  o ブラウザ  ? すべて")
+	// The proposals come first, a blank line between them and GitHub's.
+	lines := strings.Split(s, "\n")
+	at := func(part string) int {
+		return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, part) })
+	}
+	if d, g := at("test-report"), at("GitHub (3)"); d < 0 || g != d+2 || strings.Trim(lines[d+1], "│ ") != "" {
+		t.Errorf("the proposal is at line %d, GitHub's heading at %d:\n%s", d, g, s)
+	}
+	// The cursor goes over both; n is the artifacts' alone.
+	artKeys(m, "j")
+	wantOnScreen(t, screenOf(m), "│▌ #3 coverage ", "│  ✎  test-report ", " enter 開く  n 渡す/渡さない  c 新しく書く  o ブラウザ  ctrl+r 取り込む  ? すべて")
+	artKeys(m, "k", "k")
+	wantOnScreen(t, screenOf(m), "│▌ ✎  test-report ")
+	// No line is wider than the screen, narrow and in English too.
+	for _, w := range []int{60, 80} {
+		m, _, _ := draftFixture(t, w, 24, i18n.En)
+		artKeys(m, "a")
+		for _, l := range strings.Split(screenOf(m), "\n") {
+			if cellWidth(l) > w {
+				t.Errorf("at %d cells, a line of %d: %q", w, cellWidth(l), l)
+			}
+		}
+		wantOnScreen(t, screenOf(m), "Proposals (not on GitHub yet)", "by agent:mcp:claude-code")
+	}
+}
+
+// A proposal that would replace one's own artifact says which.
+func TestArtifactDraftSaysWhatItReplaces(t *testing.T) {
+	t.Parallel()
+	m, c, _ := draftFixture(t, 120, 24, i18n.Ja)
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Drafts[0].Replaces = 2 })
+	artKeys(m, "a")
+	wantOnScreen(t, screenOf(m), "・ #2 を置き換える ")
+}
+
+// On another person's pull request there is neither the section nor c.
+func TestArtifactDraftsOnlyOnOnesOwn(t *testing.T) {
+	t.Parallel()
+	m, _, hand := artFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a")
+	if s := screenOf(m); strings.Contains(s, "付ける案") || strings.Contains(s, "c 新しく書く") {
+		t.Errorf("another person's pull request shows:\n%s", s)
+	}
+	artKeys(m, "c")
+	if v := m.top().(*artifactsView); v.naming || m.input != nil || len(hand.calls) != 0 ||
+		m.status != "artifact を付けられるのは、PR が開いている自分の変更だけです" {
+		t.Errorf("c on another's: naming %v, input %v, calls %q, status %q", v.naming, m.input != nil, hand.calls, m.status)
+	}
+}
+
+// c asks for a name, then the body, and writes the proposal as the user's: the cursor goes
+// on it. The name's letters are not the list's keys.
+func TestArtifactDraftWritten(t *testing.T) {
+	t.Parallel()
+	m, _, hand := draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a", "j", "c") // (on another person's artifact: a new name is asked for)
+	wantOnScreen(t, screenOf(m), "新しい artifact の名前: ▏")
+	typeName(m, "qnotes x") // q, n and x are keys of the list
+	wantOnScreen(t, screenOf(m), "新しい artifact の名前: qnotes x▏")
+	if len(hand.calls) != 0 || len(m.stack) == 0 {
+		t.Fatalf("typing a name wrote: %q", hand.calls)
+	}
+	artKeys(m, "backspace", "backspace", "enter")
+	if m.input == nil || m.input.kind != inArtifact || m.input.artName != "qnotes" {
+		t.Fatalf("after the name: input %+v", m.input)
+	}
+	wantOnScreen(t, screenOf(m), "artifact を付ける案 (Markdown。承認するまで GitHub には送りません)")
+	m.input.ta.SetValue("# Notes\nline\n")
+	artKeys(m, "ctrl+s")
+	if want := []string{`propose user:tui qnotes "# Notes\nline\n"`}; !slices.Equal(hand.calls, want) {
+		t.Fatalf("calls = %q, want %q", hand.calls, want)
+	}
+	if m.input != nil {
+		t.Fatal("the input stayed open")
+	}
+	wantOnScreen(t, screenOf(m), "│▌ ✎  qnotes ", "│  ✎  test-report ", "案を置きました: qnotes (GitHub にはまだ送っていません)")
+}
+
+// A name that may not be one keeps the line open and says why; esc closes it.
+func TestArtifactDraftNameRefused(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]error{
+		"12345":       review.ErrArtifactDraftDigits,
+		"-x":          review.ErrArtifactDraftName,
+		"a/b":         review.ErrArtifactDraftName,
+		"Test-Report": review.ErrArtifactDraftClash, // folds to the proposal there is
+	} {
+		m, _, hand := draftFixture(t, 120, 24, i18n.Ja)
+		artKeys(m, "a", "j", "c")
+		typeName(m, name)
+		artKeys(m, "enter")
+		v := m.top().(*artifactsView)
+		if !v.naming || m.input != nil || !m.isErr || m.status != i18n.Message(i18n.Ja, want) {
+			t.Errorf("%q: naming %v, input %v, status %q (want %q)", name, v.naming, m.input != nil, m.status, i18n.Message(i18n.Ja, want))
+		}
+		artKeys(m, "esc")
+		if v.naming || len(m.stack) == 0 || m.top() != view(v) || len(hand.calls) != 0 {
+			t.Errorf("%q: after esc naming %v, top %T, calls %q", name, v.naming, m.top(), hand.calls)
+		}
+	}
+}
+
+// A body that cannot be one is refused before anything is written, and the input stays.
+func TestArtifactDraftBodyRefused(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]error{
+		"   \n": review.ErrArtifactDraftEmpty,
+		strings.Repeat("a", review.MaxArtifactDraftBody+1): review.ErrArtifactDraftLong,
+	} {
+		m, _, hand := draftFixture(t, 120, 24, i18n.Ja)
+		artKeys(m, "a", "j", "c")
+		typeName(m, "notes")
+		artKeys(m, "enter")
+		m.input.ta.SetValue(body)
+		artKeys(m, "ctrl+s")
+		if m.input == nil || len(hand.calls) != 0 || !m.isErr || m.status != i18n.Message(i18n.Ja, want) {
+			t.Errorf("%.10q: input %v, calls %q, status %q", body, m.input != nil, hand.calls, m.status)
+		}
+	}
+}
+
+// e edits the proposal from its body; enter shows it; x discards it after one question.
+func TestArtifactDraftEditedShownDiscarded(t *testing.T) {
+	t.Parallel()
+	m, _, hand := draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a", "e")
+	if m.input == nil || m.input.artName != "test-report" || m.input.ta.Value() != "# Report\n\nall green\n" {
+		t.Fatalf("e: input %+v", m.input)
+	}
+	m.input.ta.SetValue("# Report\n\nall green, twice\n")
+	artKeys(m, "ctrl+s")
+	if want := []string{`propose user:tui test-report "# Report\n\nall green, twice\n"`}; !slices.Equal(hand.calls, want) {
+		t.Fatalf("calls = %q, want %q", hand.calls, want)
+	}
+	// Its body, drawn; n says it needs no handing.
+	artKeys(m, "enter")
+	wantOnScreen(t, screenOf(m), "artifact の案 test-report ─ acme/api #42", "案: user:tui", "付ける案 (GitHub にはまだありません。送るのは承認の後です)",
+		"all green, twice", " m 整形/原文  e 直す  x 捨てる  o ブラウザ")
+	artKeys(m, "n")
+	if len(hand.calls) != 1 || m.status != "付ける案は手元の文で、渡さなくても agent に見えます" {
+		t.Errorf("n on a proposal: calls %q, status %q", hand.calls, m.status)
+	}
+	// x asks once; anything but y keeps it.
+	artKeys(m, "x")
+	wantOnScreen(t, screenOf(m), "artifact の案 test-report を捨てますか? (y/N)")
+	artKeys(m, "n")
+	if len(hand.calls) != 1 {
+		t.Fatalf("x then n discarded: %q", hand.calls)
+	}
+	artKeys(m, "x", "y")
+	if len(hand.calls) != 2 || hand.calls[1] != "withdraw user:tui test-report" {
+		t.Fatalf("calls = %q", hand.calls)
+	}
+	// Its screen closes, and the list has no section any more.
+	if _, ok := m.top().(*artifactsView); !ok {
+		t.Fatalf("after discarding: %T", m.top())
+	}
+	if s := screenOf(m); strings.Contains(s, "✎") || strings.Contains(s, "付ける案 (") || !strings.Contains(s, "案を捨てました: test-report") {
+		t.Errorf("after discarding:\n%s", s)
+	}
+	// e and x on an artifact say what they are for, and write nothing.
+	artKeys(m, "e")
+	if m.input != nil || !strings.Contains(m.status, "e で直せるのは付ける案です") {
+		t.Errorf("e on an artifact: input %v, status %q", m.input != nil, m.status)
+	}
+	artKeys(m, "x")
+	if m.confirm != nil || len(hand.calls) != 2 || !strings.Contains(m.status, "x で捨てられるのは付ける案です") {
+		t.Errorf("x on an artifact: calls %q, status %q", hand.calls, m.status)
+	}
+}
+
+// c on one's own artifact starts from its name and body; a copy that is not the whole of
+// it, and a row another person changed last, give nothing to start from.
+func TestArtifactRedraft(t *testing.T) {
+	t.Parallel()
+	m, c, hand := draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a", "j", "j") // #2 design-notes, one's own
+	wantOnScreen(t, screenOf(m), "│▌ #2 design-notes ")
+	artKeys(m, "c")
+	if m.input == nil || m.input.artName != "design-notes" || m.input.ta.Value() != "# Notes\n" {
+		t.Fatalf("c on one's own: input %+v", m.input)
+	}
+	artKeys(m, "esc")
+	// The copy was cut: nothing to start from, and no input with a part of it.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].BodyExact = false })
+	artKeys(m, "c")
+	if m.input != nil || !m.isErr || m.status != i18n.Message(i18n.Ja, review.ErrArtifactRedraftInexact) ||
+		!strings.Contains(m.status, "全文を写していないので、付け直しの初めの値にできません") {
+		t.Errorf("c on a cut copy: input %v, status %q", m.input != nil, m.status)
+	}
+	// Another person changed it last (it is no longer one's own): a name is asked for, and
+	// its body is not carried over.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].Mine, c.arts.Items[1].BodyExact = false, true })
+	artKeys(m, "c")
+	if v := m.top().(*artifactsView); !v.naming || v.name != "" || m.input != nil {
+		t.Errorf("c on a row another changed: naming %v, name %q, input %v", v.naming, v.name, m.input != nil)
+	}
+	if len(hand.calls) != 0 {
+		t.Errorf("calls = %q", hand.calls)
+	}
+}
+
+// A paste goes into the name, on one line.
+func TestArtifactDraftNamePasted(t *testing.T) {
+	t.Parallel()
+	m, _, _ := draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a", "j", "c")
+	m.Update(tea.PasteMsg{Content: "release notes\nand more"})
+	if v := m.top().(*artifactsView); v.name != "release notes" {
+		t.Errorf("name = %q", v.name)
+	}
+}
