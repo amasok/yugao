@@ -146,6 +146,8 @@ type Reads interface {
 	BaseChoices(ctx context.Context, viewer actor.Actor, changeRef string, sizes bool) (readmodel.BaseChoices, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	// FileText is the whole of one file of a diff, for its code's colours (diff_color.go).
+	FileText(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.FileText, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)

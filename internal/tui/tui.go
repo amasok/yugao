@@ -135,6 +135,9 @@ type Options struct {
 	// SendPicks are what the user put in and took out of what there is to send (send.go),
 	// kept while the TUI runs: one for all its screens.
 	SendPicks *SendPicks
+	// codeLexer tells the diff's code apart for its colours (code_lexer.go): one for all the
+	// screens of a TUI.
+	codeLexer *codeLexer
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
 	// actions make wait for approval, ask, say or accept as a plan when its change has none
 	// (approval-lane design.md 3.4, #242, #263).
@@ -197,6 +200,7 @@ type Model struct {
 	gitBusy  string // base…head being read
 	gitErr   string
 	fseen    fileSeenState // the files of the diff marked seen (file_seen.go)
+	code     codeState     // the colours of the diff's code (diff_color.go)
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
@@ -641,6 +645,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if mc := m.marksCmd(); mc != nil {
 		cmd = tea.Batch(cmd, mc)
 	}
+	if cc := m.codeCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
@@ -804,6 +811,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotRange(msg)
 	case marksMsg:
 		m.gotMarks(msg)
+		return m, nil
+	case codeSpansMsg:
+		m.gotCodeSpans(msg)
 		return m, nil
 	case refreshedMsg:
 		return m, m.refreshed(msg)

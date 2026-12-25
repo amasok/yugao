@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/amasok/yugao/internal/codelex"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -59,6 +60,10 @@ type row struct {
 	found   []searchHit
 	foundAt int
 	pointed bool
+	// coded: a line drawn in the colours of its code, spans what is known of it so far
+	// (diff_color.go; Model.codeRowOf).
+	coded bool
+	spans []codelex.Span
 }
 
 // inThread reports whether r is a thread's row: its heading or a line of its frames.

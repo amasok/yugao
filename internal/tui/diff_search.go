@@ -246,6 +246,7 @@ func (d *diffView) searchRow(m *Model, i int) row {
 	if r.kind != rowLine {
 		return r
 	}
+	r = m.codeRowOf(r)
 	hits := d.hits(m)
 	line := searchHit{file: d.file, hunk: r.hunk, line: r.lineAt}
 	lo := sort.Search(len(hits), func(i int) bool { return cmpLine(hits[i], line) >= 0 })
@@ -261,16 +262,14 @@ func (d *diffView) searchRow(m *Model, i int) row {
 // characters as the terminal draws them (a letter with its accents), so that no style comes
 // between their parts; one gone to past the cut is marked on the cut's mark.
 func paintFound(lead, text string, hits []searchHit, at, w int, base func(string) string) string {
-	full := oneLine(lead + expandTabs(text))
-	s := fit(full, w)
-	kept := 0
-	for kept < len(s) && kept < len(full) && s[kept] == full[kept] {
-		kept++
-	}
-	// place is where byte n of text is in full, its tabs spread as expandTabs does; the
-	// matches come in order, so that the text is gone over once.
+	return paintFoundAt(lead, text, hits, at, w, func(seg string, _ int) string { return base(seg) })
+}
+
+// placeIn is where byte n of text is in lead and text drawn, its tabs spread as expandTabs
+// does; it is asked in order, so that the text is gone over once.
+func placeIn(lead, text string) func(n int) int {
 	pos, col, to := 0, 0, len(lead)
-	place := func(n int) int {
+	return func(n int) int {
 		for pos < n {
 			r, size := utf8.DecodeRuneInString(text[pos:])
 			pos += size
@@ -283,6 +282,14 @@ func paintFound(lead, text string, hits []searchHit, at, w int, base func(string
 		}
 		return to
 	}
+}
+
+// paintFoundAt is paintFound whose base is told where in the line its piece starts.
+func paintFoundAt(lead, text string, hits []searchHit, at, w int, base func(seg string, at int) string) string {
+	full := oneLine(lead + expandTabs(text))
+	s := fit(full, w)
+	kept := commonPrefix(s, full)
+	place := placeIn(lead, text)
 	type span struct{ from, to, mark int }
 	var spans []span
 	for i, h := range hits {
@@ -307,7 +314,7 @@ func paintFound(lead, text string, hits []searchHit, at, w int, base func(string
 		}
 		switch seg := s[start:end]; now {
 		case 0:
-			out.WriteString(base(seg))
+			out.WriteString(base(seg, start))
 		case 1:
 			out.WriteString(stFound.Render(seg))
 		default:

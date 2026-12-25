@@ -655,6 +655,13 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
 | What an agent wrote, its proposals | `#6FD3E0` | `#126C78` |
 | The ground of a line the agent points at | `#3A2A4A` | `#EBDDF7` |
 | The ground of the comment picked on the screen to send | `#1F2F4F` | `#DCE8FA` |
+| Ground of an added line (the diff's tab, with 24-bit colour; the 6 below too) | `#1A3328` | `#D9F0E1` |
+| Ground of a deleted line | `#40222C` | `#FADFE2` |
+| Code: keywords | `#C4A7FF` | `#6A3FC0` |
+| Code: strings | `#E6C08A` | `#7A4A00` |
+| Code: numbers | `#F0A8C8` | `#9A2A68` |
+| Code: comments | `#A29DB5` | `#5F5972` |
+| Code: names of functions and types | `#8FBCFF` | `#1F55A8` |
 
 - The colour of a mark, a count or a name goes by what it means, not by the glyph (#363). It stays on the selected row.
   - Pink: something new (`●` a new reply, unread, the agent's answer)
@@ -663,6 +670,10 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
   - Cyan: what an agent wrote (the mark `◆` and the frame of a proposal, "a plan to accept")
   - Purple: what other people wrote (names and frames)
   - No colour: what asks nothing of you now (`…` awaiting, `✓` resolved, `◉` watched, a count of 0), and the `●` in the diff's file tree
+- The colours of the code in the diff's tab (#432): on a terminal with 24-bit colour, added and deleted lines have a ground of their own over the whole width, and the code's keywords, strings, numbers, comments and names of functions and types are coloured.
+  - An added or deleted line is told by its `+` or `-` and the colour of its number too. The ground of a selected range comes first, then that of a line the agent points at, then that of an added or deleted line. On these terminals the light table has slightly darker letters for added (`#17683C`) and deleted lines (`#A92C3C`).
+  - The diff is shown first and the code is coloured once the file is read (no letter moves). Files of common languages (Go, JavaScript, TypeScript, Python and so on) are coloured. Markdown, a file over 512 KiB (told apart by its hunks alone), one with a line over 2,000 bytes, and one that cannot be told apart within a second have no colours of code, or only some. Every line of the diff is shown.
+  - With fewer colours (256, for example) or `NO_COLOR`, neither the grounds nor the code's colours are shown; added and deleted lines are told by the colour of their text (by `+` and `-` with `NO_COLOR`).
 - When the environment variable `NO_COLOR` is set and not empty, no colour is shown (https://no-color.org). What a colour alone told apart is shown another way: the tab and the section on show are reversed, the frame the keys are on is bold, a bot's comment frame is dim, and Markdown headings have their `#`. The grounds of a line the agent points at and of the comment picked on the screen to send are not shown. Frames, titles, the bar `▌` and the marks stay.
 - A part too narrow (under 24 columns) or too low (under 4 lines) is drawn without a frame.
 
