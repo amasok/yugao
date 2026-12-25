@@ -648,6 +648,9 @@ var serialTests = map[string]map[string]string{
 		"TestFetchBaseMovesTheTrackingRefOnly": "newPR: TMPDIR and RedirectForTests",
 		"TestFetchBaseStops":                   "newPR: TMPDIR and RedirectForTests",
 		"TestFetchBaseRefusesValuesOfNoForm":   "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseLeavesTheUsersOwn": "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseReplaceRef":        "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseHooksPath":         "newPR: TMPDIR and RedirectForTests",
 		// It lowers the package's limits of the object check (checkObjects, checkBytes).
 		"TestCheckLimitsRefuse":             "the object check's limits lowered",
 		"TestAttackCheckLimitsBoundary":     "the object check's limits lowered",
