@@ -129,6 +129,9 @@ type Options struct {
 	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
+	// OpenCommand is the user's command the overview's O hands the pull request to ([open]
+	// command, opencmd.go; nil: none, O does nothing). One for all the screens of a TUI.
+	OpenCommand *OpenCommand
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
 	// actions make wait for approval, ask, say or accept as a plan when its change has none
 	// (approval-lane design.md 3.4, #242, #263).

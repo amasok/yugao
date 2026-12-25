@@ -105,7 +105,7 @@ func (*overviewView) hidesMD(*Model) bool { return true }
 
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
-func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
+func (*overviewView) help(m *Model) []string { return m.withOpenHelp(helpOf(m, tOverviewHelp)) }
 
 // clampSel keeps the selected thread among n (o nil: none).
 func (o *overviewView) clampSel(n int) {
@@ -118,7 +118,7 @@ func (o *overviewView) clampSel(n int) {
 // state's own keys first, then the diff and the comments. @ is in the overview's box (@a)
 // and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
-	return hintJoin(m.lang, m.overviewKeysBody()...)
+	return hintJoin(m.lang, m.withOpenHint(m.overviewKeysBody())...)
 }
 
 // overviewKeysBody are the items of the overview's keys' line, five at most (the sixth is
@@ -888,6 +888,10 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	}
 	ov := m.ov
 	if ov == nil {
+		return nil
+	}
+	if s == "O" {
+		m.openKey() // the user's command (opencmd.go)
 		return nil
 	}
 	if isTheirs(ov.BoardItem) {

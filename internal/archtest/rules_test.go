@@ -55,6 +55,8 @@ var layers = map[string]layer{
 	"internal/browser": layerAdapter,
 	"internal/config":  layerAdapter,
 	"internal/ghsync":  layerAdapter,
+	// The user's own command of [open] command (#395): only cmd/yugao imports it.
+	"internal/usercmd": layerAdapter,
 
 	"internal/approvalkey": layerAdapter,
 	"internal/workspace":   layerAdapter,

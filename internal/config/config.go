@@ -83,6 +83,11 @@ func LoadFile(path string) (Config, error) {
 			}
 			cfg.Store.Migrate = settings.StoreMigrateAsk
 		}
+		if len(cfg.Open.Command) > 0 {
+			// No command is run from settings that were refused.
+			cfg.OpenCommandRefused = tConfigInvalid.In(i18n.Default())
+		}
+		cfg.Open.Command = nil
 		return cfg, err
 	}
 	if hasGoneAgentKeys(b) {
@@ -117,6 +122,10 @@ func LoadFile(path string) (Config, error) {
 	// [store] migrate = "auto" migrates every registered repository's store without asking
 	// (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 5.1): the same guards again.
 	checkStoreMigrate(&cfg, path, fi)
+	// [open] command is a program the TUI's O runs as the user, outside any sandbox (#395,
+	// openspec/changes/archive/2026-12-25-open-command design.md 2 章・5.1): its form, then the same guards. A
+	// mistake in its form is not an error of the settings (the TUI opens, and says why).
+	checkOpenCommand(&cfg, path, fi)
 	return cfg, nil
 }
 

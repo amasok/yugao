@@ -208,6 +208,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close |
 | `enter` | open the selected thread |
 | `n` | do not hand (both once its row shows) |
+| `O` | hand the pull request to your own command (only with `[open] command` in the settings) |
 
 ## Comments
 
