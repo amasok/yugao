@@ -194,6 +194,8 @@ type Responder interface {
 type Merger interface {
 	PrepareMerge(ctx context.Context, by actor.Actor, changeRef string) (readmodel.MergePreview, error)
 	ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error)
+	// FollowMerges waits for the merges of a GitHub stack that GitHub is at (merge_stack.go).
+	FollowMerges(ctx context.Context) (readmodel.SendResult, error)
 }
 
 // Rewriter is the screen of rewriting a published pull request's title and body (edit.go,

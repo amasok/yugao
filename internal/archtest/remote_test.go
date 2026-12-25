@@ -37,11 +37,13 @@ var sendHolders = map[string]string{
 	"reviewLook":       "makes a look of the table",
 	"writeWith":        "makes a write of the table",
 	"reviewWrite":      "makes a write of the table",
+
+	"Publish.FollowMerges": "runs the sender's looks at the merges GitHub was asked for (it asks nothing of its own)",
 }
 
 // readerMethods are all the methods of app.RemoteReader: one added is written here, where
 // the review sees that it only reads.
-var readerMethods = []string{"ArtifactTarget", "CommitExists", "HeadPulls", "LookupReviewers", "RemoteBranch", "RepositoryID", "Viewer"}
+var readerMethods = []string{"ArtifactTarget", "CommitExists", "HeadPulls", "LookupReviewers", "RemoteBranch", "RepositoryID", "StackPulls", "Viewer"}
 
 func TestOnlyTheSenderHoldsWhatSends(t *testing.T) {
 	l := loadSources(t, []string{"internal/app"})

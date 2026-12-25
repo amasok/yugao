@@ -32,7 +32,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/tuiopen` | 動いている `yugao tui` に開く先・終了を頼む口。`tui` と互いに import しない | `openspec/changes/archive/2026-12-18-tui-open/` |
 | `internal/wire` | adapter からユースケースを組み立てる | ADR 0003 |
 | `internal/store` | リポジトリごとの SQLite | ADR 0106 |
-| `internal/github` | GraphQL クライアント (GraphQL に無い PR の artifacts だけ REST)。入り口は import しない | ADR 0103 |
+| `internal/github` | GraphQL クライアント (GraphQL に無い PR の artifacts と stack の merge だけ REST)。入り口は import しない | ADR 0103 |
 | `internal/gitrepo` | git を動かす。環境は `Environ` の 1 か所で決め、git を作るのは `gitCmd` だけ | ADR 0100・0106・0110・0118 |
 | `internal/browser` | URL をブラウザで開く | |
 | `internal/usercmd` | 利用者の設定 `[open] command` のコマンドを動かす (シェルも端末も渡さず、止めない)。import は `cmd/yugao` だけ | `openspec/changes/archive/2026-12-25-open-command/` |

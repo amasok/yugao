@@ -244,6 +244,10 @@ type Model struct {
 	// the work tree open is to be removed, and the view leaves it (merge_cleanup.go);
 	// holdClean: not run on opening.
 	cleaning, cleanMore, moveOut, holdClean bool
+	// following: the merges GitHub is at are waited for; followed: that was given up, and
+	// they are looked at once a minute, next when followDue's timer ends (merge_stack.go).
+	following, followed, followDue bool
+	sendAgain                      bool // once the send on its way ends
 	// branches: how GitHub's branches of the merges just made went, said with the cleanup.
 	branches []readmodel.CleanupChange
 	// merged is the merge approved here till it is sent, card its card then, and cleaned what
@@ -837,6 +841,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotConfirmDone(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
+	case followTickMsg:
+		m.followDue = false
+		return m, m.send()
 	case cleanedMsg:
 		return m, m.gotCleaned(msg)
 	case cleanTickMsg:

@@ -101,12 +101,17 @@ const (
 	Failed    State = "failed"    // refused, or tried MaxAttempts times
 	Held      State = "held"      // what was approved changed: it needs a new approval
 	Discarded State = "discarded" // dropped by the user, or by a new approval
+	// Waiting: GitHub took what was asked and is at it (the merge of a stack,
+	// openspec/changes/stacked-prs design-github.md 3.2). Unlike one sending it is not put back
+	// to be sent, and unlike one pending it cannot be thrown away: only what GitHub says of it
+	// ends it.
+	Waiting State = "waiting"
 )
 
 // Unfinished reports whether s is a state an operation is not finished in: a change with
 // such an operation gets no new approval (but held and failed ones may be approved again).
 func (s State) Unfinished() bool {
-	return s == Pending || s == Sending || s == Held || s == Failed
+	return s == Pending || s == Sending || s == Waiting || s == Held || s == Failed
 }
 
 // Finished reports whether s ends an operation (done or discarded).
@@ -390,6 +395,12 @@ type Op struct {
 	Signature   string // the host's HMAC of SignedMessage (hex)
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// RequestRef is GitHub's id of what was asked (Waiting; "" when it gave none: a merge
+	// queue). It is not signed: what GitHub says of it is always checked on the pull requests.
+	RequestRef string
+	// LayerChanges are the changes the store's rows say the operation is of, from the bottom
+	// (outbox_layers; none for an operation of one change). They are not signed: LayersMatch.
+	LayerChanges []string
 }
 
 // Stacked reports whether what o made, once done, went to the viewer's pending review
@@ -417,6 +428,7 @@ var (
 	ErrNotFailed  = i18n.Errorf(tNotFailed)
 	ErrFinished   = i18n.Errorf(tFinished)
 	ErrSending    = i18n.Errorf(tSending)
+	ErrWaiting    = i18n.Errorf(tWaiting)
 	ErrBadToken   = i18n.Errorf(tBadToken)
 	ErrBadLang    = i18n.Errorf(tBadBodyLang)
 )
@@ -604,10 +616,25 @@ func (o *Op) BeginSend(now time.Time) error {
 
 // Succeed is a sent operation done, with what it made.
 func (o *Op) Succeed(r Result, now time.Time) error {
-	if o.State != Sending && o.State != Pending {
+	if o.State != Sending && o.State != Pending && o.State != Waiting {
 		return ErrNotSending
 	}
 	o.State, o.Result = Done, r
+	o.touch(now)
+	return nil
+}
+
+// Wait records that GitHub took the operation and is at it: waiting, with GitHub's id of it.
+// One waiting already keeps the id it has when none is given.
+func (o *Op) Wait(ref, msg string, now time.Time) error {
+	if o.State != Sending && o.State != Pending && o.State != Waiting {
+		return ErrNotSending
+	}
+	if ref != "" || o.State != Waiting {
+		o.RequestRef = ref
+	}
+	o.State, o.Verify = Waiting, true
+	o.Result.Message = clipMsg(msg)
 	o.touch(now)
 	return nil
 }
@@ -631,6 +658,11 @@ func (o *Op) Unknown(msg string, now time.Time) {
 func (o *Op) TryAgain(msg string, now time.Time) { o.count(msg, now) }
 
 func (o *Op) count(msg string, now time.Time) {
+	if o.State == Waiting { // it was sent: only the look at it failed
+		o.Result.Message = clipMsg(msg)
+		o.touch(now)
+		return
+	}
 	o.Attempts++
 	o.Result.Message = clipMsg(msg)
 	if o.Attempts >= MaxAttempts {
@@ -641,9 +673,13 @@ func (o *Op) count(msg string, now time.Time) {
 	o.touch(now)
 }
 
-// Refuse is GitHub (or git) refusing the operation: failed, with why.
+// Refuse is GitHub (or git) refusing the operation: failed, with why. GitHub is no longer at
+// a stack's merge then: what it waited for is over.
 func (o *Op) Refuse(msg string, now time.Time) {
 	o.State = Failed
+	if o.Merge != nil && o.Merge.IsStack() {
+		o.Verify = false
+	}
 	o.Result.Message = clipMsg(msg)
 	o.touch(now)
 }
@@ -680,6 +716,8 @@ func (o *Op) Discard(now time.Time) error {
 	switch o.State {
 	case Sending:
 		return ErrSending
+	case Waiting:
+		return ErrWaiting // GitHub does not take back what was asked
 	case Done, Discarded:
 		return ErrFinished
 	}
@@ -703,6 +741,8 @@ const (
 	// only after the look for the operation did not find it on GitHub: it is thrown away
 	// with the rest of its approval (never Apply'd: the sender discards them, with why).
 	BaseMoved
+	// Asked: GitHub took it and is at it: waiting, with Report.RequestRef.
+	Asked
 )
 
 // ErrNotApplied is a report Apply does not take: BaseMoved, which discards the operation
@@ -753,6 +793,10 @@ type Report struct {
 	// Cleanup is why the deletion of GitHub's branch kept it: Sent, a check did not pass and
 	// nothing was sent; Refused, GitHub refused it for this (#258).
 	Cleanup review.CleanupReason
+	// RequestRef is GitHub's id of what was Asked ("" when it gave none).
+	RequestRef string
+	// Stack is what became of the layers of a stack's merge (nil: nothing to record).
+	Stack *StackResult
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).
@@ -785,6 +829,8 @@ func (o *Op) Apply(r Report, now time.Time) error {
 		o.Hold(r.Message, now)
 	case BaseMoved:
 		return ErrNotApplied
+	case Asked:
+		return o.Wait(r.RequestRef, r.Message, now)
 	}
 	return nil
 }

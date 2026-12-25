@@ -14,7 +14,8 @@ import (
 )
 
 // The REST API, for what GraphQL does not have (a pull request's artifacts, artifacts.go;
-// ADR 0103). It is asked as GraphQL is: with the same token, sent to RESTBase only, with no
+// the merge of a stack, merge_async.go; ADR 0103). It is asked as GraphQL is: with the same
+// token, sent to RESTBase only, with no
 // redirect followed, and at most MaxResponse of an answer read. A path is made here from
 // values checked for their form; no URL in an answer (its Location or Link, its body) is
 // ever asked.
@@ -109,7 +110,7 @@ func (c *Client) restDo(ctx context.Context, method, path string, body []byte) (
 			return restAnswer{}, &RateLimitedError{Until: until}
 		}
 	}
-	return restAnswer{}, &APIError{Status: resp.StatusCode, Message: c.clip(said.Message, maxMessage),
+	return restAnswer{Status: resp.StatusCode, Body: raw}, &APIError{Status: resp.StatusCode, Message: c.clip(said.Message, maxMessage),
 		Refused: resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusRequestTimeout}
 }
 

@@ -44,8 +44,9 @@ type pubView struct {
 
 type (
 	sendMsg struct {
-		res readmodel.SendResult
-		err error
+		res    readmodel.SendResult
+		err    error
+		follow bool // of waiting for the merges GitHub is at (merge_stack.go), not of a send
 	}
 	pubDiffMsg struct {
 		change string // the screen's it was asked for
@@ -265,7 +266,20 @@ func (m *Model) send() tea.Cmd {
 }
 
 func (m *Model) gotSend(msg sendMsg) tea.Cmd {
-	m.sending = false
+	if msg.follow {
+		m.following = false
+	} else {
+		m.sending = false
+	}
+	var again tea.Cmd
+	if m.sendAgain && !msg.follow {
+		m.sendAgain = false
+		again = m.send() // (its end is what closes the screen of a merge asked)
+	}
+	waited := len(msg.res.Waiting) > 0
+	if again == nil {
+		m.mergeWaited(msg)
+	}
 	m.cardOf(msg.res)
 	// Whether this send said something: the line before it is kept when it did not, and
 	// the revocations not recorded are never joined to it (#237).
@@ -290,7 +304,7 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case msg.res.Busy:
 		m.setStatus(tPubBusy.In(m.lang))
 	case len(msg.res.Merged) > 0:
-		m.setStatus(tPubMerged.In(m.lang))
+		m.setStatus(mergedLine(m.lang, msg.res))
 	case len(msg.res.Reviewed) == 1 && msg.res.Review != nil:
 		// With what it sent; of more than one review, only that they were sent.
 		m.setStatus(reviewSentLine(m.lang, *msg.res.Review))
@@ -312,6 +326,8 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case len(msg.res.Artifacts) > 1:
 		n := len(msg.res.Artifacts)
 		m.setStatus(tArtPutDoneMany.N(m.lang, n, n))
+	case waited:
+		m.setStatus(tMergeWaiting.In(m.lang))
 	}
 	if m.card != nil && m.isErr && m.status != "" {
 		m.card.also = append(m.card.also, m.status)
@@ -326,7 +342,7 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.status, m.isErr = prev, prevErr
 	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
-	cmds := []tea.Cmd{m.reload()}
+	cmds := []tea.Cmd{m.reload(), m.followMerges(msg), again}
 	if len(msg.res.Merged) > 0 && m.opt.Cleanup != nil {
 		// How GitHub's branch went is said with what is cleaned up here.
 		m.branches = append(m.branches, msg.res.Branches...)
@@ -960,6 +976,8 @@ func (m *Model) overviewOutbox(w int) []string {
 			}
 		case "sending":
 			mark = tOutboxSending.In(l)
+		case "waiting":
+			mark = tOutboxWaiting.In(l)
 		case "held":
 			mark = tOutboxHeld.In(l)
 		case "failed":

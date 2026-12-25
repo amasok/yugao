@@ -43,6 +43,9 @@ var screenStrings = [][3]string{
 	{whyCompared, "MergePreview", "Owner Name"},
 	{whyOID, "MergePreview", "HeadOID"},
 	{whyWord, "MergePreview", "ReviewDecision ChecksState MergeState Mergeable Methods Method"},
+	{whyID, "MergeStackLayer", "ChangeID PRNodeID"},
+	{whyOID, "MergeStackLayer", "HeadOID"},
+	{whyWord, "MergeStackLayer", "ReviewDecision ChecksState"},
 	{whyWord, "CleanupItem", "Step"},
 	{whySigned, "CleanupItem", "Path Branch"},
 

@@ -51,8 +51,29 @@ func (p *sender) core() approvalCore { return approvalCore{store: p.store, signe
 // sending by a process that ended are put back to be looked for first; then each
 // approval's operations go in order, each only after the one before is done.
 func (p *Publish) Send(ctx context.Context) (readmodel.SendResult, error) {
-	return p.sender().drain(ctx)
+	s := p.sender()
+	for try := 1; ; try++ {
+		res, err := s.drain(ctx)
+		if err != nil {
+			return res, err
+		}
+		err = s.tellWaiting(ctx, &res)
+		// Busy while a merge waits, it may be only a look at that (FollowMerges, here or in
+		// another yugao): over soon, and it sends nothing.
+		if err != nil || !res.Busy || len(res.Waiting) == 0 || try == busyTries {
+			return res, err
+		}
+		if err := p.pause(ctx, busyPause); err != nil {
+			return res, err
+		}
+	}
 }
+
+// How often a send held up by a look at a merge is tried, and how long after.
+const (
+	busyTries = 5
+	busyPause = time.Second
+)
 
 // maxSendSteps bounds one send (every approval's operations, a few times over).
 const maxSendSteps = 64
@@ -90,6 +111,9 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		return res, err
 	}
 	res.RevokesNearFull = p.signer.RevokedNearFull()
+	if err := p.lookAsked(ctx, &res); err != nil {
+		return res, err
+	}
 	skip := map[string]bool{} // approvals that stopped in this send
 	for range maxSendSteps {
 		var next *outbox.Op
@@ -350,7 +374,7 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 		if err != nil {
 			return err
 		}
-		if cur.State != outbox.Sending && cur.State != outbox.Pending {
+		if cur.State != outbox.Sending && cur.State != outbox.Pending && cur.State != outbox.Waiting {
 			return nil // discarded meanwhile (only a pending one can be)
 		}
 		if err := cur.Apply(r, now); err != nil {
@@ -366,6 +390,13 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 			if after, err = h.finish(p, ctx, tx, sent, cur, r, now); err != nil {
 				return err
 			}
+		}
+		if r.Stack != nil && cur.State != outbox.Done && o.Merge != nil {
+			// A part of a stack went in all the same: those changes are closed.
+			if err := recordLayers(tx, r, now); err != nil {
+				return err
+			}
+			after = func(res *readmodel.SendResult) { tellLayers(res, *o.Merge, r) }
 		}
 		if cur.State == outbox.Failed && h.failed != nil {
 			if after, err = h.failed(tx, o, r, now); err != nil {
@@ -390,6 +421,9 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 	}
 	if after != nil {
 		after(res)
+	}
+	if o.State == outbox.Waiting {
+		return false, "", nil // not stopped: GitHub is at it (SendResult.Waiting)
 	}
 	return false, termsafe.String(o.Result.Message), nil
 }
@@ -607,8 +641,12 @@ func pendingWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, err
 	return r.EnsurePending(ctx, j.v, body), nil
 }
 
-// mergeWrite merges with the approved head as expectedHeadOid.
+// mergeWrite merges with the approved head as expectedHeadOid, or asks for the merge of a
+// stack's layers.
 func mergeWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, error) {
+	if ap := j.v.Op().Merge; ap != nil && ap.IsStack() {
+		return p.askStack(ctx, j.v), nil
+	}
 	var r MergeRemote = p.remote
 	return r.Merge(ctx, j.v), nil
 }
@@ -793,6 +831,12 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 // is not (outbox.RevokeCleanupID). With GitHub's branch still to delete, only the merge is
 // (as finishCreate), the approval when that is done.
 func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
+	if sent.Merge != nil && sent.Merge.IsStack() {
+		return func(res *readmodel.SendResult) {
+			p.revoke(res, cur.ApprovalID)
+			tellLayers(res, *sent.Merge, r)
+		}, recordLayers(tx, r, now)
+	}
 	if err := recordMerged(tx, cur.ChangeID, now); err != nil {
 		return nil, err
 	}
@@ -964,17 +1008,25 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 // checkViewer checks the token's account is the one o was approved as: stop, o is finished
 // with why not.
 func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.SendResult) (stop, done bool, msg string, err error) {
+	r := p.viewerNow(ctx, o)
+	if r == nil {
+		return false, false, "", nil
+	}
+	done, msg, err = p.finish(ctx, o, *r, res)
+	return true, done, msg, err
+}
+
+// viewerNow is why the token's account is not told to be the one o was approved as (nil: it
+// is).
+func (p *sender) viewerNow(ctx context.Context, o outbox.Op) *outbox.Report {
 	viewer, err := p.reads.Viewer(ctx)
 	switch {
 	case err != nil:
-		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
-		return true, done, msg, err
+		return &outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}
 	case viewer.ID != o.Viewer.ID:
-		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-		return true, done, msg, err
+		return &outbox.Report{Outcome: outbox.Moved, Message: viewerChanged(o.Viewer.Login, viewer.Login)}
 	}
-	return false, false, "", nil
+	return nil
 }
 
 // signLink signs the link of the change to the pull request its create just made, in the

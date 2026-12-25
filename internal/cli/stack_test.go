@@ -43,7 +43,7 @@ func TestStackNextLines(t *testing.T) {
 	}
 	gh := stack("", readmodel.StackNext{Kind: readmodel.NextMerge, Layer: 2})
 	gh.GitHub = 7
-	if got := stackNext(i18n.Ja, gh); !strings.Contains(got, "GitHub で merge する") {
+	if got := stackNext(i18n.Ja, gh); got != "次: merge できる" {
 		t.Errorf("a GitHub stack: %q", got)
 	}
 	if got := stackPosition(i18n.Ja, gh); got != "重なり 2/2 (土台 main・GitHub の stack)" {

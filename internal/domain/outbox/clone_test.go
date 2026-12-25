@@ -64,7 +64,7 @@ func TestSharedFinds(t *testing.T) {
 	var payloads []string
 	typ := reflect.TypeFor[Op]()
 	for i := range typ.NumField() {
-		if f := typ.Field(i); f.Type.Kind() == reflect.Pointer {
+		if f := typ.Field(i); f.Type.Kind() == reflect.Pointer || f.Type.Kind() == reflect.Slice {
 			payloads = append(payloads, "Op."+f.Name)
 		}
 	}

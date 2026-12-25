@@ -34,6 +34,7 @@ type RemoteReader interface {
 	// HeadPulls are the pull requests, open or merged, of repository owner/name whose head
 	// is branch, and where the branch is now (the merge's guard, merge.go).
 	HeadPulls(ctx context.Context, owner, name, branch string) (review.HeadPulls, error)
+	StackReader
 	// ArtifactTarget is the pull request of link and every artifact the viewer made on it,
 	// for the screen that puts one (artifact_send.go).
 	ArtifactTarget(ctx context.Context, link review.PRLink) (review.ArtifactTarget, error)
@@ -54,6 +55,7 @@ type RemoteSender interface {
 	RespondRemote
 	ReviewRemote
 	MergeRemote
+	StackRemote
 	EditRemote
 	ArtifactRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
@@ -170,6 +172,8 @@ type Publish struct {
 	fix    FixGit       // reads the accepted fix the screen to respond pushes (nil: none)
 	merged *MergeProofs // the merges this process made, for the cleanup (nil: not kept)
 	tidy   CleanupPlans // what the browser's screen to merge offers to clean up (nil: nothing)
+	// pause waits between two looks at a merge GitHub is at (FollowMerges).
+	pause func(ctx context.Context, d time.Duration) error
 	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
 	// (WithScope; "": the store's repo_meta).
 	scope string
@@ -258,7 +262,7 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 	mustHave("NewPublish", "the send lock", lock)
 	mustHave("NewPublish", "the signer", signer)
 	d := newDeps(store, git, clock)
-	return &Publish{deps: d, git: git, remote: remote, signer: signer,
+	return &Publish{deps: d, git: git, remote: remote, signer: signer, pause: sleepCtx,
 		out: &sender{deps: d, git: git, reads: remote, remote: out, lock: lock, signer: signer, handlers: opHandlers}}
 }
 
@@ -271,7 +275,7 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 // failed stops no reply, merge or rewrite, and is not thrown away when another approval is
 // approved again: it is in none of stuck, latest and all.
 type opsState struct {
-	blocking bool        // an operation of any kind sending, or pending and next in its approval
+	blocking bool        // an operation of any kind sending or waiting for GitHub, or pending and next in its approval
 	stuck    []outbox.Op // the held and failed operations (none of artifact_pr)
 	latest   []outbox.Op // the latest approval's operations (not artifact_pr's)
 	all      []outbox.Op // every operation of the change but artifact_pr's
@@ -327,7 +331,7 @@ func opsStateOf(all []outbox.Op) opsState {
 			order = append(order, o.ApprovalID)
 		}
 		s.byApprov[o.ApprovalID] = append(s.byApprov[o.ApprovalID], o)
-		if o.State == outbox.Sending {
+		if o.State == outbox.Sending || o.State == outbox.Waiting {
 			s.blocking = true
 		}
 		if o.ApprovalKind == outbox.ApprovalArtifact {

@@ -679,6 +679,14 @@ func (r *fakeRemote) HeadPulls(_ context.Context, _, _, branch string) (review.H
 	return r.headPulls[branch], r.headPullsErr
 }
 
+// StackPulls finds the pull requests in no stack.
+func (r *fakeRemote) StackPulls(context.Context, []string, string) (outbox.StackState, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.count("StackPulls")
+	return outbox.StackState{}, nil
+}
+
 // setBranchErr makes RemoteBranch of branch fail with err (nil: answer again).
 func (r *fakeRemote) setBranchErr(branch string, err error) {
 	r.mu.Lock()

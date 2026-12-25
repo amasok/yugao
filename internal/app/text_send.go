@@ -121,8 +121,6 @@ var (
 	tWhyBaseMoved    = i18n.New("PR の base が結び付けたときと違います", "the pull request's base differs from when it was linked")
 	tMergeLowerOpen  = i18n.New("merge できません: 下の #%d を先に merge します (base の %s は、開いている #%d のブランチです)。この PR だけを先に入れるなら、GitHub で merge できます (o で開く)",
 		"cannot merge: #%d below is merged first (the base %s is the branch of #%d, which is open). To merge this pull request alone first, merge it on GitHub (o opens it)")
-	tMergeLowerStack = i18n.New("merge できません: GitHub の stack は、yugao からはまだ merge できません (下の #%d が開いています)。GitHub で merge してください (o で開く)",
-		"cannot merge: yugao cannot merge a GitHub stack yet (#%d below is open). Merge it on GitHub (o opens it)")
 	tMergeBaseMerged = i18n.New("merge できません: base の %s は merge 済みの #%d のブランチです。GitHub で base を変えてから、b で合わせます (o で PR を開く。そのまま入れるなら GitHub で merge できます)",
 		"cannot merge: the base %s is the branch of #%d, which is merged. Change the base on GitHub, then align it with b (o opens the pull request; to merge it as it is, merge it on GitHub)")
 	tChecksFailedOf   = i18n.New("必須でない check が失敗しています: %s", "checks that are not required failed: %s")

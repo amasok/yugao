@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -153,8 +154,20 @@ func (t *Tx) InsertOp(o outbox.Op) error {
 		o.ID, o.ChangeID, o.ApprovalID, string(o.ApprovalKind), o.Seq, string(o.Kind), nullStr(o.Target), payload, o.Digest, string(o.ApprovedBy), fmtTime(o.ApprovedAt),
 		o.Viewer.ID, o.Viewer.Login, string(o.State), boolInt(o.Verify), nullStr(o.Marker), o.Attempts, nullTime(o.FirstSentAt),
 		result, o.Signature, fmtTime(o.CreatedAt), fmtTime(o.UpdatedAt))
-	return err
+	if err != nil || !ofLayers(o) {
+		return err
+	}
+	for i, id := range outbox.ChangesOf(o) {
+		if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO outbox_layers (op_id, change_id, position) VALUES (?, ?, ?)`, o.ID, id, i+1); err != nil {
+			return err
+		}
+	}
+	return nil
 }
+
+// ofLayers reports whether o is an operation of several changes (a stack's merge): only
+// one has rows of outbox_layers and a request_ref.
+func ofLayers(o outbox.Op) bool { return o.Merge != nil && o.Merge.IsStack() }
 
 // UpdateOp writes what sending moves: the state, verify, the tries, the time first sent
 // and the result. The approval (payload, digest, viewer, marker) never changes.
@@ -178,6 +191,11 @@ func (t *Tx) UpdateOp(o outbox.Op) error {
 	if err := affectedOne(res, err); err != nil {
 		return err
 	}
+	if ofLayers(o) {
+		if _, err := t.tx.ExecContext(t.ctx, `UPDATE outbox SET request_ref = ? WHERE id = ?`, nullStr(o.RequestRef), o.ID); err != nil {
+			return err
+		}
+	}
 	if was.ID != "" && was.State != outbox.Done {
 		return t.useProposals(was.ChangeID, outbox.RequestNames(was))
 	}
@@ -186,10 +204,27 @@ func (t *Tx) UpdateOp(o outbox.Op) error {
 
 // Op is the operation id.
 func (t *ReadTx) Op(id string) (outbox.Op, error) {
-	return scanOp(t.tx.QueryRowContext(t.ctx, `SELECT `+opCols+` FROM outbox WHERE id = ?`, id))
+	o, err := scanOp(t.tx.QueryRowContext(t.ctx, `SELECT `+opCols+` FROM outbox WHERE id = ?`, id))
+	if err != nil {
+		return o, err
+	}
+	return o, t.readLayers(&o)
 }
 
 func (t *ReadTx) ops(q string, args ...any) ([]outbox.Op, error) {
+	out, err := t.scanOps(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := t.readLayers(&out[i]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (t *ReadTx) scanOps(q string, args ...any) ([]outbox.Op, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+opCols+` FROM outbox `+q, args...)
 	if err != nil {
 		return nil, err
@@ -206,9 +241,42 @@ func (t *ReadTx) ops(q string, args ...any) ([]outbox.Op, error) {
 	return out, rows.Err()
 }
 
-// OpsOfChange are every operation of a change, in the order they were approved.
+// readLayers reads what only an operation of several changes has: GitHub's id of what was
+// asked, and the rows of its changes.
+func (t *ReadTx) readLayers(o *outbox.Op) error {
+	if !ofLayers(*o) {
+		return nil
+	}
+	var ref sql.NullString
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT request_ref FROM outbox WHERE id = ?`, o.ID).Scan(&ref); err != nil {
+		return err
+	}
+	o.RequestRef = ref.String
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT change_id FROM outbox_layers WHERE op_id = ? ORDER BY position`, o.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		o.LayerChanges = append(o.LayerChanges, id)
+	}
+	return rows.Err()
+}
+
+// OpsOfChange are every operation of a change, in the order they were approved: its own,
+// and those of other changes it is a layer of (openspec/changes/stacked-prs design-github.md
+// 3.2). A row of outbox_layers the operation's payload does not say is none: rows written
+// from elsewhere bind no change to another's operation.
 func (t *ReadTx) OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error) {
-	return t.ops(`WHERE change_id = ? ORDER BY created_at, approval_id, seq`, string(changeID))
+	ops, err := t.ops(`WHERE change_id = ?1 OR id IN (SELECT op_id FROM outbox_layers WHERE change_id = ?1)
+  ORDER BY created_at, approval_id, seq`, string(changeID))
+	return slices.DeleteFunc(ops, func(o outbox.Op) bool {
+		return o.ChangeID != string(changeID) && !(outbox.LayersMatch(o) && slices.Contains(outbox.ChangesOf(o), string(changeID)))
+	}), err
 }
 
 // OpsOfApproval are the operations of one approval, by seq.

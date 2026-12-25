@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,12 @@ type MergePayload struct {
 	Method     string `json:"method"`      // MERGE, SQUASH or REBASE
 	// Cleanup is what is removed on this computer once it is merged (nil: nothing).
 	Cleanup *MergeCleanup `json:"cleanup,omitempty"`
+	// Stack is the number of GitHub's stack the pull request is merged as a part of, and
+	// Layers the pull requests merged together, from the bottom, the last this one
+	// (merge_stack.go). 0 and none for a merge of one pull request, whose payload and
+	// fingerprint are what they were.
+	Stack  int          `json:"stack,omitempty"`
+	Layers []MergeLayer `json:"layers,omitempty"`
 }
 
 // MergeDigest is the fingerprint of a merge: the SHA-256 of what the approval may not
@@ -54,6 +61,9 @@ func MergeDigest(p MergePayload, viewerID string) string {
 		p.Branch, p.HeadOID, p.BaseBranch, strings.ToLower(p.BaseRepo), p.Method, viewerID}
 	if p.Cleanup != nil {
 		of = append(of, p.Cleanup)
+	}
+	if p.IsStack() {
+		of = append(of, "stack", p.Stack, p.Layers)
 	}
 	b, err := json.Marshal(of)
 	if err != nil {
@@ -83,6 +93,9 @@ func MergeChangesIn(l i18n.Lang, a, b MergePayload) []string {
 	}
 	if !reflect.DeepEqual(a.Cleanup, b.Cleanup) {
 		out = append(out, tChCleanup.In(l))
+	}
+	if a.Stack != b.Stack || !slices.Equal(a.Layers, b.Layers) {
+		out = append(out, tChLayers.In(l))
 	}
 	return out
 }
@@ -117,7 +130,11 @@ func NewMergeApproval(a MergeApproval) ([]Op, error) {
 	if !a.Merge.Cleanup.Valid(a.Merge.Branch, a.Merge.BaseBranch) {
 		return nil, ErrBadCleanup
 	}
+	if err := a.Merge.checkLayers(a.ChangeID); err != nil {
+		return nil, err
+	}
 	p := a.Merge
+	p.Layers = slices.Clone(p.Layers)
 	o := Op{ID: a.ID, ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalMerge, Seq: 1, Kind: KindMerge,
 		Merge: &p, ApprovedBy: a.By, ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
 	o.Digest = MergeDigest(p, a.Viewer.ID)
