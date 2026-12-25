@@ -401,9 +401,10 @@ func (ms *mergeView) stackRight(l i18n.Lang, w int) []string {
 	pv := ms.pv
 	in, stay := ms.layers()
 	out := []string{rule(tMergeLeft.In(l), w)}
+	mark := strings.TrimSuffix(tCleanNote.In(l), " %s")
 	say := func(s string) {
 		// (the mark stays with the words after it: Japanese breaks at a space only)
-		for _, x := range wrap(strings.Replace(strings.Replace(s, "・ ", "・\u00a0", 1), "· ", "·\u00a0", 1), " ", w) {
+		for _, x := range wrap(strings.Replace(s, mark+" ", mark+"\u00a0", 1), " ", w) {
 			out = append(out, strings.ReplaceAll(x, "\u00a0", " "))
 		}
 	}
