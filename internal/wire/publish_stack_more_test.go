@@ -327,6 +327,68 @@ func TestPublishLayersBelowEnded(t *testing.T) {
 	}
 }
 
+// The same for the pull request there before the approval, under the lowest layer; and for
+// the one made, when the layer left was approved again.
+func TestPublishLayersUnderEnded(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]string{"CLOSED": "#1 が閉じられています", "MERGED": "#1 は merge 済み"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			f := layersOn(t, published(t))
+			f.approveLayers(t, 3, nil)
+			f.pulls.SetState(1, state)
+			f.send(t)
+			if o := f.opOf(t, 3); o.State != "held" || !strings.Contains(o.Message.String(), want) || f.made() != "#1 x>main" || len(f.hub.Asks()) != 0 {
+				t.Errorf("op = %+v, made %s", o, f.made())
+			}
+		})
+		t.Run(state+", one left", func(t *testing.T) {
+			t.Parallel()
+			f := newLayers(t)
+			f.approveLayers(t, 2, nil)
+			oneLeft(t, f, 2, "feat/y")
+			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, true))); err != nil {
+				t.Fatal(err)
+			}
+			f.pulls.SetState(1, state)
+			f.send(t)
+			if o := f.opOf(t, 2); o.State != "held" || !strings.Contains(o.Message.String(), want) || f.made() != "#1 x>main" {
+				t.Errorf("op = %+v, made %s", o, f.made())
+			}
+		})
+	}
+}
+
+// Synced as ended, the one below leaves the layer left a pull request of its own: the
+// screen says what became of it, and can be approved.
+func TestPublishLayersOneLeftOverEnded(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]string{"CLOSED": "#1 が閉じられています", "MERGED": "#1 は merge 済み"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			f := newLayers(t)
+			f.approveLayers(t, 2, nil)
+			oneLeft(t, f, 2, "feat/y")
+			f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.HeadOID = f.repo.OID("feat/x") })
+			f.pulls.SetState(1, state)
+			if _, err := f.s.Sync.SyncPR(ctx, user, f.ids[0], app.SyncOptions{Force: true}); err != nil {
+				t.Fatal(err)
+			}
+			pv := f.screenOf(t, 2, true)
+			var said []string
+			for _, w := range pv.Warnings {
+				said = append(said, w.String())
+			}
+			if pv.Stack != nil || !strings.Contains(strings.Join(said, "\n"), want) {
+				t.Errorf("stack = %+v, says %q", pv.Stack, said)
+			}
+			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+				t.Errorf("approve: %v", err)
+			}
+		})
+	}
+}
+
 // GitHub, or something before it, answers 200 without a stack: it is not said to be one,
 // and the next send makes it.
 func TestPublishLayersStackNotSeen(t *testing.T) {

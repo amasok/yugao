@@ -251,9 +251,20 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	}
 	st.Stack = st.CanStack && stack
 	out := st.Layers[len(st.Layers)-1]
-	if len(st.Layers) == 1 && !st.CanStack {
+	if len(st.Layers) == 1 && (!st.CanStack || len(st.With) == 0) {
 		// The last of what stopped, as a pull request of its own: it says why.
-		out.Warnings = append(slices.Clone(out.Warnings), st.Why)
+		why := st.Why
+		if len(under.under) > 0 {
+			switch l := under.under[0]; l.State {
+			case readmodel.StackMerged:
+				why = termsafe.TextOf(tBelowMerged.F(i18n.Default(), l.Number))
+			case readmodel.StackClosed:
+				why = termsafe.TextOf(tBelowClosed.F(i18n.Default(), l.Number))
+			}
+		}
+		if why != "" {
+			out.Warnings = append(slices.Clone(out.Warnings), why)
+		}
 		return out, nil
 	}
 	out.Stack = st
@@ -762,6 +773,9 @@ func (s *layersSend) base(ctx context.Context, i int) (outbox.Report, bool) {
 			return notRead(err)
 		case refuse != nil:
 			return outbox.Report{Outcome: outbox.Moved, Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, true
+		}
+		if n := len(s.pay.With); n > 0 {
+			return s.belowOpen(ctx, review.PRLink{Number: s.pay.With[n-1].Number, NodeID: s.pay.With[n-1].NodeID})
 		}
 		return outbox.Report{}, false
 	}
