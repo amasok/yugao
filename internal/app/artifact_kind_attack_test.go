@@ -57,11 +57,11 @@ func TestAttackArtifactGateTable(t *testing.T) {
 	}
 }
 
-// Closing a change would leave a failed or held put_artifact with no screen to reach it:
-// it is refused until the operation is thrown away.
-func TestAttackCloseRefusedWithStuckArtifact(t *testing.T) {
+// The user closes a change with a put_artifact held or failed, and it can still be thrown
+// away then; one waiting or being sent refuses the closing.
+func TestAttackCloseWithUnfinishedArtifact(t *testing.T) {
 	t.Parallel()
-	for _, st := range []outbox.State{outbox.Failed, outbox.Held} {
+	for st, closes := range map[outbox.State]bool{outbox.Failed: true, outbox.Held: true, outbox.Pending: false, outbox.Sending: false} {
 		t.Run(string(st), func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -69,16 +69,120 @@ func TestAttackCloseRefusedWithStuckArtifact(t *testing.T) {
 			f.putArtifactOp(t, "1", "report", st)
 			f.hub.edit(1, func(p *hubPR) { p.state = "CLOSED" })
 			f.syncPR(t)
-			if err := f.review.Close(ctx, pubUser, f.change); !errors.Is(err, ErrUnfinished) {
-				t.Fatalf("closed with an artifact %s: %v", st, err)
+			err := f.review.Close(ctx, pubUser, f.change)
+			if !closes {
+				if !errors.Is(err, ErrUnfinished) {
+					t.Errorf("closed with an artifact %s: %v", st, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("not closed with an artifact %s: %v", st, err)
+			}
+			if got := f.artifactOps(t); got != string(st) {
+				t.Errorf("closing changed the operation: %s", got)
 			}
 			if err := f.publish.Discard(ctx, pubUser, f.change); err != nil {
-				t.Fatalf("discard: %v", err)
-			}
-			if err := f.review.Close(ctx, pubUser, f.change); err != nil {
-				t.Errorf("close after the discard: %v", err)
+				t.Errorf("discard after the closing: %v", err)
 			}
 		})
+	}
+}
+
+// The pull request merged on GitHub: the sync closes the change with a put_artifact held
+// or failed, not while one waits or is being sent. Aligning the base goes by the same.
+func TestMergedClosesWithArtifactSetAside(t *testing.T) {
+	t.Parallel()
+	for st, closes := range map[outbox.State]bool{outbox.Failed: true, outbox.Held: true, outbox.Pending: false, outbox.Sending: false} {
+		t.Run(string(st), func(t *testing.T) {
+			t.Parallel()
+			f, _ := respondScreen(t)
+			f.putArtifactOp(t, "1", "report", st)
+			f.hub.edit(1, func(p *hubPR) { p.state = "MERGED" })
+			res := f.syncPR(t)
+			state := f.query1(t, `SELECT state FROM changes WHERE id = '`+f.change+`'`)
+			if res.Closed != closes || (state == "closed") != closes || (len(res.Warnings) > 0) == closes {
+				t.Errorf("closed %v, the change %s, warnings %v; want closed %v", res.Closed, state, res.Warnings, closes)
+			}
+			if got := f.artifactOps(t); got != string(st) {
+				t.Errorf("the operation is %s", got)
+			}
+		})
+	}
+	// Another kind held beside it still keeps the change open.
+	t.Run("a reply held too", func(t *testing.T) {
+		t.Parallel()
+		f, _ := respondScreen(t)
+		f.exec(t, `UPDATE outbox SET state = 'held' WHERE kind = 'create_pr'`)
+		f.putArtifactOp(t, "1", "report", outbox.Held)
+		f.hub.edit(1, func(p *hubPR) { p.state = "MERGED" })
+		if res := f.syncPR(t); res.Closed || len(res.Warnings) == 0 {
+			t.Errorf("sync = %+v", res)
+		}
+	})
+}
+
+// A put_artifact held or failed neither stops the base's aligning nor is thrown away by
+// it; one being sent stops it, and one that waits is thrown away as every other.
+func TestAlignBaseWithArtifact(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for st, want := range map[outbox.State]string{outbox.Failed: "failed", outbox.Held: "held", outbox.Pending: "discarded", outbox.Sending: ""} {
+		t.Run(string(st), func(t *testing.T) {
+			t.Parallel()
+			f := alignable(t)
+			f.putArtifactOp(t, "1", "report", st)
+			if want == "" {
+				if _, err := f.wired(t).publish.PrepareAlignBase(ctx, pubUser, f.id); !errors.Is(err, ErrAlignUnfinished) {
+					t.Errorf("the screen: %v", err)
+				}
+				return
+			}
+			pv := f.prepare(t)
+			if (len(pv.Dropped) > 0) != (want == "discarded") {
+				t.Errorf("dropped = %v", pv.Dropped)
+			}
+			if _, err := f.publish.ApproveAlignBase(ctx, pubUser, pv); err != nil {
+				t.Fatalf("approve align: %v", err)
+			}
+			if got := f.artifactOps(t); got != want {
+				t.Errorf("the operation is %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// [github] artifacts = false: neither approval show nor the list has a proposal, its body
+// or its count, in any version; an approval recorded is still told, without its body.
+func TestApprovalsWithoutArtifacts(t *testing.T) {
+	t.Parallel()
+	f, _ := respondScreen(t)
+	f.putArtifactDraft(t, "plan", "# SECRET-DRAFT")
+	f.putArtifactOp(t, "1", "report", outbox.Failed)
+	on, _ := f.showAndList(t, 3)
+	if s := screenOf(on, readmodel.ScreenArtifact); s == nil || !strings.Contains(asJSON(on), "SECRET-DRAFT") {
+		t.Fatalf("with the artifacts on: %s", asJSON(on))
+	}
+	for v := 1; v <= 3; v++ {
+		a, l := f.showAndListOf(t, v, false)
+		js := asJSON(a) + asJSON(l)
+		if screenOf(a, readmodel.ScreenArtifact) != nil || itemOf(l, readmodel.ScreenArtifact) != nil || a.HiddenScreens != 0 ||
+			l.Hidden != 0 || strings.Contains(js, "SECRET-DRAFT") || strings.Contains(js, `"plan"`) {
+			t.Errorf("version %d: %s", v, js)
+		}
+		if screenOf(a, readmodel.ScreenRespond) == nil {
+			t.Errorf("version %d: the reply's screen is gone", v)
+		}
+		if v < 3 {
+			continue
+		}
+		if a.Recorded == nil || a.Recorded.Kind != readmodel.ScreenArtifact || len(a.Recorded.Ops) != 1 ||
+			a.Recorded.Ops[0].State != "failed" || a.Recorded.Ops[0].Artifact == nil || a.Recorded.Ops[0].Artifact.Name.String() != "report" {
+			t.Errorf("recorded = %s", asJSON(a.Recorded))
+		}
+		if strings.Contains(asJSON(a.Recorded), "# Report") {
+			t.Errorf("the recorded body is told: %s", asJSON(a.Recorded))
+		}
 	}
 }
 

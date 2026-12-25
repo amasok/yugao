@@ -39,7 +39,7 @@ func OpenApprovalList(ctx context.Context, dir string, opts ...Option) (*app.App
 			return nil, err
 		}
 		book := workspace.NewBook(registry, nil)
-		return app.NewApprovalList(readmodel.StatusFolder, registryApprovals{book: book}, app.SystemClock{}), nil
+		return approvalListOf(readmodel.StatusFolder, registryApprovals{book: book}, o.noArtifacts), nil
 	}
 	return openRepoApprovalList(ctx, o, place.Folder)
 }
@@ -54,9 +54,19 @@ type repoScoped struct {
 
 // RepoApprovalList is the list of the one repository whose common directory is common,
 // its scope from scope (the MCP server's list_approvals, and the CLI's inside a
-// repository): no registration but that one entry is read.
-func RepoApprovalList(common repopath.Common, scope func(context.Context) repoScoped) *app.ApprovalList {
-	return app.NewApprovalList(readmodel.StatusRepo, repoApprovals{common: common, scope: scope}, app.SystemClock{})
+// repository): no registration but that one entry is read. noArtifacts is approvalListOf's.
+func RepoApprovalList(common repopath.Common, scope func(context.Context) repoScoped, noArtifacts bool) *app.ApprovalList {
+	return approvalListOf(readmodel.StatusRepo, repoApprovals{common: common, scope: scope}, noArtifacts)
+}
+
+// approvalListOf is the list of repos; noArtifacts leaves the artifacts to put out
+// ([github] artifacts = false).
+func approvalListOf(mode string, repos app.ApprovalListRepos, noArtifacts bool) *app.ApprovalList {
+	l := app.NewApprovalList(mode, repos, app.SystemClock{})
+	if noArtifacts {
+		l.WithoutArtifacts()
+	}
+	return l
 }
 
 // repoApprovals is the one repository as the list's registration.

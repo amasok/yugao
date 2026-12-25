@@ -306,7 +306,7 @@ func realOrSelf(p string) string {
 // version's statuses in the web's words. The list is of the version the browser approves
 // (readmodel.WebSchemaVersion): an artifact_pr item, approved in the TUI only, is not in it.
 func (c *CrossWeb) Repos(ctx context.Context) (readmodel.ApprovalList, error) {
-	l, err := app.NewApprovalList(readmodel.StatusFolder, registryApprovals{book: c.book}, app.SystemClock{}).
+	l, err := approvalListOf(readmodel.StatusFolder, registryApprovals{book: c.book}, c.o.noArtifacts).
 		ListAt(ctx, "", readmodel.WebSchemaVersion, "")
 	if err != nil {
 		return l, err

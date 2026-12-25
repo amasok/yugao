@@ -377,9 +377,16 @@ func (s opsState) artifactStuck() []outbox.Op {
 
 // mayStillSend reports whether anything approved may still reach GitHub: an operation not
 // finished of any kind, a held or failed one of artifact_pr too (it may be sent again).
-// What takes the change away from its pull request (closing it) asks this, not unfinished.
+// What links the change to a pull request asks this; closing it asks unfinished.
 func (s opsState) mayStillSend() bool {
 	return s.unfinished() || len(s.artifactStuck()) > 0
+}
+
+// artifactSetAside reports whether o is an operation of artifact_pr held or failed: it
+// holds nothing else of the change back, neither its closing nor its base's aligning
+// (openspec/changes/pr-artifacts design-write.md 4 章).
+func artifactSetAside(o outbox.Op) bool {
+	return o.ApprovalKind == outbox.ApprovalArtifact && (o.State == outbox.Held || o.State == outbox.Failed)
 }
 
 // artifactOnly is s with only the operations that put the artifact named name: what

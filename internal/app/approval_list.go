@@ -22,6 +22,15 @@ type ApprovalList struct {
 	repos   ApprovalListRepos
 	clock   Clock
 	allWait time.Duration
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts).
+	noArtifacts bool
+}
+
+// WithoutArtifacts leaves the artifact_pr items out ([github] artifacts = false): they are
+// not counted as hidden either.
+func (a *ApprovalList) WithoutArtifacts() *ApprovalList {
+	a.noArtifacts = true
+	return a
 }
 
 // ApprovalListRepos are the repositories a list reads: the registration, or the one
@@ -82,10 +91,11 @@ func (a *ApprovalList) List(ctx context.Context, repoFilter string) (readmodel.A
 	return a.ListAt(ctx, repoFilter, readmodel.ApprovalListSchemaVersion, "")
 }
 
-// ListAt is List of schema version (1 or 2: readmodel.CheckSchemaVersion; anything else is
-// refused before anything is read). Version 1 leaves the edit_pr items out (hidden). A lane
-// (#221; "" for all) narrows the items to those whose lane (review.ItemLane) is it and the
-// groups to its; one not of its form is refused before anything is read.
+// ListAt is List of schema version (1 to readmodel.ApprovalListSchemaVersion:
+// readmodel.CheckSchemaVersion; anything else is refused before anything is read). Version
+// 1 leaves the edit_pr items out (hidden). A lane (#221; "" for all) narrows the items to
+// those whose lane (review.ItemLane) is it and the groups to its; one not of its form is
+// refused before anything is read.
 func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version int, lane review.Lane) (readmodel.ApprovalList, error) {
 	if err := readmodel.CheckSchemaVersion(version); err != nil {
 		return readmodel.ApprovalList{}, &InputError{Field: "schema_version", Err: err}
@@ -187,6 +197,9 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	for i, cd := range cands.Changes {
 		if !has[i] {
 			continue
+		}
+		if a.noArtifacts {
+			cd.ArtifactDrafts, cd.ArtifactStuck = 0, 0
 		}
 		its, err := approvalItems(e, cd, views[i], grouped)
 		if err != nil {

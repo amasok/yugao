@@ -962,8 +962,9 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
-		// (an artifact's operation held or failed too: it may be sent again)
-		if s.mayStillSend() {
+		// (An artifact's operation held or failed does not count, as when the sync closes a
+		// change merged on GitHub: nothing sends it unless the user asks again.)
+		if s.unfinished() {
 			return ErrUnfinished
 		}
 		// A published change only when its pull request is not open on GitHub, or its link
