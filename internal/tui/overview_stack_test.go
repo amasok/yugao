@@ -195,8 +195,8 @@ func TestOverviewStackNarrow(t *testing.T) {
 	if i, j := strings.Index(s, "重なり 2/3 ・ GitHub の stack"), strings.Index(s, tOvDescription.In(m.lang)); i < 0 || j < i {
 		t.Errorf("the stack is not above the description:\n%s", s)
 	}
-	m.ov.Body = termsafe.TextOf(strings.Repeat("長い説明の段落です。\n\n", 60))
-	if long := screenOf(m); !strings.Contains(long, "重なり 2/3 ・ GitHub の stack") || !strings.Contains(long, tStackNextRestack.In(m.lang)) {
+	m.ov.PR = &readmodel.PRState{Title: m.ov.Title, Body: termsafe.TextOf(strings.Repeat("長い説明の段落です。\n\n", 60))}
+	if long := screenOf(m); !strings.Contains(long, "長い説明の段落です") || !strings.Contains(long, "重なり 2/3 ・ GitHub の stack") || !strings.Contains(long, tStackNextRestack.In(m.lang)) {
 		t.Errorf("a long description hides the stack:\n%s", long)
 	}
 	// Joined by their bases only: the dotted mark by the place.
