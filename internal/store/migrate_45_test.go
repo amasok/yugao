@@ -11,12 +11,12 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 44 (#419, openspec/changes/send-all design-link.md 4 章): the table auto_links,
+// Migration 45 (#419, openspec/changes/send-all design-link.md 4 章): the table auto_links,
 // empty, and no other table changed.
-func TestMigration44AddsAutoLinks(t *testing.T) {
+func TestMigration45AddsAutoLinks(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "s.db")
-	s, err := openAt(43, path)
+	s, err := openAt(44, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestMigration44AddsAutoLinks(t *testing.T) {
 		before = append(before, rowsDump(t, s, q))
 	}
 	s.Close()
-	if s, err = openAt(44, path); err != nil {
+	if s, err = openAt(45, path); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
@@ -39,7 +39,7 @@ func TestMigration44AddsAutoLinks(t *testing.T) {
 			t.Errorf("%s:\n%s\nwas\n%s", q, after, before[i])
 		}
 	}
-	if v := userVersion(t, s); v != 44 {
+	if v := userVersion(t, s); v != 45 {
 		t.Errorf("user_version = %d", v)
 	}
 	var n int

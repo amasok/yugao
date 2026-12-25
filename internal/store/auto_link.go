@@ -11,7 +11,7 @@ import (
 )
 
 // The changes linked to the user's own pull request without asking (auto_links, migration
-// 44, openspec/changes/send-all design-link.md 4 章), and taking such a link off (5.2).
+// 45, openspec/changes/send-all design-link.md 4 章), and taking such a link off (5.2).
 // Anyone who can write the .git directory can write a row: it guards nothing.
 
 // AutoLink is the record that change id was linked to the pull request of node id nodeID
