@@ -31,7 +31,13 @@ const WatchLastShown = time.Hour
 // (Writer), on what (Scope, the repository's owner/name or LocalWatchScope; Lane and Change
 // narrow it, "" for none), through what (Via) and when. ServerLane is the MCP server's lane,
 // a hint for the screens. Ended is zero while it waits; Idle is an end with nothing given to
-// the agent (its time ran out, or it was stopped). It is shown only: nothing is decided by it.
+// the agent (its time ran out, or it was stopped). It is the agents' word: it is shown, and
+// may only hold back what yugao does by itself (nudge.go, the cleanup of a worktree), never
+// choose where or what.
+//
+// Pane and Socket are the terminal the agent said it runs in ("" for not known; #433), never
+// given to the agents (WatcherOf leaves them out). Got is when a wait of the same writer,
+// way, narrowing and terminal last gave the agent something (the log keeps it).
 type Watch struct {
 	Scope, Writer, Via string
 	Lane               review.Lane
@@ -40,6 +46,35 @@ type Watch struct {
 	Since, Until       time.Time
 	Ended              time.Time
 	Idle               bool
+	Pane, Socket       string
+	Got                time.Time
+}
+
+// MergeWatches are ws as the screens and the statuses show them: one for the same writer on
+// the same narrowing, though the log keeps one for each way of waiting and terminal (#433):
+// one still waiting at now, else the newest. The order of the first of each stays.
+func MergeWatches(ws []Watch, now time.Time) []Watch {
+	type key struct {
+		scope, writer string
+		lane          review.Lane
+		change        review.ChangeID
+	}
+	at := map[key]int{}
+	out := make([]Watch, 0, len(ws))
+	for _, w := range ws {
+		k := key{w.Scope, w.Writer, w.Lane, w.Change}
+		i, ok := at[k]
+		if !ok {
+			at[k] = len(out)
+			out = append(out, w)
+			continue
+		}
+		on, was := WatchState(w, now) == readmodel.WatchStateWatching, WatchState(out[i], now) == readmodel.WatchStateWatching
+		if on && !was || on == was && w.Since.After(out[i].Since) {
+			out[i] = w
+		}
+	}
+	return out
 }
 
 // LocalWatchScope is the Watch.Scope of a repository without GitHub's owner/name, by its
@@ -194,7 +229,7 @@ func (q *Query) ChangeWatchers(ctx context.Context, changeRef string) (readmodel
 		return out, err
 	}
 	now := q.now()
-	for _, w := range q.watch.Watches() {
+	for _, w := range MergeWatches(q.watch.Watches(), now) {
 		if !SameScope(w.Scope, scope) || !WatchCovers(w, id, lane) {
 			continue
 		}
@@ -221,7 +256,7 @@ func watchersOf(log WatchLog, scopes []string, now time.Time) []readmodel.Watche
 	if log == nil {
 		return out
 	}
-	for _, w := range log.Watches() {
+	for _, w := range MergeWatches(log.Watches(), now) {
 		if !slices.ContainsFunc(scopes, func(s string) bool { return SameScope(s, w.Scope) }) {
 			continue
 		}
