@@ -44,6 +44,17 @@ func TestAttackRunArgumentsAreNotAShells(t *testing.T) {
 	}
 }
 
+// An owner that does not begin with a letter or a digit is not handed, even one the
+// registration's form would take.
+func TestAttackTargetOwnerStart(t *testing.T) {
+	t.Parallel()
+	for _, scope := range []string{"-a/b", "_a/b", ".a/b", "./b", "../b", "~a/b", "@a/b"} {
+		if TargetOf(scope, 1).Valid() {
+			t.Errorf("%q: valid", scope)
+		}
+	}
+}
+
 // Whatever the standard error holds, the line shown is one line of valid UTF-8 with no
 // control or direction character, at most StderrShown characters.
 func TestAttackFirstLineIsSafeToShow(t *testing.T) {
