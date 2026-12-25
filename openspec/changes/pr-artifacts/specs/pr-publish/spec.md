@@ -28,6 +28,14 @@ yugao は、次のときは artifact を付ける確かめの画面を開かな�
 - **WHEN** `put_artifact` が 404 で失敗したままの変更で、返信を送る確認の画面を開いて承認する
 - **THEN** 画面が開いて返信が届き、失敗した `put_artifact` と案は残る
 
+#### Scenario: 失敗した artifact があっても merge できる
+- **WHEN** `put_artifact` が失敗したままの、条件のそろった変更で、merge の画面を開いて承認する
+- **THEN** merge が届き、失敗した `put_artifact` と案は残る
+
+#### Scenario: ほかの人が直した自分の artifact を置き換える
+- **WHEN** viewer が作ってほかの人が最後に直した artifact を取り込み、同じ名前の案を置いて選ぶ
+- **THEN** 画面が開き、ほかの人が直した版を置き換えるという注意が出る
+
 ### Requirement: artifact の承認は内容に結ぶ
 yugao は、artifact を付ける承認 (`artifact_pr`、操作 `put_artifact`) の指紋に、リポジトリ・PR の番号と node id・viewer の node id と数の id・名前・種類・before (有無・番号・本文の SHA-256・結んだコミット)・送る本文・結ぶコミット・案の書き手を入れ、承認の鍵で署名する (MUST)。承認は `user:tui` だけができ、承認の組と `yugao web` では承認できない。
 根拠: Issue #387 (pr-artifacts の design-write.md 5・6 章)

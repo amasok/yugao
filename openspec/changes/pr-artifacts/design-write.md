@@ -40,7 +40,7 @@ CREATE TABLE artifact_drafts (
 - **本文**: 空でない UTF-8、65,536 バイトまで (今の `MaxSentBody` と同じ)、termsafe を通して変わらないこと (変わるなら断る。送る文と画面に見える文を同じにするため)。`\r\n` は `\n` にして持つ。
 - **数**: 1 つの変更に 10 まで。
 - **書き手**: ユーザーが書いた・直した案 (`user:tui`) を、agent は置き換えも取り下げもできない (今の `update_description` と同じ)。agent の案は、同じ・別の agent が置き換えられる。
-- **見ていた版** (`seen_number`・`seen_sha`): 案を置く・直すたびに、store の写しにある before (名前が同じで `Mine`) の番号と `body_sha` を書く。確かめの画面で、GitHub の今の before がこれと違えば開かない (4 章。今の書き換えの案の `SeenBody` と同じ守り: 古い版を見て作った案で、気づかずに上書きしない)。
+- **見ていた版** (`seen_number`・`seen_sha`): 案を置く・直すたびに、store の写しにある before (名前が同じで、viewer が作った行。ほかの人が最後に直したものも含む。`Mine` に絞るのは付け直しの初めの値だけ) の番号と `body_sha` を書く。確かめの画面で、GitHub の今の before がこれと違えば開かない (4 章。今の書き換えの案の `SeenBody` と同じ守り: 古い版を見て作った案で、気づかずに上書きしない)。
 - 番は問わない (書き換えの案と同じ)。置く回数は、今の案の道具と同じ回数の上限に入れる。
 
 ### 3.3 入り口
@@ -108,7 +108,7 @@ artifacts の画面で案の行を `enter`。確かめの画面は**案 1 つず
 
 ## 5. 承認と指紋
 
-- 承認できるのは `user:tui` だけ (`actor.OpApproveArtifact`)。`yugao web`・承認の組は不可: `screenKinds` に `web`・`group` が偽の行として足し、**`review.GroupKinds` (組に入れられる種類) には足さない**。agent の `group_approvals` に `artifact_pr` を渡すと断る。`approval_group_items`・`web_approvals` の CHECK は変えない。
+- 承認できるのは `user:tui` だけ (`actor.OpApproveArtifact`)。`yugao web`・承認の組は不可: `screenKinds` に `web`・`group` が偽の行として足し、**`review.GroupKinds` (組に入れられる種類) には足さない**。agent の `group_approvals` に `artifact_pr` を渡すと断る。`approval_group_items.kind` の CHECK は変えない。
 - payload `ArtifactPayload`:
 
 | 欄 | 中身 | 指紋 |
@@ -167,7 +167,7 @@ artifacts の画面で案の行を `enter`。確かめの画面は**案 1 つず
 - `approval show`: `screens[]` に `artifact_pr` の画面を 1 つ (`tui_key` は `a`。開くと artifacts の画面)。`sends[]` は案ごとに 1 件: `op: "put_artifact"`・`artifact {name, type, replaces}` (`replaces` は store の写しで見た before の番号。無ければ出さない)・`text` (after。今の `text` と同じ形)。GitHub は読まないので、結ぶコミットと before の本文は出さない (`checked_on_github` は今のとおり偽、`left_to_tui` に `artifact_on_github`)。
 - 出力の版を 3 に上げ、版 1・2 (`--schema-version`) では `artifact_pr` の画面と件・`put_artifact` の操作を出さず、`hidden_screens`・`hidden`・`hidden_ops` に数える (`edit_pr` を足したときと同じやり方)。
 - 出来事 (`approval_queued`・`approval_sent`) の `approval` に `artifact_pr`。
-- マイグレーション (段 4): 承認の種類 (`approvals.kind`)・承認と操作の組 (outbox)・出来事 (`events.approval`) の CHECK に `artifact_pr`・`put_artifact` を足す (表の作り直し。既にある行・署名・指紋が変わらないテストを付ける)。`web_approvals`・`approval_group_items` の CHECK は変えない (5 章)。CHECK のある表は、実装の初めに `schema.go` を種類の名前で探して、漏れが無いかを確かめる。
+- マイグレーション (段 4): `outbox` (承認の種類 `approval_kind` と、承認と操作の組) と `events` (`approval`) の CHECK に `artifact_pr`・`put_artifact` を足す (表の作り直し。既にある行・署名・指紋が変わらないテストを付ける)。`approval_group_items.kind` の CHECK は変えない (5 章。`web_approvals` に種類の CHECK は無い)。CHECK のある表は、実装の初めに `schema.go` を種類の名前で探して、漏れが無いかを確かめる。
 
 ## 9. テスト (偽の GitHub。sleep を使わない)
 
@@ -176,7 +176,7 @@ artifacts の画面で案の行を `enter`。確かめの画面は**案 1 つず
 - 読む (段 1・2): 取り込みで写る / 断られても取り込みは成功 / 形の違う件は写さず数える / 知らない欄があっても読める / 64 KiB で切る / 50 件の上限 / 8 MiB で半分にする / 消えたものが消える・読めなかった回は残る / 設定で切ると問い合わせが 0 回 / 端末のエスケープを含む名前・本文・login / 本文が「● あなた:」で始まる / `<!-- -->` を含む Markdown / スクリプトを含む HTML がソースの文字で出る / トークンが偽の GitHub のホスト以外に届かない (リダイレクトを返す仕掛け)。
 - agent (段 1・2): 渡していないものは名前も本文も出ない / 渡すと出る / 渡した後に変わると出ない / 自分のものは渡さなくても出る / 作ったのは自分で直したのがほかの人なら出ない。
 - 案 (段 3): 名前の決まりの表 (畳むと同じ名前の案を断る) / 切った写し・ほかの人が直した行から付け直せない / 大きさ・数の上限 / ユーザーの案を agent が置き換えられない・取り下げられない / 端末に出せない文字を断る / 対象でない変更 (PR の前・ほかの人の PR・fork) を断る。
-- 承認と送り出し (段 4・5): 案の後に GitHub で before が変わると画面が開かない / 大文字だけ違う自分の artifact があると開かない・送らない / PUT の応答の名前・番号・作った人が違うと保留 / 届いたあと応答が切れ、そのあと push されても済みになる / 保留・失敗の `put_artifact` があっても返信と merge の画面が開き、返信を承認し直しても `put_artifact` が捨てられない / `group_approvals` に `artifact_pr` を渡すと断る / 版 1・2 の出力に出ない / 承認すると PUT が 1 回だけ届き、本文・名前・コミットが案のとおり / agent の書き手では承認できない / 承認の後に head が進む・同じ名前のものができる・変わる・消える → 送らず保留 / 承認の後に store の案・payload をすり替える → 保留 / 応答が切れたが届いていた → 2 回目は送らない / 届いていなかった → もう 1 回 / 429 → 送らずに残り、時計を進めて `r` で届く / 404・422 → 失敗でわけが出る / 別の人の同じ名前のものは before に数えない / 6 章の照合を 1 つずつ外すとテストが落ちる (`/mutation`)。
+- 承認と送り出し (段 4・5): 案の後に GitHub で before が変わると画面が開かない / 大文字だけ違う自分の artifact があると開かない・送らない / PUT の応答の名前・番号・作った人が違うと保留 / 届いたあと応答が切れ、そのあと push されても済みになる / 保留・失敗の `put_artifact` があっても返信と merge の画面が開いて送れ (merge の `mergeOps` も止めない)、返信を承認し直しても `put_artifact` が捨てられない / `group_approvals` に `artifact_pr` を渡すと断る / 版 1・2 の出力に出ない / 承認すると PUT が 1 回だけ届き、本文・名前・コミットが案のとおり / agent の書き手では承認できない / 承認の後に head が進む・同じ名前のものができる・変わる・消える → 送らず保留 / 承認の後に store の案・payload をすり替える → 保留 / 応答が切れたが届いていた → 2 回目は送らない / 届いていなかった → もう 1 回 / 429 → 送らずに残り、時計を進めて `r` で届く / 404・422 → 失敗でわけが出る / 別の人の同じ名前のものは before に数えない / 6 章の照合を 1 つずつ外すとテストが落ちる (`/mutation`)。
 
 ## 10. 選ばなかった案
 
