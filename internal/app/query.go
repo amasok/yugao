@@ -510,6 +510,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 			if c.IsTheirs() {
 				d.PR.Drafts = len(v.replies)
 			}
+			d.PR.Artifacts, err = q.prArtifacts(tx, c.ID, viewer)
 		}
 		if err != nil || c.IsTheirs() {
 			return err

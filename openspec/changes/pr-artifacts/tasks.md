@@ -16,16 +16,16 @@
 
 ## 1. 読む土台 (design.md 2・3・5〜7 章。中)
 
-- [ ] 1.1 `internal/github/rest.go` (新しい): REST の土台 (定数の `https://api.github.com`、テスト用の差し替え、`Authorization`・`Accept`・`X-GitHub-Api-Version`、リダイレクトを追わない、`MaxResponse`、`RateLimitedError`、`clip`)。`artifacts.go`: `ListArtifacts(owner, name, number, perPage, page)` と値の確かめ (design.md 3.2)。`Endpoint` と同じホストであることのテスト
-- [ ] 1.2 `internal/github` の viewer の読みに `databaseId` を足す
-- [ ] 1.3 `internal/testsupport/fakegithub/artifacts.go`: REST の一覧と仕掛け (status・大きい応答・欄を足す/欠く・リダイレクト)
-- [ ] 1.4 `internal/domain/review/artifact.go`: `Artifact`・上限 (`MaxArtifacts`・`MaxArtifactBody`)・名前の形・`Mine`・`Handed` の決まり (純粋な関数)
-- [ ] 1.5 `internal/store/schema.go`: `pr_artifacts`・`pr_artifact_reads`。`internal/store/artifacts.go`: 置き換え (全部を読めた回だけ消す・渡した印を残す・`body_exact`)・読み
-- [ ] 1.6 `internal/app` のポート (`ArtifactReader`)、`internal/ghsync/artifacts.go` (半分にして初めから読み直す・8 回まで・10 秒の時間切れ)、`internal/app/sync.go` (`SyncPR` の最後に別に読む。`NoPlace` では読まない。自動は 5 分に 1 回。失敗を取り込みの失敗にしない。401 と rate limit は今の道)。`internal/settings`・`internal/config` に `[github] artifacts`
-- [ ] 1.7 `internal/readmodel/artifact.go`: `Artifact`・`Artifacts`。`internal/app/artifacts.go`: agent の面 (渡したもの・自分のものだけ) と、ユーザーの面 (全部)
-- [ ] 1.8 `internal/cli/artifact.go`: `artifact list`・`show` (`--json`)。`internal/mcpserver`: 組 `artifact` (`groups.go`)、`list_artifacts`・`get_artifact` (`tools.go`・`text_tools.go`・`text_schema.go`)、instruction (`server.go`)、`get_review` の `pr.artifacts`。`cmd/yugao/main.go`・`internal/wire` でつなぐ
-- [ ] 1.9 テスト: design-write.md 9 章の「読む」と「agent」のうち、TUI の要らないもの
-- [ ] 1.10 文書: `docs/cli.md`・`docs/mcp.md`・設定の説明と英語版。`docs/design/adr/0103-github-api.md` の決定 1 (GraphQL だけ) を、「GraphQL が中心で、GraphQL に無い artifacts だけ REST」に書き直す。CLAUDE.md のパッケージの表の `internal/github` も
+- [x] 1.1 `internal/github/rest.go` (新しい): REST の土台 (定数の `https://api.github.com`、テスト用の差し替え、`Authorization`・`Accept`・`X-GitHub-Api-Version`、リダイレクトを追わない、`MaxResponse`、`RateLimitedError`、`clip`)。`artifacts.go`: `ListArtifacts(owner, name, number, perPage, page)` と値の確かめ (design.md 3.2)。`Endpoint` と同じホストであることのテスト
+- [x] 1.2 `internal/github` の viewer の読みに `databaseId` を足す
+- [x] 1.3 `internal/testsupport/fakegithub/artifacts.go`: REST の一覧と仕掛け (status・大きい応答・欄を足す/欠く・リダイレクト)
+- [x] 1.4 `internal/domain/review/artifact.go`: `Artifact`・上限 (`MaxArtifacts`・`MaxArtifactBody`)・名前の形・`Mine`・`Handed` の決まり (純粋な関数)
+- [x] 1.5 `internal/store/schema.go`: `pr_artifacts`・`pr_artifact_reads`。`internal/store/artifacts.go`: 置き換え (全部を読めた回だけ消す・渡した印を残す・`body_exact`)・読み
+- [x] 1.6 `internal/app` のポート (`ArtifactReader`)、`internal/ghsync/artifacts.go` (半分にして初めから読み直す・8 回まで・10 秒の時間切れ)、`internal/app/sync.go` (`SyncPR` の最後に別に読む。`NoPlace` では読まない。自動は 5 分に 1 回。失敗を取り込みの失敗にしない。401 と rate limit は今の道)。`internal/settings`・`internal/config` に `[github] artifacts`
+- [x] 1.7 `internal/readmodel/artifact.go`: `Artifact`・`Artifacts`。`internal/app/artifacts.go`: agent の面 (渡したもの・自分のものだけ) と、ユーザーの面 (全部)
+- [x] 1.8 `internal/cli/artifact.go`: `artifact list`・`show` (`--json`)。`internal/mcpserver`: 組 `artifact` (`groups.go`)、`list_artifacts`・`get_artifact` (`tools.go`・`text_tools.go`・`text_schema.go`)、instruction (`server.go`)、`get_review` の `pr.artifacts`。`cmd/yugao/main.go`・`internal/wire` でつなぐ
+- [x] 1.9 テスト: design-write.md 9 章の「読む」と「agent」のうち、TUI の要らないもの
+- [x] 1.10 文書: `docs/cli.md`・`docs/mcp.md`・設定の説明と英語版。`docs/design/adr/0103-github-api.md` の決定 1 (GraphQL だけ) を、「GraphQL が中心で、GraphQL に無い artifacts だけ REST」に書き直す。CLAUDE.md のパッケージの表の `internal/github` も
 
 終わり: 取り込みで写り、CLI と MCP が自分の artifact と数を返す。ほかの人のものは出ない。画面は変わらない。
 

@@ -13,7 +13,7 @@
 
 ## 決めたこと
 
-1. **GitHub への読み書きは GraphQL だけ**。asagao の `internal/github` の client (固定のクエリ・変数・上限・エラーの型・Date ヘッダーの時刻) を持ってきて、yugao のクエリを足す。REST が要る操作が出たら、その変更で ADR を書き直す。
+1. **GitHub への読み書きは GraphQL が中心で、GraphQL に無いものだけ REST を使う**。asagao の `internal/github` の client (固定のクエリ・変数・上限・エラーの型・Date ヘッダーの時刻) を持ってきて、yugao のクエリを足す。REST を使うのは、PR の artifacts の読み (`GET /repos/{owner}/{repo}/pulls/{番号}/artifacts`。GraphQL に無い。#387、`openspec/changes/pr-artifacts/`) だけで、送り先は GraphQL と同じホスト (`api.github.com`)、トークン・リダイレクトを追わないこと・応答の上限・エラーの型も GraphQL と同じにする (`internal/github/rest.go`)。REST の口を足すときは、ここに書き足す。
 2. **トークンは `gh auth token` から借りる**。保存しない。`gh` がないとき・ログインしていないときは、PR を出す画面で案内する (流れ 1 のローカルの往復はトークンなしで使える)。設定でトークンを保存する方式 (asagao の `store`) は、要る人が出てから足す。
 3. **差分は手元の git で作る**。自分のブランチはそのまま、他者の PR は `git fetch <remote> pull/<番号>/head:refs/yugao/pr/<番号>` で取ってきて、`git diff --no-ext-diff --no-textconv <merge-base> <head>` で作る。GitHub の差分の API は使わない。GitHub の `diffSide`・`line` と同じ意味の行番号を、手元の差分から計算する ([ADR 0105](0105-anchor-and-outdated.md))。
 4. **pending review は、ユーザーが送り方で選んだときだけ使い、ローカルの下書きの置き場所にはしない**。下書きはローカルに置く。送り方は、確認の画面で「すぐ送る」(既定) か「下書きのレビューに積む」を選ぶ (設定 `[review] send`、画面の `p`)。

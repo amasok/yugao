@@ -391,6 +391,8 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 					item.Why = termsafe.TextOf(tCannotReply.In(i18n.Default()))
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
+				case !shownAsSent(body):
+					item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked

@@ -125,6 +125,8 @@ type options struct {
 	reviewers []string
 	// sendMode is the settings' [review] send.
 	sendMode string
+	// noArtifacts: the settings' [github] artifacts is false (WithArtifacts).
+	noArtifacts bool
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
@@ -323,6 +325,13 @@ func WithSendMode(mode string) Option {
 	return func(o *options) { o.sendMode = mode }
 }
 
+// WithArtifacts is the settings' [github] artifacts (openspec/changes/pr-artifacts design.md
+// 2 章): false makes the syncs read no artifacts and the queries show none. Without the
+// option they are read, as when the settings say nothing.
+func WithArtifacts(on bool) Option {
+	return func(o *options) { o.noArtifacts = !on }
+}
+
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
 func WithWriteGap(d time.Duration) Option {
 	return func(o *options) { o.sender = append(o.sender, ghsync.WithWriteGap(d)) }
@@ -420,6 +429,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithWebScope(webScope(repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})))
 	rv.WithGroups(groups)
 	q.WithSendMode(o.sendMode)
+	if o.noArtifacts {
+		q.WithoutArtifacts()
+	}
 	// Who waits is written in the state folder (agent_watch.go): the waits are reads, and
 	// write no store.
 	watches := watchLogOf(o, []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}})
@@ -444,6 +456,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
 			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, here)).WithAutoRequest(autoRequests{o: o, in: here})
+		if !o.noArtifacts {
+			s.Sync.WithArtifacts(reader)
+		}
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
@@ -464,6 +479,9 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// design.md 4.2): repo_meta and the proposal can be written from a sandbox.
 		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
 		WithAutoRequest(autoRequests{o: o, in: []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}})
+	if !o.noArtifacts {
+		s.Sync.WithArtifacts(reader)
+	}
 	rv.WithPRRefs(repo, sa)
 	// One ghsync.Sender: the screens get its reading side, the app's sender the sending one.
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
