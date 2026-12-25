@@ -162,7 +162,8 @@ func (q *Query) NudgeLook(ctx context.Context, ask NudgeAsk) (NudgeLook, error) 
 		if err != nil {
 			return err
 		}
-		out.Got = ok && last.Number == ask.Round && last.ClosedBy == review.ClosedByRequest
+		// (an agent that gave back a later round has read what was handed over before)
+		out.Got = ok && last.Number >= ask.Round && last.ClosedBy == review.ClosedByRequest
 		return nil
 	})
 	return out, err

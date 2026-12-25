@@ -9,10 +9,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/herdr"
 	"github.com/amasok/yugao/internal/testsupport/fakeherdr"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -150,6 +154,75 @@ func TestNudgeChoiceIsKept(t *testing.T) {
 	}
 	if err := next.Forget(c.ID); err != nil || desk.Picked(c.ID) {
 		t.Errorf("still chosen: %v", err)
+	}
+}
+
+// A state folder inside a repository, registered or the one the TUI started in, keeps no
+// choice, and one written there is not read.
+func TestAttackNudgeChoiceInsideARepository(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ state, from string }{
+		"here":                       {"api/state", "api"},
+		"registered":                 {"web/state", "out"},
+		"a work tree, registered":    {"wt/state", "out"},
+		"a work tree of this one":    {"side/state", "api"},
+		"this one, from a work tree": {"api/state", "side"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			base := realTemp(t)
+			mkRepo(t, filepath.Join(base, "api"))
+			mkRepo(t, filepath.Join(base, "web"))
+			gitRun(t, filepath.Join(base, "web"), "worktree", "add", "-q", "-b", "wt", filepath.Join(base, "wt"))
+			gitRun(t, filepath.Join(base, "api"), "worktree", "add", "-q", "-b", "side", filepath.Join(base, "side"))
+			if err := os.Mkdir(filepath.Join(base, "out"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			registerMCP(t, workspace.Entry{GitHub: "acme/web", Path: filepath.Join(base, "web")})
+			state := filepath.Join(base, tc.state)
+			if err := os.Mkdir(state, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			setVar(t, "XDG_STATE_HOME", state)
+			writeConfig(t, "[agent]\nnotify = \"paste\"\n")
+			cfg, _ := config.Load(tenv(t))
+			_, e := fakeHerdrIn(t, filepath.Join(base, "api"))
+			c := nudgeTestChange
+			ask := app.NudgeAsk{Kind: app.NudgeHandOff, Change: c, Repo: filepath.Join(base, "api", ".git")}
+			desk, refused := NudgeDesk(ctx, filepath.Join(base, tc.from), cfg, WithEnv(e))
+			if desk == nil {
+				t.Fatalf("no desk: %q", refused)
+			}
+			if _, err := desk.ChoosePane(ctx, ask, desk.Choices(ctx, ask, false).Panes[0]); err == nil {
+				t.Error("chosen")
+			}
+			file := filepath.Join(state, "yugao", approvalkey.AgentTargetsFile)
+			if _, err := os.Lstat(file); !os.IsNotExist(err) {
+				t.Errorf("a file was made: %v", err)
+			}
+			if err := approvalkey.NewAgentTargets(file, approvalkey.NoRepo()).Set(approvalkey.AgentTarget{Change: string(c), Kind: "herdr",
+				Socket: herdrSocket, Terminal: "term-w1-p2", Pane: "w1:p2", Agent: "claude", Group: 4242, At: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			if desk.Picked(c) {
+				t.Error("read")
+			}
+		})
+	}
+}
+
+const nudgeTestChange = review.ChangeID("chg_01JGZ3K7W2QX5N8R4T6V9Y0B1C")
+
+// A screen that waits for an answer is not written to, though no list says an agent is there.
+func TestNudgeBlockedWithoutAnAgent(t *testing.T) {
+	t.Parallel()
+	f, e := fakeHerdrIn(t, "/src")
+	f.Answer("agent list", herdrOK(`{"agents":[]}`))
+	f.Answer("pane list", herdrOK(`{"panes":[`+herdrScreen("w1:p2", "w1:t1", "/src", `,"agent_status":"blocked"`)+","+
+		herdrScreen("w1:p3", "w1:t1", "/src", `,"agent_status":"idle"`)+`]}`))
+	l, err := herdrPanes{c: herdr.New(e, env.Get(e, "HOME")), socket: herdrSocket}.List(ctx, false)
+	if err != nil || len(l.Panes) != 2 || l.Panes[0].Status != app.PaneBlocked || l.Panes[1].Status != app.PaneUnknown {
+		t.Errorf("%+v, %v", l, err)
 	}
 }
 

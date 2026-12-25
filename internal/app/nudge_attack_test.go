@@ -17,7 +17,7 @@ type lockedTargets struct {
 	m  memTargets
 }
 
-func (l *lockedTargets) Target(c review.ChangeID) (NudgeTarget, bool) {
+func (l *lockedTargets) Target(c review.ChangeID) (NudgeTarget, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.m.Target(c)

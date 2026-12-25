@@ -14,18 +14,18 @@ import (
 
 // nudgeNames are the names that reach an agent's terminal (#433, openspec/changes/agent-nudge
 // design.md 9 章): what puts a line there, what keeps where, and what makes them.
-var nudgeNames = []string{"NudgeDesk", "NewNudgeDesk", "NudgeDeskOptions", "AgentPanes", "NudgeTargets", "NewAgentTargets", "AgentTargets", "NudgeAlone"}
+var nudgeNames = []string{"NudgeDesk", "NewNudgeDesk", "NudgeDeskOptions", "AgentPanes", "NudgeTargets", "NewAgentTargets", "AgentTargets", "NudgeAlone", "herdrPanes"}
 
 // nudgeAllowed are the files (or folders, ending in /) that may name them, or import
 // internal/herdr: the TUI and what makes it.
 var nudgeAllowed = []string{"internal/app/nudge", "internal/approvalkey/agenttargets.go", "internal/herdr/", "internal/tui/", "internal/wire/agent_notify", "internal/wire/agent_places.go", "internal/wire/wire.go", "cmd/yugao/tui"}
 
 // nudgeUses are the breaks in the file rel: a name of nudgeNames, or an import of
-// internal/herdr anywhere but in internal/wire.
+// internal/herdr anywhere but in internal/wire's agent_notify files.
 func nudgeUses(fset *token.FileSet, f *ast.File, rel string) []string {
 	var bad []string
 	for _, imp := range f.Imports {
-		if p, _ := strconv.Unquote(imp.Path.Value); p == modulePath+"/internal/herdr" && !strings.HasPrefix(rel, "internal/wire/") {
+		if p, _ := strconv.Unquote(imp.Path.Value); p == modulePath+"/internal/herdr" && !strings.HasPrefix(rel, "internal/wire/agent_notify") {
 			bad = append(bad, rel+" imports internal/herdr")
 		}
 	}
@@ -89,7 +89,7 @@ type T struct { d *app.NudgeDesk }
 func f() { wire.NudgeDesk(nil, "", c); _ = herdr.New }`
 	for rel, want := range map[string]int{
 		"internal/mcpserver/x.go": 3, "internal/cli/x.go": 3, "internal/webui/x.go": 3, "internal/chromehost/x.go": 3, "internal/tuiopen/x.go": 3,
-		"cmd/yugao/mcp.go": 3, "cmd/yugao/tui_nudge.go": 1, "internal/tui/x.go": 1, "internal/wire/mcp_repos.go": 2, "internal/wire/agent_notify.go": 0,
+		"cmd/yugao/mcp.go": 3, "cmd/yugao/tui_nudge.go": 1, "internal/tui/x.go": 1, "internal/wire/mcp_repos.go": 3, "internal/wire/agent_notify.go": 0,
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", src, 0)

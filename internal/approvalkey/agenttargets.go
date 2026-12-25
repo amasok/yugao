@@ -3,6 +3,7 @@ package approvalkey
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -65,7 +67,7 @@ func (t AgentTarget) valid() bool {
 		return false
 	case !ValidPaneID(t.Terminal), !ValidPaneID(t.Pane), t.Group <= 0, t.At.IsZero():
 		return false
-	case len(t.Socket) > maxWatchSocket || !filepath.IsAbs(t.Socket) || termsafe.String(t.Socket) != t.Socket:
+	case !validSocket(t.Socket):
 		return false
 	case len(t.Agent) > maxTargetAgent || termsafe.String(t.Agent) != t.Agent:
 		return false
@@ -130,7 +132,7 @@ func (a *AgentTargets) Set(t AgentTarget) error {
 
 // Forget drops the change's target (nil when it has none).
 func (a *AgentTargets) Forget(change string) error {
-	if _, ok := a.Target(change); !ok {
+	if _, err := os.Lstat(a.path); errors.Is(err, fs.ErrNotExist) {
 		return nil // (no file is made only to forget)
 	}
 	return a.change(func(ts []AgentTarget) ([]AgentTarget, bool) {
@@ -146,7 +148,7 @@ func (a *AgentTargets) change(fn func([]AgentTarget) ([]AgentTarget, bool)) (err
 	defer func() { err = hidePath(err) }()
 	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
-		return err
+		return i18n.Errorf(tTargetsInRepo, shown(a.path))
 	}
 	dir := filepath.Dir(a.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -171,20 +173,47 @@ func (a *AgentTargets) change(fn func([]AgentTarget) ([]AgentTarget, bool)) (err
 	return a.write(ts)
 }
 
-// read is the file's targets, those not of their form left out, one for each change; none
-// when the file is not there, a link, not the user's, writable by others, too large or not
-// of its form.
-func (a *AgentTargets) read() []AgentTarget {
+// maxTargetsAgain is how often a file replaced while it was read is read again.
+const maxTargetsAgain = 100
+
+var (
+	errTargetsSwapped = errors.New("approvalkey: the file of the chosen screens was replaced")
+	errTargetsLarge   = errors.New("approvalkey: the file of the chosen screens is too large")
+)
+
+// bytes is what the file holds, once looked at: errTargetsSwapped when it was replaced
+// meanwhile.
+func (a *AgentTargets) bytes() ([]byte, error) {
 	dir := filepath.Dir(a.path)
-	if fi, err := os.Lstat(dir); err != nil || checkDirAs(tTargetsWhat, dir, fi, a.uid) != nil {
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDirAs(tTargetsWhat, dir, fi, a.uid); err != nil {
+		return nil, err
+	}
+	if fi, err = os.Lstat(a.path); err != nil {
+		return nil, err
+	}
+	if err := checkFileAs(tTargetsWhat, a.path, fi, a.uid); err != nil {
+		return nil, err
+	}
+	return readChecked(tTargetsWhat, a.path, fi, a.uid, maxAgentTargetsDoc, errTargetsSwapped, errTargetsLarge)
+}
+
+// read is the file's targets, those not of their form left out, one for each change; none
+// when the file is not there, inside a repository, a link, not the user's, writable by
+// others, too large or not of its form.
+func (a *AgentTargets) read() []AgentTarget {
+	if (&Key{path: a.path, inside: a.inside, uid: a.uid}).checkPlace() != nil {
 		return nil
 	}
-	fi, err := os.Lstat(a.path)
-	if err != nil || checkFileAs(tTargetsWhat, a.path, fi, a.uid) != nil {
-		return nil
+	b, err := a.bytes()
+	// A write puts another file in its place: read as none, the user's choice would give way
+	// to the nearest agent.
+	for n := 0; errors.Is(err, errTargetsSwapped) && n < maxTargetsAgain; n++ {
+		b, err = a.bytes()
 	}
-	errBig := errors.New("too large")
-	b, err := readChecked(tTargetsWhat, a.path, fi, a.uid, maxAgentTargetsDoc, errBig, errBig)
 	if err != nil {
 		return nil
 	}

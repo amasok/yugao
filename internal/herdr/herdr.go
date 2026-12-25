@@ -453,7 +453,7 @@ func cut(s string) string {
 // ValidSocket reports whether s may be a server's socket: an absolute path of at most 256
 // bytes with no control character.
 func ValidSocket(s string) bool {
-	return len(s) <= maxSocket && filepath.IsAbs(s) && termsafe.String(s) == s
+	return len(s) <= maxSocket && filepath.IsAbs(s) && termsafe.String(s) == s && !strings.ContainsAny(s, "\r\n\t")
 }
 
 // ValidID reports whether s may be an id of herdr's: at most 64 letters, digits and : _ -,

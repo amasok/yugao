@@ -225,6 +225,9 @@ func TestNudgeAskAndLook(t *testing.T) {
 	if l := look(b); l != (NudgeLook{Over: true, Got: true}) {
 		t.Errorf("given back by the agent: %+v", l)
 	}
+	if l := look(a); l != (NudgeLook{Over: true, Got: true}) {
+		t.Errorf("a round before one given back: %+v", l)
+	}
 
 	ask := func() NudgeAsk {
 		t.Helper()

@@ -107,7 +107,19 @@ type nudgePut struct {
 	pane     Pane
 	busy     bool // the agent has worked since before it was put
 	worked   bool // the agent was seen to begin to work since
+
+	// later are the asks of the same change and kind since, which got no line because this
+	// one is there: it tells of them too, so it is taken when any of them is.
+	later []nudgeLater
 }
+
+type nudgeLater struct {
+	ask NudgeAsk
+	see NudgeSee
+}
+
+// maxNudgeLater is how many of a line's later asks are kept, the newest.
+const maxNudgeLater = 20
 
 type nudgeLooked struct {
 	at   time.Time
@@ -261,6 +273,7 @@ func (d *NudgeDesk) step(ctx context.Context, it *nudgeItem) (NudgeNews, bool) {
 	case NudgeStepOver:
 		return d.done(it, NudgeReceived, nil, nil)
 	case NudgeStepHold, NudgeStepSoon:
+		it.frees = 0
 		if until.Before(it.next) {
 			it.next = until
 		}
@@ -274,6 +287,7 @@ func (d *NudgeDesk) step(ctx context.Context, it *nudgeItem) (NudgeNews, bool) {
 		return d.done(it, d.o.Missing, nil, nil)
 	}
 	if put, ok := d.unanswered(ctx, it.ask); ok {
+		d.tells(put, it)
 		return d.done(it, NudgeUnanswered, &nudgeAim{server: "", pane: put.pane}, nil)
 	}
 	if it.aim != nil {
@@ -292,14 +306,46 @@ func (d *NudgeDesk) turn(ctx context.Context, it *nudgeItem, now time.Time) (Nud
 	if look.Closed {
 		_ = d.o.Targets.Forget(it.ask.Change)
 	}
-	step, until := NudgeNext(it.ask, look, d.o.Watches(), now)
+	ws := d.o.Watches()
+	step, until := NudgeNext(it.ask, look, ws, now)
+	if look.Got || look.Closed || NudgeTaken(it.ask, ws, now) {
+		d.drop(keyOf(it.ask), nil) // (what an earlier line told of went with it)
+	}
 	return step, until, true
+}
+
+// drop forgets the line put for k: any (at nil), or the one put at at.
+func (d *NudgeDesk) drop(k nudgeKey, at *time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if p, ok := d.pasted[k]; !ok || at != nil && !p.at.Equal(*at) {
+		return
+	}
+	delete(d.pasted, k)
+	d.order = slices.DeleteFunc(d.order, func(o nudgeKey) bool { return o == k })
+}
+
+// tells notes that the line p stands for it too.
+func (d *NudgeDesk) tells(p nudgePut, it *nudgeItem) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	k := keyOf(it.ask)
+	now, ok := d.pasted[k]
+	if !ok || !now.at.Equal(p.at) {
+		return
+	}
+	now.later = append(slices.Clone(now.later), nudgeLater{it.ask, it.see})
+	now.later = now.later[max(0, len(now.later)-maxNudgeLater):]
+	d.pasted[k] = now
 }
 
 // turnCome is the line's turn, first come: the screen is decided, and the line put, or its
 // agent waited for while it works.
 func (d *NudgeDesk) turnCome(ctx context.Context, it *nudgeItem, now time.Time) (NudgeNews, bool) {
-	t := d.target(it.ask.Change)
+	t, err := d.target(it.ask.Change)
+	if err != nil {
+		return d.done(it, NudgeFailed, nil, err)
+	}
 	list, err := d.o.Panes.List(ctx, false)
 	if err != nil {
 		return d.done(it, nudgeWhyOf(err), nil, err)
@@ -393,7 +439,10 @@ func (d *NudgeDesk) wait(ctx context.Context, it *nudgeItem, now time.Time) (Nud
 		return NudgeNews{}, false
 	}
 	it.frees = 0
-	t := d.target(it.ask.Change)
+	t, err := d.target(it.ask.Change)
+	if err != nil {
+		return NudgeNews{}, false // (not read this time)
+	}
 	b, why, err := d.refind(ctx, it, t)
 	switch why {
 	case NudgeReady:
@@ -420,7 +469,11 @@ func (d *NudgeDesk) wait(ctx context.Context, it *nudgeItem, now time.Time) (Nud
 
 // again finds the screen waited for in the list, after looks that failed.
 func (d *NudgeDesk) again(ctx context.Context, it *nudgeItem) (NudgeNews, bool) {
-	b, why, err := d.refind(ctx, it, d.target(it.ask.Change))
+	t, err := d.target(it.ask.Change)
+	if err != nil {
+		return NudgeNews{}, false
+	}
+	b, why, err := d.refind(ctx, it, t)
 	switch why {
 	case NudgeReady:
 		d.mu.Lock()
@@ -586,28 +639,28 @@ func (d *NudgeDesk) queued(ctx context.Context, ask NudgeAsk, terminal string) b
 // taken reports whether an agent has what the line p told of (or the change is closed), and
 // drops p then.
 func (d *NudgeDesk) taken(ctx context.Context, p nudgePut) bool {
-	got := NudgeTaken(p.ask, d.o.Watches(), d.o.Clock.Now())
-	if !got && p.see != nil {
-		look, err := p.see(ctx, p.ask)
-		got = err == nil && (look.Got || look.Closed)
-	}
-	if got {
-		d.mu.Lock()
-		k := keyOf(p.ask)
-		if d.pasted[k].at.Equal(p.at) {
-			delete(d.pasted, k)
-			d.order = slices.DeleteFunc(d.order, func(o nudgeKey) bool { return o == k })
+	ws, now := d.o.Watches(), d.o.Clock.Now()
+	for _, a := range append([]nudgeLater{{p.ask, p.see}}, p.later...) {
+		got := NudgeTaken(a.ask, ws, now)
+		if !got && a.see != nil {
+			look, err := a.see(ctx, a.ask)
+			got = err == nil && (look.Got || look.Closed)
 		}
-		d.mu.Unlock()
+		if got {
+			d.drop(keyOf(p.ask), &p.at)
+			return true
+		}
 	}
-	return got
+	return false
 }
 
-func (d *NudgeDesk) target(change review.ChangeID) *NudgeTarget {
-	if t, ok := d.o.Targets.Target(change); ok {
-		return &t
+// target is the user's choice for the change (nil: none).
+func (d *NudgeDesk) target(change review.ChangeID) (*NudgeTarget, error) {
+	t, ok, err := d.o.Targets.Target(change)
+	if err != nil || !ok {
+		return nil, err
 	}
-	return nil
+	return &t, nil
 }
 
 // say is news of it that goes on, when it is not what was said last.
@@ -624,12 +677,13 @@ func (d *NudgeDesk) say(it *nudgeItem, why NudgeWhy, a *nudgeAim) (NudgeNews, bo
 
 // done ends it, with news unless it was put aside meanwhile and nothing was put.
 func (d *NudgeDesk) done(it *nudgeItem, why NudgeWhy, a *nudgeAim, err error) (NudgeNews, bool) {
-	cur := d.current(it)
+	d.mu.Lock()
+	k := keyOf(it.ask)
+	cur := !d.stopped && d.items[k] == it
 	if cur {
-		d.mu.Lock()
-		delete(d.items, keyOf(it.ask))
-		d.mu.Unlock()
+		delete(d.items, k)
 	}
+	d.mu.Unlock()
 	n := d.news(it.ask, why, a, err)
 	n.Done = true
 	return n, cur || why == NudgePasted || why == NudgeSent || why == NudgeMaybe
@@ -669,7 +723,8 @@ type NudgeView struct {
 	// Before: the line put before for the same is not taken yet.
 	Before bool
 
-	aim nudgeAim
+	aim    nudgeAim
+	target *NudgeTarget
 }
 
 // View decides anew where ask's line would go. It puts nothing.
@@ -681,11 +736,7 @@ func (d *NudgeDesk) View(ctx context.Context, ask NudgeAsk) NudgeView {
 
 func (d *NudgeDesk) view(ctx context.Context, ask NudgeAsk) NudgeView {
 	v := NudgeView{Ask: ask}
-	fail := func(why NudgeWhy, err error) NudgeView {
-		n := d.news(ask, why, aimed(v.aim), err)
-		v.Why, v.Pane, v.Err = why, n.Pane, n.Err
-		return v
-	}
+	fail := func(why NudgeWhy, err error) NudgeView { return d.viewed(v, why, err) }
 	if d.o.Panes == nil {
 		return fail(d.o.Missing, nil)
 	}
@@ -694,18 +745,34 @@ func (d *NudgeDesk) view(ctx context.Context, ask NudgeAsk) NudgeView {
 	if err != nil {
 		return fail(nudgeWhyOf(err), err)
 	}
-	t := d.target(ask.Change)
+	t, err := d.target(ask.Change)
+	if err != nil {
+		return fail(NudgeFailed, err)
+	}
 	a, _, why, err := d.find.aim(ctx, ask, t, list)
-	v.aim = a
+	v.aim, v.target = a, t
 	if why != NudgeReady {
 		return fail(why, err)
 	}
-	v.Unsure = a.pane.Agent == "" || a.pane.Status == PaneUnknown
+	return d.viewOn(v)
+}
+
+// viewed is v with why, and its screen as it is shown.
+func (d *NudgeDesk) viewed(v NudgeView, why NudgeWhy, err error) NudgeView {
+	n := d.news(v.Ask, why, aimed(v.aim), err)
+	v.Why, v.Pane, v.Err = why, n.Pane, n.Err
+	return v
+}
+
+// viewOn is v by the screen of its aim as it is.
+func (d *NudgeDesk) viewOn(v NudgeView) NudgeView {
+	v.Unsure = v.aim.pane.Agent == "" || v.aim.pane.Status == PaneUnknown
 	v.Enter = d.o.Enter && !v.Unsure
-	if v.Text, err = NudgeText(i18n.Default(), ask, v.Enter); err != nil {
-		return fail(NudgeFailed, err)
+	var err error
+	if v.Text, err = NudgeText(i18n.Default(), v.Ask, v.Enter); err != nil {
+		return d.viewed(v, NudgeFailed, err)
 	}
-	return fail(d.find.gate(ask, a, t, true), nil)
+	return d.viewed(v, d.find.gate(v.Ask, v.aim, v.target, true), nil)
 }
 
 // Paste puts the line of shown, a View the user pressed y on. All is decided anew: when the
@@ -727,21 +794,38 @@ func (d *NudgeDesk) Paste(ctx context.Context, shown NudgeView, see NudgeSee) (N
 		return end(now.Why, nil)
 	}
 	a := now.aim
-	if !a.same(shown.aim) || a.pane.Status != shown.aim.pane.Status || now.Text != shown.Text || now.Enter != shown.Enter {
+	if !a.same(shown.aim) || a.pane.Status != shown.aim.pane.Status || now.Text != shown.Text || now.Enter != shown.Enter || now.Before != shown.Before {
 		return end(NudgeChanged, nil)
+	}
+	// It may have been taken, or taken back, since it was shown.
+	stop := func(why NudgeWhy, err error) (NudgeNews, NudgeView) {
+		now = d.viewed(now, why, err)
+		return end(why, err)
+	}
+	if see != nil {
+		look, err := see(ctx, shown.Ask)
+		if err != nil {
+			return stop(NudgeFailed, err)
+		}
+		if look.Over || look.Got || look.Closed {
+			return stop(NudgeReceived, nil)
+		}
 	}
 	if a.pane.Agent != "" { // (a screen with no agent has no state to look at)
 		last, err := d.o.Panes.Look(ctx, a.server, a.pane.ID)
 		if err != nil {
-			return end(nudgeWhyOf(err), err)
+			return stop(nudgeWhyOf(err), err)
 		}
 		if last.Terminal != a.pane.Terminal || last.Agent != a.pane.Agent {
-			return end(NudgeGone, nil)
+			return stop(NudgeGone, nil)
 		}
-		if last.Status == PaneBlocked {
-			return end(NudgeBlocked, nil)
+		was := a.pane.Status
+		now.aim.pane = seenNow(a.pane, last)
+		now = d.viewOn(now)
+		if now.Why != NudgeReady {
+			return end(now.Why, nil)
 		}
-		if last.Status != a.pane.Status {
+		if last.Status != was {
 			return end(NudgeChanged, nil)
 		}
 	}
@@ -753,7 +837,12 @@ func (d *NudgeDesk) Paste(ctx context.Context, shown NudgeView, see NudgeSee) (N
 	}
 	why, err := d.put(ctx, shown.Ask, see, a, now.Text, now.Enter)
 	if why == NudgePasted || why == NudgeSent || why == NudgeMaybe {
-		d.Cancel(shown.Ask.Change, shown.Ask.Kind)
+		d.mu.Lock()
+		// (one begun while it was put is for something else, and goes on)
+		if it := d.items[keyOf(shown.Ask)]; it != nil && it.ask.Round == shown.Ask.Round && it.ask.Request == shown.Ask.Request {
+			delete(d.items, keyOf(shown.Ask))
+		}
+		d.mu.Unlock()
 	}
 	return end(why, err)
 }
@@ -923,7 +1012,7 @@ func (d *NudgeDesk) ChoosePane(ctx context.Context, ask NudgeAsk, p NudgePane) (
 	if err != nil {
 		return NudgePane{}, err
 	}
-	if front.Group <= 0 {
+	if front.Group <= 0 || front.Group == d.o.Self.Group { // (yugao's own, moved since its start)
 		return NudgePane{}, ErrNudgeNoPick
 	}
 	if err := d.o.Targets.Set(NudgeTarget{Change: ask.Change, Kind: d.o.Kind, Server: list.Server, Terminal: pane.Terminal,
@@ -940,7 +1029,10 @@ func (d *NudgeDesk) ChoosePane(ctx context.Context, ask NudgeAsk, p NudgePane) (
 }
 
 // Picked reports whether the user chose a screen for the change.
-func (d *NudgeDesk) Picked(change review.ChangeID) bool { return d.target(change) != nil }
+func (d *NudgeDesk) Picked(change review.ChangeID) bool {
+	t, err := d.target(change)
+	return err == nil && t != nil
+}
 
 // Forget drops the user's choice for the change (it is closed, or the user goes back to the
 // nearest).

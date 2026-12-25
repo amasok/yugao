@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -75,10 +76,14 @@ const (
 // WatchTerminal is pane and socket as a record may keep them: both "" when either is not of
 // its form (ValidPaneID; an absolute path of at most 256 bytes that can be shown).
 func WatchTerminal(pane, socket string) (string, string) {
-	if !ValidPaneID(pane) || len(socket) > maxWatchSocket || !filepath.IsAbs(socket) || termsafe.String(socket) != socket {
+	if !ValidPaneID(pane) || !validSocket(socket) {
 		return "", ""
 	}
 	return pane, socket
+}
+
+func validSocket(s string) bool {
+	return len(s) <= maxWatchSocket && filepath.IsAbs(s) && termsafe.String(s) == s && !strings.ContainsAny(s, "\r\n\t")
 }
 
 // ValidPaneID reports whether s may be a terminal's id of a screen: at most 64 letters,

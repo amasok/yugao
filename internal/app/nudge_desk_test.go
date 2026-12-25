@@ -108,9 +108,12 @@ func (fakePlaces) Within(dir, folder string) bool { return strings.HasPrefix(fol
 
 type memTargets map[review.ChangeID]NudgeTarget
 
-func (m memTargets) Target(c review.ChangeID) (NudgeTarget, bool) { t, ok := m[c]; return t, ok }
-func (m memTargets) Set(t NudgeTarget) error                      { m[t.Change] = t; return nil }
-func (m memTargets) Forget(c review.ChangeID) error               { delete(m, c); return nil }
+func (m memTargets) Target(c review.ChangeID) (NudgeTarget, bool, error) {
+	t, ok := m[c]
+	return t, ok, nil
+}
+func (m memTargets) Set(t NudgeTarget) error        { m[t.Change] = t; return nil }
+func (m memTargets) Forget(c review.ChangeID) error { delete(m, c); return nil }
 func (m memTargets) All() []NudgeTarget {
 	var out []NudgeTarget
 	for _, t := range m {

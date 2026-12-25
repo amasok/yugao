@@ -107,14 +107,17 @@ type NudgeTarget struct {
 
 // NudgeTargets keeps the user's choices.
 type NudgeTargets interface {
-	Target(change review.ChangeID) (NudgeTarget, bool)
+	// Target is the change's; an error: whether there is one is not known, and the nearest
+	// is not to be taken instead.
+	Target(change review.ChangeID) (NudgeTarget, bool, error)
 	All() []NudgeTarget
 	Set(t NudgeTarget) error
 	Forget(change review.ChangeID) error
 }
 
 // NudgeSelf is where yugao itself runs: in the terminal program (Inside), on the screen it
-// was told at its start, with its own process group (0: not known).
+// was told at its start, with its own process group (0: not known). Group is given outside
+// too: the screen it is in front of is yugao's own, whatever its id, and nothing is put there.
 type NudgeSelf struct {
 	Inside bool
 	Pane   string
@@ -314,7 +317,7 @@ func (f nudgeFind) picked(ctx context.Context, ask NudgeAsk, t NudgeTarget, list
 	if front.Group == 0 {
 		return a, nil, NudgeShell, nil
 	}
-	if front.Group != t.Group {
+	if front.Group != t.Group || front.Group == f.self.Group {
 		return a, nil, NudgeGone, nil
 	}
 	return a, nil, NudgeReady, nil

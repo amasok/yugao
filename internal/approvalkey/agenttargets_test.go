@@ -204,6 +204,52 @@ func TestAttackAgentTargetsSetRefused(t *testing.T) {
 	if err := in.Set(aTarget(1)); err == nil {
 		t.Error("written inside a repository")
 	}
+	// Nor read, when one is there.
+	if err := NewAgentTargets(in.path, NoRepo()).Set(aTarget(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := in.Target(changeID(1)); ok || len(in.All()) != 0 {
+		t.Error("read inside a repository")
+	}
+}
+
+// The targets are read whole while others write, and one forgotten meanwhile is gone.
+func TestAgentTargetsReadWhileWritten(t *testing.T) {
+	t.Parallel()
+	a, p := newTargets(t)
+	for n := range 8 {
+		if err := a.Set(aTarget(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	for n := range 8 {
+		mine := NewAgentTargets(p, NoRepo())
+		wg.Go(func() {
+			if err := mine.Set(aTarget(100 + n)); err != nil {
+				t.Error(err)
+			}
+			if err := mine.Forget(changeID(n)); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			for range 50 {
+				if len(NewAgentTargets(p, NoRepo()).All()) < 8 {
+					t.Error("read as fewer than there are")
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for n := range 8 {
+		if _, ok := a.Target(changeID(n)); ok {
+			t.Errorf("%d is not forgotten", n)
+		}
+	}
+	if n := len(a.All()); n != 8 {
+		t.Errorf("%d targets, want 8", n)
+	}
 }
 
 func TestAgentTargetsConcurrent(t *testing.T) {

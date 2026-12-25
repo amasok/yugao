@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/workspace"
 )
 
 // NudgeDesk is what puts the line in an agent's terminal for a TUI started in dir, as cfg's
@@ -56,7 +57,7 @@ func NudgeDesk(ctx context.Context, dir string, cfg settings.Config, opts ...Opt
 	log := watchReaderOf(o)
 	d := app.NudgeDeskOptions{
 		Places:  repoPlaces{},
-		Targets: agentTargets{approvalkey.NewAgentTargets(filepath.Join(state, approvalkey.AgentTargetsFile), approvalkey.NoRepo())},
+		Targets: agentTargets{path: filepath.Join(state, approvalkey.AgentTargetsFile), reg: reg, here: here},
 		Watches: log.Watches,
 		Clock:   app.SystemClock{},
 		Enter:   cfg.Agent.NotifyMode() == settings.NotifySubmit,
@@ -73,8 +74,9 @@ func NudgeDesk(ctx context.Context, dir string, cfg settings.Config, opts ...Opt
 	default:
 		d.Kind = at.kind
 		d.Panes = herdrPanes{c: herdr.New(o.env, o.home), socket: at.socket}
+		d.Self.Group = ownGroup()
 		if at.inside {
-			d.Self = app.NudgeSelf{Inside: true, Pane: env.Get(o.env, "HERDR_PANE_ID"), Group: ownGroup()}
+			d.Self.Inside, d.Self.Pane = true, env.Get(o.env, "HERDR_PANE_ID")
 		}
 	}
 	return app.NewNudgeDesk(d), refused
@@ -168,8 +170,12 @@ func (h herdrPanes) List(ctx context.Context, names bool) (app.PaneList, error) 
 		}
 		at[s.Terminal] = len(out.Panes)
 		p := paneOf(s)
-		// The list of the agents is what says that one is there.
-		p.Agent, p.Status = "", app.PaneUnknown
+		// The list of the agents is what says that one is there; one that waits for an answer
+		// is still not to be written to.
+		p.Agent = ""
+		if p.Status != app.PaneBlocked {
+			p.Status = app.PaneUnknown
+		}
 		out.Panes = append(out.Panes, p)
 	}
 	for i := range out.Panes {
@@ -244,22 +250,58 @@ func herdrErr(err error) error {
 }
 
 // agentTargets makes approvalkey's record an app.NudgeTargets.
-type agentTargets struct{ a *approvalkey.AgentTargets }
+// The file may be inside none of
+// the registered repositories, their work trees, nor the one the TUI started in, where an
+// agent in a sandbox could write it: looked at anew at every use.
+type agentTargets struct {
+	path string
+	reg  *workspace.Registry
+	here func() ([]string, bool) // placesOf's (nil: in no repository)
+}
 
 var _ app.NudgeTargets = agentTargets{}
 
-func (t agentTargets) Target(change review.ChangeID) (app.NudgeTarget, bool) {
-	r, ok := t.a.Target(string(change))
+func (t agentTargets) file() (*approvalkey.AgentTargets, error) {
+	es, err := t.reg.Load()
+	if err != nil {
+		return nil, i18n.Errorf(tApproveNoRegistry)
+	}
+	inside := entriesInside(es)
+	dirs, _, ok := registeredWorktrees(es)
+	if ok && t.here != nil {
+		var here []string
+		here, ok = t.here()
+		dirs = append(dirs, here...)
+	}
 	if !ok {
-		return app.NudgeTarget{}, false
+		return nil, i18n.Errorf(tApproveNoPlaces)
+	}
+	for _, d := range dirs {
+		inside = append(inside, approvalkey.Inside{Common: d})
+	}
+	return approvalkey.NewAgentTargets(t.path, inside), nil
+}
+
+func (t agentTargets) Target(change review.ChangeID) (app.NudgeTarget, bool, error) {
+	a, err := t.file()
+	if err != nil {
+		return app.NudgeTarget{}, false, err
+	}
+	r, ok := a.Target(string(change))
+	if !ok {
+		return app.NudgeTarget{}, false, nil
 	}
 	n, err := targetOf(r)
-	return n, err == nil
+	return n, err == nil, nil
 }
 
 func (t agentTargets) All() []app.NudgeTarget {
+	a, err := t.file()
+	if err != nil {
+		return nil // (only a mark in the list)
+	}
 	var out []app.NudgeTarget
-	for _, r := range t.a.All() {
+	for _, r := range a.All() {
 		if n, err := targetOf(r); err == nil {
 			out = append(out, n)
 		}
@@ -268,11 +310,21 @@ func (t agentTargets) All() []app.NudgeTarget {
 }
 
 func (t agentTargets) Set(n app.NudgeTarget) error {
-	return t.a.Set(approvalkey.AgentTarget{Change: string(n.Change), Kind: n.Kind, Socket: n.Server, Terminal: n.Terminal,
+	a, err := t.file()
+	if err != nil {
+		return err
+	}
+	return a.Set(approvalkey.AgentTarget{Change: string(n.Change), Kind: n.Kind, Socket: n.Server, Terminal: n.Terminal,
 		Pane: n.Pane, Agent: n.Agent, Folder: n.Folder, Group: n.Group, At: n.At})
 }
 
-func (t agentTargets) Forget(change review.ChangeID) error { return t.a.Forget(string(change)) }
+func (t agentTargets) Forget(change review.ChangeID) error {
+	a, err := t.file()
+	if err != nil {
+		return err
+	}
+	return a.Forget(string(change))
+}
 
 func targetOf(r approvalkey.AgentTarget) (app.NudgeTarget, error) {
 	id, err := review.ParseChangeID(r.Change)

@@ -125,6 +125,7 @@ func TestServerNotRunning(t *testing.T) {
 		"relative": {`{"running":true,"socket":"herdr.sock"}`, ErrAnswer},
 		"long":     {`{"running":true,"socket":"/` + strings.Repeat("a", 256) + `"}`, ErrAnswer},
 		"control":  {`{"running":true,"socket":"/a\u001b[1m"}`, ErrAnswer},
+		"lines":    {`{"running":true,"socket":"/a\nb"}`, ErrAnswer},
 		"broken":   {`{"running":tr`, ErrAnswer},
 	} {
 		t.Run(name, func(t *testing.T) {
