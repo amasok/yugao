@@ -39,11 +39,26 @@ type fakeRepo struct {
 	started  []app.CommentInput
 	readOnly bool
 	takes    int
+	base     string // the diff's base ("": "b")
+	prErr    error  // ChangeOfPR's
+	readErr  error  // Read's
+}
+
+const fakeHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+func (f *fakeRepo) baseOID() string {
+	if f.base == "" {
+		return "b"
+	}
+	return f.base
 }
 
 func (f *fakeRepo) Read(_ context.Context, repo string, fn func(Reader) error) error {
 	if !strings.EqualFold(repo, "acme/api") {
 		return refuse(KindNotRegistered)
+	}
+	if f.readErr != nil {
+		return f.readErr
 	}
 	return fn(f)
 }
@@ -55,11 +70,14 @@ func (f *fakeRepo) ChangeOfPR(_ context.Context, _ string, n int) (app.PRChange,
 	if n != 7 {
 		return app.PRChange{}, app.ErrChangeNotFound
 	}
+	if f.prErr != nil {
+		return app.PRChange{}, f.prErr
+	}
 	return app.PRChange{ID: "ch_1", ReadOnly: f.readOnly}, nil
 }
 
 func (f *fakeRepo) Summary(context.Context, actor.Actor, string) (readmodel.ChangeSummary, error) {
-	return readmodel.ChangeSummary{BaseOID: "b", HeadOID: strings.Repeat("a", 40)}, nil
+	return readmodel.ChangeSummary{BaseOID: f.baseOID(), HeadOID: fakeHead}, nil
 }
 
 func (f *fakeRepo) Threads(context.Context, actor.Actor, string, app.ThreadFilter) ([]readmodel.Thread, error) {
@@ -98,7 +116,7 @@ func (f *fakeRepo) RawDiff(context.Context, string) (app.RawDiff, error) {
 	if f.hold != nil {
 		<-f.hold
 	}
-	return app.RawDiff{BaseOID: "b", HeadOID: strings.Repeat("a", 40), Files: f.files}, nil
+	return app.RawDiff{BaseOID: f.baseOID(), HeadOID: fakeHead, Files: f.files}, nil
 }
 
 func (f *fakeRepo) StartThread(_ context.Context, by actor.Actor, in app.CommentInput) (review.Thread, review.Message, error) {

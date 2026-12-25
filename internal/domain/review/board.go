@@ -25,6 +25,9 @@ type CrossChange struct {
 	// changes, MaxChangesBy of them at most.
 	HeadOID, PRHeadOID string
 	ChangesBy          []string
+	// PRBase is the name of the base GitHub has for the pull request as last synced (""
+	// when not known): another than Base is a base GitHub changed (#367, RemoteBase).
+	PRBase string
 	// NewBy and NewAt are DashCount's.
 	NewBy string
 	NewAt time.Time

@@ -97,7 +97,8 @@ func TestApprovalListTextReview(t *testing.T) {
 			{ID: string(id), Role: "theirs", State: "open", Turn: "user", Title: "ログインの失敗を数える", CreatedBy: "agent:cli", CreatedAt: at,
 				HeadOID: head, PRNumber: 90, HasProposal: true, Proposal: review.ReviewProposal{ChangeID: id, Event: review.EventRequestChanges,
 					HeadOID: strings.Repeat("b", 40), ProposedAt: at},
-				Drafts: review.ReviewDrafts{Waiting: 4, WaitingSeen: 3, Accepted: 1, AcceptedSeen: 1}},
+				Drafts: review.ReviewDrafts{Waiting: 4, WaitingSeen: 3, Accepted: 1, AcceptedSeen: 1, UpdatedAt: at.Add(9 * time.Hour),
+					UpdatedAtSeen: at.Add(7 * time.Minute)}},
 			{ID: "chg_01J00000000000000000000AP2", Role: "mine", State: "open", Turn: "user", Title: "並び順を覚える", CreatedBy: "agent:cli",
 				CreatedAt: at.Add(time.Minute)},
 		}}}},
@@ -108,8 +109,10 @@ func TestApprovalListTextReview(t *testing.T) {
 	}
 	want := "\n" +
 		"  S  レビューを送る  #90  ログインの失敗を数える  agent:cli  12/23 01:00\n" +
-		"     案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1 ・ ほかの下書き 1 ・ ⚠ 案が古い\n"
-	if !strings.Contains(out, want) || !strings.Contains(out, "  P  PR を出す            並び順を覚える          agent:cli  12/23 01:01\n") {
+		"     案: 変更の依頼 (12/23 01:00) ・ 受け入れ待ち 3 ・ 済み 1 ・ 下書き 12/23 01:07 ・ ほかの下書き 1 ・ ⚠ 案が古い\n"
+	// (The time of the draft not handed, 10:00, is not told.)
+	if !strings.Contains(out, want) || strings.Contains(out, "10:00") ||
+		!strings.Contains(out, "  P  PR を出す            並び順を覚える          agent:cli  12/23 01:01\n") {
 		t.Errorf("out:\n%s\nwant:\n%s", out, want)
 	}
 	var b bytes.Buffer

@@ -52,6 +52,9 @@ type RemoteSender interface {
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
 	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
+	// LookLinked reads pull request prID for that request, before it is sent (found, its
+	// base's name now: #367).
+	LookLinked(ctx context.Context, v outbox.Verified, prID string) outbox.Seen
 }
 
 // PublishGit is what publishing reads of git besides Git (gitrepo.Repo).

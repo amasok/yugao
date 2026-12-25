@@ -25,6 +25,7 @@ var (
 	}
 
 	tRowAwaiting    = i18n.New("返事がまだ %d", "awaiting reply %d")
+	tRowBaseMoved   = i18n.New("⚠ base が %s に変わった", "⚠ base changed to %s")
 	tRowUnresolved  = i18n.New("未解決 %d", "open %d")
 	tRowMore        = i18n.New("ほか %d 件", "%d more")
 	tStatusTotals   = i18n.New("あなたの番・保留・失敗 %d 件 (エージェント %d・送り出し中 %d)。承認は yugao (TUI) で開きます", "Your turn, held or failed: %d (agent %d, sending %d). Approvals open in yugao (the TUI)")

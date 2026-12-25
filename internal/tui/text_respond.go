@@ -65,6 +65,12 @@ var (
 	tGhSyncing       = i18n.New(" %s 取り込み中%s", " %s pulling in%s")
 	tGhPaste         = i18n.New("   エージェントに貼る 1 行 (c で写す):", "   a line to paste to the agent (c copies it):")
 	tGhUnverified    = i18n.New("   PR の結び付きが確かめられません。B で結び直してください", "   the pull request's link cannot be checked; link it again with B")
+	// The base GitHub changed (#367, openspec/changes/stacked-prs design-tui.md 3 章; the way
+	// to follow it, b, comes with the next stage).
+	tGhBaseMoved     = i18n.New("   ⚠ base が %s に変わった (記録は %s)", "   ⚠ base changed to %s (recorded: %s)")
+	tGhBaseMovedHow  = i18n.New("base が変わったので送れません。閉じて (X)、新しい base で始め直します", "the base changed, so nothing can be sent; close it (X) and start again on the new base")
+	tGhSyncBaseMoved = i18n.New("取り込みました。GitHub で base が %s に変わっています: 送れません。閉じて (X)、新しい base で始め直します", "pulled in. The base changed to %s on GitHub: nothing can be sent; close it (X) and start again on the new base")
+	tGhListBaseMoved = i18n.New("⚠ base が変わった", "⚠ base changed")
 	tGhSyncFail      = i18n.New("   取り込めませんでした: %s", "   could not pull in: %s")
 	tGhSyncFailLast  = i18n.New("   取り込めませんでした (前回 %s): %s", "   could not pull in (last %s): %s")
 	// What was sent and whether it can be merged (rounds.go, openspec/changes/archive/2026-12-23-pr-followup
@@ -118,6 +124,7 @@ var (
 	tGhCloseOnly      = i18n.New("PR を出した変更は、PR が閉じられたときだけ閉じられます", "a published change is closed only once its pull request is closed")
 	tGhClosedWhat     = i18n.New("PR は閉じられています", "the pull request is closed")
 	tGhUnknownWhat    = i18n.New("PR の状態を確かめられません (結び付きを確かめられないため)", "the pull request's state cannot be checked (its link cannot be)")
+	tGhBaseMovedWhat  = i18n.New("GitHub で base が変わりました。GitHub の PR は開いたまま残ります", "the base changed on GitHub; the pull request stays open on GitHub")
 	tGhSendingX       = i18n.New("送り出しの途中です。終わってから X で閉じられます", "sending; X closes it once that is over")
 	tGhMergedWhat     = i18n.New("PR は merge されました", "the pull request was merged")
 	tGhCloseDiscard   = i18n.New("%s。送れていない操作を捨てて、この変更を閉じます (y/N)", "%s; discard the operations not sent and close this change? (y/N)")

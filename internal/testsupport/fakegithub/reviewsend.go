@@ -193,6 +193,6 @@ func (p *Pulls) threadMarks(q Query) answer {
 		nodes[0].(map[string]any)["pendingComments"] = map[string]any{"nodes": nonNil(pendingComments)}
 	}
 	return p.data(map[string]any{"repository": map[string]any{"pullRequest": map[string]any{"id": pr.ID, "state": pr.State,
-		"locked": p.locked[n], "headRefOid": r.HeadOID, "viewerPending": map[string]any{"nodes": nodes},
+		"locked": p.locked[n], "headRefOid": r.HeadOID, "baseRefName": p.baseOf(pr), "viewerPending": map[string]any{"nodes": nodes},
 		"reviewThreads": map[string]any{"nodes": nonNil(threads)}}}})
 }

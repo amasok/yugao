@@ -152,6 +152,8 @@ var (
 	tDiffRangeDropped = i18n.New("差分が変わったので、範囲をやめました", "the diff changed, so the range was dropped")
 	// The items of the keys' line on the diff (openspec key-hints design-screens.md 1.1〜1.4).
 	tKeyComment        = i18n.New("c コメント", "c comment")
+	tKeyDraftToSend    = i18n.New("c 送る下書き", "c draft to send")
+	tKeyAskOnly        = i18n.New("i 質問だけ", "i ask only")
 	tKeyRange          = i18n.New("V 範囲", "V range")
 	tKeyThreads        = i18n.New("}/{ スレッド", "}/{ thread")
 	tKeyFiles          = i18n.New("n/N ファイル", "n/N file")
@@ -195,6 +197,7 @@ var (
 	tDiffRangeStarted     = i18n.New("範囲: j/k で広げて c でコメント (同じ hunk の中だけ)。esc でやめる", "range: j/k widens it, c comments (within one hunk); esc cancels")
 	tDiffVOnLine          = i18n.New("差分の行の上で V を押してください", "press V on a line of the diff")
 	tDiffCOnLine          = i18n.New("差分の行の上で c を押してください (全体のコメントは C)", "press c on a line of the diff (C comments on the whole)")
+	tDiffIOnLine          = i18n.New("差分の行の上で i を押してください", "press i on a line of the diff")
 	tDiffNoCommentName    = i18n.New("このファイル名にはコメントを付けられません", "no comment on this file name")
 	tDiffNoCommentRemoved = i18n.New("前回からの範囲では、消した行にはコメントを付けられません (R で全体に)", "since last time, a removed line takes no comment (R for the whole)")
 	tDiffNoCommentOutside = i18n.New("この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)", "this line is not in the change's whole diff, so it takes no comment (R for the whole)")

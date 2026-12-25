@@ -127,11 +127,12 @@ func TestAttackDroppedPluralInEnglish(t *testing.T) {
 }
 
 // The reasons of a BranchChangedError made from GitHub strings are safe in English, for
-// every one of the four strings (repository of head, of base, head and base branch).
+// every one of the three strings (repository of head, of base, head branch). A hostile base
+// branch (case 3) is no reason any more (#367): it is refused whole, its name not shown.
 func TestAttackBranchChangedHostileInEnglish(t *testing.T) {
 	for _, h := range hostileStrings() {
-		for i := range branchCases()[1:] {
-			got := branchCases()[i+1]
+		for i := range 4 {
+			got := branchCases()[min(i+1, 3)]
 			switch i {
 			case 0:
 				got.PR.HeadRepository = h
@@ -140,11 +141,16 @@ func TestAttackBranchChangedHostileInEnglish(t *testing.T) {
 			case 2:
 				got.PR.HeadRefName = h
 			case 3:
-				got.PR.BaseRefName = h
+				got = github.PRReview{PR: github.PRDetail{ID: "PR_1", Number: 1, HeadRefName: "feat", BaseRefName: h,
+					HeadRepository: "octo/hello", BaseRepository: "octo/hello", State: review.PROpen}}
 			}
-			_, err := checkRead(got, branchLink)
+			read, err := checkRead(got, branchLink)
 			var bc *review.BranchChangedError
-			if !errors.As(err, &bc) {
+			if i == 3 {
+				if err == nil || errors.As(err, &bc) {
+					t.Fatalf("a hostile base: read %+v, %v", read.Snapshot.BaseBranch, err)
+				}
+			} else if !errors.As(err, &bc) {
 				t.Fatalf("case %d: %v", i, err)
 			}
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {

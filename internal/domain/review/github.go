@@ -370,6 +370,25 @@ func (e *BranchChangedError) Localize(l i18n.Lang) string {
 // linked (another node id).
 var ErrOtherPR = i18n.Errorf(tOtherPR)
 
+// ErrBaseMoved is a change whose pull request's base GitHub changed since it was linked
+// (#367, openspec/changes/stacked-prs design-base.md 3 章): nothing is prepared or sent for it.
+var ErrBaseMoved = i18n.Errorf(tBaseMoved)
+
+// BaseDiffers reports whether github, the base GitHub gives for a pull request, is another
+// than recorded, the base its change was linked with ("" is no base read: not another).
+func BaseDiffers(recorded, github string) bool { return github != "" && github != recorded }
+
+// RemoteBase is GitHub's base of c's pull request as the last sync read it (snap; ok false
+// before the first), when the change's base moved: a change not closed (published, or
+// another person's, open) whose pull request is open, into another base than the one the
+// change records (design-base.md 2 章). No column keeps it: it is read off the two.
+func RemoteBase(c Change, snap PRSnapshot, ok bool) (string, bool) {
+	if !ok || c.State == StateClosed || snap.State != PROpen || !BaseDiffers(c.BaseBranch, snap.BaseBranch) {
+		return "", false
+	}
+	return snap.BaseBranch, true
+}
+
 var (
 	// ErrNoPR is a pull request GitHub gave nothing for.
 	ErrNoPR = i18n.Errorf(tNoPR)
