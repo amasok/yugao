@@ -145,12 +145,13 @@ func TestOpStatesOfDone(t *testing.T) {
 	}
 }
 
-// without25 takes away what migration 25 added to the outbox (the column revoke_settled
-// and its partial index, #237), for the tests of earlier migrations that compare every
-// column and index of the outbox before and after.
+// without25 takes away what migrations 25 (the column revoke_settled and its partial index,
+// #237) and 41 (the column request_ref) added to the outbox, for the tests of earlier
+// migrations that compare every column and index of the outbox before and after.
 func without25(t *testing.T, s *Store) {
 	t.Helper()
-	if _, err := s.db.Exec(`DROP INDEX outbox_unsettled; ALTER TABLE outbox DROP COLUMN revoke_settled`); err != nil {
+	if _, err := s.db.Exec(`DROP INDEX outbox_unsettled; ALTER TABLE outbox DROP COLUMN revoke_settled;
+ALTER TABLE outbox DROP COLUMN request_ref`); err != nil {
 		t.Fatal(err)
 	}
 }

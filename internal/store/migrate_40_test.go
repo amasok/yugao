@@ -83,7 +83,7 @@ func TestMigration40KeepsOutboxAndEvents(t *testing.T) {
 	var opsBefore []outbox.Op
 	if err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		opsBefore, err = tx.OpsOfChange(review.ChangeID(chg1))
+		opsBefore, err = tx.ops(`WHERE change_id = ? ORDER BY id`, chg1) // (OpsOfChange reads a table made since)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestMigration40KeepsOutboxAndEvents(t *testing.T) {
 	var opsAfter []outbox.Op
 	if err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		opsAfter, err = tx.OpsOfChange(review.ChangeID(chg1))
+		opsAfter, err = tx.ops(`WHERE change_id = ? ORDER BY id`, chg1)
 		return err
 	}); err != nil {
 		t.Fatal(err)

@@ -178,8 +178,9 @@ var crossColumns = map[string][]string{
 		"path", "line", "cur_path", "cur_line", "proposed_at", "question"},
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
 		"created_at", "updated_at", "body"},
-	"thread_marks": {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},
-	"outbox":       {"id", "change_id", "approval_id", "approval_kind", "kind", "payload", "state", "created_at", "updated_at"},
+	"thread_marks":  {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},
+	"outbox":        {"id", "change_id", "approval_id", "approval_kind", "seq", "kind", "payload", "state", "created_at", "updated_at"},
+	"outbox_layers": {"op_id", "change_id"},
 	// How the cleanup after a merge went (crossMerged).
 	"merge_cleanups": {"change_id", "approval_id", "step", "state", "reason", "owner", "lease_until", "updated_at"},
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author", "reviewers",
@@ -712,11 +713,12 @@ func crossCounts(ctx context.Context, tx *sql.Tx, c *review.CrossChange) error {
 WHERE t.change_id = ? AND c.state = 'published' AND t.gh_awaiting = 1 AND t.hold <> 'hold'`, c.ID).Scan(&c.Awaiting); err != nil {
 		return err
 	}
-	err := tx.QueryRowContext(ctx, `SELECT `+txt("o.approval_kind", "32")+`,
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state IN ('pending', 'sending')),
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'held'),
-  (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'failed')
-FROM outbox o WHERE o.change_id = ? AND ifnull(o.approval_kind, '') <> 'artifact_pr'
+	err := tx.QueryRowContext(ctx, `WITH `+opsOfChanges("(?1)")+`
+SELECT `+txt("o.approval_kind", "32")+`,
+  (SELECT count(*) FROM ops p WHERE p.approval_id = o.approval_id AND p.state IN ('pending', 'sending', 'waiting')),
+  (SELECT count(*) FROM ops p WHERE p.approval_id = o.approval_id AND p.state = 'held'),
+  (SELECT count(*) FROM ops p WHERE p.approval_id = o.approval_id AND p.state = 'failed')
+FROM ops o WHERE ifnull(o.approval_kind, '') <> 'artifact_pr'
 ORDER BY o.created_at DESC, o.approval_id DESC LIMIT 1`, c.ID).
 		Scan(&c.ApprovalKind, &c.OpsPending, &c.OpsHeld, &c.OpsFailed)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

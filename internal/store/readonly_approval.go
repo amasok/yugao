@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,7 +19,8 @@ var approvalColumns = map[string][]string{
 	"changes": {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at", "head_branch",
 		"base_branch", "lane", "pr_number"},
 	"rounds":           {"change_id", "number", "handed_off_at", "closed_by"},
-	"outbox":           {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at", "approved_at"},
+	"outbox":           {"id", "change_id", "approval_id", "approval_kind", "seq", "kind", "payload", "state", "created_at", "approved_at"},
+	"outbox_layers":    {"op_id", "change_id"},
 	"review_proposals": {"change_id", "event", "send_mode", "reason", "head_oid", "proposed_by", "proposed_at"},
 	"gh_replies": {"change_id", "thread_id", "state", "written_by", "picked", "memo", "accepted_at", "head_oid",
 		"updated_at"},
@@ -325,7 +327,7 @@ const agentSees = `m.state = 'sent_local' AND (m.origin <> 'github' OR m.agent_v
 const listedGroup = `g.discarded_at IS NULL AND EXISTS (SELECT 1 FROM approval_group_items i
   WHERE i.group_id = g.id AND i.excluded_at IS NULL AND (i.approved_at IS NULL
     OR i.kind <> 'link_pr' AND EXISTS (SELECT 1 FROM outbox o WHERE o.change_id = i.change_id
-      AND o.approval_id = i.approval_id AND o.state IN ('pending', 'sending', 'held', 'failed'))))`
+      AND o.approval_id = i.approval_id AND o.state IN ('pending', 'sending', 'waiting', 'held', 'failed'))))`
 
 // approvalGroups reads the groups the list shows into out (at most review.MaxLiveGroups,
 // the newest first, the rest counted), each with its items, their changes' head, state
@@ -518,6 +520,20 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 	return rows.Err()
 }
 
+// opsOfChanges is the SQL (after WITH) of ops, the operations of the changes in (named
+// twice): their own, and those of a stack's merge they are a layer of, under the layer's
+// change (Tx.OpsOfChange; openspec/changes/stacked-prs design-github.md 3.2). A row of
+// outbox_layers the operation's payload does not say is none.
+func opsOfChanges(in string) string {
+	return `ops AS (
+  SELECT change_id, approval_id, approval_kind, seq, state, created_at FROM outbox WHERE change_id IN ` + in + `
+  UNION ALL SELECT l.change_id, o.approval_id, o.approval_kind, o.seq, o.state, o.created_at
+  FROM outbox_layers l JOIN outbox o ON o.id = l.op_id
+  WHERE l.change_id IN ` + in + ` AND o.change_id <> l.change_id AND o.kind = 'merge_pr' AND CASE WHEN json_valid(o.payload) THEN
+    EXISTS (SELECT 1 FROM json_each(o.payload, '$.layers') j
+      WHERE CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.change_id') = l.change_id ELSE 0 END) ELSE 0 END)`
+}
+
 // approvalOps reads the operations of changes cs as approval show's readOps judges them,
 // in two queries for all of them (not a few for each): of the latest approval, its kind,
 // counts and states (at most review.MaxApprovalLatestOps); of every approval, how many
@@ -541,19 +557,20 @@ func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate)
 		marks = append(marks, "?")
 	}
 	in := "(" + strings.Join(marks, ", ") + ")"
-	rows, err := tx.QueryContext(ctx, `WITH l AS (
+	args = append(args, args...) // opsOfChanges names them twice
+	rows, err := tx.QueryContext(ctx, `WITH `+opsOfChanges(in)+`, l AS (
   SELECT change_id, approval_id, approval_kind FROM (
     SELECT change_id, approval_id, approval_kind,
       row_number() OVER (PARTITION BY change_id ORDER BY created_at DESC, approval_id DESC) AS rn
-    FROM outbox WHERE change_id IN `+in+` AND ifnull(approval_kind, '') <> 'artifact_pr') WHERE rn = 1)
+    FROM ops WHERE ifnull(approval_kind, '') <> 'artifact_pr') WHERE rn = 1)
 SELECT `+txt("change_id", "64")+`, kind, st, np, nh, nf FROM (
   SELECT o.change_id, `+txt("l.approval_kind", "32")+` AS kind, `+txt("o.state", "16")+` AS st,
     row_number() OVER (PARTITION BY o.change_id ORDER BY o.seq) AS rn,
-    sum(o.state IN ('pending', 'sending')) OVER (PARTITION BY o.change_id) AS np,
+    sum(o.state IN ('pending', 'sending', 'waiting')) OVER (PARTITION BY o.change_id) AS np,
     sum(o.state = 'held') OVER (PARTITION BY o.change_id) AS nh,
     sum(o.state = 'failed') OVER (PARTITION BY o.change_id) AS nf
-  FROM l JOIN outbox o ON o.change_id = l.change_id AND o.approval_id = l.approval_id)
-WHERE rn <= ? ORDER BY change_id, rn`, append(args, review.MaxApprovalLatestOps)...)
+  FROM l JOIN ops o ON o.change_id = l.change_id AND o.approval_id = l.approval_id)
+WHERE rn <= ? ORDER BY change_id, rn`, append(slices.Clone(args), review.MaxApprovalLatestOps)...)
 	if err != nil {
 		return err
 	}
@@ -577,17 +594,18 @@ WHERE rn <= ? ORDER BY change_id, rn`, append(args, review.MaxApprovalLatestOps)
 		return err
 	}
 	rows.Close()
-	rows, err = tx.QueryContext(ctx, `SELECT `+txt("o.change_id", "64")+`,
-  sum(o.state IN ('pending', 'sending') OR ifnull(o.approval_kind, '') <> 'artifact_pr'),
-  max(o.state = 'sending' OR (o.state = 'pending' AND NOT EXISTS (
-    SELECT 1 FROM outbox p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
+	rows, err = tx.QueryContext(ctx, `WITH `+opsOfChanges(in)+`
+SELECT `+txt("o.change_id", "64")+`,
+  sum(o.state IN ('pending', 'sending', 'waiting') OR ifnull(o.approval_kind, '') <> 'artifact_pr'),
+  max(o.state IN ('sending', 'waiting') OR (o.state = 'pending' AND NOT EXISTS (
+    SELECT 1 FROM ops p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
       AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq))),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('pending', 'sending')),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('held', 'failed')),
-  sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('pending', 'sending')),
+  sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('pending', 'sending', 'waiting')),
   sum(ifnull(o.approval_kind, '') NOT IN ('edit_pr', 'artifact_pr') AND o.state IN ('held', 'failed')),
   sum(ifnull(o.approval_kind, '') = 'artifact_pr' AND o.state IN ('held', 'failed'))
-FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, args[:len(cs)]...)
+FROM ops o WHERE o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, args...)
 	if err != nil {
 		return err
 	}
