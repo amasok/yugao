@@ -10,7 +10,7 @@ import (
 )
 
 // What a confirmation screen shows that came from outside is a termsafe.Text
-// (openspec/changes/approval-flow design.md 2.4, docs/design/termsafe-text.md). A field
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 2.4, docs/design/termsafe-text.md). A field
 // of the screens that is a plain string is in the list below, with why it may be one: an
 // id, an oid, one of a few words the code decides, or a value that is compared as it is.
 // A string field not in the list fails: make it a Text, or say here why it is none.

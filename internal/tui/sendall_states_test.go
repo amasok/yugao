@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The states only the screen to send has (openspec/changes/approval-flow design-tui.md
+// The states only the screen to send has (openspec/changes/archive/2026-12-25-approval-flow design-tui.md
 // 4 章), each held by a test that fails without it. Those of sendKept read while it is left
 // are late_prep_test.go's and late_told_send_test.go's; kindBack and cramped are
 // approve_proposal_screen_test.go's.

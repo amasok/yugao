@@ -23,7 +23,7 @@ import (
 )
 
 // Where each kind of screen can be approved, and with what permission
-// (openspec/changes/approval-flow design.md 3 章の 2). The table is written by hand: it is not to
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 3 章の 2). The table is written by hand: it is not to
 // be made of the code's own. Who may approve is writerTable's (writer_table_test.go).
 
 // The ways a screen is approved.

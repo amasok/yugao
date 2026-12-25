@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// link_pr's screen (openspec/changes/approval-flow design.md 2.3 (a)): its fields, and what
+// link_pr's screen (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3 (a)): its fields, and what
 // is compared of GitHub and the store when it is approved.
 
 // linkReads is GitHub with one pull request to be linked.

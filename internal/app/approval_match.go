@@ -8,7 +8,7 @@ import (
 )
 
 // What an approval compares the same way whatever the kind of its screen
-// (openspec/changes/approval-flow design.md 2.3): the pull request the screen named, and a
+// (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3): the pull request the screen named, and a
 // draft the screen showed. What only one kind compares (a branch's name, a commit, the
 // base) stays in that kind's build.
 

@@ -1064,7 +1064,7 @@ func (ss *sendAllView) holdAsIs(m *Model) {
 
 // sendFlow is how the approval of the screen to send goes, of the review and of the replies
 // alike (confirm_flow.go). Only its y and the end of its approval go through there
-// (openspec/changes/approval-flow design-tui.md 4 章): it is read its own way (prepareReview,
+// (openspec/changes/archive/2026-12-25-approval-flow design-tui.md 4 章): it is read its own way (prepareReview,
 // prepareRespond, gotSendPrep), also while it is left for the diff (sendKept), where the
 // frame looks for no screen. So the fields of the reading are empty.
 func sendFlow() *confirmFlow {

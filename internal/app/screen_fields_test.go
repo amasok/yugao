@@ -15,7 +15,7 @@ import (
 )
 
 // What becomes of an approval when one field of its screen is not what the screen was made
-// with (openspec/changes/approval-flow design.md 2.3 (a)). The rows are written by hand:
+// with (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3 (a)). The rows are written by hand:
 // they are what the approvals did on 2026-12-25. A row that has to change is a change of
 // what an approval checks: it needs its own design. A field with no row fails: say what
 // becomes of it.

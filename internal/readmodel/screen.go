@@ -2,7 +2,7 @@ package readmodel
 
 // Screen is the values of one confirmation screen, what the user approves with one y (or
 // one passkey's check): a PublishPreview, RespondPreview, MergePreview, ReviewPreview,
-// EditPreview or LinkPreview (openspec/changes/approval-flow design.md 2.1). FFPreview is
+// EditPreview or LinkPreview (openspec/changes/archive/2026-12-25-approval-flow design.md 2.1). FFPreview is
 // none: a fast-forward does not pass the outbox.
 //
 // A screen is passed as a value. A pointer to one has the methods too, so the compiler

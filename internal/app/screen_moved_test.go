@@ -9,7 +9,7 @@ import (
 )
 
 // What an approval compares that no field of the screen shows: the rows of the store as
-// they are in its transaction (openspec/changes/approval-flow design.md 2.3 (a)). The fields are
+// they are in its transaction (openspec/changes/archive/2026-12-25-approval-flow design.md 2.3 (a)). The fields are
 // screen_fields_test.go's.
 
 // movedPR is a change that is no longer the one the screen was made of, whatever kind of

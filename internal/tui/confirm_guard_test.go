@@ -18,7 +18,7 @@ import (
 )
 
 // What every confirmation screen does the same with y, and how each ends with what came of
-// its approval (openspec/changes/approval-flow design-tui.md 1・3 章). The expectations are
+// its approval (openspec/changes/archive/2026-12-25-approval-flow design-tui.md 1・3 章). The expectations are
 // written by hand: they are what the screens did before they shared a frame.
 
 // guardPub is lateApprovals that also sends, counting that and the readings.
