@@ -192,6 +192,50 @@ title and the thread counts (open, addressed, resolved).
 --json prints {"changes": [...]}, each change as review start --json has it.`)
 	hfListJSON = i18n.New(`結果を JSON で出す ({"changes": [...]})`, `print the result as JSON ({"changes": [...]})`)
 
+	hReviewRestackShort = i18n.New("積み直しのコマンドを出す (読むだけ。yugao は rebase も push もしません)", "Print the commands that stack the layers again (read only: yugao runs no rebase and no push)")
+	hReviewRestackLong  = i18n.New(`PR の重なりで、下の段が変わって積み直しが要るときに、そのわけ・積み直す段と、
+打つコマンド (git fetch・git rebase・git push) を出します。
+読むだけで、store にも git にも GitHub にも書きません。コマンドを打つのは、ユーザーか、
+ユーザーに頼まれた agent です (rebase まで。push はユーザーが打ちます)。
+
+%s
+
+積み直す段は、積み直しが要るいちばん下の自分の段と、その上の自分の段です (下から順)。
+ほかの人の段は入りません。コマンドは、検査を通ったブランチ・remote の名前と oid だけで
+作り、シェルの 1 語として引用してあります。人向けの行は # で始まり、git push の行も
+# で止めてあります (そのまま流すと rebase までで止まります)。
+GitHub の head が手元のブランチの履歴に入っていない段があるとき (ほかの人が push していて、
+手元に取り込んでいない) は、積み直すとそのコミットが消えるので、コマンドを出しません。
+
+--json は {"restack": {...}} を出します: reason (わけ。積み直しが要らなければ欄なし)・
+github_ahead (GitHub の head が手元のブランチに入っていない段の位置)・
+lower (変わった下の段。from は前の head、to は今の head)・commits (下の段に入ったコミット)・
+conflicts (下の段と両方が変えているファイル)・remote・fetch・steps (position・number・head・
+onto・under_oid・github_oid・command)・push・commands (打つ順)・github (GitHub の stack の番号)。`,
+		`When a layer of a stack of pull requests is to be stacked again because the layer under it
+changed, print why, the layers to stack again and the commands to run (git fetch,
+git rebase, git push). It only reads: nothing is written to the
+store, to git or to GitHub. The commands are for the user, or an agent the user asked, to
+run (the rebase only: the user pushes).
+
+%s
+
+The layers are the lowest of one's own that is to be stacked again and one's own layers
+over it, from the bottom up. Another person's layer is never one. The commands are made
+only of branch and remote names and object ids that passed their checks, each quoted as
+one word of a shell. The lines for people begin with #, and the git push line is held
+back by a # too (run as it is, the output stops after the rebases).
+When the head on GitHub of a layer is not in the history of the branch here (someone
+pushed and it was not brought in), stacking again would lose those commits: no command
+is printed.
+
+--json prints {"restack": {...}}: reason (absent when nothing is to be stacked again),
+github_ahead (the positions of the layers whose head on GitHub is not in the branch here),
+lower (the lower layer that changed: from its head before, to its head now), commits (what
+came into it), conflicts (files both it and a layer change), remote, fetch, steps (position,
+number, head, onto, under_oid, github_oid, command), push, commands (in the order to run
+them) and github (the GitHub stack's number).`)
+
 	hReviewShowShort = i18n.New("変更を出す: 状態・説明・コミット・ファイルと、次にすること", "Show a change: its state, description, commits, files and what to do next")
 	hReviewShowLong  = i18n.New(`変更を出します: head → base・状態・どちらの番か・ラウンド・head と merge-base の oid・
 スレッドの数・説明・前のラウンドのエージェントのまとめ・コミット・変えたファイルと、

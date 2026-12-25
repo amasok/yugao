@@ -320,6 +320,102 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 	return out, nil
 }
 
+// HeadPull is a pull request whose head is a branch asked of (PullRequestsOfHead).
+type HeadPull struct {
+	Number  int
+	State   string // OPEN or MERGED
+	Base    string
+	HeadOID string // the pull request's head ("" when not of an object id's form)
+}
+
+// HeadPulls is what PullRequestsOfHead read: the pull requests, the newest first, and the
+// commit the branch is at on GitHub now ("" when it has none).
+type HeadPulls struct {
+	Pulls     []HeadPull
+	BranchOID string
+}
+
+const pullRequestsOfHeadQuery = `query PullRequestsOfHead($o: String!, $n: String!, $head: String!, $ref: String!) {
+  rateLimit { remaining resetAt cost }
+  repository(owner: $o, name: $n) {
+    ref(qualifiedName: $ref) {
+      target { oid }
+      associatedPullRequests(headRefName: $head, states: [OPEN, MERGED], orderBy: {field: CREATED_AT, direction: DESC}, first: 20) {
+        nodes { number state baseRefName headRefName headRefOid isCrossRepository }
+      }
+    }
+  }
+}`
+
+// PullRequestsOfHead reads the newest FindPage pull requests, open or merged, whose head
+// is branch head of repository owner/name itself, the newest first, and where the branch
+// is now. They are asked of the repository's own ref, so pull requests from a fork's
+// branch of the same name, which anyone may open, are not among them and cannot crowd
+// the repository's own out of the page. A branch that is gone has none (an open pull
+// request always has its branch). It is what a merge asks before it
+// goes into a branch that is itself a pull request's head (openspec/changes/stacked-prs
+// design-local.md 2 章). It reads only.
+func (c *Client) PullRequestsOfHead(ctx context.Context, owner, name, head string) (HeadPulls, error) {
+	if !ValidRepo(owner, name) || !ValidRef(head) {
+		return HeadPulls{}, fmt.Errorf("%w: pull requests to look for", ErrInvalid)
+	}
+	r, err := c.Query(ctx, pullRequestsOfHeadQuery, map[string]any{"o": owner, "n": name, "head": head, "ref": "refs/heads/" + head})
+	if err != nil {
+		return HeadPulls{}, err
+	}
+	var d struct {
+		Repo *struct {
+			Ref *struct {
+				Target *struct {
+					OID string `json:"oid"`
+				} `json:"target"`
+				PRs *struct {
+					Nodes []*struct {
+						Number  int    `json:"number"`
+						State   string `json:"state"`
+						Base    string `json:"baseRefName"`
+						Head    string `json:"headRefName"`
+						HeadOID string `json:"headRefOid"`
+						Cross   bool   `json:"isCrossRepository"`
+					} `json:"nodes"`
+				} `json:"associatedPullRequests"`
+			} `json:"ref"`
+		} `json:"repository"`
+	}
+	if err := json.Unmarshal(r.Data, &d); err != nil || d.Repo == nil || len(r.Errors) > 0 || (d.Repo.Ref != nil && d.Repo.Ref.PRs == nil) {
+		msg := "the repository's pull requests are not in the answer"
+		if len(r.Errors) > 0 {
+			msg = r.Errors[0].Message
+		}
+		return HeadPulls{}, &APIError{Status: http.StatusOK, Message: msg}
+	}
+	var out HeadPulls
+	ref := d.Repo.Ref
+	if ref == nil {
+		return out, nil // (the branch is not there)
+	}
+	if len(ref.PRs.Nodes) > FindPage {
+		return HeadPulls{}, &APIError{Status: http.StatusOK, Message: "more pull requests than asked for"}
+	}
+	if ref.Target != nil && ValidOID(ref.Target.OID) {
+		out.BranchOID = ref.Target.OID
+	}
+	for _, n := range ref.PRs.Nodes {
+		if n == nil || n.Cross || n.Head != head {
+			continue
+		}
+		if n.Number <= 0 || (n.State != "OPEN" && n.State != "MERGED") || !ValidRef(n.Base) {
+			return HeadPulls{}, &APIError{Status: http.StatusOK, Message: "a pull request found is not of its form"}
+		}
+		p := HeadPull{Number: n.Number, State: n.State, Base: n.Base}
+		if ValidOID(n.HeadOID) {
+			p.HeadOID = n.HeadOID
+		}
+		out.Pulls = append(out.Pulls, p)
+	}
+	return out, nil
+}
+
 // ValidRepo reports whether owner/name is a GitHub repository's name: owner a login (not
 // an app's), name 1-100 ASCII letters, digits, '.', '_' and '-', neither "." nor "..".
 func ValidRepo(owner, name string) bool {

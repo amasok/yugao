@@ -416,6 +416,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.TUIOpened]("HeldReason"):         true, // a word of the CLI's; always empty here
 	field[readmodel.GroupCreated]("ReasonKept"):      true, // whether the agent's reason was kept
 	field[readmodel.MergedStep]("Reason"):            true, // the kind of why a cleanup left something: dirty and the like
+	field[readmodel.StackRestack]("Reason"):          true, // why layers are to be stacked again: lower_added and the like
 	// Arrays of objects, whose fields are above.
 	field[readmodel.StatusPlanned]("Notes"):     true,
 	field[readmodel.StatusReviews]("MineNotes"): true,

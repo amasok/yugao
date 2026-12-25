@@ -73,7 +73,8 @@ type hubPR struct {
 	head, base string // the branches
 	// headOID is GitHub's head ("": the remote branch head points at).
 	headOID, baseOID string
-	baseRepo         string // "" is octo/hello
+	stack            review.StackRef // GitHub's stack it is in (none: in none)
+	baseRepo         string          // "" is octo/hello
 	state            string
 	draft, locked    bool
 
@@ -1213,7 +1214,7 @@ func commentRead(c hubComment, kind string) review.GHCommentRead {
 // readOf is what a reading of pr gives (locked).
 func (h *fakeHub) readOf(pr *hubPR, theirs bool) review.PRRead {
 	v := h.viewerNow()
-	out := review.PRRead{ReadAt: h.Now(), Complete: true, RawTitle: pr.title, RawBody: pr.body, MergeCommit: pr.mergeCommit}
+	out := review.PRRead{ReadAt: h.Now(), Complete: true, RawTitle: pr.title, RawBody: pr.body, MergeCommit: pr.mergeCommit, Stack: pr.stack}
 	s := &out.Snapshot
 	s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch = pr.number, pr.id, pr.state, pr.draft, h.headOf(pr), pr.base
 	s.ReviewDecision = pr.decision

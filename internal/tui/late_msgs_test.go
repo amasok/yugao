@@ -56,6 +56,7 @@ var lateMsgs344 = map[string]struct {
 	"watchMsg":      {byReply, "the change open, else what was shown is taken away"},
 	"revLookupMsg":  {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
 	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
+	"restackMsg":    {byAny, "put on the screen it was read for (v), on show or not"},
 	"dvMsg":         {byAny, "the store's version: every reading"},
 
 	// The repository's screen: what opens a screen or a question.
@@ -87,6 +88,7 @@ var lateMsgs344 = map[string]struct {
 	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
 	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
 	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"restackAskedMsg":   {byAny, "said anywhere; its screen (v) closed"},
 	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
 	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
 

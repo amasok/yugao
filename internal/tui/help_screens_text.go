@@ -32,6 +32,7 @@ var (
 		"            i 自分の変更で: 会話の欄 A を出しているときに、今の行について書く\n"+
 		"            a・e・x 会話の欄の提案を受け入れる・直す・捨てる  m 整形 / 生\n"+
 		"            H・esc 送る前の確認に戻る (そこから来たとき)\n"+
+		"            b 積み直す・base を合わせる (概要の b と同じ)\n"+
 		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
 		" Diff       V range  C whole comment  enter thread / open folded file  esc drop range\n"+
@@ -47,6 +48,7 @@ var (
 			"            i on your own change: write on this line (pane A shown)\n"+
 			"            a, e, x accept, edit, drop the pane's proposal  m drawn / raw\n"+
 			"            H, esc back to sending (from there)\n"+
+			"            b stack again or align the base (as overview)\n"+
 			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+
 			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
 
@@ -63,7 +65,7 @@ var (
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
-		"            b base を合わせる (GitHub で base が変わったとき。ほかの人の PR も)\n"+
+		"            b base を合わせる (GitHub で base が変わったとき。ほかの人の PR も)・積み直す (下の段が変わったとき。読むだけ)\n"+
 		"            a PR の artifacts (GitHub に付いた文書) を読む・agent に渡す (ほかの人の PR も)\n"+
 		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる\n"+
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
@@ -78,7 +80,7 @@ var (
 			"            o open the PR  X close the change (PR closed)\n"+
 			"            E rewrite title and body (check, approve; held/failed: again)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
-			"            b align the base (when GitHub changed it; others' PRs too)\n"+
+			"            b align the base (when GitHub changed it; others' PRs too), stack again (a lower layer changed; read only)\n"+
 			"            a the PR's artifacts (documents on GitHub): read, hand to the agent\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close\n"+
 			"            enter open the selected thread  n do not hand (both once its row shows)")

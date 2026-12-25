@@ -55,7 +55,7 @@ func (c *commands) review() *cobra.Command {
   yugao review request --message "Fixed both threads" --json`,
 	})
 	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
-		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk(), c.reviewRefs())
+		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk(), c.reviewRefs(), c.reviewRestack())
 	return cmd
 }
 

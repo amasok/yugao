@@ -106,6 +106,13 @@ func (c *CrossModel) dashKeys() string {
 		return hintJoin(c.lang, tKeyOpenLarge, filter, tDashKeyRepos)
 	}
 	ask := func(items []i18n.Text) []i18n.Text {
+		// (b after enter: the base to align, the layers to stack again; restack.go)
+		switch {
+		case dashBaseMoved(c.lang, r) != "":
+			items = append(items, tKeyAlign)
+		case r.Stack != nil && r.Stack.Restack != nil && r.ChangeID != "":
+			items = append(items, tKeyRestack)
+		}
 		if _, _, ok := c.dashAskRow(r); ok {
 			return append(items, tDashKeyAsk)
 		}

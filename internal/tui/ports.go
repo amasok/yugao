@@ -125,6 +125,9 @@ type Reads interface {
 	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).
 	StackMarks(ctx context.Context, viewer actor.Actor, in app.StackMarksInput) (readmodel.StackMarks, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
+	// Restack is what is to be stacked again seen from the change, and the commands
+	// (restack.go; it only reads).
+	Restack(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Restack, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)

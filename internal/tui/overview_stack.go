@@ -74,7 +74,11 @@ func stackLayerRef(x *readmodel.StackLayer) string {
 // change is in its stack, the layers under and over it, and the keys that go to them, only
 // those of a layer that is there. Under a width of 100 the short form. "" for a change in
 // no stack.
-func (m *Model) stackPosLine(w int) string {
+func (m *Model) stackPosLine(w int) string { return m.stackPos(w, true) }
+
+// stackPos is stackPosLine, with the keys J and K only where they work (keys): the
+// screen of stacking again shows the line and does not move between layers.
+func (m *Model) stackPos(w int, withKeys bool) string {
 	s := m.stackShown()
 	if s == nil {
 		return ""
@@ -132,6 +136,7 @@ func (m *Model) stackPosLine(w int) string {
 	}
 	var keys []string
 	switch {
+	case !withKeys:
 	case wide:
 		if below != nil {
 			keys = append(keys, tPosKeyDown.In(l))

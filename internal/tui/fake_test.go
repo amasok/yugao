@@ -46,6 +46,11 @@ type fakeQuery struct {
 	version atomic.Int64
 	// refsCalls counts fakeReview.SetRefs's calls.
 	refsCalls int
+	// restackEdit changes what Restack gives (restack_test.go), restackErr is its error,
+	// restackReads its reads counted.
+	restackEdit  func(*readmodel.Restack)
+	restackErr   error
+	restackReads int
 	// codes are what OriginCode and HeadCode give, codeErr their error, codeReads their
 	// reads counted (fakeQuery.code).
 	codes     map[string]readmodel.OriginCode

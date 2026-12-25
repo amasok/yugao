@@ -95,6 +95,7 @@ func (p *Pulls) clone() *Pulls {
 		owner: p.owner, name: p.name, repoID: p.repoID,
 		viewerID: p.viewerID, viewerLogin: p.viewerLogin,
 		noDrafts: p.noDrafts,
+		heads:    maps.Clone(p.heads),
 		// branch: a function of the test that set it (the caller sets it again)
 		// commit: the same (Commits; the caller sets it again)
 		prs:     slices.Clone(p.prs),

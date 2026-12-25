@@ -38,6 +38,9 @@ type Stack struct {
 	Cut    bool         `json:"cut,omitempty"`
 	Layers []StackLayer `json:"layers"` // from the top down
 	Next   StackNext    `json:"next"`
+	// Restack is what is to be stacked again seen from the layer (restack.go; nil when
+	// nothing is).
+	Restack *StackRestack `json:"restack,omitempty"`
 }
 
 // The sections a layer is in.
@@ -255,6 +258,9 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 	add := func(ch review.StackChain) {
 		// The layers from the bottom up, as the chain has them.
 		layers := make([]StackLayer, len(ch.Layers))
+		// unders: the lower head each layer is known to sit on; can: one's own open changes
+		// here (restackOf).
+		unders, can := make([]string, len(ch.Layers)), make([]bool, len(ch.Layers))
 		st := Stack{Size: len(ch.Layers), Cut: ch.Cut,
 			Trunk: termsafe.VisibleText(nodes[ch.Layers[0]].Base).Clip(256)}
 		github := nodes[ch.Layers[0]].Stack.Number
@@ -297,6 +303,14 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 					}
 				}
 				l.Stale = review.StaleOf(in)
+				can[i] = e.Mine
+				under := e.UnderOID
+				if under == "" && (!in.HasLower || in.LowerHead == e.BaseOID) {
+					under = e.BaseOID // it starts where the layer under it (or the trunk) is
+				}
+				if review.ValidOID(under) {
+					unders[i] = under
+				}
 			}
 			layers[i] = l
 		}
@@ -327,6 +341,7 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 				s.Layers = append(s.Layers, l)
 			}
 			s.Next = stackNext(entries, ch, layers, i, st.GitHub != 0)
+			s.Restack = restackOf(entries, ch, layers, unders, can, i)
 			out[key] = &s
 		}
 	}

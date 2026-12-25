@@ -41,6 +41,7 @@ var (
 	hReviewStart     = help{hReviewStartShort, hReviewStartLong}
 	hReviewList      = help{hReviewListShort, hReviewListLong}
 	hReviewShow      = help{hReviewShowShort, hReviewShowLong}
+	hReviewRestack   = help{hReviewRestackShort, hReviewRestackLong}
 	hReviewDescribe  = help{hReviewDescribeShort, hReviewDescribeLong}
 	hReviewRequest   = help{hReviewRequestShort, hReviewRequestLong}
 	hReviewWait      = help{hReviewWaitShort, hReviewWaitLong}

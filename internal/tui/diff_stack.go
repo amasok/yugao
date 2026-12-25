@@ -25,8 +25,8 @@ var (
 	tRangeLayer           = i18n.New("範囲: この段だけ (下の %s から)", "range: this layer only (from %s below)")
 	tRangeLayerBottom     = i18n.New("範囲: この段だけ (%s から)", "range: this layer only (from %s)")
 	tRangeLayerShort      = i18n.New("範囲: この段だけ", "range: this layer only")
-	tRangeLayerStale      = i18n.New("範囲: この段だけ ・ ⚠ 下の %s が変わったので、下の変更が混ざることがあります", "range: this layer only · ⚠ %s below changed, so its changes may be mixed in")
-	tRangeLayerStaleShort = i18n.New("範囲: この段だけ ・ ⚠ 下の %s が変わった", "range: this layer only · ⚠ %s below changed")
+	tRangeLayerStale      = i18n.New("範囲: この段だけ ・ ⚠ 下の %s が変わったので、下の変更が混ざることがあります ・ b", "range: this layer only · ⚠ %s below changed, so its changes may be mixed in · b")
+	tRangeLayerStaleShort = i18n.New("範囲: この段だけ ・ ⚠ 下の %s が変わった ・ b", "range: this layer only · ⚠ %s below changed · b")
 	tRangeTrunkFull       = i18n.New("範囲: [%s から全部] %s ・ 上の %s は入らない", "range: [all from %s] %s · %s above is not in it")
 	tRangeTrunkMid        = i18n.New("範囲: [%s から全部] %s", "range: [all from %s] %s")
 	tRangeTrunkShort      = i18n.New("範囲: [%s から全部]", "range: [all from %s]")
@@ -34,7 +34,7 @@ var (
 	tKeyTrunk             = i18n.New("R 土台から全部", "R all from trunk")
 	tKeyLayerOnly         = i18n.New("R この段だけ", "R this layer only")
 
-	tDiffLayerStale   = i18n.New("⚠ 下の %s が変わったので、下の変更が混ざることがあります", "⚠ %s below changed, so its changes may be mixed in")
+	tDiffLayerStale   = i18n.New("⚠ 下の %s が変わったので、下の変更が混ざることがあります ・ b で積み直す", "⚠ %s below changed, so its changes may be mixed in · b stacks it again")
 	tDiffTrunkNote    = i18n.New("下の %s の分も入っています ・ コメントは %s の行にだけ書けます", "the changes of %s below are in it too · comments go on the lines of %s only")
 	tDiffTrunkShifted = i18n.New("⚠ 段がずれているので、行を入れた段の印は出しません", "⚠ the layers moved against each other, so the layer of a line is not marked")
 

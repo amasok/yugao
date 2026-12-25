@@ -106,6 +106,8 @@ var screens = []screen{
 		texts: []string{"tLinkHelp"}, label: pair{"取り込み", "Link"}},
 	{title: pair{"base を合わせる", "Aligning the base"}, open: pair{"GitHub で PR の base が変わったとき、概要かダッシュボードの `b`。", "`b` on the overview or the dashboard, when GitHub changed the pull request's base."},
 		texts: []string{"tAlignHelp"}, label: pair{"base を合わせる", "Align the base"}},
+	{title: pair{"積み直し", "Stacking again"}, open: pair{"PR の重なりで下の段が変わったとき、自分の段の概要・差分かダッシュボードの `b`。読むだけの画面です。", "`b` on the overview, the diff or the dashboard of a layer of your own, when a lower layer of the stack changed. It only reads."},
+		texts: []string{"tRestackHelp"}, label: pair{"積み直し", "Stack again"}},
 	{title: pair{"組の画面", "Group of approvals"}, open: pair{"ダッシュボードの `4 承認待ち` の `◆ 組` の帯で `enter`。", "`enter` on a `◆ group` band in the dashboard's section 4."},
 		texts: []string{"tGroupHelp", "tConfirmGroupHelp"}, label: pair{"組の画面", "Group"},
 		subs: []sub{{name: pair{"組の件", "Group item"}}}},
