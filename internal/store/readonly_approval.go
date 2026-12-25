@@ -527,11 +527,11 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 // payload does not say is none.
 func opsOfChanges(in string) string {
 	return `ops AS (
-  SELECT change_id, approval_id, approval_kind, seq, state, created_at FROM outbox WHERE change_id IN ` + in + `
-  UNION ALL SELECT l.change_id, o.approval_id, o.approval_kind, o.seq, o.state, o.created_at
+  SELECT change_id, approval_id, approval_kind, seq, state, created_at, kind, target, approved_at FROM outbox WHERE change_id IN ` + in + `
+  UNION ALL SELECT l.change_id, o.approval_id, o.approval_kind, o.seq, o.state, o.created_at, o.kind, o.target, o.approved_at
   FROM outbox_layers l JOIN outbox o ON o.id = l.op_id
   WHERE l.change_id IN ` + in + ` AND o.change_id <> l.change_id AND ` + ofLayer + `
-  UNION ALL SELECT l.change_id, d.approval_id, d.approval_kind, d.seq, d.state, d.created_at
+  UNION ALL SELECT l.change_id, d.approval_id, d.approval_kind, d.seq, d.state, d.created_at, d.kind, d.target, d.approved_at
   FROM outbox_layers l JOIN outbox o ON o.id = l.op_id JOIN outbox d ON d.approval_id = o.approval_id
   WHERE l.change_id IN ` + in + ` AND d.kind = 'delete_branch' AND d.change_id <> l.change_id AND ` + ofLayer + `)`
 }
@@ -544,11 +544,31 @@ const ofLayer = `o.kind IN ('merge_pr', 'publish_stack') AND CASE WHEN json_vali
     EXISTS (SELECT 1 FROM json_each(o.payload, '$.layers') j
       WHERE CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.change_id') = l.change_id ELSE 0 END) ELSE 0 END`
 
+// inOrderKinds are the kinds of approvals outbox.InOrder is true of, in SQL.
+const inOrderKinds = `('', 'publish_pr', 'respond_pr', 'review_pr', 'edit_pr', 'artifact_pr')`
+
+// opWaits is the SQL of operation o being kept from being sent now by p, another operation
+// of the same change (rows of opsOfChanges): outbox.WaitsFor, and p's state as outbox.NextOf
+// reads it (readonly_approval_order_test.go compares the two).
+const opWaits = `CASE WHEN ifnull(o.approval_kind, '') IN ` + inOrderKinds + ` THEN
+    p.state <> 'done' AND o.kind <> 'push_branch' AND CASE
+      WHEN p.approval_id <> o.approval_id THEN p.kind = 'push_branch' AND p.approved_at = o.approved_at
+        AND ifnull(p.approval_kind, '') IN ` + inOrderKinds + `
+      WHEN p.seq >= o.seq THEN 0
+      WHEN o.approval_kind <> 'respond_pr' OR p.kind = 'push_branch' THEN 1
+      WHEN o.kind IN ('reply_thread', 'review_body') THEN p.kind = 'pending_review'
+      WHEN o.kind = 'resolve_thread' THEN p.kind IN ('reply_thread', 'comment_pr', 'review_body')
+        AND ifnull(p.target, '') = ifnull(o.target, '')
+      WHEN o.kind = 'request_reviews' THEN p.kind IN ('reply_thread', 'comment_pr', 'review_body')
+      ELSE 0 END
+  ELSE p.approval_id = o.approval_id AND p.seq < o.seq AND p.state NOT IN ('done', 'discarded')
+    AND NOT (p.kind = 'delete_branch' AND p.state IN ('held', 'failed')) END`
+
 // approvalOps reads the operations of changes cs as approval show's readOps judges them,
 // in two queries for all of them (not a few for each): of the latest approval, its kind,
 // counts and states (at most review.MaxApprovalLatestOps); of every approval, how many
-// operations are unfinished and whether one blocks (one sending, or a pending one first
-// among the unfinished of its approval: outbox.Next).
+// operations are unfinished and whether one blocks (one sending, or a pending one that waits
+// for nothing: outbox.NextOf).
 //
 // The operations that put an artifact (artifact_pr, #387) are apart, as the app's opsState
 // has them (openspec/changes/pr-artifacts design-write.md 4 章): the latest approval is the
@@ -608,8 +628,7 @@ WHERE rn <= ? ORDER BY change_id, rn`, append(slices.Clone(args), review.MaxAppr
 SELECT `+txt("o.change_id", "64")+`,
   sum(o.state IN ('pending', 'sending', 'waiting') OR ifnull(o.approval_kind, '') <> 'artifact_pr'),
   max(o.state IN ('sending', 'waiting') OR (o.state = 'pending' AND NOT EXISTS (
-    SELECT 1 FROM ops p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
-      AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq))),
+    SELECT 1 FROM ops p WHERE p.change_id = o.change_id AND `+opWaits+`))),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('pending', 'sending')),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('held', 'failed')),
   sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('pending', 'sending', 'waiting')),

@@ -174,7 +174,7 @@ func TestAttackHeldAfterOtherChanges(t *testing.T) {
 			if r.Sent != 0 || !strings.Contains(r.Stopped, "承認したあとに内容が変わりました") || !strings.Contains(r.Stopped, tc.want) {
 				t.Errorf("send = %+v", r)
 			}
-			if got := f.states(t); got != "held,pending" {
+			if got := f.states(t); got != "held,held" {
 				t.Errorf("ops = %s", got)
 			}
 			if f.remote.writes() != 0 {

@@ -5,7 +5,6 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/github"
 )
 
 // Rewriting a pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 6 章):
@@ -48,7 +47,7 @@ func (s *Sender) PullRequestText(ctx context.Context, v outbox.Verified) outbox.
 	if err != nil {
 		s.forget(err)
 		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPRUnreadable, err.Error())}
-		if github.DeliveryOf(err) == github.NotReached {
+		if notRead(err) {
 			r.Outcome = outbox.NotSent
 		}
 		return outbox.EditSeen{Failed: &r}
@@ -87,7 +86,7 @@ func (s *Sender) UpdatePullRequest(ctx context.Context, v outbox.Verified) outbo
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(got.Date)
 	r := outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: got.Date.UTC()},

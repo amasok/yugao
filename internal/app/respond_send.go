@@ -73,6 +73,9 @@ func (p *sender) sendRespond(ctx context.Context, j sendJob) (bool, string, erro
 	}
 	// The fingerprint, made again from what is there now (6.2).
 	cur, msg, err := p.respondNow(ctx, o, approval, c, m)
+	if r, away := unreadReport(err); away {
+		return p.finish(ctx, o, r, res)
+	}
 	if err != nil {
 		return false, "", err
 	}
@@ -155,6 +158,9 @@ func (p *sender) heldBodyWhy(ctx context.Context, o outbox.Op, approval []outbox
 	switch {
 	case o.Respond != nil:
 		cur, msg, err := p.respondNow(ctx, o, approval, c, m)
+		if _, away := unreadReport(err); away {
+			return why, nil // held all the same: what else changed is not known now
+		}
 		switch {
 		case err != nil:
 			return "", err
@@ -236,7 +242,8 @@ func (p *sender) recordFound(ctx context.Context, found []outbox.FoundOp) error 
 
 // respondNow is o's payload with what is there now in place of what may change (6.2): the
 // link and the push URL, the local head, GitHub's branch, what runs on push, and o's own
-// target and draft. msg says why o is held outright (a link that does not check out).
+// target and draft. msg says why o is held outright (a link that does not check out). An
+// error that unreadReport knows is GitHub's branch not read now: o waits.
 func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.Op, c review.Change,
 	m review.RepoMeta) (outbox.RespondPayload, string, error) {
 	ap := *o.Respond
@@ -286,7 +293,10 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	}
 	// GitHub's branch: the head approved on GitHub until the push is done, the local head
 	// approved after it (the push itself may find it there already).
-	gh, found, err := p.reads.RemoteBranch(ctx, u, c.HeadBranch)
+	gh, found, err := p.respondBranch(ctx, ap, u, link, c.HeadBranch)
+	if _, away := unreadReport(err); away {
+		return cur, "", err
+	}
 	if err != nil {
 		return cur, termsafe.String(tCannotReadBranch.F(i18n.Default(), i18n.Message(i18n.Default(), err))), nil
 	}

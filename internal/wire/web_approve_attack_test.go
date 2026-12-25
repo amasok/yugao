@@ -189,7 +189,7 @@ func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
 	if r := f.send(t); r.Sent != 0 {
 		t.Fatalf("send = %+v", r)
 	}
-	if got := f.states(t); got != "held,pending" {
+	if got := f.states(t); got != "held,held" {
 		t.Fatalf("ops = %s", got)
 	}
 	pv, err := f.s.Publish.Prepare(ctx, user, f.change, true)
@@ -206,7 +206,7 @@ func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
 	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 		t.Fatalf("approve = %v", err)
 	}
-	if got := f.states(t); got != "held,pending" {
+	if got := f.states(t); got != "held,held" {
 		t.Errorf("ops after refusals = %s", got)
 	}
 	// The right screen still approves.

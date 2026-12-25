@@ -78,7 +78,7 @@ func TestSendBaseAttackGitHubMovedAway(t *testing.T) {
 	if r.Sent != 0 || !strings.Contains(r.Stopped, i18n.Message(i18n.Default(), ErrBaseNotOnGitHub)) {
 		t.Fatalf("send (base gone from GitHub) = %+v", r)
 	}
-	if got := g.states(t); got != "held,pending" {
+	if got := g.states(t); got != "held,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if g.remote.writes() != 0 {

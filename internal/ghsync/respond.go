@@ -86,7 +86,7 @@ func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
 	if err != nil {
 		s.forget(err)
 		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tThreadUnreadable, err.Error())}
-		if github.DeliveryOf(err) == github.NotReached {
+		if notRead(err) {
 			r.Outcome = outbox.NotSent
 		}
 		return outbox.Seen{Failed: &r}
@@ -149,7 +149,7 @@ func (s *Sender) lookPull(ctx context.Context, viewer outbox.Viewer, id string) 
 	if err != nil {
 		s.forget(err)
 		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPRUnreadable, err.Error())}
-		if github.DeliveryOf(err) == github.NotReached {
+		if notRead(err) {
 			r.Outcome = outbox.NotSent
 		}
 		return outbox.Seen{Failed: &r}
@@ -209,7 +209,7 @@ func (s *Sender) Reply(ctx context.Context, v outbox.Verified) outbox.Report {
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(made.Date)
 	at := made.CreatedAt
@@ -244,7 +244,7 @@ func (s *Sender) Resolve(ctx context.Context, v outbox.Verified) outbox.Report {
 		if github.IsAlreadyResolved(err) {
 			return outbox.Report{Outcome: outbox.Sent}
 		}
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(date)
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: date.UTC()}}
@@ -294,7 +294,7 @@ func (s *Sender) requestReviews(ctx context.Context, prID string, viewer outbox.
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(res.At)
 	failed, msg, note := dropped(res.Missing, viewerID, users, teams)

@@ -45,7 +45,7 @@ func refOf(o outbox.Op) (prRef, bool) {
 func (s *Sender) readFailed(err error) outbox.Report {
 	s.forget(err)
 	r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPendingUnreadable, err.Error())}
-	if github.DeliveryOf(err) == github.NotReached {
+	if notRead(err) {
 		r.Outcome = outbox.NotSent
 	}
 	return r
@@ -142,7 +142,7 @@ func (s *Sender) EnsurePending(ctx context.Context, v outbox.Verified, vbody *ou
 				return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: again.Pending.ID, At: again.Date.UTC()}, Found: true}
 			}
 		}
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(date)
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: id, At: date.UTC()}}

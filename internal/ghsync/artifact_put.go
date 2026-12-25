@@ -177,7 +177,7 @@ func (s *Sender) LookArtifact(ctx context.Context, v outbox.Verified) outbox.Art
 	pull, all, err := s.readArtifactTarget(ctx, gh, p.Owner, p.Name, p.Number)
 	if err != nil {
 		r := outbox.Report{Outcome: outbox.Retryable, Message: clip(i18n.Message(i18n.Default(), artifactReadErr(err)))}
-		if github.DeliveryOf(err) == github.NotReached {
+		if notRead(err) {
 			r.Outcome = outbox.NotSent
 		}
 		return outbox.ArtifactSeen{Failed: &r}
@@ -275,5 +275,5 @@ func artifactPutReport(err error) outbox.Report {
 		}
 		return outbox.Report{Outcome: outbox.Refused, Message: sayf(tArtPutBad, ae.Error())}
 	}
-	return writeReport(err)
+	return sentReport(err)
 }
