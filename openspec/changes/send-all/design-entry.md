@@ -66,13 +66,13 @@
 
 ## 5. 「PR をつなぐ」(`B`) の文
 
-`B` は「送るもの」に入れない。GitHub には何も送らず、手元の変更が GitHub のどの PR のものかを yugao に覚えさせるだけだから (`b` の base を合わせるのも同じ)。必要なときだけ概要に案内が出る今の形も、キーも変えない。「結ぶ」では何が起きるか伝わらないので、画面の文を直す。
+`B` は「送るもの」に入れない。GitHub には何も送らず、手元の変更が GitHub のどの PR のものかを yugao に覚えさせるだけだから (`b` の base を合わせるのも同じ)。条件がそろえば自動でつなぐので ([design-link.md](design-link.md))、`B` を使うのは、そろわないときと外すときだけになる。必要なときだけ概要に案内が出る今の形も、キーも変えない。「結ぶ」では何が起きるか伝わらないので、画面の文を直す。
 
 | 所 | 日本語 | 英語 |
 |---|---|---|
 | 概要の案内 | `B GitHub にある PR をこの変更につなぐ` | `B connect a PR that is already on GitHub to this change` |
-| 番号の入力 | `この変更につなぐ PR の番号か URL` | `the number or URL of the PR to connect to this change` |
-| 問い | `GitHub にある acme/api の PR #42「…」を、この変更につなぎますか? つなぐと、コメントや CI がここに出ます。GitHub には何も送りません (y/N)` | `connect acme/api PR #42 "…" on GitHub to this change? its comments and CI will show here; nothing is sent to GitHub (y/N)` |
+| 選ぶ画面 | `つなぐと、コメントや CI がここに出ます。GitHub には何も送りません。` | `once connected, its comments and CI show here; nothing is sent to GitHub` |
+| 自動でつないだ | `PR #42「…」とつなぎました ・ 違うときは B` | `connected to PR #42 "…" · B if that is wrong` |
 | つなぎが確かめられない | `どの PR の変更かを確かめられません。B でつなぎ直してください` | `cannot tell which PR this change belongs to; connect it again with B` |
 | `?` の一覧 | `B GitHub にある PR をこの変更につなぐ (GitHub には何も送らない)` | `B connect a PR on GitHub to this change (nothing is sent)` |
 

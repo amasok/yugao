@@ -75,3 +75,43 @@
 - [ ] 7.5 全体のセキュリティの見直しを 1 回
 
 終わり: 文書と画面の言葉がそろい、開いていない画面はブラウザでも承認できない。
+
+## 8. 自分の PR に自動でつなぐ (design-link.md。中。ほかの段と独立)
+
+段 1〜7 のどこに入れてもよい。「送るもの」の見出しと「PR を出す」の行 (5.1・5.3) は、段 4・5 が先なら新しい画面に、後なら今の `P`・`S` の画面に付け、段 4・5 で移す。
+
+- [ ] 8.1 `internal/domain/review/link.go`: 条件の判定 (純粋な関数。足りないものを全部返す)。`internal/domain/actor`: `OpAutoLink`・`OpUnlinkPR`
+- [ ] 8.2 `internal/store/schema.go` の末尾に `auto_links`、`internal/store/github.go`: 書く・読む・外す (`SetPRLink` の逆と、写しを消す)
+- [ ] 8.3 `internal/github`: 同じ head の開いた PR を base を問わず読む。`PullRequestsOfHead` の形で fork の同名のブランチを混ぜず、読み切れたか (`Complete`) を返す。読み切れなければ自動にしない。`internal/testsupport/fakegithub`
+- [ ] 8.4 `internal/app/auto_link.go`: `AutoLink`・`UnlinkPR`。`sync_link.go` の `link` を使う。`internal/archtest/linksign_test.go` の表
+- [ ] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
+- [ ] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
+- [ ] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
+- [ ] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
+
+終わり: ブラウザで出した PR が、変更を開くだけでつながる。GitHub には何も書かない。外したものはつながらない。
+
+## 9a. base が変わったら自動で合わせる (design-follow.md 1・2・4〜6 章。中。`stacked-prs` の段 2 のあと)
+
+「送るもの」の段とは独立。段 8 とも前後を問わない。
+
+- [ ] 9a.1 `internal/app/align_base.go`: `openAlign` と承認を、捨てる承認が 0 件のときだけ通す `AutoAlign` にも使わせる。Tx の中で 0 件を確かめ直す。`internal/domain/actor`: `OpAutoFollow` (`user:tui` だけ)。`internal/archtest` の署名の口の表
+- [ ] 9a.2 `internal/store/schema.go` の末尾に `auto_follows`、書く・読む・50 件に切る
+- [ ] 9a.3 `internal/app/auto_follow.go`: TUI の取り込みのあとに下の段から順に動かす。止まったわけ・メモリの控え
+- [ ] 9a.4 `internal/tui`: 一言・概要の「yugao が合わせたもの」・確認の画面の間は始めない・merge の画面の base の注意
+- [ ] 9a.5 base の先頭を取ってくる: 早送りと同じ一時のリポジトリと `ffRun.updateRef`。リポジトリの中の通信の設定があれば取りに行かない
+- [ ] 9a.6 テスト: design-follow.md 8 章の base と重なり
+- [ ] 9a.7 ADR 0108 の 7 (署名する場面) を改める。`stacked-prs` を archive したあと、`pr-sync` の「base を合わせるのはユーザーの承認」をこの変更の MODIFIED にして、送っていない承認が無いときの自動の例外を本文に入れる (それまでは ADDED の要件が例外を言う)
+
+終わり: 下の PR が merge されて base が変わっても、開くだけで合い、続けて送れる。
+
+## 9b. Update branch に手元を追従させる (design-follow.md 3・7 章。中〜大。9a のあと)
+
+- [ ] 9b.1 `internal/gitrepo`: 一時のリポジトリに head も取ってくる。`base を取り込んだ merge だけ` の判定。追跡の ref を早送りだけで進める
+- [ ] 9b.2 `internal/app/fastforward.go`: 自動の早送りの口 (3.1 の条件をロックの中で確かめ直す)。`git status` を新しいファイルも見る形で
+- [ ] 9b.3 `internal/config`: `[github] follow_branch`
+- [ ] 9b.4 `internal/tui`: 変更を開いた・`ctrl+r` のときだけ動かす。一言・動かせないときの案内・`@` の下書き・終わるときに待つ (`FastForward.Stop`)
+- [ ] 9b.5 テスト: design-follow.md 8 章の残り。文書 (`docs/tui.md`・`docs/github.md`・手引き) と英語版、ADR 0110 の 1・5
+- [ ] 9b.6 この段だけのセキュリティのレビュー (作業中のものを失わないか・リポジトリの中のコマンドが動かないか・知らないコミットが入らないか)
+
+終わり: きれいな手元は、変更を開くだけで GitHub に追いつく。作業中の手元は動かない。

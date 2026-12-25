@@ -1,6 +1,6 @@
 # 送るものを 1 つの画面でまとめて承認する (`send-all`)
 
-振る舞いを変える変更。Issue #419 に応える。store のマイグレーションは 1 つ (段 1。番号は取り込む順に決める)。設定は足さない。
+振る舞いを変える変更。Issue #419 に応える。store のマイグレーションは 3 つ (段 1・8・9。番号は取り込む順に決める)。設定は 1 つ (段 9)。
 
 ## なぜ
 
@@ -15,13 +15,15 @@ agent の案は、読んで `a` で受け入れ、送る前の画面でもう一
 4. **見ていないものは送れない。** 中身の全部を画面に出したことを、中身の指紋と一緒に署名して残す。中身が変わったら「見ていない」に戻る。画面だけでなく、承認を作る所でも確かめる。
 5. **1 つの保留や失敗で、関係のないものを止めない。** 残ったものだけが同じ画面に並び、同じ `y` でやり直す。
 6. **組の画面を無くす。** agent がまとめて頼んだ複数の PR は、同じ画面に PR の見出しを付けて並べる。
+7. **yugao の外で出した自分の PR に、自動でつなぐ。** リポジトリ・作った人・ブランチ・base・コミットが全部合い、候補が 1 つだけなら、聞かずにつないで一言出す。違っていれば外せ、外したものは二度と自動でつながない。そろわないときだけ `B` で選んでもらう (design-link.md。独立した段)。
+8. **GitHub で変わった PR に、手元を自動で合わせる。** base が変わったら記録を合わせて一言出す (捨てることになる承認があるときだけ聞く)。Update branch されたら、変更を開いたときに、手元に作業中のものが無く、増えたのが base の取り込みだけのときに早送りする。それ以外は動かさずに案内する (design-follow.md。独立した段)。
 
 ## 変えないこと
 
 - merge は取り消せないので、専用の確認の画面 (`M`) を残す。「送るもの」には状態だけを出す。
 - agent は承認できない。ブラウザで承認できる種類も今のまま (artifact は TUI だけ)。
 - 承認の中の操作の順・指紋・署名のメッセージ・送る前に GitHub を読み直す照合・二重に送らない仕組み。
-- GitHub に何も書かない `b` (base を合わせる)・`F` (早送り)・`B` (PR を結ぶ) の画面。`B` は「GitHub にある PR をこの変更につなぐ」と分かる文に直すだけ。
+- GitHub に何も書かない `b` (base を合わせる)・`F` (早送り)・`B` (PR を結ぶ) の画面そのもの。自動にできないときに使う。`B` の文は「GitHub にある PR をこの変更につなぐ」と分かるように直す。
 
 ## やらないこと
 
@@ -33,5 +35,7 @@ agent の案は、読んで `a` で受け入れ、送る前の画面でもう一
 ## 影響
 
 - `internal/domain/outbox` (次に送る操作の選び方)・`internal/domain/review` (見た記録)・`internal/store` (表 1 つ)・`internal/app` (承認・門・送り出し・見た記録)・`internal/readmodel`・`internal/tui`・`internal/webui` (開いたものだけを承認する)・`internal/cli` と `internal/mcpserver` (案内の文だけ)
-- 仕様 `pr-publish`・`approval-groups`・`review-dashboard`・`web-approval`・`review-tui`
+- 段 8 で `internal/app` (自動でつなぐ・外す)・`internal/domain/actor`・`internal/store` (表 1 つ)・`internal/mcpserver` (案内の文だけ)・ADR 0101・0108・0117
+- 段 9 で `internal/app` (自動で合わせる)・`internal/gitrepo` (merge の見分け・base も取ってくる)・`internal/store` (表 1 つ)・`internal/config`・ADR 0110・0118。`stacked-prs` の段 2 が前提
+- 仕様 `pr-sync`・`pr-publish`・`approval-groups`・`review-dashboard`・`web-approval`・`review-tui`
 - 文書 `docs/tui.md`・`docs/guide/`・`docs/cli.md`・`docs/mcp.md` と英語版、ADR 0100 (見た記録と、まとめての承認)
