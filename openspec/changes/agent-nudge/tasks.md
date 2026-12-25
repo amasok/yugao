@@ -14,7 +14,7 @@
 - [ ] 1.2 `internal/settings/settings.go`: `AgentConfig.Notify` と 3 つの値、`NotifyRefused`。`internal/config`: 値の誤り・持ち主と書き込み権。`internal/wire/agent_notify.go` (新): `settingsOutside` と `HERDR_ENV`
 - [ ] 1.3 `internal/herdr` (新): 一覧 2 つ・状態・前面のプログラム・貼る・貼って送る、時間切れ・上限・エラーの種類。`TestMain`、`internal/testguard`、CLAUDE.md の表、`internal/archtest/rules_test.go`
 - [ ] 1.4 `internal/approvalkey/agenttargets.go` (新): `agent-targets.json` の読み書き・忘れる・上限
-- [ ] 1.5 `internal/app/nudge.go` (新): `AgentPanes` の口、文を作る、2 章の判断、4.3 の判断、候補の並べ方。渡したあとに待ちが中身を受け取ったかの読み (`Watch.Ended`・`Idle`)。`internal/approvalkey/agentwatch.go` の `key` に `Via`
+- [ ] 1.5 `internal/app/nudge.go` (新): `AgentPanes` の口、文を作る、2 章の判断、4.3 の判断、候補の並べ方。渡したあとに待ちが中身を受け取ったかの読み (`Watch.Ended`・`Idle`)。`internal/approvalkey/agentwatch.go` の `key` に `Via` (表示では、同じ書き手・同じ範囲の行を今までどおり 1 つにまとめる)
 - [ ] 1.6 `internal/archtest`: 貼る口を渡してよい入り口は TUI だけ
 - [ ] 1.7 テスト: design.md 9 章の「画面」のほか
 
