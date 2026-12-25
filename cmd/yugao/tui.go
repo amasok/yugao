@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
@@ -370,6 +371,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Version:        wire.StoreVersion(),
 		Enter:          enterFunc(cs, theme, extra...),
 		Peek:           peekFunc(cs, theme, extra...),
+		AutoLink:       autoLinkFunc(cs, extra...),
 		StartPlanned:   plannedFunc(cs, theme, extra...),
 		PlannedBases:   cs.PlannedBases,
 		StartMine:      mineFunc(cs, theme, extra...),
@@ -559,6 +561,33 @@ func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option
 		}
 		o, closing := treeOptions(s, theme)
 		return o, closing, nil
+	}
+}
+
+// autoLinkFunc links the changes ids of a registered repository to the user's own pull
+// requests without asking (app.Sync.AutoLink), its store opened as enterFunc's without
+// migrating it. What fails is passed over: it is looked at again later.
+func autoLinkFunc(cs *wire.CrossServices, extra ...wire.Option) func(ctx context.Context, by actor.Actor, name string, ids []string) int {
+	return func(ctx context.Context, by actor.Actor, name string, ids []string) int {
+		dir, common, err := cs.Repo(name)
+		if err != nil {
+			return 0
+		}
+		s, err := wire.Open(ctx, dir, append([]wire.Option{wire.WithCommonDir(common), wire.WithoutMigrate()}, extra...)...)
+		if err != nil {
+			return 0
+		}
+		defer s.Close()
+		if s.Sync == nil {
+			return 0
+		}
+		n := 0
+		for _, id := range ids {
+			if r, err := s.Sync.AutoLink(ctx, by, id, false); err == nil && r.Linked {
+				n++
+			}
+		}
+		return n
 	}
 }
 

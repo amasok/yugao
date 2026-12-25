@@ -421,11 +421,11 @@ func TestAttackLinkStartOnApprovedProposalIsI18n(t *testing.T) {
 func TestAttackLinkOldLRemovesTheProposal(t *testing.T) {
 	t.Parallel()
 	f := proposedOwn(t)
-	cand, err := f.s.Sync.FindLink(ctx, user, f.change)
+	found, err := f.s.Sync.FindLink(ctx, user, f.change)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Sync.LinkPR(ctx, user, cand); err != nil {
+	if _, err := f.s.Sync.LinkPR(ctx, user, found.Choices[0].Candidate); err != nil {
 		t.Fatal(err)
 	}
 	p, c := f.proposalOf(t, review.ChangeID(f.change))

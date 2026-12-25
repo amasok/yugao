@@ -34,4 +34,17 @@ type LinkPreview struct {
 	ProposedAt time.Time     `json:"proposed_at"`
 	// Fingerprint is review.LinkFingerprint of what was read (64 lower hex).
 	Fingerprint string `json:"fingerprint"`
+	// Undone: the user took this pull request off a change before (#419): the TUI says so.
+	Undone bool `json:"-"`
+}
+
+// AutoLinked is a change's link to its pull request made without asking (#419,
+// openspec/changes/send-all design-link.md 5 章), for the user's screens only: an agent's
+// output does not have it.
+type AutoLinked struct {
+	Number int
+	Title  termsafe.Text // as last synced ("" before the first sync)
+	// Sent: something was sent to GitHub from the change (or may have been): the screens no
+	// longer say that the link was made without asking, and it is not taken off.
+	Sent bool
 }

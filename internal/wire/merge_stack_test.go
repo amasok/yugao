@@ -45,11 +45,11 @@ func stacked(t *testing.T) *stackFixture {
 		}
 		f.ids = append(f.ids, string(c.ID))
 		f.ready(n, l[0], l[1])
-		cand, err := f.s.Sync.FindLink(ctx, user, string(c.ID))
+		found, err := f.s.Sync.FindLink(ctx, user, string(c.ID))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Sync.LinkPR(ctx, user, cand); err != nil {
+		if _, err := f.s.Sync.LinkPR(ctx, user, found.Choices[0].Candidate); err != nil {
 			t.Fatal(err)
 		}
 	}

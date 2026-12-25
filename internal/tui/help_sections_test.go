@@ -57,6 +57,7 @@ func TestHelpScreensOwnKeysOnly(t *testing.T) {
 		"thread": (*threadView)(nil), "preview": (*previewView)(nil), "edit": (*editView)(nil), "ff": (*ffView)(nil),
 		"link": (*linkView)(nil), "merge": (*mergeView)(nil), "publish": (*pubView)(nil), "response": (*responseView)(nil),
 		"sendall": (*sendAllView)(nil), "comments": (*commentsTab)(nil),
+		"link pick": (*linkPickView)(nil), "linked": (*linkedView)(nil),
 	}
 	vim := []string{"j/k", "gg/G", "ctrl+d", "ctrl+f", ":42", "n/N", "}/{", "]u/[u", "]r/[r"}
 	for name, v := range views {

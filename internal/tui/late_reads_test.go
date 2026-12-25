@@ -328,12 +328,18 @@ func TestLateReadsOfTheResponse(t *testing.T) {
 
 // lateSync answers what is read before a question, with err when there is one.
 type lateSync struct {
-	Syncer
+	noAutoLink
 	err error
 }
 
-func (s *lateSync) FindLink(context.Context, actor.Actor, string) (app.LinkCandidate, error) {
-	return app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}, s.err
+func (s *lateSync) FindLink(context.Context, actor.Actor, string) (app.LinkChoices, error) {
+	return oneChoice(), s.err
+}
+
+// oneChoice is a pull request #12 to link.
+func oneChoice() app.LinkChoices {
+	return app.LinkChoices{Repo: "acme/web", Complete: true,
+		Choices: []app.LinkChoice{{Candidate: app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}}}}
 }
 func (s *lateSync) StartCandidates(context.Context, actor.Actor) ([]review.OpenPR, error) {
 	return []review.OpenPR{{Number: 12, Title: "t"}}, s.err
@@ -353,7 +359,6 @@ func TestLateQuestions(t *testing.T) {
 		name string
 		ask  func(m *Model) tea.Cmd
 	}{
-		{"link", func(m *Model) tea.Cmd { cmd, _ := m.ghOverviewKey(m.oview, "B"); return cmd }},
 		{"start", (*Model).startFromPR},
 		{"others", (*Model).readOthers},
 		{"their start", func(m *Model) tea.Cmd { return m.startTheirs(12, "PR #12", "") }},

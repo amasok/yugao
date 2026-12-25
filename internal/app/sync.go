@@ -31,6 +31,9 @@ type PRReader interface {
 	// user's own pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1): one query,
 	// every value checked for its form; whether it may be linked is the caller's to check.
 	ReadLinkPR(ctx context.Context, owner, name string, number int) (review.LinkRead, review.GitHubRate, error)
+	// OpenPRsOfHead reads the open pull requests, into any base, of the repository's own
+	// branch head, and whether all of them were read (#419).
+	OpenPRsOfHead(ctx context.Context, owner, name, head string) (review.HeadPRs, review.GitHubRate, error)
 	// Now is GitHub's time now.
 	Now() time.Time
 }
@@ -111,6 +114,9 @@ type Sync struct {
 	backoff time.Duration                 // the last pause
 	last    map[review.ChangeID]time.Time // when each change was last synced by this process
 	rate    review.GitHubRate             // GitHub's points as last seen
+	// autoTries are this process's last looks for the pull requests of the changes with none
+	// (auto_link.go).
+	autoTries map[review.ChangeID]autoTry
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with

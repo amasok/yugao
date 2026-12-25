@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -96,8 +97,25 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 		// Started in the worktree of its head, else the one chosen (design-tui.md 3 章).
 		return c.toWorktree(it.repo, wtFollow{branch: it.mine.Head.String(), mine: a})
 	}
+	if !a.create {
+		// Started without asking when it is sure to be the branch's; the repository's screen
+		// asks when it is not (#419, openspec/changes/send-all design-link.md 1 章).
+		return c.enter(a.enterReq(true))
+	}
 	c.mineAsk = a
 	return nil
+}
+
+// enterReq goes into the repository to start the review of a's pull request (auto:
+// Model.startMine's).
+func (a *mineAsk) enterReq(auto bool) enterReq {
+	return enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head.String(), base: a.pr.Base.String(), expect: a.expect, create: a.create,
+		wt: a.wt, auto: auto}
+}
+
+// startMine is what the repository's screen starts of r.
+func (r enterReq) startMine() app.StartMineInput {
+	return app.StartMineInput{Number: r.mine, Head: r.head, Base: r.base, Expect: r.expect, Auto: r.auto}
 }
 
 // mineAskKey is a key on the confirmation: y starts, anything else does not.
@@ -108,7 +126,7 @@ func (c *CrossModel) mineAskKey(s string) tea.Cmd {
 		c.setStatus(tMineCancel.In(c.lang))
 		return nil
 	}
-	return c.enter(enterReq{name: a.repo, mine: a.pr.Number, head: a.pr.Head.String(), base: a.pr.Base.String(), expect: a.expect, create: a.create, wt: a.wt})
+	return c.enter(a.enterReq(false))
 }
 
 // renderMineAsk draws the confirmation (design-read.md 8 章).

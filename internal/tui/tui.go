@@ -237,6 +237,7 @@ type Model struct {
 	peeking bool
 
 	gh      ghState           // the pull requests (github.go)
+	auto    autoLinks         // the links made without asking (auto_link.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
@@ -575,6 +576,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
 	}
 	m.changeID = id
+	delete(m.auto.asked, id) // (opened: looked at once more, autoDue)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
@@ -622,6 +624,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
+	}
+	if ac := m.autoDue(); ac != nil {
+		cmd = tea.Batch(cmd, ac)
 	}
 	return m, cmd
 }
@@ -733,7 +738,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case headMsg:
 		return m, m.gotHead(msg)
 	case findLinkMsg:
-		return m, askRead(m, msg.err, msg.Reply, m.gotFindLink)
+		return m, m.gotFindLink(msg)
+	case linkedPRMsg:
+		return m, m.gotLinkedPR(msg)
+	case autoLinkMsg:
+		return m, m.gotAutoLink(msg)
 	case candidatesMsg:
 		return m, askRead(m, msg.err, msg.Reply, m.gotCandidates)
 	case startedMsg:
@@ -1033,6 +1042,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.refreshThen(func(m *Model) tea.Cmd {
 			if !pull || m.ov == nil || m.ov.ID != id {
+				if m.opt.Sync != nil && m.ov != nil && linkableAlone(m.ov.ChangeSummary) && !onTop[*listView](m) {
+					return tea.Batch(m.send(), m.autoLook(autoLinkMsg{id: m.ov.ID}, true))
+				}
 				return m.send()
 			}
 			if !isTheirs(m.ov.BoardItem) && m.ov.GH != nil && m.ov.GH.LinkUnverified {

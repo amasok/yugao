@@ -130,8 +130,6 @@ var (
 	tGhCloseDiscard   = i18n.New("%s。送れていない操作を捨てて、この変更を閉じます (y/N)", "%s; discard the operations not sent and close this change? (y/N)")
 	tGhCloseAsk       = i18n.New("%s。この変更を閉じます (y/N)", "%s; close this change? (y/N)")
 	tGhClosed         = i18n.New("閉じました", "closed")
-	tGhLinkAsk        = i18n.New("%s の PR #%d「%s」(%s → %s) と結び、取り込みます (y/N)", "link to %s PR #%d \"%s\" (%s → %s) and pull it in? (y/N)")
-	tGhLinkAskBy      = i18n.New("%s の PR #%d「%s」(%s → %s) ・ 作った人 %s と結び、取り込みます (y/N)", "link to %s PR #%d \"%s\" (%s → %s) · made by %s and pull it in? (y/N)")
 	tGhNoCandidates   = i18n.New("始められる PR がありません (あなたが作った、このリポジトリのブランチの、まだ結んでいない開いた PR)", "no pull request to start from (an open one you made, of this repository's branch, not linked yet)")
 	tGhStartAsk       = i18n.New("PR #%d「%s」(%s → %s) のレビューを始めて取り込みます (y/N)", "start the review of PR #%d \"%s\" (%s → %s) and pull it in? (y/N)")
 	tGhStarted        = i18n.New("PR #%d から始めました", "started from PR #%d")

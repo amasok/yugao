@@ -183,6 +183,11 @@ type ReadTx interface {
 	// SendSeen is the record that the user saw item of the change (#419, send_seen.go): not
 	// trusted, sendSeenOf checks it.
 	SendSeen(changeID review.ChangeID, item review.SendItemName) (review.SendSeen, bool, error)
+	// AutoLink is the record that the change was linked to the pull request of that node id
+	// without asking, taken off or not, and AutoLinkUndone whether the user took that pull
+	// request off any change (#419, auto_link.go). Not trusted: they guard nothing.
+	AutoLink(changeID review.ChangeID, nodeID string) (review.AutoLink, bool, error)
+	AutoLinkUndone(nodeID string) (bool, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -355,6 +360,12 @@ type Tx interface {
 	// The record of what the user saw: one an item, replaced; deleting none is nothing.
 	PutSendSeen(s review.SendSeen) error
 	DeleteSendSeen(changeID review.ChangeID, item review.SendItemName) error
+	// PutAutoLink records a link made without asking, ForgetAutoLinks takes away what is
+	// recorded of a pull request (the user linked it), and UnlinkPR takes such a link off,
+	// with all that was copied of and made for the pull request.
+	PutAutoLink(a review.AutoLink) error
+	ForgetAutoLinks(nodeID string) error
+	UnlinkPR(a review.AutoLink, now time.Time) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

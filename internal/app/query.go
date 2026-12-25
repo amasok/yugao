@@ -29,6 +29,7 @@ type changeView struct {
 	prState  string                                // the pull request's state, as the last sync read it
 	prBase   string                                // the pull request's base on GitHub, as the last sync read it
 	link     *review.LinkProposal                  // the live proposal of linking the change (nil: none)
+	auto     *readmodel.AutoLinked                 // the link made without asking (nil: none)
 	marks    map[review.ThreadID]review.ThreadMark // each thread's marks of the viewer
 	prAuthor string                                // the pull request's author (the viewer, on one's own)
 	talks    map[review.ThreadID]review.ThreadTalk // each thread's talk with the agent, Local set (every thread's)
@@ -50,6 +51,7 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 	if v.link != nil {
 		out.LinkProposal = readmodel.FromLinkProposal(*v.link)
 	}
+	out.AutoLinked = v.auto
 	out.BaseMoved = v.baseMoved()
 	out.Stack = v.stack
 	return out
@@ -340,6 +342,9 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
 		v.prBase = snap.BaseBranch
 		v.resolved = snap.ResolvedBy
+	}
+	if v.auto, err = autoLinkedOf(tx, c, snap.Title); err != nil {
+		return nil, err
 	}
 	if c.IsTheirs() && len(v.posted) > 0 {
 		ops, err := tx.OpsOfChange(c.ID)

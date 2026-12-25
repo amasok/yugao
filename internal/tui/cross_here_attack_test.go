@@ -42,7 +42,7 @@ func (h *hereAttackCross) Unregister(context.Context, actor.Actor, string) error
 
 // hereAttackSync is the screen's Options.Sync: it counts what O and N read.
 type hereAttackSync struct {
-	Syncer
+	noAutoLink
 	others, candidates atomic.Int32
 }
 

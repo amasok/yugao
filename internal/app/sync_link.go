@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -27,63 +29,151 @@ var (
 	ErrNoSigner       = i18n.Errorf(tNoSigner)
 )
 
-// FindLink looks for the pull request the change changeRef names would be linked to (L,
-// design.md 2.5): the one open pull request from its head into its base, of the
-// repository's own branch, linked to no other open or published change. It reads GitHub;
-// it writes nothing.
-func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (LinkCandidate, error) {
+// LinkChoices are the open pull requests of a change's head for the user to choose from (B,
+// openspec/changes/send-all design-link.md 5.3), and why none was linked without asking.
+type LinkChoices struct {
+	ChangeID   review.ChangeID
+	Repo       string // owner/name read
+	Head, Base string // the change's branches
+	LocalOID   string // the commit of the head's branch here ("": none)
+	// Published: the change has a pull request whose link does not check out; it is chosen
+	// again.
+	Published bool
+	// Why are the conditions of linking without asking that did not hold.
+	Why     []review.AutoLinkMiss
+	Choices []LinkChoice
+	// Complete: all of them were read.
+	Complete bool
+}
+
+// LinkChoice is one of them.
+type LinkChoice struct {
+	Candidate LinkCandidate
+	HeadOID   string
+	// Blocked is why it cannot be linked at all ("": it can be chosen).
+	Blocked review.AutoLinkMiss
+	// CommitDiffers: GitHub's head is not the commit here. Ahead and Behind are how many
+	// commits each has that the other has not, when Counted (GitHub's commit is here).
+	CommitDiffers bool
+	Counted       bool
+	Ahead, Behind int // Ahead: here and not on GitHub; Behind: on GitHub and not here
+	// Proposed: an agent's proposal is of it. Undone: the user took it off before.
+	Proposed, Undone bool
+}
+
+// FindLink reads the open pull requests of the head of the change changeRef names, into any
+// base, for the user to choose the one to link (B): those of the registered repository, or
+// of the store's when none is registered (the screen shows which). It writes nothing.
+func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (LinkChoices, error) {
+	var out LinkChoices
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
-		return LinkCandidate{}, err
+		return out, err
 	}
 	if s.signer == nil {
-		return LinkCandidate{}, ErrNoSigner
+		return out, ErrNoSigner
 	}
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {
-		return LinkCandidate{}, err
+		return out, err
 	}
-	var c review.Change
-	var m review.RepoMeta
-	var busy bool
+	var st autoStore
 	if err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
-		if c, err = tx.Change(id); err != nil {
-			return err
-		}
-		if m, _, err = tx.RepoMeta(); err != nil {
-			return err
-		}
-		busy, err = unfinishedOps(tx, id)
+		st, err = s.readAutoStore(tx, id)
 		return err
 	}); err != nil {
-		return LinkCandidate{}, err
+		return out, err
 	}
+	c, m := st.c, st.m
 	if err := c.CheckLinkable(s.linkOK(c, m)); err != nil {
-		return LinkCandidate{}, err
+		return out, err
 	}
-	if busy {
-		return LinkCandidate{}, ErrUnfinished
+	if st.unfinished {
+		return out, ErrUnfinished
 	}
 	if m.Repo() == "" {
-		return LinkCandidate{}, ErrNotGitHub
+		return out, ErrNotGitHub
 	}
-	prs, err := s.reader.FindOpenPRs(ctx, m.Owner, m.Name, c.HeadBranch, c.BaseBranch)
+	target, err := s.linkTarget(ctx, by)
+	registered := err == nil
+	switch {
+	case errors.Is(err, ErrLinkUnregistered):
+		target = m.Repo()
+	case err != nil:
+		return out, err
+	case !strings.EqualFold(target, m.Repo()):
+		return out, ErrRepoMismatch
+	}
+	if st.paused > 0 {
+		return out, &BackoffError{RetryAfter: st.paused}
+	}
+	owner, name, _ := strings.Cut(target, "/")
+	heads, err := s.readHeadPRs(ctx, owner, name, c.HeadBranch)
 	if err != nil {
-		return LinkCandidate{}, err
+		return out, err
 	}
-	switch len(prs) {
-	case 0:
-		return LinkCandidate{}, i18n.Errorf(tNoOpenPROf, c.HeadBranch, c.BaseBranch, ErrNoOpenPR)
-	case 1:
-	default:
-		nums := make([]string, len(prs))
-		for i, p := range prs {
-			nums[i] = fmt.Sprintf("#%d", p.Number)
+	pick, ok := heads.Pick(c.BaseBranch)
+	if !ok {
+		return out, i18n.Errorf(tNoOpenPROf, c.HeadBranch, c.BaseBranch, ErrNoOpenPR)
+	}
+	out = LinkChoices{ChangeID: id, Repo: m.Repo(), Head: c.HeadBranch, Base: c.BaseBranch, LocalOID: s.branchOID(ctx, c.HeadBranch),
+		Published: c.State == review.StatePublished, Complete: heads.Complete}
+	for _, read := range heads.PRs {
+		f := autoFacts{review.AutoLinkFacts{Target: target, Heads: heads, Read: read, LocalOID: out.LocalOID}}
+		f.setStore(st)
+		if err := s.store.View(ctx, func(tx ReadTx) error { return f.setElsewhere(tx) }); err != nil {
+			return LinkChoices{}, err
 		}
-		return LinkCandidate{}, i18n.Errorf(tManyOpenPRs, c.HeadBranch,
-			c.BaseBranch, len(prs), strings.Join(nums, tNumsJoin.In(i18n.Default())))
+		misses := review.AutoLinkMisses(f.AutoLinkFacts)
+		if !registered {
+			misses = append([]review.AutoLinkMiss{review.MissUnregistered}, misses...)
+		}
+		ch := LinkChoice{Candidate: LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: openPROf(read)}, HeadOID: read.HeadOID,
+			Blocked: linkBlock(misses), CommitDiffers: missed(misses, review.MissCommit), Undone: f.Undone,
+			Proposed: st.proposal != nil && st.proposal.Number == read.Number && st.proposal.NodeID == read.NodeID}
+		if ch.CommitDiffers {
+			ch.Ahead, ch.Behind, ch.Counted = s.countBetween(ctx, out.LocalOID, read.HeadOID)
+		}
+		if read.Number == pick.Number {
+			out.Why = slices.DeleteFunc(slices.Clone(misses), func(m review.AutoLinkMiss) bool { return m == review.MissChange && out.Published })
+			out.Choices = append([]LinkChoice{ch}, out.Choices...) // the likely one first
+			continue
+		}
+		out.Choices = append(out.Choices, ch)
 	}
-	return LinkCandidate{ChangeID: id, Repo: m.Repo(), PR: prs[0]}, nil
+	return out, nil
+}
+
+// linkBlock is the first of misses that keeps the user too from linking ("": none does):
+// what link refuses. The others only keep it from being done without asking.
+func linkBlock(misses []review.AutoLinkMiss) review.AutoLinkMiss {
+	for _, m := range misses {
+		switch m {
+		case review.MissRepo, review.MissNotOpen, review.MissFork, review.MissHead, review.MissBase, review.MissLinkedElsewhere:
+			return m
+		}
+	}
+	return ""
+}
+
+// countBetween is how many commits local has that github has not, and the other way (false:
+// GitHub's commit is not here, or they were not counted). For the screen only.
+func (s *Sync) countBetween(ctx context.Context, local, github string) (ahead, behind int, ok bool) {
+	if !review.ValidOID(local) || !review.ValidOID(github) {
+		return 0, 0, false
+	}
+	if have, err := s.git.HasCommit(ctx, github); err != nil || !have {
+		return 0, 0, false
+	}
+	a, err := s.git.Commits(ctx, github, local)
+	if err != nil {
+		return 0, 0, false
+	}
+	b, err := s.git.Commits(ctx, local, github)
+	if err != nil {
+		return 0, 0, false
+	}
+	return min(len(a), maxCounted), min(len(b), maxCounted), true
 }
 
 func unfinishedOps(tx ReadTx, changeID review.ChangeID) (bool, error) {
@@ -125,9 +215,7 @@ func (s *Sync) LinkPR(ctx context.Context, by actor.Actor, cand LinkCandidate) (
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	s.mu.Lock()
-	delete(s.last, cand.ChangeID)
-	s.mu.Unlock()
+	s.forgetTries(cand.ChangeID)
 	return s.syncPR(ctx, by, cand.ChangeID)
 }
 
@@ -163,6 +251,12 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 		return err
 	}
 	if err := tx.SetPRLink(review.SignedPRLink{ChangeID: c.ID, Number: pr.Number, NodeID: pr.NodeID, URL: c.PRURL, Sig: sig}, s.now()); err != nil {
+		return err
+	}
+	// The user chose it: what was linked without asking, or taken off, is over
+	// (openspec/changes/send-all design-link.md 4 章). A link made without asking writes its
+	// own record after this.
+	if err := tx.ForgetAutoLinks(pr.NodeID); err != nil {
 		return err
 	}
 	// The change is published now: a proposal of linking it that was not approved is
@@ -251,13 +345,14 @@ func (s *Sync) identity(ctx context.Context) (string, string, error) {
 // transaction, then syncs (N, design.md 2.5).
 func (s *Sync) StartFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR) (review.Change, readmodel.SyncResult, error) {
 	// Any: pr is of the list N read of this very repository, not of a registration's.
-	return s.startFromPR(ctx, by, pr, anyRepo())
+	return s.startFromPR(ctx, by, pr, anyRepo(), nil)
 }
 
 // startFromPR starts a review of pr's head branch (titled as pr) and links it to pr, in
 // one transaction, then syncs; expect must allow the repository, both as prepared and
-// inside the write transaction.
-func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect expectRepo) (review.Change, readmodel.SyncResult, error) {
+// inside the write transaction. auto (nil: the user said yes to pr) is what a start without
+// asking judged: it is judged again in the transaction, and the link recorded so.
+func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR, expect expectRepo, auto *autoFacts) (review.Change, readmodel.SyncResult, error) {
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}
@@ -294,7 +389,18 @@ func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 		if !repoOK(m, expect) {
 			return ErrRepoMismatch
 		}
-		return s.link(tx, c, m, pr)
+		if auto != nil {
+			if err := s.judgeAgain(ctx, tx, c.ID, auto); err != nil {
+				return err
+			}
+		}
+		if err := s.link(tx, c, m, pr); err != nil {
+			return err
+		}
+		if auto != nil {
+			return tx.PutAutoLink(auto.record(s.now()))
+		}
+		return nil
 	})
 	if err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
