@@ -544,6 +544,20 @@ func (h *fakeHub) LookPR(_ context.Context, v outbox.Verified) outbox.Seen {
 	return h.seenOf(pr, h.Now())
 }
 
+// LookLinked answers as ghsync's: pull request prID, with its base's name now.
+func (h *fakeHub) LookLinked(_ context.Context, _ outbox.Verified, prID string) outbox.Seen {
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	if r, ok := h.readFails["LookLinked"]; ok {
+		return outbox.Seen{Failed: &r}
+	}
+	pr := h.byID(prID)
+	if pr == nil {
+		return outbox.Seen{At: h.Now()}
+	}
+	return h.seenOf(pr, h.Now())
+}
+
 // lookPending is the pull request of ref, its head, the viewer's pending review, and the
 // bodies of the viewer's submitted reviews.
 func (h *fakeHub) lookPending(ref hubRef, now time.Time) outbox.Seen {

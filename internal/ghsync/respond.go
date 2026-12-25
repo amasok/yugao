@@ -105,7 +105,9 @@ func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
 // LookPR reads the pull request of o's payload alone, by its node id: whether it is there,
 // open, and the name of its base now (#367, openspec/changes/stacked-prs design-base.md 3 章).
 // The look of the operations that have none of their own (a push, a review request, the
-// pending review's making), so that none goes to a pull request whose base moved.
+// pending review's making), so that none goes to a pull request whose base moved. The
+// pending review's making reads the viewer's pending review with it: one there already
+// reached GitHub (EnsurePending only finds it).
 func (s *Sender) LookPR(ctx context.Context, v outbox.Verified) outbox.Seen {
 	o := v.Op()
 	p, ok := refOf(o)
@@ -113,12 +115,37 @@ func (s *Sender) LookPR(ctx context.Context, v outbox.Verified) outbox.Seen {
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 		return outbox.Seen{Failed: &r}
 	}
-	gh, err := s.ghAs(ctx, o.Viewer)
+	if o.Kind == outbox.KindPendingReview {
+		gh, err := s.ghAs(ctx, o.Viewer)
+		if err != nil {
+			r := clientReport(err)
+			return outbox.Seen{Failed: &r}
+		}
+		return s.lookPending(ctx, gh, o)
+	}
+	return s.lookPull(ctx, o.Viewer, p.PRNodeID)
+}
+
+// LookLinked reads pull request prID, the change's signed link, for the review request of
+// an approval to publish (RequestPublished), whose payload names no pull request: as
+// LookPR.
+func (s *Sender) LookLinked(ctx context.Context, v outbox.Verified, prID string) outbox.Seen {
+	o := v.Op()
+	if o.Request == nil || o.Kind != outbox.KindRequest || !github.ValidNodeID(prID) {
+		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoRequest)}
+		return outbox.Seen{Failed: &r}
+	}
+	return s.lookPull(ctx, o.Viewer, prID)
+}
+
+// lookPull reads pull request id as viewer.
+func (s *Sender) lookPull(ctx context.Context, viewer outbox.Viewer, id string) outbox.Seen {
+	gh, err := s.ghAs(ctx, viewer)
 	if err != nil {
 		r := clientReport(err)
 		return outbox.Seen{Failed: &r}
 	}
-	got, err := gh.PullRequestState(ctx, p.PRNodeID)
+	got, err := gh.PullRequestState(ctx, id)
 	if err != nil {
 		s.forget(err)
 		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPRUnreadable, err.Error())}

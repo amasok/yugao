@@ -25,11 +25,17 @@ func baseLooks(t *testing.T, s *Sender, pr fakegithub.PR, thread string) map[str
 	}
 	seen := func(got outbox.Seen) (string, bool) { return got.BaseBranch, got.Failed == nil && got.Found }
 	return map[string]func() (string, bool){
-		"thread":        func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindReply)))) },
-		"resolve":       func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindResolve)))) },
-		"comment":       func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindComment)))) },
-		"review body":   func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindReviewBody)))) },
-		"pull request":  func() (string, bool) { return seen(s.LookPR(ctx, vf(t, respond(outbox.KindPush)))) },
+		"thread":         func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindReply)))) },
+		"resolve":        func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindResolve)))) },
+		"comment":        func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindComment)))) },
+		"review body":    func() (string, bool) { return seen(s.Look(ctx, vf(t, respond(outbox.KindReviewBody)))) },
+		"pull request":   func() (string, bool) { return seen(s.LookPR(ctx, vf(t, respond(outbox.KindPush)))) },
+		"pending review": func() (string, bool) { return seen(s.LookPR(ctx, vf(t, respond(outbox.KindPendingReview)))) },
+		"linked": func() (string, bool) {
+			o := outbox.Op{ID: "op_3", ApprovalKind: outbox.ApprovalPublish, Kind: outbox.KindRequest, Viewer: me,
+				Request: &outbox.RequestPayload{Owner: "octo", Name: "hello"}}
+			return seen(s.LookLinked(ctx, vf(t, o), pr.ID))
+		},
 		"submit review": func() (string, bool) { return seen(s.LookReview(ctx, vf(t, reviewOp(outbox.KindSubmitReview)))) },
 		"review thread": func() (string, bool) { return seen(s.LookReview(ctx, vf(t, reviewOp(outbox.KindReviewThread)))) },
 		"text": func() (string, bool) {

@@ -800,6 +800,18 @@ func (r *fakeRemote) Look(context.Context, outbox.Verified) outbox.Seen {
 // LookPR finds no pull request: the simple remote has none (the hub answers with its own).
 func (r *fakeRemote) LookPR(context.Context, outbox.Verified) outbox.Seen { return outbox.Seen{} }
 
+// LookLinked is the pull request Create made as prID, with the base it was made on.
+func (r *fakeRemote) LookLinked(_ context.Context, _ outbox.Verified, prID string) outbox.Seen {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.pulls {
+		if pullResult(p.number).NodeID == prID {
+			return outbox.Seen{Found: true, PullRequestID: prID, Open: p.open, CanReply: true, BaseBranch: p.base}
+		}
+	}
+	return outbox.Seen{}
+}
+
 func (r *fakeRemote) LookReview(context.Context, outbox.Verified) outbox.Seen {
 	r.mu.Lock()
 	defer r.mu.Unlock()
