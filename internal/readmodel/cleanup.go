@@ -114,7 +114,7 @@ func (p *CleanupPlan) Toggle(i int) {
 func (p *CleanupPlan) Chosen(i int) bool { return p.Selectable(i) && p.Items[i].On }
 
 // CleanupLine is a row of the screen: an item, or those of one step of a stack's layers,
-// chosen together (openspec/changes/stacked-prs design-tui.md 9 章).
+// chosen together (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 9 章).
 type CleanupLine struct {
 	Step review.CleanupStep
 	At   []int // its items in CleanupPlan.Items, from the bottom layer

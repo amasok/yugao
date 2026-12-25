@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The stack on the review screen (openspec/changes/stacked-prs design-tui.md 1・3・4 章,
+// The stack on the review screen (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 1・3・4 章,
 // tasks.md 4b): the line under the tabs, the overview's list of the layers, and J and K.
 
 // ovStackOpt is what ovStackQuery's stack is like.

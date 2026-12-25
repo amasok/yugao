@@ -14,7 +14,7 @@ import (
 const opIn41 = `INSERT INTO outbox (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
   viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled) VALUES `
 
-// Migration 41 (#368, openspec/changes/stacked-prs design-github.md 3.2): outbox made again
+// Migration 41 (#368, openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2): outbox made again
 // with the state waiting and request_ref, and outbox_layers. Every row and column stays as it
 // was written (the bytes of the payloads, the fingerprints and the signatures among them),
 // and so do the indexes and the other rules.

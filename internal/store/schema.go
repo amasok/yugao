@@ -988,7 +988,7 @@ CREATE INDEX withdrawn_drafts_change ON withdrawn_drafts(change_id, withdrawn_at
 CREATE INDEX withdraw_suggestions_change ON withdraw_suggestions(change_id);`,
 
 	// 36: the browser's approval of taking the base GitHub changed as the change's (#367,
-	// openspec/changes/stacked-prs design-base.md 4 章). web_approvals is made again with
+	// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章). web_approvals is made again with
 	// align_base in its kind's CHECK: every row and column copied as it is (the passkey's
 	// results, the kinds and the fingerprints do not change). No table refers to it, and it
 	// has no index: no fkOff.
@@ -1010,7 +1010,7 @@ FROM web_approvals;
 DROP TABLE web_approvals;
 ALTER TABLE web_approvals_v2 RENAME TO web_approvals;`,
 
-	// 37: what a change stacked on another keeps (openspec/changes/stacked-prs design.md
+	// 37: what a change stacked on another keeps (openspec/changes/archive/2026-12-25-stacked-prs design.md
 	// 3.1): the lower layer's head last seen in its history ('' for none), whether the
 	// lower layer's history had that head no more when a refresh last looked (rewritten:
 	// what tells a rebase from commits added without asking git on reading), and GitHub's
@@ -1023,7 +1023,7 @@ ALTER TABLE changes ADD COLUMN stack_position INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE changes ADD COLUMN stack_size INTEGER NOT NULL DEFAULT 0;`,
 
 	// 38: the artifacts of a change's pull request as the sync copies them, and how the last
-	// reading of them ended (#387, openspec/changes/pr-artifacts design.md 3.1). body is cut
+	// reading of them ended (#387, openspec/changes/archive/2026-12-25-pr-artifacts design.md 3.1). body is cut
 	// at 65,536 bytes; body_sha is of the whole body as GitHub gave it. handed_mark is what
 	// the user handed to the agent (the name, type and body_sha then). viewer_id is the
 	// account the reading was made with, which says whose an artifact is. Only new tables.
@@ -1062,7 +1062,7 @@ CREATE TABLE pr_artifact_reads (
 );`,
 
 	// 39: the artifacts a change proposes to put on its own pull request (#387,
-	// openspec/changes/pr-artifacts design-write.md 3.1): one for a name, kept until the
+	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3.1): one for a name, kept until the
 	// user approves and sends it or it is withdrawn. proposed_by is the last to write it
 	// (shown, never trusted). seen_number and seen_sha are the viewer's artifact of the
 	// same name among the copies when it was written (NULL: none). Only a new table.
@@ -1079,7 +1079,7 @@ CREATE TABLE pr_artifact_reads (
   CHECK ((seen_number IS NULL) = (seen_sha IS NULL))
 );`,
 
-	// 40: the approval to put an artifact on a pull request (#387, openspec/changes/pr-artifacts
+	// 40: the approval to put an artifact on a pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 	// design-write.md 5・8 章). outbox is made again as in 29, every row and column copied
 	// as it is (the payloads, the fingerprints, the signatures and the marks of the
 	// revocations do not change; no table refers to it), only its CHECK changed: an
@@ -1155,7 +1155,7 @@ WHERE name = 'events' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name =
 DROP TABLE events;
 ALTER TABLE events_v5 RENAME TO events;`,
 
-	// 41: the merge of a stack (#368, openspec/changes/stacked-prs design-github.md 3.2).
+	// 41: the merge of a stack (#368, openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2).
 	// outbox is made again as in 40, every row and column copied as it is (the payloads, the
 	// fingerprints, the signatures and the marks of the revocations do not change), with
 	// one state more, waiting (GitHub took what was asked and is at it), and GitHub's id of
@@ -1215,7 +1215,7 @@ CREATE TABLE outbox_layers (
 );
 CREATE INDEX outbox_layers_change ON outbox_layers(change_id);`,
 
-	// 42: several pull requests made at once (#368, openspec/changes/stacked-prs
+	// 42: several pull requests made at once (#368, openspec/changes/archive/2026-12-25-stacked-prs
 	// design-github.md 4.2). outbox is made again as in 41, every row and column copied as it
 	// is, with the approval's and the operation's kind publish_stack. Its changes are in
 	// outbox_layers, which stays as it is (it names no foreign key to outbox).

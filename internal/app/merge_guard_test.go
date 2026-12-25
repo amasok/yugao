@@ -11,7 +11,7 @@ import (
 )
 
 // The merge's guard for a base that is another pull request's branch
-// (openspec/changes/stacked-prs design-local.md 2 章, tasks 6.4・6.6), on mergeable's pull
+// (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章, tasks 6.4・6.6), on mergeable's pull
 // request #1 of feat/x into main.
 
 // stackedMergeable is mergeable with the repository's default branch another one (trunk),

@@ -1109,7 +1109,7 @@
     dl(d, t("edit_how"), t("link_how"));
   }
 
-  // showAlign draws align_base (#367, openspec/changes/stacked-prs design-tui.md 8 章): what
+  // showAlign draws align_base (#367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章): what
   // GitHub changed and what aligning changes here, each value by textContent; the branches'
   // names came from GitHub.
   function showAlign(d, a) {
@@ -1230,13 +1230,13 @@
   // stackWords are how the layers published at once are joined when they are made a stack.
   function stackWords(ps) {
     const has = ps.with || [];
-    if (ps.add_to) return t("pub_stack_on", has.length ? has[has.length - 1] : "?", ps.size);
+    if (ps.add_to) return t("pub_stack_on", has.length ? has[0] : "?", ps.size);
     if (has.length) return t("pub_stack_with", has.map((n) => "#" + n).join(", "), ps.size);
     return t("pub_stack", ps.size || ps.layers.length);
   }
 
-  // showPublishStack draws the several layers published by one approval (openspec/changes/
-  // stacked-prs design-tui.md 6 章): the order (the topmost first) and how they are joined,
+  // showPublishStack draws the several layers published by one approval (openspec/changes/archive/
+  // 2026-12-25-stacked-prs design-tui.md 6 章): the order (the topmost first) and how they are joined,
   // then all that each of them sends, from the bottom. None is folded away.
   function showPublishStack(body, sc, ps) {
     const box = el("div", undefined, "picks");

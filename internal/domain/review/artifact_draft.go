@@ -13,8 +13,8 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The artifacts a change proposes to put on its own pull request (#387, openspec/changes/
-// pr-artifacts design-write.md 3 章): a name and a Markdown body kept beside the change,
+// The artifacts a change proposes to put on its own pull request (#387, openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 3 章): a name and a Markdown body kept beside the change,
 // one for a name. Nothing of one reaches GitHub before the user approves it on its
 // confirmation screen; an agent only puts one.
 

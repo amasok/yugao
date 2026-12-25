@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Merging the pull requests of a GitHub stack at once (openspec/changes/stacked-prs
+// Merging the pull requests of a GitHub stack at once (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3 章): from the bottom up to the one chosen, approved once and asked of
 // GitHub once. GitHub merges in its own time: the operation waits (outbox.Waiting) until the
 // pull requests say what became of it, and the send lock is held only for each look.

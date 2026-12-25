@@ -3,7 +3,7 @@ package app
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of putting an artifact on one's own pull request (#387,
-// openspec/changes/pr-artifacts design-write.md 4・6・7 章).
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・6・7 章).
 var (
 	tArtBlocked        = i18n.New("artifact を付ける確認を開けません: %s", "cannot open the confirmation of the artifact: %s")
 	tNoArtifactSender  = i18n.New("artifact を送る仕組みがありません", "there is nothing to send an artifact with")

@@ -11,7 +11,7 @@ func alignSeen() AlignSeen {
 		From: "feat/due-sort", To: "main", ViewerID: "U_1"}
 }
 
-// The fingerprint of aligning a base (#367, openspec/changes/stacked-prs design-base.md 4
+// The fingerprint of aligning a base (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4
 // 章の 3): its value is fixed (computed apart, with shasum, from the JSON array written in
 // AlignFingerprint's comment), and every value the user approves on changes it.
 func TestAlignFingerprint(t *testing.T) {

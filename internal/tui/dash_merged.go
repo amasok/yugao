@@ -27,7 +27,7 @@ var (
 	tCardGone    = i18n.New("消した worktree: %s", "worktree removed: %s")
 	tCardRunning = i18n.New("片付けています…", "cleaning up…")
 
-	// Of a stack's layers (openspec/changes/stacked-prs design-tui.md 2.2).
+	// Of a stack's layers (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 2.2).
 	tCardMergedN = i18n.New("✓ %s %s を merge しました (%s)", "✓ merged %s %s (%s)")
 	tCardClosedN = i18n.New("変更を %d つ閉じました", "%d changes are closed")
 	tCardLeft    = i18n.New("残り %d 枚: %s", "%d left: %s")

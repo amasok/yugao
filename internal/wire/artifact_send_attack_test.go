@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// A put whose answer is lost, end to end (openspec/changes/pr-artifacts design-write.md 6
+// A put whose answer is lost, end to end (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 6
 // 章): one that reached GitHub is not put again, one that did not is put once more, and a
 // name of spaces and Japanese is the same name all the way.
 func TestAttackArtifactAnswerLost(t *testing.T) {

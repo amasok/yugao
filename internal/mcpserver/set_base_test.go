@@ -11,7 +11,7 @@ import (
 )
 
 // start_review tells the bases, and set_base changes the base as the agent
-// (openspec/changes/stacked-prs tasks 7.3・7.4): the schema takes no writer, a call is one
+// (openspec/changes/archive/2026-12-25-stacked-prs tasks 7.3・7.4): the schema takes no writer, a call is one
 // of the hour's writes, and the result is {"change": …}.
 func TestSetBase(t *testing.T) {
 	t.Parallel()

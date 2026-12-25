@@ -35,6 +35,21 @@ After you approved, a commit, the body or something else changed. yugao stopped,
 
 Read the reason on the overview. To send it, press `P` (the PR), `S` (replies) or `M` (merge) and approve again. If not, drop it with `x`.
 
+## It says `⚠ base changed`
+
+The base of the pull request (where it is merged) changed on GitHub. It happens when the one below was merged, or when someone edited the base. Until you align it, the screens to reply and merge do not open.
+
+1. Press `b` on the overview. It shows the base before and after.
+2. If "The local branch" shows commands, copy them with `c`.
+3. Press `y` to align it. Only yugao's record changes; nothing is sent to GitHub.
+4. If you copied commands, run them in the worktree of that branch.
+
+What you approved before the base changed is dropped. Approve it again.
+
+## It says `⚠ lower layer changed`
+
+The layer below in a stack changed. [Stack it again](stacked-prs.md#4-stack-again-when-a-layer-below-changed).
+
 ## I cannot tell whether it was sent
 
 You need not do anything. yugao looks at GitHub to find out, and does not send the same thing twice. To hurry it, press `ctrl+r`.

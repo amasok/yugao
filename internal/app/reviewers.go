@@ -465,7 +465,7 @@ func (p *sender) sendPublishRequest(ctx context.Context, j sendJob) (bool, strin
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tOtherPR.In(i18n.Default())}, res)
 	}
 	// Not to a pull request whose base GitHub changed since it was made (#367,
-	// openspec/changes/stacked-prs design-base.md 3 章): the signed link's pull request is
+	// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章): the signed link's pull request is
 	// read, and one not read has no base to compare.
 	var lr linkedLooker = p.remote
 	seen := lr.LookLinked(ctx, j.v, link.NodeID)

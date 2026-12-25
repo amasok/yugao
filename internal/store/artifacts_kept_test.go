@@ -9,7 +9,7 @@ import (
 )
 
 // Which copies a reading deletes, and the time of the copies
-// (openspec/changes/pr-artifacts design.md 6 章, specs/pr-sync).
+// (openspec/changes/archive/2026-12-25-pr-artifacts design.md 6 章, specs/pr-sync).
 
 func handArt(t *testing.T, s *Store, id review.ChangeID, a review.Artifact) {
 	t.Helper()

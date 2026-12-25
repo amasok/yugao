@@ -57,7 +57,7 @@ func shellWords(t *testing.T, cmd string) []string {
 	return words
 }
 
-// `yugao review restack` on a real repository (openspec/changes/stacked-prs tasks 6.3・6.6):
+// `yugao review restack` on a real repository (openspec/changes/archive/2026-12-25-stacked-prs tasks 6.3・6.6):
 // it prints the commands and runs none of them (no ref moves, the branch checked out stays,
 // no rebase is begun), and the commands, run as a shell would read them, stack the layers
 // again. The upper branch's name has what a shell would run: it stays one word.

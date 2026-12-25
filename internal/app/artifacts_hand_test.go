@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Handing an artifact to the agents (openspec/changes/pr-artifacts design.md 5 章, stage 2):
+// Handing an artifact to the agents (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章, stage 2):
 // the user's in the TUI alone, of what the screen showed.
 
 func artOf(t *testing.T, as readmodel.Artifacts, number int) readmodel.Artifact {

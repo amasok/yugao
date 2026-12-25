@@ -42,6 +42,8 @@ When new comments come, go back to step 1.
 3. Look at the cleanup after the merge. To keep a branch or a worktree, take it out with `space`.
 4. Press `y`. It merges, and the change is closed.
 
+A pull request stacked with others is merged from the bottom layer. A GitHub stack can be merged together. See [Work with stacked PRs](stacked-prs.md#5-merge).
+
 ## A pull request opened elsewhere
 
 You can use one opened in the browser or with `gh pr create`, too.
@@ -54,6 +56,7 @@ You can use one opened in the browser or with `gh pr create`, too.
 - **`M` does not open**: mend what it lists. If it says "GitHub is still computing", wait a little.
 - **It says it is the agent's turn**: take it back with `T` on the overview.
 - **There is a commit only on GitHub**: this happens after "Commit suggestion" in the browser. Bring it here with `F` on the overview.
+- **`⚠ base changed`**: align it with `b`, then `y`, on the overview. Until then you can neither reply nor merge ([more](trouble.md#it-says--base-changed)).
 - **`⏸ held`**: something changed, so it was stopped. Look at it again with `S` or `M` and approve again.
 
 In detail: [Stage 2 of the workflow](../workflow.md#stage-2-respond-to-incoming-reviews-and-merge), [Sending replies](../tui.md#sending-replies), [merge](../tui.md#merge)

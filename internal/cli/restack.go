@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// review restack (openspec/changes/stacked-prs design-tui.md 7 章, tasks 6.3): the commands
+// review restack (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 7 章, tasks 6.3): the commands
 // that stack a change's layers again, as the TUI's screen (b) shows them. It only reads;
 // yugao runs none of them. Without --json every line for people begins with #, so the
 // output is a script of the commands only, and the push is held back by a # too (as c

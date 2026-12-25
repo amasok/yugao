@@ -3,7 +3,7 @@ package readmodel
 import "github.com/amasok/yugao/internal/termsafe"
 
 // ScreenAlignBase takes the base GitHub changed a pull request to as the change's (#367,
-// openspec/changes/stacked-prs design-base.md 4 章). It waits in no group, and approval show
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章). It waits in no group, and approval show
 // does not write it: an agent learns of it from the change's base_moved.
 const ScreenAlignBase = "align_base"
 

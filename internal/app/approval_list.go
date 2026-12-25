@@ -327,7 +327,7 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 	// The link's item shows whatever the turn (openspec/changes/archive/2026-12-15-link-own-pr design.md 10 章
 	// の 2): nothing is sent, no code is touched.
 	// The artifacts' item shows whatever the turn too, one a change: with a proposal, or
-	// with an operation of artifact_pr held or failed (openspec/changes/pr-artifacts
+	// with an operation of artifact_pr held or failed (openspec/changes/archive/2026-12-25-pr-artifacts
 	// design-write.md 8 章).
 	ag, artifact := artifactGate(c, s, pr, artifactSeen{drafts: int(min(cd.ArtifactDrafts, review.MaxArtifactDrafts)),
 		stuck: cd.ArtifactStuck > 0})

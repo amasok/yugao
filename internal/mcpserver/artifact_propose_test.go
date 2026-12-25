@@ -16,8 +16,8 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// propose_artifact, and the proposals in list_artifacts and get_artifact (openspec/changes/
-// pr-artifacts design-write.md 3.3). Putting one end to end, on a pull request, is
+// propose_artifact, and the proposals in list_artifacts and get_artifact (openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 3.3). Putting one end to end, on a pull request, is
 // internal/wire's test (TestProposeArtifactWritesNothingToGitHub); here are the tool's own
 // checks and what it shows of proposals in the store.
 

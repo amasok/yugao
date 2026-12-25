@@ -1,6 +1,6 @@
 package github
 
-// GitHub's stack a pull request is in (openspec/changes/stacked-prs design-github.md 1.1):
+// GitHub's stack a pull request is in (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 1.1):
 // read only, with the queries that read a pull request. The values are handed on as
 // GitHub gave them; the caller checks their form.
 

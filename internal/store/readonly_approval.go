@@ -523,7 +523,7 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 // opsOfChanges is the SQL (after WITH) of ops, the operations of the changes in (named
 // opsOfChangesTimes times): their own, and those of a stack's merge they are a layer of and
 // of the deletions after it, under the layer's change (Tx.OpsOfChange;
-// openspec/changes/stacked-prs design-github.md 3.2). A row of outbox_layers the operation's
+// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2). A row of outbox_layers the operation's
 // payload does not say is none.
 func opsOfChanges(in string) string {
 	return `ops AS (
@@ -571,7 +571,7 @@ const opWaits = `CASE WHEN ifnull(o.approval_kind, '') IN ` + inOrderKinds + ` T
 // for nothing: outbox.NextOf).
 //
 // The operations that put an artifact (artifact_pr, #387) are apart, as the app's opsState
-// has them (openspec/changes/pr-artifacts design-write.md 4 章): the latest approval is the
+// has them (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章): the latest approval is the
 // latest of another kind; one of theirs pending or being sent blocks and counts as any
 // other's, one held or failed is counted in ArtifactStuck only.
 func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
@@ -657,7 +657,7 @@ FROM ops o WHERE o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, arg
 }
 
 // approvalArtifacts counts the proposals of artifacts of changes cs (artifact_drafts,
-// openspec/changes/pr-artifacts design-write.md 8 章), without reading a body: how many a
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章), without reading a body: how many a
 // change has, and the writer and the time of the one last written.
 func approvalArtifacts(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
 	if len(cs) == 0 {

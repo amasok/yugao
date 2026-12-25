@@ -110,7 +110,7 @@ func NextOf(ops []Op, skip map[string]bool) (next *Op, blocked []Blocked) {
 			if !ordered {
 				// The deletion of a layer's branch held or failed does not keep the other
 				// layers' from being sent: nothing of them waits for it (openspec/changes/
-				// stacked-prs design-github.md 3.5).
+				// archive/2026-12-25-stacked-prs design-github.md 3.5).
 				stuck := x.Kind == KindDeleteBranch && (x.State == Held || x.State == Failed)
 				waits = waits || !x.State.Finished() && !stuck
 				return

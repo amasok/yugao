@@ -23,6 +23,8 @@ yugao is a tool to review GitHub pull requests on your own computer first. You r
   See everything that will be sent, then open it.
 - [Answer reviews and merge](respond-merge.md)\
   Have the comments fixed, send the replies, and merge.
+- [Work with stacked PRs](stacked-prs.md)\
+  Read small PRs on top of each other from the bottom, open them together, and merge.
 - [Read someone else's PR](review-others.md)\
   Read without switching branches, and send a review.
 - [See many repositories at once](many-repos.md)\

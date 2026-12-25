@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Taking the base GitHub changed as the change's (#367, openspec/changes/stacked-prs
+// Taking the base GitHub changed as the change's (#367, openspec/changes/archive/2026-12-25-stacked-prs
 // design-base.md 4・5 章、6 章の残り): the screen align_base and its approval.
 
 // alignReads is the hub read as link_pr and align_base read one's own pull request.

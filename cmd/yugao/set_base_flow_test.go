@@ -14,7 +14,7 @@ import (
 )
 
 // `yugao review start` tells the bases and `review base --set` changes the base, on a real
-// repository (openspec/changes/stacked-prs tasks 7.3・7.4): the base left out is the
+// repository (openspec/changes/archive/2026-12-25-stacked-prs tasks 7.3・7.4): the base left out is the
 // default branch as before, the thread's line that the lower layer brought goes out of
 // date on the new base and the other stays, and no ref moves.
 func TestCLIReviewBase(t *testing.T) {

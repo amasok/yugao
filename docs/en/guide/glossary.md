@@ -42,6 +42,26 @@ The first screen of a change. It has the title, the description, the commits and
 
 A range of the diff: only what changed after you last handed it over.
 
+## Stacked PRs
+
+More in [Work with stacked PRs](stacked-prs.md).
+
+### Stack
+
+All the pull requests and changes on top of each other. It may be one of GitHub's own stacked PRs (a GitHub stack), or only joined by the bases.
+
+### Layer
+
+One of a stack. The one nearer to `main` is the lower layer. A change with no pull request yet is a layer too.
+
+### Stacking again
+
+Putting the branch of an upper layer on the new lower one (a rebase), after the lower one changed. yugao only shows the way; your agent or you run it.
+
+### Align the base
+
+Taking GitHub's base into yugao's record when the base of a pull request changed there. Nothing is sent to GitHub.
+
 ## Sending to GitHub
 
 ### Approve

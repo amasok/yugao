@@ -38,7 +38,7 @@ func TestStackMergeFailedThenChanged(t *testing.T) {
 
 // The answer to the asking was lost and then something changed: GitHub may be at the merge,
 // so the operation waits, cannot be thrown away, and ends by what the pull requests say
-// (openspec/changes/stacked-prs design-github.md 3.4).
+// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.4).
 func TestStackMergeAnswerLostThenChanged(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ change, back func(f *stackFixture) }{

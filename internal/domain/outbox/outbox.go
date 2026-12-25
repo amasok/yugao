@@ -85,10 +85,10 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 5.1.
 		return k == KindUpdatePR
 	case ApprovalArtifact:
-		// openspec/changes/pr-artifacts design-write.md 1 章.
+		// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 1 章.
 		return k == KindPutArtifact
 	case ApprovalPublishStack:
-		// openspec/changes/stacked-prs design-github.md 4.2.
+		// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.2.
 		return k == KindPublishStack
 	}
 	return false
@@ -105,7 +105,7 @@ const (
 	Held      State = "held"      // what was approved changed: it needs a new approval
 	Discarded State = "discarded" // dropped by the user, or by a new approval
 	// Waiting: GitHub took what was asked and is at it (the merge of a stack,
-	// openspec/changes/stacked-prs design-github.md 3.2). Unlike one sending it is not put back
+	// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2). Unlike one sending it is not put back
 	// to be sent, and unlike one pending it cannot be thrown away: only what GitHub says of it
 	// ends it.
 	Waiting State = "waiting"
@@ -370,6 +370,10 @@ type Result struct {
 	// (LayerThrough): a review is not asked for twice by one that goes on halfway. That a
 	// layer's pull request is made is told by its change's signed link, not by this.
 	Through int `json:"through,omitempty"`
+	// Made is how many of the lowest layers of a publish_stack have their pull request
+	// (LayerMade): their heads reached GitHub, whatever became of the rest. Nothing is sent,
+	// or left out, by it.
+	Made int `json:"made,omitempty"`
 }
 
 // Op is one operation of an approval.
@@ -392,7 +396,7 @@ type Op struct {
 	Review   *ReviewPayload   // every operation of review_pr
 	Edit     *EditPayload     // the operation of edit_pr (#166)
 	Artifact *ArtifactPayload // the operation of artifact_pr (#387)
-	// PublishStack is the operation of publish_stack (openspec/changes/stacked-prs design-github.md 4 章).
+	// PublishStack is the operation of publish_stack (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章).
 	PublishStack *PublishStackPayload
 	Digest       string
 	ApprovedBy   actor.Actor
@@ -733,7 +737,7 @@ const (
 	Refused                  // refused: failed
 	Moved                    // what was approved is not what is there (the remote branch moved): held
 	// BaseMoved: GitHub changed the pull request's base since the change was linked (#367,
-	// openspec/changes/stacked-prs design-base.md 3 章). Decided before anything is sent, and
+	// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章). Decided before anything is sent, and
 	// only after the look for the operation did not find it on GitHub: it is thrown away
 	// with the rest of its approval (never Apply'd: the sender discards them, with why).
 	BaseMoved

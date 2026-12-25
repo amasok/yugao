@@ -28,10 +28,25 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 | `rowsView` | `underView` のうち、行のあいだにスレッドを挟む (`list`・`build`)。行やスレッドに書く入力欄は、その行の下に開く (`underAt`) | 差分 (`diffView`)・題と本文 (`bodyView`) |
 | `grabView` | 文字を打っている間 (`grabbing`)、`?`・`ctrl+r` より先にキーを受ける (`grab`)。その間は、外から来た開く先に移らず、取っておくだけ | 一覧の絞り込み・頼みごとの欄 (`askView`)・外の参照 (`refsView`)・確認の画面のレビュアーの入力 |
 | `agentView` | `A` で agent との会話を開ける。ヘルプに `A` の行を出す | 概要・差分・スレッド・対応 |
-| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`)、組に返す選び (`chosen`)、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。その件が承認の組に入っていれば、上に組の帯が出る (`group_band.go`)。組の画面から開いたときは、選びを組の承認に渡す。種類ごとの違い (組の行の語・準備・1 行のまとめ) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。まとめて送る画面は、`y` と結果だけがこの流れを通る (`sendall.go` の `sendFlow`)。読む側は、差分へ移る間の持ち越し (`Model.sendKept`) があるので、自分の道 (`prepareReview`・`prepareRespond`・`sendall.go` の `gotSendPrep`) のまま | PR を出す・書き換え・結び付け・merge・まとめて送る |
+| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`)、組に返す選び (`chosen`)、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。その件が承認の組に入っていれば、上に組の帯が出る (`group_band.go`)。組の画面から開いたときは、選びを組の承認に渡す。種類ごとの違い (組の行の語・準備・1 行のまとめ) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。まとめて送る画面は、`y` と結果だけがこの流れを通る (`sendall.go` の `sendFlow`)。読む側は、差分へ移る間の持ち越し (`Model.sendKept`) があるので、自分の道 (`prepareReview`・`prepareRespond`・`sendall.go` の `gotSendPrep`) のまま | PR を出す (下の段もいっしょに出すときも)・書き換え・結び付け・base を合わせる・artifact を付ける・merge (GitHub の stack も)・まとめて送る |
 | `busyView` (`busy.go`) | 承認したことが動いている間 (`approving`) は、`esc` と画面を移るキー (`H`・`L`・`gh`) を受けない | `confirmScreen` の画面と早送り (`ffView`) |
 
 タブの画面 `tabsView` は、`mdView`・`hidesView`・`underView` をタブの中の画面に聞いて答える。`agentView` は、どのタブでも名乗る。
+
+## 積んだ PR (重なり) のファイル
+
+重なりは、画面を別に作らず、今の画面に足す。型は `readmodel.Stack` 1 つで、どの画面も「次にすること」を同じ値から文にする。承認の要らない新しい画面 (`view`) は、積み直しと base を変える画面の 2 つ。base を合わせる画面は、PR との結び付きに署名し直すので `confirmScreen`。
+
+| ファイル | 置くもの |
+|---|---|
+| `dash_stack.go` | ダッシュボードの線・位置・薄い行・凡例と、プレビューの段の一覧と「次」 |
+| `overview_stack.go` | タブの下の位置の行、`J`/`K` の移動、概要の段の一覧 (`dash_stack.go` と同じ描き方) |
+| `diff_stack.go` | 段の差分の範囲の見出し、行の右の印 (`↑ #n`・`#n`)、`J`/`K` で同じ行へ。印は裏で読む (`late`) |
+| `restack.go` | `b` の振り分け (`baseKey`: 合わせる → GitHub で変える案内 → 積み直す → 変える) と、積み直しの画面 (`restackView`) |
+| `set_base.go`・`base_pick.go` | PR の前に base を変える画面 (`setBaseView`) と、base の選び。選びは PR 予定から始める画面 (`cross_planned.go`) と共通 |
+| `align_base.go` | base を合わせる確認の画面 (`alignView`) |
+| `publish_stack.go` | PR を出す画面 (`publish.go`) のうち、2 枚以上を出すときの段の選びと「見た」の印 |
+| `merge_stack.go`・`merge_cleanup.go` | merge の画面 (`merge.go`) のうち、GitHub の stack の段の選び・結果を待つ道と、片付け |
 
 ## 横断の画面のファイル
 

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The diff of a layer of a stack (openspec/changes/stacked-prs design-local.md 1 章,
+// The diff of a layer of a stack (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 1 章,
 // design-tui.md 5 章, tasks.md 5): the design's three pictures (diff, diff-upper,
 // diff-all) on ovStackQuery's stack, #368 on #366 on #364 on main.
 

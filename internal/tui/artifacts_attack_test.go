@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the artifacts' screens (openspec/changes/pr-artifacts design-tui.md).
+// Attacks on the artifacts' screens (openspec/changes/archive/2026-12-25-pr-artifacts design-tui.md).
 
 const artNasty = "\x1b[2J\x1b]52;c;aGk=\x07\r\n\t\u200b\u202e\u2066\u009b31m\x7f"
 

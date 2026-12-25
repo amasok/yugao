@@ -185,7 +185,7 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	case pr.HeadRefName != link.Head:
 		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tHeadIs, clip(termsafe.Visible(pr.HeadRefName)))}
 	case pr.BaseRefName != link.Base && !theirsRef(pr.BaseRefName):
-		// GitHub changed the base (#367, openspec/changes/stacked-prs design-base.md 3 章): the
+		// GitHub changed the base (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章): the
 		// reading goes on, with GitHub's base in the snapshot (review.RemoteBase finds it
 		// moved; nothing is sent meanwhile). Its name is kept and shown, so one not of a
 		// branch's form is refused as a pull request read badly.

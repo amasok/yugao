@@ -10,7 +10,7 @@ import (
 // Tips are the heads of the branches headOID's history has (headOID's own commit too): the
 // local ones and, where a base is read from them (MergeBase), remote's as last fetched. A
 // branch may be there twice, once of each. What a change may be stacked on is looked for
-// among them (openspec/changes/stacked-prs design-local.md 2 章).
+// among them (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章).
 //
 // It only lists refs: no working tree, hook or attribute has a say (ADR 0118). The names
 // are git's as they are: a caller checks one (CheckBranch) before it uses or shows it.

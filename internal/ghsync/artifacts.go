@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Reading a pull request's artifacts for the sync (openspec/changes/pr-artifacts design.md
+// Reading a pull request's artifacts for the sync (openspec/changes/archive/2026-12-25-pr-artifacts design.md
 // 2・3.2・6 章). The API is in public preview: whatever it answers, the reading ends with an
 // outcome, not an error, so that the sync it follows stays done. Only a 401 and GitHub's
 // asking to wait are errors, handled as for any other reading.

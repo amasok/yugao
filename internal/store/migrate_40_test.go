@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 40 (#387, openspec/changes/pr-artifacts design-write.md 5・8 章): outbox made
+// Migration 40 (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 5・8 章): outbox made
 // again with artifact_pr's put_artifact, events with artifact_pr. Every row and column
 // stays as it was written (the payloads, the fingerprints, the signatures, the marks of the
 // revocations, the indexes), a cursor kept before reads on, and the tables keep their

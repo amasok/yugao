@@ -2,8 +2,8 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of putting an artifact on GitHub (artifact_confirm.go; openspec/changes/
-// pr-artifacts design-write.md 4・7 章), and its keys.
+// The texts of putting an artifact on GitHub (artifact_confirm.go; openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 4・7 章), and its keys.
 var (
 	tArtConfTitle        = i18n.New("artifact を付ける", "put an artifact")
 	tArtConfTitleAgain   = i18n.New("artifact を付ける (承認し直し)", "put an artifact (approve again)")

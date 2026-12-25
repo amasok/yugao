@@ -3,7 +3,7 @@ package app
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of taking the base GitHub changed as the change's (#367,
-// openspec/changes/stacked-prs design-base.md 4 章).
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章).
 var (
 	tAlignSame         = i18n.New("base は GitHub と合っています", "the base is the same as on GitHub")
 	tAlignUnverified   = i18n.New("PR の結び付きを確かめられないので、base を合わせられません。閉じて (概要の X)、新しい base で始め直します", "the link to the PR cannot be verified, so the base cannot be aligned; close the change (X on the overview) and start again on the new base")

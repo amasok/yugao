@@ -35,6 +35,8 @@ To stop, press `esc`. Nothing is sent.
 
 `o` opens the pull request in the browser. Your local comments do not appear on it.
 
+When the change is on top of another one with no pull request yet, `P` opens them together from the bottom. See [Work with stacked PRs](stacked-prs.md#3-open-the-pull-requests-together).
+
 ## 4. Attach a document (only when you need one)
 
 A test report or design notes can be attached as a document beside the pull request (an artifact). Turn on Pull Request Artifacts in GitHub's Feature preview first.

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A pull request's artifacts (openspec/changes/pr-artifacts design.md 2・5 章): the sync
+// A pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2・5 章): the sync
 // copies them after everything else of the pull request, and the entry points read the
 // copies. An artifact is a document anyone who may write to the pull request can put
 // there, so an agent reads only the user's own and those the user handed to it, as with

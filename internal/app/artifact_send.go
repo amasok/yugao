@@ -15,8 +15,8 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Putting an artifact a change proposes on its own pull request (#387, openspec/changes/
-// pr-artifacts design-write.md 4〜7 章), as edit.go rewrites a title and body: the
+// Putting an artifact a change proposes on its own pull request (#387, openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 4〜7 章), as edit.go rewrites a title and body: the
 // confirmation screen of one proposal (PrepareArtifact) reads the pull request and the
 // viewer's artifacts on GitHub; the user's approval (ApproveArtifact) is checked against
 // the proposal as it is in the transaction; and the send (sendArtifact, from Send) reads

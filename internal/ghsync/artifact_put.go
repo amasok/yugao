@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Putting an artifact on a pull request (#387, openspec/changes/pr-artifacts
+// Putting an artifact on a pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 // design-write.md 4・6・7 章): the reading its confirmation screen and its send make, the
 // same one, and the put. The reading is of every artifact with its whole body, unlike the
 // sync's: one not read could be the one replaced. Whether to put app.Publish decides; what

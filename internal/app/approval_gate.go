@@ -39,7 +39,7 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 // never discards a held rewrite (canRespond refuses while one is there,
 // openspec/changes/archive/2026-12-15-pr-edit design.md 4.5). Neither looks at an operation
 // that puts an artifact (artifact_pr is not in s.all): approving another kind again never
-// discards one (openspec/changes/pr-artifacts design-write.md 4 章).
+// discards one (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章).
 func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	edit := kind == outbox.ApprovalEdit
 	var latest string
@@ -61,7 +61,7 @@ func againOf(s opsState, kind outbox.ApprovalKind) bool {
 
 // prOpen is nil when change c's pull request was synced, is open, and still goes into the
 // base c records: one whose base GitHub changed opens no screen (#367,
-// openspec/changes/stacked-prs design-base.md 3 章; on the store's copy, to say it early: the
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章; on the store's copy, to say it early: the
 // send reads GitHub again).
 func prOpen(c review.Change, pr prSeen) error {
 	if !pr.synced {
@@ -309,7 +309,7 @@ func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen, ls linkSeen) [
 }
 
 // artifactSeen is what a change has of artifacts to put on its pull request, as approval
-// show and the list look at it (#387, openspec/changes/pr-artifacts design-write.md 8 章):
+// show and the list look at it (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章):
 // how many proposals, and whether an operation of artifact_pr is held or failed.
 type artifactSeen struct {
 	drafts int

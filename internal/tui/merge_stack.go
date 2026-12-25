@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screen to merge the layers of a GitHub stack (openspec/changes/stacked-prs
+// The screen to merge the layers of a GitHub stack (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 9 章): from the bottom up to the one J and K choose, approved once. GitHub
 // merges in its own time: the screen then says so until it is known (esc closes it), and
 // the merges are waited for behind, whatever screen is open (followMerges). A layer that is

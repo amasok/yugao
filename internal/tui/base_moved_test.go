@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// A published change whose base GitHub changed (#367, openspec/changes/stacked-prs
+// A published change whose base GitHub changed (#367, openspec/changes/archive/2026-12-25-stacked-prs
 // design-base.md 3 章): the overview says so and how to go on, X closes it with the pull
 // request open, after saying that the pull request stays.
 func TestBaseMovedOnTheOverview(t *testing.T) {

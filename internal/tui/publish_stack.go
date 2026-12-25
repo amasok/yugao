@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to publish several layers of a stack by one approval (openspec/changes/stacked-prs
+// The screen to publish several layers of a stack by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 6 章): the order beside what the layer chosen sends, which is the screen to
 // publish it alone (publish.go), with its keys. y approves once each of them was looked at.
 
@@ -35,8 +35,9 @@ var (
 	tPubStackStops    = i18n.New("途中で失敗したら、そこで止めます", "if one fails, it stops there")
 	tPubStackKeeps    = i18n.New("先に出した PR は残り、続きから出し直せます", "the pull requests made stay, and the rest can be sent from there")
 	tPubStackTitle    = i18n.New("%s ・ 下から %d 枚", "%s · %d from the bottom")
-	tPubStackWhy      = i18n.New("   下の %s がまだ GitHub にないので、先に出します", "   %s below is not on GitHub yet, and goes first")
-	tPubStackWhyMany  = i18n.New("   下の %d 段がまだ GitHub にないので、先に出します", "   %d layers below are not on GitHub yet, and go first")
+	tPubStackWhy      = i18n.New("   下の %s にまだ PR がないので、先に出します", "   %s below has no PR yet, and goes first")
+	tPubStackWhyMany  = i18n.New("   下の %d 段にまだ PR がないので、先に出します", "   %d layers below have no PR yet, and go first")
+	tPubStackRest     = i18n.New("   途中で止まった承認の、残りの 1 枚です", "   the one left of an approval that stopped halfway")
 	tPubStackNotYet   = i18n.New("%s をまだ見ていません。y を押すと、先に %s の中身を出します", "%s is not seen yet: y shows %s first")
 	tPubStackJoin     = i18n.New("・", ", ")
 	tPubStackLook     = i18n.New("%s をまだ見ていませんでした。中身を確かめて、もう一度 y を押してください", "%s was not seen yet: look at it, and press y again")
@@ -89,16 +90,19 @@ func newPubView(pv readmodel.PublishPreview) *pubView {
 		}
 		st.layers = append(st.layers, l)
 	}
-	st.look(0)
-	st.jump = false
-	ps.st = st
+	ps.st = st // (the lowest is chosen, and seen once it is drawn: stackLines)
 	return ps
 }
 
-// look chooses layer i, which is seen from then on.
+// look chooses layer i and brings its lines into view: seen once they are drawn.
 func (st *pubStack) look(i int) {
-	st.sel, st.seen[i], st.jump = i, true, true
+	st.sel, st.jump = i, true
 }
+
+// seenLines is how many of a layer's lines are on the screen when it counts as seen: its
+// name, who makes it, where it is pushed (2), its base, its head, its kind and its title. A
+// screen with less room than that has them in turn.
+const seenLines = 8
 
 // unseen is the lowest layer not looked at (-1: none).
 func (st *pubStack) unseen() int { return slices.Index(st.seen, false) }
@@ -167,8 +171,7 @@ func (st *pubStack) follow(was *pubStack) {
 			st.sel = i
 		}
 	}
-	st.seen[st.sel] = true // (it is on show)
-	st.jump = true
+	st.jump = true // (on show again: seen once it is drawn)
 }
 
 // sameAs reports whether ps shows what was did, the user's choices with it.
@@ -294,10 +297,15 @@ func (ps *pubView) stackTitle(m *Model) string {
 	if slices.ContainsFunc(ps.st.layers, func(x *pubView) bool { return x.pv.Reapprove }) {
 		head = tPubTitleAgain.In(l)
 	}
-	head = tPubStackTitle.F(l, head+oneLine(ps.pv.Repo), n)
 	why := tPubStackWhy.F(l, oneLine(ps.st.layers[0].pv.Head))
-	if n > 2 {
+	switch head += oneLine(ps.pv.Repo); {
+	case n == 1:
+		why = tPubStackRest.In(l)
+	case n > 2:
 		why = tPubStackWhyMany.F(l, n-1)
+		fallthrough
+	default:
+		head = tPubStackTitle.F(l, head, n)
 	}
 	if cellWidth(m.laneTitle(ps, head+why))+2 <= m.width {
 		return head + stDim.Render(why)
@@ -309,6 +317,17 @@ func (ps *pubView) stackTitle(m *Model) string {
 // what is sent beside the layer looked at; in one column, scrolled together, without the
 // width or the height for it. What is not looked at yet is said at the foot.
 func (ps *pubView) stackLines(m *Model, w, room int) []string {
+	st := ps.st
+	out, shown := ps.drawStack(m, w, room)
+	if shown && !st.seen[st.sel] {
+		st.seen[st.sel] = true
+		out, _ = ps.drawStack(m, w, room) // its mark, and the foot, as they are now
+	}
+	return out
+}
+
+// drawStack are stackLines, and whether the layer looked at is on show in them.
+func (ps *pubView) drawStack(m *Model, w, room int) (lines []string, shown bool) {
 	l, st, cur := m.lang, ps.st, ps.cur()
 	var foot []string
 	if i := st.unseen(); i >= 0 {
@@ -329,6 +348,7 @@ func (ps *pubView) stackLines(m *Model, w, room int) []string {
 		right := cur.layerLines(m, rw, room-len(head))
 		ps.pin = room - len(head) // (a page)
 		out = sideBySide(left, append(head, right...), lw, rw, room)
+		shown = true
 	} else {
 		left = ps.stackLeft(l, w)
 		at := len(left) + 1
@@ -343,16 +363,17 @@ func (ps *pubView) stackLines(m *Model, w, room int) []string {
 		}
 		ps.pin = room
 		out = scrolled(all, &ps.off, room)
+		shown = ps.off < at && ps.off+room >= min(at-1+min(seenLines, room), len(all))
 	}
 	st.jump = false
 	if len(foot) == 0 {
-		return out
+		return out, shown
 	}
 	out = slices.Clone(out[:min(room, len(out))])
 	for len(out) < room {
 		out = append(out, "")
 	}
-	return append(out, foot...)
+	return append(out, foot...), shown
 }
 
 // layerLines are the layer's own lines in room lines, scrolled by themselves.
@@ -413,7 +434,7 @@ func (ps *pubView) stackLeft(l i18n.Lang, w int) []string {
 		out = append(out, stDim.Render(cut(" "+tPubStackNone.F(l, box), w)))
 		out = append(out, wrap(stWarn.Render(oneLine(st.pv.Why)), "     ", w)...)
 	case st.pv.AddTo > 0 && len(with) > 0:
-		out = append(out, wrap(tPubStackMakeOn.F(l, box, with[len(with)-1].Number, n), " ", w)...)
+		out = append(out, wrap(tPubStackMakeOn.F(l, box, with[0].Number, n), " ", w)...)
 	case len(with) == 1:
 		out = append(out, wrap(tPubStackMakeWith.F(l, box, with[0].Number, n), " ", w)...)
 	default:
@@ -435,8 +456,8 @@ func (ps *pubView) stackLeft(l i18n.Lang, w int) []string {
 	}
 	if st.on {
 		var all []string
-		for _, x := range with {
-			if st.pv.AddTo == 0 {
+		for i, x := range with {
+			if i > 0 || st.pv.AddTo == 0 {
 				all = append(all, "#"+itoa(x.Number))
 			}
 		}
@@ -445,7 +466,7 @@ func (ps *pubView) stackLeft(l i18n.Lang, w int) []string {
 		}
 		s := tPubStackSendMake.F(l, strings.Join(all, tPubStackJoin.In(l)))
 		if st.pv.AddTo > 0 && len(with) > 0 {
-			s = tPubStackSendAdd.F(l, strings.Join(all, tPubStackJoin.In(l)), with[len(with)-1].Number)
+			s = tPubStackSendAdd.F(l, strings.Join(all, tPubStackJoin.In(l)), with[0].Number)
 		}
 		out = append(out, wrap(s, "   ", w)...)
 	}

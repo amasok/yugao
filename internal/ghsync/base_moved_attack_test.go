@@ -9,7 +9,7 @@ import (
 )
 
 // Every look read right before a send gives the base GitHub has now (#367,
-// openspec/changes/stacked-prs design-base.md 3 章), and a base it does not give as a
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章), and a base it does not give as a
 // branch's name is given as none ("": never equal to the link's, so nothing is sent).
 
 // baseLooks are the looks of pull request pr, thread being one of its review threads.

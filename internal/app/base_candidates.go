@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What a head may be stacked on (openspec/changes/stacked-prs design-local.md 2 章): the
+// What a head may be stacked on (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章): the
 // branches whose head is a commit of the head's own range (past the default branch), that
 // are the head of a live change or of an open pull request, or are checked out in a
 // worktree. Only read: git is asked for refs and commits, GitHub for nothing.

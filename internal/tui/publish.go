@@ -543,7 +543,14 @@ func (ps *pubView) all(m *Model, w int) []string {
 	if pv.RemoteHas {
 		where = tPubRemoteAdvance.F(l, oneLine(pv.Head), shortOID(pv.RemoteOID))
 	}
-	out = append(out, label(tPubPushTo.In(l), oneLine(pv.PushURL)+"  "+where))
+	if to := label(tPubPushTo.In(l), oneLine(pv.PushURL)); cellWidth(to)+2+cellWidth(where) <= w {
+		out = append(out, to+"  "+where)
+	} else {
+		const under = "            " // (what does not fit is not cut: it is approved)
+		url := wrap(oneLine(pv.PushURL), under, w)
+		url[0] = label(tPubPushTo.In(l), strings.TrimPrefix(url[0], under))
+		out = append(append(out, url...), wrap(where, under, w)...)
+	}
 	from := oneLine(pv.BaseRef)
 	if ps.baseNote != "" {
 		from = ps.baseNote

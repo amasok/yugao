@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// yugao artifact propose, and the proposals in list and show (openspec/changes/pr-artifacts
+// yugao artifact propose, and the proposals in list and show (openspec/changes/archive/2026-12-25-pr-artifacts
 // design-write.md 3.3).
 
 // runArtifact runs yugao artifact with args and no store: opened tells whether it got as

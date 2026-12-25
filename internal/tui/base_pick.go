@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The choice of the base a branch is stacked on (openspec/changes/stacked-prs
+// The choice of the base a branch is stacked on (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 11 章): the rows picked with j and k, and how the layers stand on the one
 // picked. The screen to start a planned branch (cross_planned.go) and the one to change
 // the base of a change before its pull request (set_base.go) draw it.

@@ -87,7 +87,7 @@ var (
 // is being sent or is to be sent, or one not finished is of another approval; again when
 // the unfinished ones are an earlier merge's, held or failed (the approval discards them).
 // An operation that puts an artifact, held or failed, is not among them (not in s.all): it
-// stops no merge and no merge discards it (openspec/changes/pr-artifacts design-write.md 4 章).
+// stops no merge and no merge discards it (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章).
 func mergeOps(s opsState) (again, blocked bool) {
 	if s.blocking {
 		return false, true
@@ -278,7 +278,7 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	return out, nil
 }
 
-// Why the merge's guard refuses (openspec/changes/stacked-prs design-local.md 2 章):
+// Why the merge's guard refuses (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章):
 // errors.Is finds them under the words.
 var (
 	// ErrMergeLowerOpen: the base is the head branch of a pull request that is open (the
@@ -698,7 +698,7 @@ func (p *sender) topmostWaits(j sendJob) bool {
 
 // waitsForUpper reports whether j's operation, the deletion of a layer's branch, is not to
 // be sent yet: it is the topmost's that went in, and an open pull request is on it still as
-// last read (openspec/changes/stacked-prs design-github.md 3.5). GitHub moves that one after
+// last read (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.5). GitHub moves that one after
 // the merge, and deleting its base before would close it. Past upperGrace it is sent once
 // all the same: GitHub is asked again there, and a branch still used is kept.
 func (p *sender) waitsForUpper(ctx context.Context, j sendJob) (bool, error) {

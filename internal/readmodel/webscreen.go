@@ -22,7 +22,7 @@ type WebScreen struct {
 	// changes at every read (no time read): begin compares the screen's JSON.
 	Link *WebLink `json:"link,omitempty"`
 	// Align is align_base as GitHub was read again when the screen was made (#367,
-	// openspec/changes/stacked-prs design-tui.md 8 章): the browser's only.
+	// openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章): the browser's only.
 	Align *WebAlign `json:"align,omitempty"`
 	// Choices is what the user may pick on the screen (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 	// design-web.md 4 章): of a screen that opens only, never approval show's. The values
@@ -44,11 +44,11 @@ type WebChoices struct {
 	// CleanupUnread why it was not read (nothing is removed then).
 	Cleanup       []WebChoiceCleanup `json:"cleanup,omitempty"`
 	CleanupUnread termsafe.Text      `json:"cleanup_unread,omitempty"`
-	// Stack is the merge of a GitHub stack's layers (merge_pr; openspec/changes/stacked-prs
+	// Stack is the merge of a GitHub stack's layers (merge_pr; openspec/changes/archive/2026-12-25-stacked-prs
 	// design.md 12 章の C): the cleanup's rows are then those of the layers that go in.
 	Stack *WebStack `json:"stack,omitempty"`
 	// Publish are the several layers published by one approval (publish_pr;
-	// openspec/changes/stacked-prs design-tui.md 6 章): the picks but the stack's are then
+	// openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 6 章): the picks but the stack's are then
 	// each layer's own.
 	Publish *WebPublishStack `json:"publish_stack,omitempty"`
 }

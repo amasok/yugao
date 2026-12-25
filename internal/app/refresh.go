@@ -139,7 +139,7 @@ func (p *headPlan) on(c review.Change) review.Change {
 }
 
 // underPlanned is what a refresh leaves of the lower layer's head a change records
-// (openspec/changes/stacked-prs design.md 3.1): under and whether the lower layer was
+// (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1): under and whether the lower layer was
 // rewritten away from it, set when either is another than the change has; and uppers,
 // the changes stacked on this one whose mark of rewritten the change's new head changes.
 type underPlanned struct {

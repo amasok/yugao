@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/strictjson"
 )
 
-// The merge of the pull requests of a stack (openspec/changes/stacked-prs design-github.md
+// The merge of the pull requests of a stack (openspec/changes/archive/2026-12-25-stacked-prs design-github.md
 // 2・3.3): GraphQL's mergePullRequest does not take a pull request of a stack, so GitHub is
 // asked by REST to merge one with those under it, and asked again what came of it. Only
 // internal/ghsync calls AskMerge (archtest).

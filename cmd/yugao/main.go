@@ -130,7 +130,7 @@ func sendModeSetting(e env.Env) wire.Option {
 }
 
 // artifactsSetting is the settings' [github] artifacts for the agents' entry points
-// (openspec/changes/pr-artifacts design.md 2 章). Settings that cannot be read may have
+// (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章). Settings that cannot be read may have
 // turned them off: nothing is read then, as with artifacts = false.
 func artifactsSetting(e env.Env) wire.Option {
 	cfg, err := config.Load(e)

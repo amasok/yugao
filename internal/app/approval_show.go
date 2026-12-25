@@ -289,7 +289,7 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	return out, nil
 }
 
-// artifacts is the screen artifact_pr of change c (openspec/changes/pr-artifacts
+// artifacts is the screen artifact_pr of change c (openspec/changes/archive/2026-12-25-pr-artifacts
 // design-write.md 8 章), one a change: its proposals of artifacts as the store has them,
 // each with the number of the viewer's artifact of its name among the copies. Shown only
 // with a proposal, or with an operation of artifact_pr held or failed. GitHub is not read:

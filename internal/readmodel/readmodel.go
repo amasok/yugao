@@ -431,10 +431,10 @@ type ChangeSummary struct {
 	// checked.
 	Lane string `json:"lane,omitempty"`
 	// BaseMoved: GitHub changed the base of the change's pull request since it was linked
-	// (#367, openspec/changes/stacked-prs design-base.md 2 章); nil when it did not. Nothing is
+	// (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 2 章); nil when it did not. Nothing is
 	// prepared or sent for the change while it is there.
 	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
-	// Stack is the stack the change is a layer of (stack.go, openspec/changes/stacked-prs
+	// Stack is the stack the change is a layer of (stack.go, openspec/changes/archive/2026-12-25-stacked-prs
 	// design.md 3.3); nil when it is in none.
 	Stack *Stack `json:"stack,omitempty"`
 }

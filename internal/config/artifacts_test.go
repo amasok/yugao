@@ -8,7 +8,7 @@ import (
 )
 
 // [github] artifacts: the sync reads a pull request's artifacts unless it says false
-// (openspec/changes/pr-artifacts design.md 2 章).
+// (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章).
 func TestGitHubArtifactsSetting(t *testing.T) {
 	if !settings.Default().GitHub.ReadsArtifacts() {
 		t.Error("off by default")
