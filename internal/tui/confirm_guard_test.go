@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -550,8 +551,10 @@ func TestGuardPublishInput(t *testing.T) {
 				return
 			}
 			// Each value was one to be lost: a new one is to be filled in above.
+			// (Those of several layers: TestPublishLayersApproves.)
+			several := []string{"Layers", "Stack", "AddTo", "With"}
 			for v, i := reflect.ValueOf(got[0]), 0; i < v.NumField(); i++ {
-				if v.Field(i).IsZero() {
+				if v.Field(i).IsZero() && !slices.Contains(several, v.Type().Field(i).Name) {
 					t.Errorf("%s is empty: nothing is seen of it here", v.Type().Field(i).Name)
 				}
 			}

@@ -63,6 +63,11 @@ func digestCases() []digestCase {
 			func(p any, viewerID string) string { return ArtifactDigest(p.(ArtifactPayload), viewerID) },
 			func(a, b any) []string { return ArtifactChangesIn(i18n.Ja, a.(ArtifactPayload), b.(ArtifactPayload)) }},
 	}
+	cases = append(cases, digestCase{ApprovalPublishStack, KindPublishStack, PublishStackPayload{},
+		func(p any, viewerID string) string { return PublishStackDigest(p.(PublishStackPayload), viewerID) },
+		func(a, b any) []string {
+			return PublishStackChanges(a.(PublishStackPayload), b.(PublishStackPayload))
+		}})
 	for _, k := range []Kind{KindPush, KindReply, KindComment, KindResolve, KindRequest, KindPendingReview, KindReviewBody} {
 		cases = append(cases, digestCase{ApprovalRespond, k, RespondPayload{},
 			func(p any, viewerID string) string { return RespondDigest(k, p.(RespondPayload), viewerID) },
@@ -345,6 +350,14 @@ func approvedOps(t *testing.T) (out []Op, approvals []any) {
 	stack.DeleteIDs = []string{"op_2", "op_3"}
 	ops, err = NewMergeApproval(stack)
 	add(stack, ops, err)
+
+	layers := PublishStackApproval{ApprovalID: "ap_1", ID: "op_1", Token: token, By: actor.UserTUI, At: at, Viewer: viewer, Stack: PublishStackPayload{
+		Owner: "octo", Name: "hello", RepoID: "R_1", Remote: "origin", PushURL: "https://github.com/octo/hello.git", PushRuns: hash, Lang: "ja",
+		Stack: true, AddTo: 40, With: []StackPR{{Number: 1, NodeID: "PR_1", Branch: "feat/w"}},
+		Layers: []PublishLayer{{ChangeID: "c_0", Base: "feat/w", BaseOID: "aaa", Head: "feat/x", HeadOID: "bbb", Title: "x", Body: "b", Draft: true,
+			TaskLink: TaskURL("1201"), Users: users, Teams: teams}, {ChangeID: "c_1", Base: "feat/x", BaseOID: "bbb", Head: "feat/y", HeadOID: "ccc", Title: "y"}}}}
+	ops, err = NewPublishStackApproval(layers)
+	add(layers, ops, err)
 
 	edit := EditApproval{ChangeID: "c_1", ApprovalID: "ap_1", ID: "op_1", By: actor.UserTUI, At: at, Viewer: viewer, Edit: EditPayload{
 		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", SetTitle: true, BeforeTitle: "a", AfterTitle: "b",

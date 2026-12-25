@@ -119,12 +119,12 @@
 
 ## 9. 2 枚以上を出す (design-github.md 4 章、design-tui.md 6 章)
 
-- [ ] 9.1 マイグレーション: `outbox` の承認と操作の種類の CHECK に `publish_stack` (表の作り直し)。`internal/domain/outbox`: payload・指紋。`internal/app/approval_kinds.go` に種類
-- [ ] 9.2 準備: `internal/app/approval_local.go` (`approvalLocal.current`) と `publish.go` (`Prepare`・`githubBase`) に「下の段が同じ承認で先に出る」段の読み方 (base は下の段の手元の head、`base_oid` は下の承認する `head_oid`)。`PrepareStack`
-- [ ] 9.3 送る: `internal/app/publish.go` (`sendPublish` に当たる所)・`internal/ghsync/sender.go`: design-github.md 4.3 の 1〜4。段ごとの記録 (`finishCreate`)。stack の REST (`internal/github/stacks.go`)
-- [ ] 9.4 TUI: `internal/tui/publish.go` (`pubFlow`。出す順・見た印・`s`・全部見るまで `y` を通さない)
-- [ ] 9.5 ブラウザ: `webscreens.go`・`internal/webui` に、出す順と段ごとの中身と stack にするか
-- [ ] 9.6 テスト: 2 枚目の push が失敗 → 1 枚目の PR は残り、上の段へ進まず、続きから送れる。応答が切れても PR を 2 つ作らない。下のブランチが承認した oid でなければ上を出さない。stack が 422・404 → PR はつないだだけで見える。見ていない段があると `y` が通らない。段の中身が変わると承認が外れる。`s` で外すと stack の呼び出しが無い。下がほかの人の PR のとき
+- [x] 9.1 マイグレーション: `outbox` の承認と操作の種類の CHECK に `publish_stack` (表の作り直し)。`internal/domain/outbox`: payload・指紋。`internal/app/approval_kinds.go` に種類
+- [x] 9.2 準備: `internal/app/approval_local.go` (`approvalLocal.current`) と `publish.go` (`Prepare`・`githubBase`) に「下の段が同じ承認で先に出る」段の読み方 (base は下の段の手元の head、`base_oid` は下の承認する `head_oid`)。`PrepareStack`
+- [x] 9.3 送る: `internal/app/publish.go` (`sendPublish` に当たる所)・`internal/ghsync/sender.go`: design-github.md 4.3 の 1〜4。段ごとの記録 (`finishCreate`)。stack の REST (`internal/github/stacks.go`)
+- [x] 9.4 TUI: `internal/tui/publish.go` (`pubFlow`。出す順・見た印・`s`・全部見るまで `y` を通さない)
+- [x] 9.5 ブラウザ: `webscreens.go`・`internal/webui` に、出す順と段ごとの中身と stack にするか
+- [x] 9.6 テスト: 2 枚目の push が失敗 → 1 枚目の PR は残り、上の段へ進まず、続きから送れる。応答が切れても PR を 2 つ作らない。下のブランチが承認した oid でなければ上を出さない。stack が 422・404 → PR はつないだだけで見える。見ていない段があると `y` が通らない。段の中身が変わると承認が外れる。`s` で外すと stack の呼び出しが無い。下がほかの人の PR のとき
 
 終わり: カンプ (publish) と照合済み。
 

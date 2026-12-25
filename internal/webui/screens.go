@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -328,7 +329,26 @@ func whyNotWeb(l i18n.Lang, in app.WebScreenIn) []string {
 		return nil // why_not says it
 	}
 	var why []string
-	add := func(t i18n.Text) { why = append(why, t.In(l)) }
+	add := func(t i18n.Text) {
+		if s := t.In(l); !slices.Contains(why, s) {
+			why = append(why, s)
+		}
+	}
+	for _, part := range sc.Parts() {
+		partNotWeb(part, add)
+	}
+	layers := sc.Choices != nil && (sc.Choices.Stack != nil || sc.Choices.Publish != nil) // (whichever layer it is of)
+	if in.SignatureHeld && (layers || sc.Reapprove != nil && *sc.Reapprove) {
+		add(tWhyReapprove)
+	}
+	if len(why) > 0 {
+		add(tWhyUseTUI)
+	}
+	return why
+}
+
+// partNotWeb adds why the content of sc, the screen or one of its layers, is not all shown.
+func partNotWeb(sc readmodel.WebScreen, add func(i18n.Text)) {
 	if sc.HiddenItems != nil && *sc.HiddenItems > 0 {
 		add(tWhyHidden)
 	}
@@ -343,7 +363,7 @@ func whyNotWeb(l i18n.Lang, in app.WebScreenIn) []string {
 			}
 		}
 	}
-	if g := in.Screen.GitHub; g != nil && g.BodyDiffCut {
+	if g := sc.GitHub; g != nil && g.BodyDiffCut {
 		add(tWhyDiffCut)
 	}
 	for _, sd := range sc.Sends {
@@ -376,14 +396,6 @@ func whyNotWeb(l i18n.Lang, in app.WebScreenIn) []string {
 			}
 		}
 	}
-	stack := sc.Choices != nil && sc.Choices.Stack != nil // (whichever layer it is of)
-	if in.SignatureHeld && (stack || sc.Reapprove != nil && *sc.Reapprove) {
-		add(tWhyReapprove)
-	}
-	if len(why) > 0 {
-		add(tWhyUseTUI)
-	}
-	return why
 }
 
 // screensJSON is GET /api/screens's answer: set's screens and the sections.

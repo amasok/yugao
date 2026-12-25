@@ -907,7 +907,7 @@ func (m *Model) publishSent() bool {
 		return false
 	}
 	for _, o := range ov.Outbox {
-		if o.Approval != string(outbox.ApprovalPublish) || o.State != string(outbox.Done) {
+		if o.Approval != string(outbox.ApprovalPublish) && o.Approval != string(outbox.ApprovalPublishStack) || o.State != string(outbox.Done) {
 			return false
 		}
 	}

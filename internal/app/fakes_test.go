@@ -508,6 +508,7 @@ type fakeRemote struct {
 	branchErr map[string]error // RemoteBranch's answer for a branch (setBranchErr)
 	commits   map[string]bool  // the commits GitHub has (CommitExists; addCommit)
 	commitErr error            // CommitExists's error
+	inStack   outbox.StackState
 	// headPulls are HeadPulls's answers by branch (none: no pull request from it),
 	// headPullsErr its error.
 	headPulls    map[string]review.HeadPulls
@@ -679,12 +680,12 @@ func (r *fakeRemote) HeadPulls(_ context.Context, _, _, branch string) (review.H
 	return r.headPulls[branch], r.headPullsErr
 }
 
-// StackPulls finds the pull requests in no stack.
+// StackPulls finds the pull requests in no stack, unless a test sets inStack.
 func (r *fakeRemote) StackPulls(context.Context, []string, string) (outbox.StackState, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.count("StackPulls")
-	return outbox.StackState{}, nil
+	return r.inStack, nil
 }
 
 // setBranchErr makes RemoteBranch of branch fail with err (nil: answer again).

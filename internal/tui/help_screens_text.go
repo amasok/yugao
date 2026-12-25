@@ -121,10 +121,12 @@ var (
 
 	tPubHelp = i18n.New(" 確認の画面 y 承認して送る (題・本文に未解決のスレッドがあれば 1 回聞く)  e 題と本文を直す\n"+
 		"            c 題と本文の画面 (行に書いて agent と話す。戻ると読み直す)  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
-		"            space レビュアーを入れる / 外す  a 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",
+		"            space レビュアーを入れる / 外す  a 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる\n"+
+		"            s GitHub の stack にする / しない (2 枚以上を出すとき。段は上下の動きで選び、D・t・r・e・d はその段に効く)",
 		" Confirm    y approve and send (asks once while a thread on the title or body is not resolved)  e edit the title and body\n"+
 			"            c the title and body's screen (write on a line to the agent; back, it is read again)  D draft or not  t Asana  r enter / leave the reviewers\n"+
-			"            space put a reviewer in / out  a add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
+			"            space put a reviewer in / out  a add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel\n"+
+			"            s a GitHub stack or not (when several are published: up and down choose the layer, and D, t, r, e and d are of it)")
 
 	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  t 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i agent に質問 (送らない)  D 自分の下書きを消す\n"+
 		"            受け入れ待ちの案では a 受け入れる (返信案は送るに入る)  e 直して受け入れる  x 捨てる (確かめる。対応案は、対応案の段で)\n"+

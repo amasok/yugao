@@ -61,6 +61,10 @@ func signedKinds() map[string]Op {
 			o.ApprovalKind, o.Kind = ApprovalMerge, KindMerge
 			o.Merge = &MergePayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", Branch: "feat/x", HeadOID: "bbb"}
 		}),
+		"v2 publish stack": with(func(o *Op) {
+			o.ApprovalKind, o.Kind, o.Target = ApprovalPublishStack, KindPublishStack, ""
+			o.PublishStack = &PublishStackPayload{Owner: "octo", Name: "hello", Layers: []PublishLayer{{ChangeID: "chg_1", Head: "feat/x"}}}
+		}),
 		"v2 review": with(func(o *Op) {
 			o.ApprovalKind, o.Kind = ApprovalReview, KindReply
 			o.Review = &ReviewPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", HeadOID: "bbb"}
@@ -142,6 +146,10 @@ func TestAttackEveryFieldOfTheSignature(t *testing.T) {
 				p := *o.Artifact
 				p.AfterBody = "other"
 				o.Artifact = &p
+			case o.PublishStack != nil:
+				p := *o.PublishStack
+				p.Layers = []PublishLayer{{ChangeID: "chg_1", Head: "feat/x", Title: "other"}}
+				o.PublishStack = &p
 			}
 		},
 	}

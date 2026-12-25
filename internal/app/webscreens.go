@@ -166,6 +166,22 @@ func (p *Publish) WebScreenPicked(ctx context.Context, by actor.Actor, base WebS
 
 // shownPicks checks that every key of picks is among the screen's choices.
 func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
+	for id, of := range picks.Publish {
+		var shown *readmodel.WebChoices // (nil: no such layer on the screen)
+		if c != nil && c.Publish != nil {
+			for _, l := range c.Publish.Layers {
+				if l.Change == id {
+					shown = l.Screen.Choices
+				}
+			}
+		}
+		if shown == nil {
+			return badPick(id)
+		}
+		if err := shownPicks(shown, of); err != nil {
+			return err
+		}
+	}
 	items, reviewers := map[string]bool{}, map[string]bool{}
 	resolves, steps := map[string]bool{}, map[string]bool{}
 	if c != nil {
@@ -373,8 +389,23 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 			return out, i18n.Errorf(tBadScreen, pv)
 		}
 		out.Preview = pv
-		if m, ok := pv.(readmodel.MergePreview); ok && m.Stack != nil {
-			if out.SignatureHeld, err = p.layersHeld(ctx, m.Stack); err != nil {
+		var layers []string // approved with it, by one approval
+		switch v := pv.(type) {
+		case readmodel.MergePreview:
+			if v.Stack != nil {
+				for _, l := range v.Stack.Layers[:min(v.Stack.Max, len(v.Stack.Layers))] {
+					layers = append(layers, l.ChangeID)
+				}
+			}
+		case readmodel.PublishPreview:
+			if v.Stack != nil {
+				for _, l := range v.Stack.Layers {
+					layers = append(layers, l.ChangeID)
+				}
+			}
+		}
+		if len(layers) > 0 {
+			if out.SignatureHeld, err = p.layersHeld(ctx, layers, kind); err != nil {
 				return out, err
 			}
 		}
@@ -398,13 +429,13 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 	return out, nil
 }
 
-// layersHeld is WebScreenIn.SignatureHeld of the layers of s that may go in: of any of them
-// (approving their merge throws away the latest approval of each).
-func (p *Publish) layersHeld(ctx context.Context, s *readmodel.MergeStack) (held bool, err error) {
+// layersHeld is WebScreenIn.SignatureHeld of layers approved by one screen of kind: of any of
+// them (the approval throws away the latest approval of each).
+func (p *Publish) layersHeld(ctx context.Context, changes []string, kind string) (held bool, err error) {
 	err = p.store.View(ctx, func(tx ReadTx) error {
 		held = false
-		for _, l := range s.Layers[:min(s.Max, len(s.Layers))] {
-			id, err := storedChange(l.ChangeID)
+		for _, change := range changes {
+			id, err := storedChange(change)
 			if err != nil {
 				return err
 			}
@@ -412,7 +443,7 @@ func (p *Publish) layersHeld(ctx context.Context, s *readmodel.MergeStack) (held
 			if err != nil {
 				return err
 			}
-			latest := latestOf(ops, readmodel.ScreenMerge)
+			latest := latestOf(ops, kind)
 			if slices.ContainsFunc(latest, func(o outbox.Op) bool { return o.State == outbox.Held }) && !p.signedHere(latest) {
 				held = true
 			}

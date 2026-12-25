@@ -158,10 +158,10 @@ func TestSentHead(t *testing.T) {
 		{"the push failed", []outbox.Op{pub, refused}, oid("a"), oid("a")},
 		{"pushed by hand", []outbox.Op{pub, byHand}, oid("c"), oid("a")},
 	} {
-		if got := sentHead(tc.ops); got != tc.sent {
+		if got := sentHead(tc.ops, "chg_1"); got != tc.sent {
 			t.Errorf("%s: sent %.7s, want %.7s", tc.name, got, tc.sent)
 		}
-		if got := headAt(headsSent(tc.ops), minuteAt(4)); got != tc.from {
+		if got := headAt(headsSent(tc.ops, "chg_1"), minuteAt(4)); got != tc.from {
 			t.Errorf("%s: before, %.7s, want %.7s", tc.name, got, tc.from)
 		}
 	}

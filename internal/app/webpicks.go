@@ -37,6 +37,11 @@ type WebPicks struct {
 	Method   string // merge_pr
 	Draft    *bool  // publish_pr
 	Task     *bool  // publish_pr: the Asana task's link at the body's end
+	// Of several layers published at once (openspec/changes/stacked-prs design-tui.md 6 章):
+	// Publish are the picks of each, by its change, and Stack whether they are put in a
+	// GitHub stack.
+	Publish map[string]WebPicks
+	Stack   *bool
 }
 
 // WebPick is one change of the picks (POST /api/screens/pick, design-web.md 5 章).
@@ -44,7 +49,10 @@ type WebPick struct {
 	What  string // PickItem, PickResolve, ...
 	Key   string // item・resolve・reviewer・cleanup
 	Value string // event・send_mode・method・layers (a number)
-	On    bool   // item・resolve・reviewer・cleanup・draft・task
+	On    bool   // item・resolve・reviewer・cleanup・draft・task・stack
+	// Layer is the change of the layer it is of, where several are published at once ("": of
+	// the screen itself).
+	Layer string
 }
 
 // The kinds of a WebPick.
@@ -59,6 +67,7 @@ const (
 	PickTask     = "task"
 	PickCleanup  = "cleanup"
 	PickLayers   = "layers"
+	PickStack    = "stack"
 )
 
 // The prefixes of the picks' keys: readmodel.WebChoices'.
@@ -104,7 +113,23 @@ func CheckWebPick(c *readmodel.WebChoices, p WebPick) error {
 	if c == nil {
 		return badPick(p.What)
 	}
+	if p.Layer != "" {
+		if c.Publish != nil {
+			for _, l := range c.Publish.Layers {
+				if l.Change == p.Layer {
+					p.Layer = ""
+					return CheckWebPick(l.Screen.Choices, p)
+				}
+			}
+		}
+		return badPick(p.Layer)
+	}
 	switch p.What {
+	case PickStack:
+		if c.Publish == nil || p.On && !c.Publish.CanStack {
+			return badPick(p.What)
+		}
+		return nil
 	case PickItem, PickResolve:
 		for _, it := range c.Items {
 			if it.Key != p.Key {
@@ -183,6 +208,22 @@ func oneOfPick(values []string, v string) error {
 // ApplyWebPicks'.
 func (w WebPicks) With(p WebPick) (WebPicks, error) {
 	out := w
+	if id := p.Layer; id != "" {
+		_, there := w.Publish[id]
+		if len(id) > maxPickKey || !there && len(w.Publish) >= outbox.MaxPublishLayers {
+			return w, badPick(id)
+		}
+		p.Layer = ""
+		of, err := w.Publish[id].With(p)
+		if err != nil {
+			return w, err
+		}
+		if out.Publish = maps.Clone(w.Publish); out.Publish == nil {
+			out.Publish = map[string]WebPicks{}
+		}
+		out.Publish[id] = of
+		return out, nil
+	}
 	out.Items, out.Resolve, out.Reviewers = maps.Clone(w.Items), maps.Clone(w.Resolve), maps.Clone(w.Reviewers)
 	out.Cleanup = maps.Clone(w.Cleanup)
 	set := func(m *map[string]bool, prefixes ...string) error {
@@ -249,6 +290,8 @@ func (w WebPicks) With(p WebPick) (WebPicks, error) {
 		err = flag(&out.Draft)
 	case PickTask:
 		err = flag(&out.Task)
+	case PickStack:
+		err = flag(&out.Stack)
 	default:
 		err = badPick(p.What)
 	}
@@ -265,7 +308,7 @@ var cleanupSteps = []review.CleanupStep{review.CleanupWorktree, review.CleanupBr
 // Empty reports whether w picks nothing (the screen as it opened).
 func (w WebPicks) Empty() bool {
 	return w.Layers == 0 && len(w.Cleanup) == 0 && len(w.Items) == 0 && len(w.Resolve) == 0 && len(w.Reviewers) == 0 && w.Event == "" && w.SendMode == "" &&
-		w.Method == "" && w.Draft == nil && w.Task == nil
+		w.Method == "" && w.Draft == nil && w.Task == nil && len(w.Publish) == 0 && w.Stack == nil
 }
 
 func hasPrefix(key string, prefixes ...string) bool {
@@ -307,10 +350,50 @@ func noCleanup(w WebPicks) error {
 	if len(w.Cleanup) > 0 {
 		return badPick(PickCleanup)
 	}
+	return noPublishStack(w)
+}
+
+// noPublishStack refuses the picks of several layers published at once.
+func noPublishStack(w WebPicks) error {
+	if w.Stack != nil || len(w.Publish) > 0 {
+		return badPick(PickStack)
+	}
 	return nil
 }
 
+// applyPublishStack puts w on the layers of pv, published at once: each layer's own on it.
+func applyPublishStack(pv readmodel.PublishPreview, w WebPicks) (readmodel.Screen, error) {
+	of, on := w.Publish, w.Stack
+	w.Publish, w.Stack = nil, nil
+	if !w.Empty() {
+		return nil, badPick("") // of no layer
+	}
+	s := pv.Stack.Clone()
+	if on != nil {
+		if *on && !s.CanStack {
+			return nil, badPick(PickStack)
+		}
+		s.Stack = *on
+	}
+	for id, picks := range of {
+		i := slices.IndexFunc(s.Layers, func(l readmodel.PublishPreview) bool { return l.ChangeID == id })
+		if i < 0 {
+			return nil, badPick(id)
+		}
+		got, err := applyPublish(s.Layers[i], picks)
+		if err != nil {
+			return nil, err
+		}
+		s.Layers[i] = got.(readmodel.PublishPreview)
+	}
+	pv.Stack = s
+	return pv, nil
+}
+
 func applyPublish(pv readmodel.PublishPreview, w WebPicks) (readmodel.Screen, error) {
+	if pv.Stack != nil {
+		return applyPublishStack(pv, w)
+	}
 	if err := noCleanup(w); err != nil {
 		return nil, err
 	}
@@ -390,6 +473,9 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (readmodel.Screen, error)
 	if len(w.Items) > 0 || len(w.Resolve) > 0 || len(w.Reviewers) > 0 || w.Event != "" || w.SendMode != "" ||
 		w.Draft != nil || w.Task != nil {
 		return nil, badPick("")
+	}
+	if err := noPublishStack(w); err != nil {
+		return nil, err
 	}
 	pv.Methods = slices.Clone(pv.Methods)
 	if w.Method != "" {

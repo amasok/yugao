@@ -18,6 +18,14 @@ func (o Op) clone() Op {
 			o.Merge.Layers[i].Cleanup = o.Merge.Layers[i].Cleanup.clone()
 		}
 	}
+	if o.PublishStack = clonePtr(o.PublishStack); o.PublishStack != nil {
+		p := o.PublishStack
+		p.Layers, p.With = slices.Clone(p.Layers), slices.Clone(p.With)
+		for i := range p.Layers {
+			l := &p.Layers[i]
+			l.Users, l.Teams = slices.Clone(l.Users), slices.Clone(l.Teams)
+		}
+	}
 	o.LayerChanges = slices.Clone(o.LayerChanges)
 	if o.Request = clonePtr(o.Request); o.Request != nil {
 		p := o.Request

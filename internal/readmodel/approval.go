@@ -921,6 +921,9 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 		return nil
 	}
 	kind := string(ops[0].ApprovalKind)
+	if kind == string(outbox.ApprovalPublishStack) {
+		kind = ScreenPublish // the same screen's (openspec/changes/stacked-prs design-github.md 4 章)
+	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, kindsAt(version)...), ApprovedAt: ops[0].ApprovedAt.UTC(),
 		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
 	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
@@ -936,7 +939,11 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 			r.HiddenOps++
 			continue
 		}
-		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: recordedState(o.State, version),
+		op := string(o.Kind)
+		if o.Kind == outbox.KindPublishStack {
+			op = string(outbox.KindCreatePR) // its layers' pull requests, made together
+		}
+		x := ApprovalRecordedOp{Op: oneOf(op, false, opsAt(version)...), State: recordedState(o.State, version),
 			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
 			Fingerprint: digestOf(o.Digest)}
 		if o.Create != nil {

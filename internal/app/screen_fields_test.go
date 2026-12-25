@@ -80,6 +80,7 @@ func publishFieldRows() handlings {
 		rows(checked, "Repo Base BaseOID Head HeadOID PushURL Title Body PushRunsOf TaskLink RepoID="),
 		rows(kept, "RepoID"), // GitHub's id of the repository checked by its name: signed, not in the fingerprint
 		rows(sent, "Draft TaskOff TaskLink="),
+		rows(checked, "Stack+"), // (no layer in it)
 		rows(told("nothing is held or failed: approving again is approving"), "Reapprove"),
 		rows(told("the remote's name here: the push goes to PushURL"), "Remote"),
 		rows(told("how the base's oid was read: Base and BaseOID are compared"), "BaseRef"),
@@ -136,7 +137,72 @@ func TestScreenFieldsPublish(t *testing.T) {
 	}
 	a = tryOn(f.pubFix, f.publish, f.change, approver(approvePublish))
 	ft.on(t, "again", a, again, handlings{"Reapprove": refusedWith(ErrUnfinished)}, nil)
-	ft.done(t, "")
+	ft.done(t, "Stack")
+}
+
+// layersFieldRows are the rows of the screen of several layers: the layers are what is
+// approved, each compared as a screen of its own.
+func layersFieldRows() handlings {
+	const layer, shown = "Stack.Layers[]", "the layers are what is compared and sent, the last of them the screen's change"
+	return rowsOf(
+		rows(refusedWith(ErrChangeNotFound), "ChangeID"),
+		rows(refusedAny, "ChangeID= Stack-"),
+		rows(checked, "Repo RepoID PushURL ViewerID"),
+		rows(kept, "Viewer"),
+		rows(told(shown), "Remote RemoteHas RemoteOID Base BaseOID BaseRef Head HeadOID Title Body Draft Unresolved Local BodyThreads Unreviewed UnreviewedOf"),
+		rows(told(shown), "Warnings[]+ Reapprove Changed[]+ PushRunsOf TaskLink TaskFrom TaskNote TaskOff BodyWithTask Reviewers[]+ Reviewers[]- "+
+			under("Reviewers[]", "ID Name Team Source Selected Why")),
+		rows(told(shown), "Commits[]+ Commits[]- "+under("Commits[]", "OID Subject Unreviewed Plans[]+")),
+		pushRunRows(),
+
+		rows(checked, layer+"+ "+layer+"- "+under(layer, "ChangeID Repo RepoID ViewerID PushURL Base BaseOID Head HeadOID Title Body PushRunsOf TaskLink")),
+		rows(sent, under(layer, "Draft Reviewers[].Selected")),
+		rows(told("the screen's own is what is signed, and the ids of all are one"), under(layer, "Viewer")),
+		rows(told("one alone: as in TestScreenFieldsPublish"), under(layer, "Remote RemoteHas RemoteOID BaseRef Unresolved Local BodyThreads Unreviewed UnreviewedOf "+
+			"Warnings[]+ Reapprove Changed[]+ TaskFrom TaskNote BodyWithTask PushRuns[]+ PushRuns[]- MorePushRuns")),
+		rows(told("one alone: as in TestScreenFieldsPublish"), under(layer+".PushRuns[]", "Kind Name Value Hidden Scope Origin InRepo Usual Command")),
+		rows(told("the commits up to HeadOID, which is compared"), under(layer, "Commits[]+ Commits[]-")+" "+
+			under(layer+".Commits[]", "OID Subject Unreviewed Plans[]+")),
+		rows(told("there is no link here"), under(layer, "TaskOff")),
+		rows(told("it is not picked here"), under(layer, "Reviewers[]+ Reviewers[]-")+" "+under(layer+".Reviewers[]", "ID Name Team Source Why")),
+		rows(told("a layer is of one pull request (ApproveInputOf)"), under(layer, "Stack+")),
+
+		rows(told("the layers there already, as shown: the lowest's base is compared"), "Stack.Under[]+ Stack.Under[]- "+
+			under("Stack.Under[]", "Number Head Mine")+" Stack.Trunk"),
+		rows(sent, "Stack.Stack Stack.CanStack Stack.AddTo"), // (GitHub's stack is asked before it is added to: outbox.StackingCheck)
+		rows(told("words, and a count"), "Stack.Why Stack.Size"),
+		rows(refusedWith(outbox.ErrBadPublishLayers), "Stack.With[]+"), // (one alone is added to)
+		rows(checked, "Stack.With[]-"),                                 // (the pull request below is there)
+		rows(checked, under("Stack.With[]", "Number NodeID Head")))
+}
+
+func TestScreenFieldsPublishStack(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSendFix(t)
+	f.published(t)
+	f.hub.knows("octocat")
+	f.withReviewers("octocat")
+	f.git.runs = aPushRun()
+	f.git.setTracking("origin/feat/x", f.git.oid("feat/x"))
+	f.hub.inStack = outbox.StackState{Number: 900, Whole: true, Pulls: []outbox.StackPull{{NodeID: "PR_1", Number: 1, State: review.PROpen, Mine: true, Branch: "feat/x"}}}
+	for _, b := range [][2]string{{"feat/y", "feat/x"}, {"feat/z", "feat/y"}} {
+		f.git.setBranch(b[0], f.git.oid(b[1]))
+		f.git.commit(b[0], "add "+b[0])
+		c, err := f.review.StartReview(ctx, pubAgent, StartInput{Head: b[0], Base: b[1], Title: "変更 " + b[0]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.change = string(c.ID)
+	}
+	pv := f.prepare(t)
+	if pv.Stack == nil || len(pv.Stack.Layers) != 2 || len(pv.Stack.With) != 1 || len(pv.Stack.Under) != 1 {
+		t.Fatalf("screen = %+v", pv.Stack)
+	}
+	a := tryOn(f.pubFix, f.publish, f.change, approver(approvePublish))
+	ft := newFieldTrials[readmodel.PublishPreview](layersFieldRows())
+	ft.on(t, "stack", a, pv, nil, nil)
+	ft.doneIn(t, "Stack")
 }
 
 // ---- respond_pr ----

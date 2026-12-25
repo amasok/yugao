@@ -86,7 +86,15 @@ var (
 	tStackNotIn    = i18n.New("GitHub が merge できませんでした。1 枚も入っていません", "GitHub could not merge; none went in")
 	tStackNotInWhy = i18n.New("GitHub が merge できませんでした。1 枚も入っていません: %s", "GitHub could not merge; none went in: %s")
 	tNumberSep     = i18n.New("・", ", ")
-	tNotMergedYet  = i18n.New("PR がまだ merge されていないので、GitHub のブランチを消しません", "the PR is not merged yet, so GitHub's branch is not deleted")
+	// publish_stack.go
+	tBadPubLayers   = i18n.New("出す段の中身が正しくありません", "the layers to publish are not valid")
+	tChPubLayers    = i18n.New("出す段", "layers to publish")
+	tChOfLayer      = i18n.New("%s の%s", "%s: %s")
+	tChStacking     = i18n.New("GitHub の stack にするか", "whether it becomes a GitHub stack")
+	tStackingUnread = i18n.New("GitHub の stack の並びを全部は読めませんでした", "could not read all of the stack on GitHub")
+	tStackingOther  = i18n.New("GitHub の stack が、承認したときと違います", "the stack on GitHub is not the one of the approval")
+
+	tNotMergedYet = i18n.New("PR がまだ merge されていないので、GitHub のブランチを消しません", "the PR is not merged yet, so GitHub's branch is not deleted")
 
 	// edit.go (#166)
 	tEditGone        = i18n.New("PR が見つかりません", "the PR is not found")

@@ -65,6 +65,12 @@ func (t *Tx) SetProposedReviewers(id review.ChangeID, names []string, now time.T
 	return affectedOne(res, err)
 }
 
+// UseProposals is useProposals for a review request that is no operation of its own (a
+// layer's of a publish_stack).
+func (t *Tx) UseProposals(id review.ChangeID, asked []string) error {
+	return t.useProposals(string(id), asked)
+}
+
 // useProposals empties change id's proposals when asked, the names a review request that
 // is now done asked, has one of them (design.md 2.2: a proposal is used once). Proposals
 // that cannot be read are emptied too.

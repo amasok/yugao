@@ -33,6 +33,8 @@ type sender struct {
 	merged *MergeProofs  // the merges made, for the cleanup (nil: not kept)
 	// noArtifacts: the settings turn the artifacts off, and none is put (WithoutArtifacts).
 	noArtifacts bool
+	// pause waits before GitHub is asked once more for a stack it was changing.
+	pause func(ctx context.Context, d time.Duration) error
 	// handlers is what is sent, and how (opHandlers).
 	handlers map[opKey]opHandler
 }
@@ -40,7 +42,7 @@ type sender struct {
 // sender is p's sending side, with what p was given since NewPublish (With*).
 func (p *Publish) sender() *sender {
 	s := *p.out
-	s.linker, s.loc, s.merged, s.noArtifacts = p.linker, p.local(), p.merged, p.noArtifacts
+	s.linker, s.loc, s.merged, s.noArtifacts, s.pause = p.linker, p.local(), p.merged, p.noArtifacts, p.pause
 	return &s
 }
 
@@ -531,6 +533,8 @@ func newOpHandlers() map[opKey]opHandler {
 			finish: finishCreate},
 		{outbox.ApprovalPublish, outbox.KindRequest}: {send: (*sender).sendPublishRequest, write: publishRequestWrite,
 			finish: finishPublishRequest},
+		// openspec/changes/stacked-prs design-github.md 4.3 (it has several writes: sendLayers).
+		{outbox.ApprovalPublishStack, outbox.KindPublishStack}: {send: (*sender).sendLayers, finish: finishLayers},
 
 		{outbox.ApprovalRespond, outbox.KindPush}: respond(opHandler{look: lookPR, target: pullTarget, write: pushWrite}),
 		{outbox.ApprovalRespond, outbox.KindReply}: respond(opHandler{look: look, collate: collateReply, target: replyTarget,

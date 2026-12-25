@@ -246,6 +246,8 @@ func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 		return "push"
 	case "update_pr":
 		return tOpEdit.In(l)
+	case "publish_stack":
+		return tOpPublishStack.In(l)
 	}
 	return o.Kind
 }

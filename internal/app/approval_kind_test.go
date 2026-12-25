@@ -25,11 +25,11 @@ func TestEmptyApprovalKindIsRefused(t *testing.T) {
 	if got := sendingsOf([]outbox.Op{push}); len(got) != 0 {
 		t.Errorf("sendings = %+v", got)
 	}
-	if got := headsSent([]outbox.Op{push}); len(got) != 0 {
+	if got := headsSent([]outbox.Op{push}, ""); len(got) != 0 {
 		t.Errorf("heads = %+v", got)
 	}
 	push.ApprovalKind = outbox.ApprovalPublish
-	if len(sendingsOf([]outbox.Op{push})) != 1 || len(headsSent([]outbox.Op{push})) != 1 {
+	if len(sendingsOf([]outbox.Op{push})) != 1 || len(headsSent([]outbox.Op{push}, "")) != 1 {
 		t.Error("publish_pr's push is no sending")
 	}
 }

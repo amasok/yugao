@@ -45,7 +45,7 @@ var selectorRules = []selectorRule{
 	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
 		why: "only the TUI approves (the user)"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
-	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest", "DeleteBranch", "AskMerge"},
+	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest", "DeleteBranch", "AskMerge", "MakeStack", "AddToStack"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "", names: []string{"ApproveRespond"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves sending the replies (the user)"},

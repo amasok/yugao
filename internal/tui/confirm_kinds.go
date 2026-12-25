@@ -114,6 +114,9 @@ func (m *Model) prepareItem(ctx context.Context, kind, change string) (readmodel
 	if pv, ok := s.(readmodel.MergePreview); ok && err == nil && pv.Stack != nil {
 		return nil, app.ErrStackAlone // approved on its own screen only
 	}
+	if pv, ok := s.(readmodel.PublishPreview); ok && err == nil && pv.Stack != nil {
+		return nil, app.ErrLayersAlone // the same: each layer is looked at there
+	}
 	return s, err
 }
 

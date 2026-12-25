@@ -31,6 +31,7 @@ type pickJSON struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 	On    bool   `json:"on"`
+	Layer string `json:"layer"` // app.WebPick.Layer
 }
 
 type pickResponse struct {
@@ -81,7 +82,7 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, tNoChoices.In(l))
 		return
 	}
-	pick := app.WebPick{What: req.Pick.What, Key: req.Pick.Key, Value: req.Pick.Value, On: req.Pick.On}
+	pick := app.WebPick{What: req.Pick.What, Key: req.Pick.Key, Value: req.Pick.Value, On: req.Pick.On, Layer: req.Pick.Layer}
 	// Against the screen as it is now (the picks so far put on it): what may not be sent,
 	// stacked or asked, or is not on the screen, is refused (the TUI's space refuses it).
 	if err := app.CheckWebPick(b.in.Screen.Choices, pick); err != nil {

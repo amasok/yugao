@@ -8,13 +8,12 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 41: the merge of a stack (stacked-prs): outbox made again with waiting and
-	// request_ref, and the new table outbox_layers.
-	lastMigration = 41
-	// outbox made again as migration 40 wrote it (the very text: the schema is compared with
-	// a store that never had 41). A row that waits does not go back.
-	undoLastMigration = `DROP TABLE outbox_layers;
-CREATE TABLE outbox_v9 (
+	// 42: several pull requests made at once (stacked-prs): outbox made again with the kinds
+	// publish_stack.
+	lastMigration = 42
+	// outbox made again as migration 41 wrote it (the very text: the schema is compared with
+	// a store that never had 42). A row of publish_stack does not go back.
+	undoLastMigration = `CREATE TABLE outbox_v10 (
   id            TEXT PRIMARY KEY,
   change_id     TEXT NOT NULL REFERENCES changes(id),
   approval_id   TEXT NOT NULL,
@@ -27,7 +26,7 @@ CREATE TABLE outbox_v9 (
   approved_by   TEXT NOT NULL CHECK (approved_by IN ('user:tui','user:web')),
   approved_at   TEXT NOT NULL,
   viewer_id     TEXT NOT NULL, viewer_login TEXT NOT NULL,
-  state         TEXT NOT NULL CHECK (state IN ('pending','sending','done','failed','held','discarded')),
+  state         TEXT NOT NULL CHECK (state IN ('pending','sending','waiting','done','failed','held','discarded')),
   verify        INTEGER NOT NULL DEFAULT 0,
   marker        TEXT,
   attempts      INTEGER NOT NULL DEFAULT 0,
@@ -36,6 +35,7 @@ CREATE TABLE outbox_v9 (
   signature     TEXT NOT NULL DEFAULT '',
   created_at    TEXT NOT NULL, updated_at TEXT NOT NULL,
   revoke_settled INTEGER NOT NULL DEFAULT 0 CHECK (revoke_settled IN (0,1)),
+  request_ref   TEXT CHECK (request_ref IS NULL OR length(CAST(request_ref AS BLOB)) BETWEEN 1 AND 64),
   UNIQUE (approval_id, seq),
   CHECK ((approval_kind = 'publish_pr' AND kind IN ('push_branch','create_pr','request_reviews'))
       OR (approval_kind = 'respond_pr' AND kind IN ('push_branch','reply_thread','comment_pr','resolve_thread',
@@ -46,13 +46,13 @@ CREATE TABLE outbox_v9 (
       OR (approval_kind = 'edit_pr'    AND kind = 'update_pr')
       OR (approval_kind = 'artifact_pr' AND kind = 'put_artifact' AND approved_by = 'user:tui'))
 );
-INSERT INTO outbox_v9 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
-  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled)
+INSERT INTO outbox_v10 (id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled, request_ref)
 SELECT id, change_id, approval_id, approval_kind, seq, kind, target, payload, digest, approved_by, approved_at,
-  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled
+  viewer_id, viewer_login, state, verify, marker, attempts, first_sent_at, result, signature, created_at, updated_at, revoke_settled, request_ref
 FROM outbox;
 DROP TABLE outbox;
-ALTER TABLE outbox_v9 RENAME TO outbox;
+ALTER TABLE outbox_v10 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;
 CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;`

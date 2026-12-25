@@ -36,6 +36,19 @@ type approvalLocal struct {
 	plan *headPlan
 	// fix reads the accepted fix the screen to respond pushes (nil: none is read).
 	fix FixGit
+	// below is the layer under the change that the same approval publishes first (nil: the
+	// base is a branch GitHub has): the base is its head, not the remote-tracking branch
+	// (openspec/changes/stacked-prs design-github.md 4.1).
+	below *layerBelow
+}
+
+// layerBelow is a layer's branch and the head approved of it.
+type layerBelow struct{ branch, oid string }
+
+// on is p for the layer right on b.
+func (p approvalLocal) on(b *layerBelow) approvalLocal {
+	p.below = b
+	return p
 }
 
 // local is p's local stage.
@@ -80,6 +93,9 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		Head: termsafe.TextOf(c.HeadBranch), HeadOID: cur.HeadOID, Title: termsafe.TextOf(c.Title), Body: termsafe.TextOf(c.Body),
 		Commits: []readmodel.PublishCommit{}, Warnings: []termsafe.Text{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
+	if p.below != nil {
+		out.BaseRef = out.Base // the branch here: GitHub gets it by the same approval
+	}
 	link, note, where := p.taskLink(ctx, c)
 	// where went through Visible in taskLink: again changes nothing, and makes it a Text.
 	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, termsafe.VisibleText(where)
@@ -93,7 +109,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	}
 	l.reapprove = again && len(s.stuck) > 0
 	if l.reapprove {
-		l.earlier = outbox.Approved(s.byApprov[s.stuck[0].ApprovalID])
+		l.earlier = outbox.ApprovedOf(s.byApprov[s.stuck[0].ApprovalID], string(c.ID))
 		out.Draft = l.earlier.Draft
 		cur.Draft = l.earlier.Draft
 		// The link left out of the earlier approval stays out (design.md 5 章).
@@ -163,7 +179,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	// earlier approval's request is picked again (9.1).
 	var earlier []string
 	if l.reapprove {
-		earlier = earlierNames(s.byApprov[s.stuck[0].ApprovalID])
+		earlier = earlierNames(s.byApprov[s.stuck[0].ApprovalID], c.ID)
 	}
 	cands, ws, err := p.candidates(ctx, c, m, l.reapprove, earlier)
 	if err != nil {
@@ -315,7 +331,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	// requests held or failed are picked again (5.3).
 	var earlier []string
 	if again {
-		earlier = earlierNames(s.stuck)
+		earlier = earlierNames(s.stuck, c.ID)
 	}
 	cands, ws, err := p.candidates(ctx, c, m, again, earlier)
 	if err != nil {

@@ -77,10 +77,29 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 	if pv.TaskOff {
 		link = ""
 	}
-	return ApproveInput{Change: pv.ChangeID, Repo: string(pv.Repo), Head: string(pv.Head), Base: string(pv.Base), PushURL: string(pv.PushURL),
+	in := ApproveInput{Change: pv.ChangeID, Repo: string(pv.Repo), Head: string(pv.Head), Base: string(pv.Base), PushURL: string(pv.PushURL),
 		BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: string(pv.Title), Body: string(pv.Body), Draft: pv.Draft, ViewerID: pv.ViewerID,
 		Viewer: string(pv.Viewer), RepoID: pv.RepoID, PushRuns: pv.PushRunsOf, TaskLink: link, Again: pv.Reapprove,
 		Reviewers: slices.Clone(pv.Reviewers)}
+	if s := pv.Stack; s != nil {
+		if len(s.Layers) == 1 && !(s.Stack && s.CanStack) {
+			// The last of an approval that stopped, put in no stack: a publish_pr.
+			l := s.Layers[0]
+			l.Stack = nil
+			return ApproveInputOf(l)
+		}
+		for _, l := range s.Layers {
+			l.Stack = nil
+			in.Layers = append(in.Layers, ApproveInputOf(l))
+		}
+		if len(in.Layers) == 0 {
+			in.Layers = []ApproveInput{{}} // no layer to approve: refused (planLayers), never as one alone
+		}
+		if in.Stack = s.Stack && s.CanStack; in.Stack {
+			in.AddTo, in.With = s.AddTo, slices.Clone(s.With)
+		}
+	}
+	return in
 }
 
 // planOf checks preview (any screen but link_pr's, which has no outbox plan, with the

@@ -83,6 +83,59 @@ type PublishPreview struct {
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2・9.1): the agent's proposals, the
 	// settings' names and those typed on the screen, looked up on GitHub.
 	Reviewers []PublishReviewer `json:"reviewers"`
+
+	// Stack is set when layers under this one have no pull request yet and are published
+	// with it (openspec/changes/stacked-prs design-github.md 4 章): what is approved is then
+	// Stack's, and this screen's own values are those its top layer was opened with.
+	Stack *PublishStack `json:"-"`
+}
+
+// PublishStack is what several layers are published with, by one approval. The screen changes
+// the choices of Layers (each its own), and Stack.
+type PublishStack struct {
+	// Layers are the pull requests to make, from the bottom, the last the screen's change.
+	// Of those above the bottom, BaseRef is the branch of the one below.
+	Layers []PublishPreview
+	// Under are the layers with a pull request already, from the one right under the bottom
+	// down, and Trunk the branch under them all.
+	Under []PublishUnder
+	Trunk termsafe.Text
+	// Stack: they are put in a stack of GitHub's. CanStack is whether they may be, and Why
+	// why not. AddTo is the number of the stack they go on top of (0: a new one), With the
+	// pull requests there already they go with, from the bottom (AddTo: its top one), and
+	// Size how many the stack has then.
+	Stack, CanStack bool
+	Why             termsafe.Text
+	AddTo           int
+	With            []PublishWith
+	Size            int
+}
+
+// PublishUnder is a layer with a pull request under those to publish.
+type PublishUnder struct {
+	Number int
+	Head   termsafe.Text
+	Mine   bool
+}
+
+// PublishWith is a pull request there already that a stack is made with.
+type PublishWith struct {
+	Number int
+	NodeID string
+	Head   termsafe.Text
+}
+
+// Clone is s with its own copies of what a screen changes (nil for nil).
+func (s *PublishStack) Clone() *PublishStack {
+	if s == nil {
+		return nil
+	}
+	out := *s
+	out.Layers = slices.Clone(s.Layers)
+	for i := range out.Layers {
+		out.Layers[i].Reviewers = slices.Clone(out.Layers[i].Reviewers)
+	}
+	return &out
 }
 
 // Where a reviewer on a confirmation screen comes from (openspec/changes/archive/2026-12-05-request-reviewers
@@ -347,6 +400,13 @@ func FromOps(ops []outbox.Op) []PublishOp {
 	return out
 }
 
+// PublishMade is a pull request made for a layer.
+type PublishMade struct {
+	ChangeID string
+	Number   int
+	URL      termsafe.Text
+}
+
 // SendResult is what one send of the outbox did.
 type SendResult struct {
 	Sent     int           `json:"sent"`      // operations done
@@ -366,6 +426,12 @@ type SendResult struct {
 	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
+	// Published are the pull requests an approval of several layers made, from the bottom, or
+	// found and linked (openspec/changes/stacked-prs design-github.md 4.3; the TUI's and the
+	// page's, not in JSON): those made before it stopped too. Stacked by GitHub: InStack.
+	Published []PublishMade `json:"-"`
+	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
+	InStack int `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
 	// (openspec/changes/stacked-prs design-github.md 3.3): looked at again by the next send.
 	Waiting []string `json:"waiting,omitempty"`

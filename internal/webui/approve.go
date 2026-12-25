@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,6 +120,9 @@ type beginItem struct {
 	Cleanup []readmodel.WebChoiceCleanup `json:"cleanup,omitempty"`
 	// Stack is the merge of a GitHub stack's layers: those that go in, and those left.
 	Stack *readmodel.WebStack `json:"stack,omitempty"`
+	// Publish are the several layers published by one approval: Sends is then of all of them,
+	// and Draft, Task and Reviewers are each layer's own.
+	Publish *readmodel.WebPublishStack `json:"publish_stack,omitempty"`
 }
 
 // maxPoints and maxPointChars bound a screen's gist.
@@ -142,7 +146,11 @@ func (it beginItem) withPoints(lang i18n.Lang, sc readmodel.WebScreen) beginItem
 	if a := sc.Align; a != nil {
 		add(tPointAlign.F(lang, a.From.String(), a.To.String()))
 	}
-	for _, sd := range sc.Sends {
+	sends := sc.Sends
+	if sc.Choices != nil && sc.Choices.Publish != nil {
+		sends = nil // (the dialog lists its layers)
+	}
+	for _, sd := range sends {
 		if sd.Selected != nil && !*sd.Selected {
 			continue
 		}
@@ -207,6 +215,13 @@ func (it beginItem) unmarkPicked(picks app.WebPicks) beginItem {
 // withSends is it with what the screen sc (made again, the picks put on it) sends.
 func (it beginItem) withSends(sc readmodel.WebScreen) beginItem {
 	it.Reviewers = []string{}
+	if sc.Choices != nil && sc.Choices.Publish != nil {
+		it.Publish = sc.Choices.Publish
+		for _, part := range sc.Parts() {
+			it.Sends += beginItem{}.withSends(part).Sends
+		}
+		return it
+	}
 	for _, sd := range sc.Sends {
 		if sd.Selected == nil || *sd.Selected {
 			it.Sends++
@@ -394,6 +409,10 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		if gv != nil && b.in.Screen.Choices != nil && b.in.Screen.Choices.Stack != nil {
 			// Its approval would refuse it, after the passkey's check.
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: errWords(l, app.ErrStackAlone)})
+			continue
+		}
+		if gv != nil && b.in.Screen.Choices != nil && b.in.Screen.Choices.Publish != nil {
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: errWords(l, app.ErrLayersAlone)})
 			continue
 		}
 		again, nb, err := s.again(r.Context(), b)
@@ -847,12 +866,27 @@ func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult,
 	case err != nil:
 		s.logT(tLogSend, err)
 		return res, "queued", tQueuedFailed.F(l, errWords(l, err))
+	case res.Stopped != "" && len(res.Published) > 0:
+		return res, "stopped", tSentSomePRs.F(l, madeNumbers(res), termsafe.String(res.Stopped))
 	case res.Stopped != "":
 		return res, "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
+	case len(res.Published) > 0 && res.InStack > 0:
+		return res, "sent", tSentPRsStacked.F(l, madeNumbers(res))
+	case len(res.Published) > 0:
+		return res, "sent", tSentPRs.F(l, madeNumbers(res))
 	case res.PRNumber > 0:
 		return res, "sent", tSentPR.F(l, res.PRNumber)
 	}
 	return res, "sent", tSent.In(l)
+}
+
+// madeNumbers are the pull requests a send of several layers made, from the bottom.
+func madeNumbers(res readmodel.SendResult) string {
+	var out []string
+	for _, x := range res.Published {
+		out = append(out, "#"+strconv.Itoa(x.Number))
+	}
+	return strings.Join(out, ", ")
 }
 
 // approveWords is why a screen was not approved, in the page's words in l.
