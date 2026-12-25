@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen of stacking layers again and what b opens (openspec/changes/stacked-prs
+// The screen of stacking layers again and what b opens (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 1・7 章, tasks 6.2), on the fakes: ovStackQuery's #366, to be stacked again
 // on #364.
 

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The merge of a GitHub stack approved in the browser (openspec/changes/stacked-prs
+// The merge of a GitHub stack approved in the browser (openspec/changes/archive/2026-12-25-stacked-prs
 // design.md 12 章の C, design-github.md 3.3・3.5): GitHub merges in its own time, so the
 // approval's result says it is at it, the server looks again behind (each look is a send),
 // and the page reads the result again until it ended. What is left after that (the topmost

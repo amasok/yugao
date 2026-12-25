@@ -11,7 +11,7 @@ const (
 	// operation in the outbox; Fingerprint is the confirmation screen's.
 	WebKindLinkPR = "link_pr"
 	// WebKindAlignBase is an approval of taking the base GitHub changed a pull request to as
-	// the change's (#367, openspec/changes/stacked-prs design-base.md 4 章, migration 36): no
+	// the change's (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章, migration 36): no
 	// operation in the outbox either; Fingerprint is the confirmation screen's.
 	WebKindAlignBase = "align_base"
 )

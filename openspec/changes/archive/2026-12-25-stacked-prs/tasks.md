@@ -130,6 +130,6 @@
 
 ## 10. 文書と archive
 
-- [ ] 10.1 `docs/guide/` に手引き (積んだ PR)、`keys.md` (`go run -C scripts/helpkeys .`)、`glossary.md` (重なり・段・積み直し)、`respond-merge.md`・`open-pr.md`・`trouble.md` (base が変わった)。英語版 `docs/en/`。`site/.vitepress/config.mjs` の目次
-- [ ] 10.2 `docs/design/tui-views.md`、デザインカンプの更新 (実装に合わせた所)
-- [ ] 10.3 `openspec archive stacked-prs`、参照のパスを直す、`npm run -s spec:validate`
+- [x] 10.1 `docs/guide/` に手引き (積んだ PR)、`keys.md` (`go run -C scripts/helpkeys .`)、`glossary.md` (重なり・段・積み直し)、`respond-merge.md`・`open-pr.md`・`trouble.md` (base が変わった)。英語版 `docs/en/`。`site/.vitepress/config.mjs` の目次
+- [x] 10.2 `docs/design/tui-views.md`、デザインカンプの更新 (実装に合わせた所)
+- [x] 10.3 `openspec archive stacked-prs`、参照のパスを直す、`npm run -s spec:validate`

@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The stacks on the dashboard (openspec/changes/stacked-prs design-tui.md 2・10 章): the
+// The stacks on the dashboard (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 2・10 章): the
 // lines that join a stack's rows (solid for a GitHub stack's joint, dotted for one that is
 // only a base naming the lower head: told by their shape, with no colour), where a row is
 // in its stack, the mark of one to be stacked again, the faint rows of the layers of

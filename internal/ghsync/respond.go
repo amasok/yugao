@@ -103,7 +103,7 @@ func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
 }
 
 // LookPR reads the pull request of o's payload alone, by its node id: whether it is there,
-// open, and the name of its base now (#367, openspec/changes/stacked-prs design-base.md 3 章).
+// open, and the name of its base now (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章).
 // The look of the operations that have none of their own (a push, a review request, the
 // pending review's making), so that none goes to a pull request whose base moved. The
 // pending review's making reads the viewer's pending review with it: one there already

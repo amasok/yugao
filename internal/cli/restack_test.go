@@ -17,7 +17,7 @@ func restackLines(l i18n.Lang, r readmodel.Restack) []string {
 	return strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
 }
 
-// `yugao review restack` for people (openspec/changes/stacked-prs design-tui.md 7 章, tasks
+// `yugao review restack` for people (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 7 章, tasks
 // 6.3): the commands on lines of their own, in their order, and every other line a
 // comment of the shell, so that the output is a script of the commands only. The push is
 // behind a # too: the script run as it is stops after the rebases.

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The base of a change before its pull request (openspec/changes/stacked-prs
+// The base of a change before its pull request (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 2 章): review base --set, and the line of review start that names a
 // nearer one.
 

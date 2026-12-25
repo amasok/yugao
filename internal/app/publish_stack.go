@@ -16,7 +16,7 @@ import (
 )
 
 // Publishing the layers of a stack that have no pull request yet, from the bottom up to the
-// one the user looks at, approved once (openspec/changes/stacked-prs design-github.md 4 章).
+// one the user looks at, approved once (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章).
 // What each layer sends is what publishing it alone would (localPublish, asShown and
 // outbox.Op.PublishLayer); here is what binds them: a layer's base is the branch of the one
 // below at the head approved of it, GitHub gets the one below first, and at the end they

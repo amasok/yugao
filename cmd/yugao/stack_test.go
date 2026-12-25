@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The stack of a change (openspec/changes/stacked-prs design.md 3.3) in a real repository:
+// The stack of a change (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.3) in a real repository:
 // `review show --json`, `status --json`, get_review and get_status give the same stack,
 // the lines without --json say where the change is and what is next, and a change in no
 // stack has no stack in its JSON.

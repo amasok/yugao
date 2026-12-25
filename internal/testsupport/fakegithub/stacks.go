@@ -11,7 +11,7 @@ import (
 	"sync"
 )
 
-// GitHub's stacks of pull requests (openspec/changes/stacked-prs design-github.md 1.1・2):
+// GitHub's stacks of pull requests (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 1.1・2):
 // the read-only fields stack and stackEntry of a PullRequest, a stack's pull requests
 // (StackPulls), and the merge of several by REST (ServeStackMerges). The values are given as
 // they are set, so that a test can give what is not of a stack's form.

@@ -24,7 +24,7 @@ Issue #368 に応える。#367 (PR の base が GitHub で変わると、取り�
 ## やらないこと
 
 - 枝分かれした重なり (1 つの段の上に 2 つ以上)・fork をまたぐ重なりを、重なりとして扱うこと (design.md 2.3)。
-- yugao が rebase・force push をすること ([ADR 0102](../../../docs/design/adr/0102-one-fix-one-commit.md))。
+- yugao が rebase・force push をすること ([ADR 0102](../../../../docs/design/adr/0102-one-fix-one-commit.md))。
 - 既にある「つないだだけ」の PR を、あとから GitHub の stack にする・stack から外す操作 (GitHub の画面でできる)。
 - merge queue を使う merge。
 - PR の base を yugao から GitHub に書き換えること (GitHub が付け替えたものに、手元を合わせるだけ)。

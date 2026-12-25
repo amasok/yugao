@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The marks of a layer's diff (openspec/changes/stacked-prs design-local.md 1 章), on
+// The marks of a layer's diff (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 1 章), on
 // stackFix's stack with a third layer: feat/x on main, feat/y on feat/x, feat/z on feat/y.
 
 type marksFix struct {

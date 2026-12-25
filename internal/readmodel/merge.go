@@ -64,7 +64,7 @@ func (p *MergePreview) SetMerging(n int) bool {
 }
 
 // MergeStack is the merge of a GitHub stack's layers from the bottom up
-// (openspec/changes/stacked-prs design-github.md 3.1). The screen changes only Merging.
+// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.1). The screen changes only Merging.
 type MergeStack struct {
 	Number int               // GitHub's number of the stack
 	Layers []MergeStackLayer // the open ones, from the bottom

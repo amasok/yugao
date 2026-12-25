@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The picks of the browser's screen to publish several layers (openspec/changes/stacked-prs
+// The picks of the browser's screen to publish several layers (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 6 章): each is of one layer, or of the stack.
 
 // pickLayers is two layers, ch_0 under ch_1, both of pickPublish's values.

@@ -2,7 +2,7 @@ package readmodel
 
 import "github.com/amasok/yugao/internal/termsafe"
 
-// The base a change may be stacked on (openspec/changes/stacked-prs design-local.md 2 章,
+// The base a change may be stacked on (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章,
 // design-tui.md 11 章): read from git and the store, for the screens of starting a planned
 // branch and of changing the base, and (Near) for the agents.
 

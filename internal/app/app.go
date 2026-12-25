@@ -110,7 +110,7 @@ type ReadTx interface {
 	OpenTheirsCount() (int, error)
 	Changes() ([]review.Change, error)
 	// ChangesByHead are the changes of the head branch, in any state and of either role:
-	// the layers a change of that base may sit on (openspec/changes/stacked-prs design.md 2.1).
+	// the layers a change of that base may sit on (openspec/changes/archive/2026-12-25-stacked-prs design.md 2.1).
 	ChangesByHead(branch string) ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
 
@@ -276,7 +276,7 @@ type Tx interface {
 	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
 	// SetChangeUnder writes the lower layer's head last seen in the change's history, only
 	// while the change's head is still head; SetChangeStack GitHub's stack as a sync read it
-	// (openspec/changes/stacked-prs design.md 3.1).
+	// (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1).
 	SetChangeUnder(id review.ChangeID, head, under string) (bool, error)
 	// SetUnderRewritten writes whether the lower layer's history has the recorded lower
 	// head under no more, only while the change still records under.
@@ -310,7 +310,7 @@ type Tx interface {
 	// are made: OpStatesOfDone does not read them again (#237).
 	SettleRevokes(approvalIDs ...string) error
 	// UseProposals empties change id's proposals of reviewers when one of them was asked, by
-	// the review request of a layer (openspec/changes/stacked-prs design-github.md 4.3).
+	// the review request of a layer (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.3).
 	UseProposals(id review.ChangeID, asked []string) error
 	// InsertWebApproval keeps the passkey's result of an approval in the browser.
 	InsertWebApproval(w outbox.WebApproval) error

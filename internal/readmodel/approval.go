@@ -922,7 +922,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 	}
 	kind := string(ops[0].ApprovalKind)
 	if kind == string(outbox.ApprovalPublishStack) {
-		kind = ScreenPublish // the same screen's (openspec/changes/stacked-prs design-github.md 4 章)
+		kind = ScreenPublish // the same screen's (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章)
 	}
 	r := &ApprovalRecorded{Kind: oneOf(kind, false, kindsAt(version)...), ApprovedAt: ops[0].ApprovedAt.UTC(),
 		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}

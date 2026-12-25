@@ -17,7 +17,7 @@ import (
 )
 
 // The screen to start a stacked branch and the one to change the base before the pull
-// request (openspec/changes/stacked-prs design-tui.md 11 章, tasks 7), on the fakes: the
+// request (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 11 章, tasks 7), on the fakes: the
 // design's feat/due-list on feat/due-sort (not in yugao) on feat/due-type (#364) on main.
 
 // dueBases are the design's choices for feat/due-list.

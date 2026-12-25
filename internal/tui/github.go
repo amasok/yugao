@@ -1112,7 +1112,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		// (#16).
 		// One whose base GitHub changed is closed with its pull request open: nothing can be
 		// sent for it, and the way out is to start again on the new base (#367,
-		// openspec/changes/stacked-prs design-base.md 3 章).
+		// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章).
 		unverified := ov.GH != nil && ov.GH.LinkUnverified
 		moved := ov.BaseMoved != nil
 		if !m.prClosed() && !unverified && !moved {

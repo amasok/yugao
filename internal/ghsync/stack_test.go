@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// What joins the pull requests of the lists into stacks (openspec/changes/stacked-prs
+// What joins the pull requests of the lists into stacks (openspec/changes/archive/2026-12-25-stacked-prs
 // design.md 2.1・6.1) is read with the lists themselves: the branches, the fork, the head's
 // commit and GitHub's stack, each only in its form, and with no more queries than a
 // reading of the lists without stacks asks.

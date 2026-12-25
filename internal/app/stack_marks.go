@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The marks of a layer's diff (openspec/changes/stacked-prs design-local.md 1 章): on the
+// The marks of a layer's diff (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 1 章): on the
 // layer's own diff, the lines the layer over it changes again; on the diff from the trunk,
 // the layer that put each line. They are read for one file, the one open, and only told
 // when the layers sit on each other as the store has them: a layer whose lower layer moved

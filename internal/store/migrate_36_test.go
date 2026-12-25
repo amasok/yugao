@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// Migration 36 (#367, openspec/changes/stacked-prs design-base.md 4 章): web_approvals is
+// Migration 36 (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章): web_approvals is
 // made again for align_base in its kind's CHECK. Every row there keeps every value (the
 // passkey's results, the kinds, the fingerprints), the table keeps its rules, and the new
 // kind is taken only after it.

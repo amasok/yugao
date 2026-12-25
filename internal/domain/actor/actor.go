@@ -209,7 +209,7 @@ const (
 	// proposed (#169, design.md 4.2・5.1): the user only (the TUI and the browser).
 	OpApproveLink Op = "approve_link"
 	// OpApproveAlignBase approves taking the base GitHub changed a pull request to as the
-	// change's (#367, openspec/changes/stacked-prs design-base.md 4 章): the link is signed again,
+	// change's (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章): the link is signed again,
 	// so the user only (the TUI and the browser), on one's own pull request and another
 	// person's. Nothing is sent to GitHub.
 	OpApproveAlignBase Op = "approve_align_base"
@@ -243,7 +243,7 @@ const (
 	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
 	OpSetRefs Op = "set_refs"
 	// OpSetBase changes the base branch of one's own change before its pull request (#368,
-	// openspec/changes/stacked-prs design.md 12 章 A): the user's in the TUI and an agent's.
+	// openspec/changes/archive/2026-12-25-stacked-prs design.md 12 章 A): the user's in the TUI and an agent's.
 	// Neither GitHub nor anything signed is touched.
 	OpSetBase Op = "set_base"
 	// OpGroupApprovals puts an agent's group of approvals with the reason it asks for them

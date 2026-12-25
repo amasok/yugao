@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The making of several pull requests, one on another, at once (openspec/changes/stacked-prs
+// The making of several pull requests, one on another, at once (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 4 章): one operation, approved once, of the changes of all its layers. It
 // goes from the bottom up, and each layer is sent as an approval to publish it alone would
 // be (PublishLayer.Op): its push, its pull request, its review request. A layer made is

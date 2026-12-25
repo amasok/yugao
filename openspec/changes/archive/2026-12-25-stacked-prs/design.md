@@ -179,8 +179,8 @@ type StackNext struct {
 
 ### 6.2 今の決まりとの関係
 
-- [ADR 0102](../../../docs/design/adr/0102-one-fix-one-commit.md) (公開した履歴は書き換えない): yugao は rebase も force push もしない。積み直しは、ユーザーが選んだときに agent に頼む・コマンドを写す・GitHub で開く、のどれか。agent に頼むのは手元の rebase までで、push はユーザーが打つ。ADR 0102 に、この例外 (ユーザーが積み直しを頼んだとき) を書き足す。
-- [ADR 0103](../../../docs/design/adr/0103-github-api.md) (GitHub には GraphQL だけ): stack を作る操作と非同期の merge は REST にしか無い。ADR 0103 の「REST が要る操作が出たら書き直す」に従い、段 8a で書き直す (REST は、この 2 つの用途の決まったパスだけ)。
+- [ADR 0102](../../../../docs/design/adr/0102-one-fix-one-commit.md) (公開した履歴は書き換えない): yugao は rebase も force push もしない。積み直しは、ユーザーが選んだときに agent に頼む・コマンドを写す・GitHub で開く、のどれか。agent に頼むのは手元の rebase までで、push はユーザーが打つ。ADR 0102 に、この例外 (ユーザーが積み直しを頼んだとき) を書き足す。
+- [ADR 0103](../../../../docs/design/adr/0103-github-api.md) (GitHub には GraphQL だけ): stack を作る操作と非同期の merge は REST にしか無い。ADR 0103 の「REST が要る操作が出たら書き直す」に従い、段 8a で書き直す (REST は、この 2 つの用途の決まったパスだけ)。
 - ユーザーに判断を押し付けない: `b` がどの画面を開くか (合わせる / 積み直し / base を変える) は yugao が決める。
 
 ## 7. merge の守り・始めるとき・base を変える

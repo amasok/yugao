@@ -88,7 +88,7 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 1 章.
 		return k == KindPutArtifact
 	case ApprovalPublishStack:
-		// openspec/changes/stacked-prs design-github.md 4.2.
+		// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.2.
 		return k == KindPublishStack
 	}
 	return false
@@ -105,7 +105,7 @@ const (
 	Held      State = "held"      // what was approved changed: it needs a new approval
 	Discarded State = "discarded" // dropped by the user, or by a new approval
 	// Waiting: GitHub took what was asked and is at it (the merge of a stack,
-	// openspec/changes/stacked-prs design-github.md 3.2). Unlike one sending it is not put back
+	// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2). Unlike one sending it is not put back
 	// to be sent, and unlike one pending it cannot be thrown away: only what GitHub says of it
 	// ends it.
 	Waiting State = "waiting"
@@ -396,7 +396,7 @@ type Op struct {
 	Review   *ReviewPayload   // every operation of review_pr
 	Edit     *EditPayload     // the operation of edit_pr (#166)
 	Artifact *ArtifactPayload // the operation of artifact_pr (#387)
-	// PublishStack is the operation of publish_stack (openspec/changes/stacked-prs design-github.md 4 章).
+	// PublishStack is the operation of publish_stack (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章).
 	PublishStack *PublishStackPayload
 	Digest       string
 	ApprovedBy   actor.Actor
@@ -595,7 +595,7 @@ func (o *Op) FoundSent(r Result, now time.Time) {
 // Next is the operation of one approval to send now: the first, by seq, that is not
 // finished. nil when all are finished. The caller sends it only when it is pending. The
 // deletion of a layer's branch held or failed does not keep the other layers' from being
-// sent: nothing of them waits for it (openspec/changes/stacked-prs design-github.md 3.5).
+// sent: nothing of them waits for it (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.5).
 func Next(ops []Op) *Op {
 	stuck := func(o *Op) bool { return o.Kind == KindDeleteBranch && (o.State == Held || o.State == Failed) }
 	var next *Op
@@ -756,7 +756,7 @@ const (
 	Refused                  // refused: failed
 	Moved                    // what was approved is not what is there (the remote branch moved): held
 	// BaseMoved: GitHub changed the pull request's base since the change was linked (#367,
-	// openspec/changes/stacked-prs design-base.md 3 章). Decided before anything is sent, and
+	// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章). Decided before anything is sent, and
 	// only after the look for the operation did not find it on GitHub: it is thrown away
 	// with the rest of its approval (never Apply'd: the sender discards them, with why).
 	BaseMoved

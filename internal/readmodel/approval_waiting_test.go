@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// A merge GitHub was asked for and is at (openspec/changes/stacked-prs design-github.md 3.2)
+// A merge GitHub was asked for and is at (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2)
 // is waiting from version 3 on; to the versions before, which do not have it, sending.
 func TestApprovalWaitingByVersion(t *testing.T) {
 	t.Parallel()

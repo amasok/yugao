@@ -5,7 +5,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Stacking layers again on a lower layer that changed (openspec/changes/stacked-prs
+// Stacking layers again on a lower layer that changed (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 7 章). yugao runs no rebase and no push: what is here is read only, for
 // the screen (b), `yugao review restack` and the agents (a change's stack.restack).
 

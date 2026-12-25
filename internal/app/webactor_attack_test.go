@@ -26,7 +26,7 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// The screen link_pr, read for the browser's approval (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 5.1).
 		"PrepareLink": true,
-		// The screen align_base, read for the browser's approval (#367, openspec/changes/stacked-prs
+		// The screen align_base, read for the browser's approval (#367, openspec/changes/archive/2026-12-25-stacked-prs
 		// design-base.md 4 章). Its approval by the TUI's way is refused (TestAlignBaseWriters).
 		"PrepareAlignBase": true,
 		// The browser's sync right after its link_pr approval (design.md 5.4): user:web only,

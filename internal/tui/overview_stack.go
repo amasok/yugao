@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The stack on the review screen (openspec/changes/stacked-prs design-tui.md 1・3・4 章): the
+// The stack on the review screen (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 1・3・4 章): the
 // line under the tabs that says where the open change is in its stack, J and K that go to
 // the layer under and over it on the same tab, and the overview's list of the layers with
 // what to do next (the list is the dashboard's preview's, dash_stack.go).

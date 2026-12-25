@@ -61,7 +61,7 @@ func againOf(s opsState, kind outbox.ApprovalKind) bool {
 
 // prOpen is nil when change c's pull request was synced, is open, and still goes into the
 // base c records: one whose base GitHub changed opens no screen (#367,
-// openspec/changes/stacked-prs design-base.md 3 章; on the store's copy, to say it early: the
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章; on the store's copy, to say it early: the
 // send reads GitHub again).
 func prOpen(c review.Change, pr prSeen) error {
 	if !pr.synced {

@@ -523,7 +523,7 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 // opsOfChanges is the SQL (after WITH) of ops, the operations of the changes in (named
 // opsOfChangesTimes times): their own, and those of a stack's merge they are a layer of and
 // of the deletions after it, under the layer's change (Tx.OpsOfChange;
-// openspec/changes/stacked-prs design-github.md 3.2). A row of outbox_layers the operation's
+// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2). A row of outbox_layers the operation's
 // payload does not say is none.
 func opsOfChanges(in string) string {
 	return `ops AS (

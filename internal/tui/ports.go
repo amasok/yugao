@@ -212,7 +212,7 @@ type GroupApprover interface {
 }
 
 // BaseAligner is the screen of taking the base GitHub changed as the change's
-// (align_base.go, #367, openspec/changes/stacked-prs design-tui.md 8 章).
+// (align_base.go, #367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章).
 type BaseAligner interface {
 	PrepareAlignBase(ctx context.Context, by actor.Actor, changeRef string) (readmodel.AlignBasePreview, error)
 	ApproveAlignBase(ctx context.Context, by actor.Actor, pv readmodel.AlignBasePreview) (readmodel.SyncResult, error)

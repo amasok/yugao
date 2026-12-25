@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The stacks of a repository's changes (openspec/changes/stacked-prs design.md 2・3 章):
+// The stacks of a repository's changes (openspec/changes/archive/2026-12-25-stacked-prs design.md 2・3 章):
 // the layers are put together here, from a store's changes, and joined by
 // readmodel.StacksOf (with GitHub's lists, readmodel.StackRepos). Nothing here asks
 // GitHub, and git is asked only which of two reasons a layer already known to be stacked

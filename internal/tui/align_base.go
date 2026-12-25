@@ -15,7 +15,7 @@ import (
 )
 
 // The confirmation screen of taking the base GitHub changed a pull request to as the
-// change's (#367, openspec/changes/stacked-prs design-tui.md 8 章): b opens it on what
+// change's (#367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章): b opens it on what
 // PrepareAlignBase read on GitHub again; y approves (the base and where the diff starts are
 // written, the link signed again, the change synced), c copies the commands that put the
 // local branch on GitHub's head, esc goes back. Nothing is sent to GitHub.

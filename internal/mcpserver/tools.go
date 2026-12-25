@@ -311,7 +311,7 @@ func (SetRefsInput) fixInputSchema(s *jsonschema.Schema) {
 	}
 }
 
-// SetBaseInput is set_base's input (#368, openspec/changes/stacked-prs design-local.md 2
+// SetBaseInput is set_base's input (#368, openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2
 // 章): the change and its new base. It takes no writer: the server is.
 type SetBaseInput struct {
 	RepoArg

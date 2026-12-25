@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Stacking layers again (openspec/changes/stacked-prs design-tui.md 7 章, tasks 6.1・6.6)
+// Stacking layers again (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 7 章, tasks 6.1・6.6)
 // on stackFix's stack: what Query.Restack tells, and the commands it makes. It only
 // reads.
 

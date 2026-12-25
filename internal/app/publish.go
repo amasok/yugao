@@ -783,7 +783,7 @@ type ApproveInput struct {
 	Reviewers []readmodel.PublishReviewer
 
 	// Layers are the layers the screen publishes together, from the bottom, the last of
-	// Change (nil: Change alone; openspec/changes/stacked-prs design-github.md 4 章): what
+	// Change (nil: Change alone; openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章): what
 	// each sends is its own, and only Change, Repo, ViewerID, Viewer, RepoID and PushURL
 	// above are read besides. Stack, AddTo and With are readmodel.PublishStack's.
 	Layers []ApproveInput
