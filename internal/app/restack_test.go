@@ -184,7 +184,7 @@ func TestRestackPushExpectsGitHubsHead(t *testing.T) {
 		}
 		// (The push is told apart: who runs the commands in turn does not push.)
 		push := "git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'"
-		if !reflect.DeepEqual(r.Commands, want) || r.Push != push ||len(r.Steps) != 2 || r.Steps[0].GitHubOID != ghY || r.Steps[1].GitHubOID != "" {
+		if !reflect.DeepEqual(r.Commands, want) || r.Push != push || len(r.Steps) != 2 || r.Steps[0].GitHubOID != ghY || r.Steps[1].GitHubOID != "" {
 			t.Errorf("seen from %s:\n got %q\nwant %q\nsteps %+v", id, r.Commands, want, r.Steps)
 		}
 	}
