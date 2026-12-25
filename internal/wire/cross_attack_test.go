@@ -298,16 +298,20 @@ func TestAttackCrossSwapsRefused(t *testing.T) {
 func TestAttackCrossHostileStoreContent(t *testing.T) {
 	t.Parallel()
 	cases := map[string][]string{
-		"huge title":       {`UPDATE changes SET title = printf('%.*c', 3000000, 'x')`},
-		"long title":       {`UPDATE changes SET title = printf('%.*c', 900000, 'x')`},
-		"control title":    {"UPDATE changes SET title = char(27) || ']52;c;aGk=' || char(7) || char(8238) || 'x' || char(0x2066) || char(0x85)"},
-		"control branch":   {"UPDATE changes SET head_branch = char(27) || '[2J' || char(7), base_branch = char(155) || 'x'"},
-		"round as text":    {`UPDATE changes SET round = 'many'`},
-		"round huge":       {`UPDATE changes SET round = 9223372036854775807`},
-		"pr_number text":   {`UPDATE changes SET pr_number = 'seven'`},
-		"pr_number neg":    {`UPDATE changes SET pr_number = -5`},
-		"future updated":   {`UPDATE changes SET updated_at = '9999-12-31T23:59:59Z'`},
-		"garbage updated":  {`UPDATE changes SET updated_at = char(27) || 'garbage'`},
+		"huge title":      {`UPDATE changes SET title = printf('%.*c', 3000000, 'x')`},
+		"long title":      {`UPDATE changes SET title = printf('%.*c', 900000, 'x')`},
+		"control title":   {"UPDATE changes SET title = char(27) || ']52;c;aGk=' || char(7) || char(8238) || 'x' || char(0x2066) || char(0x85)"},
+		"control branch":  {"UPDATE changes SET head_branch = char(27) || '[2J' || char(7), base_branch = char(155) || 'x'"},
+		"round as text":   {`UPDATE changes SET round = 'many'`},
+		"round huge":      {`UPDATE changes SET round = 9223372036854775807`},
+		"pr_number text":  {`UPDATE changes SET pr_number = 'seven'`},
+		"pr_number neg":   {`UPDATE changes SET pr_number = -5`},
+		"future updated":  {`UPDATE changes SET updated_at = '9999-12-31T23:59:59Z'`},
+		"garbage updated": {`UPDATE changes SET updated_at = char(27) || 'garbage'`},
+		"year past JSON": {`UPDATE changes SET created_at = '9999-12-31T23:00:00-05:00', updated_at = '9999-12-31T23:00:00-05:00'`,
+			`UPDATE pr_snapshots SET synced_at = '9999-12-31T23:00:00-05:00'`},
+		"year before 1": {`UPDATE changes SET created_at = '0000-01-01T00:00:00+05:00', updated_at = '0000-01-01T00:00:00+05:00'`,
+			`UPDATE pr_snapshots SET synced_at = '0000-01-01T00:00:00+05:00'`},
 		"blob title":       {`UPDATE changes SET title = randomblob(5000)`},
 		"future synced_at": {`UPDATE pr_snapshots SET synced_at = '9999-12-31T23:59:59Z'`},
 		"ctl in checks":    {"UPDATE pr_snapshots SET checks = json_object('state', char(27) || '[2Jx'), review_decision = char(27) || 'x'"},
@@ -342,7 +346,10 @@ SELECT 'x'||i, 'mine', 'main', 'b'||i, 'o','o','o','user',0,'open','t','agent:cl
 					t.Errorf("a store with %s was read: %+v", name, r)
 				}
 			}
-			b, _ := json.Marshal(r)
+			b, err := json.Marshal(r)
+			if err != nil {
+				t.Errorf("the row as JSON: %v", err)
+			}
 			for _, bad := range []string{`\u001b`, `\u0007`, `\u009b`, `\u0085`, "‮", "⁦", `\u0000`} {
 				if strings.Contains(string(b), bad) {
 					t.Errorf("row has %q: %s", bad, clipBytes(b))
