@@ -4,13 +4,13 @@
 
 ## 1. 受け口 (design.md 3 章・design-safety.md。中)
 
-- [ ] 1.1 `internal/chromehost/request.go`: `request` に `Hash`・`BaseOID`・`From` を足す。`fieldsOf` に `files` (`repo`・`pr`)・`lines` (`repo`・`pr`・`hash`・`base_oid`・`head_oid`・`from`) を足し、`ask` に `base_oid` を足す。`check()` に 2 つの命令の形と、`ask` の「`base_oid` があれば `rows` なし・無ければ `rows` 必須」を足す
-- [ ] 1.2 `internal/chromehost/match.go`: `place.valid()` を、`rows` の要る形 (花・`check`) と要らない形 (パネルの `ask`) に分ける。`diffIndex` に base を持たせ (`indexOf`)、行の文なしの確かめ (`path` → `outside`) の関数を足す。`diffFile` に、返すための並び (かたまりの見出しと行) を持たせる
-- [ ] 1.3 `internal/chromehost/difflist.go` (新しいファイル): `files` と `lines` の答えの型と組み立て。安全でないパスを数える・900 KiB に収める (`talksResult.fit` にならう)・2,000 項目と 900 KiB の切れ目と `next`・4 KiB で文字の途中を避けて切る `cut`。パスと文は termsafe を通す
-- [ ] 1.4 `internal/chromehost/host.go`: `do` に `files`・`lines` を足す。変更の引き方は `check` と同じ `readPR` (閉じた PR は `closed`)。差分は `diffOf` (`h.checking` を取る)。回数の上限 (`files`・`lines` 合わせて 1 分に 120 回。`takeCheck` と別の窓)。`ask` に、`base_oid` があるときの道 (base と head の両方を比べる → 1.2 の確かめ) を足す
-- [ ] 1.5 `internal/app/chrome_host.go`: `RawDiff` のコメントを直す (termsafe を通してパネルに見せる)。`internal/chromehost/kinds.go`・`frame.go`: 要る種類があれば足す (今の種類で足りる見込み)。パッケージコメントの命令の数と、差分の中身を返すことを直す
-- [ ] 1.6 テスト (`host_test.go`・`host_attack_test.go`): design.md 6 章の受け口
-- [ ] 1.7 `docs/design/adr/0120-chrome-extension-entry.md`: 6 の改訂と「結果」(design-safety.md 5.1・5.3)
+- [x] 1.1 `internal/chromehost/request.go`: `request` に `Hash`・`BaseOID`・`From` を足す。`fieldsOf` に `files` (`repo`・`pr`)・`lines` (`repo`・`pr`・`hash`・`base_oid`・`head_oid`・`from`) を足し、`ask` に `base_oid` を足す。`check()` に 2 つの命令の形と、`ask` の「`base_oid` があれば `rows` なし・無ければ `rows` 必須」を足す
+- [x] 1.2 `internal/chromehost/match.go`: `place.valid()` を、`rows` の要る形 (花・`check`) と要らない形 (パネルの `ask`) に分ける。`diffIndex` に base を持たせ (`indexOf`)、行の文なしの確かめ (`path` → `outside`) の関数を足す。`diffFile` に、返すための並び (かたまりの見出しと行) を持たせる
+- [x] 1.3 `internal/chromehost/difflist.go` (新しいファイル): `files` と `lines` の答えの型と組み立て。安全でないパスを数える・900 KiB に収める (`talksResult.fit` にならう)・2,000 項目と 900 KiB の切れ目と `next`・4 KiB で文字の途中を避けて切る `cut`。パスと文は termsafe を通す
+- [x] 1.4 `internal/chromehost/host.go`: `do` に `files`・`lines` を足す。変更の引き方は `check` と同じ `readPR` (閉じた PR は `closed`)。差分は `diffOf` (`h.checking` を取る)。回数の上限 (`files`・`lines` 合わせて 1 分に 120 回。`takeCheck` と別の窓)。`ask` に、`base_oid` があるときの道 (base と head の両方を比べる → 1.2 の確かめ) を足す
+- [x] 1.5 `internal/app/chrome_host.go`: `RawDiff` のコメントを直す (termsafe を通してパネルに見せる)。`internal/chromehost/kinds.go`・`frame.go`: 要る種類があれば足す (今の種類で足りる見込み)。パッケージコメントの命令の数と、差分の中身を返すことを直す
+- [x] 1.6 テスト (`host_test.go`・`host_attack_test.go`): design.md 6 章の受け口
+- [x] 1.7 `docs/design/adr/0120-chrome-extension-entry.md`: 6 の改訂と「結果」(design-safety.md 5.1・5.3)
 
 ## 2. 拡張と文書 (design.md 2 章・design-ext.md。中)
 

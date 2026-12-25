@@ -21,6 +21,9 @@ type request struct {
 	Places  []place `json:"places"`
 	Place   *place  `json:"place"`
 	HeadOID string  `json:"head_oid"`
+	BaseOID string  `json:"base_oid"`
+	Hash    string  `json:"hash"`
+	From    *int    `json:"from"`
 	Thread  string  `json:"thread"`
 	After   string  `json:"after"`
 	Body    string  `json:"body"`
@@ -34,14 +37,17 @@ type prRef struct {
 	PR   int    `json:"pr"`
 }
 
-// fieldsOf are the commands (design-bridge.md 2 章) and the fields each takes besides id and
-// cmd.
+// fieldsOf are the commands (design-bridge.md 2 章; files and lines:
+// openspec/changes/chrome-ask-panel-lines design.md 3 章) and the fields each takes besides
+// id and cmd.
 var fieldsOf = map[string][]string{
 	"hello": {"version"},
 	"talks": {"repo", "pr"},
 	"check": {"repo", "pr", "places"},
 	"read":  {"repo", "pr", "thread", "after"},
-	"ask":   {"repo", "pr", "place", "head_oid", "body", "mark"},
+	"files": {"repo", "pr"},
+	"lines": {"repo", "pr", "hash", "base_oid", "head_oid", "from"},
+	"ask":   {"repo", "pr", "place", "head_oid", "base_oid", "body", "mark"},
 	"say":   {"repo", "pr", "thread", "body", "mark"},
 	"sent":  {"repo", "pr", "mark"},
 	"watch": {"prs"},
@@ -54,6 +60,9 @@ const (
 	maxRepo    = 256
 	maxVersion = 256     // "<version> (commit …, <date>)": 81 characters from go install
 	maxID      = 1 << 53 // JavaScript's integers
+	// maxFrom is over what a diff within its bounds can hold (its lines and their hunks'
+	// headings).
+	maxFrom = 1 << 20
 )
 
 // parse is the message b as a request of its command's form, else a Refusal. The request's
@@ -105,8 +114,24 @@ func (q request) check() error {
 		if !validThread(q.Thread) || q.After != "" && !review.ValidID(review.PrefixMessage, q.After) && !review.ValidID(review.PrefixComment, q.After) {
 			return bad
 		}
+	case "lines":
+		if !validHash(q.Hash) || !review.ValidOID(q.BaseOID) || !review.ValidOID(q.HeadOID) {
+			return bad
+		}
+		if q.From == nil || *q.From < 0 || *q.From > maxFrom {
+			return bad
+		}
 	case "ask":
-		if q.Place == nil || !q.Place.valid() || !review.ValidOID(q.HeadOID) || !validMark(q.Mark) {
+		if q.Place == nil || !review.ValidOID(q.HeadOID) || !validMark(q.Mark) {
+			return bad
+		}
+		// Two forms, and no other: the page's lines to compare (the flower), or the version of
+		// the diff the line was chosen in and no lines (the panel).
+		if q.BaseOID == "" {
+			if !q.Place.valid() {
+				return bad
+			}
+		} else if !review.ValidOID(q.BaseOID) || q.Place.Rows != nil || !q.Place.validSpot() {
 			return bad
 		}
 		return checkBody(q.Body)

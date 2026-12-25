@@ -39,12 +39,22 @@ const (
 	maxLine    = 1 << 30
 )
 
-// valid reports whether p is of its form.
+// validHash reports whether s is of the form of a path's mark: 64 lower case hexadecimal
+// digits.
+func validHash(s string) bool {
+	return len(s) == 2*sha256.Size && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// validSpot reports whether p's file, side and line are of their form: all the panel's ask
+// sends, which holds no rows.
+func (p place) validSpot() bool {
+	return validHash(p.Hash) && p.side() != "" && p.Line >= 1 && p.Line <= maxLine
+}
+
+// valid reports whether p is of the form the page's reader sends (check, and the flower's
+// ask): a spot and its rows.
 func (p place) valid() bool {
-	if len(p.Hash) != 2*sha256.Size || strings.Trim(p.Hash, "0123456789abcdef") != "" {
-		return false
-	}
-	if p.side() == "" || p.Line < 1 || p.Line > maxLine || len(p.Rows) < 1 || len(p.Rows) > maxRows {
+	if !p.validSpot() || len(p.Rows) < 1 || len(p.Rows) > maxRows {
 		return false
 	}
 	seen := map[int]bool{}
@@ -87,24 +97,32 @@ func pathHash(path string) string {
 
 // diffIndex is a change's local diff, to look lines up in.
 type diffIndex struct {
-	head  string
-	files map[string]*diffFile // by pathHash
+	base, head string
+	files      map[string]*diffFile // by pathHash
+	order      []*diffFile          // as the diff has them
 }
 
 type diffFile struct {
+	hash        string
 	path        string
 	left, right map[int]string // the lines in the hunks, by number
+	// What files and lines give back (difflist.go): the file as the diff has it. Its lines'
+	// texts are the ones left and right hold, not copies.
+	file anchor.File
 }
 
 func indexOf(d app.RawDiff) *diffIndex {
-	x := &diffIndex{head: d.HeadOID, files: make(map[string]*diffFile, len(d.Files))}
+	x := &diffIndex{base: d.BaseOID, head: d.HeadOID, files: make(map[string]*diffFile, len(d.Files))}
 	for _, f := range d.Files {
 		h := pathHash(f.Path)
 		df := x.files[h]
 		if df == nil {
-			df = &diffFile{path: f.Path, left: map[int]string{}, right: map[int]string{}}
+			df = &diffFile{hash: h, path: f.Path, left: map[int]string{}, right: map[int]string{}, file: f}
+			df.file.Hunks = nil
 			x.files[h] = df
+			x.order = append(x.order, df)
 		}
+		df.file.Hunks = append(df.file.Hunks, f.Hunks...)
 		for _, hk := range f.Hunks {
 			for _, l := range hk.Lines {
 				if l.Kind != anchor.Add {
@@ -125,16 +143,9 @@ func indexOf(d app.RawDiff) *diffIndex {
 // apart and shows lines unfolded), and one they have must have been sent, so that a lone "}"
 // does not match by chance. A path no thread may be on (termsafe) is refused as no file.
 func (x *diffIndex) match(p place) (string, error) {
-	f := x.files[p.Hash]
-	if f == nil || !termsafe.Safe(f.path) || strings.ContainsAny(f.path, "\n\t") {
-		return "", refuse(KindPath)
-	}
-	lines := f.right
-	if p.side() == anchor.Left {
-		lines = f.left
-	}
-	if _, ok := lines[p.Line]; !ok {
-		return "", refuse(KindOutside)
+	f, lines, err := x.spot(p)
+	if err != nil {
+		return "", err
 	}
 	sent := map[int]bool{}
 	for _, r := range p.Rows {
@@ -152,6 +163,40 @@ func (x *diffIndex) match(p place) (string, error) {
 		}
 	}
 	return f.path, nil
+}
+
+// askable reports whether a thread may be on a line of the file at path: termsafe takes it,
+// and it is one line. files leaves the others out, and no command finds them.
+func askable(path string) bool {
+	return termsafe.Safe(path) && !strings.ContainsAny(path, "\n\t")
+}
+
+// file is the file of hash that a thread may be on, else the Refusal path.
+func (x *diffIndex) file(hash string) (*diffFile, error) {
+	f := x.files[hash]
+	if f == nil || !askable(f.path) {
+		return nil, refuse(KindPath)
+	}
+	return f, nil
+}
+
+// spot is the file p points in and the lines of p's side, once p's line is in its hunks; else
+// the Refusal path or outside. No text is compared: it is the whole check of a line chosen
+// in the panel, among the lines this host gave of this same diff (the caller compares the
+// diff's base and head first), and the first half of match.
+func (x *diffIndex) spot(p place) (*diffFile, map[int]string, error) {
+	f, err := x.file(p.Hash)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines := f.right
+	if p.side() == anchor.Left {
+		lines = f.left
+	}
+	if _, ok := lines[p.Line]; !ok {
+		return nil, nil, refuse(KindOutside)
+	}
+	return f, lines, nil
 }
 
 // sameLine reports whether r is the local line, but for what GitHub's page does not show as
