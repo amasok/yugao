@@ -994,7 +994,23 @@ func (s *fakeSigner) RevokedNearFull() bool { return s.nearFull }
 var (
 	testApprovalKey = []byte("the approvals' key of the tests")
 	testLinkKey     = []byte("the links' key of the tests")
+	testSeenKey     = []byte("the records' key of the tests")
 )
+
+// fakeSeen signs and checks the records of what the user saw, with a key of its own; with
+// err it does neither.
+type fakeSeen struct{ err error }
+
+func (s fakeSeen) SignSeen(msg []byte) (string, error) {
+	if s.err != nil {
+		return "", s.err
+	}
+	return mac(testSeenKey, msg), nil
+}
+
+func (s fakeSeen) VerifySeen(msg []byte, sig string) (bool, error) {
+	return s.err == nil && hmac.Equal([]byte(sig), []byte(mac(testSeenKey, msg))), s.err
+}
 
 func mac(key, msg []byte) string {
 	h := hmac.New(sha256.New, key)

@@ -198,6 +198,9 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		if err := tx.InsertReply(out); err != nil {
 			return err
 		}
+		if err := r.keepSeenThread(ctx, tx, by, cur, th); err != nil {
+			return err
+		}
 		if in.Request != "" {
 			return r.tieToRequest(tx, by, in.Request, id, out.ID)
 		}
@@ -318,7 +321,7 @@ func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, b
 	err := r.store.Update(ctx, func(tx Tx) error {
 		if body != "" {
 			var err error
-			if out, err = r.draftReplyTx(tx, by, threadRef, body, nil, request); err != nil {
+			if out, err = r.draftReplyTx(ctx, tx, by, threadRef, body, nil, request); err != nil {
 				return err
 			}
 		}
@@ -348,14 +351,14 @@ func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body
 	var out review.GHReply
 	err := r.store.Update(ctx, func(tx Tx) error {
 		var err error
-		out, err = r.draftReplyTx(tx, by, threadRef, body, seen, request)
+		out, err = r.draftReplyTx(ctx, tx, by, threadRef, body, seen, request)
 		return err
 	})
 	return out, err
 }
 
 // draftReplyTx is draftReply's write in tx.
-func (r *Review) draftReplyTx(tx Tx, by actor.Actor, threadRef, body string, seen *int, request string) (review.GHReply, error) {
+func (r *Review) draftReplyTx(ctx context.Context, tx Tx, by actor.Actor, threadRef, body string, seen *int, request string) (review.GHReply, error) {
 	th, c, err := draftThread(tx, by, threadRef)
 	if err != nil {
 		return review.GHReply{}, err
@@ -374,6 +377,9 @@ func (r *Review) draftReplyTx(tx Tx, by actor.Actor, threadRef, body string, see
 	}
 	out, err := r.writeDraftTx(tx, by, th, c, body)
 	if err != nil {
+		return review.GHReply{}, err
+	}
+	if err := r.keepSeenThread(ctx, tx, by, c, th); err != nil {
 		return review.GHReply{}, err
 	}
 	if request != "" {

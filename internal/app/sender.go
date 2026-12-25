@@ -406,6 +406,11 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 				return err
 			}
 		}
+		if cur.State == outbox.Done {
+			if err := dropSendSeen(ctx, tx, o); err != nil {
+				return err
+			}
+		}
 		if r.Stack != nil && cur.State != outbox.Done && o.Merge != nil {
 			// A part of a stack went in all the same: those changes are closed.
 			if err := recordLayers(tx, r, now); err != nil {

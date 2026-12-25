@@ -224,6 +224,9 @@ func (p *sender) recordFound(ctx context.Context, found []outbox.FoundOp) error 
 					return err
 				}
 			}
+			if err := dropSendSeen(ctx, tx, x); err != nil {
+				return err
+			}
 			// The last of its approval's found done: the approval is sent (one event, as
 			// the others found in this transaction are done before it).
 			if err := sendEvent(tx, now, cur); err != nil {

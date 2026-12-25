@@ -49,7 +49,7 @@ func (f *fakeRewriter) ApproveEdit(_ context.Context, by actor.Actor, pv readmod
 	return nil, nil
 }
 
-// fakeProposals is Options.Review's proposal: what UpdateDescription and DiscardEdit were
+// fakeProposals is Options.Review's proposal: what SaveDescription and DiscardEdit were
 // given.
 type fakeProposals struct {
 	Threads
@@ -59,11 +59,32 @@ type fakeProposals struct {
 	bodies    []*string
 	discarded []actor.Actor
 	lanes     []review.Lane
+	shown     []app.TextsShown
 }
 
-func (f *fakeProposals) UpdateDescription(_ context.Context, by actor.Actor, lane review.Lane, _ string, title, body *string) (review.Change, error) {
+// The input of a pull request's title and body says on saving what branches it was opened
+// on, whatever the screen has since.
+func TestDescriptionSaysWhatWasShown(t *testing.T) {
+	t.Parallel()
+	rv := &fakeProposals{}
+	m := editModel(&fakeRewriter{pv: editPV()}, rv)
+	ps := &pubView{pv: readmodel.PublishPreview{ChangeID: "c1", Base: "main", Head: "feat/x", Title: "T", Body: "B"}}
+	ps.openDescription(m)
+	ps.pv.Base = "release"
+	cmd := m.save()
+	if cmd == nil {
+		t.Fatalf("no write: %q", m.status)
+	}
+	cmd()
+	if len(rv.shown) != 1 || rv.shown[0] != (app.TextsShown{Base: "main", Head: "feat/x"}) {
+		t.Errorf("shown = %+v", rv.shown)
+	}
+}
+
+func (f *fakeProposals) SaveDescription(_ context.Context, by actor.Actor, lane review.Lane, _ string, title, body *string, shown app.TextsShown) (review.Change, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.shown = append(f.shown, shown)
 	f.by, f.titles, f.bodies = append(f.by, by), append(f.titles, title), append(f.bodies, body)
 	f.lanes = append(f.lanes, lane)
 	return review.Change{}, nil
@@ -200,6 +221,9 @@ func TestEditWritesTheUsersProposal(t *testing.T) {
 	done := cmd().(doneMsg)
 	if len(rv.by) != 1 || rv.by[0] != me {
 		t.Fatalf("written by %v", rv.by)
+	}
+	if pv := editPV(); rv.shown[0] != (app.TextsShown{Title: pv.BeforeTitle.String(), Body: review.CanonBody(pv.BeforeBody.String())}) {
+		t.Errorf("shown = %+v, want GitHub's", rv.shown[0])
 	}
 	if rv.titles[0] != nil {
 		t.Errorf("the title, GitHub's, was written: %q", *rv.titles[0])

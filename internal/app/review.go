@@ -1024,6 +1024,17 @@ var errNothingToDescribe = i18n.Errorf(tNothingToDescribe)
 // UpdateDescription sets a change's title and description (each only when given). A lane
 // (#221; "" for none) is put on the change when it makes a proposal wait for approval.
 func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error) {
+	return r.describe(ctx, by, lane, changeRef, title, body, nil)
+}
+
+// SaveDescription is UpdateDescription from the user's input opened on shown: while the
+// change still has that, the texts are recorded as seen (send_seen.go). They are written all
+// the same when it has not.
+func (r *Review) SaveDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string, shown TextsShown) (review.Change, error) {
+	return r.describe(ctx, by, lane, changeRef, title, body, &shown)
+}
+
+func (r *Review) describe(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string, shown *TextsShown) (review.Change, error) {
 	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
 		return review.Change{}, err
 	}
@@ -1056,18 +1067,36 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane rev
 		if err := checkTalked(tx, by, c.ID); err != nil {
 			return err
 		}
+		asShown := false
+		if shown != nil {
+			if asShown, err = shown.now(tx, c); err != nil {
+				return err
+			}
+		}
+		// Not on what was shown, nothing is recorded, even over texts seen before: a rewrite
+		// seen of the title alone says nothing of the body on GitHub that is changed now.
+		keep := func(write func() error) error {
+			if !asShown {
+				return write()
+			}
+			return r.keepSeenTexts(ctx, tx, by, c, title, body, true, write)
+		}
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
-			if err := proposeEdit(tx, c, by, lane, title, body, r.now()); err != nil {
+			if err := keep(func() error {
+				return proposeEdit(tx, c, by, lane, title, body, r.now())
+			}); err != nil {
 				return err
 			}
 			return laneNow(tx, &c)
 		}
-		if err := c.UpdateDescription(title, body, r.now()); err != nil {
-			return err
-		}
-		return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+		return keep(func() error {
+			if err := c.UpdateDescription(title, body, r.now()); err != nil {
+				return err
+			}
+			return tx.SetDescription(c.ID, title, body, c.UpdatedAt)
+		})
 	})
 	return c, err
 }

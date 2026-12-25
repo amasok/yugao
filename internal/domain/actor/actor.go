@@ -289,6 +289,10 @@ const (
 	// pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3 章): the user's in
 	// the TUI and an agent's. Nothing of it is sent before the user approves it.
 	OpProposeArtifact Op = "propose_artifact"
+	// OpMarkSendSeen records that the user saw what is to be sent, as it is to be sent (#419,
+	// openspec/changes/send-all design-approve.md 1 章): the user's only, the TUI's (not
+	// OpMarkSeen, a thread opened). An agent that could would put its own text in.
+	OpMarkSendSeen Op = "mark_send_seen"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -303,7 +307,7 @@ var Ops = []Op{
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
-	OpApproveArtifact,
+	OpApproveArtifact, OpMarkSendSeen,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -373,6 +377,7 @@ var table = map[Op][]Kind{
 	OpHandArtifact:      {KindUser},
 	OpProposeArtifact:   {KindUser, KindAgent},
 	OpApproveArtifact:   {KindUser}, // the TUI's only: not in webOps
+	OpMarkSendSeen:      {KindUser}, // the TUI's only: neither in webOps nor in chromeOps
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

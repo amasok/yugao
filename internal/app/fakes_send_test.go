@@ -1460,6 +1460,7 @@ func (s *sendFix) on(st *store.Store) (pubServices, *Sync) {
 	ts := testStore{st}
 	links := fakeLinks{}
 	rv, q := New(ts, s.hgit, s.clock, links)
+	rv.WithSendSeen(fakeSeen{}, s.hgit)
 	q.WithSendMode(s.sendMode)
 	sy := NewSync(ts, s.hgit, s.clock, hubReader{h: s.hub}, links).WithSigner(links).WithTheirs(s.hgit, hubReader{h: s.hub}, links, s.lock)
 	rv.WithPRRefs(s.hgit, s.lock)

@@ -258,7 +258,19 @@ func (r *Review) takeRewrite(ctx context.Context, by actor.Actor, lane review.La
 		if err := tx.UpdatePlan(*p); err != nil {
 			return err
 		}
-		if err := writeTexts(tx, c, by, lane, *p.Rewrite, at); err != nil {
+		// The rewrite is shown as its difference with the texts now: all of what is sent only
+		// when those are GitHub's, with no proposal over them the user may not have read.
+		shown := false
+		if c.State == review.StatePublished {
+			_, proposed, err := tx.PREdit(c.ID)
+			if err != nil {
+				return err
+			}
+			shown = !proposed
+		}
+		if err := r.keepSeenTexts(ctx, tx, by, c, p.Rewrite.Title, p.Rewrite.Body, shown, func() error {
+			return writeTexts(tx, c, by, lane, *p.Rewrite, at)
+		}); err != nil {
 			return err
 		}
 		msgID, err := r.keepPlan(tx, before, th, kind, at)
