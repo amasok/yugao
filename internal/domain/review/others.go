@@ -28,6 +28,13 @@ type OtherPR struct {
 	// TeamUnsure: whether a team the viewer is in was asked could not be told (the
 	// search failed or had more than it gave), and a team was asked.
 	TeamUnsure bool
+	// What joins it to a stack (stack.go): its branches ("" when not of a branch's form),
+	// whether the head is another repository's (a fork), the head's commit ("" when not of
+	// an oid's form) and GitHub's stack it is in (zero: none).
+	Head, Base string
+	Fork       bool
+	HeadOID    string
+	Stack      StackRef
 }
 
 // MinePR is an open pull request authored by the viewer in a registered repository, as
@@ -42,6 +49,11 @@ type MinePR struct {
 	UpdatedAt time.Time
 	// Reviews and Comments are how many reviews and comments it has (the counts only).
 	Reviews, Comments int
+	// What joins it to a stack besides its branches, as OtherPR's. Fork is always false
+	// while the reading leaves the forks' out (OthersRead.MineFork counts them).
+	Fork    bool
+	HeadOID string
+	Stack   StackRef
 }
 
 // OthersRead is one reading of the other people's open pull requests of the registered

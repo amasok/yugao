@@ -303,6 +303,9 @@ func (s *Status) readWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	if reviews != nil && got.ok {
 		sumOthers = &got.others
 	}
+	// The stacks of the changes (openspec/changes/stacked-prs design.md 3.3), with the pull
+	// requests of GitHub's lists when they were read: nothing more is asked of GitHub.
+	readmodel.StackRepos(repos, sumOthers)
 	sumMine, sumPL := mine, pl
 	filter := readmodel.CrossFilter{Repo: repoKey, Author: author}
 	if !filter.Active() {

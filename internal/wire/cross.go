@@ -488,6 +488,9 @@ func peekStoreWith(ctx context.Context, out readmodel.CrossRepo, common repopath
 		out.Rows = append(out.Rows, row)
 	}
 	readmodel.SortCrossRows(out.Rows)
+	// The layers for joining the stacks (stacked-prs design.md 2.1): readmodel.StackRepos
+	// joins them where the rows are shown.
+	out.StackEntries = app.CrossStackEntries(sum, out.ReadAt)
 	out.More = int(min(sum.More, readmodel.MaxCount+1))
 	if len(sum.Theirs) > 0 {
 		out.Theirs = sum.Theirs

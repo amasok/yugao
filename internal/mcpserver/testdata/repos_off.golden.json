@@ -157,6 +157,26 @@
       }
     },
     {
+      "name": "get_artifact",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
+            "type": "string"
+          },
+          "number": {
+            "description": "artifact の番号 (list_artifacts の number)",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "get_diff",
       "input": {
         "additionalProperties": false,
@@ -307,6 +327,19 @@
               "null",
               "integer"
             ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_artifacts",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
+            "type": "string"
           }
         },
         "type": "object"

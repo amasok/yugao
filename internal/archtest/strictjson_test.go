@@ -17,6 +17,7 @@ var decoderFiles = map[string]string{
 	"internal/strictjson/strictjson.go": "the one reading",
 	"internal/webauthn/webauthn.go":     "clientDataJSON key by key: other keys are allowed, one twice or in other cases is not",
 	"internal/mcpserver/toolnames.go":   "yugao's own schema, just written, read with UseNumber",
+	"internal/github/artifacts.go":      "GitHub's list of artifacts token by token: other keys are dropped, one twice at any depth is not",
 }
 
 func TestOnlyStrictJSONMakesADecoder(t *testing.T) {

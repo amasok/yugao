@@ -28,6 +28,8 @@ type CrossChange struct {
 	// PRBase is the name of the base GitHub has for the pull request as last synced (""
 	// when not known): another than Base is a base GitHub changed (#367, RemoteBase).
 	PRBase string
+	// Layer is what joining the stacks reads of the change (stack.go).
+	Layer CrossLayer
 	// NewBy and NewAt are DashCount's.
 	NewBy string
 	NewAt time.Time
@@ -51,6 +53,18 @@ type CrossChange struct {
 	Plans, AgentThreads  int64
 	Wait                 AgentWait
 	UnreadAt, AwaitingAt ThreadPlace
+}
+
+// CrossLayer is what joining the stacks reads of a change from a store opened only to read
+// (openspec/changes/stacked-prs design.md 3.1), as the store holds it: the change's head,
+// its merge-base, the lower layer's head last seen in its history, GitHub's stack and
+// mergeStateStatus as last synced, and when the change was made.
+type CrossLayer struct {
+	HeadOID, BaseOID, UnderOID string
+	UnderRewritten             bool // Change.UnderRewritten
+	Stack                      StackRef
+	MergeState                 string
+	CreatedAt                  time.Time
 }
 
 // MaxChangesBy is how many of those who ask for changes a CrossChange names.
@@ -223,6 +237,15 @@ type CrossTheirs struct {
 	Number    int64
 	ID, Title string
 	Turn      string
+	// HeadBranch and Base are the change's branches, PRBase GitHub's base as last synced;
+	// Fork whether the head is another repository's; ReviewDecision and Checks the pull
+	// request's as last synced; Awaiting how many of the viewer's threads someone answered;
+	// Layer as CrossChange's: what joining the stacks reads (stack.go).
+	HeadBranch, Base, PRBase string
+	Fork                     bool
+	ReviewDecision, Checks   string
+	Awaiting                 int64
+	Layer                    CrossLayer
 	// Head is the change's head; PRState and PRHead are the pull request's state and
 	// head as last synced ("" before the first sync).
 	Head, PRState, PRHead string

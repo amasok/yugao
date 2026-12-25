@@ -109,7 +109,7 @@ func openServices(e env.Env) func(ctx context.Context) (*cli.Services, error) {
 		if err != nil {
 			return nil, err
 		}
-		s, err := wire.Open(ctx, dir, wire.WithEnv(e), sendModeSetting(e))
+		s, err := wire.Open(ctx, dir, wire.WithEnv(e), sendModeSetting(e), artifactsSetting(e))
 		if err != nil {
 			return nil, err
 		}
@@ -127,6 +127,14 @@ func sendModeSetting(e env.Env) wire.Option {
 		return wire.WithSendMode("")
 	}
 	return wire.WithSendMode(cfg.Review.Send)
+}
+
+// artifactsSetting is the settings' [github] artifacts for the agents' entry points
+// (openspec/changes/pr-artifacts design.md 2 章). Settings that cannot be read may have
+// turned them off: nothing is read then, as with artifacts = false.
+func artifactsSetting(e env.Env) wire.Option {
+	cfg, err := config.Load(e)
+	return wire.WithArtifacts(err == nil && cfg.GitHub.ReadsArtifacts())
 }
 
 // openStatus is the status of the current directory: nothing is opened to write, made or

@@ -102,6 +102,9 @@ type ReadTx interface {
 	LiveTheirs(number int) (review.Change, bool, error)
 	OpenTheirsCount() (int, error)
 	Changes() ([]review.Change, error)
+	// ChangesByHead are the changes of the head branch, in any state and of either role:
+	// the layers a change of that base may sit on (openspec/changes/stacked-prs design.md 2.1).
+	ChangesByHead(branch string) ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
 
 	Thread(id review.ThreadID) (review.Thread, error)
@@ -140,6 +143,10 @@ type ReadTx interface {
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
 	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
+	// The pull request's artifacts as last copied, in the order of their numbers, and how
+	// the last reading of them ended (false: never read; openspec/changes/pr-artifacts).
+	Artifacts(changeID review.ChangeID) ([]review.Artifact, error)
+	ArtifactRead(changeID review.ChangeID) (review.ArtifactReadState, bool, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
 	// Cleanups are the steps of change changeID's cleanup after its merge, and CleanupsToDo
 	// those of every change pending or running (#258): how they went, never what they are
@@ -253,6 +260,14 @@ type Tx interface {
 	// (review.ErrRefsChanged when not).
 	SetRefs(id review.ChangeID, cur, next review.Refs) error
 	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
+	// SetChangeUnder writes the lower layer's head last seen in the change's history, only
+	// while the change's head is still head; SetChangeStack GitHub's stack as a sync read it
+	// (openspec/changes/stacked-prs design.md 3.1).
+	SetChangeUnder(id review.ChangeID, head, under string) (bool, error)
+	// SetUnderRewritten writes whether the lower layer's history has the recorded lower
+	// head under no more, only while the change still records under.
+	SetUnderRewritten(id review.ChangeID, under string, rewritten bool) error
+	SetChangeStack(id review.ChangeID, s review.StackRef) error
 
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
@@ -295,6 +310,12 @@ type Tx interface {
 	SetPRLink(l review.SignedPRLink, now time.Time) error
 	SetPRLinkSig(changeID review.ChangeID, sig string) error
 	PutPRSnapshot(s review.PRSnapshot) error
+	// PutArtifacts writes a reading of the artifacts: its result always, the copies when it
+	// succeeded (keeping what was handed), the deletions when it saw them all.
+	PutArtifacts(changeID review.ChangeID, read review.ArtifactsRead, viewer int64, at time.Time) error
+	// SetArtifactHanded records the user's handing of an artifact to the agent (mark "":
+	// takes it away).
+	SetArtifactHanded(changeID review.ChangeID, ghID int64, mark string, at time.Time) error
 	PutPREdit(e review.PREdit) error
 	DeletePREdit(changeID review.ChangeID) error
 	// The link proposal (#169): put while not approved, approved once, deleted only while
@@ -475,6 +496,8 @@ type Query struct {
 	// server's lane written with it.
 	watch     WatchLog
 	watchLane review.Lane
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts): none is shown.
+	noArtifacts bool
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.

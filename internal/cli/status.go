@@ -272,6 +272,13 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 			}
 			fmt.Fprintln(w)
 			lines++
+			// The change's stack, under its row: where it is, and what to do next.
+			if st := row.Stack; st != nil {
+				fmt.Fprintln(w, prefix+"    "+stackPosition(l, st))
+				if next := stackNext(l, st); next != "" {
+					fmt.Fprintln(w, prefix+"    "+next)
+				}
+			}
 		}
 		if r.More > 0 {
 			fmt.Fprintln(w, prefix+bareTag+tRowMore.F(l, r.More))

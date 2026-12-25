@@ -8,26 +8,9 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 36: web_approvals made again with align_base in its kind's CHECK (stacked-prs): the
-	// table is made as migrations 11 and 14 made it, with the rows the earlier CHECK takes.
-	lastMigration     = 36
-	undoLastMigration = `ALTER TABLE web_approvals RENAME TO web_approvals_36;
-CREATE TABLE web_approvals (
-  approval_id        TEXT PRIMARY KEY,
-  credential_id      TEXT NOT NULL,
-  challenge_input    TEXT NOT NULL,
-  client_data_json   TEXT NOT NULL,
-  authenticator_data TEXT NOT NULL,
-  signature          TEXT NOT NULL,
-  created_at         TEXT NOT NULL
-);
-ALTER TABLE web_approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'outbox' CHECK (kind IN ('outbox','link_pr'));
-ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64);
-INSERT INTO web_approvals (approval_id, credential_id, challenge_input, client_data_json, authenticator_data, signature,
-  created_at, kind, fingerprint)
-SELECT approval_id, credential_id, challenge_input, client_data_json, authenticator_data, signature, created_at, kind, fingerprint
-FROM web_approvals_36 WHERE kind IN ('outbox','link_pr');
-DROP TABLE web_approvals_36;`
+	// 38: a pull request's artifacts and their readings (pr-artifacts).
+	lastMigration     = 38
+	undoLastMigration = `DROP TABLE pr_artifact_reads; DROP TABLE pr_artifacts;`
 )
 
 // Previous is the SQL that makes a store of this build's version (version:

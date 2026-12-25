@@ -149,11 +149,13 @@ type PRDetail struct {
 	ReviewDecision   string
 	Mergeable        string
 	MergeStateStatus string
-	ReviewRequests   []Author // the Users asked to review
-	TeamRequests     []Author // the Teams asked to review (ID and Slug; openspec/changes/archive/2026-12-05-request-reviewers 2.2)
-	LatestReviews    []LatestReview
-	ChecksState      string // the head's rollup state ("" when there are no checks)
-	Checks           []Check
+	// Stack is GitHub's stack the pull request is in (the zero value: none).
+	Stack          PullStack
+	ReviewRequests []Author // the Users asked to review
+	TeamRequests   []Author // the Teams asked to review (ID and Slug; openspec/changes/archive/2026-12-05-request-reviewers 2.2)
+	LatestReviews  []LatestReview
+	ChecksState    string // the head's rollup state ("" when there are no checks)
+	Checks         []Check
 	// The values another person's pull request is reviewed with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1). Title and Body are its author's: not trusted.
 	// BaseRefOID is baseRefOid: the base's oid when the pull request was last pushed to,
@@ -197,7 +199,7 @@ type PRReview struct {
 
 const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: String!, $number: Int!, $threads: String, $comments: String,
   $reviews: String, $nThreads: Int!, $nComments: Int!) {
-  viewer { id login }
+  viewer { id login databaseId }
   rateLimit { limit remaining resetAt cost }
   repository(owner: $owner, name: $name) {
     owner { __typename }
@@ -208,6 +210,7 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
       changedFiles additions deletions commitCount: commits { totalCount }
       headRepository { nameWithOwner } baseRepository { nameWithOwner }
       reviewDecision mergeable mergeStateStatus mergeCommit { oid }
+      ` + stackFields + `
       reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { id login } ... on Team { id combinedSlug } } } }
       latestReviews(first: 50) { nodes { author { __typename login ... on User { id } } authorAssociation state submittedAt } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state
@@ -239,8 +242,9 @@ const threadCommentsQuery = `query ThreadComments($id: ID!, $after: String, $n: 
 
 type prPage struct {
 	Viewer *struct {
-		ID    string `json:"id"`
-		Login string `json:"login"`
+		ID         string `json:"id"`
+		Login      string `json:"login"`
+		DatabaseID any    `json:"databaseId"`
 	} `json:"viewer"`
 	Repo *struct {
 		Owner *struct {
@@ -285,7 +289,8 @@ type prPage struct {
 			ReviewDecision   string `json:"reviewDecision"`
 			Mergeable        string `json:"mergeable"`
 			MergeStateStatus string `json:"mergeStateStatus"`
-			ReviewRequests   struct {
+			stackJSON
+			ReviewRequests struct {
 				Nodes []*struct {
 					Reviewer *Author `json:"requestedReviewer"`
 				} `json:"nodes"`
@@ -444,7 +449,7 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 		if first {
 			first = false
 			if d.Viewer != nil {
-				out.Viewer = Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login}
+				out.Viewer = Viewer{ID: d.Viewer.ID, Login: d.Viewer.Login, DatabaseID: databaseID(d.Viewer.DatabaseID)}
 			}
 			out.MergeCommitAllowed, out.SquashMergeAllowed, out.RebaseMergeAllowed =
 				d.Repo.MergeCommitAllowed, d.Repo.SquashMergeAllowed, d.Repo.RebaseMergeAllowed
@@ -456,7 +461,7 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 				ReviewDecision: pr.ReviewDecision, Mergeable: pr.Mergeable, MergeStateStatus: pr.MergeStateStatus,
 				BaseRefOID: pr.BaseRefOID, AuthorAssociation: pr.AuthorAssoc, ViewerDidAuthor: pr.ViewerDid,
 				Title: pr.Title, Body: pr.Body, ChangedFiles: pr.Changed, Additions: pr.Additions, Deletions: pr.Deletions,
-				Commits: pr.CommitCount.Total, MergeCommit: pr.MergeCommit.oid()}
+				Commits: pr.CommitCount.Total, MergeCommit: pr.MergeCommit.oid(), Stack: pr.pullStack()}
 			if pr.BaseRef != nil && pr.BaseRef.Target != nil {
 				out.PR.BaseHeadOID = pr.BaseRef.Target.OID
 			}
@@ -593,6 +598,7 @@ type OpenPullRequest struct {
 	Cross       bool // from a fork's branch
 	AuthorID    string
 	AuthorLogin string
+	Stack       PullStack // GitHub's stack it is in (the zero value: none)
 }
 
 // OpenPullRequests are the open pull requests of a repository and the viewer.
@@ -607,7 +613,7 @@ const openPullRequestsQuery = `query OpenPullRequests($o: String!, $n: String!) 
   rateLimit { limit remaining resetAt cost }
   repository(owner: $o, name: $n) {
     pullRequests(states: [OPEN], first: 50, orderBy: {field: CREATED_AT, direction: DESC}) {
-      nodes { id number url title headRefName baseRefName isCrossRepository author { login ... on User { id } } }
+      nodes { id number url title headRefName baseRefName isCrossRepository author { login ... on User { id } } ` + stackFields + ` }
     }
   }
 }`
@@ -642,6 +648,7 @@ func (c *Client) OpenPullRequests(ctx context.Context, owner, name string) (Open
 						ID    string `json:"id"`
 						Login string `json:"login"`
 					} `json:"author"`
+					stackJSON
 				} `json:"nodes"`
 			} `json:"pullRequests"`
 		} `json:"repository"`
@@ -654,7 +661,8 @@ func (c *Client) OpenPullRequests(ctx context.Context, owner, name string) (Open
 		if n == nil {
 			continue
 		}
-		p := OpenPullRequest{ID: n.ID, Number: n.Number, URL: n.URL, Title: n.Title, Head: n.Head, Base: n.Base, Cross: n.Cross}
+		p := OpenPullRequest{ID: n.ID, Number: n.Number, URL: n.URL, Title: n.Title, Head: n.Head, Base: n.Base, Cross: n.Cross,
+			Stack: n.pullStack()}
 		if n.Author != nil {
 			p.AuthorID, p.AuthorLogin = n.Author.ID, n.Author.Login
 		}

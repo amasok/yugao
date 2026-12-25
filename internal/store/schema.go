@@ -1009,6 +1009,57 @@ SELECT approval_id, credential_id, challenge_input, client_data_json, authentica
 FROM web_approvals;
 DROP TABLE web_approvals;
 ALTER TABLE web_approvals_v2 RENAME TO web_approvals;`,
+
+	// 37: what a change stacked on another keeps (openspec/changes/stacked-prs design.md
+	// 3.1): the lower layer's head last seen in its history ('' for none), whether the
+	// lower layer's history had that head no more when a refresh last looked (rewritten:
+	// what tells a rebase from commits added without asking git on reading), and GitHub's
+	// stack its pull request was in when last synced (0 for none). Only columns with a
+	// default: every row there stays as it is.
+	`ALTER TABLE changes ADD COLUMN under_oid TEXT NOT NULL DEFAULT '';
+ALTER TABLE changes ADD COLUMN under_rewritten INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_number INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_size INTEGER NOT NULL DEFAULT 0;`,
+
+	// 38: the artifacts of a change's pull request as the sync copies them, and how the last
+	// reading of them ended (#387, openspec/changes/pr-artifacts design.md 3.1). body is cut
+	// at 65,536 bytes; body_sha is of the whole body as GitHub gave it. handed_mark is what
+	// the user handed to the agent (the name, type and body_sha then). viewer_id is the
+	// account the reading was made with, which says whose an artifact is. Only new tables.
+	`CREATE TABLE pr_artifacts (
+  change_id    TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  gh_id        INTEGER NOT NULL CHECK (gh_id > 0),
+  number       INTEGER NOT NULL CHECK (number > 0),
+  name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 231),
+  type         TEXT NOT NULL CHECK (type IN ('generic', 'embedded_html', 'other')),
+  body         TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) <= 65536),
+  body_bytes   INTEGER NOT NULL CHECK (body_bytes >= 0),
+  body_sha     TEXT NOT NULL CHECK (length(body_sha) = 64),
+  body_exact   INTEGER NOT NULL CHECK (body_exact IN (0,1)),
+  creator      TEXT NOT NULL,
+  creator_id   INTEGER NOT NULL CHECK (creator_id > 0),
+  updater      TEXT,
+  updater_id   INTEGER,
+  commit_oid   TEXT,
+  created_at   TEXT,
+  updated_at   TEXT,
+  handed_mark  TEXT CHECK (handed_mark IS NULL OR length(handed_mark) = 64),
+  handed_at    TEXT,
+  missing      INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0,1)),
+  PRIMARY KEY (change_id, gh_id)
+);
+CREATE TABLE pr_artifact_reads (
+  change_id TEXT PRIMARY KEY REFERENCES changes(id) ON DELETE CASCADE,
+  read_at   TEXT NOT NULL,
+  ok_at     TEXT,
+  outcome   TEXT NOT NULL CHECK (outcome IN ('ok','refused','changed','failed')),
+  http      INTEGER,
+  reason    TEXT CHECK (reason IS NULL OR length(CAST(reason AS BLOB)) <= 1024),
+  skipped   INTEGER NOT NULL DEFAULT 0,
+  more      INTEGER NOT NULL DEFAULT 0 CHECK (more IN (0,1)),
+  viewer_id INTEGER NOT NULL DEFAULT 0
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

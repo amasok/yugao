@@ -74,6 +74,9 @@ type OtherPR struct {
 	// Reviews and Comments are the counts the viewer's own pull request answers (search
 	// mine only).
 	Reviews, Comments int
+	// HeadOID is the head's commit, Stack GitHub's stack it is in (stacks.go; nil: none).
+	HeadOID string
+	Stack   *Stack
 }
 
 // ServeOthers answers OthersPRs and OthersSearch for the viewer login (and Viewer, unless
@@ -211,7 +214,8 @@ func (p OtherPR) node(withRequests bool, repo string) map[string]any {
 func (p OtherPR) nodeRequests(withUserReq, withTeamReq bool, repo string) map[string]any {
 	n := map[string]any{"number": p.Number, "title": p.Title, "isDraft": p.Draft,
 		"headRefName": p.Head, "baseRefName": p.Base, "isCrossRepository": p.Cross,
-		"updatedAt": p.UpdatedAt.UTC().Format(time.RFC3339), "author": nil}
+		"updatedAt": p.UpdatedAt.UTC().Format(time.RFC3339), "author": nil, "headRefOid": p.HeadOID}
+	stackInto(n, p.Stack)
 	if p.Author != "" {
 		typ := p.AuthorType
 		if typ == "" {

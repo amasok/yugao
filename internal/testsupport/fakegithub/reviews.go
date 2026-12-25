@@ -362,6 +362,7 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 	if r.NoMergeState {
 		prData["mergeStateStatus"] = nil
 	}
+	stackInto(prData, pr.Stack)
 	// What another person's pull request is read with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1).
 	prData["baseRefOid"] = or(r.BaseRefOID, r.BaseOID)
@@ -447,9 +448,11 @@ func (p *Pulls) openPullRequests(q Query) answer {
 		if pr.State != "OPEN" {
 			continue
 		}
-		nodes = append(nodes, map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL, "title": pr.Title,
+		node := map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL, "title": pr.Title,
 			"headRefName": pr.Head, "baseRefName": pr.Base, "isCrossRepository": pr.Cross,
-			"author": prAuthor(pr)})
+			"author": prAuthor(pr)}
+		stackInto(node, pr.Stack)
+		nodes = append(nodes, node)
 	}
 	return p.data(map[string]any{"repository": map[string]any{"pullRequests": map[string]any{"nodes": nonNil(nodes)}}})
 }

@@ -113,7 +113,7 @@ func TestAttackMigrateStoreFailsOnce(t *testing.T) {
 	old := StoreVersion() - 1
 	// The newest migration makes this table: it is there already. (A migration added after
 	// it has to name what that one makes here.)
-	m.sql(t, "CREATE TABLE web_approvals_v2 (x TEXT)")
+	m.sql(t, "CREATE TABLE pr_artifacts (x)")
 	cs := crossOf(t, tenv(t))
 	got := cs.MigrateStore(ctx, m.dir, old)
 	names := m.backupsOf(t)

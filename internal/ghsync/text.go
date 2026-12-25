@@ -74,6 +74,10 @@ var (
 	tBadViewer  = i18n.New("GitHub のアカウントが読めません", "cannot read the GitHub account")
 	tBadPRBase  = i18n.New("GitHub の PR の base が読めません", "cannot read the PR's base on GitHub")
 	tBadPR      = i18n.New("GitHub の PR が読めません", "cannot read the PR on GitHub")
+
+	// artifacts.go
+	tArtifactsPages   = i18n.New("本文が大きく、決めた回数では読み切れませんでした", "the bodies are too long to read in the requests allowed")
+	tArtifactsTimeout = i18n.New("時間内に読めませんでした", "not read in time")
 )
 
 // say is t in the language of now, to keep.

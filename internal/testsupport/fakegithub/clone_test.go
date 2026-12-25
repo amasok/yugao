@@ -11,7 +11,7 @@ import (
 // (or to what it holds) must be added there too, and the count here with it.
 func TestCloneCopiesEveryField(t *testing.T) {
 	for typ, want := range map[reflect.Type]int{
-		reflect.TypeOf(Pulls{}):       32,
+		reflect.TypeOf(Pulls{}):       33,
 		reflect.TypeOf(Update{}):      3,
 		reflect.TypeOf(ReviewData{}):  32,
 		reflect.TypeOf(Thread{}):      15,
@@ -19,7 +19,7 @@ func TestCloneCopiesEveryField(t *testing.T) {
 		reflect.TypeOf(ReviewWrite{}): 6,
 		reflect.TypeOf(Server{}):      9,
 		// Copied by value: a slice or a map added to one of these must be copied too.
-		reflect.TypeOf(PR{}):                13,
+		reflect.TypeOf(PR{}):                14, // Stack is a pointer never written through (SetStack puts another)
 		reflect.TypeOf(Comment{}):           11,
 		reflect.TypeOf(Review{}):            8,
 		reflect.TypeOf(Pending{}):           4,

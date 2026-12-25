@@ -38,6 +38,9 @@ type changeView struct {
 	body     *bodyFollow                           // where the threads about the title and body are now (nil: none)
 	// drafts are the marks on each thread's draft (loadDrafts; nil on one's own).
 	drafts map[review.ThreadID]draftMarks
+	// stack is the stack the change is a layer of, when the reader put it (viewStack,
+	// Changes; nil: in none, or not read).
+	stack *readmodel.Stack
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -48,6 +51,7 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 		out.LinkProposal = readmodel.FromLinkProposal(*v.link)
 	}
 	out.BaseMoved = v.baseMoved()
+	out.Stack = v.stack
 	return out
 }
 
@@ -395,29 +399,71 @@ func (q *Query) view(ctx context.Context, changeRef string) (*changeView, error)
 	return v, err
 }
 
+// viewStack is view with the stack the change is a layer of (stack.go; none for a closed
+// change, or one in no stack).
+func (q *Query) viewStack(ctx context.Context, changeRef string) (*changeView, error) {
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return nil, err
+	}
+	var v *changeView
+	var entries []readmodel.StackEntry
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if v, err = loadView(tx, c); err != nil || c.State == review.StateClosed {
+			return err
+		}
+		entries, err = stackEntries(tx, q.now(), map[review.ChangeID]int{c.ID: v.awaitingOf()})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	v.stack = readmodel.StacksOf(entries)[string(id)]
+	return v, nil
+}
+
 // Changes are the repository's changes, the newest first.
 func (q *Query) Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error) {
 	out := []readmodel.ChangeSummary{}
+	var views []*changeView
+	var entries []readmodel.StackEntry
 	err := q.store.View(ctx, func(tx ReadTx) error {
 		cs, err := tx.Changes()
 		if err != nil {
 			return err
 		}
+		awaiting := map[review.ChangeID]int{}
 		for _, c := range cs {
 			v, err := loadView(tx, c)
 			if err != nil {
 				return err
 			}
-			out = append(out, v.summary(viewer))
+			views = append(views, v)
+			awaiting[c.ID] = v.awaitingOf()
 		}
-		return nil
+		entries, err = stackEntries(tx, q.now(), awaiting)
+		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	stacks := readmodel.StacksOf(entries)
+	for _, v := range views {
+		if v.change.State != review.StateClosed {
+			v.stack = stacks[string(v.change.ID)]
+		}
+		out = append(out, v.summary(viewer))
+	}
+	return out, nil
 }
 
 // Summary is one change as a list shows it.
 func (q *Query) Summary(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeSummary, error) {
-	v, err := q.view(ctx, changeRef)
+	v, err := q.viewStack(ctx, changeRef)
 	if err != nil {
 		return readmodel.ChangeSummary{}, err
 	}
@@ -427,7 +473,7 @@ func (q *Query) Summary(ctx context.Context, viewer actor.Actor, changeRef strin
 // Detail is one change with its description, commits, files and the agent's last summary
 // (get_review).
 func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeDetail, error) {
-	v, err := q.view(ctx, changeRef)
+	v, err := q.viewStack(ctx, changeRef)
 	if err != nil {
 		return readmodel.ChangeDetail{}, err
 	}
@@ -464,6 +510,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 			if c.IsTheirs() {
 				d.PR.Drafts = len(v.replies)
 			}
+			d.PR.Artifacts, err = q.prArtifacts(tx, c.ID, viewer)
 		}
 		if err != nil || c.IsTheirs() {
 			return err
