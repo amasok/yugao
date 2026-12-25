@@ -311,6 +311,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch {
 	case m.changeID != p.change:
 		cmds = append(cmds, m.enter(p.change))
+		m.touch(p.change)
 	case m.ov == nil:
 		cmds = append(cmds, m.loadOverview())
 	}

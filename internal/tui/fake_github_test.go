@@ -61,6 +61,9 @@ type fakeHub struct {
 	// follow answers AutoFollow (nil: nothing to say); followed are the changes asked of.
 	follow   func(ids []string) []app.AutoFollowed
 	followed [][]string
+	// heads answers FollowHeads (nil: nothing to say); touched are the changes asked of.
+	heads   func(ids []string) []app.HeadFollowed
+	touched [][]string
 }
 
 // fakePR is one change's pull request.
@@ -287,6 +290,20 @@ func (s *fakeSync) AutoFollow(_ context.Context, by actor.Actor, ids []string) (
 		return nil, nil
 	}
 	return follow(ids), nil
+}
+
+func (s *fakeSync) FollowHeads(_ context.Context, by actor.Actor, ids []string) ([]app.HeadFollowed, error) {
+	if by != me {
+		return nil, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	s.h.touched = append(s.h.touched, slices.Clone(ids))
+	heads := s.h.heads
+	s.h.q.mu.Unlock()
+	if heads == nil {
+		return nil, nil
+	}
+	return heads(ids), nil
 }
 
 // fakeLink is an agent's proposal of linking a change to the user's pull request, as the

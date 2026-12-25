@@ -277,6 +277,9 @@ type PRSyncer interface {
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
 	// AutoFollow aligns the bases of the changes with no one asked (auto_follow.go).
 	AutoFollow(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.AutoFollowed, error)
+	// FollowHeads brings the branches of the changes the user touched to GitHub's heads
+	// (follow_head.go).
+	FollowHeads(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.HeadFollowed, error)
 }
 
 // PRStarter starts a review from a pull request on GitHub (github.go).
