@@ -61,6 +61,7 @@ type inputState struct {
 	target  app.CommentInput
 	change  string   // inDescription, inPREdit, inArtifact: the change
 	artName string   // inArtifact: the proposal's name
+	artSeen string   // inArtifact: the version of the proposal opened ("": a new one)
 	edit    editBase // inPREdit: what saving compares with
 	header  string   // where it is written ("" for a comment)
 	// under: the input is drawn under its line of the diff, this its head line (the name of

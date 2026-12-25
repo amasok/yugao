@@ -90,9 +90,8 @@ func TestConfirmKindsOfEveryScreen(t *testing.T) {
 		pv, err := m.prepareItem(context.Background(), kind, "chg_a")
 		if kind == readmodel.ScreenArtifact {
 			// The one kind not opened by the change's id: an artifact's confirmation is of one
-			// proposal, by its name, and the screen that opens it comes with the artifacts'
-			// screen (openspec/changes/pr-artifacts tasks.md 4.3, 5). Until then it is refused,
-			// and its line is made of a preview all the same.
+			// proposal, by its name (prepareArtifact). This entry refuses it, and its line is
+			// made of a preview all the same.
 			if !errors.Is(err, app.ErrArtifactByName) || pv != nil {
 				t.Fatalf("%s: made %#v, %v", kind, pv, err)
 			}
@@ -128,6 +127,7 @@ func confirmScreens() map[string]confirmScreen {
 	pub.pv.ChangeID, ed.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x", "chg_x"
 	return map[string]confirmScreen{
 		readmodel.ScreenAlignBase: &alignView{pv: readmodel.AlignBasePreview{ChangeID: "chg_x"}},
+		readmodel.ScreenArtifact:  &artConfirmView{pv: readmodel.ArtifactPreview{ChangeID: "chg_x", Confirm: &readmodel.ArtifactConfirm{}}},
 		readmodel.ScreenPublish:   pub,
 		readmodel.ScreenEdit:      ed,
 		readmodel.ScreenMerge:     ms,
@@ -143,12 +143,6 @@ func confirmScreens() map[string]confirmScreen {
 func TestConfirmScreensShare(t *testing.T) {
 	t.Parallel()
 	kinds, _ := readmodelScreens(t)
-	// artifact_pr has no confirmation screen yet (it comes with the artifacts' screen,
-	// openspec/changes/pr-artifacts tasks.md 5): the table refuses to open it.
-	if row := confirmKinds[readmodel.ScreenArtifact]; row.flow != nil {
-		t.Fatal("artifact_pr has a flow: give it its screen in confirmScreens and drop this")
-	}
-	kinds = slices.DeleteFunc(kinds, func(k string) bool { return k == readmodel.ScreenArtifact })
 	screens := confirmScreens()
 	if got := slices.Sorted(maps.Keys(screens)); !slices.Equal(got, kinds) {
 		t.Fatalf("screens of %q, readmodel has %q", got, kinds)
@@ -175,7 +169,7 @@ func TestConfirmScreensShare(t *testing.T) {
 			t.Errorf("%s: approving counts as sending: %v, want %v", kind, got, want)
 		}
 		c, ok := v.chosen()
-		if kind == readmodel.ScreenAlignBase {
+		if kind == readmodel.ScreenAlignBase || kind == readmodel.ScreenArtifact {
 			// In no group: nothing of it is given to one.
 			if ok || c.screen != nil {
 				t.Errorf("%s: gives the group %#v, %v", kind, c, ok)

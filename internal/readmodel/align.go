@@ -135,7 +135,7 @@ func webAlign(pv *AlignBasePreview) *WebAlign {
 		if len(w.Dropped) == maxApprovalNotes {
 			break
 		}
-		w.Dropped = append(w.Dropped, oneOf(k, false, screenKinds...))
+		w.Dropped = append(w.Dropped, oneOf(k, false, listedKinds...))
 	}
 	return w
 }

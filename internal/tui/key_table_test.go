@@ -20,6 +20,7 @@ var keyTables = []struct {
 }{
 	{"agentTab.key", agentKeys.forTest(), []string{"q", "esc", "gg", "G"}},
 	{"artifactsView.key", artifactsKeys.forTest(), []string{"q", "esc", "gg", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b"}},
+	{"artConfirmView.key", artConfirmKeys.forTest(), []string{"q", "gg", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b"}},
 	{"artifactView.key", artifactKeys.forTest(), []string{"q", "esc", "gg", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b"}},
 }
 

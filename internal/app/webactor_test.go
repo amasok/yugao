@@ -28,6 +28,11 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"ApproveMerge":   func() error { _, err := pb.ApproveMerge(ctx, by, readmodel.MergePreview{}); return err },
 		"ApproveReview":  func() error { _, err := pb.ApproveReview(ctx, by, readmodel.ReviewPreview{}); return err },
 		"ApproveEdit":    func() error { _, err := pb.ApproveEdit(ctx, by, readmodel.EditPreview{}); return err },
+		// An artifact is prepared, approved, sent again and thrown away in the TUI only (#387).
+		"PrepareArtifact": func() error { _, err := pb.PrepareArtifact(ctx, by, "c", "report"); return err },
+		"ApproveArtifact": func() error { _, err := pb.ApproveArtifact(ctx, by, readmodel.ArtifactPreview{}); return err },
+		"RetryArtifact":   func() error { return pb.RetryArtifact(ctx, by, "c", "report") },
+		"DiscardArtifact": func() error { return pb.DiscardArtifact(ctx, by, ArtifactDrop{Change: "c", Name: "report"}) },
 		// Operations webOps holds for the preparation only.
 		"Retry":          func() error { return pb.Retry(ctx, by, "c") },
 		"Discard":        func() error { return pb.Discard(ctx, by, "c") },

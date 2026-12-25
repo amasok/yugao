@@ -105,13 +105,24 @@ func (h *fakeHand) HandArtifact(_ context.Context, by actor.Actor, id string, gh
 // countArts puts the artifacts' counts in the overview, as app's does.
 func (c *fakeChange) countArts() {
 	n := &readmodel.PRArtifacts{Count: len(c.arts.Items), Drafts: len(c.arts.Drafts)}
+	for _, d := range slices.Concat(c.arts.Drafts, c.arts.Left) {
+		switch {
+		case d.Op == nil:
+		case d.Op.State == "failed":
+			n.Failed++
+		case d.Op.State == "held":
+			n.Held++
+		default:
+			n.Waiting++
+		}
+	}
 	for _, a := range c.arts.Items {
 		if !a.Mine && !a.Handed && !a.HandedStale {
 			n.NotHanded++
 		}
 	}
 	c.ov.PR.Artifacts = nil
-	if n.Count > 0 || n.Drafts > 0 {
+	if n.Count+n.Drafts+n.Failed+n.Held+n.Waiting > 0 {
 		c.ov.PR.Artifacts = n
 	}
 }
@@ -160,7 +171,7 @@ func artFixture(t *testing.T, w, h int, lang i18n.Lang, items ...readmodel.Artif
 func settle(m *Model, cmd tea.Cmd) {
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case trackedMsg, doneMsg, artifactsMsg, artifactEditMsg, overviewMsg, syncMsg:
+		case trackedMsg, doneMsg, artifactsMsg, artifactEditMsg, overviewMsg, syncMsg, confirmReadMsg, confirmDoneMsg, sendMsg:
 			_, next := m.Update(msg)
 			settle(m, next)
 		}

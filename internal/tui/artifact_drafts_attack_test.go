@@ -133,7 +133,7 @@ func TestAttackArtifactDraftsManyNarrow(t *testing.T) {
 			}
 			artKeys(m, "x")
 			artKeys(m, "y")
-			if want := []string{"withdraw user:tui " + on}; !slices.Equal(hand.calls, want) {
+			if want := []string{"discard user:tui " + on + " m1"}; !slices.Equal(hand.calls, want) {
 				t.Errorf("calls = %q, want %q", hand.calls, want)
 			}
 			artKeys(m, "c")

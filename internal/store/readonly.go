@@ -759,6 +759,18 @@ WHERE e.change_id = ? AND c.state = 'published'`, c.ID).Scan(&edits); err != nil
 		return err
 	}
 	c.Edit = edits > 0
+	// The artifacts to put (openspec/changes/pr-artifacts design-write.md 4・7 章), of a pull
+	// request that is still open, as last synced.
+	if err := tx.QueryRowContext(ctx, `SELECT
+  (SELECT count(*) FROM artifact_drafts d WHERE d.change_id = c.id),
+  (SELECT count(*) FROM outbox o WHERE o.change_id = c.id AND o.approval_kind = 'artifact_pr' AND o.state IN ('pending', 'sending')),
+  (SELECT count(*) FROM outbox o WHERE o.change_id = c.id AND o.approval_kind = 'artifact_pr' AND o.state = 'held'),
+  (SELECT count(*) FROM outbox o WHERE o.change_id = c.id AND o.approval_kind = 'artifact_pr' AND o.state = 'failed')
+FROM changes c WHERE c.id = ? AND c.state = 'published'
+  AND NOT EXISTS (SELECT 1 FROM pr_snapshots s WHERE s.change_id = c.id AND s.state <> 'OPEN')`, c.ID).
+		Scan(&c.Artifacts.Drafts, &c.Artifacts.Waiting, &c.Artifacts.Held, &c.Artifacts.Failed); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	// The conversation's marks (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1: ✉ and ⏳).
 	m, err := conversationMarks(ctx, tx, c.ID)
 	if err != nil {

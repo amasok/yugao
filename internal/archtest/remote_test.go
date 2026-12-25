@@ -43,7 +43,7 @@ var sendHolders = map[string]string{
 
 // readerMethods are all the methods of app.RemoteReader: one added is written here, where
 // the review sees that it only reads.
-var readerMethods = []string{"CommitExists", "HeadPulls", "LookupReviewers", "RemoteBranch", "RepositoryID", "StackPulls", "Viewer"}
+var readerMethods = []string{"ArtifactTarget", "CommitExists", "HeadPulls", "LookupReviewers", "RemoteBranch", "RepositoryID", "StackPulls", "Viewer"}
 
 func TestOnlyTheSenderHoldsWhatSends(t *testing.T) {
 	l := loadSources(t, []string{"internal/app"})

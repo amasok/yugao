@@ -35,6 +35,16 @@ push ✓ → PR の作成 ✓ #13 https://github.com/…
 
 出した PR は `o` でブラウザに開けます。手元のコメントは PR に載りません。
 
+## 4. PR に文書を付ける (要るときだけ)
+
+テストの報告や設計のメモを、PR の横に置く文書 (artifact) として付けられます。GitHub の Feature preview で Pull Request Artifacts を有効にしておきます。
+
+1. PR を出した変更の概要で `a`。`c` で名前と本文を書きます (エージェントに案を書いてもらうこともできます)。
+2. 案の行で `enter`。送る中身が出ます。同じ名前のものがあれば、置き換える前との差分です。
+3. `y` で送ります。「artifact test-report を付けました (#4)」と出ます。
+
+PR を読める人は、誰でもこの文書を読めます。くわしくは [PR の artifacts](../tui.md#pr-の-artifacts-a)。
+
 次は、[届いたレビューに対応して merge します](respond-merge.md)。
 
 ## うまくいかないとき

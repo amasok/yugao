@@ -354,12 +354,13 @@ Tab `5`, or `A`.
 | Key | What it does |
 |---|---|
 | `j` / `k` | choose |
-| `enter` | open its body |
+| `enter` | open its body (on a proposal: read GitHub and open the confirmation that approves and sends it) |
 | `o` | open the pull request on GitHub (browser) |
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 | `c` | write a new proposal (your own pull request only; on your own artifact its name is filled in, and kept, the proposal starts from that one's body. Nothing is sent to GitHub before you approve) |
 | `e` | edit a proposal |
 | `x` | discard a proposal (asks first) |
+| `r` | send a failed approval again, or one waiting |
 
 - to read them again: ctrl+r (the pull request, and its artifacts with it)
 
@@ -375,6 +376,20 @@ Tab `5`, or `A`.
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 | `e` | edit a proposal |
 | `x` | discard a proposal (asks first) |
+
+## Putting an artifact
+
+`enter` on an artifact to put, on the list of artifacts.
+
+| Key | What it does |
+|---|---|
+| `y` | approve and send (with lines not shown yet, the first y only goes to the end) |
+| `e` | edit the proposal (it becomes yours, and the screen opens again; the name stays. When GitHub changed after the proposal, its version is taken in first) |
+| `d` | difference / whole body (when it replaces one) |
+| `m` | body drawn / raw (on this screen alone; raw at first) |
+| `x` | discard the proposal (asks first; its unfinished approval goes too) |
+| `j` / `k` | scroll |
+| `esc` | back (nothing is sent) |
 
 ## Thread
 

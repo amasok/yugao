@@ -177,14 +177,7 @@ func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer 
 	kept := map[int64]bool{}
 	top := 0 // the largest number read: the list is in the order of the numbers
 	for _, a := range read.Items {
-		if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO pr_artifacts (`+artifactCols+`)
-  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)
-  ON CONFLICT (change_id, gh_id) DO UPDATE SET number = excluded.number, name = excluded.name, type = excluded.type,
-    body = excluded.body, body_bytes = excluded.body_bytes, body_sha = excluded.body_sha, body_exact = excluded.body_exact,
-    creator = excluded.creator, creator_id = excluded.creator_id, updater = excluded.updater, updater_id = excluded.updater_id,
-    commit_oid = excluded.commit_oid, created_at = excluded.created_at, updated_at = excluded.updated_at, missing = 0`,
-			id, a.GHID, a.Number, a.Name, a.Type, a.Body, a.BodyBytes, a.BodySHA, a.BodyExact, a.Creator, a.CreatorID,
-			nullStr(a.Updater), nullInt64(a.UpdaterID), nullStr(a.CommitOID), nullTime(a.CreatedAt), nullTime(a.UpdatedAt)); err != nil {
+		if err := t.putArtifact(id, a); err != nil {
 			return err
 		}
 		kept[a.GHID] = true
@@ -244,6 +237,29 @@ func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer 
 		}
 	}
 	return nil
+}
+
+// putArtifact writes the copy a in place of the row of its id, keeping that row's handing.
+func (t *Tx) putArtifact(id review.ChangeID, a review.Artifact) error {
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO pr_artifacts (`+artifactCols+`)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)
+  ON CONFLICT (change_id, gh_id) DO UPDATE SET number = excluded.number, name = excluded.name, type = excluded.type,
+    body = excluded.body, body_bytes = excluded.body_bytes, body_sha = excluded.body_sha, body_exact = excluded.body_exact,
+    creator = excluded.creator, creator_id = excluded.creator_id, updater = excluded.updater, updater_id = excluded.updater_id,
+    commit_oid = excluded.commit_oid, created_at = excluded.created_at, updated_at = excluded.updated_at, missing = 0`,
+		id, a.GHID, a.Number, a.Name, a.Type, a.Body, a.BodyBytes, a.BodySHA, a.BodyExact, a.Creator, a.CreatorID,
+		nullStr(a.Updater), nullInt64(a.UpdaterID), nullStr(a.CommitOID), nullTime(a.CreatedAt), nullTime(a.UpdatedAt))
+	return err
+}
+
+// PutArtifactCopy writes the copy of one artifact of change id, as GitHub answered the
+// user's putting it (design-write.md 6 章): the other copies, and how the last reading of
+// them ended, stay.
+func (t *Tx) PutArtifactCopy(id review.ChangeID, a review.Artifact) error {
+	if !artifactOK(a) {
+		return errors.New("store: an artifact not of its form")
+	}
+	return t.putArtifact(id, a)
 }
 
 // SetArtifactHanded records that the user handed the artifact ghID of change id to the

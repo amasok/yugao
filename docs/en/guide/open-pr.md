@@ -35,6 +35,16 @@ To stop, press `esc`. Nothing is sent.
 
 `o` opens the pull request in the browser. Your local comments do not appear on it.
 
+## 4. Attach a document (only when you need one)
+
+A test report or design notes can be attached as a document beside the pull request (an artifact). Turn on Pull Request Artifacts in GitHub's Feature preview first.
+
+1. On the overview of the change, press `a`, then `c` to write its name and body (your agent can write the proposal too).
+2. Press `enter` on the proposal. You see what will be sent; when one of that name exists, the difference from it.
+3. Press `y` to send it. yugao says "artifact test-report is on the pull request (#4)".
+
+Whoever can read the pull request can read the document. More in [PR artifacts](../tui.md#pr-artifacts-a).
+
 Next: [answer the reviews and merge](respond-merge.md).
 
 ## If it does not work

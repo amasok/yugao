@@ -48,6 +48,11 @@ func TestAttackLooksNeverReadAsAnotherAccount(t *testing.T) {
 				Edit: &outbox.EditPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", SetTitle: true}}))
 			return r.Failed != nil && r.Failed.Outcome == outbox.Moved
 		},
+		"LookArtifact": func(s *Sender, v func(outbox.Op) outbox.Verified) bool {
+			r := s.LookArtifact(ctx, v(outbox.Op{Kind: outbox.KindPutArtifact, ApprovalKind: outbox.ApprovalArtifact, Viewer: me,
+				Artifact: &outbox.ArtifactPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", ArtifactName: "report"}}))
+			return r.Failed != nil && r.Failed.Outcome == outbox.Moved
+		},
 		"Find": func(s *Sender, v func(outbox.Op) outbox.Verified) bool {
 			r := s.Find(ctx, v(outbox.Op{Kind: outbox.KindCreatePR, ApprovalKind: outbox.ApprovalPublish, Viewer: me,
 				Create: &outbox.CreatePayload{Owner: "octo", Name: "hello", Head: "feat/x", Base: "main"}}), nil, time.Time{})

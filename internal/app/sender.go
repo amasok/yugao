@@ -31,6 +31,8 @@ type sender struct {
 	linker LinkSigner    // signs the link to a pull request a create made (nil: none)
 	loc    approvalLocal // reads git and the store as the approval did
 	merged *MergeProofs  // the merges made, for the cleanup (nil: not kept)
+	// noArtifacts: the settings turn the artifacts off, and none is put (WithoutArtifacts).
+	noArtifacts bool
 	// handlers is what is sent, and how (opHandlers).
 	handlers map[opKey]opHandler
 }
@@ -38,7 +40,7 @@ type sender struct {
 // sender is p's sending side, with what p was given since NewPublish (With*).
 func (p *Publish) sender() *sender {
 	s := *p.out
-	s.linker, s.loc, s.merged = p.linker, p.local(), p.merged
+	s.linker, s.loc, s.merged, s.noArtifacts = p.linker, p.local(), p.merged, p.noArtifacts
 	return &s
 }
 
@@ -537,6 +539,9 @@ func newOpHandlers() map[opKey]opHandler {
 
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 6 章.
 		{outbox.ApprovalEdit, outbox.KindUpdatePR}: {send: (*sender).sendEdit, first: true, write: editWrite, finish: finishEdit},
+
+		// openspec/changes/pr-artifacts design-write.md 6 章.
+		{outbox.ApprovalArtifact, outbox.KindPutArtifact}: {send: (*sender).sendArtifact, first: true, write: artifactWrite, finish: finishArtifact},
 
 		{outbox.ApprovalReview, outbox.KindSubmitReview}: review(opHandler{collate: collateSubmit, first: true,
 			write: reviewWrite(ReviewRemote.SubmitReview)}),

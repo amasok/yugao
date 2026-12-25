@@ -106,6 +106,26 @@ type ArtifactReadState struct {
 	ViewerID int64
 }
 
+// ArtifactTarget is a pull request as the confirmation screen of putting an artifact reads
+// it on GitHub (openspec/changes/pr-artifacts design-write.md 4 章), with every artifact the
+// viewer made on it.
+type ArtifactTarget struct {
+	Found           bool // the pull request
+	NodeID          string
+	State           string // PROpen, PRClosed or PRMerged, or another word
+	HeadOID         string // "" when not of its form
+	CrossRepository bool   // of a fork
+	AuthorIsViewer  bool
+	ViewerID        string // GraphQL's node id
+	ViewerLogin     string
+	ViewerDBID      int64 // the REST API's id (0: not known)
+	// Mine are the artifacts whose creator is the viewer, whoever changed them last, as the
+	// sync would copy them (Body is whole only with BodyExact, but its "\r\n" line ends are
+	// made "\n").
+	Mine   []Artifact
+	ReadAt time.Time // GitHub's time
+}
+
 // Complete reports whether the reading saw every artifact of the pull request: only then
 // is one that was in neither Items nor Kept gone from GitHub.
 func (r ArtifactsRead) Complete() bool {

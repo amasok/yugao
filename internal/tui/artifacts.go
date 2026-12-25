@@ -54,7 +54,7 @@ type (
 // then GitHub's. The cursor goes over both, the proposals first.
 type artifactsView struct {
 	list    readmodel.Artifacts
-	drafts  []readmodel.ArtifactDraft // in the order of their names
+	drafts  []readmodel.ArtifactDraft // in the order of their names, then the approvals left (leftOnly)
 	items   []readmodel.Artifact      // the newest number first
 	loaded  bool
 	cur     int    // over the proposals, then the artifacts
@@ -90,6 +90,9 @@ func (v *artifactsView) draft() (readmodel.ArtifactDraft, bool) {
 	return v.drafts[v.cur], true
 }
 
+// leftOnly reports whether d is no proposal but the approval of one gone, left unfinished.
+func leftOnly(d readmodel.ArtifactDraft) bool { return d.Mark == "" && d.Op != nil }
+
 // move puts the cursor on row i.
 func (v *artifactsView) move(i int) {
 	v.cur = max(min(i, v.count()-1), 0)
@@ -104,7 +107,7 @@ func (v *artifactsView) move(i int) {
 // set takes a reading: the cursor stays on its artifact or its proposal.
 func (v *artifactsView) set(list readmodel.Artifacts) {
 	v.list, v.loaded = list, true
-	v.drafts = slices.Clone(list.Drafts)
+	v.drafts = append(slices.Clone(list.Drafts), list.Left...)
 	v.items = slices.Clone(list.Items)
 	slices.SortStableFunc(v.items, func(a, b readmodel.Artifact) int { return b.Number - a.Number })
 	if i := slices.IndexFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == v.curName }); v.curName != "" && i >= 0 {
@@ -336,6 +339,9 @@ func draftTime(m *Model, t string) string {
 // it and when, and what sending it would do (as the copies have it: a hint).
 func draftMeta(m *Model, d readmodel.ArtifactDraft) []string {
 	l := m.lang
+	if leftOnly(d) {
+		return []string{tArtLeftMeta.In(l)}
+	}
 	by := tArtDraftBy.F(l, oneLine(d.ProposedBy))
 	if at := draftTime(m, d.UpdatedAt); at != "" {
 		by += " " + at
@@ -344,6 +350,46 @@ func draftMeta(m *Model, d readmodel.ArtifactDraft) []string {
 		return []string{by, tArtDraftReplaces.F(l, d.Replaces)}
 	}
 	return []string{by, tArtDraftNew.In(l)}
+}
+
+// draftType is a proposal's type (an approval left says none: only Markdown is put).
+func draftType(d readmodel.ArtifactDraft) string {
+	if d.Type == "" {
+		return review.ArtifactMarkdown
+	}
+	return d.Type
+}
+
+// opLines are the lines under a proposal of how its approval stands while it is not
+// finished, with why it did not go on (none: nothing to say).
+func opLines(l i18n.Lang, op *readmodel.ArtifactOp, indent string, w int) []string {
+	if op == nil {
+		return nil
+	}
+	s, warn := "", true
+	switch op.State {
+	case "held":
+		s = tArtOpHeld.F(l, oneLine(op.Reason))
+	case "failed":
+		s = tArtOpFailed.F(l, oneLine(op.Reason))
+	case "sending":
+		s, warn = tArtOpSending.In(l), false
+	default:
+		s, warn = tArtOpWaiting.In(l), false
+		// A send that did not end says why: GitHub asked to wait, or it is not known whether
+		// it arrived (so "not sent yet" would not be true).
+		if op.Reason != "" {
+			s = tArtOpWaitingWhy.F(l, oneLine(op.Reason))
+		}
+	}
+	out := wrap(s, "", max(w-cellWidth(indent), 10))
+	for i := range out {
+		out[i] = indent + strings.TrimLeft(out[i], " ")
+	}
+	if warn {
+		return warnLines(out)
+	}
+	return out
 }
 
 // rows are the lines of the proposals and of the artifacts: one each from artifactsWide
@@ -361,7 +407,7 @@ func (v *artifactsView) rows(m *Model, w int) (drafts, items [][]string) {
 	for _, d := range v.drafts {
 		numW = max(numW, cellWidth(gl().Draft))
 		nameW = max(nameW, cellWidth(oneLine(d.Name)))
-		typeW = max(typeW, cellWidth(artType(l, d.Type)))
+		typeW = max(typeW, cellWidth(artType(l, draftType(d))))
 		sizeW = max(sizeW, cellWidth(artBytes(d.BodyBytes)))
 	}
 	wide := w >= artifactsWide
@@ -381,7 +427,8 @@ func (v *artifactsView) rows(m *Model, w int) (drafts, items [][]string) {
 		return []string{cut(first, w), cut(strings.Repeat(" ", numW+3)+strings.Join(meta, sep), w)}
 	}
 	for _, d := range v.drafts {
-		drafts = append(drafts, row(gl().Draft, d.Name, d.Type, d.BodyBytes, draftMeta(m, d)))
+		lines := row(gl().Draft, d.Name, draftType(d), d.BodyBytes, draftMeta(m, d))
+		drafts = append(drafts, append(lines, opLines(l, d.Op, strings.Repeat(" ", numW+3), w)...))
 	}
 	for _, a := range v.items {
 		items = append(items, row("#"+strconv.Itoa(a.Number), a.Name, a.Type, a.BodyBytes, artMeta(l, a)))
@@ -424,13 +471,13 @@ func (v *artifactsView) named(m *Model) tea.Cmd {
 	}
 	// What the use case would refuse once the body is written is said now (it checks again).
 	switch {
-	case slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == name }):
+	case slices.ContainsFunc(v.list.Drafts, func(d readmodel.ArtifactDraft) bool { return d.Name.String() == name }):
 		v.naming, v.name = false, ""
 		return m.editArtifactDraft(name)
-	case slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return textfit.Fold(d.Name.String()) == textfit.Fold(name) }):
+	case slices.ContainsFunc(v.list.Drafts, func(d readmodel.ArtifactDraft) bool { return textfit.Fold(d.Name.String()) == textfit.Fold(name) }):
 		m.setErr(review.ErrArtifactDraftClash)
 		return nil
-	case len(v.drafts) >= review.MaxArtifactDrafts:
+	case len(v.list.Drafts) >= review.MaxArtifactDrafts:
 		m.setErr(review.ErrArtifactDraftMany)
 		return nil
 	}
@@ -439,7 +486,7 @@ func (v *artifactsView) named(m *Model) tea.Cmd {
 	if from.Number > 0 && from.Name.String() == name {
 		return m.redraftArtifact(from)
 	}
-	return m.openArtifactInput(name, "")
+	return m.openArtifactInput(name, "", "")
 }
 
 func (v *artifactsView) key(m *Model, s string) tea.Cmd {
@@ -463,6 +510,14 @@ func (v *artifactsView) key(m *Model, s string) tea.Cmd {
 			return m.loadArtifacts()
 		}
 		if d, ok := v.draft(); ok {
+			switch {
+			case leftOnly(d):
+				m.setStatus(tArtLeftOnlyX.In(m.lang))
+				return nil
+			case m.opt.Publish != nil && v.list.CanPropose:
+				return m.prepareArtifact(d.Name.String(), nil)
+			}
+			// Nothing can be put from here (the pull request is closed, say): its text alone.
 			m.pushView(&artifactView{draft: d.Name.String()})
 			return m.loadArtifacts()
 		}
@@ -470,18 +525,30 @@ func (v *artifactsView) key(m *Model, s string) tea.Cmd {
 		if a, ok := v.current(); ok {
 			return m.handArtifact(a)
 		}
+		if _, ok := v.draft(); ok {
+			m.setStatus(tArtNoHandDraft.In(m.lang))
+		}
+	case "r":
+		if d, ok := v.draft(); ok {
+			return m.retryArtifact(d)
+		}
+		m.setStatus(tArtRetryNone.In(m.lang))
 	case "o":
 		return m.openArtifactPage()
 	case "c":
 		return v.write(m)
 	case "e":
 		if d, ok := v.draft(); ok {
+			if leftOnly(d) {
+				m.setStatus(tArtLeftOnlyX.In(m.lang))
+				return nil
+			}
 			return m.editArtifactDraft(d.Name.String())
 		}
 		m.setStatus(tArtEditOnDraft.In(m.lang))
 	case "x":
 		if d, ok := v.draft(); ok {
-			m.withdrawArtifactDraft(d.Name.String())
+			m.dropArtifactDraft(d.Name.String(), d.Mark, d.Op != nil)
 			return nil
 		}
 		m.setStatus(tArtDropOnDraft.In(m.lang))
@@ -524,6 +591,7 @@ type (
 	artifactEditMsg = late.Reply[changeTicket, artifactEdit]
 	artifactEdit    struct {
 		name, body string
+		mark       string // the version of the proposal read ("": there was none)
 		err        error
 	}
 )
@@ -533,7 +601,7 @@ func (m *Model) editArtifactDraft(name string) tea.Cmd {
 	id, q := m.changeID, m.opt.Query
 	return func() tea.Msg {
 		d, err := q.ArtifactDraft(m.ctx, me, id, name)
-		return late.Of(changeTicket(id), artifactEdit{name: name, body: d.Body.String(), err: err})
+		return late.Of(changeTicket(id), artifactEdit{name: name, body: d.Body.String(), mark: d.Mark, err: err})
 	}
 }
 
@@ -542,7 +610,7 @@ func (m *Model) editArtifactDraft(name string) tea.Cmd {
 // proposal of that name there already is the one edited.
 func (m *Model) redraftArtifact(a readmodel.Artifact) tea.Cmd {
 	if v := viewOf[*artifactsView](m); v != nil &&
-		slices.ContainsFunc(v.drafts, func(d readmodel.ArtifactDraft) bool { return d.Name == a.Name }) {
+		slices.ContainsFunc(v.list.Drafts, func(d readmodel.ArtifactDraft) bool { return d.Name == a.Name }) {
 		return m.editArtifactDraft(a.Name.String())
 	}
 	id, q, number := m.changeID, m.opt.Query, a.Number
@@ -573,7 +641,7 @@ func (m *Model) gotArtifactEdit(msg artifactEditMsg) tea.Cmd {
 		m.setStatus(tArtTooManyLines.In(m.lang))
 		return nil
 	}
-	return m.openArtifactInput(e.name, e.body)
+	return m.openArtifactInput(e.name, e.body, e.mark)
 }
 
 // artInputLines is how many lines the textarea keeps (bubbles' textarea drops what comes
@@ -581,10 +649,11 @@ func (m *Model) gotArtifactEdit(msg artifactEditMsg) tea.Cmd {
 const artInputLines = 10000
 
 // openArtifactInput opens the textarea for the body of the proposal named name, with body
-// in it.
-func (m *Model) openArtifactInput(name, body string) tea.Cmd {
+// in it. seen is the version of the proposal body is of ("": there was none): saving writes
+// over no other.
+func (m *Model) openArtifactInput(name, body, seen string) tea.Cmd {
 	l := m.lang
-	return m.openInput(inputState{kind: inArtifact, change: m.changeID, artName: name, initial: body,
+	return m.openInput(inputState{kind: inArtifact, change: m.changeID, artName: name, artSeen: seen, initial: body,
 		title: tArtInputTitle.F(l, oneLine(name)), header: tArtInputHeader.In(l)})
 }
 
@@ -598,35 +667,26 @@ func (m *Model) saveArtifact(text string) tea.Cmd {
 		return nil
 	}
 	in.saving = true
-	id, name, rv := in.change, in.artName, m.opt.Review
+	id, name, seen, rv := in.change, in.artName, in.artSeen, m.opt.Review
 	status := tArtDraftSaved.F(m.lang, oneLine(name))
 	return func() tea.Msg {
-		_, err := rv.ProposeArtifact(m.ctx, me, app.ArtifactInput{Change: id, Name: name, Body: body})
+		_, err := rv.ProposeArtifact(m.ctx, me, app.ArtifactInput{Change: id, Name: name, Body: body, Seen: &seen})
+		if errors.Is(err, review.ErrArtifactDraftMoved) {
+			err = i18n.Errorf(tArtEditMoved, err)
+		}
 		return doneMsg{status: status, err: err, saved: true, after: func(m *Model) {
 			m.input = nil
 			if v := viewOf[*artifactsView](m); v != nil && m.changeID == id {
 				v.curID, v.curName = 0, name // the cursor goes on what was written
 			}
+		}, then: func(m *Model) tea.Cmd {
+			// Edited from its confirmation screen, that is read again: what it shows is gone.
+			if v := m.artConfirmOf(name); v != nil && m.changeID == id {
+				return m.prepareArtifact(name, v)
+			}
+			return nil
 		}}
 	}
-}
-
-// withdrawArtifactDraft is x on the proposal named name: it is taken away once the user
-// says so.
-func (m *Model) withdrawArtifactDraft(name string) {
-	l := m.lang
-	id, rv := m.changeID, m.opt.Review
-	m.ask(tArtDropAsk.F(l, oneLine(name)), func() tea.Cmd {
-		return m.write(tArtDropped.F(l, oneLine(name)), func(ctx context.Context) error {
-			_, err := rv.WithdrawArtifact(ctx, me, id, name)
-			return err
-		}, func(m *Model) {
-			// The screen of the one taken away closes.
-			if one := viewOf[*artifactView](m); one != nil && one.draft == name {
-				m.drop(one)
-			}
-		})
-	})
 }
 
 // openArtifacts opens the list of the open change's artifacts (the overview's a). A change
@@ -762,6 +822,18 @@ func (m *Model) artifactsLine(w int) []string {
 	if n == nil {
 		return nil
 	}
+	out := m.artifactsCountLine(n, w)
+	switch {
+	case n.Failed+n.Held > 0:
+		out = append(out, warnLines(hang(tArtOvStuck.F(m.lang, n.Failed, n.Held, n.Waiting), w))...)
+	case n.Waiting > 0:
+		out = append(out, cut(tArtOvWaiting.F(m.lang, n.Waiting), w))
+	}
+	return out
+}
+
+// artifactsCountLine is the line of the counts alone.
+func (m *Model) artifactsCountLine(n *readmodel.PRArtifacts, w int) []string {
 	switch {
 	case n.Drafts > 0 && n.NotHanded > 0:
 		return []string{cut(tArtOvLineNotDrafts.F(m.lang, n.Count, n.NotHanded, n.Drafts), w)}
@@ -775,8 +847,12 @@ func (m *Model) artifactsLine(w int) []string {
 
 // artifactCounts are the counts of the open change's artifacts (nil: it has none).
 func (m *Model) artifactCounts() *readmodel.PRArtifacts {
-	if m.ov == nil || m.ov.PR == nil || m.ov.PR.Artifacts == nil || m.ov.PR.Artifacts.Count == 0 && m.ov.PR.Artifacts.Drafts == 0 {
+	if m.ov == nil || m.ov.PR == nil {
 		return nil
 	}
-	return m.ov.PR.Artifacts
+	n := m.ov.PR.Artifacts
+	if n == nil || n.Count+n.Drafts+n.Failed+n.Held+n.Waiting == 0 {
+		return nil
+	}
+	return n
 }

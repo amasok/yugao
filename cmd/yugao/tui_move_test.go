@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -93,6 +94,41 @@ func TestTUIMovesToTheMainWorktree(t *testing.T) {
 		t.Error("the main work tree is not marked")
 	} else if closing(); f.desk.openAt(ctx, r.Dir) {
 		t.Error("closed, and still marked")
+	}
+}
+
+// [github] artifacts = false reaches the dashboard behind a repository's screen: no
+// artifact waits on it (#387).
+func TestTUIDashboardWithoutArtifacts(t *testing.T) {
+	r, _ := worktreeOf(t)
+	r.Feature("feat/y", "a.go", "2\n")
+	f := movable(t, r.Dir)
+	ctx := context.Background()
+	cliJSON(t, "", &struct{}{}, "review", "start", "--title", "T")
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(r.Dir, ".git", "yugao", "yugao.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	for _, q := range []string{
+		`UPDATE changes SET state = 'published', pr_number = 1, pr_node_id = 'PR_1'`,
+		`INSERT INTO artifact_drafts (change_id, name, body, proposed_by, created_at, updated_at)
+  SELECT id, 'report', '# R', 'agent:cli', '2026-12-25T01:00:00Z', '2026-12-25T01:00:00Z' FROM changes`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, off := range []bool{false, true} {
+		f.r.noArtifacts = off
+		at, err := f.r.open(ctx, r.Dir, f.at.place)
+		if err != nil || at.cs == nil {
+			t.Fatal(at.cs, err)
+		}
+		rows := at.cs.Cross.Peek(ctx, at.cs.HereKey()).Rows
+		if len(rows) != 1 || rows[0].Artifacts.NeedYou() == off {
+			t.Errorf("artifacts off %v: rows %+v", off, rows)
+		}
 	}
 }
 

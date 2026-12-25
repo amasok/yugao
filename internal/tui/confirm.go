@@ -29,6 +29,9 @@ type confirmScreen interface {
 type confirmBase struct {
 	busy bool // approving
 	off  int  // the scroll
+	// name tells apart the screens of a kind one change has many of (an artifact's: its
+	// proposal's); "" of the other kinds.
+	name string
 	// The screen is read again: y waits for the last of it (#43).
 	reads  int  // the reads again on their way (after e and c)
 	stale  bool // the title and body's screen was opened from it (c): read again once back

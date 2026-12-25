@@ -35,11 +35,9 @@ var kindFacts = []struct {
 	{kind: "link_pr", pv: readmodel.LinkPreview{}, discard: true},
 	// After review.GroupKinds': the kinds that wait in no group (#367).
 	{kind: "align_base", pv: readmodel.AlignBasePreview{}, solo: true},
-	// artifact_pr (#387) is in no group and not in the browser. Its row in screenFlow is
-	// there because every kind has one, and both of its functions refuse: its screen is of
-	// one proposal, opened by the proposal's name (never by a change's id alone), and its
-	// plan comes with that screen (openspec/changes/pr-artifacts tasks.md の段 5). Until
-	// then nothing can make a put_artifact.
+	// artifact_pr (#387) is in no group and not in the browser. Its screenFlow's prepare
+	// refuses: its screen is of one proposal, opened by the proposal's name (never by a
+	// change's id alone).
 	{kind: "artifact_pr", pv: readmodel.ArtifactPreview{}, plan: true, solo: true, tuiOnly: true},
 }
 
@@ -140,12 +138,13 @@ func TestScreenKindTables(t *testing.T) {
 	if op, err := k.opIn(apv, approvedIn{}); err != nil || op != actor.OpApproveArtifact {
 		t.Errorf("artifact_pr alone in the TUI: %q, %v", op, err)
 	}
-	// And so far neither its screen nor its plan is made by the entry the kinds share.
+	// Its screen is not made by the entry the kinds share, and one that did not read GitHub
+	// (approval show's) has no plan.
 	flow, _ := p.screenFlow(readmodel.ScreenArtifact)
 	if pv, err := flow.prepare(ctx, actor.UserTUI, "chg_x", false); pv != nil || !errors.Is(err, ErrArtifactByName) {
 		t.Errorf("artifact_pr's screen is made: %#v, %v", pv, err)
 	}
-	if pl, err := p.planOf(ctx, apv); pl != nil || !errors.Is(err, ErrArtifactByName) {
+	if pl, err := p.planOf(ctx, apv); pl != nil || !errors.Is(err, ErrChanged) {
 		t.Errorf("artifact_pr has a plan: %v, %v", pl, err)
 	}
 }

@@ -402,6 +402,14 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		if rows[cur].IsGroup() {
 			return c.dashOpenGroup(rows[cur])
 		}
+		if artifactsOnly(rows[cur]) {
+			c.enterThen = func(m *Model) tea.Cmd { return m.openArtifacts() }
+			cmd := c.dashEnterOn(rows[cur], tabOverview)
+			if cmd == nil {
+				c.enterThen = nil
+			}
+			return cmd
+		}
 		return c.dashEnter(rows[cur])
 	case "b":
 		// The base GitHub changed (#367), or the row's layer is to be stacked again

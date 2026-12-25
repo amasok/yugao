@@ -383,6 +383,8 @@ type SendResult struct {
 	// Edited are the changes whose pull request's title and body a rewrite rewrote (or
 	// found rewritten, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2).
 	Edited []string `json:"edited,omitempty"`
+	// Artifacts are the artifacts put, or found there already (#387; the TUI's, not in JSON).
+	Artifacts []ArtifactPut `json:"-"`
 	// RevokeFailed counts the approvals (or operations) done whose revocation could not be
 	// written (#231): each is revoked again at the start of a later send. A store in which
 	// those owed could not be read counts as one (#239).

@@ -82,7 +82,7 @@ func TestAttackCloseWithUnfinishedArtifact(t *testing.T) {
 			if got := f.artifactOps(t); got != string(st) {
 				t.Errorf("closing changed the operation: %s", got)
 			}
-			if err := f.publish.Discard(ctx, pubUser, f.change); err != nil {
+			if err := f.publish.DiscardArtifact(ctx, pubUser, ArtifactDrop{Change: f.change, Name: "report"}); err != nil {
 				t.Errorf("discard after the closing: %v", err)
 			}
 		})
