@@ -16,12 +16,12 @@
 - [ ] 1.4 `internal/domain/actor/actor.go`: `OpMarkFileSeen` (`user:tui` だけ)。`internal/app/file_seen.go` (新): `MarkFileSeen(ctx, by, changeRef, base, head, pathKey, digest, seen)` (今の base・head と違えば断る)、`Query.FileSeen(ctx, viewer, changeRef)` (path_key → 指紋)
 - [ ] 1.5 `internal/readmodel/readmodel.go`: `DiffFile` に `PathKey`・`Digest` (JSON に出さない)、`FromDiff` で埋める (同じパスの分は 1 つの指紋)
 - [ ] 1.6 TUI: `internal/tui/file_seen.go` (新) に印の持ち方 (`m.diff` の指紋と比べる)・overview と一緒の読み直し・出している差分と `m.diff` の head が同じかの確かめ・`v`・`]v`・`[v` と下の行の文。新しい `…Msg` を `late_msgs_test.go` の表に。`diff.go` の `key`・`hintItems` (design.md 2 章の表)・`motion.go` の `twoKeys`・`motionHints`、`diff_tree.go` の `treeRows`・`treeTitle`・`treeKey`・`diffPanelTitle`、`files_view.go` の `lines`・`title`・`key`、`key_table.go`・`help_text.go`、`ports.go`
-- [ ] 1.7 `internal/mcpserver` の `get_diff` の説明と、CLI の `--json` に `seen`: `readmodel.DiffFile` の `Seen` を、`internal/app/diff.go` の `DiffRange` が全体の範囲のときだけ埋める。`diffmemo.go` には控えない (design.md 5 章の 1 で「読ませる」と決まったときだけ)。schema の写しがあれば直す
+- [ ] 1.7 `internal/mcpserver` の `get_diff` の説明と、CLI の `--json` に `seen`: `readmodel.DiffFile` の `Seen` を、`internal/app/diff.go` の `DiffRange` が全体の範囲のときだけ埋める。`diffmemo.go` には控えない。schema の写しがあれば直す
 - [ ] 1.8 `internal/archtest`: `file_seen` を読むのは差分の読み取りだけ
 - [ ] 1.9 テスト: design-seen.md 7 章
 - [ ] 1.10 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
 
-終わり: 数ファイルの変更を `v` だけで読み終えられ、修正コミットを積むと変わったファイルだけが `↻` になる。
+終わり: 数ファイルの変更を `v` と `]v` で読み終えられ、修正コミットを積むと変わったファイルだけが `↻` になる。
 
 ## 2. 空白だけの変更を隠す (design-space.md。中)
 
