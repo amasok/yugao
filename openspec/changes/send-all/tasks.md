@@ -87,7 +87,7 @@
 - [x] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
 - [x] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
 - [x] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
-- [ ] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
+- [x] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
 
 終わり: ブラウザで出した PR が、変更を開くだけでつながる。GitHub には何も書かない。外したものはつながらない。
 
