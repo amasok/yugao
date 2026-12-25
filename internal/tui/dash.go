@@ -239,6 +239,12 @@ func (d *DashModel) cursor(rows []readmodel.DashRow) int {
 			}
 		}
 	}
+	// Not on a faint row of a stack, which is a layer of another section.
+	for i, r := range rows {
+		if r.Kind != readmodel.DashStackRef {
+			return i
+		}
+	}
 	return 0
 }
 
@@ -360,7 +366,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		}
 	case "@":
 		if len(rows) > 0 {
-			return c.dashAsk(rows[cur])
+			return c.dashAsk(stackReal(rows[cur]))
 		}
 	case "y", "Y":
 		// The row's pull request copied (copyref.go): the confirmations in the footer took
@@ -403,7 +409,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		if len(rows) == 0 || rows[cur].IsGroup() {
 			return nil
 		}
-		if dashBaseMoved(c.lang, rows[cur]) == "" {
+		if dashBaseMoved(c.lang, stackReal(rows[cur])) == "" {
 			c.setStatus(tAlignNothing.In(c.lang))
 			return nil
 		}

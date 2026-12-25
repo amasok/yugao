@@ -482,13 +482,14 @@ func (c *CrossModel) leftLines(r readmodel.DashRow, now time.Time, w int, tall b
 	if why == "" && first.step == review.CleanupGHBranch {
 		why = tLeftGHKeys.In(c.lang)
 	}
+	in := "  " + strings.Repeat(" ", c.stackGutter()) // under the stacks' lines, as the other rows
 	if tall {
-		return []string{stWarn.Render(cut("  "+strings.Join(parts, tSep.In(c.lang)), w)), stDim.Render(cut("    "+why, w))}
+		return []string{stWarn.Render(cut(in+strings.Join(parts, tSep.In(c.lang)), w)), stDim.Render(cut(in+"  "+why, w))}
 	}
 	if why != "" {
 		parts = append(parts, why)
 	}
-	return []string{stWarn.Render(cut("  "+strings.Join(parts, tSep.In(c.lang)), w))}
+	return []string{stWarn.Render(cut(in+strings.Join(parts, tSep.In(c.lang)), w))}
 }
 
 // leftPreview is the preview of a row of what is left. A worktree's path is not known to be

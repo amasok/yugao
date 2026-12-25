@@ -341,6 +341,79 @@ func TestDashStackTheirs(t *testing.T) {
 			t.Errorf("no %q", want)
 		}
 	}
+	// #371 is approved on GitHub, by whoever: that is not said as yours.
+	if strings.Contains(s, "承認済み") {
+		t.Errorf("GitHub's decision of another person's layer is shown as a state:\n%s", s)
+	}
+}
+
+// Section 2 with a layer before its pull request on top: a faint row there too, which the
+// cursor does not start on, with its own keys, and kept by author:@me as its row is yours.
+func TestDashStackMineFaintRow(t *testing.T) {
+	t.Parallel()
+	c := stackLocalModel(t, 120, 30)
+	rpress(c, "2", "p")
+	s := crossScreen(c)
+	t.Logf("\n%s", s)
+	list := stackList(t, c)
+	if len(list) < 3 || !strings.Contains(list[1], "┌ 手元") || !strings.Contains(list[1], "期限切れを赤で出す") ||
+		!strings.Contains(list[1], "3 ローカルの変更") || !strings.HasPrefix(list[2], "▌ ┆ #368") {
+		t.Errorf("the faint row and the cursor under it:\n%s", strings.Join(list, "\n"))
+	}
+	if !strings.Contains(s, "2 自分の PR 4") || !strings.Contains(s, "4 件 ・") {
+		t.Errorf("the faint row is counted:\n%s", s)
+	}
+	keys := func() string {
+		ls := strings.Split(strings.TrimRight(crossScreen(c), "\n "), "\n")
+		return ls[len(ls)-1]
+	}
+	onRow := keys()
+	rpress(c, "k")
+	rows := c.dashRows()
+	if r := rows[c.dash.cursor(rows)]; r.Kind != readmodel.DashStackRef {
+		t.Fatalf("k went to %s", r.Kind)
+	}
+	if got := keys(); got == onRow || !strings.Contains(got, "enter") || strings.Contains(got, "@") {
+		t.Errorf("a faint row's keys: %q (a row's: %q)", got, onRow)
+	}
+	rpress(c, "/")
+	c.dash.input = ""
+	typeDash(c, "author:@me")
+	rpress(c, "enter")
+	if list := stackList(t, c); !slices.ContainsFunc(list, func(l string) bool { return strings.Contains(l, "┌ 手元") }) {
+		t.Errorf("author:@me dropped your layer's faint row:\n%s", strings.Join(list, "\n"))
+	}
+}
+
+// The second line gives way to the mark of what is to be done, however long the trunk's
+// name; a trunk that moved is not said as a lower layer that changed; and the preview's
+// numbers are as wide as the longest.
+func TestDashStackLongNames(t *testing.T) {
+	t.Parallel()
+	c := stackModel(t, 120, 30, false, false)
+	st := &readmodel.Stack{Trunk: termsafe.TextOf("release/" + strings.Repeat("long-", 20) + "trunk"), Size: 2, Position: 1, Layers: []readmodel.StackLayer{
+		{Position: 2, Number: 123456, Title: termsafe.TextOf("upper"), Section: readmodel.StackSectionMine, State: readmodel.StackOpen},
+		{Position: 1, Number: 123455, ChangeID: stk364, Title: termsafe.TextOf("lower"), Section: readmodel.StackSectionMine, State: readmodel.StackOpen,
+			Here: true, Stale: review.StaleTrunkMoved},
+	}}
+	r := readmodel.DashRow{Kind: readmodel.DashChange, Section: readmodel.DashMine, Number: 123455, Head: termsafe.TextOf("feat/lower"), Stack: st}
+	for _, w := range []int{70, 40} {
+		plain, warned := c.stackMeta(r, "tasknote", "you", "9 分前", "", w)
+		if warned != "⚠ 土台が進んだ" {
+			t.Errorf("w %d: the mark = %q", w, warned)
+		}
+		if got := cellWidth(plain) + 3 + cellWidth(warned); got > w || !strings.HasPrefix(plain, "1/2 · tasknote") {
+			t.Errorf("w %d: %q and the mark take %d cells", w, plain, got)
+		}
+	}
+	st.Next = readmodel.StackNext{Kind: readmodel.NextRestack, Layer: 1}
+	s := strings.Join(c.stackLines(r, 70), "\n")
+	t.Logf("\n%s", s)
+	for _, want := range []string{"#123456 upper", "#123455 lower", "まだ取り込んでいない", "土台が進んだ ・ 積み直しが要る"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q", want)
+		}
+	}
 }
 
 // 80 cells (design-tui.md 10 章): the lines stay, the second line drops the author and
@@ -353,25 +426,27 @@ func TestDashStackNarrow(t *testing.T) {
 	t.Logf("\n%s", s)
 	wantRows(t, stackList(t, c),
 		"  ┌ #368   一覧に期限の列を出す   …1",
-		"  │   3/3 · tasknote · you · 20 分前 · feat/due-list",
+		"  │   3/3 · tasknote · 20 分前",
 		"▌ ├ #366   期限のないタスクを最後に並べる   ●2 !2  ◆3",
-		"▌ │   2/3 · tasknote · you · 4 分前 · feat/due-sort · ⚠ 下が変わった",
+		"▌ │   2/3 · tasknote · 4 分前 · ⚠ 下が変わった",
 		"  └ #364   タスクに期限を足す",
-		"           1/3 · tasknote · you · 9 分前 · feat/due-type → main",
+		"           1/3 · tasknote · 9 分前 · → main",
+		"    #88   ログインの失敗を数える",
+		"           api-gw · you · 5 分前 · feat/limiter", // (a row in no stack is as it was)
 	)
 	for i, line := range strings.Split(s, "\n") {
 		if cellWidth(line) > 80 {
 			t.Errorf("line %d is %d wide", i, cellWidth(line))
 		}
 	}
-	// Narrower still: the branch goes, then the author; the mark stays.
+	// Narrower still: the same; the mark stays.
 	c60 := stackModel(t, 60, 24, false, true)
 	rpress(c60, "2")
 	t.Logf("\n%s", crossScreen(c60))
 	wantRows(t, stackList(t, c60),
-		"  │   2/3 · tasknote · you · 4 分前 · ⚠ 下が変わった",
+		"  │   2/3 · tasknote · 4 分前 · ⚠ 下が変わった",
 		"  └ #364   タスクに期限を足す",
-		"           1/3 · tasknote · you · 9 分前 · → main",
+		"           1/3 · tasknote · 9 分前 · → main",
 	)
 	// The preview says what to do about it: seen from the layer above, and from the layer.
 	c = stackModel(t, 120, 30, false, true)

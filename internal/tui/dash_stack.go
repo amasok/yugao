@@ -19,14 +19,17 @@ var (
 		"%d row, order: %s (stacks kept together)", "%d rows, order: %s (stacks kept together)")
 	tStackLegend = i18n.New("┆ 点線: base でつないだだけ  薄い行: ほかのセクションの段 (数えない)",
 		"┆ dotted: joined by its base only  faint rows: layers of another section (not counted)")
-	tStackStale     = i18n.New("⚠ 下が変わった", "⚠ lower layer changed")
-	tStackLocalNum  = i18n.New("手元", "local")
-	tStackRefSec    = i18n.New("%d %s", "%d %s")
-	tStackRefOther  = i18n.New("ほかの重なりの段", "of another stack")
-	tStackRefMerged = i18n.New("✓ merge 済み", "✓ merged")
-	tStackRefNoRow  = i18n.New("この段は一覧にありません", "this layer has no row in the lists")
-	tStackRefEnter  = i18n.New("enter この段を開く", "enter open this layer")
-	tStackRefFaint  = i18n.New("ほかのセクションの段 (ここでは数えない)", "a layer of another section (not counted here)")
+	tStackStale          = i18n.New("⚠ 下が変わった", "⚠ lower layer changed")
+	tStackTrunkMoved     = i18n.New("⚠ 土台が進んだ", "⚠ trunk moved")
+	tStackNotTaken       = i18n.New("まだ取り込んでいない", "not taken in")
+	tStackNextTrunkMoved = i18n.New("土台が進んだ ・ 積み直しが要る", "the trunk moved · to be stacked again")
+	tStackLocalNum       = i18n.New("手元", "local")
+	tStackRefSec         = i18n.New("%d %s", "%d %s")
+	tStackRefOther       = i18n.New("ほかの重なりの段", "of another stack")
+	tStackRefMerged      = i18n.New("✓ merge 済み", "✓ merged")
+	tStackRefNoRow       = i18n.New("この段は一覧にありません", "this layer has no row in the lists")
+	tStackRefEnter       = i18n.New("enter この段を開く", "enter open this layer")
+	tStackRefFaint       = i18n.New("ほかのセクションの段 (ここでは数えない)", "a layer of another section (not counted here)")
 
 	tStackHead          = i18n.New("重なり %d/%d", "stack %d/%d")
 	tStackHeadGitHub    = i18n.New("重なり %d/%d ・ GitHub の stack", "stack %d/%d · a GitHub stack")
@@ -159,8 +162,15 @@ func stackWarn(l i18n.Lang, r readmodel.DashRow) string {
 	if r.Kind == readmodel.DashStackRef || !r.Stack.Pos().Stale {
 		return ""
 	}
+	if x := r.Layer(); x != nil && x.Stale == review.StaleTrunkMoved {
+		return tStackTrunkMoved.In(l)
+	}
 	return tStackStale.In(l)
 }
+
+// stackNarrow is the width under which a stack's second line starts without the author
+// and the branch (design-tui.md 10 章).
+const stackNarrow = 100
 
 // stackMeta is the second line of row r of a stack on w cells after indent: where it is in
 // the stack, then the line's parts as the other rows have them, the trunk after the
@@ -205,14 +215,29 @@ func (c *CrossModel) stackMeta(r readmodel.DashRow, repo, author, when, ci strin
 	if warned != "" {
 		room -= cellWidth(warned) + cellWidth(sep)
 	}
-	plain = build(true, true)
-	if cellWidth(plain) > room {
-		plain = build(true, false)
+	plain = build(false, false)
+	if c.width >= stackNarrow {
+		plain = build(true, true)
+		if cellWidth(plain) > room {
+			plain = build(true, false)
+		}
+		if cellWidth(plain) > room {
+			plain = build(false, false)
+		}
 	}
+	// A long trunk or repository gives way to the mark, which is what is to be acted on.
 	if cellWidth(plain) > room {
-		plain = build(false, false)
+		plain = cut(plain, max(room, 0))
 	}
 	return plain, warned
+}
+
+// stackReal is the row a key acts on for row r: of a faint row, the row it stands for.
+func stackReal(r readmodel.DashRow) readmodel.DashRow {
+	if r.Kind == readmodel.DashStackRef && r.Ref != nil {
+		return *r.Ref
+	}
+	return r
 }
 
 // stackSection is the dashboard's section of a layer's section (0: not known).
@@ -290,20 +315,24 @@ func stackState(lang i18n.Lang, l readmodel.StackLayer, from string) string {
 	switch l.State {
 	case readmodel.StackBeforePR:
 		return tStackBeforePR.In(lang)
-	case readmodel.StackApproved:
-		return stAdd.Render(tStackApproved.In(lang))
-	case readmodel.StackChangesRequested:
-		return stDel.Render(tStackChanges.In(lang))
 	case readmodel.StackMerged:
 		return stAdd.Render(tStackMerged.In(lang))
 	case readmodel.StackClosed:
 		return tStackClosed.In(lang)
 	}
+	// GitHub's decision is everyone's, not yours: of another person's stack only what you
+	// did here is said.
 	switch {
 	case theirs && l.ChangeID == "":
 		return tStackNotSeen.In(lang)
 	case theirs:
 		return tStackReviewing.In(lang)
+	case l.ChangeID == "" && l.Number > 0:
+		return tStackNotTaken.In(lang)
+	case l.State == readmodel.StackApproved:
+		return stAdd.Render(tStackApproved.In(lang))
+	case l.State == readmodel.StackChangesRequested:
+		return stDel.Render(tStackChanges.In(lang))
 	}
 	return tStackOpen.In(lang)
 }
@@ -337,6 +366,16 @@ func stackHeadLine(l i18n.Lang, s *readmodel.Stack) string {
 	return tStackHeadLooseSome.N(l, loose, s.Position, s.Size, loose)
 }
 
+// stackHereStale is why the layer stack s is seen from is to be stacked again ("": it is not).
+func stackHereStale(s *readmodel.Stack) string {
+	for _, x := range s.Layers {
+		if x.Here {
+			return x.Stale
+		}
+	}
+	return ""
+}
+
 // stackNextText is what to do next on stack s, seen from its layer ("" for nothing).
 func stackNextText(l i18n.Lang, s *readmodel.Stack) string {
 	n := s.Next
@@ -353,6 +392,8 @@ func stackNextText(l i18n.Lang, s *readmodel.Stack) string {
 		return tStackNextFixBaseAny.In(l)
 	case readmodel.NextRestack:
 		switch {
+		case here && s.Pos().Stale && stackHereStale(s) == review.StaleTrunkMoved:
+			return tStackNextTrunkMoved.In(l)
 		case here:
 			return tStackNextRestack.In(l)
 		case n.Number > 0:
@@ -418,7 +459,13 @@ func (c *CrossModel) stackLines(r readmodel.DashRow, w int) []string {
 			}
 			sw = max(sw, cellWidth(states[i]))
 		}
-		const numW, ciW = 5, 4
+		const ciW = 4
+		numW := 5
+		for _, x := range s.Layers {
+			if x.Number > 0 {
+				numW = max(numW, 1+len(itoa(x.Number)))
+			}
+		}
 		tw := w - 3 - numW - 1 - 1 - sw - 1 - ciW
 		ci := true
 		if tw < 12 {
