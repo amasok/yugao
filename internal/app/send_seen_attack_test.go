@@ -272,6 +272,19 @@ func TestAttackSendSeenReplySent(t *testing.T) {
 	}
 }
 
+// A push refused keeps its record.
+func TestAttackSendSeenPushRefused(t *testing.T) {
+	t.Parallel()
+	f := newSendFix(t)
+	f.markSeen(t, review.SendPush)
+	f.approve(t)
+	f.remote.on("Push", func(outbox.Op) (outbox.Report, bool) { return refused("no"), true })
+	f.send(t)
+	if n := f.seenRows(t, review.SendPush); n != 1 {
+		t.Errorf("%d records of a push refused (%s)", n, f.states(t))
+	}
+}
+
 // A comment on one's own conversation, sent, and one stacked on the pending review.
 func TestAttackSendSeenCommentAndPending(t *testing.T) {
 	t.Parallel()
