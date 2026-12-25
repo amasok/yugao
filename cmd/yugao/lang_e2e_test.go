@@ -401,19 +401,23 @@ func TestEnglishEndToEnd(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P open a PR")
 	r.key("P")
-	r.waitFor("made as @me")
-	r.key("y")
-	r.waitFor("made PR #1")
+	r.waitFor("sent as @me")
+	r.key("k", "enter") // the push: its diff is looked at first
+	r.waitFor("+1 −1")
+	r.key("esc", "j")
+	r.keyUntil("space", "all read")
+	r.keyUntil("y", "last sent") // (not in the first second)
+	r.key("esc")
+	r.waitFor("create the pull request ✓ #1")
 	if cs := x.pulls.Creates(); len(cs) != 1 {
 		t.Fatalf("creates = %+v", cs)
 	}
 
 	// A review comes; the user pulls it in and hands it to the agent.
+	// (The list of what to send, read again after the send, may be what pulls it in: what
+	// the line at the bottom says of it depends on which was first.)
 	x.review()
-	r.waitFor("not pulled in yet (ctrl+r pulls in)")
-	r.key("ctrl+r")
-	r.waitFor("pulled in (new threads 1, comments 1)")
-	r.waitFor("GitHub threads (open 1 / send 0")
+	r.keyUntil("ctrl+r", "GitHub threads (open 1 / send 0")
 	r.key("s")
 	r.waitFor("hand over 1 comment on GitHub?")
 	r.key("y")
@@ -542,10 +546,14 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("@me として作る")
-	r.waitFor("Asana のタスク: " + link)
+	r.waitFor("@me として送る")
+	r.waitFor(link)
+	r.key("k", "enter") // the push: its diff is looked at first
+	r.waitFor("ファイル 1 ・ +1 −1")
+	r.key("esc", "j")
+	r.keyUntil("space", "全部見ました")
 	x.offline.Store(true)
-	r.key("y")
+	r.keyUntil("y", "閉じても続きます") // (not in the first second)
 	waitPending(t, tuiS, "publish_pr")
 	r.stop()
 	if cs := x.pulls.Creates(); len(cs) != 0 {
