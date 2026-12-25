@@ -196,6 +196,7 @@ type Model struct {
 	gitKey   string // base…head the commits and the diff were read for
 	gitBusy  string // base…head being read
 	gitErr   string
+	fseen    fileSeenState // the files of the diff marked seen (file_seen.go)
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
@@ -418,8 +419,9 @@ type (
 	overviewMsg  = late.Reply[changeTicket, overviewRead]
 	overviewRead struct {
 		readSpan
-		ov  readmodel.Overview
-		err error
+		ov   readmodel.Overview
+		seen map[[32]byte][32]byte // the files marked seen (readSeen)
+		err  error
 	}
 	gitMsg  = late.Reply[keyTicket, gitRead]
 	gitRead struct {
@@ -498,7 +500,11 @@ func (m *Model) loadOverview() tea.Cmd {
 	return func() tea.Msg {
 		seq := m.seq.Add(1)
 		ov, err := q.Overview(m.ctx, me, id)
-		return late.Of(changeTicket(id), overviewRead{readSpan: readSpan{seq, m.seq.Add(1)}, ov: ov, err: err})
+		var seen map[[32]byte][32]byte
+		if err == nil {
+			seen = readSeen(m.ctx, q, id)
+		}
+		return late.Of(changeTicket(id), overviewRead{readSpan: readSpan{seq, m.seq.Add(1)}, ov: ov, seen: seen, err: err})
 	}
 }
 
@@ -581,6 +587,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept = 0, 0, ovBoth, nil
 		m.pview.clear()
 		m.spec = specState{}
+		m.fseen = fileSeenState{}
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
@@ -611,6 +618,7 @@ func (m *Model) setErr(err error) {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
 	m.failedDue()
+	m.saySeenChanged()
 	if lc := m.lateDue(); lc != nil {
 		cmd = tea.Batch(cmd, lc)
 	}
@@ -727,6 +735,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ov = &read.ov
 		m.ovGen++
+		m.gotSeen(read.seen, read.seq)
 		m.fillFixSubjects()
 		m.dview.placeMade(m)
 		// Every overview on the stack: the Model's one (oview), and a test's own.
@@ -748,6 +757,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.loadGit(false), then)
 		}
 		return m, tea.Batch(m.loadGit(false), m.readRest(), then)
+	case fileSeenMsg:
+		return m, m.gotFileSeen(msg)
 	case versionsMsg:
 		m.gotVersions(msg)
 		return m, m.versionDiffs(msg.thread)
@@ -820,6 +831,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.commits, m.diff, m.gitKey, m.gitErr = read.commits, &d, key, ""
+		m.tellChanged()
 		m.fillFixSubjects()
 		// The rows of another range show the fix commits' subjects just filled in.
 		m.ovGen++

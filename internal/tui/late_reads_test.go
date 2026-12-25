@@ -33,6 +33,9 @@ type lateReads struct {
 func (q *lateReads) Overview(_ context.Context, _ actor.Actor, id string) (readmodel.Overview, error) {
 	return readmodel.Overview{ID: id, Body: lateRead}, q.err
 }
+func (q *lateReads) FileSeen(context.Context, actor.Actor, string) (map[[32]byte][32]byte, error) {
+	return nil, q.err
+}
 func (q *lateReads) Commits(context.Context, string) ([]readmodel.Commit, error) { return nil, q.err }
 func (q *lateReads) Diff(context.Context, string, string) (readmodel.Diff, error) {
 	return readmodel.Diff{Note: lateRead}, q.err

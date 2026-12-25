@@ -87,6 +87,7 @@ var lateMsgs344 = map[string]struct {
 	"confirmDoneMsg":    {byAny, "an approval's end is said anywhere; its screen closed when there (the screen to send's too)"},
 	"sendMsg":           {byAny, "what was sent is said anywhere"},
 	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},
+	"fileSeenMsg":       {byAny, "a mark's write is put on under its change (change); an error is said anywhere"},
 	"followedMsg":       {byAny, "what was aligned by itself is said anywhere, by its pull request"},
 	"startedMsg":        {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
 	"plannedStartedMsg": {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},

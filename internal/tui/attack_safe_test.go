@@ -162,7 +162,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	r.waitFor("a.go (1/")
 	r.key("j", "j", "j", "j", "z", "z", "n")
 	r.key("f")
-	r.waitFor("ファイル (2)")
+	r.waitFor("▸ 残り 2/2")
 	r.key("enter")
 	r.key("1") // the overview's tab
 	r.key("t")

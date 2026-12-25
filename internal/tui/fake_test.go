@@ -2,7 +2,9 @@ package tui
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -102,6 +104,11 @@ type fakeChange struct {
 	trunk      *readmodel.Diff
 	marks      map[string]readmodel.StackMarks
 	marksReads []string
+
+	// fileSeen are the files marked seen, fileSeenErr what reading them fails with
+	// (file_seen_test.go).
+	fileSeen    map[[32]byte][32]byte
+	fileSeenErr error
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {
@@ -251,7 +258,63 @@ func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, e
 	if d.Files == nil {
 		d.Files = []readmodel.DiffFile{}
 	}
+	digestFiles(d.Files)
 	return d, nil
+}
+
+// digestFiles gives files the keys and the digests readmodel.FromDiff does, those that have
+// none: told apart by the path and by all that is shown of the file.
+func digestFiles(files []readmodel.DiffFile) {
+	for i := range files {
+		f := &files[i]
+		if f.PathKey != ([32]byte{}) {
+			continue
+		}
+		f.PathKey = sha256.Sum256([]byte(f.Path))
+		f.Digest = sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%s\n%v", f.Path, f.OldPath, f.Status, f.Hunks))
+	}
+}
+
+// FileSeen are the marks fakeSeen and the tests put (nil: none).
+func (q *fakeQuery) FileSeen(_ context.Context, viewer actor.Actor, ref string) (map[[32]byte][32]byte, error) {
+	if viewer != me {
+		return nil, fmt.Errorf("the files seen read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return nil, err
+	}
+	if c.fileSeenErr != nil {
+		return nil, c.fileSeenErr
+	}
+	return maps.Clone(c.fileSeen), nil
+}
+
+// markFileSeen is app's MarkFileSeen on the fake.
+func (q *fakeQuery) markFileSeen(by actor.Actor, in app.FileSeenInput) error {
+	if by != me {
+		return fmt.Errorf("a file marked seen as %s", by)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(in.Change)
+	if err != nil {
+		return err
+	}
+	if in.Base != c.ov.BaseOID || in.Head != c.ov.HeadOID {
+		return app.ErrChanged
+	}
+	if !in.Seen {
+		delete(c.fileSeen, in.PathKey)
+		return nil
+	}
+	if c.fileSeen == nil {
+		c.fileSeen = map[[32]byte][32]byte{}
+	}
+	c.fileSeen[in.PathKey] = in.Digest
+	return nil
 }
 
 func (q *fakeQuery) FindOpenspec(_ context.Context, viewer actor.Actor, ref string) (readmodel.Openspec, error) {
