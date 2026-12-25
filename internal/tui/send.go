@@ -125,6 +125,7 @@ type sendView struct {
 	from    navPlace
 	hasFrom bool
 	jumped  bool
+	over    view // the artifacts' screen S was pressed on, which is no place (nil: another)
 }
 
 func (*sendView) asksAgent() {}
@@ -208,8 +209,8 @@ func (m *Model) sendTheirs() tea.Cmd {
 // back first; n opens it all the same when it has what does not wait for the turn, and so
 // does an approval not finished, to be followed or given up.
 func (m *Model) openToSend(sel, note string) tea.Cmd {
-	ov := m.ov
-	if ov.Turn == "agent" && !m.unfinishedOutbox() && m.toSendView() == nil {
+	ov, open := m.ov, m.toSendView()
+	if ov.Turn == "agent" && !m.unfinishedOutbox() && (open == nil || open.change != ov.ID) {
 		if m.prClosed() {
 			m.setErr(app.ErrPRNotOpen)
 			return nil
@@ -263,6 +264,9 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
 		v := &sendView{change: msg.id}
 		v.from, v.hasFrom = m.here()
+		if a := viewOf[*artifactsView](m); a != nil {
+			v.over = a
+		}
 		if old := m.toSendView(); old != nil {
 			m.drop(old)
 		}
@@ -391,6 +395,9 @@ func (v *sendView) took(m *Model, n int, got sendListRead, note string, bad bool
 	}
 	if note != "" {
 		m.status, m.isErr = note, bad
+	}
+	if r := v.row(); v.item != nil && r != nil && r.Kind == readmodel.SendRowPush && v.push.of != v.pushOf() {
+		return tea.Batch(m.reload(), v.enterRow(m)) // (its contents are of another push now)
 	}
 	return m.reload()
 }
@@ -673,7 +680,12 @@ func (v *sendView) pick(m *Model, r *readmodel.SendRow, on bool) {
 func (v *sendView) close(m *Model) tea.Cmd {
 	m.toSendKept = nil
 	if v.jumped && v.hasFrom {
-		return m.restore(v.from) // (its stack went with the diff)
+		cmd := m.restore(v.from) // (its stack went with the diff)
+		if v.over != nil {
+			m.pushView(v.over)
+			return tea.Batch(cmd, m.loadArtifacts())
+		}
+		return cmd
 	}
 	m.drop(v)
 	return nil
@@ -984,7 +996,7 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 			return nil
 		}
 	}
-	sel := app.SendSelection{Screens: screens, GroupID: v.list.Group, GroupRev: v.list.GroupRev}
+	sel := app.SendSelection{Screens: screens, TakenOut: v.list.TakenOut(), GroupID: v.list.Group, GroupRev: v.list.GroupRev}
 	p := m.opt.Publish
 	v.busy = true
 	m.setStatus(tToSendApproving.In(l))
@@ -1015,10 +1027,10 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 		}
 		return v.again(m, note, true)
 	}
-	// What was sent, and what became a local memo, is chosen anew the next time.
+	// What was sent is chosen anew the next time; what was taken out stays out.
 	picks := m.picks().picks[v.change]
 	for _, r := range v.list.Rows {
-		if r.Picked || r.TakenOut && rowReply(r) {
+		if r.Picked {
 			delete(picks, r.Key)
 		}
 		if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {

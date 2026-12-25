@@ -232,7 +232,7 @@ func (v *sendView) mark(m *Model, r readmodel.SendRow, things []seenThing, pick 
 			}
 			v.adopt, v.gen = true, m.ovGen // (the change moved by this alone)
 			var next tea.Cmd
-			if then != nil {
+			if then != nil && v.item != nil && v.sel == r.Key { // (else the user went on meanwhile)
 				next = then(m)
 			}
 			return tea.Batch(m.reload(), next)
@@ -693,6 +693,12 @@ func (v *sendView) body(m *Model, r readmodel.SendRow, w int, full bool) rowText
 		for _, s := range pv.Warnings {
 			warn(oneLine(s))
 		}
+		if pv.SetBody && pv.Markers > 0 {
+			add(hang(tEditMarkers.N(l, pv.Markers, pv.Markers), w)...)
+		}
+		if pv.SetBody && pv.CRLF {
+			add(hang(tEditCRLF.In(l), w)...)
+		}
 		if pv.SetTitle {
 			add(hangStyled(stDel.Render, " "+tToSendTitleWas.F(l, oneLine(pv.BeforeTitle)), w)...)
 			add(hangStyled(stAdd.Render, " "+tToSendTitleIs.F(l, oneLine(pv.AfterTitle)), w)...)
@@ -720,12 +726,11 @@ func (v *sendView) body(m *Model, r readmodel.SendRow, w int, full bool) rowText
 			if cf.Before != nil {
 				s = tToSendArtOverWord.F(l, cf.Before.Number)
 			}
-			bind := tToSendArtBindNow
+			bind := tToSendArtBindNow.F(l, shortOID(cf.CommitOID))
 			if v.list.Respond != nil && v.list.Respond.Push && v.pushPicked() {
-				add(cut(" "+s+tSep.In(l)+tToSendArtBind.F(l, shortOID(v.list.Respond.LocalOID)), w))
-			} else {
-				add(cut(" "+s+tSep.In(l)+bind.F(l, shortOID(cf.CommitOID)), w))
+				bind = tToSendArtBind.F(l, shortOID(v.list.Respond.LocalOID))
 			}
+			add(hang(" "+s+tSep.In(l)+bind+tSep.In(l)+artType(l, pv.Type), w)...)
 			if cf.Before != nil && !cf.Before.Mine {
 				warn(tToSendArtOthers.F(l, oneLine(cf.Before.By)))
 			}

@@ -136,7 +136,11 @@ func (v *sendView) leadSays(m *Model, w int) string {
 	case len(v.shown()) == 0:
 	case n.Held+n.Failed > 0:
 		left := n.Held + n.Failed
-		parts = append(parts, tToSendLeft.N(l, left, left), tToSendLeftAgain.N(l, picked, picked))
+		again := tToSendLeftAgain
+		if done, _ := v.list.Sending.Count(); done == 0 {
+			again = tToSendLeftOnly // (nothing arrived)
+		}
+		parts = append(parts, tToSendLeft.N(l, left, left), again.N(l, picked, picked))
 	case v.stacks():
 		parts = append(parts, tToSendPickedShort.F(l, picked))
 		if s := v.stacked(); s > 0 {
@@ -210,10 +214,14 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 	}
 	h := room - len(foot)
 	if v.list.Sending.Active {
-		out := v.opLines(m, w)
-		return append(out[:min(len(out), h)], foot...)
+		out, now := v.opLines(m, w)
+		from := max(min(now-1, len(out)-h), 0) // (the one being sent stays in sight)
+		return append(out[from:min(from+h, len(out))], foot...)
 	}
 	rows := v.shown()
+	if len(rows) == 0 && v.confirmBase.unread {
+		return append(wrap(tToSendUnread.In(m.lang), " ", w), foot...)
+	}
 	if len(rows) == 0 && v.list.Offline == nil {
 		return append(v.none(m, w), foot...)
 	}
@@ -382,6 +390,9 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 	case readmodel.SendRowResolve:
 		return tToSendYours.F(l, oneLine(r.Name))
 	case readmodel.SendRowRequest:
+		if r.At >= 0 && v.list.Respond.Reviewers[r.At].Team {
+			return tToSendTeam.F(l, oneLine(r.Name))
+		}
 		if r.At >= 0 && v.list.Respond.Reviewers[r.At].State != "" {
 			return tToSendReviewed.F(l, oneLine(r.Name))
 		}
@@ -458,8 +469,9 @@ func (v *sendView) opWhat(o readmodel.SendOp) string {
 	return oneLine(o.Name)
 }
 
-// opLines are the operations of the approval being sent, how each stands at the right.
-func (v *sendView) opLines(m *Model, w int) []string {
+// opLines are the operations of the approval being sent, how each stands at the right, and
+// the line of the first that is on its way (0: none).
+func (v *sendView) opLines(m *Model, w int) (out []string, now int) {
 	l := m.lang
 	var t itemLines
 	for _, o := range v.list.Sending.Ops {
@@ -485,10 +497,13 @@ func (v *sendView) opLines(m *Model, w int) []string {
 		if o.Message != "" && o.State != string(outbox.Done) {
 			lines = append(lines, stDim.Render(cut("     "+oneLine(o.Message), w)))
 		}
+		if now == 0 && o.Waits() {
+			now = len(t.lines)
+		}
 		t.add(lines...)
 	}
 	off := 0
-	return t.view(&off, -1, len(t.lines), w)
+	return t.view(&off, -1, len(t.lines), w), now
 }
 
 // sentLine is what of the last y arrived, once something of it did not ("" else).
@@ -597,7 +612,7 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 	var op *readmodel.SendOp
 	if v.list.Sending.Active {
 		for i := range v.list.Sending.Ops {
-			if o := &v.list.Sending.Ops[i]; o.Waits() && (op == nil || op.State == string(outbox.Sending)) {
+			if o := &v.list.Sending.Ops[i]; o.Waits() && (op == nil || op.State != string(outbox.Pending)) {
 				op = o
 			}
 		}
@@ -621,11 +636,14 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 		})
 	}
 	if !op.Waits() {
+		if r, picks := v.row(), m.picks().picks[v.change]; r != nil && picks[r.Key].on {
+			delete(picks, r.Key) // (given up, it is out: app's gaveUp)
+		}
 		return give()
 	}
-	n := 0
+	n := 0 // (one being sent now goes on, and what an earlier y has left is not of this one)
 	for _, o := range v.list.Sending.Ops {
-		if o.Waits() || o.State == string(outbox.Held) || o.State == string(outbox.Failed) {
+		if !o.Earlier && (o.State == string(outbox.Pending) || o.State == string(outbox.Waiting) || o.State == string(outbox.Held) || o.State == string(outbox.Failed)) {
 			n++
 		}
 	}

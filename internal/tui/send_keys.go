@@ -150,9 +150,8 @@ var toSendItemKeys = keyTable[toSendItemPlace]{name: tToSendItemKeysName, col: 1
 }}
 
 func (v *sendView) place(m *Model) toSendPlace {
-	n := v.list.Count()
 	r := v.row()
-	return toSendPlace{sending: v.list.Sending.Active, away: v.list.Offline != nil, rows: len(v.shown()) > 0, unread: n.Unseen > 0,
+	return toSendPlace{sending: v.list.Sending.Active, away: v.list.Offline != nil, rows: len(v.shown()) > 0, unread: v.nextUnread(-1) >= 0,
 		stop: r != nil && r.Op != nil, stack: v.stacks(), narrow: max(m.width, 20) < navWide,
 		merge: len(v.shown()) == 0 && !v.list.Sending.Active && v.list.Offline == nil}
 }

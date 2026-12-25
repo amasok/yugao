@@ -318,6 +318,47 @@ func TestToSendYes(t *testing.T) {
 	}
 }
 
+// What was taken out stays out once something else was sent, also when no reply went.
+func TestToSendTakenOutStaysOut(t *testing.T) {
+	t.Parallel()
+	m, f, clock := toSendOpened(t, 120, 40, i18n.Ja, nil)
+	v := sendTop(t, m)
+	typ(m, "-")
+	v.goTo(m, "resolve:th_c", "")
+	typ(m, "space", "y")
+	if len(f.approved) != 1 || f.approved[0].TakenOut != nil {
+		t.Fatalf("approved %+v (%q)", f.approved, m.status)
+	}
+	f.progress = nil
+	navPump(m, m.toSendTick())
+	clock.add(2 * time.Second)
+	if got := pickedKeys(v); slices.Contains(got, "thread:th_a") || slices.Contains(got, "thread:th_b") || slices.Contains(got, "request:hanako") {
+		t.Errorf("picked again: %q", got)
+	}
+}
+
+// With nothing of the replies picked, the drafts taken out go with the y as such.
+func TestToSendTakenOutGoesAlong(t *testing.T) {
+	t.Parallel()
+	m, f, clock := toSendOpened(t, 120, 40, i18n.Ja, func(f *fakeSend) { f.list.Rows[1].Seen = true })
+	v := sendTop(t, m)
+	v.goTo(m, "edit", "")
+	clock.add(2 * time.Second)
+	typ(m, "-", "space", "y")
+	if len(f.approved) != 1 {
+		t.Fatalf("approved %d (%q), picked %q", len(f.approved), m.status, pickedKeys(v))
+	}
+	pv := f.approved[0].TakenOut
+	if pv == nil || len(f.approved[0].Screens) != 1 {
+		t.Fatalf("approved %+v", f.approved[0])
+	}
+	for _, r := range pv.Replies {
+		if r.Selected {
+			t.Errorf("selected: %+v", r)
+		}
+	}
+}
+
 // Everything out with -, y says so; + puts in what was read, but no warning, and asks nobody.
 func TestToSendAllInAndOut(t *testing.T) {
 	t.Parallel()

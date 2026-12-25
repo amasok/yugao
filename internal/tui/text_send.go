@@ -17,6 +17,7 @@ var (
 	tToSendNotSeen     = i18n.NewN("見ていない %d 件は送りません", "%d not read is not sent", "%d not read are not sent")
 	tToSendAllSeen     = i18n.New("全部見ました", "all read")
 	tToSendLeft        = i18n.NewN("%d 件が残っています", "%d item is left", "%d items are left")
+	tToSendLeftOnly    = i18n.NewN("y で選んだ %d 件をもう一度送ります", "y sends the %d chosen again", "y sends the %d chosen again")
 	tToSendLeftAgain   = i18n.NewN("ほかは届きました。y で選んだ %d 件をもう一度送ります", "the rest arrived; y sends the %d chosen again", "the rest arrived; y sends the %d chosen again")
 	tToSendStacked     = i18n.NewN("返信 %d 件は GitHub の下書きに積みます (相手にはまだ見えません) ・ p で「すぐ送る」に",
 		"%d reply goes to your pending review on GitHub (nobody sees it yet) · p sends at once", "%d replies go to your pending review on GitHub (nobody sees them yet) · p sends at once")
@@ -40,6 +41,7 @@ var (
 	tToSendYours    = i18n.New("%s (あなたのスレッド)", "%s (your thread)")
 	tToSendWithDone = i18n.New("%s ・ 解決も", "%s · and resolve")
 	tToSendReviewed = i18n.New("@%s (前にレビューした人)", "@%s (reviewed before)")
+	tToSendTeam     = i18n.New("@%s (チーム)", "@%s (a team)")
 	tToSendAsked    = i18n.New("@%s", "@%s")
 	tToSendArtNew   = i18n.New("%s (新しく付ける)", "%s (a new one)")
 	tToSendArtOver  = i18n.New("%[1]s (#%[2]d を置き換える)", "%[1]s (replaces #%[2]d)")
