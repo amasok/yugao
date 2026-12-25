@@ -475,6 +475,15 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 		if !pv.Reapprove && s.unfinished() {
 			return nil, opsState{}, ErrChanged
 		}
+		// The list says how many threads on the texts are not resolved and asks nothing after y:
+		// one more by then is to be seen first.
+		ths, err := tx.Threads(pl.id)
+		if err != nil {
+			return nil, opsState{}, err
+		}
+		if unresolvedBody(ths) != pv.BodyThreads {
+			return nil, opsState{}, ErrChanged
+		}
 	}
 	snap, ok, err := tx.PRSnapshot(pl.id)
 	if err != nil {

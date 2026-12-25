@@ -99,31 +99,8 @@ type SendRow struct {
 // (SendItem.Aside).
 func (l SendList) Screens() []Screen {
 	var out []Screen
-	if l.Respond != nil {
-		pv, any := *l.Respond, false
-		pv.PushOff = pv.Push
-		pv.Replies, pv.Resolves = slices.Clone(pv.Replies), slices.Clone(pv.Resolves)
-		pv.Reviewers = slices.Clone(pv.Reviewers)
-		for _, r := range l.Rows {
-			switch {
-			case r.Kind == SendRowPush:
-				pv.PushOff = pv.Push && !r.Picked
-			case r.At < 0:
-				continue
-			case r.Kind == SendRowReply || r.Kind == SendRowComment:
-				pv.Replies[r.At].Selected, pv.Replies[r.At].Aside = r.Picked, !r.Picked && !r.TakenOut
-			case r.Kind == SendRowResolve:
-				pv.Resolves[r.At].Selected = r.Picked
-			case r.Kind == SendRowRequest:
-				pv.Reviewers[r.At].Selected = r.Picked
-			default:
-				continue
-			}
-			any = any || r.Picked
-		}
-		if any {
-			out = append(out, pv)
-		}
+	if pv, picked := l.respond(); picked {
+		out = append(out, pv)
 	}
 	for _, r := range l.Rows {
 		switch {
@@ -135,6 +112,48 @@ func (l SendList) Screens() []Screen {
 		}
 	}
 	return out
+}
+
+// TakenOut is the screen to respond when nothing of it is picked, so that it is not one of
+// Screens, and the user took a draft of it out: ApproveAll sets that one aside all the same
+// (SendSelection.TakenOut). nil: there is no such.
+func (l SendList) TakenOut() *RespondPreview {
+	pv, picked := l.respond()
+	if picked || !slices.ContainsFunc(l.Rows, func(r SendRow) bool {
+		return r.TakenOut && r.At >= 0 && (r.Kind == SendRowReply || r.Kind == SendRowComment)
+	}) {
+		return nil
+	}
+	return &pv
+}
+
+// respond is the screen to respond with what is picked in l, and whether anything is.
+func (l SendList) respond() (pv RespondPreview, picked bool) {
+	if l.Respond == nil {
+		return pv, false
+	}
+	pv = *l.Respond
+	pv.PushOff = pv.Push
+	pv.Replies, pv.Resolves = slices.Clone(pv.Replies), slices.Clone(pv.Resolves)
+	pv.Reviewers = slices.Clone(pv.Reviewers)
+	for _, r := range l.Rows {
+		switch {
+		case r.Kind == SendRowPush:
+			pv.PushOff = pv.Push && !r.Picked
+		case r.At < 0:
+			continue
+		case r.Kind == SendRowReply || r.Kind == SendRowComment:
+			pv.Replies[r.At].Selected, pv.Replies[r.At].Aside = r.Picked, !r.Picked && !r.TakenOut
+		case r.Kind == SendRowResolve:
+			pv.Resolves[r.At].Selected = r.Picked
+		case r.Kind == SendRowRequest:
+			pv.Reviewers[r.At].Selected = r.Picked
+		default:
+			continue
+		}
+		picked = picked || r.Picked
+	}
+	return pv, picked
 }
 
 // AllSeen reports whether everything of r the user is to see was seen.
@@ -154,6 +173,8 @@ type SendOp struct {
 	Message termsafe.Text // why it was held or failed
 	// Replaced: thrown away by a later approval that did not take it, not by the user.
 	Replaced bool
+	// Earlier: left of an approval before the last one.
+	Earlier bool
 }
 
 // Stuck reports whether o was held or failed.

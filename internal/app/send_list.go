@@ -89,6 +89,20 @@ func (p *Publish) SendList(ctx context.Context, by actor.Actor, changeRef string
 	return p.listOn(ctx, id, read, viewer, out)
 }
 
+// resolveWithReply puts a resolve chosen on a thread with a draft that can go on the draft's
+// reply, also of a draft not taken yet: in the list it is put in and out with the reply, and
+// the thread is not resolved with the answer left behind.
+func resolveWithReply(pv *readmodel.RespondPreview) {
+	pv.Resolves = slices.DeleteFunc(pv.Resolves, func(x readmodel.RespondItem) bool {
+		i := slices.IndexFunc(pv.Replies, func(r readmodel.RespondItem) bool { return r.ThreadID == x.ThreadID })
+		if i < 0 || !x.CanSend || !pv.Replies[i].CanSend || pv.Replies[i].Memo {
+			return false
+		}
+		pv.Replies[i].Resolve = true
+		return true
+	})
+}
+
 // readForList reads GitHub once for all of the list.
 func (p *Publish) readForList(ctx context.Context, by actor.Actor, id review.ChangeID) (review.PRRead, outbox.Viewer, error) {
 	if _, err := p.refresh(ctx, by, id); err != nil {
@@ -113,6 +127,7 @@ func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PR
 		respondErr = nil // (it may have rows that cannot be picked, with why)
 	}
 	if respondErr == nil {
+		resolveWithReply(&pv)
 		pv.UnpickBlocked()
 		out.Respond = &pv
 	}
@@ -215,6 +230,7 @@ type listing struct {
 	out  *readmodel.SendList
 	// items are the things to have seen of the rows, by key (push-runs by its own name).
 	items map[string]review.SendItem
+	given map[string]bool // the rows whose last operation the user gave up (gaveUp)
 }
 
 func (l *listing) add(r readmodel.SendRow, it *review.SendItem) {
@@ -473,6 +489,9 @@ func (l *listing) ops() error {
 		o := last[k]
 		op := sendOpOf(o, l.v)
 		op.Replaced = replaced(s, o)
+		if o.State == outbox.Discarded && !op.Replaced {
+			l.gaveUp(k, o)
+		}
 		if !op.Stuck() {
 			continue
 		}
@@ -489,6 +508,27 @@ func (l *listing) ops() error {
 		}
 	}
 	return nil
+}
+
+// gaveUp notes that the user gave up o, the last operation of the row k (StopSending): the
+// row is out until the user puts it in (design.md 2.4), unless what it sends is another by
+// now.
+func (l *listing) gaveUp(k string, o outbox.Op) {
+	i := slices.IndexFunc(l.out.Rows, func(r readmodel.SendRow) bool { return r.Key == k })
+	if i < 0 {
+		return
+	}
+	r := l.out.Rows[i]
+	if r.Wrote.After(o.UpdatedAt) {
+		return
+	}
+	if k == keyPush && l.out.Respond != nil && (o.Respond == nil || o.Respond.HeadOID != l.out.Respond.LocalOID) {
+		return
+	}
+	if l.given == nil {
+		l.given = map[string]bool{}
+	}
+	l.given[k] = true
 }
 
 // replaced reports whether o was thrown away by a later approval that did not take it, with
@@ -611,7 +651,7 @@ func (l *listing) pick() {
 	answered := map[string]bool{}
 	for i := range l.out.Rows {
 		r := &l.out.Rows[i]
-		if r.Kind == readmodel.SendRowRequest || r.Why != nil || r.Memo || !r.AllSeen() {
+		if r.Kind == readmodel.SendRowRequest || r.Why != nil || r.Memo || !r.AllSeen() || l.given[r.Key] {
 			continue
 		}
 		switch r.Kind {
@@ -648,7 +688,7 @@ func (l *listing) pick() {
 			x.Left = l.unanswered(x.Login.String(), answered)
 		}
 		switch {
-		case r.Why != nil:
+		case r.Why != nil, l.given[r.Key]:
 		case r.Op != nil, x.Source == readmodel.SourceEarlier:
 			r.Picked = true
 		case x.Source == readmodel.SourceAgent:
@@ -739,7 +779,9 @@ func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgres
 				return out, err
 			}
 		}
-		out.Ops = append(out.Ops, sendOpOf(o, v))
+		op := sendOpOf(o, v)
+		op.Earlier = !o.ApprovedAt.Equal(out.At)
+		out.Ops = append(out.Ops, op)
 	}
 	slices.SortStableFunc(out.Ops, func(a, b readmodel.SendOp) int { return sendRowOrder(a.Kind) - sendRowOrder(b.Kind) })
 	return out, nil
@@ -948,7 +990,7 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 				return out, err
 			}
 		}
-		if th.ResolveOnSend && !(has && r.Picked) && th.State != review.ThreadResolved {
+		if th.ResolveOnSend && !(has && !r.Memo) && th.State != review.ThreadResolved {
 			out.Rows++
 		}
 	}
