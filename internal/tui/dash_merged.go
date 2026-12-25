@@ -379,7 +379,9 @@ func dashCount(rows []readmodel.DashRow, f dashFilter) int {
 }
 
 func dashCounted(f dashFilter, r readmodel.DashRow) bool {
-	return r.Kind != readmodel.DashResult && r.Kind != readmodel.DashLeft && r.Closed == f.has("closed")
+	// (nor a faint row of a stack: its layer is counted in its own section)
+	return r.Kind != readmodel.DashResult && r.Kind != readmodel.DashLeft && r.Kind != readmodel.DashStackRef &&
+		r.Closed == f.has("closed")
 }
 
 // leftKeys are the items of the keys' line on a row of what is left; without the preview X
@@ -413,10 +415,10 @@ func (k dashCols) mergedLine(c *CrossModel, r readmodel.DashRow, now time.Time, 
 	if tall {
 		ls := k.tallLines(c, r, now, w)
 		tw := max(w-cellWidth(word)-2, 8)
-		head := "  " + fit("#"+itoa(r.Number), max(k.num+1, cellWidth(itoa(r.Number))+1)) + " "
+		head := "  " + c.stackMark(r).first + fit("#"+itoa(r.Number), max(k.num+1, cellWidth(itoa(r.Number))+1)) + " "
 		return []string{stDim.Render(fit(head+oneLine(r.Title), tw)) + "  " + stAdd.Render(word), ls[1]}
 	}
-	s := "  "
+	s := "  " + c.stackMark(r).first
 	if k.repo > 0 {
 		s += fit(c.repoLabel(r.Key, r.Repo), k.repo) + " "
 	}

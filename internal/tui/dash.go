@@ -54,6 +54,9 @@ type DashModel struct {
 	res      map[string]*dashRes
 	resStamp map[string]string // by repository, its store's stamp last read for res
 	canceled map[string]bool
+	// marks are the stacks' lines of the rows as last drawn, by the rows' IDs (dash_stack.go;
+	// nil when none is shown).
+	marks map[string]stackMark
 }
 
 func newDash() *DashModel {
@@ -183,7 +186,8 @@ func (c *CrossModel) dashRows() []readmodel.DashRow {
 	if d.live {
 		c.dashSort(d.sec)
 	}
-	rows := c.dashFiltered(c.dashAll(), d.sec)
+	all := c.dashAll()
+	rows := c.dashFiltered(all, d.sec)
 	readmodel.SortDash(rows, d.sec, d.alt[d.sec])
 	place := make(map[string]int, len(d.order[d.sec]))
 	for i, id := range d.order[d.sec] {
@@ -205,6 +209,16 @@ func (c *CrossModel) dashRows() []readmodel.DashRow {
 	if d.sec == readmodel.DashApprovals {
 		// Each request's results under its row (dash_results.go).
 		rows = c.dashWithResults(rows)
+	} else {
+		// Each stack's rows together whatever the order kept, with the faint rows of its
+		// layers of another section that the condition passes (dash_stack.go).
+		var refs []readmodel.DashRow
+		for _, r := range readmodel.DashStackRefs(all, d.sec) {
+			if c.dashMatch(d.filters[d.sec], r) {
+				refs = append(refs, r)
+			}
+		}
+		rows = readmodel.WithStackRefs(rows, refs)
 	}
 	return rows
 }
@@ -501,6 +515,15 @@ func (c *CrossModel) dashEnterOn(r readmodel.DashRow, want tabKind) tea.Cmd {
 		it.kind, it.mine = itemMine, r.Mine
 	case readmodel.DashPlanned:
 		it.kind, it.plan = itemPlanned, r.Plan
+	case readmodel.DashStackRef:
+		// A layer of another section: the row it stands for (design.md 2.4).
+		if r.Ref == nil || r.Ref.Kind == readmodel.DashStackRef {
+			c.setStatus(tStackRefNoRow.In(c.lang))
+			return nil
+		}
+		cmd := c.dashEnterOn(*r.Ref, want)
+		c.dash.sel[c.dash.sec] = r.ID()
+		return cmd
 	default:
 		return nil
 	}
@@ -674,13 +697,20 @@ func (c *CrossModel) renderDash() string {
 		f := d.filters[d.sec]
 		left = append(left, c.filterBar(dashCount(rows, f), dashCount(all[d.sec], f), lw))
 	}
-	cols := c.dashColumns(rows, lw)
 	local := d.sec == readmodel.DashLocal
+	room, card := c.dashRooms()
+	// The stacks' lines (dash_stack.go): a row of one line says its joint to the row above.
+	d.marks = stackMarks(rows, func(r readmodel.DashRow) bool {
+		return local || !tallRows(room) || r.Kind == readmodel.DashStackRef
+	})
+	// The legend of the stacks' lines, only while one is shown (design-tui.md 2 章) and the
+	// rows have the room to spare.
+	stackLegend := d.marks != nil && room > 3
+	cols := c.dashColumns(rows, lw)
 	var lcols localCols
 	if local {
 		lcols = c.localColumns(rows, lw)
 	}
-	room, card := c.dashRooms()
 	now := c.opt.Now()
 	shown := dashCount(rows, d.filters[d.sec])
 	laneEmpty := ""
@@ -729,9 +759,16 @@ func (c *CrossModel) renderDash() string {
 		}
 		left = append(left, notes...)
 		rowRoom := max(room-len(notes), 1)
+		if stackLegend {
+			rowRoom = max(rowRoom-1, 1) // the stacks' legend takes a line
+		}
 		var items itemLines
 		for _, r := range rows {
 			switch {
+			case r.Kind == readmodel.DashStackRef && local:
+				items.add(c.stackRefLocal(lcols, r, lw))
+			case r.Kind == readmodel.DashStackRef:
+				items.add(c.stackRefLine(cols, r, lw, tall))
 			case r.Kind == readmodel.DashLeft:
 				items.add(c.leftLines(r, now, lw, tall)...)
 			case c.mergedRow(r):
@@ -746,10 +783,14 @@ func (c *CrossModel) renderDash() string {
 		}
 		left = append(left, items.view(&d.off, cur, rowRoom, lw)...)
 	}
-	for len(left) < room+2 {
+	keep := room + 2
+	if stackLegend {
+		keep-- // the stacks' legend, under the marks'
+	}
+	for len(left) < keep {
 		left = append(left, "")
 	}
-	left = left[:room+2]
+	left = left[:keep]
 	order := tDashByUpdate
 	switch {
 	case d.sec == readmodel.DashMine && !d.alt[d.sec], d.sec == readmodel.DashReview && d.alt[d.sec]:
@@ -770,9 +811,16 @@ func (c *CrossModel) renderDash() string {
 		legend, marks = tDashMarksLegend, nil
 	}
 	left = append(left, dimLegend(" "+legend.In(c.lang), marks...))
+	count := tDashCount
+	if d.marks != nil {
+		count = tDashCountStack
+	}
+	if stackLegend {
+		left = append(left, stDim.Render(cut(" "+tStackLegend.In(c.lang), lw)))
+	}
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
 	body := append([]string{sections},
-		panel(tDashCount.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)
+		panel(count.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)
 	if pw > 0 {
 		var prev []string
 		if len(rows) > 0 {
@@ -788,6 +836,8 @@ func (c *CrossModel) renderDash() string {
 // dashCols are the widths of the table's columns (0: not shown).
 type dashCols struct {
 	repo, num, title, who, when, ci, talk, local int
+	// gutter is the cells of the stacks' lines before the rows (dash_stack.go; 0: none).
+	gutter int
 }
 
 // dashColumns fits the columns to w cells: the author goes first on a narrow screen,
@@ -809,8 +859,9 @@ func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
 		// One repository: its name is in the heading (design-dashboard.md 1 章).
 		k.repo = 0
 	}
+	k.gutter = c.stackGutter()
 	fixed := func() int {
-		n := 2 + k.num + 1 + k.when + 1 + k.ci + 1 + k.talk + 1 + k.local
+		n := 2 + k.gutter + k.num + 1 + k.when + 1 + k.ci + 1 + k.talk + 1 + k.local
 		if k.repo > 0 {
 			n += k.repo + 1
 		}
@@ -830,7 +881,7 @@ func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
 }
 
 func (k dashCols) header(l i18n.Lang) string {
-	s := "  "
+	s := "  " + strings.Repeat(" ", k.gutter)
 	if k.repo > 0 {
 		s += fit(tDashColRepo.In(l), k.repo) + " "
 	}
@@ -844,7 +895,7 @@ func (k dashCols) header(l i18n.Lang) string {
 
 // line is row r of the table.
 func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string {
-	s := "  "
+	s := "  " + dimMark(c.stackMark(r).first)
 	if k.repo > 0 {
 		s += fit(c.repoLabel(r.Key, r.Repo), k.repo) + " "
 	}
@@ -860,6 +911,9 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	if bm := dashBaseMoved(c.lang, r); bm != "" {
 		// A base GitHub changed is said after the title too (#367, stacked-prs design-tui.md 2 章).
 		cm = strings.TrimSpace(bm + " " + cm)
+	}
+	if sw := stackWarn(c.lang, r); sw != "" {
+		cm = strings.TrimSpace(sw + " " + cm) // to be stacked again, likewise
 	}
 	if cm != "" && k.title > cellWidth(cm)+8 {
 		// After the title, kept in sight (conv_read.go, agent-watch design-status.md 11.3).
@@ -901,7 +955,8 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		}
 	}
 	nw := max(k.num+1, cellWidth(num))
-	head := "  " + fit(num, nw) + " "
+	sm := c.stackMark(r) // the stack's lines, before the number (dash_stack.go)
+	head := "  " + dimMark(sm.first) + fit(num, nw) + " "
 	right := strings.Join(marks, "  ")
 	tw := max(w-cellWidth(head)-cellWidth(right)-2, 8)
 	line1 := head + fit(title, tw)
@@ -929,8 +984,28 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		meta = append(meta, oneLine(r.Head))
 	}
 	sep := " " + gl().Dot + " "
-	indent, rest := strings.Repeat(" ", cellWidth(head)), strings.Join(meta, sep)
-	if p := c.proposedHead(r, sep); p != "" {
+	indent, rest := "  "+sm.rest+strings.Repeat(" ", cellWidth(head)-2-cellWidth(sm.rest)), strings.Join(meta, sep)
+	p := c.proposedHead(r, sep)
+	if r.Stack != nil {
+		// A row of a stack: where it is in it first, what is to be done about its base last
+		// and kept in sight (dash_stack.go).
+		repo := ""
+		if c.dash != nil && c.dash.oneRepo() == "" {
+			repo = c.repoLabel(r.Key, r.Repo)
+		}
+		ci := ""
+		if m := dashCI(r.Checks); m != "" {
+			ci = "CI " + m
+		}
+		plain, warn := c.stackMeta(r, repo, oneLine(r.Author), ago(c.lang, now, r.Updated), ci, w-cellWidth(indent)-cellWidth(p))
+		line2 := dimMark(indent) + p
+		if warn != "" && plain != "" {
+			plain += sep
+		}
+		line2 += paint(stDim, plain) + paint(stWarn, warn)
+		return []string{cut(line1, w), fitStyled(line2, w)}
+	}
+	if p != "" {
 		return []string{cut(line1, w), fitStyled(indent+p+stDim.Render(rest), w)}
 	}
 	return []string{cut(line1, w), stDim.Render(cut(indent+rest, w))}

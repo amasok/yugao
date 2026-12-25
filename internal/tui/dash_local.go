@@ -52,7 +52,11 @@ var (
 )
 
 // localCols are the widths of section 3's columns (0: not shown).
-type localCols struct{ repo, branch, title, agent int }
+type localCols struct {
+	repo, branch, title, agent int
+	// gutter is the cells of the stacks' lines before the rows (dash_stack.go; 0: none).
+	gutter int
+}
 
 // localColumns fits section 3's columns to w cells: the repository goes first when the
 // title has no room, then the branch; the title and the agent stay.
@@ -66,8 +70,9 @@ func (c *CrossModel) localColumns(rows []readmodel.DashRow, w int) localCols {
 	if c.dash != nil && c.dash.oneRepo() != "" {
 		k.repo = 0 // its name is in the heading
 	}
+	k.gutter = c.stackGutter()
 	title := func() int {
-		n := w - 2 - 1 - k.agent
+		n := w - 2 - k.gutter - 1 - k.agent
 		for _, x := range []int{k.repo, k.branch} {
 			if x > 0 {
 				n -= x + 1
@@ -88,9 +93,9 @@ func (c *CrossModel) localColumns(rows []readmodel.DashRow, w int) localCols {
 // minLocalTitle is the least width of a title before a column is dropped for it.
 const minLocalTitle = 16
 
-// row is the columns' values on a line.
-func (k localCols) row(repo, branch, title, agent string) string {
-	s := "  "
+// row is the columns' values on a line, after mark (a stack's lines; "" when none is shown).
+func (k localCols) row(mark, repo, branch, title, agent string) string {
+	s := "  " + mark
 	if k.repo > 0 {
 		s += fit(repo, k.repo) + " "
 	}
@@ -101,7 +106,7 @@ func (k localCols) row(repo, branch, title, agent string) string {
 }
 
 func (k localCols) header(l i18n.Lang) string {
-	return k.row(tDashColRepo.In(l), tLocalColBranch.In(l), tDashColTitle.In(l), tLocalColAgent.In(l))
+	return k.row(strings.Repeat(" ", k.gutter), tDashColRepo.In(l), tLocalColBranch.In(l), tDashColTitle.In(l), tLocalColAgent.In(l))
 }
 
 // line is row r of the table.
@@ -113,7 +118,11 @@ func (k localCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) strin
 	if title == "" && k.branch == 0 {
 		title = oneLine(r.Head)
 	}
-	return k.row(c.repoLabel(r.Key, r.Repo), oneLine(r.Head), title, c.agentCol(r, now, k.agent))
+	if sw := stackWarn(c.lang, r); sw != "" && k.title > cellWidth(sw)+8 {
+		// To be stacked again: after the title, kept in sight (design-tui.md 2 章).
+		title = fit(title, k.title-cellWidth(sw)-1) + " " + stWarn.Render(sw)
+	}
+	return k.row(dimMark(c.stackMark(r).first), c.repoLabel(r.Key, r.Repo), oneLine(r.Head), title, c.agentCol(r, now, k.agent))
 }
 
 // localUnread is how many of the agents' words of row r the user has not seen: what they
@@ -207,6 +216,8 @@ func (c *CrossModel) localPreview(r readmodel.DashRow, w int, now time.Time) []s
 	}
 	line(state)
 	out = append(out, c.dashTabBar(r, w), "")
+	// The stack's layers and what to do next, over the agent's lines (design-tui.md 2.1).
+	out = append(out, c.stackLines(r, w)...)
 	out = append(out, c.previewAgentLines(r, w, now)...)
 	if !r.Many && r.Drafts > 0 {
 		out = append(out, previewLine(tPrevDrafts.In(l), stYou.Render("✎ "+unreadCount(r.Drafts)), w))

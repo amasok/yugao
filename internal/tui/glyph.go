@@ -44,6 +44,8 @@ type glyphSet struct {
 
 	Rule     string // ─ a line across, and the line of a frame
 	Sep      string // │ between two panes, between columns
+	Tee      string // ├ a row of a stack between two others (dash_stack.go)
+	Loose    string // ┆ a stack's joint that is only a base naming the lower head
 	SepFocus string // ┃ the edge of the pane the keys are on; a draft's bar
 	Bar      string // ▌ the row selected; a quoted line
 	ThinBar  string // ▏ the cursor drawn at the end of a one-line input
@@ -74,7 +76,7 @@ type glyphSet struct {
 var glyphASCII = map[string]string{
 	"╭": ".", "╮": ".", "╰": "'", "╯": "'", "─": "-", "│": "|",
 	"┏": "+", "┓": "+", "┗": "+", "┛": "+", "━": "=", "┃": "#",
-	"┌": ".", "┐": ".", "└": "'", "┘": "'",
+	"┌": ".", "┐": ".", "└": "'", "┘": "'", "├": "+", "┆": ":",
 	"▌": ">", "▏": "|", "█": "#",
 	"●": "*", "○": "o", "◆": "@", "▶": ">", "▼": "v", "■": "#", "□": "-", "·": "-",
 	"…": "...", "⋯": "...",
@@ -103,7 +105,7 @@ func makeGlyphs(ascii bool) *glyphSet {
 		Heavy:  edge("┏", "━", "┓", "┃", "┃", "┗", "━", "┛"),
 		Square: edge("┌", "─", "┐", "│", "│", "└", "─", "┘"),
 
-		Rule: g("─"), Sep: g("│"), SepFocus: g("┃"), Bar: g("▌"), ThinBar: g("▏"), Block: g("█"),
+		Rule: g("─"), Sep: g("│"), Tee: g("├"), Loose: g("┆"), SepFocus: g("┃"), Bar: g("▌"), ThinBar: g("▏"), Block: g("█"),
 
 		New: g("●"), Other: g("○"), Agent: g("◆"), Here: g("▶"), More: g("▼"),
 		Full: g("■"), Empty: g("□"), Dot: g("·"), Ellipsis: g("…"), Waiting: "…",

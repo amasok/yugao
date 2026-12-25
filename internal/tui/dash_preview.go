@@ -151,6 +151,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	if r.Kind == readmodel.DashLeft {
 		return c.leftPreview(r, w, now)
 	}
+	if r.Kind == readmodel.DashStackRef {
+		return c.stackRefPreview(r, w)
+	}
 	l := c.lang
 	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
 	head := c.repoLabel(r.Key, r.Repo)
@@ -165,6 +168,10 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	out = append(out, c.dashTabBar(r, w), "")
 	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
 	tab := c.dashTabFor(r)
+	if tab == tabOverview && r.Section != readmodel.DashApprovals {
+		// The stack's layers and what to do next, under the heading (design-tui.md 2.1).
+		out = append(out, c.stackLines(r, w)...)
+	}
 	if tab == tabOverview && c.mergedRow(r) {
 		out = append(out, c.mergedLines(r, w, now)...)
 	}
