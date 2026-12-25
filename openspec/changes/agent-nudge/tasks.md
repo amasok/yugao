@@ -11,12 +11,12 @@
 ## 1. 設定・貼る口・判断 (design.md 1〜5・8 章、design-agents.md。大きめの中)
 
 - [x] 1.1 design.md 8 章を、使い捨ての herdr のセッションで確かめ、結果を design.md に書く。**貼った文字が確認の画面の答えになるなら、4.3 のとおりに直して利用者に確かめ直すまで進まない。**`sbx` を確かめられなければ「未確認」のまま使い方の文書にも書く
-- [ ] 1.2 `internal/settings/settings.go`: `AgentConfig.Notify`・`Terminal` と値、`NotifyRefused` (段 3 までは、`"rex"` と書いたときも、省いて rex の中にいるときも「rex はまだ使えません」と出し、貼る手段が無いときと同じにする)。`internal/config`: 値の誤り・持ち主と書き込み権。`internal/wire/agent_notify.go` (新): `settingsOutside` と、端末の見分け (design-agents.md 1.1)
-- [ ] 1.3 `internal/herdr` (新): サーバーの場所・一覧 3 つ・状態・前面のプログラム・貼る・貼って送る、時間切れ・上限・エラーの種類。`TestMain`、`internal/testguard`、CLAUDE.md の表、`internal/archtest/rules_test.go`
-- [ ] 1.4 `internal/approvalkey/agenttargets.go` (新): `agent-targets.json` の読み書き・忘れる・上限 (変更ごと)
-- [ ] 1.5 `internal/app/nudge.go` (新): `AgentPanes` の口、文を作る、2 章の判断、4.3 の判断、相手の決め方と yugao の場所 (design-agents.md 1 章・1.1)、手がすくまでの待ち (同 2 章)。渡したあとに待ちが中身を受け取ったかの読み (`Watch.Ended`・`Idle`)。`internal/approvalkey/agentwatch.go` の `key` に `Via` と画面、記録に画面とソケットと最後に受け取った時刻 (`internal/wire/agent_watch.go` が `HERDR_*` を読む) (表示では、同じ書き手・同じ範囲の行を今までどおり 1 つにまとめる)
-- [ ] 1.6 `internal/archtest`: 貼る口を渡してよい入り口は TUI だけ
-- [ ] 1.7 テスト: design.md 9 章の「画面」のほかと、design-agents.md 3 章
+- [x] 1.2 `internal/settings/settings.go`: `AgentConfig.Notify`・`Terminal` と値、`NotifyRefused` (段 3 までは、`"rex"` と書いたときも、省いて rex の中にいるときも「rex はまだ使えません」と出し、貼る手段が無いときと同じにする)。`internal/config`: 値の誤り・持ち主と書き込み権。`internal/wire/agent_notify.go` (新): `settingsOutside` と、端末の見分け (design-agents.md 1.1)
+- [x] 1.3 `internal/herdr` (新): サーバーの場所・一覧 3 つ・状態・前面のプログラム・貼る・貼って送る、時間切れ・上限・エラーの種類。`TestMain`、`internal/testguard`、CLAUDE.md の表、`internal/archtest/rules_test.go`
+- [x] 1.4 `internal/approvalkey/agenttargets.go` (新): `agent-targets.json` の読み書き・忘れる・上限 (変更ごと)
+- [x] 1.5 `internal/app/nudge.go` (新): `AgentPanes` の口、文を作る、2 章の判断、4.3 の判断、相手の決め方と yugao の場所 (design-agents.md 1 章・1.1)、手がすくまでの待ち (同 2 章)。渡したあとに待ちが中身を受け取ったかの読み (`Watch.Ended`・`Idle`)。`internal/approvalkey/agentwatch.go` の `key` に `Via` と画面、記録に画面とソケットと最後に受け取った時刻 (`internal/wire/agent_watch.go` が `HERDR_*` を読む) (表示では、同じ書き手・同じ範囲の行を今までどおり 1 つにまとめる)
+- [x] 1.6 `internal/archtest`: 貼る口を渡してよい入り口は TUI だけ
+- [x] 1.7 テスト: design.md 9 章の「画面」のほかと、design-agents.md 3 章
 
 終わり: 偽の `herdr` で、渡した変更から引数まで届く。画面は変わらない。
 
