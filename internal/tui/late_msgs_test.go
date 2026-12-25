@@ -140,6 +140,7 @@ var lateMsgs344 = map[string]struct {
 	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},
 	"dashCanceledMsg": {byAny, "a request's cancelling is said anywhere"},
 	"leftDoneMsg":     {byAny, "a cleaning up is said anywhere"},
+	"followLeftMsg":   {byAny, "a merge's end is said anywhere, with its repository"},
 	"movedMsg":        {byAny, "a cleaning up is said anywhere"},
 
 	// Messages around another: what is inside is held against its own place too.

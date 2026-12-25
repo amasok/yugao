@@ -164,7 +164,7 @@ A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](t
 The layers of a GitHub stack are merged together from the bottom with one request (REST, `PUT /repos/{owner}/{repo}/pulls/{number}/merge-async`; [tui.md](tui.md#merging-a-github-stack)).
 
 - The approval's fingerprint has the stack's number, and the number, node id, branch, head and change of every layer that goes in.
-- Before asking, the order of the layers, their heads, their base and that they are open are read again from GitHub. If any is not as approved, nothing is asked and the operation is held (when only the base changed, the approval is dropped). If all went in already with the approved heads, it is done without asking.
+- Before asking, the order of the layers, their heads, their base and that they are open are read again from GitHub. If any is not as approved, nothing is asked and the operation is held (when only the base changed, the approval is dropped). When the answer to an earlier request was lost, GitHub may be merging: the operation is then not held but `waiting`, and the PRs tell what became of it (it fails when nothing went in after 10 minutes). If all went in already with the approved heads, it is done without asking.
 - Once asked, the operation is `waiting` (GitHub is merging) and the result is looked at. When the answer is lost or the TUI is closed, the look goes on or the PRs are read again: it is never asked for twice.
 - When another merge request is under way, it is taken over only if its head and method are the same and it does not bypass the protection rules. Otherwise the operation fails.
 - Once merged, the changes of the layers that went in are closed. When GitHub refuses, none is closed, and the operation fails with why.

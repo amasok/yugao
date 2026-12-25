@@ -214,8 +214,11 @@ func StackCheck(p MergePayload, s StackState) (r Report, decided bool) {
 	if s.Number != p.Stack || s.Base != p.BaseBranch || !s.Whole {
 		return moved(tStackOther.In(l))
 	}
-	// The layers merged before stay in the stack, under those left.
-	left := slices.DeleteFunc(slices.Clone(s.Pulls), func(x StackPull) bool { return x.State == "MERGED" })
+	// The layers merged or closed before stay in the stack, and the screen leaves them out;
+	// a closed one of p's is told below.
+	left := slices.DeleteFunc(slices.Clone(s.Pulls), func(x StackPull) bool {
+		return x.State == "MERGED" || x.State != "OPEN" && !slices.ContainsFunc(p.Layers, func(l MergeLayer) bool { return l.PRNodeID == x.NodeID })
+	})
 	if len(left) < len(p.Layers) {
 		return moved(tStackOther.In(l))
 	}

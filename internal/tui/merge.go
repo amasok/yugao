@@ -259,6 +259,9 @@ func mergeEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
 	if ms, ok := v.(*mergeView); ok {
 		if msg.err == nil && ms.pv.Stack != nil {
 			ms.asked, ms.off = true, 0 // it stays until GitHub is done (mergeWaited)
+			// Waited for closely whatever else waits, and sent again after a send on its way
+			// that may have begun before the approval.
+			m.followed, m.sendAgain = false, m.sending
 		} else {
 			m.drop(ms)
 		}

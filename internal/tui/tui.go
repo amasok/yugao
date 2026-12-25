@@ -247,6 +247,7 @@ type Model struct {
 	// following: the merges GitHub is at are waited for; followed: that was given up, and
 	// they are looked at once a minute, next when followDue's timer ends (merge_stack.go).
 	following, followed, followDue bool
+	sendAgain                      bool // once the send on its way ends
 	// branches: how GitHub's branches of the merges just made went, said with the cleanup.
 	branches []readmodel.CleanupChange
 	// merged is the merge approved here till it is sent, card its card then, and cleaned what

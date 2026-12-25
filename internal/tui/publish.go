@@ -271,7 +271,15 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	} else {
 		m.sending = false
 	}
-	waited := m.mergeWaited(msg)
+	var again tea.Cmd
+	if m.sendAgain && !msg.follow {
+		m.sendAgain = false
+		again = m.send() // (its end is what closes the screen of a merge asked)
+	}
+	waited := len(msg.res.Waiting) > 0
+	if again == nil {
+		m.mergeWaited(msg)
+	}
 	m.cardOf(msg.res)
 	// Whether this send said something: the line before it is kept when it did not, and
 	// the revocations not recorded are never joined to it (#237).
@@ -328,7 +336,7 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.status, m.isErr = prev, prevErr
 	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
-	cmds := []tea.Cmd{m.reload(), m.followMerges(msg)}
+	cmds := []tea.Cmd{m.reload(), m.followMerges(msg), again}
 	if len(msg.res.Merged) > 0 && m.opt.Cleanup != nil {
 		// How GitHub's branch went is said with what is cleaned up here.
 		m.branches = append(m.branches, msg.res.Branches...)

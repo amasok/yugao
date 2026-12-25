@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -58,6 +59,8 @@ var (
 	tMergeWaitingEsc  = i18n.New("esc で閉じても、結果は裏で見続けます", "close it with esc: the result is still waited for")
 	tMergeWaitingKeys = i18n.New("esc 閉じる (結果は裏で見続けます)", "esc close (the result is still waited for)")
 	tMergedNumbers    = i18n.New("%s を merge しました", "merged %s")
+	tMergeLeftSays    = i18n.New("%s: %s", "%s: %s")
+	tMergeLeftWaits   = i18n.New("%s: GitHub がまだ merge しています。次に開いたときに続きを見ます", "%s: GitHub is still merging. The result is looked at when the repository is opened next")
 
 	// Of a layer another one is only based on.
 	tMergeUpperStays = i18n.New("・ 上の #%d は開いたまま残ります", "· #%d above stays open")
@@ -106,8 +109,8 @@ func (m *Model) followMerges(msg sendMsg) tea.Cmd {
 
 // mergeWaited closes the screen of a merge asked of GitHub that msg says waits no more, or
 // that was waited for closely as long as it is, or that failed to be sent or looked at (the
-// overview says where it is). It reports whether one waits still.
-func (m *Model) mergeWaited(msg sendMsg) bool {
+// overview says where it is).
+func (m *Model) mergeWaited(msg sendMsg) {
 	res := msg.res
 	gaveUp := msg.err != nil || msg.follow && len(res.Merged) == 0 && res.Stopped == ""
 	for _, v := range slices.Clone(m.stack) {
@@ -119,7 +122,43 @@ func (m *Model) mergeWaited(msg sendMsg) bool {
 			m.drop(ms)
 		}
 	}
-	return len(res.Waiting) > 0
+}
+
+// followLeftMsg is what came of the merges waited for after their repository's screen was
+// left (followLeft); repo is its owner/name.
+type followLeftMsg struct {
+	repo string
+	res  readmodel.SendResult
+	err  error
+}
+
+// followLeft goes on waiting (two minutes at most, as FollowMerges) for the merges GitHub is
+// at when the screen in of a repository gone into is left, and closes its store after. nil:
+// there is none, and closing is the caller's to call.
+func (c *CrossModel) followLeft(in *Model, closing func() error) tea.Cmd {
+	if !in.following && !in.followed || closing == nil {
+		return nil
+	}
+	ctx, p, repo := c.ctx, in.opt.Publish, in.opt.Scope
+	return func() tea.Msg {
+		res, err := p.FollowMerges(ctx)
+		return followLeftMsg{repo: repo, res: res, err: errors.Join(err, closing())}
+	}
+}
+
+func (c *CrossModel) gotFollowLeft(msg followLeftMsg) tea.Cmd {
+	l, repo := c.lang, oneLine(msg.repo)
+	switch {
+	case msg.err != nil:
+		c.setErr(msg.err)
+	case msg.res.Stopped != "":
+		c.setErr(i18n.Errorf(tMergeLeftSays, repo, oneLine(msg.res.Stopped)))
+	case len(msg.res.Merged) > 0:
+		c.setStatus(tMergeLeftSays.F(l, repo, mergedLine(l, msg.res)))
+	case len(msg.res.Waiting) > 0:
+		c.setStatus(tMergeLeftWaits.F(l, repo))
+	}
+	return c.loadReg()
 }
 
 // mergedLine says what res merged: by their numbers when it is more than one.

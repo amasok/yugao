@@ -297,35 +297,46 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 
 // sendStack sends j's operation, the merge of a stack's layers (design-github.md 3.3),
 // verified by sendOne: done already, it is recorded; not what was approved, nothing is
-// asked; else GitHub is asked once.
+// asked; else GitHub is asked once. One that may have been asked for before (no answer was
+// read) is never held for what changed since: GitHub may be at it, so it waits, and the pull
+// requests tell what became of it (3.4).
 func (p *sender) sendStack(ctx context.Context, j sendJob) (bool, string, error) {
 	o, res := j.v.Op(), j.res
 	ap := *o.Merge
+	differs := func(r outbox.Report) (bool, string, error) {
+		if o.Verify && (r.Outcome == outbox.Moved || r.Outcome == outbox.BaseMoved) {
+			r = outbox.Report{Outcome: outbox.Asked, Message: r.Message}
+		}
+		return p.finish(ctx, o, r, res)
+	}
 	st := p.remote.StackState(ctx, j.v)
 	if st.Failed != nil {
-		return p.finish(ctx, o, *st.Failed, res)
+		return differs(*st.Failed)
 	}
 	if r, done := outbox.StackMerged(ap, st); done {
 		return p.finish(ctx, o, r, res)
+	}
+	if !outbox.LayersMatch(o) || outbox.MergeDigest(ap, o.Viewer.ID) != o.Digest {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: outbox.ErrBadSignature.Error()}, res)
 	}
 	cur, why, err := p.stackNow(ctx, o)
 	if err != nil {
 		return false, "", err
 	}
 	if why != "" {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: why}, res)
+		return differs(outbox.Report{Outcome: outbox.Moved, Message: why})
 	}
-	if outbox.MergeDigest(cur, o.Viewer.ID) != o.Digest || outbox.MergeDigest(ap, o.Viewer.ID) != o.Digest {
-		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: changedAfter(joined(outbox.MergeChanges(ap, cur)))}, res)
+	if outbox.MergeDigest(cur, o.Viewer.ID) != o.Digest {
+		return differs(outbox.Report{Outcome: outbox.Moved, Message: changedAfter(joined(outbox.MergeChanges(ap, cur)))})
 	}
-	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
-		return done, msg, err
+	if r := p.viewerNow(ctx, o); r != nil {
+		return differs(*r)
 	}
 	if r, moved := outbox.StackCheck(ap, st); moved {
 		if r.Outcome == outbox.BaseMoved && o.Tried() {
-			r.Outcome = outbox.Moved // it may have reached GitHub: not thrown away
+			r.Outcome = outbox.Moved // it was sent once: not thrown away
 		}
-		return p.finish(ctx, o, r, res)
+		return differs(r)
 	}
 	return p.sendNow(ctx, j, o)
 }
@@ -334,9 +345,6 @@ func (p *sender) sendStack(ctx context.Context, j sendJob) (bool, string, error)
 // longer what may be merged.
 func (p *sender) stackNow(ctx context.Context, o outbox.Op) (cur outbox.MergePayload, why string, err error) {
 	l := i18n.Default()
-	if !outbox.LayersMatch(o) {
-		return cur, outbox.ErrBadSignature.Error(), nil
-	}
 	cur = *o.Merge
 	cur.Layers = nil
 	var cs []review.Change
@@ -408,9 +416,14 @@ func (p *sender) askStack(ctx context.Context, v outbox.Verified) outbox.Report 
 	return outbox.Report{Outcome: outbox.Asked}
 }
 
-// queueGrace is how long after GitHub was asked the pull requests may not say yet what
-// became of it, for a merge with no request to ask after.
-const queueGrace = time.Minute
+// How long the pull requests may not say yet what became of a merge GitHub no longer tells
+// of: goneGrace, of a request it had and forgot (24 hours after its last change);
+// unknownGrace, of one with no id to ask after (the answer was lost, or it went to the merge
+// queue), which GitHub may still be at.
+const (
+	goneGrace    = time.Minute
+	unknownGrace = 10 * time.Minute
+)
 
 // lookAsked looks once at each operation that waits for GitHub, and ends those of which the
 // pull requests say what became (design-github.md 3.3 の 4・5, 3.4). What cannot be read
@@ -475,6 +488,10 @@ func (p *sender) whatCame(ctx context.Context, v outbox.Verified) (r outbox.Repo
 	if o.RequestRef != "" {
 		a = gh.AskedMerge(ctx, v)
 	}
+	grace := goneGrace
+	if o.RequestRef == "" {
+		grace = unknownGrace
+	}
 	queued := tStackQueued.In(i18n.Default())
 	if a.Failed == nil {
 		switch a.Status {
@@ -500,7 +517,7 @@ func (p *sender) whatCame(ctx context.Context, v outbox.Verified) (r outbox.Repo
 		return r, "", false // the pull requests do not say so yet
 	case outbox.StackQueued(ap, st):
 		return r, queued, false
-	case p.now().Sub(o.UpdatedAt) < queueGrace: // (a look does not move it)
+	case p.now().Sub(o.UpdatedAt) < grace: // (a look does not move it)
 		return r, o.Result.Message, false
 	}
 	return outbox.StackEnd(ap, st, ""), "", true

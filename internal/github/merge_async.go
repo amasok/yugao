@@ -141,17 +141,13 @@ func (c *Client) AskMerge(ctx context.Context, a MergeAsk) (AsyncMerge, error) {
 		}
 		return AsyncMerge{}, err
 	}
-	out, d, err := c.asyncMerge(got)
+	// Taken (202) or over (200): what was asked just now, whatever else the answer has.
+	out, _, err := c.asyncMerge(got)
 	if err != nil {
 		return AsyncMerge{}, err
 	}
-	if out.Status == MergePending {
-		if out.UUID == "" {
-			return AsyncMerge{}, &APIError{Status: got.Status, Message: "GitHub gave no id of the merge asked"}
-		}
-		if !d.is(a) {
-			return AsyncMerge{}, &MergeInProgressError{}
-		}
+	if out.Status == MergePending && out.UUID == "" {
+		return AsyncMerge{}, &APIError{Status: got.Status, Message: "GitHub gave no id of the merge asked"}
 	}
 	return out, nil
 }

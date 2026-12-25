@@ -863,6 +863,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotLeftAsk(msg)
 	case leftDoneMsg:
 		return c, c.gotLeftDone(msg)
+	case followLeftMsg:
+		return c, c.gotFollowLeft(msg)
 	case crossTickMsg:
 		return c, tea.Batch(c.watch(), c.readWatches(), c.tick())
 	case crossWatchMsg:
@@ -1341,11 +1343,12 @@ func (c *CrossModel) leave() tea.Cmd {
 	if c.inner == c.here {
 		return c.leaveHere()
 	}
+	follow := c.followLeft(c.inner, c.innerClose)
 	c.innerCancel()
 	if c.unsaid.text != "" {
 		c.setStatus("") // (of before it was gone into)
 	}
-	if c.innerClose != nil {
+	if c.innerClose != nil && follow == nil {
 		if err := c.innerClose(); err != nil {
 			c.setErr(err)
 		}
@@ -1354,7 +1357,7 @@ func (c *CrossModel) leave() tea.Cmd {
 	c.sayUnsaid()
 	c.gen++
 	c.resumeBG()
-	return tea.Batch(c.loadReg(), c.othersIfUnread())
+	return tea.Batch(c.loadReg(), c.othersIfUnread(), follow)
 }
 
 // othersIfUnread reads the others' pull requests when their first reading was stopped by

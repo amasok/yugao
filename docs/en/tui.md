@@ -1056,7 +1056,7 @@ When the change's PR is a layer of a GitHub stack (stacked PRs), `M` opens a scr
 
 - `K` puts one more layer in, `J` one fewer. No layer between is skipped. Layers above one whose approval or checks are not ready cannot go in; the layer says why. At most 10 at once.
 - Only your own PRs taken in to yugao can go in. When a layer below is another person's or not taken in, the screen does not open and says why.
-- Approving with `y` asks GitHub once. All of the chosen layers go in, or none does. Until the result is known it says "GitHub is merging…". Closing it with `esc` does not stop it: the result is still waited for while the TUI is open, and looked at again the next time it is opened. yugao cannot cancel a merge once it was asked for.
+- Approving with `y` asks GitHub once. All of the chosen layers go in, or none does. Until the result is known it says "GitHub is merging…". Closing it with `esc` does not stop it: the result is still waited for while the repository is open, and for up to two minutes after you go back to the list of repositories, which then says it. When it takes longer or the TUI is closed, it is looked at again the next time the repository is opened. yugao cannot cancel a merge once it was asked for.
 - While it waits, no reply or other merge can be approved on the changes going in, and they cannot be closed. Other changes work as usual.
 - The worktrees and the branches (here and on GitHub) stay: remove them by hand when they are not needed.
 - It is approved in the TUI only (not in `yugao web`, and not in a group of approvals).

@@ -1003,17 +1003,25 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 // checkViewer checks the token's account is the one o was approved as: stop, o is finished
 // with why not.
 func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.SendResult) (stop, done bool, msg string, err error) {
+	r := p.viewerNow(ctx, o)
+	if r == nil {
+		return false, false, "", nil
+	}
+	done, msg, err = p.finish(ctx, o, *r, res)
+	return true, done, msg, err
+}
+
+// viewerNow is why the token's account is not told to be the one o was approved as (nil: it
+// is).
+func (p *sender) viewerNow(ctx context.Context, o outbox.Op) *outbox.Report {
 	viewer, err := p.reads.Viewer(ctx)
 	switch {
 	case err != nil:
-		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}, res)
-		return true, done, msg, err
+		return &outbox.Report{Outcome: outbox.NotSent, Message: termsafe.ErrorText(err).String()}
 	case viewer.ID != o.Viewer.ID:
-		done, msg, err := p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
-			Message: viewerChanged(o.Viewer.Login, viewer.Login)}, res)
-		return true, done, msg, err
+		return &outbox.Report{Outcome: outbox.Moved, Message: viewerChanged(o.Viewer.Login, viewer.Login)}
 	}
-	return false, false, "", nil
+	return nil
 }
 
 // signLink signs the link of the change to the pull request its create just made, in the
