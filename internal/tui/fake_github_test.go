@@ -479,6 +479,31 @@ func outboxState(c *fakeChange) (again, blocked bool) {
 	return again, false
 }
 
+// toSend is what c's synced pull request has to send, as app's sendCount counts it, of what
+// a fakeHub has: a merge on its way, else a head that is not GitHub's and the reviewers to
+// ask again.
+func (c *fakeChange) toSend() readmodel.SendCount {
+	var n readmodel.SendCount
+	for _, o := range c.ov.Outbox {
+		if o.State == string(outbox.Pending) || o.State == string(outbox.Sending) {
+			n.Active = true
+			n.All++
+		}
+	}
+	if n.Active || c.ov.PR == nil {
+		return n
+	}
+	if c.ov.PR.GitHubHeadOID != c.ov.HeadOID {
+		n.Rows++
+	}
+	for _, r := range c.ov.PR.Reviewers {
+		if r.Insider && !r.Requested && (r.State == "CHANGES_REQUESTED" || r.State == "COMMENTED") {
+			n.Rows++
+		}
+	}
+	return n
+}
+
 // mergeWhy is what keeps c's pull request d from being merged, the warning of the screen
 // and the methods allowed: the screen's and the overview's.
 func (c *fakeChange) mergeWhy(d fakegithub.ReviewData) (why []string, warn string, methods []string) {

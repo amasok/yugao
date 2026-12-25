@@ -81,9 +81,9 @@ type hereSender struct {
 	preps atomic.Int32 // the confirmations of the replies prepared (S)
 }
 
-func (p *hereSender) PrepareRespond(context.Context, actor.Actor, string, bool) (readmodel.RespondPreview, error) {
+func (p *hereSender) SendList(context.Context, actor.Actor, string) (readmodel.SendList, error) {
 	p.preps.Add(1)
-	return readmodel.RespondPreview{}, errors.New("not prepared here")
+	return readmodel.SendList{}, errors.New("not prepared here")
 }
 
 func (p *hereSender) Send(context.Context) (readmodel.SendResult, error) {

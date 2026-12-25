@@ -171,7 +171,7 @@ func artFixture(t *testing.T, w, h int, lang i18n.Lang, items ...readmodel.Artif
 func settle(m *Model, cmd tea.Cmd) {
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case trackedMsg, doneMsg, artifactsMsg, artifactEditMsg, overviewMsg, syncMsg, confirmReadMsg, confirmDoneMsg, sendMsg:
+		case trackedMsg, doneMsg, artifactsMsg, artifactEditMsg, overviewMsg, syncMsg, confirmReadMsg, confirmDoneMsg, sendMsg, sendListMsg, sendViewMsg, sendAllMsg:
 			_, next := m.Update(msg)
 			settle(m, next)
 		}

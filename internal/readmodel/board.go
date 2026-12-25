@@ -83,6 +83,8 @@ type Overview struct {
 	// suggests withdrawing and the user has not answered (#318, openspec/changes/archive/
 	// 2026-12-24-withdraw-accepted design.md 6 章), as the screen to send counts them.
 	Suggested int `json:"-"`
+	// ToSend counts what one's own pull request has to send (#419), the TUI's tabs' number.
+	ToSend SendCount `json:"-"`
 	// TextTitle, TextBody and TextBase are, of one's own change, the title and body its
 	// threads about them are on (the proposal's of rewriting them, else GitHub's, else the
 	// change's; openspec/changes/archive/2026-12-23-body-threads design.md 3.1) and their digest, of the same

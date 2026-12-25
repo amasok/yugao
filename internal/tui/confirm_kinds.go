@@ -64,13 +64,13 @@ func init() {
 		}, func(l i18n.Lang, pv readmodel.AlignBasePreview) string {
 			return tAlignGist.F(l, pv.Number, oneLine(pv.From), oneLine(pv.To))
 		}).through(alignFlow()),
-		// In no group either (#387): its screen is of one proposal, opened by the proposal's
-		// name from the artifacts' screen (prepareArtifact) and not by this entry, which refuses.
+		// In no group either (#387), and with no screen of its own: it is a row of what to
+		// send (send.go). This entry refuses it.
 		readmodel.ScreenArtifact: kindOf(tArtifactKind, func(context.Context, *Model, string, bool) (readmodel.ArtifactPreview, error) {
 			return readmodel.ArtifactPreview{}, app.ErrArtifactByName
 		}, func(l i18n.Lang, pv readmodel.ArtifactPreview) string {
 			return tArtifactGist.F(l, pv.Number, oneLine(pv.Name))
-		}).through(artifactFlow()),
+		}),
 	}
 }
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -34,7 +35,11 @@ var (
 // them, at most one of a kind for each change (of an artifact: for each name), and the group
 // they are shown as, if any.
 type SendSelection struct {
-	Screens  []readmodel.Screen
+	Screens []readmodel.Screen
+	// TakenOut is a screen to respond of a change of Screens, nothing of which is approved:
+	// the drafts the user took out of it become local memos with the approval
+	// (readmodel.SendList.TakenOut; nil: none).
+	TakenOut *readmodel.RespondPreview
 	GroupID  string // "": none
 	GroupRev int
 }
@@ -201,6 +206,9 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 					}
 				}
 			}
+			if err := settleTakenOut(tx, sel.TakenOut, plans, in.now); err != nil {
+				return err
+			}
 			if len(marks) == 0 {
 				return nil
 			}
@@ -217,6 +225,34 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 		return nil, err
 	}
 	return ops, p.syncLinks(ctx, by, plans)
+}
+
+// settleTakenOut sets aside the drafts the user took out of pv (nil: none), nothing of which
+// is approved while something else of its change is: ErrChanged when that is not so.
+func settleTakenOut(tx Tx, pv *readmodel.RespondPreview, plans []groupPlan, now time.Time) error {
+	if pv == nil {
+		return nil
+	}
+	var of review.ChangeID
+	for _, gp := range plans {
+		if string(gp.change) != pv.ChangeID {
+			continue
+		}
+		if gp.kind == readmodel.ScreenRespond {
+			return ErrChanged
+		}
+		of = gp.change
+	}
+	if of == "" {
+		return ErrChanged
+	}
+	picks := respondPicks(*pv, true)
+	for id, in := range picks {
+		if in {
+			delete(picks, id) // (nothing is put in by a screen not approved)
+		}
+	}
+	return settleDrafts(tx, of, picks, now)
 }
 
 // onePlanEach is ErrChanged when a screen is there twice, or when a change is linked to a

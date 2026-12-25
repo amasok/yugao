@@ -154,6 +154,10 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			return err
 		},
 		"PrepareTogether": func() error { _, err := pb.PrepareTogether(ctx, by, "c", readmodel.ScreenEdit); return err },
+		"SendList":        func() error { _, err := pb.SendList(ctx, by, "c"); return err },
+		"SendProgress":    func() error { _, err := pb.SendProgress(ctx, by, "c"); return err },
+		"PushDiff":        func() error { _, err := pb.PushDiff(ctx, by, "c", "a", "b"); return err },
+		"StopSending":     func() error { _, err := pb.StopSending(ctx, by, "c", "op"); return err },
 		"Create":          func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {

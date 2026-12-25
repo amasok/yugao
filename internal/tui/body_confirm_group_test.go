@@ -265,14 +265,14 @@ func TestBodyFromOverviewThroughE(t *testing.T) {
 		t.Fatalf("c says %q on %T", m.status, m.top())
 	}
 	hand(m, pressing(m, "E"))
-	if !onTop[*editView](m) {
+	if v := toSendOf(m); v == nil || v.sel != sendEditKey {
 		t.Fatalf("E is on %T: %q", m.top(), m.status)
 	}
 	pressing(m, "c")
 	theBody(t, m)
 	wantLines(t, screenOf(m), "題と本文 ─ ", "PR のあと")
 	hand(m, pressing(m, "esc"))
-	if !onTop[*editView](m) || rec.reads != 2 || confirmsSent(rec) != 0 {
+	if !onTop[*sendView](m) || rec.reads != 2 || confirmsSent(rec) != 0 {
 		t.Errorf("back on %T after %d readings", m.top(), rec.reads)
 	}
 }

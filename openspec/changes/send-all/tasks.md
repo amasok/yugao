@@ -38,13 +38,13 @@
 
 ## 4. 画面: 自分の PR (design.md 2・3 章、design-entry.md 1・2・4 章。大)
 
-- [ ] 4.1 `internal/readmodel/send.go`: `SendList`・`SendItem` (種類・何・書き手・状態・中身・注意・選べないわけ)。`internal/app/send_list.go`: 種類ごとの Prepare から 1 つの一覧を作る (GitHub の読みは 1 回にまとめる)
-- [ ] 4.2 `internal/tui/send.go` (一覧)・`send_item.go` (中身)・`send_progress.go` (進み具合と残り)・`send_keys.go`・`text_send.go`。`confirm_flow.go` の 1 秒・貼り付け・busy の守りを使う
-- [ ] 4.3 どこからでも `S`: `publish.go` の `publishOverviewKey` から `openSend` を出し、`tabs.go` の `tabsView.key`・`thread.go`・`bodyview.go`・`artifacts.go` から呼ぶ。`esc` で元の場所 (`motion.go` の履歴)。`E` と artifacts の `enter` の近道
-- [ ] 4.3b タブの右の数: `tabs.go` の `bar`・`tabCounts`、縮め方 (design-entry.md 2 章)
-- [ ] 4.4 `pr-artifacts` の仕様 (「artifact を付ける確かめの画面」「…開かないとき」) が取り込まれていれば、この変更の `specs/` に MODIFIED で足す (まだなら、取り込みを先にする)。自分の PR から `sendall.go`・`edit.go`・`artifact_confirm.go` の確認の画面を外す
-- [ ] 4.5 `p` の見せ方 (design.md 2.6)、注意 (3.4)、`moved_keys.go`・`key_table.go`・`help_text.go`
-- [ ] 4.6 テスト: design-approve.md 6 章の「画面」。5 つのタブとスレッドで `S` → `esc` で同じ行に戻る、入力欄では字になる、数が 0・見ていない・保留・幅 60/80/120 の描画。勧められたレビュアーの初めのチェック (GitHub で draft・draft でない・開いている間に変わったとき)
+- [x] 4.1 `internal/readmodel/send.go`: `SendList`・`SendItem` (実装の名前は `SendRow`。種類・何・書き手・状態・中身・注意・選べないわけ)。`internal/app/send_list.go`: 種類ごとの Prepare から 1 つの一覧を作る (GitHub の読みは 1 回にまとめる)
+- [x] 4.2 `internal/tui/send.go` (一覧)・`send_item.go` (中身)・`send_progress.go` (進み具合と残り)・`send_keys.go`・`text_send.go`。`confirm_flow.go` の 1 秒・貼り付け・busy の守りを使う
+- [x] 4.3 どこからでも `S`: `publish.go` の `publishOverviewKey` から `openSend` を出し、`tabs.go` の `tabsView.key`・`thread.go`・`bodyview.go`・`artifacts.go` から呼ぶ。`esc` で元の場所 (`motion.go` の履歴)。`E` と artifacts の `enter` の近道
+- [x] 4.3b タブの右の数: `tabs.go` の `bar`・`tabCounts`、縮め方 (design-entry.md 2 章)
+- [x] 4.4 `pr-artifacts` の仕様 (「artifact を付ける確かめの画面」「…開かないとき」) が取り込まれていれば、この変更の `specs/` に MODIFIED で足す (まだなら、取り込みを先にする)。自分の PR から `sendall.go`・`edit.go`・`artifact_confirm.go` の確認の画面を外す
+- [x] 4.5 `p` の見せ方 (design.md 2.6)、注意 (3.4)、`moved_keys.go`・`key_table.go`・`help_text.go`
+- [x] 4.6 テスト: design-approve.md 6 章の「画面」。5 つのタブとスレッドで `S` → `esc` で同じ行に戻る、入力欄では字になる、数が 0・見ていない・保留・幅 60/80/120 の描画。勧められたレビュアーの初めのチェック (GitHub で draft・draft でない・開いている間に変わったとき)
 
 終わり: 自分の PR の全部が `S` → `y` 1 回で送れる。`E` は同じ画面を開く。
 

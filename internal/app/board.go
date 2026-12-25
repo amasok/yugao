@@ -181,6 +181,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb = latestOps(s)
 		if viewer.IsUser() {
+			if out.ToSend, err = sendCount(tx, v, s, !q.noArtifacts); err != nil {
+				return err
+			}
 			told, err := withdrawnTold(tx, c, s.all)
 			if err != nil {
 				return err

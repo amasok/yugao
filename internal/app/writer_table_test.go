@@ -30,6 +30,7 @@ var writerTable = []struct{ answers, rows string }{
 		Cross.CheckRepoWorktrees Cross.Register Cross.SetRepoWorktrees Cross.SetWorktrees Cross.Unregister
 		FastForward.PrepareFastForward FastForward.RunFastForward
 		Publish.ApproveAll Publish.Discard Publish.LookupReviewer Publish.PrepareTogether Publish.Retry
+		Publish.PushDiff Publish.SendList Publish.SendProgress Publish.StopSending
 		Publish.ApproveArtifact Publish.DiscardArtifact Publish.PrepareArtifact Publish.RetryArtifact
 		Review.AcceptFix Review.AcceptPlan Review.AcceptRewrite Review.AcceptSeen Review.Cancel Review.Close
 		Review.DeleteDraft Review.DeleteReply Review.Discard Review.DiscardAcceptedPlan Review.DiscardFix

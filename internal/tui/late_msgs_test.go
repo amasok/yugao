@@ -68,6 +68,9 @@ var lateMsgs344 = map[string]struct {
 	// wait there.
 	"respPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
 	"reviewPrepMsg":     {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
+	"sendListMsg":       {byReply, "the change open, then openLate's place (at)"},
+	"sendViewMsg":       {byReply, "the list of what to send it was asked on, on the stack or left for the diff"},
+	"sendAllMsg":        {byAny, "the end of an approval: what was approved is sent; the list it was made on (v) only while it is there"},
 	"confirmReadMsg":    {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"ffPrepMsg":         {byReply, "the change open, then openLate's place (at); read again, the screen still there"},
 	"findLinkMsg":       {byReply, "the change and the stay (askRead), then openLate's place (at); an error anywhere"},

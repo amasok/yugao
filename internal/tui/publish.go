@@ -1154,6 +1154,8 @@ func (m *Model) overviewOutbox(w int) []string {
 		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
 	case m.stuck() && layers:
 		out = append(out, stWarn.Render(cut(tOutboxStuckLayers.In(l), w)))
+	case m.stuck() && m.sendLeft() && !m.fromGroup:
+		out = append(out, stWarn.Render(cut(tOutboxLeft.In(l), w)))
 	case m.stuck():
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
 	}
@@ -1185,6 +1187,16 @@ func (m *Model) failed() bool {
 	return false
 }
 
+// sendLeft reports whether an approval of what one's own pull request sends has something
+// held or failed: it is approved again, or given up, on the list of it (send.go).
+func (m *Model) sendLeft() bool {
+	ov := m.ov
+	if ov.State != "published" || isTheirs(ov.BoardItem) {
+		return false
+	}
+	return ov.ToSend.Held+ov.ToSend.Failed > 0 && !(m.stuck() && m.merging()) || m.stuck() && (m.responding() || m.editing())
+}
+
 // publishKey opens the confirmation of making the open change's pull request (P).
 func (m *Model) publishKey() tea.Cmd {
 	switch {
@@ -1212,8 +1224,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if ov.State == "published" {
-			m.setStatus(tPubDone.In(l))
-			return nil, true
+			return m.openToSend("", tToSendPRMade.In(l)), true
 		}
 		if ov.State != "open" {
 			m.setStatus(tPubNotOpen.In(l))
@@ -1223,6 +1234,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 		// (auto_link.go).
 		return m.autoFirst((*Model).publishKey), true
 	case "S":
+		if !m.fromGroup {
+			return m.sendKey(s, "")
+		}
 		if m.opt.Publish == nil || ov.State != "published" {
 			return nil, false
 		}
@@ -1245,14 +1259,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 		}
 		return m.prepareRespond(m.stuckFor(false), ""), true
 	case "M":
-		if m.opt.Publish == nil || ov.State != "published" {
-			return nil, false
-		}
-		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
-		}
-		return m.prepareMerge(), true
+		return m.sendKey(s, "")
 	case "E":
 		// The rewrite of the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
 		// design-ui.md 1.1): one's own published change only.
@@ -1263,6 +1270,12 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tPubEditOnly.In(l))
 			return nil, true
 		}
+		if !m.fromGroup {
+			if ov.PREdit == nil && !m.sendLeft() && !m.unfinishedOutbox() {
+				return m.firstPREdit(), true
+			}
+			return m.askToSend(sendEditKey, ""), true // (whoever's turn it is)
+		}
 		if m.unfinishedOutbox() && !m.stuck() {
 			m.setStatus(tSendingWait.In(l))
 			return nil, true
@@ -1271,6 +1284,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true
+		}
+		if m.sendLeft() {
+			return m.askToSend("", ""), true
 		}
 		if !m.failed() {
 			m.setStatus(tSending.In(l))
@@ -1285,6 +1301,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return doneMsg{status: again, then: func(m *Model) tea.Cmd { return m.send() }}
 		}), true
 	case "x":
+		if m.sendLeft() {
+			return m.askToSend("", ""), true
+		}
 		if !m.stuck() {
 			return nil, false
 		}

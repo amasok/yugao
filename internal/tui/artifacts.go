@@ -490,6 +490,13 @@ func (v *artifactsView) named(m *Model) tea.Cmd {
 }
 
 func (v *artifactsView) key(m *Model, s string) tea.Cmd {
+	row := ""
+	if d, ok := v.draft(); ok {
+		row = sendArtifactKey + d.Name.String()
+	}
+	if cmd, ok := m.sendKey(s, row); ok {
+		return cmd
+	}
 	n := v.count()
 	switch s {
 	case "q", "esc":
@@ -515,7 +522,7 @@ func (v *artifactsView) key(m *Model, s string) tea.Cmd {
 				m.setStatus(tArtLeftOnlyX.In(m.lang))
 				return nil
 			case m.opt.Publish != nil && v.list.CanPropose:
-				return m.prepareArtifact(d.Name.String(), nil)
+				return m.askToSend(sendArtifactKey+d.Name.String(), "")
 			}
 			// Nothing can be put from here (the pull request is closed, say): its text alone.
 			m.pushView(&artifactView{draft: d.Name.String()})
@@ -548,7 +555,7 @@ func (v *artifactsView) key(m *Model, s string) tea.Cmd {
 		m.setStatus(tArtEditOnDraft.In(m.lang))
 	case "x":
 		if d, ok := v.draft(); ok {
-			m.dropArtifactDraft(d.Name.String(), d.Mark, d.Op != nil)
+			m.dropArtifactDraft(d.Name.String(), d.Mark, d.Op != nil, nil)
 			return nil
 		}
 		m.setStatus(tArtDropOnDraft.In(m.lang))
@@ -625,14 +632,16 @@ func (m *Model) redraftArtifact(a readmodel.Artifact) tea.Cmd {
 func (m *Model) gotArtifactEdit(msg artifactEditMsg) tea.Cmd {
 	e, ok := msg.Take(m.changeSlot())
 	v := viewOf[*artifactsView](m)
-	if !ok || m.input != nil || m.confirm != nil || v == nil || v.naming {
+	// (From the list of what to send, which may have been opened with no list of artifacts.)
+	send := onTop[*sendView](m) || onTop[*sendItemView](m)
+	if !ok || m.input != nil || m.confirm != nil || !send && (v == nil || v.naming) {
 		return nil
 	}
 	switch {
 	case e.err != nil:
 		m.setErr(e.err)
 		return m.loadArtifacts()
-	case !v.list.CanPropose:
+	case !send && !v.list.CanPropose:
 		// What saving would refuse (the pull request closed since) is said before any typing.
 		m.setStatus(tArtCannotPropose.In(m.lang))
 		return nil
@@ -680,9 +689,9 @@ func (m *Model) saveArtifact(text string) tea.Cmd {
 				v.curID, v.curName = 0, name // the cursor goes on what was written
 			}
 		}, then: func(m *Model) tea.Cmd {
-			// Edited from its confirmation screen, that is read again: what it shows is gone.
-			if v := m.artConfirmOf(name); v != nil && m.changeID == id {
-				return m.prepareArtifact(name, v)
+			// Edited from the list of what to send, that is read again: what it shows is gone.
+			if v := viewOf[*sendView](m); v != nil && v.change == id {
+				return v.again(m, "", false)
 			}
 			return nil
 		}}

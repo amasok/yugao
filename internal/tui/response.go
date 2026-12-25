@@ -1029,6 +1029,9 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 
 func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(rv.thread)
+	if cmd, ok := m.sendKey(s, sendThreadKey+rv.thread); ok {
+		return cmd
+	}
 	page := m.frameRoom(rv.footer(m, th))
 	half := max(page/2, 1)
 	// Side by side, the right side (the plan, the fix) scrolls on its own when one of its

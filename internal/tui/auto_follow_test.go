@@ -66,7 +66,7 @@ func TestFollowOnTheScreen(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	h.publish(id)
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 	h.moveBase(id)
 	r.waitFor("PR #1 の base が main に変わったので合わせました (前は feat/lower)")
 	r.waitFor("yugao が合わせたもの")

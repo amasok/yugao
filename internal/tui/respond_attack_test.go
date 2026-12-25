@@ -22,7 +22,7 @@ func TestSendRepliesChangedAfterOpening(t *testing.T) {
 		d.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "CHANGES_REQUESTED"}}
 	})
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
+	r.waitFor("送るもの ─ octo/hello #1")
 	r.waitFor("[//]: # (secret)")
 	ths, err := f.other.Query.Threads(context.Background(), actor.UserTUI, "feat/x", app.ThreadFilter{State: "all", Origin: "github"})
 	if err != nil {
@@ -40,14 +40,14 @@ func TestSendRepliesChangedAfterOpening(t *testing.T) {
 	if _, err := f.other.Review.DraftReply(context.Background(), actor.UserTUI, id, "全然違う本文"); err != nil {
 		t.Fatal(err)
 	}
-	r.key("y")
-	r.waitFor("出し直しました")
+	r.yAgain()
+	r.waitFor("まだ送っていません")
 	r.waitFor("全然違う本文")
 	if n := len(f.pulls.Writes()); n != 0 {
 		t.Fatalf("sent before the user saw the new text: %+v", f.pulls.Writes())
 	}
 	r.yAgain()
-	r.waitFor("返信を送りました")
+	r.waitFor("2 件を送りました")
 	ws := f.pulls.Writes()
 	if len(ws) == 0 || ws[0].Op != "AddThreadReply" || !strings.HasPrefix(ws[0].Body, "全然違う本文") {
 		t.Fatalf("writes = %+v", ws)

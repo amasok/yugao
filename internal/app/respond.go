@@ -231,13 +231,24 @@ func (p *Publish) prepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
+	return p.respondOn(ctx, id, how, read, p.remote.Viewer)
+}
+
+// askViewer asks GitHub who the token is of (RemoteReader.Viewer, or what it gave already).
+type askViewer func(ctx context.Context) (outbox.Viewer, error)
+
+// respondOn is prepareRespond on read, just read on GitHub for a send of change id.
+func (p *Publish) respondOn(ctx context.Context, id review.ChangeID, how opening, read review.PRRead, ask askViewer) (readmodel.RespondPreview, error) {
+	var out readmodel.RespondPreview
 	if err := p.keepMine(ctx, id, read); err != nil {
 		return out, err
 	}
-	if c, m, s, err = p.local().load(ctx, id); err != nil {
+	c, m, s, err := p.local().load(ctx, id)
+	if err != nil {
 		return out, err
 	}
-	if s, again, err = how.on(s, outbox.ApprovalRespond); err != nil {
+	s, again, err := how.on(s, outbox.ApprovalRespond)
+	if err != nil {
 		return out, err
 	}
 	if err := canRespond(c, s, again); err != nil {
@@ -254,7 +265,7 @@ func (p *Publish) prepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
 		return out, review.ErrBaseMoved
 	}
-	viewer, err := p.remote.Viewer(ctx)
+	viewer, err := ask(ctx)
 	if err != nil {
 		return out, err
 	}

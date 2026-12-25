@@ -88,7 +88,7 @@ func movedOnScreen(t *testing.T) (*run, *fakeHub, string, *fakeAlign) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	h.publish(id)
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 	a := h.moveBase(id)
 	r.waitFor("b base を合わせる  X 閉じる")
 	return r, h, id, a

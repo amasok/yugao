@@ -593,6 +593,7 @@ func TestMovedKeysNotInHelp(t *testing.T) {
 		"commentsTab.key":  {&commentsTab{}, "C"},
 		"sendAllView.key":  {&sendAllView{}, "t"},
 		"pubView.key":      {&pubView{}, "a"},
+		"sendView.key":     {&sendView{}, "enter"},
 	}
 	for fn, keys := range keysMoved {
 		tc, ok := views[fn]

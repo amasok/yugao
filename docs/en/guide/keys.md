@@ -153,6 +153,8 @@ The five tabs an open change has.
 | `Y` | copy its URL |
 | `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
+| `S` | what to send (once there is a PR; any tab or screen, esc comes back) |
+| `M` | merge |
 
 ## Overview
 
@@ -190,11 +192,11 @@ Shown when `enter` opens a change (tab `1`).
 | `s` | hand the turn to the agent |
 | `T` | take the turn back from the agent |
 | `c` | copy the paste line |
-| `S` | send replies (held/failed: approve again) |
+| `S` | to send (push, title/body, replies, requests, artifacts on one screen; P too) |
 | `M` | merge (when it may) |
 | `o` | open the PR |
 | `X` | close the change (PR closed) |
-| `E` | rewrite title and body (check, approve; held/failed: again) |
+| `E` | edit the title and body (a proposal: its row) |
 | `F` | fast-forward (pull commits only on GitHub) |
 | `b` | align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR) |
 | `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
@@ -377,20 +379,6 @@ Tab `5`, or `A`.
 | `e` | edit a proposal |
 | `x` | discard a proposal (asks first) |
 
-## Putting an artifact
-
-`enter` on an artifact to put, on the list of artifacts.
-
-| Key | What it does |
-|---|---|
-| `y` | approve and send (with lines not shown yet, the first y only goes to the end) |
-| `e` | edit the proposal (it becomes yours, and the screen opens again; the name stays. When GitHub changed after the proposal, its version is taken in first) |
-| `d` | difference / whole body (when it replaces one) |
-| `m` | body drawn / raw (on this screen alone; raw at first) |
-| `x` | discard the proposal (asks first; its unfinished approval goes too) |
-| `j` / `k` | scroll |
-| `esc` | back (nothing is sent) |
-
 ## Thread
 
 `enter` on a local thread.
@@ -490,9 +478,53 @@ Tab `5`, or `A`.
 | `esc` | cancel |
 | `s` | a GitHub stack or not (when several are published: up and down choose the layer, and D, t, r, e and d are of it) |
 
-## Before sending replies or a review
+## To send
 
-`S` on the overview: sends replies and reviews.
+`S` on any tab or screen of a change of your own with a pull request. One `y` sends the push, the title and body, replies, resolved threads, review requests and artifacts of one list.
+
+| Key | What it does |
+|---|---|
+| `y` | approve and send what is chosen (all at once; nothing more is asked) |
+| `space` | put in / take out (one not read: once it is shown to the end) |
+| `n` | to the next one not read |
+| `enter` | open the contents (again: to its line on the diff; S or H comes back) |
+| `e` | edit (it becomes yours, and counts as read) |
+| `x` | give up sending (a row held, failed or waiting; the text stays) |
+| `+` | put in all that was read |
+| `-` | take everything out |
+| `t` | resolve with the reply, or not |
+| `p` | how the replies go (at once / to your pending review) |
+| `a` | add a reviewer |
+| `d` | difference / whole (of a push: only what is not reviewed / all) |
+| `c` | open the threads of the body (on the title and body) |
+| `M` | the screen to merge |
+| `m` | raw / drawn |
+| `ctrl+r` | read again |
+| `j` / `k` | choose |
+| `ctrl+d` / `ctrl+u` | scroll the right side |
+| `esc` | back |
+
+## The contents of one to send
+
+`enter` on a row of the list to send.
+
+| Key | What it does |
+|---|---|
+| `space` | show more / (at the end) put it in and go on |
+| `e` | edit (it becomes yours, and counts as read) |
+| `x` | discard the proposal or the draft (asks first) |
+| `c` | on a push: comment on its lines, on the diff's tab; on the title and body: its threads |
+| `n` | on a push: the next file; else the next one not read |
+| `enter` | to its line on the diff (S or H comes back) |
+| `d` | difference / whole (of a push: only what is not reviewed / all) |
+| `m` | raw / drawn |
+| `j` / `k` | scroll |
+| `ctrl+r` | read again |
+| `esc` | to the list |
+
+## Before sending a review
+
+`S` on the overview of another's pull request: sends the review. `enter` on an item of a group opens it too.
 
 | Key | What it does |
 |---|---|
@@ -530,7 +562,7 @@ Tab `5`, or `A`.
 
 ## Rewriting a pull request's title and body
 
-`E` on the overview, once the pull request is open.
+`enter` on the title and body of a group. (For one alone, `E` on the overview opens its row of the list to send.)
 
 | Key | What it does |
 |---|---|

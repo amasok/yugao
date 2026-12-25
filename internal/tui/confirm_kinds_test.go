@@ -127,7 +127,6 @@ func confirmScreens() map[string]confirmScreen {
 	pub.pv.ChangeID, ed.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x", "chg_x"
 	return map[string]confirmScreen{
 		readmodel.ScreenAlignBase: &alignView{pv: readmodel.AlignBasePreview{ChangeID: "chg_x"}},
-		readmodel.ScreenArtifact:  &artConfirmView{pv: readmodel.ArtifactPreview{ChangeID: "chg_x", Confirm: &readmodel.ArtifactConfirm{}}},
 		readmodel.ScreenPublish:   pub,
 		readmodel.ScreenEdit:      ed,
 		readmodel.ScreenMerge:     ms,
@@ -143,6 +142,8 @@ func confirmScreens() map[string]confirmScreen {
 func TestConfirmScreensShare(t *testing.T) {
 	t.Parallel()
 	kinds, _ := readmodelScreens(t)
+	// (An artifact is a row of what to send: it has no screen of its own, #419.)
+	kinds = slices.DeleteFunc(kinds, func(k string) bool { return k == readmodel.ScreenArtifact })
 	screens := confirmScreens()
 	if got := slices.Sorted(maps.Keys(screens)); !slices.Equal(got, kinds) {
 		t.Fatalf("screens of %q, readmodel has %q", got, kinds)
@@ -169,7 +170,7 @@ func TestConfirmScreensShare(t *testing.T) {
 			t.Errorf("%s: approving counts as sending: %v, want %v", kind, got, want)
 		}
 		c, ok := v.chosen()
-		if kind == readmodel.ScreenAlignBase || kind == readmodel.ScreenArtifact {
+		if kind == readmodel.ScreenAlignBase {
 			// In no group: nothing of it is given to one.
 			if ok || c.screen != nil {
 				t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
