@@ -69,6 +69,7 @@ var (
 	tArtDropped         = i18n.New("案を捨てました: %s", "proposal discarded: %s")
 	tArtEditOnDraft     = i18n.New("e で直せるのは付ける案です (GitHub の自分の artifact を付け直すなら c)", "e edits a proposal (c on your own artifact on GitHub writes it again)")
 	tArtDropOnDraft     = i18n.New("x で捨てられるのは付ける案です (GitHub の artifact は GitHub の画面で消します)", "x discards a proposal (an artifact on GitHub is deleted on GitHub)")
+	tArtTooManyLines    = i18n.New("10,000 行を超える案は、ここでは直せません (yugao artifact propose --body-file で置き換えてください)", "a proposal of more than 10,000 lines cannot be edited here (replace it with yugao artifact propose --body-file)")
 	tArtCannotPropose   = i18n.New("artifact を付けられるのは、PR が開いている自分の変更だけです", "an artifact can be put only on your own change whose pull request is open")
 	tArtNoHandDraft     = i18n.New("付ける案は手元の文で、渡さなくても agent に見えます", "a proposal is text written here: the agent sees it without being handed")
 	tArtNoHTMLRaw       = i18n.New("この種類は整えずに出しています (m で変わるのは Markdown だけです)", "this type is shown as its source (m switches Markdown only)")

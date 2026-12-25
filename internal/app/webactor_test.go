@@ -119,7 +119,6 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Finish":              func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
 		"AcceptFix":           func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
 		"DiscardFix":          func() error { return rv.DiscardFix(ctx, by, "r") },
-		"HandArtifact":        func() error { return rv.HandArtifact(ctx, by, "c", 1, "m", true) },
 		"ProposeArtifact": func() error {
 			_, err := rv.ProposeArtifact(ctx, by, ArtifactInput{Change: "c", Name: "n", Body: "b"})
 			return err

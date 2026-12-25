@@ -64,8 +64,10 @@ type artifactsView struct {
 	asked   int  // the last reading asked for (Model.artAsked then): only its answer is taken
 	synced  bool // the sync of a pull request whose artifacts were never read was started
 	// naming: the name of a new proposal is being typed (c), name what was typed.
+	// from is the user's own artifact the name started as (c on it; Number 0: none).
 	naming bool
 	name   string
+	from   readmodel.Artifact
 }
 
 // count is how many rows the cursor goes over.
@@ -311,7 +313,9 @@ func (v *artifactsView) lines(m *Model, w, room int) []string {
 // nameLines is the line the name of a new proposal is typed on, and what a name may be.
 func (v *artifactsView) nameLines(m *Model, w int) []string {
 	l := m.lang
-	return []string{cut(tArtNamePrompt.F(l, v.name)+gl().ThinBar, w), stDim.Render(cut(tArtNameRule.In(l), w)), ""}
+	// The end of a long name stays in sight, with the terminal's cursor after it.
+	room := max(w-cellWidth(tArtNamePrompt.F(l, ""))-2, 1)
+	return []string{tArtNamePrompt.F(l, cutFront(oneLine(v.name), room)) + caretBar(), stDim.Render(cut(tArtNameRule.In(l), w)), ""}
 }
 
 // draftTime is when a proposal was written, in the list's short words: the time alone
@@ -430,7 +434,11 @@ func (v *artifactsView) named(m *Model) tea.Cmd {
 		m.setErr(review.ErrArtifactDraftMany)
 		return nil
 	}
-	v.naming, v.name = false, ""
+	from := v.from
+	v.naming, v.name, v.from = false, "", readmodel.Artifact{}
+	if from.Number > 0 && from.Name.String() == name {
+		return m.redraftArtifact(from)
+	}
 	return m.openArtifactInput(name, "")
 }
 
@@ -491,11 +499,22 @@ func (v *artifactsView) write(m *Model) tea.Cmd {
 		m.setStatus(tArtCannotPropose.In(m.lang))
 		return nil
 	}
-	if a, ok := v.current(); ok && a.Mine {
-		return m.redraftArtifact(a)
-	}
-	v.naming, v.name = true, ""
+	v.naming, v.name, v.from = true, "", readmodel.Artifact{}
 	m.status = ""
+	// On one's own artifact the name starts as that one's: kept, enter writes it again from
+	// its body; changed, a new proposal of the name typed is written. A name that cannot be
+	// a proposal's, and a copy that is not the whole body, start nothing.
+	a, ok := v.current()
+	if !ok || !a.Mine {
+		return nil
+	}
+	switch {
+	case a.Type != review.ArtifactMarkdown, review.ValidArtifactDraftName(a.Name.String(), termsafe.Safe, textfit.Fold) != nil:
+	case !a.BodyExact || a.BodyTruncated:
+		m.setErr(review.ErrArtifactRedraftInexact)
+	default:
+		v.name, v.from = a.Name.String(), a
+	}
 	return nil
 }
 
@@ -537,15 +556,29 @@ func (m *Model) redraftArtifact(a readmodel.Artifact) tea.Cmd {
 // while the artifacts' screens are still on show with nothing else being written.
 func (m *Model) gotArtifactEdit(msg artifactEditMsg) tea.Cmd {
 	e, ok := msg.Take(m.changeSlot())
-	if !ok || m.input != nil || viewOf[*artifactsView](m) == nil {
+	v := viewOf[*artifactsView](m)
+	if !ok || m.input != nil || m.confirm != nil || v == nil || v.naming {
 		return nil
 	}
-	if e.err != nil {
+	switch {
+	case e.err != nil:
 		m.setErr(e.err)
 		return m.loadArtifacts()
+	case !v.list.CanPropose:
+		// What saving would refuse (the pull request closed since) is said before any typing.
+		m.setStatus(tArtCannotPropose.In(m.lang))
+		return nil
+	case strings.Count(e.body, "\n") >= artInputLines:
+		// The textarea keeps no more lines than that: opened, a save would drop the rest.
+		m.setStatus(tArtTooManyLines.In(m.lang))
+		return nil
 	}
 	return m.openArtifactInput(e.name, e.body)
 }
+
+// artInputLines is how many lines the textarea keeps (bubbles' textarea drops what comes
+// after its 10,000th line without a word).
+const artInputLines = 10000
 
 // openArtifactInput opens the textarea for the body of the proposal named name, with body
 // in it.

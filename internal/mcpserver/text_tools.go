@@ -175,7 +175,7 @@ var (
 			"With draft (a proposal's name) in place of number, the proposal to attach is returned with its body under draft (text written here: no external).")
 	dProposeArtifact = i18n.New("PR を出した後の自分の変更に、artifact (Markdown の文書) を付ける案を置く。同じ名前の案は置き換える。withdraw: true で取り下げる。"+
 		"置くだけで、GitHub には送らない。送るのは、ユーザーが TUI で確かめて承認した後 (承認する道具・送る道具は無い)。"+
-		"1 つの変更に 10 まで。大文字と小文字・全角と半角をそろえると同じになる名前の案は 1 つだけ。ユーザーが書いたか直した案は、置き換えも取り下げもできない。"+
+		"1 つの変更に 10 まで。大文字と小文字・英数字の全角と半角をそろえると同じになる名前の案は 1 つだけ。ユーザーが書いたか直した案は、置き換えも取り下げもできない。"+
 		"ほかの人の PR・PR を出す前・開いていない PR には置けない。get_artifact で読んだ body_exact: false の本文を、付け直しのもとにしない。"+
 		"{change, draft{name, body_bytes, proposed_by, replaces, …}, next_action} を返す (replaces は、取り込みの写しで見た、置き換える自分の artifact の番号)。",
 		"Put a proposal of an artifact (a Markdown document) on your own change, after its pull request is opened. It takes the place of a proposal of the same name; withdraw: true takes it away. "+

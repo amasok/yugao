@@ -23,7 +23,7 @@ var (
 	tArtKeyPull     = i18n.New("ctrl+r 取り込む", "ctrl+r read again")
 
 	// The proposals to put (design-write.md 3.3).
-	tArtDoesWrite = i18n.New("付ける案を新しく書く (自分の PR だけ。自分の artifact の上では、その名前と本文から付け直す。GitHub には承認まで送らない)", "write a new proposal (your own pull request only; on your own artifact, it starts from that one's name and body. Nothing is sent to GitHub before you approve)")
+	tArtDoesWrite = i18n.New("付ける案を新しく書く (自分の PR だけ。自分の artifact の上では、その名前が初めに入り、変えなければその本文から付け直す。GitHub には承認まで送らない)", "write a new proposal (your own pull request only; on your own artifact its name is filled in, and kept, the proposal starts from that one's body. Nothing is sent to GitHub before you approve)")
 	tArtDoesEdit  = i18n.New("付ける案を直す", "edit a proposal")
 	tArtDoesDrop  = i18n.New("付ける案を捨てる (確かめてから)", "discard a proposal (asks first)")
 	tArtKeyWrite  = i18n.New("c 新しく書く", "c write new")

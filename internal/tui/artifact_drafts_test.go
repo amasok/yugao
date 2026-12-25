@@ -327,27 +327,164 @@ func TestArtifactRedraft(t *testing.T) {
 	m, c, hand := draftFixture(t, 120, 24, i18n.Ja)
 	artKeys(m, "a", "j", "j") // #2 design-notes, one's own
 	wantOnScreen(t, screenOf(m), "│▌ #2 design-notes ")
+	// The name starts as the artifact's: kept, enter starts from its body.
 	artKeys(m, "c")
+	v := m.top().(*artifactsView)
+	if !v.naming || v.name != "design-notes" || m.input != nil {
+		t.Fatalf("c on one's own: naming %v, name %q, input %v", v.naming, v.name, m.input != nil)
+	}
+	artKeys(m, "enter")
 	if m.input == nil || m.input.artName != "design-notes" || m.input.ta.Value() != "# Notes\n" {
-		t.Fatalf("c on one's own: input %+v", m.input)
+		t.Fatalf("enter on the name kept: input %+v", m.input)
 	}
 	artKeys(m, "esc")
-	// The copy was cut: nothing to start from, and no input with a part of it.
+	// Changed, it is a new proposal of the name typed, its body empty (a list of one's own
+	// artifacts alone can still get a new one).
+	artKeys(m, "c")
+	typeName(m, "-v2")
+	artKeys(m, "enter")
+	if m.input == nil || m.input.artName != "design-notes-v2" || m.input.ta.Value() != "" {
+		t.Fatalf("enter on the name changed: input %+v", m.input)
+	}
+	artKeys(m, "esc")
+	// Changed and typed back, it is the artifact's again.
+	artKeys(m, "c", "x", "backspace", "enter")
+	if m.input == nil || m.input.artName != "design-notes" || m.input.ta.Value() != "# Notes\n" {
+		t.Fatalf("the name typed back: input %+v", m.input)
+	}
+	artKeys(m, "esc")
+	// The copy was cut: the reason is said, the name starts empty, and no part of the body
+	// is carried over.
 	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].BodyExact = false })
 	artKeys(m, "c")
-	if m.input != nil || !m.isErr || m.status != i18n.Message(i18n.Ja, review.ErrArtifactRedraftInexact) ||
+	if !v.naming || v.name != "" || m.input != nil || !m.isErr || m.status != i18n.Message(i18n.Ja, review.ErrArtifactRedraftInexact) ||
 		!strings.Contains(m.status, "全文を写していないので、付け直しの初めの値にできません") {
-		t.Errorf("c on a cut copy: input %v, status %q", m.input != nil, m.status)
+		t.Errorf("c on a cut copy: naming %v, name %q, input %v, status %q", v.naming, v.name, m.input != nil, m.status)
 	}
+	typeName(m, "design-notes")
+	artKeys(m, "enter")
+	if m.input == nil || m.input.ta.Value() != "" {
+		t.Fatalf("the cut copy's name typed: input %+v", m.input)
+	}
+	artKeys(m, "esc")
+	// A name no proposal can have starts nothing, and is not refused only at the save.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].BodyExact, c.arts.Items[1].Name = true, "report (v2)" })
+	artKeys(m, "c")
+	if !v.naming || v.name != "" || m.input != nil {
+		t.Errorf("c on a name no proposal can have: naming %v, name %q, input %v", v.naming, v.name, m.input != nil)
+	}
+	artKeys(m, "esc")
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].Name = "design-notes" })
 	// Another person changed it last (it is no longer one's own): a name is asked for, and
 	// its body is not carried over.
 	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[1].Mine, c.arts.Items[1].BodyExact = false, true })
 	artKeys(m, "c")
-	if v := m.top().(*artifactsView); !v.naming || v.name != "" || m.input != nil {
+	if !v.naming || v.name != "" || m.input != nil {
 		t.Errorf("c on a row another changed: naming %v, name %q, input %v", v.naming, v.name, m.input != nil)
 	}
 	if len(hand.calls) != 0 {
 		t.Errorf("calls = %q", hand.calls)
+	}
+}
+
+// What the save would refuse is said at the name, before a body is typed: a name that folds
+// to another proposal's, and an eleventh proposal, from one's own artifact too.
+func TestArtifactRedraftRefusedAtTheName(t *testing.T) {
+	t.Parallel()
+	m, c, _ := draftFixture(t, 120, 24, i18n.Ja)
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Drafts[0].Name = "Design-Notes" })
+	artKeys(m, "a", "j", "j", "c", "enter")
+	v := m.top().(*artifactsView)
+	if !v.naming || m.input != nil || m.status != i18n.Message(i18n.Ja, review.ErrArtifactDraftClash) {
+		t.Errorf("a name that folds to a proposal's: naming %v, input %v, status %q", v.naming, m.input != nil, m.status)
+	}
+	artKeys(m, "esc")
+	settleWrite(m, c, func(c *fakeChange) {
+		c.arts.Drafts = nil
+		for i := range review.MaxArtifactDrafts {
+			c.arts.Drafts = append(c.arts.Drafts, readmodel.ArtifactDraft{Name: termsafe.TextOf("p" + string(rune('a'+i))), Type: review.ArtifactMarkdown, Body: "x\n", ProposedBy: "user:tui", CreatedAt: draftAt, UpdatedAt: draftAt})
+		}
+		c.countArts()
+	})
+	for range review.MaxArtifactDrafts + 3 {
+		artKeys(m, "k")
+	}
+	for range review.MaxArtifactDrafts + 1 {
+		artKeys(m, "j")
+	}
+	wantOnScreen(t, screenOf(m), "▌ #2 design-notes ")
+	artKeys(m, "c", "enter")
+	if !v.naming || m.input != nil || m.status != i18n.Message(i18n.Ja, review.ErrArtifactDraftMany) {
+		t.Errorf("an eleventh proposal: naming %v, input %v, status %q", v.naming, m.input != nil, m.status)
+	}
+}
+
+// The name is typed at the terminal's own cursor (an IME composes there, #207), and the
+// end of a long name stays in sight.
+func TestArtifactDraftNameCursor(t *testing.T) {
+	t.Parallel()
+	m, _, _ := draftFixture(t, 60, 24, i18n.Ja)
+	artKeys(m, "a", "j", "c")
+	if c := m.View().Cursor; c == nil {
+		t.Fatal("no cursor on the name's line")
+	}
+	typeName(m, strings.Repeat("a", 80)+"-tail")
+	s := screenOf(m)
+	if !strings.Contains(s, "-tail") || m.View().Cursor == nil {
+		t.Errorf("a long name's end is out of sight:\n%s", s)
+	}
+	for _, l := range strings.Split(s, "\n") {
+		if cellWidth(l) > 60 {
+			t.Errorf("a line of %d cells: %q", cellWidth(l), l)
+		}
+	}
+}
+
+// A proposal of more lines than the textarea keeps is not opened: saved, its end would be
+// dropped without a word.
+func TestArtifactDraftTooManyLinesNotEdited(t *testing.T) {
+	t.Parallel()
+	m, c, hand := draftFixture(t, 120, 24, i18n.Ja)
+	settleWrite(m, c, func(c *fakeChange) {
+		c.arts.Drafts[0].Body = termsafe.TextOf(strings.Repeat("x\n", 20000) + "the end\n")
+	})
+	artKeys(m, "a", "e")
+	if m.input != nil || len(hand.calls) != 0 || !strings.Contains(m.status, "10,000 行を超える案は、ここでは直せません") {
+		t.Errorf("e on 20,000 lines: input %v, calls %q, status %q", m.input != nil, hand.calls, m.status)
+	}
+	// One of as many lines as it keeps is.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Drafts[0].Body = termsafe.TextOf(strings.Repeat("x\n", artInputLines-1)) })
+	artKeys(m, "e")
+	if m.input == nil || m.input.ta.Value() != strings.Repeat("x\n", artInputLines-1) {
+		t.Errorf("e on %d lines: input %v", artInputLines-1, m.input != nil)
+	}
+}
+
+// What was read for e is dropped while something else is asked or typed, and a pull request
+// closed since is said before any typing.
+func TestArtifactEditNotOverAnotherQuestion(t *testing.T) {
+	t.Parallel()
+	m, c, _ := draftFixture(t, 120, 24, i18n.Ja)
+	artKeys(m, "a")
+	cmd := m.editArtifactDraft("test-report")
+	artKeys(m, "x") // the question of discarding is up
+	if m.confirm == nil {
+		t.Fatal("no question")
+	}
+	m.Update(cmd())
+	if m.input != nil || m.confirm == nil {
+		t.Errorf("over the question: input %v, confirm %v", m.input != nil, m.confirm != nil)
+	}
+	artKeys(m, "n", "j", "c") // the name is being typed
+	m.Update(cmd())
+	if v := m.top().(*artifactsView); m.input != nil || !v.naming {
+		t.Errorf("over the name: input %v, naming %v", m.input != nil, v.naming)
+	}
+	artKeys(m, "esc", "k")
+	settleWrite(m, c, func(c *fakeChange) { c.arts.CanPropose = false })
+	artKeys(m, "e")
+	if m.input != nil || m.status != "artifact を付けられるのは、PR が開いている自分の変更だけです" {
+		t.Errorf("e on a closed pull request: input %v, status %q", m.input != nil, m.status)
 	}
 }
 

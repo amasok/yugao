@@ -104,7 +104,7 @@ var (
 	tArtDraftName = i18n.New("artifact の名前は、文字・数字・空白 (続けない)・「.」「-」「_」だけで、初めと終わりは文字か数字、%d バイトまでです",
 		"an artifact's name is letters, digits, single spaces, '.', '-' and '_', starting and ending with a letter or a digit, of at most %d bytes")
 	tArtDraftDigits = i18n.New("数字だけの名前は付けられません (GitHub が番号として読みます)", "a name of digits alone cannot be used (GitHub reads it as a number)")
-	tArtDraftClash  = i18n.New("大文字と小文字・全角と半角などをそろえると同じになる名前の案が、もうあります。同じ名前にするか、別の名前にしてください",
+	tArtDraftClash  = i18n.New("大文字と小文字・英数字の全角と半角などをそろえると同じになる名前の案が、もうあります。同じ名前にするか、別の名前にしてください",
 		"there is a proposal already whose name is the same once case and width are folded: use that very name, or another")
 	tArtDraftEmpty     = i18n.New("artifact の本文が空です", "the artifact's body is empty")
 	tArtDraftLong      = i18n.New("artifact の本文は %d バイトまでです", "an artifact's body is at most %d bytes")
