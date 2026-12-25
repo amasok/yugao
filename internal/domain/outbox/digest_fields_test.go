@@ -337,6 +337,13 @@ func approvedOps(t *testing.T) (out []Op, approvals []any) {
 	ops, err = NewMergeApproval(merge)
 	add(merge, ops, err)
 
+	stack := merge
+	stack.Merge.Cleanup, stack.Merge.Number, stack.Merge.PRNodeID, stack.Merge.Stack = nil, 2, "PR_2", 40
+	stack.Merge.Layers = []MergeLayer{{Number: 1, PRNodeID: "PR_1", Branch: "feat/w", HeadOID: "aaa", ChangeID: "c_0"},
+		{Number: 2, PRNodeID: "PR_2", Branch: "feat/x", HeadOID: "bbb", ChangeID: "c_1"}}
+	ops, err = NewMergeApproval(stack)
+	add(stack, ops, err)
+
 	edit := EditApproval{ChangeID: "c_1", ApprovalID: "ap_1", ID: "op_1", By: actor.UserTUI, At: at, Viewer: viewer, Edit: EditPayload{
 		Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", SetTitle: true, BeforeTitle: "a", AfterTitle: "b",
 		SetBody: true, BeforeBody: "c", AfterBody: "d", ProposedBy: "agent:cli"}}
@@ -493,7 +500,7 @@ func TestDigestFieldsOfAnotherKindAreEmpty(t *testing.T) {
 		"review_pr/review_body":      but(review, "ReplyID", "Body"),
 		"review_pr/reply_thread":     but(review, "ThreadNodeID", "ReplyID", "Body", "Pending"),
 		"review_pr/resolve_thread":   but(review, "ThreadNodeID"),
-		"merge_pr/delete_branch":     {"Cleanup"},
+		"merge_pr/delete_branch":     {"Cleanup", "Layers", "Stack"},
 	}
 	for _, c := range digestCases() {
 		var got []string

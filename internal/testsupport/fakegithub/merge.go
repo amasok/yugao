@@ -21,6 +21,7 @@ func (p *Pulls) serveMerge(s *Server) {
 	s.funcs["PullRequestState"] = p.prState
 	s.funcs["MergePullRequest"] = p.mergePR
 	s.funcs["HeadBranch"] = p.headBranch
+	s.funcs["StackPulls"] = p.stackPulls
 	s.funcs["DeleteBranch"] = p.deleteBranch
 }
 
@@ -193,6 +194,8 @@ func (p *Pulls) mergePR(q Query) answer {
 	switch {
 	case pr.State != "OPEN":
 		return p.refuse("mergePullRequest", "UNPROCESSABLE", "Pull request is not open")
+	case pr.Stack != nil:
+		return p.refuse("mergePullRequest", "UNPROCESSABLE", "Pull requests in a stack cannot be merged with this mutation")
 	case r.HeadOID != head:
 		return p.refuse("mergePullRequest", "UNPROCESSABLE", "Head branch was modified. Review and try the merge again.")
 	case !allowed[method]:

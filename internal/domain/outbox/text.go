@@ -17,6 +17,7 @@ var (
 	tNotFailed   = i18n.New("もう一度送れるのは失敗した操作だけです", "only a failed operation can be sent again")
 	tFinished    = i18n.New("この操作は終わっています", "the operation is finished")
 	tSending     = i18n.New("この操作は送っている途中です", "the operation is being sent")
+	tWaiting     = i18n.New("GitHub が merge しています。結果が出るまで捨てられません", "GitHub is merging; it cannot be discarded until the result is known")
 	tBadToken    = i18n.New("印が正しくありません", "the marker is not valid")
 	tSameBranch  = i18n.New("head と base が同じか、どちらかが空です", "head and base are the same, or one of them is empty")
 	tNotLoggedIn = i18n.New("GitHub にログインしていません。`gh auth login` を実行してください", "not logged in to GitHub; run `gh auth login`")
@@ -49,6 +50,7 @@ var (
 	tChLineAt        = i18n.New("行のコメント (%s)", "line comment (%s)")
 	tChMergeMethod   = i18n.New("merge の方法", "merge method")
 	tChCleanup       = i18n.New("merge したあとの片付け", "cleanup after the merge")
+	tChLayers        = i18n.New("入れる段", "layers to merge")
 
 	// respond.go
 	tTooManyOps    = i18n.New("一度に送れるのは %d までです。いくつか外してください", "up to %d can be sent at once; remove some")
@@ -70,6 +72,20 @@ var (
 	tMergeMoved    = i18n.New("承認したあとに PR の head / base が変わりました", "the PR's head or base changed after the approval")
 	tBaseMoved     = i18n.New("GitHub で base が変わりました", "the base changed on GitHub")
 	tMergedOtherAt = i18n.New("承認したものと違う head (%s) で merge されました", "merged at another head (%s) than the one approved")
+	// merge_stack.go
+	tBadLayers     = i18n.New("merge する段の中身が正しくありません", "the layers to merge are not valid")
+	tStackMoved    = i18n.New("承認のあとで GitHub が変わりました (%s)。M で承認し直してください", "GitHub changed after the approval (%s); approve again with M")
+	tStackGone     = i18n.New("段の PR を GitHub で読めません", "the PRs of the layers cannot be read on GitHub")
+	tStackOther    = i18n.New("stack の並び", "the stack's order")
+	tStackHead     = i18n.New("#%d の head", "head of #%d")
+	tStackNotOpen  = i18n.New("#%d が開いていない", "#%d is not open")
+	tStackDraft    = i18n.New("#%d が draft", "#%d is a draft")
+	tStackBase     = i18n.New("#%d の base", "base of #%d")
+	tStackOtherAt  = i18n.New("#%d は、承認した %s ではなく %s が入りました", "#%d: not the approved %s, but %s went in")
+	tStackHalf     = i18n.New("一部だけ merge されました。%s は入っていません", "only a part was merged: %s did not go in")
+	tStackNotIn    = i18n.New("GitHub が merge できませんでした。1 枚も入っていません", "GitHub could not merge; none went in")
+	tStackNotInWhy = i18n.New("GitHub が merge できませんでした。1 枚も入っていません: %s", "GitHub could not merge; none went in: %s")
+	tNumberSep     = i18n.New("・", ", ")
 	tNotMergedYet  = i18n.New("PR がまだ merge されていないので、GitHub のブランチを消しません", "the PR is not merged yet, so GitHub's branch is not deleted")
 
 	// edit.go (#166)

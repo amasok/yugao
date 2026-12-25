@@ -13,8 +13,9 @@ func (o Op) clone() Op {
 		p.Reviewers, p.Teams, p.FixCommits = slices.Clone(p.Reviewers), slices.Clone(p.Teams), slices.Clone(p.FixCommits)
 	}
 	if o.Merge = clonePtr(o.Merge); o.Merge != nil {
-		o.Merge.Cleanup = o.Merge.Cleanup.clone()
+		o.Merge.Cleanup, o.Merge.Layers = o.Merge.Cleanup.clone(), slices.Clone(o.Merge.Layers)
 	}
+	o.LayerChanges = slices.Clone(o.LayerChanges)
 	if o.Request = clonePtr(o.Request); o.Request != nil {
 		p := o.Request
 		p.Users, p.Teams = slices.Clone(p.Users), slices.Clone(p.Teams)
