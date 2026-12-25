@@ -1073,17 +1073,25 @@ func (r *Review) describe(ctx context.Context, by actor.Actor, lane review.Lane,
 				return err
 			}
 		}
+		// Not on what was shown, nothing is recorded, even over texts seen before: a rewrite
+		// seen of the title alone says nothing of the body on GitHub that is changed now.
+		keep := func(write func() error) error {
+			if !asShown {
+				return write()
+			}
+			return r.keepSeenTexts(ctx, tx, by, c, title, body, true, write)
+		}
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
-			if err := r.keepSeenTexts(ctx, tx, by, c, title, body, asShown, func() error {
+			if err := keep(func() error {
 				return proposeEdit(tx, c, by, lane, title, body, r.now())
 			}); err != nil {
 				return err
 			}
 			return laneNow(tx, &c)
 		}
-		return r.keepSeenTexts(ctx, tx, by, c, title, body, asShown, func() error {
+		return keep(func() error {
 			if err := c.UpdateDescription(title, body, r.now()); err != nil {
 				return err
 			}

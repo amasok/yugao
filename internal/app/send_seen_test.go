@@ -300,6 +300,34 @@ func TestSendSeenMovedUnderTheInput(t *testing.T) {
 	}
 }
 
+// A rewrite seen of one of the title and body does not stand for the other, moved on GitHub
+// under the input.
+func TestSendSeenOtherTextMoved(t *testing.T) {
+	t.Parallel()
+	title, body := "題", "本文"
+	for _, titleFirst := range []bool{true, false} {
+		f := editable(t)
+		first, move := [2]*string{&title, nil}, func() { f.setGH(f.ghTitle(), "ほかの人が直した本文") }
+		if !titleFirst {
+			first, move = [2]*string{nil, &body}, func() { f.setGH("ほかの人が直した題", f.ghBody()) }
+		}
+		save := func(title, body *string, shown TextsShown) {
+			t.Helper()
+			if _, err := f.review.SaveDescription(context.Background(), pubUser, "", f.change, title, body, shown); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save(first[0], first[1], f.textsShown(t))
+		f.wantSaw(t, "the first", review.SendEdit, true)
+		shown := f.textsShown(t)
+		move()
+		f.syncPR(t)
+		f.wantSaw(t, "the other moved", review.SendEdit, true) // it is no part of what is sent
+		save(&title, &body, shown)
+		f.wantSaw(t, "both, on the old one", review.SendEdit, false)
+	}
+}
+
 // A draft accepted while its line had moved is left to be seen again.
 func TestSendSeenLineMoved(t *testing.T) {
 	t.Parallel()
