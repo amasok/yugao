@@ -38,7 +38,7 @@ var (
 		"nothing was approved: %d things have not been looked at yet; open them first")
 	tLabelSplit   = i18n.New("一緒に頼まれた件の片方だけは承認できません", "items asked for together cannot be approved one without the other")
 	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
-	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "the reply links to a fix commit GitHub does not have yet; it can be sent with the push")
+	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
 	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")
 
 	// The held and failed operations in the way (stuckGuide), and what to press (#24).
