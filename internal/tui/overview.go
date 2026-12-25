@@ -105,7 +105,7 @@ func (*overviewView) hidesMD(*Model) bool { return true }
 
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
-func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
+func (*overviewView) help(m *Model) []string { return m.withOpenHelp(helpOf(m, tOverviewHelp)) }
 
 // clampSel keeps the selected thread among n (o nil: none).
 func (o *overviewView) clampSel(n int) {
@@ -118,7 +118,11 @@ func (o *overviewView) clampSel(n int) {
 // state's own keys first, then the diff and the comments. @ is in the overview's box (@a)
 // and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
-	return hintJoin(m.lang, m.overviewKeysBody()...)
+	items := m.withOpenHint(m.overviewKeysBody()) // (O first: the user's own setting)
+	if m.artifactCounts() != nil && len(items) < hintMax-1 {
+		items = append(items, tKeyArtifacts) // (pr-artifacts design-tui.md 4.1: where there is room)
+	}
+	return hintJoin(m.lang, items...)
 }
 
 // overviewKeysBody are the items of the overview's keys' line, five at most (the sixth is
@@ -863,6 +867,8 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		return m.askChange()
 	case "@":
 		return m.openAsk("")
+	case "a":
+		return m.openArtifacts()
 	}
 	if m.ov != nil {
 		if cmd, ok := m.ghOverviewKey(o, s); ok {
@@ -893,6 +899,10 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	}
 	ov := m.ov
 	if ov == nil {
+		return nil
+	}
+	if s == "O" {
+		m.openKey() // the user's command (opencmd.go)
 		return nil
 	}
 	if isTheirs(ov.BoardItem) {

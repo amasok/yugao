@@ -63,7 +63,7 @@ var screens = []screen{
 	{title: pair{"レビューの画面のタブ", "Tabs of the review screen"}, open: pair{"変更を開くと出る 5 つのタブです。", "The five tabs an open change has."},
 		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk"}, label: pair{"タブ", "tabs"}},
 	{title: pair{"概要", "Overview"}, open: pair{"変更を `enter` で開くと出ます (タブ `1`)。", "Shown when `enter` opens a change (tab `1`)."},
-		texts: []string{"tOverviewHelp"}, label: pair{"概要", "Overview"},
+		texts: []string{"tOverviewHelp", "tOverviewOpenHelp"}, label: pair{"概要", "Overview"},
 		subs: []sub{{name: pair{"PR を出した変更", "With a PR"}, whole: true}, {name: pair{"ほかの人の PR", "Others' PRs"}, whole: true}}},
 	{title: pair{"コメント", "Comments"}, open: pair{"タブ `2`。", "Tab `2`."},
 		texts: []string{"tComHelp"}, label: pair{"コメント", "Comments"}},
@@ -79,6 +79,10 @@ var screens = []screen{
 		texts: []string{"agentKeys"}},
 	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"概要かダッシュボードの行で `@`。", "`@` on the overview or on a row of the dashboard."},
 		texts: []string{"tAskKeys", "tAskKeysTheirs"}},
+	{title: pair{"artifacts (PR に付いた文書)", "Artifacts (documents on a pull request)"}, open: pair{"PR のある変更の概要で `a`。", "`a` on the overview of a change with a pull request."},
+		texts: []string{"artifactsKeys"}},
+	{title: pair{"artifact の本文", "An artifact's body"}, open: pair{"artifacts の一覧で `enter`。", "`enter` on the list of artifacts."},
+		texts: []string{"artifactKeys"}},
 	{title: pair{"スレッド", "Thread"}, open: pair{"ローカルのスレッドの上で `enter`。", "`enter` on a local thread."},
 		texts: []string{"tThreadHelp"}, label: pair{"スレッド", "Thread"}},
 	{title: pair{"対応の画面", "Responses"}, open: pair{"PR に届いた GitHub のスレッドの上で `enter`。", "`enter` on a GitHub thread of the pull request."},
@@ -153,7 +157,8 @@ var heads = map[string]bool{"相談": true, "Agent": true}
 // in one. An item no longer in the list fails the run, so that none goes stale.
 var clearer = [2]map[string]string{
 	{
-		"j/k 1 つ":                         "1 つ下・上へ",
+		"j/k 1 つ": "1 つ下・上へ",
+		"O 設定したコマンドに PR を渡す ([open] command)": "設定した自分のコマンドに PR を渡す (設定 `[open] command` があるときだけ)",
 		"gg/G 先頭・最後":                      "先頭へ・最後へ",
 		"home/G 先頭・最後":                    "先頭へ・最後へ",
 		"ctrl+d/ctrl+u 半画面":               "半画面ずつ下・上へ送る",
@@ -188,7 +193,8 @@ var clearer = [2]map[string]string{
 		"c コメント (ほかの人の PR では GitHub に送る行の下書き)": "カーソルの行にコメントを書く (ほかの人の PR では GitHub に送る行の下書き)",
 	},
 	{
-		"j/k one":                                    "one down / up",
+		"j/k one": "one down / up",
+		"O hand the PR to your command ([open] command)": "hand the pull request to your own command (only with `[open] command` in the settings)",
 		"gg/G top/end":                               "to the top / the end",
 		"home/G first / last":                        "to the first / the last",
 		"ctrl+d/ctrl+u half page":                    "half a page down / up",

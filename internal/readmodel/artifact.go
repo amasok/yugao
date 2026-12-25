@@ -36,6 +36,10 @@ type Artifact struct {
 	External    bool `json:"external"`
 	// GHID is GitHub's id (the user's side hands an artifact by it).
 	GHID int64 `json:"-"`
+	// Mark is what handing it as it is now records (review.Artifact.HandMark): the user's
+	// side hands what it showed by it. HandedAt is when it was handed ("": not handed).
+	Mark     string `json:"-"`
+	HandedAt string `json:"-"`
 }
 
 // StaleArtifact is an artifact the user handed to the agent that changed since: the agent
@@ -81,6 +85,10 @@ func FromArtifact(a review.Artifact, head string, viewer int64, withBody bool) A
 		Creator: termsafe.TextOf(a.Creator), Updater: termsafe.TextOf(a.Updater),
 		CommitOID: termsafe.String(a.CommitOID), OnHead: a.OnHead(head),
 		Mine: a.Mine(viewer), Handed: a.Handed(), HandedStale: a.HandedStale(), External: true, GHID: a.GHID,
+		Mark: a.HandMark(),
+	}
+	if a.HandedMark != "" && !a.HandedAt.IsZero() {
+		out.HandedAt = timeText(a.HandedAt)
 	}
 	if !a.CreatedAt.IsZero() {
 		out.CreatedAt = timeText(a.CreatedAt)

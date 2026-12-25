@@ -40,6 +40,11 @@ type ghState struct {
 	seen    bool                 // the list was read once (the first read tells of nothing new)
 	started bool                 // the syncs at start were run
 	paused  time.Time            // GitHub's rate limit: no sync by itself until then
+	// noArt are the changes whose last sync by this TUI read no artifacts (the list's):
+	// opening one syncs it again without the 60 seconds' wait. artDue is the change opened
+	// while such a sync ran: it is synced once more when that one ends.
+	noArt  map[string]bool
+	artDue string
 
 	head     *app.HeadRelation // the open change's heads
 	headKey  string
@@ -136,6 +141,9 @@ func (g *ghState) init() {
 	if g.syncing == nil {
 		g.syncing, g.synced, g.fail, g.lastNew = map[string]bool{}, map[string]time.Time{}, map[string]syncFail{}, map[string]int{}
 	}
+	if g.noArt == nil {
+		g.noArt = map[string]bool{}
+	}
 }
 
 // syncTick is the clock of the syncs the TUI runs by itself.
@@ -170,6 +178,10 @@ func (m *Model) syncWith(id string, manual bool, opt app.SyncOptions) tea.Cmd {
 	}
 	m.gh.syncing[id] = true
 	m.gh.synced[id] = m.opt.Now()
+	// The artifacts are read only with the sync of the change open (openspec/changes/
+	// pr-artifacts design.md 2 章): the list's syncs of every published change read none.
+	opt.NoArtifacts = id != m.changeID
+	m.gh.noArt[id] = opt.NoArtifacts
 	s := m.opt.Sync
 	return func() tea.Msg {
 		res, err := s.SyncPR(m.ctx, me, id, opt)
@@ -221,6 +233,18 @@ func (m *Model) syncOnOpen(id string) tea.Cmd {
 		if it.ID != id || !syncable(it) {
 			continue
 		}
+		// The list's sync of it read no artifacts (openspec/changes/pr-artifacts design.md
+		// 2 章): it is synced again now, whenever that was, or as soon as that sync ends.
+		if m.gh.noArt[id] && id == m.changeID {
+			switch {
+			case now.Before(m.gh.paused):
+				return nil
+			case m.gh.syncing[id]:
+				m.gh.artDue = id
+				return nil
+			}
+			return m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true})
+		}
 		if last, ok := m.gh.synced[id]; ok && now.Sub(last) < syncOnOpenGap {
 			return nil
 		}
@@ -238,6 +262,10 @@ func (m *Model) syncOnOpen(id string) tea.Cmd {
 func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 	m.gh.init()
 	delete(m.gh.syncing, msg.id)
+	due := m.gh.artDue == msg.id
+	if due {
+		m.gh.artDue = ""
+	}
 	if msg.err != nil {
 		var bo *app.BackoffError
 		if errors.As(msg.err, &bo) {
@@ -273,6 +301,10 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 		m.setStatus(tSyncMerged.In(m.lang))
 	}
 	m.gh.headKey = "" // GitHub's head may have moved
+	if due && msg.id == m.changeID && m.gh.noArt[msg.id] && !res.Closed && !m.opt.Now().Before(m.gh.paused) {
+		// The change was opened while the list's sync of it ran: its artifacts are read now.
+		return tea.Batch(m.reload(), m.syncWith(msg.id, false, app.SyncOptions{Auto: true, Force: true}))
+	}
 	return m.reload()
 }
 
@@ -798,6 +830,7 @@ func (m *Model) ghLines(w int) []string {
 		}
 		body = append(append(body, cut(state, w)), withdrawnLines(l, pr, w)...)
 		body = append(body, cut("   CI       "+ciWords(l, pr.Checks), w))
+		body = append(body, m.artifactsLine(w)...)
 		if hl, todo := m.headWords(); hl != "" {
 			body = append(body, cut("   head     "+hl, w))
 			if todo != "" {

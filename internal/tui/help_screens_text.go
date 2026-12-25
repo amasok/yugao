@@ -64,6 +64,7 @@ var (
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
 		"            b base を合わせる (GitHub で base が変わったとき。ほかの人の PR も)\n"+
+		"            a PR の artifacts (GitHub に付いた文書) を読む・agent に渡す (ほかの人の PR も)\n"+
 		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる\n"+
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
@@ -78,6 +79,7 @@ var (
 			"            E rewrite title and body (check, approve; held/failed: again)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
 			"            b align the base (when GitHub changed it; others' PRs too)\n"+
+			"            a the PR's artifacts (documents on GitHub): read, hand to the agent\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close\n"+
 			"            enter open the selected thread  n do not hand (both once its row shows)")
 

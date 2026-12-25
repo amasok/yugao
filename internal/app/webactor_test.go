@@ -75,6 +75,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"TakeBack":          func() error { return rv.TakeBack(ctx, by, "c") },
 		"TakeBackRound":     func() error { _, err := rv.TakeBackRound(ctx, by, "c", 1); return err },
 		"HandOffAgain":      func() error { _, err := rv.HandOffAgain(ctx, by, "c", 1); return err },
+		"HandArtifact":      func() error { return rv.HandArtifact(ctx, by, "c", 1, "", true) },
 		"RequestReview":     func() error { _, _, err := rv.RequestReview(ctx, by, "", "c", "m"); return err },
 		"Resolve":           func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
 		"Reopen":            func() error { _, err := rv.Reopen(ctx, by, "t"); return err },

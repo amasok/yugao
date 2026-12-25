@@ -25,5 +25,16 @@ var (
 	tConfigChain    = i18n.New("config.toml までのリンクをたどれません", "the links to config.toml cannot be followed")
 	tConfigInvalid  = i18n.New("config.toml に誤りがあります", "config.toml has a mistake")
 
+	// [open] command (#395, openspec/changes/archive/2026-12-25-open-command design.md 2 章・3.3): what is wrong
+	// with its form, after the words that name the setting. Of the settings' own letters,
+	// only a mark that is not known is in them (made safe and cut).
+	tOpenProgram     = i18n.New("1 つ目は PATH で探す名前か絶対パスにしてください", "the first must be a name looked up in PATH or an absolute path")
+	tOpenProgramMark = i18n.New("1 つ目に印 ({ や }) は書けません", "the first cannot have a mark ({ or })")
+	tOpenNoTarget    = i18n.New("{target} がありません", "there is no {target}")
+	tOpenUnknownMark = i18n.New("知らない印 %s があります (使えるのは {target} だけ)", "there is an unknown mark %s (only {target} can be used)")
+	tOpenTooMany     = i18n.New("%d 個を超えています", "it has more than %d")
+	tOpenTooLong     = i18n.New("%d バイトを超えるものがあります", "one of them is longer than %d bytes")
+	tOpenControl     = i18n.New("改行や制御文字があります", "it has a line break or a control character")
+
 	tWebApprovalRefused = i18n.New("設定ファイルをほかの人が書けるので [web_approval] enabled を使いません", "others can write the settings file, so [web_approval] enabled is not taken")
 )

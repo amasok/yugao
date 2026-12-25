@@ -139,6 +139,7 @@ func (m *Model) theirsLines(w int) []string {
 			out = append(out, stWarn.Render(cut(tTheirsHidden.In(l), w)))
 		}
 	}
+	out = append(out, m.artifactsLine(w)...)
 	out = append(out, m.newPushLine(w)...)
 	if g := ov.GH; g != nil && g.Awaiting > 0 {
 		// design-review.md 4.1: someone answered the threads the viewer started.

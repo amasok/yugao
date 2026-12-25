@@ -10,6 +10,9 @@ var (
 	// artifacts.go
 	tArtifactsOff  = i18n.New("artifacts は設定で切ってあります ([github] artifacts = false)", "artifacts are turned off in the settings ([github] artifacts = false)")
 	tArtifactStale = i18n.New("その artifact は、渡した後に変わりました (ユーザーが TUI でもう一度渡すまで読めません)", "that artifact changed since it was handed over (not readable until the user hands it over again in the TUI)")
+	tArtifactMoved = i18n.New("その artifact は、画面に出した後に変わりました。読み直したので、確かめてからもう一度 n を押してください", "that artifact changed after it was shown: it was read again, so check it and press n once more")
+	tArtifactMine  = i18n.New("自分の artifact は、渡さなくても agent に見えます", "your own artifact is shown to the agent without being handed over")
+	tArtifactGone  = i18n.New("その artifact は、もうありません (GitHub で消されたようです)", "that artifact is no longer there (it seems deleted on GitHub)")
 	tNoArtifact    = i18n.New("その番号の artifact はありません (ほかの人のものは、ユーザーが TUI で渡したものだけ読めます)", "no artifact of that number (another person's can be read only after the user hands it over in the TUI)")
 
 	// openspec.go

@@ -34,19 +34,20 @@ var lateMsgs344 = map[string]struct {
 	// The repository's screen: readings.
 	"previewMsg": {byReply, "the file open and the number of its last read"},
 	// By hand: it is of no place (the list is always there), only of a time, before or after.
-	"boardMsg":    {byHand, "read after the list shown (readSpan); overlapping it, read again"},
-	"overviewMsg": {byReply, "the change open, and read after the overview shown (readSpan)"},
-	"gitMsg":      {byReply, "the base and head of the overview shown, else read again"},
-	"versionsMsg": {byReply, "the change open; the diffs of its thread's versions are read either way"},
-	"verDiffMsg":  {byReply, "the response screens of its thread waiting for its key"},
-	"specMsg":     {byReply, "the key of the openspec shown, else read again"},
-	"specFileMsg": {byReply, "the key of the file chosen"},
-	"headMsg":     {byReply, "the change and the heads of the overview shown, else read again"},
-	"rangeMsg":    {byReply, "the key of the range shown, else read again"},
-	"marksMsg":    {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
-	"fixDiffMsg":  {byReply, "the response screens waiting for its key"},
-	"originMsg":   {byReply, "the response screens of its thread"},
-	"touchedMsg":  {byReply, "the response screens waiting for its key"},
+	"boardMsg":     {byHand, "read after the list shown (readSpan); overlapping it, read again"},
+	"overviewMsg":  {byReply, "the change open, and read after the overview shown (readSpan)"},
+	"gitMsg":       {byReply, "the base and head of the overview shown, else read again"},
+	"versionsMsg":  {byReply, "the change open; the diffs of its thread's versions are read either way"},
+	"verDiffMsg":   {byReply, "the response screens of its thread waiting for its key"},
+	"specMsg":      {byReply, "the key of the openspec shown, else read again"},
+	"specFileMsg":  {byReply, "the key of the file chosen"},
+	"artifactsMsg": {byReply, "the change open, its artifacts' list on the stack, the last reading it asked for (seq)"},
+	"headMsg":      {byReply, "the change and the heads of the overview shown, else read again"},
+	"rangeMsg":     {byReply, "the key of the range shown, else read again"},
+	"marksMsg":     {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
+	"fixDiffMsg":   {byReply, "the response screens waiting for its key"},
+	"originMsg":    {byReply, "the response screens of its thread"},
+	"touchedMsg":   {byReply, "the response screens waiting for its key"},
 	// By hand: put under its own key (the change and the thread), so shown for no other, and
 	// taken when it is of an earlier overview too, as long as none later was.
 	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
@@ -142,6 +143,9 @@ var lateMsgs344 = map[string]struct {
 	"trackedMsg":      {byNone, "a write's message, counted"},
 	"crossTrackedMsg": {byNone, "a write's message, counted"},
 	"editorClosedMsg": {byNone, "the editor's message, noted"},
+	// The user's command is of no screen (#395): its end goes to the line below whatever is
+	// on show, and nowhere else. The pull request is named in the line.
+	"openDoneMsg": {byAny, "the line below only: said on any screen, the dashboard too"},
 
 	// Not answers of a reading. The two by hand hold nothing that could be shown elsewhere:
 	// only which key they are the end of.

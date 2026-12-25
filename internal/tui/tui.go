@@ -129,6 +129,9 @@ type Options struct {
 	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
+	// OpenCommand is the user's command the overview's O hands the pull request to ([open]
+	// command, opencmd.go; nil: none, O does nothing). One for all the screens of a TUI.
+	OpenCommand *OpenCommand
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
 	// actions make wait for approval, ask, say or accept as a plan when its change has none
 	// (approval-lane design.md 3.4, #242, #263).
@@ -302,6 +305,8 @@ type Model struct {
 	outside *asked
 
 	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
+
+	artAsked int // counts the readings of the artifacts asked for, over every list of them (loadArtifacts)
 
 	seq       *atomic.Int64 // numbers the reads of the store as they begin and end (readSpan)
 	boardRead readSpan      // the list's read shown
@@ -516,7 +521,7 @@ func (m *Model) loadGit(force bool) tea.Cmd {
 
 // reload reads again what the screens show.
 func (m *Model) reload() tea.Cmd {
-	return tea.Batch(m.loadBoard(), m.loadOverview())
+	return tea.Batch(m.loadBoard(), m.loadOverview(), m.loadArtifacts())
 }
 
 // open opens the change id's review screen (tabs.go) on its overview's tab.
@@ -710,6 +715,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case specFileMsg:
 		m.gotSpecFile(msg)
 		return m, nil
+	case artifactsMsg:
+		return m, m.gotArtifacts(msg)
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:
@@ -803,7 +810,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// writes one thing at a time, so a failed write clears the marks.
 			clear(m.tookBack)
 			m.setErr(msg.err)
-			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply, review.ErrDraftWithdrawn, review.ErrSuggestionMoved, review.ErrReplySending, app.ErrRoundMoved} {
+			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply, review.ErrDraftWithdrawn, review.ErrSuggestionMoved, review.ErrReplySending, app.ErrRoundMoved, app.ErrArtifactMoved, app.ErrArtifactGone} {
 				if errors.Is(msg.err, gone) {
 					return m, m.reload() // (the proposal or the turn as it is now, to choose on again)
 				}
