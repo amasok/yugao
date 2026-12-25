@@ -532,6 +532,12 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	}
 	c.enterBand = band
 	c.enterThen = func(m *Model) tea.Cmd {
+		if m.artifactsDue() {
+			// What waits is an artifact: its list, not a confirmation (the approval is of one
+			// proposal, chosen there), so nothing of it waits for a band.
+			m.outside = nil
+			return m.openArtifacts()
+		}
 		m.remoteConfirm = band
 		cmd := m.oview.key(m, "S")
 		if cmd == nil {

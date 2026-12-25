@@ -49,11 +49,13 @@ type ArtifactBlockedError struct {
 	Reasons []string
 	Moved   bool
 	Preview readmodel.ArtifactPreview
-	why     []error
+	// DraftMark is the version of the proposal shown (review.ArtifactDraft.Mark).
+	DraftMark string
+	why       []error
 }
 
-func artifactBlocked(pv readmodel.ArtifactPreview, why []error) *ArtifactBlockedError {
-	e := &ArtifactBlockedError{Preview: pv, why: why, Moved: len(why) == 1 && why[0] == whyArtMoved}
+func artifactBlocked(pv readmodel.ArtifactPreview, d review.ArtifactDraft, why []error) *ArtifactBlockedError {
+	e := &ArtifactBlockedError{Preview: pv, DraftMark: d.Mark(), why: why, Moved: len(why) == 1 && why[0] == whyArtMoved}
 	for _, w := range why {
 		e.Reasons = append(e.Reasons, i18n.Message(i18n.Default(), w))
 	}
@@ -198,7 +200,7 @@ func artifactPreview(c review.Change, m review.RepoMeta, s opsState, d review.Ar
 		}
 	}
 	if !at.Found || at.NodeID != link.NodeID {
-		return pv, artifactBlocked(pv, append(why, whyArtLink)) // nothing else was read of it
+		return pv, artifactBlocked(pv, d, append(why, whyArtLink)) // nothing else was read of it
 	}
 	add(at.State != review.PROpen, ErrPRNotOpen)
 	add(at.CrossRepository, whyArtFork)
@@ -244,7 +246,7 @@ func artifactPreview(c review.Change, m review.RepoMeta, s opsState, d review.Ar
 	}
 	add(s.blocking, whyArtSending)
 	if len(why) > 0 {
-		return pv, artifactBlocked(pv, why)
+		return pv, artifactBlocked(pv, d, why)
 	}
 
 	cf := &readmodel.ArtifactConfirm{Owner: link.Owner, RepoName: link.Name, PRNodeID: link.NodeID,

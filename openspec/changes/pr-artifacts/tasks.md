@@ -69,12 +69,12 @@
 
 ## 5. 確かめの画面と送り出し (design-write.md 4・6・7 章。中)
 
-- [ ] 5.1 `internal/github/artifacts.go`: `PutArtifact` (名前をパスの 1 区切りにエスケープ)・照合のための切らない一覧 (10 ページまで、半分にしたら初めから)。viewer の数の id の読み直し。`internal/ghsync/artifacts.go`。偽の GitHub に PUT と仕掛け (409・422・429・切る・受けてから切る・名前を畳んで同じとみなす設定)
-- [ ] 5.2 `internal/app/artifact_send.go`: `PrepareArtifact(change, name)`・`ApproveArtifact`・`sendArtifact`・`artifactWrite`・`finishArtifact` (`edit.go` の `PrepareEdit`〜`finishEdit` と同じ分け方)。`sender.go` の送り表。見ていた版 (`seen_*`) との照合
-- [ ] 5.3 `screenFlow`・`confirmKinds` の行を、段 4 の断る形から本物の `prepare`・`plan` に替える
-- [ ] 5.4 `internal/tui/artifact_confirm.go` (`confirm_kinds.go` の表に足す。名前を受け取る入り口): 確かめの画面・開かないわけ・`y`/`e`/`d`/`m`/`x`、案の行の状態 (⏸・✗) と承認し直し、済んだ知らせ。ダッシュボードの承認待ち・`open_in_tui` からは artifacts の画面を開く
-- [ ] 5.5 テスト: design-write.md 9 章の「承認と送り出し」。照合を 1 つずつ外すと落ちること (`/mutation`)
-- [ ] 5.6 文書: `docs/tui.md`・`docs/guide/`・`docs/troubleshooting.md` (preview を有効にしていないとき) と英語版
+- [x] 5.1 `internal/github/artifacts.go`: `PutArtifact` (名前をパスの 1 区切りにエスケープ)・照合のための切らない一覧 (10 ページまで、半分にしたら初めから)。viewer の数の id の読み直し。`internal/ghsync/artifacts.go`。偽の GitHub に PUT と仕掛け (409・422・429・切る・受けてから切る・名前を畳んで同じとみなす設定)
+- [x] 5.2 `internal/app/artifact_send.go`: `PrepareArtifact(change, name)`・`ApproveArtifact`・`sendArtifact`・`artifactWrite`・`finishArtifact` (`edit.go` の `PrepareEdit`〜`finishEdit` と同じ分け方)。`sender.go` の送り表。見ていた版 (`seen_*`) との照合
+- [x] 5.3 `screenFlow`・`confirmKinds` の行を、段 4 の断る形から本物の `prepare`・`plan` に替える
+- [x] 5.4 `internal/tui/artifact_confirm.go` (`confirm_kinds.go` の表に足す。名前を受け取る入り口): 確かめの画面・開かないわけ・`y`/`e`/`d`/`m`/`x`、案の行の状態 (⏸・✗) と承認し直し、済んだ知らせ。ダッシュボードの承認待ち・`open_in_tui` からは artifacts の画面を開く
+- [x] 5.5 テスト: design-write.md 9 章の「承認と送り出し」。照合を 1 つずつ外すと落ちること (`/mutation`)
+- [x] 5.6 文書: `docs/tui.md`・`docs/guide/`・`docs/troubleshooting.md` (preview を有効にしていないとき) と英語版
 - [ ] 5.7 仕上げ: archive と `npm run -s spec:validate`
 
 終わり: 承認した案だけが、自分の PR に 1 回だけ届く。承認の後に head・GitHub の artifact・案が変わると届かない。

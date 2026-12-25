@@ -1111,6 +1111,12 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		case moved:
 			what = tGhBaseMovedWhat.In(l)
 		}
+		if n, _ := m.artifactsStuck(); n > 0 {
+			// (An artifact on its way is waited for as the rest; one held or failed does not
+			// keep the change open, and stays as a record: pr-artifacts design-write.md 4 章.)
+			m.setStatus(tGhSendingX.In(l))
+			return nil, true
+		}
 		if m.unfinishedOutbox() {
 			// What was approved can no longer reach the pull request: it is put aside first
 			// (#16). One being sent is waited for.

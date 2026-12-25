@@ -35,6 +35,10 @@ type CrossChange struct {
 	NewAt time.Time
 	// Edit: a proposal of rewriting the pull request's title and body is there.
 	Edit bool
+	// Artifacts are the proposals of artifacts to put on one's own open pull request (#387),
+	// and the approvals to put one not finished: waiting or being sent, held and failed.
+	// They are apart from the latest approval's (OpsPending).
+	Artifacts struct{ Drafts, Waiting, Held, Failed int64 }
 	// States are the change's threads by their state as the user sees them.
 	States StatusCounts
 	// Drafts and Proposals are the change's drafts and the agent's proposals waiting to

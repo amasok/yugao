@@ -164,6 +164,29 @@ func TestWriteArtifactDraft(t *testing.T) {
 	}
 }
 
+// Any other version of a proposal has another mark, whatever of it changed.
+func TestArtifactDraftMark(t *testing.T) {
+	t.Parallel()
+	d := ArtifactDraft{Name: "n", Body: "b", ProposedBy: actor.UserTUI, UpdatedAt: time.Unix(5, 6)}
+	if again := d; again.Mark() != d.Mark() {
+		t.Error("the same version has two marks")
+	}
+	seen := map[string]string{d.Mark(): "itself"}
+	for what, edit := range map[string]func(d *ArtifactDraft){
+		"the name":  func(d *ArtifactDraft) { d.Name = "m" },
+		"the body":  func(d *ArtifactDraft) { d.Body = "c" },
+		"its agent": func(d *ArtifactDraft) { d.ProposedBy = actor.AgentCLI },
+		"the time":  func(d *ArtifactDraft) { d.UpdatedAt = time.Unix(5, 7) },
+	} {
+		e := d
+		edit(&e)
+		if other, ok := seen[e.Mark()]; ok {
+			t.Errorf("%s changed: the mark is that of %s", what, other)
+		}
+		seen[e.Mark()] = what
+	}
+}
+
 // A proposal starts only from the viewer's own Markdown whose copy is the whole of it.
 func TestArtifactRedraftFrom(t *testing.T) {
 	t.Parallel()

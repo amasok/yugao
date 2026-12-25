@@ -83,6 +83,8 @@ var screens = []screen{
 		texts: []string{"artifactsKeys"}},
 	{title: pair{"artifact の本文", "An artifact's body"}, open: pair{"artifacts の一覧で `enter`。", "`enter` on the list of artifacts."},
 		texts: []string{"artifactKeys"}},
+	{title: pair{"artifact を付ける確認", "Putting an artifact"}, open: pair{"artifacts の一覧の、付ける案の上で `enter`。", "`enter` on an artifact to put, on the list of artifacts."},
+		texts: []string{"artConfirmKeys"}},
 	{title: pair{"スレッド", "Thread"}, open: pair{"ローカルのスレッドの上で `enter`。", "`enter` on a local thread."},
 		texts: []string{"tThreadHelp"}, label: pair{"スレッド", "Thread"}},
 	{title: pair{"対応の画面", "Responses"}, open: pair{"PR に届いた GitHub のスレッドの上で `enter`。", "`enter` on a GitHub thread of the pull request."},

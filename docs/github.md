@@ -11,7 +11,7 @@ GitHub から読むこと (**取り込み**) は、TUI と、エージェント�
 ## トークン
 
 - `gh auth token` のトークンを借ります。yugao は自分ではトークンを保存しません。ログインしていなければ「GitHub にログインしていません。`gh auth login` を実行してください」と出します。
-- トークンは `https://api.github.com` にだけ送ります (GraphQL の `/graphql` と、PR の artifacts を読む REST の `/repos/…/pulls/…/artifacts`)。リダイレクトには従いません。GitHub に断られた (401) トークンは、次に gh から借り直します。
+- トークンは `https://api.github.com` にだけ送ります (GraphQL の `/graphql` と、PR の artifacts を読む・付ける REST の `/repos/…/pulls/…/artifacts`)。リダイレクトには従いません。GitHub に断られた (401) トークンは、次に gh から借り直します。
 - push は git に任せます。git の認証 (credential helper・SSH の鍵) をそのまま使い、yugao はトークンを git に渡しません。そのため、push したアカウントは gh のログインではなく git の認証で決まります。アカウントを使い分けているときは、両方を同じアカウントにそろえてください (承認のときと送る前に yugao が確かめるのは、gh のアカウントだけです)。
 - トークンを借りるのは、ホストの TUI と、`sync_reviews` で取り込むホストの MCP サーバー (`yugao mcp`) です。MCP サーバーが使うのは読む問い合わせだけで、トークンを道具の出力やエラーに出しません。CLI はトークンを借りません。sbx の sandbox の中にトークンは入りません。
 - 使う権限: PR とレビューを読む、返信・PR へのコメント・スレッドの解決・レビューの再依頼・merge・ブランチの削除をする、の権限が要ります。`gh auth login` の既定のトークン (`repo` の scope) で足ります。merge は、GitHub の保護のルールとリポジトリの権限で断られることがあります (下の「merge」)。
@@ -31,7 +31,7 @@ PR を出した変更について、PR の状態・レビュー・スレッド�
 
 ### PR の artifacts
 
-取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。読むだけです。TUI の概要の `a` ([tui.md](tui.md#pr-の-artifacts-a))、`yugao artifact list`、MCP の `list_artifacts` で読めます ([cli.md](cli.md#artifact))。
+取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。取り込みは読むだけです (付けるのは下の「artifact を付ける」)。TUI の概要の `a` ([tui.md](tui.md#pr-の-artifacts-a))、`yugao artifact list`、MCP の `list_artifacts` で読めます ([cli.md](cli.md#artifact))。
 
 - GraphQL に無いので、ここだけ REST (`GET /repos/{owner}/{repo}/pulls/{番号}/artifacts`) を使います。トークンの送り先・リダイレクトに従わないこと・応答の上限は、ほかの問い合わせと同じです。権限は今までの `repo` の scope で足ります。
 - 1 回の読みの上限: 50 件、本文は 1 件 65,536 バイト (超えたら切る)、問い合わせ 8 回、10 秒。大きすぎるページは、1 ページの数を半分にして初めから読み直します。
@@ -44,6 +44,17 @@ PR を出した変更について、PR の状態・レビュー・スレッド�
 [github]
 artifacts = false
 ```
+
+切ってあるあいだは、artifact を付けることもしません。`yugao approval show`・`approval list`、MCP の `get_approval`・`list_approvals` に `artifact_pr` は出ません。切る前に承認して、まだ送っていないものは、送らずに `⏸ 保留` にします。
+
+#### artifact を付ける
+
+TUI の artifacts の画面で承認した案 ([tui.md](tui.md#pr-の-artifacts-a)) だけを、`PUT /repos/{owner}/{repo}/pulls/{番号}/artifacts/{名前}` で送ります。自分の PR (fork からのものを除く) だけです。
+
+- 送る直前に PR と artifacts を読み直します。承認した後に head が進んだ・同じ名前の自分の artifact が変わった (できた・消えた) ・アカウントが変わったときや、yugao の中で変更を閉じたときは、送らずに `⏸ 保留` にします。
+- 置き換えるのは、自分 (gh のアカウント) が作った同じ名前のものだけです。よく似た名前 (大文字と小文字の違いなど) の自分の artifact があるときは送りません。
+- 応答が切れて届いたか分からないときは、次の送り出しで GitHub を読んで確かめます。同じ本文が今のコミットに付いていれば済んだものにし、承認したときのままなら送り直します。
+- 送る直前の読み直しと書き込みのあいだに、ほかの人があなたの artifact を直すと、その版を置き換えることがあります (GitHub に、条件を付けて書く方法がないため)。前の版は GitHub の版の一覧に残ります。
 
 ## 横断の画面の問い合わせ
 
@@ -168,7 +179,7 @@ TUI の `M` で承認した merge は、`mergePullRequest` で送ります ([tui
 | `⏸ 保留` (held) | 承認したあとに内容・push のときに動くもの・GitHub のアカウントが変わった、承認の署名が合わない、push のあとにブランチが進んだ、merge の前に PR の head・base が変わった | `P` (返信は `S`、merge は `M`) で今の内容を承認し直すか、`x` で捨てる |
 | `✗ 失敗` (failed) | GitHub や git に断られた (印のない PR が既にある、non-fast-forward など)、5 回送れなかった・照合し切れなかった | 直してから `r` (照合から始めます) か `P`、または `x` |
 
-送り出しは、同時に 1 つのプロセスだけが行います (`.git/yugao/send.lock`)。送り出しの操作が終わっていない変更は閉じられません。
+送り出しは、同時に 1 つのプロセスだけが行います (`.git/yugao/send.lock`)。送り出しの操作が終わっていない変更は閉じられません (artifact を付ける操作の保留・失敗だけは、閉じるのを止めません)。artifact を付ける操作の `r`・`x` と承認し直しは、TUI の artifacts の画面で行います。
 
 ## sandbox の中のエージェントから守ること
 

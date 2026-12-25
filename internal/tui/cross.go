@@ -1451,8 +1451,8 @@ func (m *Model) atOverview() bool {
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
 	snd, pub := viewOf[*sendAllView](m), viewOf[*pubView](m)
-	ed := viewOf[*editView](m)
-	return m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
+	ed, art := viewOf[*editView](m), viewOf[*artConfirmView](m)
+	return (art != nil && art.busy) || m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
 		(snd != nil && snd.busy) || (ed != nil && ed.busy)
 }
 

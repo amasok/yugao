@@ -10,7 +10,7 @@ var (
 	tArtKeysName  = i18n.New("artifact", "artifact")
 
 	tArtsDoesMove   = i18n.New("選ぶ", "choose")
-	tArtsDoesOpen   = i18n.New("本文を開く", "open its body")
+	tArtsDoesOpen   = i18n.New("本文を開く (付ける案の上では、GitHub を読んで、承認して送る確認を開く)", "open its body (on a proposal: read GitHub and open the confirmation that approves and sends it)")
 	tArtDoesHand    = i18n.New("ほかの人の artifact を agent に渡す / 渡すのをやめる (渡したものだけが agent に見える)", "hand another person's artifact to the agent / take it back (the agent sees only those handed)")
 	tArtDoesBrowser = i18n.New("PR を GitHub (ブラウザ) で開く", "open the pull request on GitHub (browser)")
 	tArtDoesScroll  = i18n.New("スクロール", "scroll")
@@ -34,8 +34,9 @@ var (
 )
 
 // artifactsPlace is what the list's keys' line depends on: whether an artifact is under the
-// cursor (on), or a proposal (draft), and whether one may be written (write).
-type artifactsPlace struct{ on, draft, write bool }
+// cursor (on), or a proposal (draft), or an approval left without one (left), whether r
+// sends it again (retry), and whether one may be written (write).
+type artifactsPlace struct{ on, draft, left, retry, write bool }
 
 var artifactsKeys = keyTable[artifactsPlace]{name: tArtsKeysName, col: 12, lines: [][]keyRow[artifactsPlace]{
 	{
@@ -60,7 +61,12 @@ var artifactsKeys = keyTable[artifactsPlace]{name: tArtsKeysName, col: 12, lines
 			{21, tArtKeyEdit, func(p artifactsPlace) bool { return p.draft }},
 		}},
 		{keys: "x", does: tArtDoesDrop, foot: []footKey[artifactsPlace]{
-			{22, tArtKeyDrop, func(p artifactsPlace) bool { return p.draft }},
+			{22, tArtKeyDrop, func(p artifactsPlace) bool { return p.draft || p.left }},
+		}},
+	},
+	{
+		{keys: "r", does: tArtDoesRetry, foot: []footKey[artifactsPlace]{
+			{15, tArtKeyRetry, func(p artifactsPlace) bool { return p.retry }},
 		}},
 	},
 	{
@@ -102,10 +108,17 @@ func (v *artifactsView) keys(m *Model) string {
 		return tArtNameKeys.In(m.lang)
 	}
 	_, on := v.current()
-	_, draft := v.draft()
+	d, draft := v.draft()
+	left := draft && leftOnly(d)
+	retry := d.Op != nil && (d.Op.State == "failed" || d.Op.State == "pending")
+	place := artifactsPlace{on: on, draft: draft && !left, left: left, retry: retry, write: v.list.CanPropose}
+	foot := artifactsKeys.foot(m.lang, place)
+	if retry {
+		return foot // (the line has no more room: ctrl+r is in ?)
+	}
 	// ctrl+r is every screen's key (it reads the pull request again, the artifacts with it):
 	// said here after the screen's own.
-	return artifactsKeys.foot(m.lang, artifactsPlace{on: on, draft: draft, write: v.list.CanPropose}) + "  " + tArtKeyPull.In(m.lang)
+	return foot + "  " + tArtKeyPull.In(m.lang)
 }
 
 func (*artifactsView) help(m *Model) []string { return artifactsKeys.help(m.lang) }

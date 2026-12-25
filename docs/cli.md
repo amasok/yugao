@@ -163,7 +163,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ### artifact propose (付ける案)
 
-`yugao artifact propose [<change>] --name <名前> --body-file <ファイル> [--json]` は、自分の PR に付ける artifact (Markdown) の案を置きます。同じ名前の案があれば置き換えます。`--body-file -` は標準入力から読みます。`yugao artifact propose [<change>] --name <名前> --withdraw` は、案を取り下げます。**GitHub には何も送りません。** 送るのは、ユーザーが確認の画面で承認した後です (承認と送り出しは、この後の版で入ります)。
+`yugao artifact propose [<change>] --name <名前> --body-file <ファイル> [--json]` は、自分の PR に付ける artifact (Markdown) の案を置きます。同じ名前の案があれば置き換えます。`--body-file -` は標準入力から読みます。`yugao artifact propose [<change>] --name <名前> --withdraw` は、案を取り下げます。**GitHub には何も送りません。** 送るのは、ユーザーが TUI の確認の画面で承認した後です ([tui.md](tui.md#pr-の-artifacts-a))。
 
 - 置けるのは、PR を出していて開いている自分の変更だけです (PR の前・ほかの人の PR・fork の PR・閉じた PR は断ります)。取り下げは、PR が閉じた後でもできます。
 - 名前は、文字・数字・空白 (続けない)・`.`・`-`・`_` だけで、初めと終わりは文字か数字、200 バイトまでです。数字だけの名前は使えません (GitHub が番号として読むため)。大文字と小文字・英数字の全角と半角・空白の数だけが違う名前の案は、同じ変更に 2 つ置けません。

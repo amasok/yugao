@@ -56,6 +56,10 @@ var (
 	tDashSendFailed = i18n.New("失敗した", "failed")
 	tDashSendHeld   = i18n.New("保留", "held")
 	tDashSendYours  = i18n.New("あなたの番", "your turn")
+	tDashArtFailed  = i18n.New("✗ artifact 失敗", "✗ artifact failed")
+	tDashArtHeld    = i18n.New("⏸ artifact 保留", "⏸ artifact held")
+	tDashArtWaiting = i18n.New("… artifact 送信待ち", "… artifact waiting")
+	tDashArtDrafts  = i18n.New("artifact の案 %d", "artifact proposals %d")
 	tDashNotRequest = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
 	tDashCanceled   = i18n.New("頼みごとを取り消しました", "canceled the request")
 	tDashCanceling  = i18n.New("取り消しています…", "canceling…")
@@ -205,6 +209,28 @@ func (c *CrossModel) dashRowOf(r readmodel.DashRow) (readmodel.DashRow, bool) {
 	return readmodel.DashRow{}, false
 }
 
+// artifactsWord is how the artifacts to put on a change's pull request stand, the worst
+// first ("" when there is none).
+func artifactsWord(l i18n.Lang, a readmodel.CrossArtifacts) string {
+	switch {
+	case a.Failed > 0:
+		return tDashArtFailed.In(l)
+	case a.Held > 0:
+		return tDashArtHeld.In(l)
+	case a.Waiting > 0:
+		return tDashArtWaiting.In(l)
+	case a.Drafts > 0:
+		return tDashArtDrafts.F(l, a.Drafts)
+	}
+	return ""
+}
+
+// artifactsOnly reports whether row r of section 4 is there for its artifacts alone: enter
+// opens their list then.
+func artifactsOnly(r readmodel.DashRow) bool {
+	return r.Kind == readmodel.DashApproval && r.Change != nil && !readmodel.NeedsYou(r.Change.Mark) && r.Change.Artifacts.NeedYou()
+}
+
 // dashApprovalCols are the title and the threads' column of a row of section 4.
 func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title, talk string) {
 	l := c.lang
@@ -232,6 +258,14 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 		talk = "⏸ " + tDashSendHeld.In(l)
 	case readmodel.MarkUser:
 		talk = gl().New + " " + tDashSendYours.In(l)
+	}
+	if r.Change != nil {
+		if s := artifactsWord(l, r.Change.Artifacts); s != "" {
+			if talk != "" {
+				talk += tSep.In(l)
+			}
+			talk += s
+		}
 	}
 	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk
 }

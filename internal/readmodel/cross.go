@@ -242,6 +242,9 @@ type CrossRow struct {
 	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
 	// ✎, openspec/changes/archive/2026-12-15-pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
 	Edit bool `json:"-"`
+	// Artifacts are the artifacts to put on the pull request (#387): proposals, and
+	// approvals not finished. Out of JSON: status v1 is kept, and Mark tells none of them.
+	Artifacts CrossArtifacts `json:"-"`
 	// ThreadStates are the change's threads by their state as the user sees them (summed
 	// into the repository's threads in a status).
 	ThreadStates ThreadStateCounts `json:"-"`
@@ -390,6 +393,8 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Edit:           c.Edit,
 	}
 	r.Refs = checkedRefs(c.Refs).Values()
+	r.Artifacts = CrossArtifacts{Drafts: count(c.Artifacts.Drafts), Waiting: count(c.Artifacts.Waiting),
+		Held: count(c.Artifacts.Held), Failed: count(c.Artifacts.Failed)}
 	r.BaseMoved = BaseMovedOf(c.State, c.PRState, c.Base, c.PRBase)
 	r.Mark = MarkOf(c)
 	r.ThreadStates = FromStatusCounts(c.States)
@@ -402,7 +407,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 }
 
 // MarkOf is the mark of change c's row in the cross-repo view (its values checked as
-// CrossRowOf checks them): the one place the marks are decided (approval-list design.md 4.1).
+// CrossRowOf checks them), but for its artifacts (CrossArtifacts): the one place the marks are decided (approval-list design.md 4.1).
 func MarkOf(c review.CrossChange) string {
 	switch {
 	case count(c.OpsFailed) > 0:
@@ -424,6 +429,13 @@ func MarkOf(c review.CrossChange) string {
 		return MarkAgent
 	}
 }
+
+// CrossArtifacts are the counts of the artifacts to put on a change's pull request: the
+// proposals, and the approvals not finished (waiting or being sent, held, failed).
+type CrossArtifacts struct{ Drafts, Waiting, Held, Failed int }
+
+// NeedYou reports whether one waits for the user: a proposal, or an approval held or failed.
+func (a CrossArtifacts) NeedYou() bool { return a.Drafts+a.Held+a.Failed > 0 }
 
 // NeedsYou reports whether a row of mark is one to open in the TUI (● あなたの番, ⏸ 保留,
 // ✗ 失敗): those status counts in totals.needs_you.

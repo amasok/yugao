@@ -163,7 +163,7 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 
 ### artifact propose (proposals to attach)
 
-`yugao artifact propose [<change>] --name <name> --body-file <file> [--json]` puts the proposal of an artifact (Markdown) to attach to your own PR. A proposal of the same name is replaced. `--body-file -` reads standard input. `yugao artifact propose [<change>] --name <name> --withdraw` takes the proposal away. **Nothing is sent to GitHub.** It is sent only after the user approves it on a confirmation screen (the approval and the sending come in a later version). It writes the local store only (`list` and `show` only read it).
+`yugao artifact propose [<change>] --name <name> --body-file <file> [--json]` puts the proposal of an artifact (Markdown) to attach to your own PR. A proposal of the same name is replaced. `--body-file -` reads standard input. `yugao artifact propose [<change>] --name <name> --withdraw` takes the proposal away. **Nothing is sent to GitHub.** It is sent only after the user approves it on the TUI's confirmation screen ([tui.md](tui.md#pr-artifacts-a)). It writes the local store only (`list` and `show` only read it).
 
 - A proposal can be put only on your own change whose PR is published and open (a change with no PR, another person's PR, a fork's PR and a closed PR are refused). Withdrawing still works after the PR is closed.
 - A name has only letters, digits, single spaces, `.`, `-` and `_`, begins and ends with a letter or a digit, and is at most 200 bytes. A name of digits alone is refused (GitHub reads it as a number). Two proposals of one change may not have names that differ only in upper and lower case, full and half width of letters and digits, or the number of spaces.

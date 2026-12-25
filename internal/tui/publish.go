@@ -306,6 +306,12 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus(tPubStackedOpen.In(m.lang))
 	case len(msg.res.Responded) > 0:
 		m.setStatus(tPubResponded.In(m.lang))
+	case len(msg.res.Artifacts) == 1:
+		a := msg.res.Artifacts[0]
+		m.setStatus(tArtPutDone.F(m.lang, oneLine(a.Name), a.Number))
+	case len(msg.res.Artifacts) > 1:
+		n := len(msg.res.Artifacts)
+		m.setStatus(tArtPutDoneMany.N(m.lang, n, n))
 	}
 	if m.card != nil && m.isErr && m.status != "" {
 		m.card.also = append(m.card.also, m.status)
@@ -326,7 +332,13 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.branches = append(m.branches, msg.res.Branches...)
 		cmds = append(cmds, m.clean())
 	}
-	for _, id := range append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...) {
+	sent := append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...)
+	for _, a := range msg.res.Artifacts {
+		if !slices.Contains(sent, a.ChangeID) {
+			sent = append(sent, a.ChangeID)
+		}
+	}
+	for _, id := range sent {
 		cmds = append(cmds, m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true}))
 	}
 	return tea.Batch(cmds...)
@@ -1061,7 +1073,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 		if m.opt.Publish == nil || ov.State != "published" {
 			return nil, false
 		}
-		if m.unfinishedOutbox() && !m.stuck() {
+		if n, _ := m.artifactsStuck(); m.unfinishedOutbox() && !m.stuck() || n > 0 {
 			m.setStatus(tSendingWait.In(l))
 			return nil, true
 		}

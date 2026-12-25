@@ -22,6 +22,7 @@ type (
 	confirmReadMsg struct {
 		prepAsk
 		kind string
+		name string   // confirmBase.name
 		keep *pubKeep // the choices to keep when the screen is read again
 		late.Reply[changeTicket, confirmRead]
 	}
@@ -34,6 +35,7 @@ type (
 	// confirmDoneMsg is what came of an approval.
 	confirmDoneMsg struct {
 		id, kind string
+		name     string               // confirmBase.name
 		res      readmodel.SyncResult // of a link: the sync after it
 		err      error
 	}
@@ -74,6 +76,9 @@ type confirmAsk struct {
 	keep  *pubKeep
 	note  string        // said once it is there
 	old   confirmScreen // the screen read again, to be put in its place (nil: opened)
+	name  string        // confirmBase.name
+	// prepare makes the screen in place of the kind's (one opened by more than its change).
+	prepare func(ctx context.Context, m *Model, change string) (readmodel.Screen, error)
 }
 
 // askConfirm reads the confirmation screen of kind of the open change.
@@ -89,13 +94,19 @@ func (m *Model) askConfirm(kind string, q confirmAsk) tea.Cmd {
 	at := m.askedHere()
 	at.kind = k.flow.view
 	ask := prepAsk{id: id, note: q.note, reread: q.old != nil, at: at}
+	prepare := q.prepare
+	if prepare == nil {
+		prepare = func(ctx context.Context, m *Model, change string) (readmodel.Screen, error) {
+			return k.prepare(ctx, m, change, q.again)
+		}
+	}
 	return func() tea.Msg {
 		var got confirmRead
-		got.screen, got.err = k.prepare(m.ctx, m, id, q.again)
+		got.screen, got.err = prepare(m.ctx, m, id)
 		if got.err == nil && k.flow.more != nil {
 			got = k.flow.more(m.ctx, m, got)
 		}
-		return confirmReadMsg{prepAsk: ask, kind: kind, keep: q.keep, Reply: late.Of(ask.ticket(), got)}
+		return confirmReadMsg{prepAsk: ask, kind: kind, name: q.name, keep: q.keep, Reply: late.Of(ask.ticket(), got)}
 	}
 }
 
@@ -104,6 +115,9 @@ func (m *Model) askConfirm(kind string, q confirmAsk) tea.Cmd {
 func (m *Model) gotConfirmRead(msg confirmReadMsg) tea.Cmd {
 	f := confirmKinds[msg.kind].flow
 	old := m.confirmOfType(f.view, msg.id)
+	if old != nil && msg.reread && old.base().name != msg.name {
+		old = nil // (another of the change's, opened since the one read again was closed)
+	}
 	reread := msg.replaces(old != nil)
 	waits := old != nil && !old.base().stale && (!msg.reread || old.base().reads > 0)
 	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, waits))
@@ -168,7 +182,7 @@ func (m *Model) confirmYes(v confirmScreen) tea.Cmd {
 		m.setStatus(tApproving.In(m.lang))
 		cmd := func() tea.Msg {
 			res, err := approve(m.ctx)
-			return confirmDoneMsg{id: change, kind: kind, res: res, err: err}
+			return confirmDoneMsg{id: change, kind: kind, name: b.name, res: res, err: err}
 		}
 		if f.tracked {
 			return m.track(cmd)
@@ -186,6 +200,9 @@ func (m *Model) confirmYes(v confirmScreen) tea.Cmd {
 func (m *Model) gotConfirmDone(msg confirmDoneMsg) tea.Cmd {
 	f := confirmKinds[msg.kind].flow
 	v := m.confirmOfType(f.view, msg.id)
+	if v != nil && v.base().name != msg.name {
+		v = nil // (another of the change's: this one's is gone)
+	}
 	if v != nil {
 		v.base().busy = false
 	}
