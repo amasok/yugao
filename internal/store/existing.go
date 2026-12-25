@@ -588,6 +588,7 @@ func (s *Store) migrateFrom(ctx context.Context, from int) error {
 			return err
 		}
 	}
+	s.copied = backup
 	failed := func(step int, err error) error {
 		return &MigrateError{Reached: from, Step: step, Backup: backup, Err: err}
 	}

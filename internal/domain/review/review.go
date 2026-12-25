@@ -173,13 +173,15 @@ func (c *Change) CheckDescribable() error {
 // CheckClosable is nil when the user may close the change (design.md 4.1): an open one; a
 // published one when its pull request is not open on GitHub (prState CLOSED or MERGED), or
 // when its link to the pull request does not check out (linkOK false: a pull request
-// merged before the link was signed cannot be linked again, so it could never be read).
-func (c *Change) CheckClosable(prState string, linkOK bool) error {
+// merged before the link was signed cannot be linked again, so it could never be read), or
+// when GitHub changed its base (baseMoved, RemoteBase: nothing is sent for it any more, and
+// the same branch is started again on the new base; #367).
+func (c *Change) CheckClosable(prState string, linkOK, baseMoved bool) error {
 	switch c.State {
 	case StateOpen:
 		return nil
 	case StatePublished:
-		if linkOK && (prState == "" || prState == PROpen) {
+		if linkOK && !baseMoved && (prState == "" || prState == PROpen) {
 			return ErrPROpen
 		}
 		return nil

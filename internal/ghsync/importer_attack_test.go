@@ -152,9 +152,12 @@ func TestImporterStarter(t *testing.T) {
 func TestImporterRefusesAnotherBranch(t *testing.T) {
 	for name, edit := range map[string]func(r *fakegithub.ReviewData){
 		"fork":       func(r *fakegithub.ReviewData) { r.HeadRepo = "evil/hello" },
-		"base moved": func(r *fakegithub.ReviewData) { r.BaseRef = "release" },
 		"head moved": func(r *fakegithub.ReviewData) { r.HeadRef = "feat/y" },
 		"bad oid":    func(r *fakegithub.ReviewData) { r.HeadOID = "zz" },
+		// A base moved is read (below); one whose name is not a branch's is not.
+		"base not a branch's name": func(r *fakegithub.ReviewData) { r.BaseRef = "re lease" },
+		"base with an escape":      func(r *fakegithub.ReviewData) { r.BaseRef = "re\x1b[31mlease" },
+		"base like a flag":         func(r *fakegithub.ReviewData) { r.BaseRef = "--upload-pack=x" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			imp, _, pulls, link := newImporter(t)
@@ -169,6 +172,20 @@ func TestImporterRefusesAnotherBranch(t *testing.T) {
 	var bc *review.BranchChangedError
 	if _, _, err := imp.ReadPR(context.Background(), link); err == nil || (errors.As(err, &bc) && bc == nil) {
 		t.Fatalf("another node id: %v", err)
+	}
+}
+
+// A pull request whose base GitHub changed is read all the same, with GitHub's base in the
+// snapshot (#367: the sync goes on; review.RemoteBase finds the base moved).
+func TestImporterReadsABaseMoved(t *testing.T) {
+	imp, _, pulls, link := newImporter(t)
+	pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.BaseRef = "release" })
+	got, _, err := imp.ReadPR(context.Background(), link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Snapshot.BaseBranch != "release" || got.Snapshot.BaseBranch == link.Base {
+		t.Errorf("snapshot's base = %q (the link's %q)", got.Snapshot.BaseBranch, link.Base)
 	}
 }
 

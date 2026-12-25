@@ -49,7 +49,7 @@ func (r *Remote) Quit(until time.Time) (closing bool, why string) {
 	if r.isEnding() {
 		return true, ""
 	}
-	if a := r.Activity(); a != activityIdle {
+	if a, auto := r.activityNow(); a != activityIdle && !auto {
 		return false, a
 	}
 	t := time.NewTimer(time.Until(until))
@@ -101,6 +101,29 @@ func (r *Remote) isEnding() bool {
 func (c *CrossModel) quit(q quitMsg) tea.Cmd {
 	if !q.state.CompareAndSwap(quitAsked, quitTaken) {
 		return c.remoteWait()
+	}
+	if c.autoRunning() {
+		// As ctrl+c while the stores are migrated on opening (store-auto-migrate design.md
+		// 3 章): the one being migrated is finished, then the TUI ends. Whatever else would
+		// be lost keeps the TUI as ever (the screen of the repository started in works
+		// behind the view): the migration alone, which stopped the view's own work, does not.
+		switch {
+		case !c.opt.Now().Before(q.until):
+			q.reply <- quitReply{why: quitWhyMute}
+			return c.remoteWait()
+		case c.writing():
+			q.reply <- quitReply{why: activityWriting}
+			return c.remoteWait()
+		case !c.autoAlone():
+			q.reply <- quitReply{why: activityBusy}
+			return c.remoteWait()
+		}
+		cmd := c.autoStop()
+		if r := c.opt.Remote; r != nil {
+			r.end()
+		}
+		q.reply <- quitReply{closing: true}
+		return cmd
 	}
 	if why := c.staysFor(q, c.opt.Now()); why != "" {
 		q.reply <- quitReply{why: why}

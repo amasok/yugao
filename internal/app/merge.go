@@ -253,6 +253,9 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if snap.State != review.PROpen {
 		return out, ErrPRNotOpen
 	}
+	if review.BaseDiffers(c.BaseBranch, snap.BaseBranch) { // GitHub changed the base (#367)
+		return out, review.ErrBaseMoved
+	}
 	if out, err = p.local().localMerge(ctx, c, m, s, snap); err != nil {
 		return out, err
 	}

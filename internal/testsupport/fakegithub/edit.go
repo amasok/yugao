@@ -53,7 +53,8 @@ func (p *Pulls) prText(q Query) answer {
 		return p.data(map[string]any{"repository": map[string]any{"pullRequest": nil}})
 	}
 	return p.data(map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
-		"id": pr.ID, "state": pr.State, "merged": pr.State == "MERGED", "title": pr.Title, "body": pr.Body}}})
+		"id": pr.ID, "state": pr.State, "merged": pr.State == "MERGED", "title": pr.Title, "body": pr.Body,
+		"baseRefName": p.baseOf(pr)}}})
 }
 
 func (p *Pulls) updatePR(q Query) answer {

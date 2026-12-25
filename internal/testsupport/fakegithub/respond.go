@@ -269,7 +269,7 @@ func (p *Pulls) threadRecent(q Query) answer {
 	}
 	return p.data(map[string]any{"node": map[string]any{"__typename": "PullRequestReviewThread",
 		"isResolved": t.Resolved, "viewerCanReply": !t.CannotReply,
-		"pullRequest": map[string]any{"id": pr.ID, "state": pr.State, "locked": p.locked[n]},
+		"pullRequest": map[string]any{"id": pr.ID, "state": pr.State, "locked": p.locked[n], "baseRefName": p.baseOf(pr)},
 		"starter":     map[string]any{"nodes": starter},
 		"comments":    map[string]any{"nodes": p.recent(t.Comments)}}})
 }
@@ -290,7 +290,7 @@ func (p *Pulls) prRecent(q Query) answer {
 		cs = r.Comments
 	}
 	return p.data(map[string]any{"repository": map[string]any{"pullRequest": map[string]any{"id": pr.ID, "state": pr.State,
-		"locked": p.locked[n], "comments": map[string]any{"nodes": p.recent(cs)}}}})
+		"locked": p.locked[n], "baseRefName": p.baseOf(pr), "comments": map[string]any{"nodes": p.recent(cs)}}}})
 }
 
 // made is a comment the viewer makes now.

@@ -363,11 +363,12 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 // reviewMarks are the marks of the review of c (candidate cd), another person's pull request
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
 // was approved after it, whether it is of another head than the pull request's as last
-// synced, and the drafts counted.
+// synced, and the drafts counted. When the proposal was put goes with it, of one with no
+// kind too (openspec/changes/archive/2026-12-25-approval-times design.md 2 章).
 func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {
 	in := readmodel.ReviewMarksIn{Drafts: cd.Drafts}
 	if p := cd.Proposal; cd.HasProposal && !sentAfter(p, cd.ReviewApprovedAt) {
-		in.Event = p.Event
+		in.Event, in.ProposedAt = p.Event, p.ProposedAt
 		in.Old = !p.Current(c) || review.FetchNeeded(cd.PRState, cd.PRHeadOID, c.HeadOID)
 	}
 	return in
@@ -391,7 +392,7 @@ func candidateOf(metaRepo string, cd review.ApprovalCandidate) (candView, bool, 
 		return candView{}, false, err
 	}
 	c := review.Change{ID: id, Role: review.Role(cd.Role), State: review.State(cd.State),
-		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID}
+		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID, BaseBranch: cd.BaseBranch}
 	switch {
 	case c.Role == review.RoleMine:
 	case c.IsTheirs() && c.State == review.StateOpen:
@@ -400,7 +401,7 @@ func candidateOf(metaRepo string, cd review.ApprovalCandidate) (candView, bool, 
 	}
 	cv := candView{c: c, s: candidateOps(cd),
 		es: editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut},
-		pr: prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}}
+		pr: prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, base: cd.PRBase, syncedAt: cd.PRSyncedAt}}
 	if cd.HasLink && c.Role == review.RoleMine {
 		p := review.LinkProposal{ChangeID: id, Repo: cd.LinkRepo, Number: cd.LinkNumber, HeadBranch: cd.LinkHead,
 			BaseBranch: cd.LinkBase, ProposedBy: actor.Actor(cd.LinkBy), ProposedAt: cd.LinkAt}

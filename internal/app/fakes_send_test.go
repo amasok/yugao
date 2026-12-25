@@ -502,7 +502,8 @@ func (h *fakeHub) Look(_ context.Context, v outbox.Verified) outbox.Seen {
 		if pr == nil {
 			return outbox.Seen{At: now}
 		}
-		out := outbox.Seen{Found: true, PullRequestID: pr.id, Open: pr.state == review.PROpen && !pr.locked, CanReply: !pr.locked, At: now}
+		out := outbox.Seen{Found: true, PullRequestID: pr.id, Open: pr.state == review.PROpen && !pr.locked, CanReply: !pr.locked, At: now,
+			BaseBranch: pr.base}
 		for _, c := range pr.comments {
 			out.Comments = append(out.Comments, posted(c))
 		}
@@ -513,7 +514,7 @@ func (h *fakeHub) Look(_ context.Context, v outbox.Verified) outbox.Seen {
 		return outbox.Seen{At: now}
 	}
 	out := outbox.Seen{Found: true, PullRequestID: pr.id, Open: pr.state == review.PROpen && !pr.locked,
-		CanReply: !th.cannotReply && !pr.locked, Resolved: th.resolved, At: now}
+		CanReply: !th.cannotReply && !pr.locked, Resolved: th.resolved, At: now, BaseBranch: pr.base}
 	if len(th.comments) > 0 && !th.comments[0].pending {
 		out.StarterID, out.StarterCommentID = th.comments[0].userID, th.comments[0].id
 	}
@@ -521,6 +522,40 @@ func (h *fakeHub) Look(_ context.Context, v outbox.Verified) outbox.Seen {
 		out.Comments = append(out.Comments, posted(c))
 	}
 	return out
+}
+
+// LookPR answers as ghsync's: the pull request of the payload by its node id, with its
+// base's name now. Not counted with the looks (the tests count those of the targets).
+func (h *fakeHub) LookPR(_ context.Context, v outbox.Verified) outbox.Seen {
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	if r, ok := h.readFails["LookPR"]; ok {
+		return outbox.Seen{Failed: &r}
+	}
+	p := hubRespond(v.Op())
+	if p == nil {
+		r := outbox.Report{Outcome: outbox.Refused, Message: "no reply"}
+		return outbox.Seen{Failed: &r}
+	}
+	pr := h.byID(p.PRNodeID)
+	if pr == nil {
+		return outbox.Seen{At: h.Now()}
+	}
+	return h.seenOf(pr, h.Now())
+}
+
+// LookLinked answers as ghsync's: pull request prID, with its base's name now.
+func (h *fakeHub) LookLinked(_ context.Context, _ outbox.Verified, prID string) outbox.Seen {
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	if r, ok := h.readFails["LookLinked"]; ok {
+		return outbox.Seen{Failed: &r}
+	}
+	pr := h.byID(prID)
+	if pr == nil {
+		return outbox.Seen{At: h.Now()}
+	}
+	return h.seenOf(pr, h.Now())
 }
 
 // lookPending is the pull request of ref, its head, the viewer's pending review, and the
@@ -542,7 +577,7 @@ func (h *fakeHub) lookPending(ref hubRef, now time.Time) outbox.Seen {
 
 func (h *fakeHub) seenOf(pr *hubPR, now time.Time) outbox.Seen {
 	out := outbox.Seen{Found: true, PullRequestID: pr.id, Open: pr.state == review.PROpen && !pr.locked, CanReply: true, At: now,
-		HeadOID: h.headOf(pr)}
+		HeadOID: h.headOf(pr), BaseBranch: pr.base}
 	if p := pr.pending; p != nil {
 		out.Pending = &outbox.PendingReview{ID: p.id, Body: p.body, CommitID: p.commit, Comments: h.pendingComments(pr)}
 	}
@@ -1034,7 +1069,7 @@ func (h *fakeHub) PullRequestText(_ context.Context, v outbox.Verified) outbox.E
 		n := review.NormalizeNL(s)
 		return outbox.FieldSeen{IsBefore: n == before, IsAfter: n == after}
 	}
-	return outbox.EditSeen{Found: true, NodeID: pr.id, State: pr.state, At: h.Now(),
+	return outbox.EditSeen{Found: true, NodeID: pr.id, State: pr.state, At: h.Now(), BaseBranch: pr.base,
 		Title: field(p.SetTitle, pr.title, p.BeforeTitle, p.AfterTitle), Body: field(p.SetBody, pr.body, p.BeforeBody, p.AfterBody)}
 }
 

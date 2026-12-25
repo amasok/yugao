@@ -134,6 +134,10 @@ func (p *Publish) PrepareReview(ctx context.Context, by actor.Actor, changeRef s
 	if read.Snapshot.State != review.PROpen {
 		return out, ErrPRNotOpen
 	}
+	// GitHub changed the base (#367): said before the head, which it may have moved too.
+	if review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
+		return out, review.ErrBaseMoved
+	}
 	if read.Snapshot.HeadOID != c.HeadOID {
 		return out, ErrTheirsPushed
 	}
@@ -833,6 +837,11 @@ func (p *sender) sendReview(ctx context.Context, j sendJob) (bool, string, error
 			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
+	// Not to a pull request whose base GitHub changed (#367), said before its head is
+	// compared: GitHub may have moved both.
+	if r, moved := p.baseMoved(j, seen, ap.PRNodeID); moved {
+		return p.finish(ctx, o, r, res)
+	}
 	// The approved pull request, open, at the head reviewed (reviewTarget).
 	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {
 		return done, msg, err
@@ -893,6 +902,9 @@ func (p *sender) sendReviewThread(ctx context.Context, j sendJob) (bool, string,
 		case outbox.WaitMore:
 			return false, tLooking.In(i18n.Default()), nil
 		}
+	}
+	if r, moved := p.baseMoved(j, seen, ap.PRNodeID); moved {
+		return p.finish(ctx, o, r, res)
 	}
 	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {
 		return done, msg, err

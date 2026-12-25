@@ -694,7 +694,35 @@ const (
 	Retryable                // failed, may pass next time: pending, counted
 	Refused                  // refused: failed
 	Moved                    // what was approved is not what is there (the remote branch moved): held
+	// BaseMoved: GitHub changed the pull request's base since the change was linked (#367,
+	// openspec/changes/stacked-prs design-base.md 3 章). Decided before anything is sent, and
+	// only after the look for the operation did not find it on GitHub: it is thrown away
+	// with the rest of its approval (never Apply'd: the sender discards them, with why).
+	BaseMoved
 )
+
+// ErrNotApplied is a report Apply does not take: BaseMoved, which discards the operation
+// with its approval's rest.
+var ErrNotApplied = errors.New("outbox: a base moved discards the approval, it is not applied to one operation")
+
+// BaseCheck is what the base GitHub has now for an operation's pull request (github, read
+// right before the send) says against recorded, the base of the change's signed link:
+// decided, with BaseMoved, when it is another. An operation whose pull request has another
+// base is never sent (design-base.md 3 章); a base not read at all ("") is another too.
+func BaseCheck(recorded, github string) (r Report, decided bool) {
+	if github == recorded {
+		return Report{}, false
+	}
+	return Report{Outcome: BaseMoved, Message: tBaseMoved.In(i18n.Default())}, true
+}
+
+// Tried reports whether o may have reached GitHub: sent once, or left to be looked for. One
+// not tried was surely never sent.
+func (o Op) Tried() bool { return o.Verify || o.Attempts > 0 || !o.FirstSentAt.IsZero() }
+
+// Note keeps why with an operation about to be discarded (terminal-safe, clipped as every
+// message kept).
+func (o *Op) Note(why string) { o.Result.Message = clipMsg(why) }
 
 // Report is the sender's account of one operation.
 type Report struct {
@@ -748,6 +776,8 @@ func (o *Op) Apply(r Report, now time.Time) error {
 		o.Refuse(r.Message, now)
 	case Moved:
 		o.Hold(r.Message, now)
+	case BaseMoved:
+		return ErrNotApplied
 	}
 	return nil
 }

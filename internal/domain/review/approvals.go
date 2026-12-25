@@ -66,6 +66,7 @@ type ApprovalCandidate struct {
 	PRSynced   bool
 	PRState    string
 	PRHeadOID  string
+	PRBase     string // GitHub's base as last synced: another than BaseBranch is one it changed (#367)
 	PRSyncedAt time.Time
 	// PRNumber is the change's pull request number (0 for none, or a value that is not one).
 	PRNumber int
@@ -86,10 +87,14 @@ type ApprovalCandidate struct {
 // ReviewDrafts counts the drafts of a review the confirmation screen lists, but the memos
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.2): those of an agent's that wait to be
 // taken, and the others (taken, or the user's own). *Seen are those of them on a thread an
-// agent reaches (7.2).
+// agent reaches (7.2). UpdatedAt is when one of those counted was last put, edited, picked
+// or taken (zero for none, or no time that reads), and UpdatedAtSeen the same of those an
+// agent reaches (openspec/changes/archive/2026-12-25-approval-times design.md 2, 3 章): a draft discarded
+// leaves no time, so either can go back.
 type ReviewDrafts struct {
 	Waiting, Accepted         int64
 	WaitingSeen, AcceptedSeen int64
+	UpdatedAt, UpdatedAtSeen  time.Time
 }
 
 // ApprovalCandidates is what the list of approvals reads of one store: at most

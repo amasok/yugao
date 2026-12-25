@@ -126,6 +126,8 @@ var lateMsgs344 = map[string]struct {
 	"crossWriteMsg": {byReply, "gen, outside; the registration's screen is closed either way; an error anywhere"},
 	"regWrittenMsg": {byReply, "gen; an error anywhere"},
 	// By hand: what ran is of no place, and one fetch goes on at a time.
+	// By hand: the view takes no key while it migrates, so it is still where it was.
+	"autoMigMsg":      {byHand, "the migration on opening goes on, for the store it waits for (autoMig)"},
 	"getRanMsg":       {byHand, "a fetch goes on (fetchQ)"},
 	"fetchedMsg":      {byHand, "a fetch goes on (fetchQ)"},
 	"dashCanceledMsg": {byAny, "a request's cancelling is said anywhere"},

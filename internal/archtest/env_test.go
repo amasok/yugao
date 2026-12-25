@@ -478,7 +478,8 @@ var serialTests = map[string]map[string]string{
 	"internal/wire": {
 		// Time: the store's busy_timeout and how long the lock is held (design-tests.md 2 章).
 		// (A process of its own would not help: the parallel tests still take the CPU.)
-		"TestAttackMigrateBusy": "busy_timeout and the lock's time",
+		"TestAttackMigrateBusy":      "busy_timeout and the lock's time",
+		"TestAttackMigrateStoreBusy": "busy_timeout and the lock's time",
 		// Time: it measures how long 1000 entries take (it failed beside parallel tests).
 		"TestGlobalRegistry1000EntriesPerformance": "a time measured",
 		// The folder of the process (under a second: a process of its own costs as much).

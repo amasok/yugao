@@ -724,9 +724,10 @@ func TestMergedEventOnce(t *testing.T) {
 	// An approval held before GitHub was asked, and thrown away, did not merge it.
 	f = mergeable(t)
 	f.approveMerge(t, "")
-	f.hub.edit(1, func(p *hubPR) { p.base = "release" })
+	// (Held by GitHub's head moved: a base moved throws the merge away by itself, #367.)
+	f.hub.edit(1, func(p *hubPR) { p.headOID = strings.Repeat("d", 40) })
 	f.send(t)
-	f.hub.edit(1, func(p *hubPR) { p.base = "main" })
+	f.hub.edit(1, func(p *hubPR) { p.headOID = "" })
 	if err := f.publish.Discard(context.Background(), pubUser, f.change); err != nil {
 		t.Fatal(err)
 	}

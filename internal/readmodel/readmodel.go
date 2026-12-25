@@ -430,6 +430,27 @@ type ChangeSummary struct {
 	// Lane is the change's lane (#221), when it has one: a mark the agent named, never
 	// checked.
 	Lane string `json:"lane,omitempty"`
+	// BaseMoved: GitHub changed the base of the change's pull request since it was linked
+	// (#367, openspec/changes/stacked-prs design-base.md 2 章); nil when it did not. Nothing is
+	// prepared or sent for the change while it is there.
+	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
+}
+
+// BaseMoved is a base GitHub changed: From the base the change records, To GitHub's now, a
+// branch name the pull request's side wrote.
+type BaseMoved struct {
+	From termsafe.Text `json:"from"`
+	To   termsafe.Text `json:"to"`
+}
+
+// BaseMovedOf is the base moved of a change in state, whose pull request, prState as last
+// synced, GitHub has on base github while the change records recorded; nil when it did not
+// move (review.RemoteBase's rule, on values read as text).
+func BaseMovedOf(state, prState, recorded, github string) *BaseMoved {
+	if state == string(review.StateClosed) || prState != review.PROpen || !review.BaseDiffers(recorded, github) {
+		return nil
+	}
+	return &BaseMoved{From: termsafe.VisibleText(recorded).Clip(256), To: termsafe.VisibleText(github).Clip(256)}
 }
 
 // checkedRefs are r checked again as the store's reading does (review.RefsOf): a row not

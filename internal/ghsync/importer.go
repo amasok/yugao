@@ -145,8 +145,9 @@ const (
 type Rate = review.GitHubRate
 
 // ReadPR reads the pull request of link (whose signature the caller checked) and checks
-// it is still that one: its node id, its head and base of link's repository, its branches
-// link's (2.3). readAt is GitHub's time just before the reading began. It returns the
+// it is still that one: its node id, its head and base of link's repository, its head
+// branch link's (2.3). The base's name may be another than link's (GitHub moved it, #367):
+// it is given as read. readAt is GitHub's time just before the reading began. It returns the
 // rate limit seen too.
 func (i *Importer) ReadPR(ctx context.Context, link review.PRLink) (review.PRRead, Rate, error) {
 	c, err := i.gh(ctx)
@@ -183,8 +184,12 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tBaseIsRepo, clip(termsafe.Visible(pr.BaseRepository)))}
 	case pr.HeadRefName != link.Head:
 		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tHeadIs, clip(termsafe.Visible(pr.HeadRefName)))}
-	case pr.BaseRefName != link.Base:
-		return review.PRRead{}, &review.BranchChangedError{Reason: i18n.Errorf(tBaseIsRepo, clip(termsafe.Visible(pr.BaseRefName)))}
+	case pr.BaseRefName != link.Base && !theirsRef(pr.BaseRefName):
+		// GitHub changed the base (#367, openspec/changes/stacked-prs design-base.md 3 章): the
+		// reading goes on, with GitHub's base in the snapshot (review.RemoteBase finds it
+		// moved; nothing is sent meanwhile). Its name is kept and shown, so one not of a
+		// branch's form is refused as a pull request read badly.
+		return review.PRRead{}, i18n.Errorf(tBadPR)
 	}
 	if pr.State != review.PROpen && pr.State != review.PRClosed && pr.State != review.PRMerged {
 		return review.PRRead{}, i18n.Errorf(tBadPRState)

@@ -451,11 +451,14 @@ type Seen struct {
 	Failed        *Report // the look failed: not reached, or another error
 	Found         bool    // the thread (or the pull request) is there
 	PullRequestID string  // the pull request it is of
-	Open          bool    // the pull request is open and not locked
-	CanReply      bool
-	Resolved      bool
-	Comments      []Posted
-	At            time.Time // GitHub's time of the answer
+	// BaseBranch is the name of that pull request's base on GitHub now (#367): an operation
+	// is not sent to a pull request whose base is another than the link's (BaseCheck).
+	BaseBranch string
+	Open       bool // the pull request is open and not locked
+	CanReply   bool
+	Resolved   bool
+	Comments   []Posted
+	At         time.Time // GitHub's time of the answer
 	// Pending is the viewer's pending review as GitHub has it now, read by a look for a
 	// review body (design-pending.md 3 章): nil when there is none. Comments are then the
 	// bodies of the viewer's submitted reviews.
