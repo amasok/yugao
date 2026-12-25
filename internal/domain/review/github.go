@@ -474,6 +474,9 @@ type PRRead struct {
 	Conversation []GHCommentRead // the PR's comments and the reviews with a body, oldest first
 	// Complete: everything was read (the deletions of 2.4 の 7 are made only then).
 	Complete bool
+	// ViewerDBID is the number of the viewer's account (0: GitHub gave none): what the REST
+	// API calls a user's id, which says whose an artifact is (artifact.go).
+	ViewerDBID int64
 	// Dropped counts the values not copied for not being of their form.
 	Dropped int
 	// RequestedTeams are the teams asked to review (memory only: the confirmation screen

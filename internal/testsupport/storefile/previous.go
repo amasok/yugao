@@ -8,13 +8,9 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 37: the columns of changes a stack keeps (stacked-prs): dropped again.
-	lastMigration     = 37
-	undoLastMigration = `ALTER TABLE changes DROP COLUMN under_oid;
-ALTER TABLE changes DROP COLUMN under_rewritten;
-ALTER TABLE changes DROP COLUMN stack_number;
-ALTER TABLE changes DROP COLUMN stack_position;
-ALTER TABLE changes DROP COLUMN stack_size;`
+	// 38: a pull request's artifacts and their readings (pr-artifacts).
+	lastMigration     = 38
+	undoLastMigration = `DROP TABLE pr_artifact_reads; DROP TABLE pr_artifacts;`
 )
 
 // Previous is the SQL that makes a store of this build's version (version:

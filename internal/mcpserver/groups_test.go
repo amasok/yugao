@@ -135,7 +135,7 @@ func TestParseToolSetRefuses(t *testing.T) {
 		prefix ToolPrefix
 		want   string
 	}{
-		{[]string{"core,wach"}, ToolPrefix{}, `--tools: "wach" is not known. Groups: core, review, approval, request, conversation, watch, openspec. all for every tool, default for the default`},
+		{[]string{"core,wach"}, ToolPrefix{}, `--tools: "wach" is not known. Groups: core, review, approval, request, conversation, watch, openspec, artifact. all for every tool, default for the default`},
 		{[]string{"Core"}, ToolPrefix{}, `--tools: "Core" is not known.`},
 		{[]string{"zz_get_openspec"}, p, "--tools takes the name without --tool-prefix: get_openspec"},
 		{[]string{"zz_get_openspec"}, ToolPrefix{}, `--tools: "zz_get_openspec" is not known.`},
@@ -159,7 +159,7 @@ func TestParseToolSetRefuses(t *testing.T) {
 	}
 	// Japanese, as asagao words it.
 	_, err := ParseToolSet([]string{"wach"}, ToolPrefix{})
-	if msg := i18n.Message(i18n.Ja, err); msg != `--tools の "wach" を知りません。組: core, review, approval, request, conversation, watch, openspec。all で全部、default で既定` {
+	if msg := i18n.Message(i18n.Ja, err); msg != `--tools の "wach" を知りません。組: core, review, approval, request, conversation, watch, openspec, artifact。all で全部、default で既定` {
 		t.Errorf("ja: %q", msg)
 	}
 }

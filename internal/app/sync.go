@@ -100,6 +100,8 @@ type Sync struct {
 	agentGate   OthersGate
 	// auto is the user's setting [agent] auto_request (WithAutoRequest; nil: off).
 	auto AutoRequests
+	// artifacts reads the pull request's artifacts after a sync (WithArtifacts; nil: none).
+	artifacts ArtifactReader
 	// beforeApply runs after GitHub was read and before the write transaction (nil: nothing;
 	// only a test sets it, WithBeforeApplyForTests).
 	beforeApply func()
@@ -219,7 +221,13 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	if opt.ExpectRepo != "" {
 		expect = onlyRepo(opt.ExpectRepo)
 	}
-	res, _, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: expect})
+	res, read, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: expect})
+	// The artifacts last, apart from the rest (openspec/changes/pr-artifacts design.md 2 章):
+	// only after a sync that read GitHub, and never from the cross-repo view, which syncs
+	// many changes at once.
+	if err == nil && read != nil && !opt.NoPlace {
+		err = s.syncArtifacts(ctx, id, *read, opt.Auto)
+	}
 	return res, err
 }
 

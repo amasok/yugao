@@ -317,7 +317,7 @@ var ToolNames = []string{
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
-	"list_events", "set_change_refs", "open_in_tui", "group_approvals",
+	"list_events", "set_change_refs", "open_in_tui", "group_approvals", "list_artifacts", "get_artifact",
 }
 
 // GroupItemInput is one item of group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
@@ -348,6 +348,14 @@ type GetOpenspecInput struct {
 	Change string `json:"change,omitempty" jsonschema:"change_any"`
 	Name   string `json:"name,omitempty" jsonschema:"openspec_name"`
 	File   string `json:"file,omitempty" jsonschema:"openspec_file"`
+}
+
+// GetArtifactInput is get_artifact's input (openspec/changes/pr-artifacts design.md 5 章):
+// the change and the artifact's number in its pull request.
+type GetArtifactInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"change"`
+	Number int    `json:"number" jsonschema:"artifact_number"`
 }
 
 // ToolNamesFor are the tools when [mcp] repos is empty (enabled false) or not: list_repos
@@ -430,6 +438,8 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addRepoTool(s, srv, &mcp.Tool{Name: "finish_request", Description: dFinishRequest.F(l)}, writes, s.finishRequest)
 	s.addEvents(srv)
 	addRepoTool(s, srv, &mcp.Tool{Name: "set_change_refs", Description: dSetChangeRefs.F(l)}, writes, s.setChangeRefs)
+	addRepoTool(s, srv, &mcp.Tool{Name: "list_artifacts", Description: dListArtifacts.F(l)}, reads, s.listArtifacts)
+	addRepoTool(s, srv, &mcp.Tool{Name: "get_artifact", Description: dGetArtifact.F(l)}, reads, s.getArtifact)
 	s.addOpenInTUI(srv)
 	addRepoTool(s, srv, &mcp.Tool{Name: "group_approvals", Description: dGroupApprovals.F(l)}, writes, s.groupApprovals)
 	if s.reposOn() {
@@ -825,6 +835,20 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 func (s *Server) getOpenspec(ctx context.Context, by actor.Actor, in GetOpenspecInput) (repoCall[readmodel.OpenspecResult], error) {
 	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.OpenspecResult, error) {
 		return app.ReadOpenspec(ctx, f.Agent.Query, by, app.OpenspecInput{Change: in.Change, Name: in.Name, File: in.File})
+	})
+}
+
+// listArtifacts and getArtifact read the copies of the pull request's artifacts, as `yugao
+// artifact --json` does: the agent's user's own and those handed to it (app.Query.Artifacts).
+func (s *Server) listArtifacts(ctx context.Context, by actor.Actor, in ChangeInput) (repoCall[readmodel.Artifacts], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.Artifacts, error) {
+		return f.Agent.Query.Artifacts(ctx, by, in.Change)
+	})
+}
+
+func (s *Server) getArtifact(ctx context.Context, by actor.Actor, in GetArtifactInput) (repoCall[readmodel.Artifact], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.Artifact, error) {
+		return f.Agent.Query.Artifact(ctx, by, in.Change, in.Number)
 	})
 }
 

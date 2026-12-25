@@ -31,6 +31,7 @@ var toolGroups = []toolGroup{
 	{"conversation", []string{"post_message", "list_messages"}},
 	{"watch", []string{"list_events", "get_status"}},
 	{"openspec", []string{"get_openspec"}},
+	{"artifact", []string{"list_artifacts", "get_artifact"}},
 }
 
 // groupOrder are the groups' names, in order.
@@ -43,7 +44,7 @@ var groupOrder = func() []string {
 }()
 
 // DefaultGroups are the groups listed when neither --tools nor [mcp] tools says
-// (design.md 0 章): watch and openspec are not.
+// (design.md 0 章): watch, openspec and artifact are not.
 var DefaultGroups = []string{"core", "review", "approval", "request", "conversation"}
 
 // maxToolNames is the most names --tools and [mcp] tools may hold (design.md 2.4).
