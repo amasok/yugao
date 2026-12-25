@@ -8,6 +8,7 @@
 | `HERDR_ENV`・`HERDR_PANE_ID` | `REX_BLOCK`。タブを動かしても変わらないので、使い回しの確かめは要らない。今の一覧に無ければ「外」とする |
 | ソケットの場所 | `rex whoami --json` の `endpoint` と `instance_id`。`instance_id` が違えば別のサーバーとして選び直してもらう |
 | 画面の番号と `terminal_id` | block の完全な ID (`block:` と UUID)。短い ID や名前は、別のものに当たりうるので渡さない |
+| `foreground_cwd`・`cwd` | `process` の `foreground.cwd`・`child.cwd` (読めなければ無い。扱いは design-agents.md 1 章と同じ) |
 
 動かすのは次だけ。どれにも `--autostart=false` を付ける (無いサーバーを起動しないため)。
 
