@@ -196,7 +196,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close the change (PR closed) |
 | `E` | rewrite title and body (check, approve; held/failed: again) |
 | `F` | fast-forward (pull commits only on GitHub) |
-| `b` | align the base (GitHub changed it; others' PRs too), stack again (a lower one changed), change it (before PR) |
+| `b` | align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR) |
 | `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
 
 **Others' PRs**

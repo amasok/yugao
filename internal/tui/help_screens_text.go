@@ -80,7 +80,7 @@ var (
 			"            o open the PR  X close the change (PR closed)\n"+
 			"            E rewrite title and body (check, approve; held/failed: again)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
-			"            b align the base (GitHub changed it; others' PRs too), stack again (a lower one changed), change it (before PR)\n"+
+			"            b align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR)\n"+
 			"            a the PR's artifacts (documents on GitHub): read, hand to the agent\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close\n"+
 			"            enter open the selected thread  n do not hand (both once its row shows)")
