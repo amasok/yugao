@@ -40,7 +40,7 @@ func (b *confirmBase) approving() bool    { return b.busy }
 
 // rereading reports whether what the screen shows is about to be replaced: it is read again,
 // or will be as the title and body's screen was opened from it, or could not be (unread).
-// Not for sendAllView, whose y waits for its loading: that is set without reads too.
+// sendAllView's y waits for its loading besides (refuses): that is set without reads too.
 func (b *confirmBase) rereading() bool { return b.stale || b.reads > 0 || b.unread }
 
 // rereader is a confirmation screen the title and body's screen opens from (c, which makes

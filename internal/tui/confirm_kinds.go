@@ -19,7 +19,8 @@ type confirmKind struct {
 	prepare func(ctx context.Context, m *Model, change string, again bool) (readmodel.Screen, error)
 	// gist is what pv sends, in a line ("" of a screen of another kind).
 	gist func(l i18n.Lang, pv readmodel.Screen) string
-	// flow is how its own screen goes (confirm_flow.go; nil: not through there).
+	// flow is how its own screen goes (confirm_flow.go). The screen to send's has the
+	// approval only (sendFlow): it is read its own way, never with askConfirm.
 	flow *confirmFlow
 }
 
@@ -36,10 +37,10 @@ func init() {
 			return m.opt.Publish.PrepareRespond(ctx, me, change, again)
 		}, func(l i18n.Lang, pv readmodel.RespondPreview) string {
 			return respondGist(l, pv.Number, pv.Replies, pv.Resolves)
-		}),
+		}).through(sendFlow()),
 		readmodel.ScreenReview: kindOf(tGroupKindReview, func(ctx context.Context, m *Model, change string, again bool) (readmodel.ReviewPreview, error) {
 			return m.opt.Publish.PrepareReview(ctx, me, change, again)
-		}, reviewGist),
+		}, reviewGist).through(sendFlow()),
 		readmodel.ScreenMerge: kindOf(tGroupKindMerge, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.MergePreview, error) {
 			return m.opt.Publish.PrepareMerge(ctx, me, change)
 		}, func(l i18n.Lang, pv readmodel.MergePreview) string {

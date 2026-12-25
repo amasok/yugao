@@ -263,12 +263,16 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 		"review": {func() view {
 			return &sendAllView{confirmBase: confirmBase{busy: true}, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
 		},
-			func(m *Model, id string, err error) { m.gotReviewApproved(reviewApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenReview, err: err})
+			},
 			func(v view) bool { return v.(*sendAllView).busy }},
 		"respond": {func() view {
 			return &sendAllView{confirmBase: confirmBase{busy: true}, resp: &readmodel.RespondPreview{ChangeID: "chg_x"}}
 		},
-			func(m *Model, id string, err error) { m.gotRespApproved(respApprovedMsg{id: id, err: err}) },
+			func(m *Model, id string, err error) {
+				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenRespond, err: err})
+			},
 			func(v view) bool { return v.(*sendAllView).busy }},
 		"edit": {func() view {
 			ev := &editView{confirmBase: confirmBase{busy: true}}
