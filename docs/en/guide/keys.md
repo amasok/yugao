@@ -250,6 +250,7 @@ Tab `3`, or `d` on the overview.
 | `c` | comment on the line (on another's PR: a line draft to send to GitHub) |
 | `v` | mark this file seen or not (in the tree too) |
 | `]v` / `[v` | next/prev file not seen |
+| `w` | hide or show space-only changes (in the tree too; hidden, the push is not seen) |
 | `/` | search every file's lines (a capital minds case; not threads or names) |
 | `esc` | end search |
 | `h`, `ctrl+w h`, `f` | to the file tree (in it: enter the file  l, ctrl+w l, esc back) |
@@ -274,6 +275,8 @@ Tab `3`, or `d` on the overview.
 
 - ✓ seen
 - ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
+- ~ only spaces changed (old and new line numbers)
+- ⋯ such changes folded (enter opens)
 - Threads: framed under their line (writer's color; heavy: proposal waiting)
 - ▾ open
 - ▸ folded
@@ -290,6 +293,7 @@ Tab `3`, or `d` on the overview.
 | `enter` | to the file's diff |
 | `v` | mark seen or not |
 | `]v` / `[v` | next/prev file not seen |
+| `w` | hide or show space-only changes ("spaces": a file with only those) |
 
 - ✓ seen
 - ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)

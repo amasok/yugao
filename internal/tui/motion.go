@@ -183,6 +183,7 @@ func (m *Model) colonKey(s string) tea.Cmd {
 // the nearest line the diff shows.
 func (d *diffView) gotoLine(m *Model, n int) {
 	d.build(m)
+	d.openAt(m, false, n)
 	best, dist := -1, 0
 	for i, r := range d.rows {
 		if r.kind != rowLine || r.line.New <= 0 {

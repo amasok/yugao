@@ -25,15 +25,15 @@
 
 ## 2. 空白だけの変更を隠す (design-space.md。中)
 
-- [ ] 2.1 `internal/domain/anchor/space.go` (新): `Spaces(File) SpaceView` (対・hunk ごとの「全部空白だけ」・隠さなかった数・上限)、言語の表。行を番号に置き換え、頭と終わりの一致を除いてから LCS
-- [ ] 2.2 `internal/gitrepo/diff.go` と `anchor.Line` の `NoEOL` (段 1 が先なら済み)
-- [ ] 2.3 `internal/app/diff.go`: `DiffSpaces(ctx, viewer, DiffInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
-- [ ] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
-- [ ] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
-- [ ] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`key_table.go`・`help_text.go`
-- [ ] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
-- [ ] 2.8 テスト: design-space.md 6 章
-- [ ] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
+- [x] 2.1 `internal/domain/anchor/space.go` (新): `Spaces([]File) []SpaceView` (対・hunk ごとの「全部空白だけ」・隠さなかった数・上限)、言語の表。行を番号に置き換え、頭と終わりの一致を除いてから LCS
+- [x] 2.2 `internal/gitrepo/diff.go` と `anchor.Line` の `NoEOL` (段 1 が先なら済み)
+- [x] 2.3 `internal/app/diff_space.go` (新): `DiffSpaces(ctx, viewer, DiffSpacesInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
+- [x] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
+- [x] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
+- [x] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`key_table.go`・`help_text.go`
+- [x] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
+- [x] 2.8 テスト: design-space.md 6 章
+- [x] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
 
 終わり: 字下げだけが変わった Go のファイルが「⋯」の案内だけになり、同じ変更の Python のファイルは全部出る。
 

@@ -133,6 +133,8 @@ type Reads interface {
 	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
 	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	// DiffSpaces is what changed in spaces only in a diff read (diff_space.go).
+	DiffSpaces(ctx context.Context, viewer actor.Actor, in app.DiffSpacesInput) (readmodel.DiffSpaces, error)
 	// FileSeen are the files of the change marked seen (file_seen.go).
 	FileSeen(ctx context.Context, viewer actor.Actor, changeRef string) (map[[32]byte][32]byte, error)
 	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).

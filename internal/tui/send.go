@@ -1287,6 +1287,7 @@ func (m *Model) toSendDue() tea.Cmd {
 
 // markPushSeen records the push as seen once the diff's tab shows all of it, from GitHub's
 // head to the one here (design.md 3.1): once a push, and nothing is said when it cannot be.
+// Not while a line of any of its files is hidden (w, hidesLines): once they are shown again.
 func (m *Model) markPushSeen() tea.Cmd {
 	t, ok := m.top().(*tabsView)
 	ov, sn := m.ov, m.opt.Seen
@@ -1303,7 +1304,7 @@ func (m *Model) markPushSeen() tea.Cmd {
 	case ov.State != "open":
 		return nil
 	}
-	if d == nil || from == "" || d.BaseOID != from || d.HeadOID != ov.HeadOID {
+	if d == nil || from == "" || d.BaseOID != from || d.HeadOID != ov.HeadOID || m.hidesLines() {
 		return nil
 	}
 	seen := review.SeenDigest(review.SeenPushItem(ov.Repo.String(), ov.Head.String(), from, ov.HeadOID))

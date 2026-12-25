@@ -26,6 +26,7 @@ const (
 
 var (
 	tSearchAt   = i18n.New("/%s  %s/%s 件", "/%s  match %s/%s")
+	tSearchWas  = i18n.New("/%s  %s/%s 件 ・ 元の行の一致", "/%s  match %s/%s · in the old line")
 	tSearchAll  = i18n.New("/%s  %s 件", "/%s  matches: %s")
 	tSearchNone = i18n.New("/%s  一致なし", "/%s  no match")
 	// The matches went round the diff's end.
@@ -38,24 +39,38 @@ var (
 	tSearchKeyEnd  = i18n.New("esc 検索をやめる", "esc end search")
 )
 
-// searchHit is a match: the line (its file, hunk and number in the hunk) and the bytes of
-// its text.
-type searchHit struct{ file, hunk, line, from, to int }
+// searchHit is a match: the line (its file, hunk and number in the hunk's lines as shown,
+// shownLines) and the bytes of its text. src is the line's number in the hunk's own lines;
+// was, that the match is in the removed line of a pair, whose added one is the line shown
+// (diff_space.go).
+type searchHit struct {
+	file, hunk, line, from, to int
+	src                        int
+	was                        bool
+}
 
 // diffSearch is the search of the diff that is on (term "": none).
 type diffSearch struct {
 	term string
 	// hits are the matches in diff in its order (more: there are others past hitMax), found
-	// once for the diff read (diffView.hits); at is the one gone to (-1: none).
-	diff *readmodel.Diff
-	hits []searchHit
-	more bool
-	at   int
+	// once for the diff read and the spaces hidden (diffView.hits); at is the one gone to
+	// (-1: none).
+	diff   *readmodel.Diff
+	spaces *readmodel.DiffSpaces
+	hits   []searchHit
+	more   bool
+	at     int
 }
 
 // findHits is where term is in the lines of d. With no capital in term, capitals and small
 // letters are the same.
 func findHits(d *readmodel.Diff, term string) (hits []searchHit, more bool) {
+	return findShown(d, nil, term)
+}
+
+// findShown is findHits with the pairs of sp (nil: none) shown as one line each: the matches
+// of its added line, then those of the removed one past their number.
+func findShown(d *readmodel.Diff, sp *readmodel.DiffSpaces, term string) (hits []searchHit, more bool) {
 	if term == "" {
 		return nil, false
 	}
@@ -67,10 +82,17 @@ func findHits(d *readmodel.Diff, term string) (hits []searchHit, more bool) {
 		if d.Files[fi].Binary {
 			continue // (its lines are not shown)
 		}
-		for hi := range d.Files[fi].Hunks {
-			for li, l := range d.Files[fi].Hunks[hi].Lines {
-				for _, at := range findIn(string(l.Text), term, fold, hitMax+1-len(hits)) {
-					hits = append(hits, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1]})
+		for hi, h := range d.Files[fi].Hunks {
+			for li, l := range shownLines(h, hunkSpaces(sp, fi, hi)) {
+				found := findIn(string(l.Text), term, fold, hitMax+1-len(hits))
+				for _, at := range found {
+					hits = append(hits, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1], src: l.at})
+				}
+				if l.del >= 0 && len(hits) <= hitMax {
+					old := findIn(string(h.Lines[l.del].Text), term, fold, len(found)+hitMax+1-len(hits))
+					for _, at := range old[min(len(found), len(old)):] {
+						hits = append(hits, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1], src: l.at, was: true})
+					}
 				}
 				if len(hits) > hitMax {
 					return hits[:hitMax], true
@@ -124,7 +146,8 @@ func (d *diffView) hits(m *Model) []searchHit {
 	if s.term == "" || sd == nil {
 		return nil
 	}
-	if s.diff == sd {
+	sp := m.spaces()
+	if s.diff == sd && s.spaces == sp {
 		return s.hits
 	}
 	old, was := s.diff, searchHit{}
@@ -132,12 +155,12 @@ func (d *diffView) hits(m *Model) []searchHit {
 	if had {
 		was = s.hits[s.at]
 	}
-	s.hits, s.more = findHits(sd, s.term)
-	s.diff, s.at = sd, -1
+	s.hits, s.more = findShown(sd, sp, s.term)
+	s.diff, s.spaces, s.at = sd, sp, -1
 	if had {
 		path, line := old.Files[was.file].Path, hitLine(old, was)
 		for i, h := range s.hits {
-			if l := hitLine(sd, h); sd.Files[h.file].Path == path && h.from == was.from &&
+			if l := hitLine(sd, h); sd.Files[h.file].Path == path && h.from == was.from && h.was == was.was &&
 				l.Kind == line.Kind && l.Old == line.Old && l.New == line.New {
 				s.at = i
 				break
@@ -149,7 +172,19 @@ func (d *diffView) hits(m *Model) []searchHit {
 
 // hitLine is the line h is on in d.
 func hitLine(d *readmodel.Diff, h searchHit) readmodel.DiffLine {
-	return d.Files[h.file].Hunks[h.hunk].Lines[h.line]
+	return d.Files[h.file].Hunks[h.hunk].Lines[h.src]
+}
+
+// hitsOn are the places in hits of the matches on the line of at: from lo to before hi.
+func hitsOn(hits []searchHit, at searchHit) (lo, hi int) {
+	lo = sort.Search(len(hits), func(i int) bool { return cmpLine(hits[i], at) >= 0 })
+	hi = sort.Search(len(hits), func(i int) bool { return cmpLine(hits[i], at) > 0 })
+	return lo, hi
+}
+
+// lineAt is the line of row i as cmpLine orders it.
+func (d *diffView) lineAt(i int) searchHit {
+	return searchHit{file: d.file, hunk: d.rows[i].hunk, line: d.rows[i].lineAt}
 }
 
 // cmpLine orders the lines of a and b in the diff.
@@ -191,11 +226,8 @@ func (d *diffView) searchStep(m *Model, dir int) {
 // nextHit is the match after (dir 1) or before (-1) the one gone to while the cursor is on
 // its line, else from the cursor's own line; past the ends when there is none.
 func (d *diffView) nextHit(hits []searchHit, dir int) int {
-	onRow := func(i int) searchHit {
-		return searchHit{file: d.file, hunk: d.rows[i].hunk, line: d.rows[i].lineAt}
-	}
 	if at := d.search.at; at >= 0 && d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine &&
-		cmpLine(hits[at], onRow(d.cursor)) == 0 {
+		cmpLine(hits[at], d.lineAt(d.cursor)) == 0 {
 		return at + dir
 	}
 	// The line at the cursor, or the nearest that way: none is past the file, and a big file
@@ -206,7 +238,7 @@ func (d *diffView) nextHit(hits []searchHit, dir int) int {
 	}
 	for i := d.cursor; i >= 0 && i < len(d.rows); i += dir {
 		if k := d.rows[i].kind; k == rowLine {
-			from = onRow(i)
+			from = d.lineAt(i)
 			break
 		} else if k == rowLarge {
 			from = searchHit{file: d.file}
@@ -247,9 +279,10 @@ func (d *diffView) searchRow(m *Model, i int) row {
 		return r
 	}
 	hits := d.hits(m)
-	line := searchHit{file: d.file, hunk: r.hunk, line: r.lineAt}
-	lo := sort.Search(len(hits), func(i int) bool { return cmpLine(hits[i], line) >= 0 })
-	hi := sort.Search(len(hits), func(i int) bool { return cmpLine(hits[i], line) > 0 })
+	lo, hi := hitsOn(hits, d.lineAt(i))
+	for lo < hi && hits[hi-1].was {
+		hi-- // (in the removed line of the pair, which is not on the screen)
+	}
 	if lo < hi {
 		r.found, r.foundAt = hits[lo:hi], d.search.at-lo
 	}
@@ -359,6 +392,8 @@ func (m *Model) searchLine(w int) string {
 			return tSearchNone.F(m.lang, word)
 		case d.search.at < 0:
 			return tSearchAll.F(m.lang, word, count)
+		case hits[d.search.at].was:
+			return tSearchWas.F(m.lang, word, itoa(d.search.at+1), count)
 		}
 		return tSearchAt.F(m.lang, word, itoa(d.search.at+1), count)
 	}

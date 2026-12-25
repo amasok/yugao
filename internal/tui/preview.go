@@ -816,6 +816,7 @@ func (p *previewView) backToDiff(m *Model) {
 		return
 	}
 	b := p.doc.Blocks[p.block]
+	d.openIn(m, b.StartLine, b.EndLine)
 	for i, r := range d.rows {
 		if r.kind == rowLine && r.line.Kind != "del" && r.line.New >= b.StartLine && r.line.New <= b.EndLine {
 			d.cursor, d.anchor = i, -1

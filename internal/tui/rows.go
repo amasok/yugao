@@ -16,6 +16,7 @@ const (
 	rowLarge                 // the folded big file (enter opens it)
 	rowCard                  // a line of a thread's frames (threadcard.go), drawn already
 	rowBody                  // a line of a pull request's title or body (bodyview.go)
+	rowSpace                 // a hunk changed in spaces only, folded (diff_space.go; enter opens it)
 )
 
 // row is one line of the diff screen.
@@ -23,7 +24,7 @@ type row struct {
 	kind   rowKind
 	hunk   int // the hunk of a line row
 	line   readmodel.DiffLine
-	lineAt int       // the number of a line row in its hunk's lines
+	lineAt int       // the number of a line row in its hunk's lines as shown (shownLines)
 	thread string    // the thread of a thread or card row
 	head   bool      // the first row of a thread
 	shape  lineShape // a thread row's line (diff_tree.go)
@@ -103,7 +104,12 @@ type rowID struct {
 func idOf(r row) rowID {
 	switch r.kind {
 	case rowLine:
+		if isPair(r.line) { // as its added line alone: the same line with the spaces shown again
+			return rowID{kind: rowLine, lineKind: r.line.Kind, new: r.line.New}
+		}
 		return rowID{kind: rowLine, lineKind: r.line.Kind, old: r.line.Old, new: r.line.New}
+	case rowSpace:
+		return rowID{kind: rowSpace, block: r.block}
 	case rowThread:
 		return rowID{kind: rowThread, thread: r.thread}
 	case rowCard:

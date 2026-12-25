@@ -109,6 +109,11 @@ type fakeChange struct {
 	// (file_seen_test.go).
 	fileSeen    map[[32]byte][32]byte
 	fileSeenErr error
+
+	// spaceReads is how often DiffSpaces was asked, spaceErr what it fails with
+	// (diff_space_test.go).
+	spaceReads int
+	spaceErr   error
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {

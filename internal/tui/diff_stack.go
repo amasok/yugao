@@ -585,6 +585,7 @@ func (m *Model) stackLanding(p navPlace, found bool) {
 	}
 	d.openLarge(m)
 	d.build(m)
+	d.openAt(m, p.stackUp, p.stackLine)
 	at := -1
 	for i, r := range d.rows {
 		if r.kind != rowLine || p.stackLine <= 0 {
@@ -592,7 +593,7 @@ func (m *Model) stackLanding(p navPlace, found bool) {
 		}
 		// Going up, this layer's old lines are the lower layer's lines; going down, its
 		// lines are the upper layer's old ones.
-		if p.stackUp && r.line.Kind != "add" && r.line.Old == p.stackLine ||
+		if p.stackUp && (r.line.Kind != "add" || isPair(r.line)) && r.line.Old == p.stackLine ||
 			!p.stackUp && r.line.Kind != "del" && r.line.New == p.stackLine {
 			at = i
 			break
@@ -604,7 +605,7 @@ func (m *Model) stackLanding(p navPlace, found bool) {
 			if r.kind != rowLine {
 				continue
 			}
-			if p.stackUp && r.line.Kind != "add" && r.line.Old < p.stackLine ||
+			if p.stackUp && (r.line.Kind != "add" || isPair(r.line)) && r.line.Old < p.stackLine ||
 				!p.stackUp && r.line.Kind != "del" && r.line.New < p.stackLine {
 				at = i
 			}

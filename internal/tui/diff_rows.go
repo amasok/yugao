@@ -122,6 +122,7 @@ func (k *rowMaker) notes(wide int) []row {
 	if f.Marked {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: tDiffMarked.In(m.lang)})
 	}
+	rows = append(rows, k.spaceNotes()...)
 	if f.OldPath != "" {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
@@ -134,7 +135,7 @@ func (k *rowMaker) notShown() (row, bool) {
 	if k.f.Binary {
 		return row{kind: rowInfo, text: tBinary.In(k.m.lang)}, true
 	}
-	if n := lineCount(k.f); n > largeLines && !k.d.open[k.m.rowsKey(k.f)] {
+	if n := k.m.shownCount(k.f); n > largeLines && !k.d.open[k.m.rowsKey(k.f)] {
 		return row{kind: rowLarge, warn: true, text: tDiffLarge.F(k.m.lang, n)}, true
 	}
 	return row{}, false
@@ -164,23 +165,38 @@ func (k *rowMaker) group(id, title string, ths []readmodel.Thread) []row {
 func (k *rowMaker) hunks(lt *lineThreads) (body [][]row, placed map[string]bool) {
 	placed = map[string]bool{}
 	marks := k.m.marksOf(k.f) // (nil until they are read: the rows are made again then)
+	pointed := k.m.pointedHere()
 	for hi, h := range k.f.Hunks {
-		hr := []row{{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}}
-		for li, l := range h.Lines {
-			r := row{kind: rowLine, hunk: hi, line: l, lineAt: li, numW: k.numW}
-			r.rangeShape, r.ranged = lt.ranged(l)
-			r.mark = k.m.lineMark(marks, l)
+		lines := k.m.hunkLines(k.d.file, hi, h)
+		if k.foldsHunk(hi, lines, lt, pointed) {
+			body = append(body, []row{k.foldedHunk(hi, lines)})
+			continue
+		}
+		hr := []row{{kind: rowHunk, text: hunkText(h)}}
+		for li, l := range lines {
+			r := row{kind: rowLine, hunk: hi, line: l.DiffLine, lineAt: li, numW: k.numW}
+			r.rangeShape, r.ranged = lt.ranged(r.line)
+			r.mark = k.m.lineMark(marks, r.line)
 			hr = append(hr, r)
-			for _, th := range lt.under(l) {
+			for _, th := range lt.under(r.line) {
 				if !placed[th.ID] {
 					placed[th.ID] = true
-					hr = append(hr, k.thread(th)...)
+					if isPair(r.line) && th.Anchor.Side == "LEFT" {
+						hr = append(hr, k.oldThread(th)...)
+					} else {
+						hr = append(hr, k.thread(th)...)
+					}
 				}
 			}
 		}
 		body = append(body, hr)
 	}
 	return body, placed
+}
+
+// hunkText is a hunk's heading.
+func hunkText(h readmodel.DiffHunk) string {
+	return fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 }
 
 // outside are the threads on lines outside the hunks, each line's under a band naming it
@@ -255,7 +271,7 @@ func (lt *lineThreads) under(l readmodel.DiffLine) []readmodel.Thread {
 	if l.Kind != "del" {
 		here = append(here, lt.at[place{"RIGHT", l.New}]...)
 	}
-	if l.Kind != "add" {
+	if l.Kind != "add" || isPair(l) {
 		here = append(here, lt.at[place{"LEFT", l.Old}]...)
 	}
 	return here
@@ -267,7 +283,7 @@ func (lt *lineThreads) ranged(l readmodel.DiffLine) (lineShape, bool) {
 	for _, s := range lt.ranges {
 		n := l.New
 		if s.side == "LEFT" {
-			if l.Kind == "add" {
+			if l.Kind == "add" && !isPair(l) {
 				continue
 			}
 			n = l.Old

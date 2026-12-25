@@ -66,6 +66,7 @@ type diffView struct {
 	// the cursor on (diff_stack.go).
 	marks marksState
 	came  *cameFrom
+	space spaceState // the changes of spaces hidden (w, diff_space.go)
 }
 
 func newDiffView() *diffView {
@@ -163,7 +164,7 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey())
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey())
 	if key == d.built {
 		return
 	}
@@ -202,12 +203,12 @@ func (d *diffState) build(m *Model) {
 		}
 		return
 	}
-	d.keepCursor(cur)
+	d.keepCursor(d.heirOf(f, cur))
 	if d.anchor < 0 {
 		return
 	}
 	d.anchor = -1
-	if i := d.find(anc); sameDiff && i >= 0 {
+	if i := d.find(d.heirOf(f, anc)); sameDiff && i >= 0 && d.rows[i].kind == rowLine {
 		d.anchor = i
 	} else {
 		m.setStatus(tDiffRangeDropped.In(m.lang))
@@ -514,6 +515,16 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	case m.inRange():
 		rk = []i18n.Text{tKeyWholeRange}
 	}
+	if m.spacesOn() {
+		rk = []i18n.Text{tKeySpaceBack} // (R waits in ?)
+		if r != nil && r.kind == rowSpace {
+			out := []i18n.Text{tKeySpaceOpen}
+			if m.seenTakes() {
+				out = append(out, m.seenKeyHint())
+			}
+			return append(out, tKeyFiles, tKeySpaceBack)
+		}
+	}
 	comment := line && m.canLineComment()
 	// p works on any row of a Markdown file: it takes n/N's place.
 	files := tKeyFiles
@@ -799,6 +810,9 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 		switch r.line.Kind {
 		case "add":
 			sign = "+"
+			if isPair(r.line) {
+				sign = "~"
+			}
 		case "del":
 			sign = "-"
 		}
@@ -808,6 +822,8 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 				return stSelect.Render(t)
 			case r.pointed:
 				return stAgentLine.Render(t)
+			case isPair(r.line): // (changed in spaces only: no color)
+				return t
 			case r.line.Kind == "add":
 				return stAdd.Render(t)
 			case r.line.Kind == "del":
@@ -940,6 +956,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		return m.toggleSeen(d.file, true)
+	case "w": // the changes of spaces hidden or not (diff_space.go)
+		return m.toggleSpaces()
 	case "]v", "[v":
 		if i := m.stepUnseen(d.file, s); i >= 0 {
 			m.gotoFile(i)
@@ -1162,6 +1180,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		case rowLarge:
 			d.openLarge(m)
 			d.build(m)
+		case rowSpace:
+			d.openHunk(m, r.hunk)
 		}
 	}
 	return nil
