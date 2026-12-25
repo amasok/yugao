@@ -372,6 +372,10 @@ type ffRun struct {
 	// (shadow.go), and refDirs the one made for the refs of a git directory (refs).
 	vars    map[string][]string
 	refDirs map[string]string
+	// strict: no one asked for the move, so a new file or one git does not look at stops it
+	// too (untouched). noAttrs is an empty file, for git to read no attributes of the user's.
+	strict  bool
+	noAttrs string
 }
 
 func (r *Repo) newFFRun() (*ffRun, func(), error) { return r.newTempRun(ffTempPrefix) }
@@ -852,6 +856,12 @@ func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []
 	head = strings.TrimSpace(head)
 	if dir, err = f.tree(s, head); err != nil {
 		return "", "", err
+	}
+	if f.strict {
+		if err := f.untouched(ctx, dir, wt.Path); err != nil {
+			return "", "", err
+		}
+		return dir, head, nil
 	}
 	st, err := f.ffStatus(ctx, dir, wt.Path)
 	if err != nil {
