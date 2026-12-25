@@ -13,10 +13,10 @@
 - [ ] 1.1 `internal/domain/anchor/anchor.go`: `File` に `OldMode`・`NewMode`・`OldOID`・`NewOID`、`Line` に `NoEOL`。`internal/domain/anchor/digest.go` (新): `FileDigest(File) [32]byte`
 - [ ] 1.2 `internal/gitrepo/diff.go`: `Diff` に `--full-index`、`ParseDiff` で `index`・`old mode`・`new mode`・`new file mode`・`deleted file mode`・`\ No newline` を読む
 - [ ] 1.3 `internal/store/schema.go` の末尾に `file_seen`、`internal/store/file_seen.go` (新): 読み・置く・消す・件数の上限
-- [ ] 1.4 `internal/domain/actor/actor.go`: `OpMarkFileSeen` (`user:tui` だけ)。`internal/app/file_seen.go` (新): `MarkFileSeen(ctx, by, changeRef, pathKey, digest, seen)`。今の全体の差分の指紋と比べ、違えば断る
-- [ ] 1.5 `internal/readmodel/readmodel.go`: `DiffFile` に `PathKey`・`Digest` (JSON に出さない) と `Seen`。`internal/app/diff.go` の `DiffRange`: 全体の差分の指紋と記録を比べて `Seen` を付ける。`diffmemo.go`: 全体の指紋を控える。`Seen` は控えない
-- [ ] 1.6 TUI: `internal/tui/file_seen.go` (新) に `v`・`]v`・`[v` と下の行の文、`diff.go` の `key`・`motion.go` の `twoKeys`・`motionHints`、`diff_tree.go` の `treeRows`・`treeTitle`・`treeKey`・`diffPanelTitle`、`files_view.go` の `lines`・`title`・`key`、`key_table.go`・`help_text.go`、`ports.go`
-- [ ] 1.7 `internal/mcpserver` の `get_diff` の説明と、CLI の `--json` に `seen` (design.md 5 章の 1 で「読ませる」と決まったとき。読ませないなら `Seen` を JSON に出さない)。schema の写しがあれば直す
+- [ ] 1.4 `internal/domain/actor/actor.go`: `OpMarkFileSeen` (`user:tui` だけ)。`internal/app/file_seen.go` (新): `MarkFileSeen(ctx, by, changeRef, base, head, pathKey, digest, seen)` (今の base・head と違えば断る)、`Query.FileSeen(ctx, viewer, changeRef)` (path_key → 指紋)
+- [ ] 1.5 `internal/readmodel/readmodel.go`: `DiffFile` に `PathKey`・`Digest` (JSON に出さない)、`FromDiff` で埋める (同じパスの分は 1 つの指紋)
+- [ ] 1.6 TUI: `internal/tui/file_seen.go` (新) に印の持ち方 (`m.diff` の指紋と比べる)・overview と一緒の読み直し・`v`・`]v`・`[v` と下の行の文。新しい `…Msg` を `late_msgs_test.go` の表に。`diff.go` の `key`・`hintItems` (design.md 2 章の表)・`motion.go` の `twoKeys`・`motionHints`、`diff_tree.go` の `treeRows`・`treeTitle`・`treeKey`・`diffPanelTitle`、`files_view.go` の `lines`・`title`・`key`、`key_table.go`・`help_text.go`、`ports.go`
+- [ ] 1.7 `internal/mcpserver` の `get_diff` の説明と、CLI の `--json` に `seen`: `readmodel.DiffFile` の `Seen` を、`internal/app/diff.go` の `DiffRange` が全体の範囲のときだけ埋める。`diffmemo.go` には控えない (design.md 5 章の 1 で「読ませる」と決まったときだけ)。schema の写しがあれば直す
 - [ ] 1.8 `internal/archtest`: `file_seen` を読むのは差分の読み取りだけ
 - [ ] 1.9 テスト: design-seen.md 7 章
 - [ ] 1.10 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
@@ -25,13 +25,13 @@
 
 ## 2. 空白だけの変更を隠す (design-space.md。中)
 
-- [ ] 2.1 `internal/domain/anchor/space.go` (新): `Spaces(File) SpaceView` (対・hunk ごとの「全部空白だけ」・行頭だけが変わった数・上限)、行頭を無視する言語の表
+- [ ] 2.1 `internal/domain/anchor/space.go` (新): `Spaces(File) SpaceView` (対・hunk ごとの「全部空白だけ」・隠さなかった数・上限)、言語の表。行を番号に置き換え、頭と終わりの一致を除いてから LCS
 - [ ] 2.2 `internal/gitrepo/diff.go` と `anchor.Line` の `NoEOL` (段 1 が先なら済み)
 - [ ] 2.3 `internal/app/diff.go`: `DiffSpaces(ctx, viewer, DiffInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
-- [ ] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`)・`w`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
-- [ ] 2.5 `diff_search.go` の `toHit`、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
+- [ ] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
+- [ ] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
 - [ ] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`key_table.go`・`help_text.go`
-- [ ] 2.7 `send-all` の push の見た記録を付ける所: 隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
+- [ ] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
 - [ ] 2.8 テスト: design-space.md 6 章
 - [ ] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
 
@@ -40,11 +40,11 @@
 ## 3. 差分のタブの色 (design-color.md。中〜大)
 
 - [ ] 3.1 `go.mod` で chroma を直接の依存に (版は同じ)。`internal/archtest/rules_test.go` の `layers`・`external` と、ADR 0004 の表
-- [ ] 3.2 `internal/codelex/codelex.go` (新): `Lines`・種類の表・名前からの言語・上限・期限・panic の受け止め・行の一致の確かめ
+- [ ] 3.2 `internal/codelex/codelex.go` (新): `Lines`・種類の表・許可する言語の表・上限・期限・panic の受け止め・行の一致の確かめ。`TestMain` の `testguard`、CLAUDE.md のパッケージの表
 - [ ] 3.3 `internal/app/filetext.go` (新): `Query.FileText(ctx, viewer, changeRef, rng, path)`。差分にあるパスの base 側と head 側だけを読み、`VisibleText` を通す。512 KiB まで
-- [ ] 3.4 `internal/tui/theme.go`: `palette` の 7 色と明るい表の Add・Del、`makeTheme`・`setStyles`。`tui.go` の `Update` で `tea.ColorProfileMsg`
-- [ ] 3.5 `internal/tui/diff_color.go` (新): 裏の読みと字句分け (`late`・`context`・控え 8 つ)、行に色を付ける関数 (地の順は design.md 4 章)
-- [ ] 3.6 `internal/tui/diff.go` の `renderRowIn`、`diff_search.go` の `paintFound`、段の印の色
+- [ ] 3.4 `internal/tui/theme.go`: `palette` の 7 色と、24 ビットのときだけの明るい表の Add・Del、`makeTheme`・`setStyles`。`tui.go` の `Update` で `tea.ColorProfileMsg`
+- [ ] 3.5 `internal/tui/diff_color.go` (新): 裏の読みと字句分け (`late`・`late_msgs_test.go` の表・`context`・控え 8 つ・置き去りの数)、行に色を付ける関数 (地の順は design.md 4 章)
+- [ ] 3.6 `internal/tui/diff.go` の `renderRowIn` と `diffView.lines` (agent が指した行の `ansi.Strip`)、`diff_search.go` の `paintFound`、段の印の色
 - [ ] 3.7 テスト: design-color.md 7 章。1,000 行の画面の描画のベンチマークを足す
 - [ ] 3.8 文書: `docs/tui.md` の色の表と英語版
 

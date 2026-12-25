@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: ファイルの「見た」は agent には読むだけにする
-`get_diff` と CLI の JSON の出力は、ファイルごとに、人が見たか (`seen`)・見たあとに変わったか (`changed`) を `seen` の欄で返し、どちらでもなければ欄を省く (MUST)。MCP と CLI には、「見た」を付ける・外す道具を出さず、書けるのは TUI の人だけにする。`get_diff` の説明に、人の手元の目印で承認ではないことを書く。
+全体の範囲の `get_diff` と CLI の JSON の出力は、ファイルごとに、人が見たか (`seen`)・見たあとに変わったか (`changed`) を `seen` の欄で返し、どちらでもないときと、ほかの範囲では欄を省く (MUST)。MCP と CLI には、「見た」を付ける・外す道具を出さず、書けるのは TUI の人だけにする。`get_diff` の説明に、人の手元の目印で承認ではないことを書く。
 根拠: 実装で書く (diff-reading の design.md 5 章・design-seen.md 5 章、#432)
 
 #### Scenario: まだ見ていないファイルが分かる
