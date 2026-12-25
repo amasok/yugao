@@ -190,6 +190,24 @@ func TestAttackBaseMovedTriedOfTheRestStays(t *testing.T) {
 	}
 }
 
+// A base written to the store's change, GitHub's unchanged, is not GitHub changing it: the
+// link does not check out, and the operation is held as before, not thrown away as moved.
+func TestAttackBaseMovedUnsignedBaseIsHeldNotDiscarded(t *testing.T) {
+	t.Parallel()
+	f, _, _ := fixed(t)
+	f.approveRespond(t, false)
+	if _, err := f.db(t).Exec(`UPDATE changes SET base_branch = 'other'`); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t)
+	if got := f.query1(t, `SELECT state FROM outbox WHERE kind = 'push_branch' AND approval_kind = 'respond_pr'`); got != "held" {
+		t.Errorf("the push = %s (%s)", got, f.rows(t))
+	}
+	if n := f.countRows(t, `SELECT count(*) FROM outbox WHERE state = 'discarded'`); n != 0 {
+		t.Errorf("%d discarded: %s", n, f.rows(t))
+	}
+}
+
 // The base written to the store's change as GitHub has it now does not make it the user's:
 // the link's signature no longer checks out, and the operation is held, not sent.
 func TestAttackBaseMovedStoreRewrittenDoesNotSend(t *testing.T) {
