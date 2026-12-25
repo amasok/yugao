@@ -116,6 +116,25 @@ type StackState struct {
 	At     time.Time
 }
 
+// AskStatus is what GitHub says of a merge asked for.
+type AskStatus int
+
+const (
+	AskPending   AskStatus = iota // GitHub is at it
+	AskMerged                     // it says all are in (never taken for done: StackMerged)
+	AskQueued                     // in the merge queue
+	AskFailed                     // it says none is in
+	AskForgotten                  // GitHub has no such request (24 hours after its last change)
+)
+
+// AskedMerge is GitHub's answer to the asking for a stack's merge, or to the asking after it.
+type AskedMerge struct {
+	Failed  *Report // not asked, refused, or no answer read
+	Status  AskStatus
+	Ref     string // GitHub's id of it (AskPending)
+	Message string // GitHub's text (terminal-safe)
+}
+
 // MergedLayer is a layer GitHub merged.
 type MergedLayer struct {
 	MergeLayer

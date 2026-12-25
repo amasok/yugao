@@ -33,7 +33,8 @@ var loopCheckers = map[string]string{
 
 // writerless are the use cases that write and are given no writer, and why.
 var writerless = map[string]string{
-	"Publish.Send": "sends what is approved already: each operation's signature is checked, and the approval has its writer",
+	"Publish.Send":         "sends what is approved already: each operation's signature is checked, and the approval has its writer",
+	"Publish.FollowMerges": "records what became of the merges GitHub was asked for: approved and checked as Publish.Send's",
 }
 
 func TestEveryWriterIsChecked(t *testing.T) {

@@ -259,6 +259,11 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if review.BaseDiffers(c.BaseBranch, snap.BaseBranch) { // GitHub changed the base (#367)
 		return out, review.ErrBaseMoved
 	}
+	if c.Stack.Valid() {
+		if pv, in, err := p.prepareStack(ctx, by, c, snap); err != nil || in {
+			return pv, err
+		}
+	}
 	if err := p.mergeBaseGuard(ctx, c, m); err != nil {
 		return out, err
 	}
@@ -308,11 +313,7 @@ func (p *Publish) mergeBaseGuard(ctx context.Context, c review.Change, m review.
 			continue
 		}
 		if !pr.Merged {
-			msg := i18n.Errorf(tMergeLowerOpen, pr.Number, base, pr.Number)
-			if c.Stack.Valid() {
-				msg = i18n.Errorf(tMergeLowerStack, pr.Number)
-			}
-			return &keyedError{ErrMergeLowerOpen, msg}
+			return &keyedError{ErrMergeLowerOpen, i18n.Errorf(tMergeLowerOpen, pr.Number, base, pr.Number)}
 		}
 		if merged == nil {
 			merged = &got.Pulls[i] // (the newest)
@@ -518,6 +519,11 @@ func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*me
 	if pv.ViewerID == "" || pv.PRNodeID == "" {
 		return nil, ErrChanged
 	}
+	if pv.Stack != nil {
+		if id, err = stackTop(pv); err != nil {
+			return nil, err
+		}
+	}
 	apID, err := p.newID(outbox.PrefixApproval)
 	if err != nil {
 		return nil, err
@@ -537,6 +543,9 @@ func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*me
 // the merge's operation, writing nothing.
 func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
 	p, pv := pl.p, pl.pv
+	if pv.Stack != nil {
+		return pl.buildStack(ctx, tx, by)
+	}
 	c, err := tx.Change(pl.id)
 	if err != nil {
 		return nil, opsState{}, err
@@ -585,6 +594,9 @@ func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error)
 	ap := o.Merge
 	if ap == nil {
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoMergePayload.In(i18n.Default())}, res)
+	}
+	if ap.IsStack() {
+		return p.sendStack(ctx, j)
 	}
 	// 1. The pull request read again, before the fingerprint: a branch GitHub deleted with
 	// the merge must not hold a merge that was made.

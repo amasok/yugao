@@ -46,6 +46,8 @@ var (
 
 	// merge.go, respond.go, pending.go, reviewsend.go
 	tPRUnreadable      = i18n.New("GitHub の PR を読めませんでした: %s", "could not read the PR on GitHub: %s")
+	tMergeUnreadable   = i18n.New("GitHub の merge の結果を読めませんでした: %s", "could not read the result of the merge on GitHub: %s")
+	tOtherMerge        = i18n.New("GitHub で、ほかの merge の依頼が進んでいます", "another merge request is in progress on GitHub")
 	tThreadUnreadable  = i18n.New("GitHub のスレッドを読めませんでした: %s", "could not read the thread on GitHub: %s")
 	tPendingUnreadable = i18n.New("GitHub の下書きのレビューを読めませんでした: %s", "could not read the pending review on GitHub: %s")
 	tPendingNotThisPR  = i18n.New("GitHub の下書きのレビューの PR が承認したものと違います", "the pending review on GitHub is of another PR than the one approved")

@@ -96,11 +96,10 @@ func TestMergeGuardLowerOpen(t *testing.T) {
 		}
 	}
 	f.noMerge(t)
-	// A layer of a GitHub stack: yugao cannot merge it yet, said so.
+	// Read as a layer of a GitHub stack, which GitHub has no more: guarded the same.
 	f.hub.edit(1, func(p *hubPR) { p.stack = review.StackRef{Number: 900, Position: 2, Size: 2} })
-	_, err = f.publish.PrepareMerge(context.Background(), pubUser, f.change)
-	if msg := i18n.Message(i18n.Ja, err); !errors.Is(err, ErrMergeLowerOpen) || !strings.Contains(msg, "GitHub の stack") || !strings.Contains(msg, "GitHub で merge してください") {
-		t.Errorf("a GitHub stack: %v (%q)", err, msg)
+	if _, err = f.publish.PrepareMerge(context.Background(), pubUser, f.change); !errors.Is(err, ErrMergeLowerOpen) || f.asked("StackPulls") != 1 {
+		t.Errorf("out of the stack: %v, asked %d times", err, f.asked("StackPulls"))
 	}
 }
 

@@ -543,6 +543,18 @@ func opsAt(v int) []string {
 	return approvalOpsV3
 }
 
+// recordedState is state s of an operation as version v says it: waiting (GitHub is asked,
+// and at it) is version 3's, and sending before.
+func recordedState(s outbox.State, v int) string {
+	if s == outbox.Waiting {
+		if v == 1 || v == 2 {
+			return string(outbox.Sending)
+		}
+		return string(s)
+	}
+	return oneOf(string(s), false, approvalStates...)
+}
+
 // ApprovalOfLinked writes change c's screens and its latest approval (recorded: its operations)
 // as the output of schema version (1, 2 or 3; anything else is the latest), showing only the
 // threads visible lists (those every agent may read, design.md 4.1): an item or an
@@ -924,7 +936,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 			r.HiddenOps++
 			continue
 		}
-		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: oneOf(string(o.State), false, approvalStates...),
+		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: recordedState(o.State, version),
 			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
 			Fingerprint: digestOf(o.Digest)}
 		if o.Create != nil {

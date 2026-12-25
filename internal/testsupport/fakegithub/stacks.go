@@ -167,10 +167,6 @@ type StackFault struct {
 	Details map[string]any
 }
 
-func (f StackFault) none() bool {
-	return f.Status == 0 && f.Body == "" && f.Redirect == "" && !f.Cut && !f.Enqueue && f.Details == nil
-}
-
 type stackReq struct {
 	uuid    string
 	ask     StackAsk

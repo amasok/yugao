@@ -80,13 +80,15 @@ var (
 	tStateFailed  = i18n.New("失敗", "failed")
 	tStatePending = i18n.New("送る前", "pending")
 	tStateSending = i18n.New("送り中", "sending")
+	tStateWaiting = i18n.New("GitHub が merge 中", "GitHub is merging")
 	tStateDone    = i18n.New("済み", "done")
 	// stateNames are the states counted on the record's line.
 	stateNames = []struct {
 		state string
 		name  i18n.Text
 	}{
-		{"held", tStateHeld}, {"failed", tStateFailed}, {"pending", tStatePending}, {"sending", tStateSending}, {"done", tStateDone},
+		{"held", tStateHeld}, {"failed", tStateFailed}, {"pending", tStatePending}, {"sending", tStateSending},
+		{"waiting", tStateWaiting}, {"done", tStateDone},
 	}
 
 	tShowNoScreens  = i18n.New("開ける確認の画面はありません", "No confirmation screen opens")

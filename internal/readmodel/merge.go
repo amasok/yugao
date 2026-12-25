@@ -36,6 +36,37 @@ type MergePreview struct {
 	// Cleanup is what is removed on this computer after the merge (the TUI's, #258; nil:
 	// nothing is). Never in JSON: it has local paths.
 	Cleanup *CleanupPlan `json:"-"`
+	// Stack is the merge of the layers of a GitHub stack (nil: of this pull request alone).
+	// The TUI's: approved there only.
+	Stack *MergeStack `json:"-"`
+}
+
+// MergeStack is the merge of a GitHub stack's layers from the bottom up
+// (openspec/changes/stacked-prs design-github.md 3.1). The screen changes only Merging.
+type MergeStack struct {
+	Number int               // GitHub's number of the stack
+	Layers []MergeStackLayer // the open ones, from the bottom
+	// Merging is how many go in, from the bottom; Max how many may: those above it are not
+	// ready, or are above one that is not.
+	Merging, Max int
+}
+
+// MergeStackLayer is a pull request of the stack.
+type MergeStackLayer struct {
+	Number         int
+	PRNodeID       string
+	ChangeID       string // "" when it cannot go in
+	Title, Author  termsafe.Text
+	Head           termsafe.Text
+	HeadOID        string
+	Approvers      []termsafe.Text
+	ReviewDecision string
+	ChecksState    string
+	FailedChecks   []termsafe.Text
+	Warnings       []termsafe.Text
+	Reapprove      bool          // a held or failed merge of it is thrown away
+	Threads, Open  int           // the local threads, and those not resolved
+	Why            termsafe.Text // why it cannot go in ("": it can)
 }
 
 // Allows reports whether the repository allows merge method m.

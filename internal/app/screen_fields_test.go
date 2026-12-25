@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -371,12 +372,77 @@ func TestScreenFieldsMerge(t *testing.T) {
 	none.Cleanup = nil
 
 	a := tryOn(f.pubFix, f.publish, f.change, approver((*Publish).ApproveMerge))
-	ft := newFieldTrials[readmodel.MergePreview](mergeRows())
+	digest := a.digest
+	a.digest = func(ctx context.Context, pv readmodel.MergePreview) (ChallengeItem, error) {
+		item, err := digest(ctx, pv)
+		if pv.Stack != nil && errors.Is(err, ErrStackInTUI) {
+			err = ErrChanged // (the browser refuses any stack's, whatever is in it)
+		}
+		return item, err
+	}
+	ft := newFieldTrials[readmodel.MergePreview](rowsOf(mergeRows(), rows(checked, "Stack+")))
 	ft.on(t, "cleaned up", a, pv, handlings{"Method:REBASE": sent}, map[string]func(*readmodel.MergePreview){
 		"Method:REBASE": func(pv *readmodel.MergePreview) { pv.Method = outbox.MethodRebase },
 	})
 	ft.on(t, "nothing cleaned up", a, none, handlings{"Cleanup+": told("nothing is chosen in it")}, nil)
-	ft.done(t, "")
+	ft.done(t, "Stack")
+}
+
+// stackRows are the rows of the merge of a stack's layers: they are what is compared, not
+// the pull request the screen was opened on.
+func stackRows() handlings {
+	const layer = "Stack.Layers[]"
+	return rowsOf(screenRows(),
+		rows(checked, "Owner Name PRNodeID= Base BaseRepo"),
+		rows(told("the layers are what is compared"), "Repo Number PRNodeID Head HeadOID"),
+		rows(refusedWith(outbox.ErrBadMethod), "Method Methods[1] Methods[1]-"),
+		rows(told("another method than the one chosen"), "Methods[] Methods[]- Methods[]+"),
+		rows(told("of the layers, not of the screen's own"),
+			"Approvers[]+ ReviewDecision ChecksState FailedChecks[]+ MergeState Mergeable Warnings[]+ Notes[]+ Reapprove"),
+		rows(told("the merge of a stack cleans nothing up"), "Cleanup+"),
+		rows(checked, "Stack- Stack.Merging Stack.Max"), // (more than there are; as a merge of one, the base is not its own)
+		rows(sent, "Stack.Number"),
+		rows(told("the ones above those merged"), layer+"+"),
+		rows(checked, layer+"- "+under(layer, "Number PRNodeID ChangeID Head HeadOID")),
+		rows(told("GitHub's state and words when the screen was made: GitHub refuses a merge it does not allow"),
+			under(layer, "Title Author Approvers[]+ Approvers[] Approvers[]- ReviewDecision ChecksState FailedChecks[]+ FailedChecks[] FailedChecks[]- Warnings[]+ Warnings[] Warnings[]- Reapprove Threads Open Why")))
+}
+
+func TestScreenFieldsMergeStack(t *testing.T) {
+	t.Parallel()
+	f := mergeable(t)
+	pv := f.prepareMerge(t)
+	low := readmodel.MergeStackLayer{Number: pv.Number, PRNodeID: pv.PRNodeID, ChangeID: f.change, Head: pv.Head, HeadOID: pv.HeadOID,
+		Approvers: shownText(), FailedChecks: shownText(), Warnings: shownText()}
+	top := low
+	top.Number, top.PRNodeID, top.ChangeID, top.Head = 2, "PR_2", "chg_01J00000000000000000000002", "feat/y"
+	f.git.setBranch("feat/y", strings.Repeat("e", 40))
+	top.HeadOID = f.git.oid("feat/y")
+	f.updateStore(t, func(tx Tx) error {
+		c, err := tx.Change(review.ChangeID(f.change))
+		if err != nil {
+			return err
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		c.ID, c.PRNumber, c.PRNodeID, c.HeadBranch, c.BaseBranch = review.ChangeID(top.ChangeID), top.Number, top.PRNodeID, "feat/y", "feat/x"
+		if err := tx.InsertChange(c); err != nil {
+			return err
+		}
+		return tx.SetPRLinkSig(c.ID, mac(testLinkKey, review.LinkOf(c, m).Message()))
+	})
+	pv.ChangeID, pv.Number, pv.PRNodeID, pv.Head, pv.HeadOID = top.ChangeID, top.Number, top.PRNodeID, top.Head, top.HeadOID // (opened there)
+	pv.Approvers, pv.Stack = nil, &readmodel.MergeStack{Number: 900, Layers: []readmodel.MergeStackLayer{low, top}, Merging: 2, Max: 2}
+
+	a := tryOn(f.pubFix, f.publish, top.ChangeID, approver((*Publish).ApproveMerge))
+	a.digest = nil // (the browser approves none: ErrStackInTUI)
+	ft := newFieldTrials[readmodel.MergePreview](stackRows())
+	ft.on(t, "stack", a, pv, handlings{"Method:REBASE": sent}, map[string]func(*readmodel.MergePreview){
+		"Method:REBASE": func(pv *readmodel.MergePreview) { pv.Method = outbox.MethodRebase },
+	})
+	ft.doneIn(t, "Stack")
 }
 
 // ---- edit_pr ----

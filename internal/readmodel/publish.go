@@ -366,6 +366,9 @@ type SendResult struct {
 	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
+	// Waiting are the changes of the merges GitHub was asked for and is at still
+	// (openspec/changes/stacked-prs design-github.md 3.3): looked at again by the next send.
+	Waiting []string `json:"waiting,omitempty"`
 	// Made are the same merges with how they were made (the TUI's, not in JSON).
 	Made []MergeMade `json:"-"`
 	// Branches are how the deletion of GitHub's branch ended, of the merges that chose it

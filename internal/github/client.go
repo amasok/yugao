@@ -1,6 +1,6 @@
-// Package github is yugao's client of GitHub's GraphQL API, and of the one thing GraphQL
-// has not, read over REST from the same host (a pull request's artifacts: rest.go,
-// artifacts.go; ADR 0103). This is its base: sending a
+// Package github is yugao's client of GitHub's GraphQL API, and of what GraphQL has not,
+// over REST on the same host (a pull request's artifacts: artifacts.go; the merge of a
+// stack: merge_async.go; both on rest.go; ADR 0103). This is its base: sending a
 // query with a token and reading the answer. The queries are fixed strings, with every
 // value passed as a GraphQL variable. The token is sent to Endpoint and RESTBase only
 // (redirects are refused), never written to an error, and the texts GitHub sends back in errors are made
