@@ -1080,16 +1080,12 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		if !th.IsGitHub() || th.GH.Gone {
 			continue
 		}
-		r, has, err := tx.LiveReply(th.ID)
-		if err != nil {
-			return out, err
-		}
-		if has && !r.Memo {
-			if err := add(draftItemNow(tx, c, th)); err != nil {
+		if r := v.replies[th.ID]; r != nil && !r.Memo {
+			it, ok := seenDraftItem(c, th, *r)
+			if err := add(it, ok, nil); err != nil {
 				return out, err
 			}
-		}
-		if th.ResolveOnSend && !(has && !r.Memo) && th.State != review.ThreadResolved {
+		} else if th.ResolveOnSend && th.State != review.ThreadResolved {
 			out.Rows++
 		}
 	}
