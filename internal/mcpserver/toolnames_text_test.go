@@ -421,6 +421,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.StatusReviews]("MineNotes"): true,
 	field[readmodel.StatusReviews]("Notes"):     true,
 	field[readmodel.CrossRepo]("Summary"):       true, // counts only
+	field[readmodel.Stack]("Next"):              true, // a kind and numbers (stack.go): the words are the entrance's
 }
 
 // 3.4-5: every field of a result whose JSON name looks like a guide's is in guideFields

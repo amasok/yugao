@@ -289,7 +289,23 @@ func (rd *othersReading) addMine(repo string, p github.OtherPull) {
 		UpdatedAt: p.UpdatedAt,
 		Reviews:   p.Reviews,
 		Comments:  p.Comments,
+		HeadOID:   oidOf(p.HeadRefOID),
+		Stack:     stackOf(p.Stack),
 	}
+}
+
+// stackOf is GitHub's stack s checked: none when its numbers are not of their form
+// (openspec/changes/stacked-prs design.md 6.1). Only the numbers are taken.
+func stackOf(s github.PullStack) review.StackRef {
+	return review.StackRefOf(s.Number, s.Position, s.Size)
+}
+
+// oidOf is s when it is a commit's id, else "".
+func oidOf(s string) string {
+	if review.ValidOID(s) {
+		return s
+	}
+	return ""
 }
 
 // takeLists copies the lists got of the repositories batch: a repository whose answer is
@@ -568,7 +584,12 @@ func otherOf(repo string, p github.OtherPull) (review.OtherPR, bool) {
 		return review.OtherPR{}, false
 	}
 	pr := review.OtherPR{Repo: repo, Number: p.Number, Draft: p.IsDraft, UpdatedAt: p.UpdatedAt,
-		Title: cleanTitle(p.Title), Author: "?"}
+		Title: cleanTitle(p.Title), Author: "?",
+		Fork: p.IsCrossRepository, HeadOID: oidOf(p.HeadRefOID), Stack: stackOf(p.Stack)}
+	// The branches join it to a stack only: one not of a branch's form joins nothing.
+	if github.ValidRef(p.HeadRefName) && review.ValidRef(p.HeadRefName) && github.ValidRef(p.BaseRefName) && review.ValidRef(p.BaseRefName) {
+		pr.Head, pr.Base = p.HeadRefName, p.BaseRefName
+	}
 	if p.Author != nil && github.ValidLogin(p.Author.Login) {
 		pr.Author = p.Author.Login
 	}

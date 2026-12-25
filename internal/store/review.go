@@ -167,18 +167,31 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
 // The references outside are in change_refs (refsFor, refs.go). The lane only
 // SetChangeLane writes.
-const changeSelect = changeCols + `, pr_link_sig, closed_by, lane`
+const changeSelect = changeCols + `, pr_link_sig, closed_by, lane, under_oid,
+  CASE WHEN typeof(stack_number) = 'integer' THEN stack_number ELSE 0 END,
+  CASE WHEN typeof(stack_position) = 'integer' THEN stack_position ELSE 0 END,
+  CASE WHEN typeof(stack_size) = 'integer' THEN stack_size ELSE 0 END,
+  CASE WHEN typeof(under_rewritten) = 'integer' AND under_rewritten = 1 THEN 1 ELSE 0 END`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
 	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
 	var prNumber sql.NullInt64
-	var id, role, turn, state, by, created, updated, lane string
+	var id, role, turn, state, by, created, updated, lane, under string
+	var stackNumber, stackPosition, stackSize int64
 	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy, &lane)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy, &lane,
+		&under, &stackNumber, &stackPosition, &stackSize, &c.UnderRewritten)
 	if err != nil {
 		return c, err
 	}
+	// What is not of its form (a sandbox may have written anything) is none.
+	if review.ValidOID(under) {
+		c.UnderOID = under
+	} else {
+		c.UnderRewritten = false
+	}
+	c.Stack = stackRef(stackNumber, stackPosition, stackSize)
 	c.Lane = review.LaneOf(lane)
 	if c.ID, err = changeID(id); err != nil {
 		return review.Change{}, err
@@ -262,6 +275,12 @@ func (t *Tx) InsertTheirs(c review.Change) error {
 // Changes are all the changes, the newest first.
 func (t *ReadTx) Changes() ([]review.Change, error) {
 	return t.changesWhere(`ORDER BY created_at DESC, id DESC`)
+}
+
+// ChangesByHead are the changes of the head branch, in any state and of either role, the
+// newest first.
+func (t *ReadTx) ChangesByHead(branch string) ([]review.Change, error) {
+	return t.changesWhere(`WHERE head_branch = ? ORDER BY created_at DESC, id DESC`, branch)
 }
 
 // changesWhere are the changes of the SQL after FROM changes, with their references.
@@ -373,6 +392,53 @@ func (t *Tx) SetChangeHead(m review.HeadMove, now time.Time) (bool, error) {
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// stackRef is the stack of the three columns as read: none when they are not of their form.
+func stackRef(number, position, size int64) review.StackRef {
+	const most = int64(review.MaxPRNumber)
+	if number < 0 || number > most || position < 0 || position > most || size < 0 || size > most {
+		return review.StackRef{}
+	}
+	return review.StackRefOf(int(number), int(position), int(size))
+}
+
+// SetChangeUnder writes under, the lower layer's head last seen in the change's history
+// ("" for none; openspec/changes/stacked-prs design.md 3.1), only while the change's head
+// is still head (what the reader of git saw). It reports whether it wrote. The change's
+// time of update stays: nothing the user did.
+func (t *Tx) SetChangeUnder(id review.ChangeID, head, under string) (bool, error) {
+	if under != "" && !review.ValidOID(under) {
+		return false, errors.New("store: the lower layer's head is not a commit's id")
+	}
+	// Another lower head is not yet known to be rewritten away (SetUnderRewritten says).
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET under_rewritten = CASE WHEN under_oid = ? THEN under_rewritten ELSE 0 END,
+  under_oid = ? WHERE id = ? AND head_oid = ?`, under, under, id, head)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// SetUnderRewritten writes whether the lower layer's history has the change's recorded
+// lower head no more (a rebase, an amend: review.StaleLowerRewritten), only while that
+// head is still under. The change's time of update stays.
+func (t *Tx) SetUnderRewritten(id review.ChangeID, under string, rewritten bool) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET under_rewritten = ? WHERE id = ? AND under_oid = ? AND under_oid <> ''`,
+		rewritten, id, under)
+	return err
+}
+
+// SetChangeStack writes GitHub's stack the change's pull request is in as a sync read it
+// (the zero value for none). One not of its form is written as none.
+func (t *Tx) SetChangeStack(id review.ChangeID, s review.StackRef) error {
+	if !s.Valid() {
+		s = review.StackRef{}
+	}
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET stack_number = ?, stack_position = ?, stack_size = ? WHERE id = ?`,
+		s.Number, s.Position, s.Size, id)
+	return affectedOne(res, err)
 }
 
 func affectedOne(res sql.Result, err error) error {
