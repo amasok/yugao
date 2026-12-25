@@ -315,6 +315,21 @@ func (m *Model) lineMark(mk *readmodel.StackMarks, ln readmodel.DiffLine) string
 	return gl().UpArrow + " " + stackLayerRef(x)
 }
 
+// ownFile is the file at path in the open change's own diff (base…head), whatever the
+// range shown (nil: none, or the diff is not read: R works before it is, and its read
+// may have failed).
+func (m *Model) ownFile(path termsafe.Text) *readmodel.DiffFile {
+	if m.diff == nil {
+		return nil
+	}
+	for i := range m.diff.Files {
+		if m.diff.Files[i].Path == path {
+			return &m.diff.Files[i]
+		}
+	}
+	return nil
+}
+
 // fileStackMark is the mark of file f in the file tree ("" none): ↑ once its marks are
 // read and the layer over changes a line of it; in the diff from the trunk, the layer
 // that changed it last when that is a layer under the open change.
@@ -329,11 +344,10 @@ func (m *Model) fileStackMark(f *readmodel.DiffFile) string {
 			return ""
 		}
 		// (A file the open layer changes too is not the lower layer's alone, even when
-		// its last commit is of the lower layer: a merge of it into this one.)
-		for i := range m.diff.Files {
-			if m.diff.Files[i].Path == f.Path {
-				return ""
-			}
+		// its last commit is of the lower layer: a merge of it into this one. Before the
+		// layer's own diff is read, that is not known: no mark.)
+		if m.diff == nil || m.ownFile(f.Path) != nil {
+			return ""
 		}
 		return stDim.Render(stackLayerRef(x))
 	}
@@ -523,10 +537,8 @@ func (m *Model) stackDiffWant(p *navPlace, dir int, x *readmodel.StackLayer) {
 		old := f.OldPath
 		if m.inRange() {
 			old = ""
-			for i := range m.diff.Files {
-				if m.diff.Files[i].Path == f.Path {
-					old = m.diff.Files[i].OldPath
-				}
+			if own := m.ownFile(f.Path); own != nil {
+				old = own.OldPath
 			}
 		}
 		if old != "" {

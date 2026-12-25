@@ -631,6 +631,27 @@ func TestDiffStackFromTrunkRangeAndSharedFile(t *testing.T) {
 	}
 }
 
+// R works before the layer's own diff is read, and when its read failed: the diff from
+// the trunk is drawn and J goes down without it (no lower layer's mark on a file then).
+func TestDiffStackFromTrunkWithoutOwnDiff(t *testing.T) {
+	t.Parallel()
+	m, _ := diffStackModel(t, 120, ovStackOpt{})
+	m.diff, m.stats, m.gitKey, m.gitBusy = nil, nil, "", "busy"
+	typ(m, "R")
+	if m.dview.rng.mode != app.RangeTrunk || m.shown() == nil {
+		t.Fatalf("R: range %q, status %q", m.dview.rng.mode, m.status)
+	}
+	s := screenOf(m)
+	if l := treeRowOf(s, "M task.go"); l == "" || strings.Contains(l, "#364") {
+		t.Errorf("a lower layer's mark with the layer's own diff unread: %q\n%s", l, s)
+	}
+	cursorOnLine(t, m, 7, false)
+	typ(m, "J")
+	if m.changeID != stk364 {
+		t.Errorf("J: on %q, status %q", m.changeID, m.status)
+	}
+}
+
 // TestDiffStackShow prints the three pictures as they are drawn, at 120 and at 80 cells
 // (go test -run TestDiffStackShow -v): what the design's pictures are compared with.
 func TestDiffStackShow(t *testing.T) {
