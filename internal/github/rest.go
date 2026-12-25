@@ -99,8 +99,15 @@ func (c *Client) restDo(ctx context.Context, method, path string, body []byte) (
 	}
 	var said struct {
 		Message string `json:"message"`
+		// Details has it instead in the refusals of a stack's merge (merge_async.go).
+		Details struct {
+			Message string `json:"message"`
+		} `json:"details"`
 	}
 	_ = json.Unmarshal(raw, &said) // an answer that is not JSON has no message
+	if said.Message == "" {
+		said.Message = said.Details.Message
+	}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		return restAnswer{}, ErrUnauthorized

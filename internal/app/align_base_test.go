@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -378,8 +379,13 @@ func TestAlignBaseRegisteredRepoOnly(t *testing.T) {
 	was := f.stored(t)
 	for _, reg := range []string{"octo/other", ""} {
 		f.reg.set(reg)
-		if _, err := f.wired(t).publish.PrepareAlignBase(ctx, pubUser, f.id); !errors.Is(err, ErrAlignUnregistered) {
+		_, err := f.wired(t).publish.PrepareAlignBase(ctx, pubUser, f.id)
+		if !errors.Is(err, ErrAlignUnregistered) {
 			t.Errorf("registered %q: the screen: %v", reg, err)
+		}
+		// Not registered, the way on is to register it, not to close the change.
+		if says := i18n.Message(i18n.En, err); strings.Contains(says, "register it with a") != (reg == "") {
+			t.Errorf("registered %q: says %q", reg, says)
 		}
 		if _, err := f.wired(t).publish.ApproveAlignBase(ctx, pubUser, pv); !errors.Is(err, ErrAlignUnregistered) {
 			t.Errorf("registered %q: approved: %v", reg, err)
