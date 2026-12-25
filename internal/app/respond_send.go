@@ -61,6 +61,11 @@ func (p *sender) sendRespond(ctx context.Context, j sendJob) (bool, string, erro
 			return false, tLooking.In(i18n.Default()), nil
 		}
 	}
+	// Not to a pull request whose base GitHub changed (#367): after the look, so that what
+	// reached is recorded and not thrown away.
+	if r, moved := p.baseMoved(j, seen, ap.PRNodeID); moved {
+		return p.finish(ctx, o, r, res)
+	}
 	// Where it goes: the thread must be of the approved pull request (6.2), and still take
 	// a reply (the handler's target).
 	if stop, done, msg, err := p.checkTarget(ctx, j, o, seen, ap.PRNodeID); stop {

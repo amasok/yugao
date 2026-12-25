@@ -37,11 +37,14 @@ type Recent struct {
 	// comments).
 	PullRequestID string
 	State         string // the pull request's: OPEN, CLOSED, MERGED
-	Resolved      bool   // the thread's
-	CanReply      bool   // the thread's viewerCanReply (true for a pull request)
-	Locked        bool   // the pull request's
-	Comments      []PostedComment
-	Date          time.Time
+	// BaseBranch is the name of the pull request's base ("" when not of a ref's form): what
+	// is sent is not sent to a pull request whose base moved (#367).
+	BaseBranch string
+	Resolved   bool // the thread's
+	CanReply   bool // the thread's viewerCanReply (true for a pull request)
+	Locked     bool // the pull request's
+	Comments   []PostedComment
+	Date       time.Time
 	// StarterID is the node id of the user who wrote a review thread's first comment (""
 	// for an account that is not a User, or for a pull request).
 	StarterID string
@@ -56,7 +59,7 @@ const threadRecentQuery = `query ThreadRecent($id: ID!, $n: Int!) {
   rateLimit { limit remaining resetAt cost }
   node(id: $id) { __typename ... on PullRequestReviewThread {
     isResolved viewerCanReply
-    pullRequest { id state locked }
+    pullRequest { id state locked baseRefName }
     starter: comments(first: 1) { nodes { id author { __typename ... on User { id } } } }
     comments(last: $n) { nodes { id url body createdAt author { __typename login ... on User { id } }
       pullRequestReview { state } } } } }
@@ -121,6 +124,7 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 				ID     string `json:"id"`
 				State  string `json:"state"`
 				Locked bool   `json:"locked"`
+				Base   string `json:"baseRefName"`
 			} `json:"pullRequest"`
 			Comments *struct {
 				Nodes []recentComment `json:"nodes"`
@@ -148,6 +152,7 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 	}
 	out.Found = true
 	out.PullRequestID, out.State, out.Locked = d.Node.PullRequest.ID, d.Node.PullRequest.State, d.Node.PullRequest.Locked
+	out.BaseBranch = baseName(d.Node.PullRequest.Base)
 	out.Resolved, out.CanReply = d.Node.IsResolved, d.Node.ViewerCanReply
 	out.Comments = c.posted(d.Node.Comments.Nodes)
 	if s := d.Node.Starter; s != nil && len(s.Nodes) > 0 {
@@ -161,6 +166,15 @@ func (c *Client) ThreadComments(ctx context.Context, id string) (Recent, error) 
 	return out, nil
 }
 
+// baseName is a pull request's baseRefName as a look hands it on: "" when it is not of a
+// ref's form (never shown nor given to git: only compared with the link's base, #367).
+func baseName(s string) string {
+	if !ValidRef(s) {
+		return ""
+	}
+	return s
+}
+
 func notFound(errs []GraphQLError) bool {
 	for _, e := range errs {
 		if e.Type != "NOT_FOUND" {
@@ -172,7 +186,7 @@ func notFound(errs []GraphQLError) bool {
 
 const prRecentQuery = `query PRRecent($o: String!, $n: String!, $number: Int!, $k: Int!) {
   rateLimit { limit remaining resetAt cost }
-  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked baseRefName
     comments(last: $k) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
 }`
 
@@ -192,6 +206,7 @@ func (c *Client) PRComments(ctx context.Context, owner, name string, number int)
 				ID       string `json:"id"`
 				State    string `json:"state"`
 				Locked   bool   `json:"locked"`
+				Base     string `json:"baseRefName"`
 				Comments *struct {
 					Nodes []recentComment `json:"nodes"`
 				} `json:"comments"`
@@ -210,6 +225,7 @@ func (c *Client) PRComments(ctx context.Context, owner, name string, number int)
 	}
 	out.Found, out.CanReply = true, true
 	out.PullRequestID, out.State, out.Locked = d.Repo.PR.ID, d.Repo.PR.State, d.Repo.PR.Locked
+	out.BaseBranch = baseName(d.Repo.PR.Base)
 	out.Comments = c.posted(d.Repo.PR.Comments.Nodes)
 	return out, nil
 }

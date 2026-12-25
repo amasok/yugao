@@ -587,6 +587,14 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 	if read.Snapshot.State != review.PROpen || read.Theirs == nil || read.Snapshot.HeadOID == c.HeadOID {
 		return c
 	}
+	if review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
+		// GitHub has the pull request on another base than the change records (#367): a
+		// head followed now would be compared from that base, and stay so were the base
+		// put back, the title still saying the recorded one. The push is not followed
+		// (nothing is sent meanwhile either), and is once the base is the change's again.
+		res.Warnings = append(res.Warnings, tNewPushBaseMoved.In(i18n.Default()))
+		return c
+	}
 	if s.hasFetched(ctx, c.PRNumber, read, fetched) {
 		// F has just fetched this head with the user's confirmation (#138): nothing is
 		// fetched again (an unconfirmed fetch would stop on the setting it confirmed).
@@ -671,6 +679,10 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	}
 	if read.Snapshot.NodeID != c.PRNodeID {
 		return res, &review.BranchChangedError{Reason: review.ErrOtherPR}
+	}
+	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID &&
+		review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
+		return res, review.ErrBaseMoved // nothing is fetched to follow on another base (followTheirs)
 	}
 	// Any: the user's F inside the repository the TUI has open, on a change whose signed
 	// link (checked above) has the repository's owner and name.

@@ -14,7 +14,8 @@ import (
 
 // RawDiff is a change's whole diff (its merge-base to its head) as git gave it: the paths and
 // lines have not passed termsafe. It is to compare with what a page of GitHub's shows
-// (design-page.md 2.3), never to show.
+// (design-page.md 2.3); whoever shows a part of it (the host's files and lines, for the
+// extension's panel) passes that part through termsafe first.
 type RawDiff struct {
 	BaseOID, HeadOID string
 	Files            []anchor.File

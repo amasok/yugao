@@ -55,6 +55,21 @@ var (
 	tMigTitle     = i18n.New("%s の store を新しい版に移してから開きます", "Migrate the store of %s to the new version and open it")
 	tMigKeys      = i18n.New("y 移して開く   n・esc やめる", "y migrate and open   n/esc cancel")
 
+	// The stores migrated on opening (cross_automig.go, store-auto-migrate design.md 4 章).
+	tAutoMigrating     = i18n.New("store を新しい版に移しています (%d/%d)  %s …", "migrating the stores to the new version (%d/%d)  %s …")
+	tAutoMigratingStop = i18n.New("store を新しい版に移しています (%d/%d)  %s … これが終わったら終了します", "migrating the stores to the new version (%d/%d)  %s … quitting once this one is done")
+	tAutoMoved         = i18n.NewN("%d 個の store を移しました (写しは各リポジトリの .git/yugao/backups/)",
+		"%d store was migrated (the copy is in the repository's .git/yugao/backups/)", "%d stores were migrated (the copies are in each repository's .git/yugao/backups/)")
+	tAutoMovedSome = i18n.New("%d 個の store を移しました。%d 個は移せませんでした (R で見られます)", "stores migrated: %d; not migrated: %d (R shows why)")
+	tAutoMovedNone = i18n.NewN("%d 個の store は自動で移せませんでした (R で見られます)", "%d store could not be migrated by itself (R shows why)", "%d stores could not be migrated by themselves (R shows why)")
+	tAutoSkipped   = i18n.NewN("版の古い store が %d 個あります。この起動では自動で移しません (次に yugao tui を開いたときに移します)",
+		"%d store is of an older yugao: not migrated in this run (it is the next time yugao tui opens)", "%d stores are of an older yugao: not migrated in this run (they are the next time yugao tui opens)")
+	tAutoWhyFailed = i18n.New("自動で移せませんでした: %s", "not migrated by itself: %s")
+	tAutoWhyBare   = i18n.New("bare は自動で移しません。enter で worktree を選んで移します", "a bare repository is not migrated by itself: choose a worktree with enter to migrate it")
+	tAutoWhyCopy   = i18n.New("前に作った写し (版 %d) があるので、自動では移しません。enter で確かめて移します (戻すときは、いちばん新しい写しを使います)",
+		"a copy made before (version %d) is there, so it is not migrated by itself: enter asks and migrates it (to go back, use the newest copy)")
+	tAutoRowShort = i18n.New("版が違います。%s", "another version. %s")
+
 	// Planned PRs (cross_planned.go).
 	tPlanOlder       = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has data from an older yugao; migrate it with enter first")
 	tPlanAsk         = i18n.New(" %s の %s のレビューを始めますか", " start the review of %[2]s in %[1]s?")

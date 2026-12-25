@@ -20,7 +20,7 @@ func TestPullRequestTextAndUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := PRText{Found: true, ID: pr.ID, State: "OPEN", Title: "Old", Body: "body\r\n", Date: githubDate}
+	want := PRText{Found: true, ID: pr.ID, State: "OPEN", Title: "Old", Body: "body\r\n", Date: githubDate, BaseBranch: "main"}
 	if got != want {
 		t.Fatalf("text = %+v, want %+v", got, want)
 	}

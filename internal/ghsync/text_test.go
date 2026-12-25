@@ -21,18 +21,17 @@ func noJapanese(t *testing.T, what string, ss ...string) {
 }
 
 // branchCases are readings of a pull request that is no longer the one linked, one for each
-// reason checkRead tells.
+// reason checkRead tells. (Another base branch is not one: it is read, #367.)
 func branchCases() []github.PRReview {
 	ok := github.PRDetail{ID: "PR_1", Number: 1, HeadRefName: "feat", BaseRefName: "main",
 		HeadRepository: "octo/hello", BaseRepository: "octo/hello"}
-	other, fork, base, head, into := ok, ok, ok, ok, ok
+	other, fork, base, head := ok, ok, ok, ok
 	other.ID = "PR_2"
 	fork.HeadRepository = "evil/hello"
 	base.BaseRepository = "evil/hello"
 	head.HeadRefName = "other"
-	into.BaseRefName = "dev"
 	var out []github.PRReview
-	for _, pr := range []github.PRDetail{other, fork, base, head, into} {
+	for _, pr := range []github.PRDetail{other, fork, base, head} {
 		out = append(out, github.PRReview{PR: pr})
 	}
 	return out

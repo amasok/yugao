@@ -21,6 +21,7 @@ type prSeen struct {
 	synced   bool // false before the first sync
 	state    string
 	headOID  string
+	base     string // GitHub's base, as the snapshot has it
 	syncedAt time.Time
 }
 
@@ -29,7 +30,7 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 	if !ok {
 		return prSeen{}
 	}
-	return prSeen{synced: true, state: snap.State, headOID: snap.HeadOID, syncedAt: snap.SyncedAt}
+	return prSeen{synced: true, state: snap.State, headOID: snap.HeadOID, base: snap.BaseBranch, syncedAt: snap.SyncedAt}
 }
 
 // againOf reports whether the screen of approval kind opens to approve again: the latest
@@ -56,13 +57,19 @@ func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	return false
 }
 
-// prOpen is nil when the pull request was synced and is open.
-func prOpen(pr prSeen) error {
+// prOpen is nil when change c's pull request was synced, is open, and still goes into the
+// base c records: one whose base GitHub changed opens no screen (#367,
+// openspec/changes/stacked-prs design-base.md 3 章; on the store's copy, to say it early: the
+// send reads GitHub again).
+func prOpen(c review.Change, pr prSeen) error {
 	if !pr.synced {
 		return errNotRead
 	}
 	if pr.state != review.PROpen {
 		return ErrPRNotOpen
+	}
+	if review.BaseDiffers(c.BaseBranch, pr.base) {
+		return review.ErrBaseMoved
 	}
 	return nil
 }
@@ -72,7 +79,7 @@ func respondGate(c review.Change, s opsState, again bool, pr prSeen) error {
 	if err := canRespond(c, s, again); err != nil {
 		return err
 	}
-	return prOpen(pr)
+	return prOpen(c, pr)
 }
 
 // mergeGate is the store's stage of the screen to merge.
@@ -80,7 +87,7 @@ func mergeGate(c review.Change, pr prSeen) error {
 	if err := canMergeChange(c); err != nil {
 		return err
 	}
-	return prOpen(pr)
+	return prOpen(c, pr)
 }
 
 // mergeListGate is mergeGate with the operations the list can tell apart: one blocking, or
@@ -105,7 +112,7 @@ func reviewGate(c review.Change, s opsState, again bool, pr prSeen) error {
 	if err := canReview(c, s, again); err != nil {
 		return err
 	}
-	if err := prOpen(pr); err != nil {
+	if err := prOpen(c, pr); err != nil {
 		return err
 	}
 	if pr.headOID != c.HeadOID {
@@ -149,7 +156,7 @@ func editStoreGate(c review.Change, s opsState, pr prSeen, es editSeen) error {
 	if err := c.CheckEditable(); err != nil {
 		return err
 	}
-	if err := prOpen(pr); err != nil {
+	if err := prOpen(c, pr); err != nil {
 		return err
 	}
 	var why []error

@@ -403,6 +403,9 @@ func (c *commands) reviewShow() *cobra.Command {
 				w, l := out(cmd), Lang(cmd)
 				fmt.Fprintf(w, "%s  %s\n", d.ID, d.Title)
 				fmt.Fprintln(w, tChangeHead.F(l, d.Head, d.Base, stateText(l, d.State), turnText(l, d.Turn), d.Round))
+				if bm := d.BaseMoved; bm != nil {
+					fmt.Fprintln(w, tChangeBaseMoved.F(l, oneLine(bm.From), oneLine(bm.To)))
+				}
 				fmt.Fprintf(w, "head %s  merge-base %s\n", short(d.HeadOID), short(d.BaseOID))
 				fmt.Fprintln(w, tChangeThreads.F(l, d.Threads.Open, d.Threads.Addressed, d.Threads.Resolved))
 				if d.Body != "" {

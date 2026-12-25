@@ -392,7 +392,7 @@ func candidateOf(metaRepo string, cd review.ApprovalCandidate) (candView, bool, 
 		return candView{}, false, err
 	}
 	c := review.Change{ID: id, Role: review.Role(cd.Role), State: review.State(cd.State),
-		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID}
+		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID, BaseBranch: cd.BaseBranch}
 	switch {
 	case c.Role == review.RoleMine:
 	case c.IsTheirs() && c.State == review.StateOpen:
@@ -401,7 +401,7 @@ func candidateOf(metaRepo string, cd review.ApprovalCandidate) (candView, bool, 
 	}
 	cv := candView{c: c, s: candidateOps(cd),
 		es: editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut},
-		pr: prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}}
+		pr: prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, base: cd.PRBase, syncedAt: cd.PRSyncedAt}}
 	if cd.HasLink && c.Role == review.RoleMine {
 		p := review.LinkProposal{ChangeID: id, Repo: cd.LinkRepo, Number: cd.LinkNumber, HeadBranch: cd.LinkHead,
 			BaseBranch: cd.LinkBase, ProposedBy: actor.Actor(cd.LinkBy), ProposedAt: cd.LinkAt}

@@ -53,6 +53,7 @@ var (
 	tPushTo            = i18n.New("push 先 (%s)", "where it pushes (%s)")
 	tViewerChanged     = i18n.New("GitHub のアカウントが承認したときと違います (@%s → @%s)", "the GitHub account differs from when it was approved (@%s → @%s)")
 	tNotThisPR         = i18n.New("送り先のスレッドがこの PR のものではありません", "the thread it goes to is not this pull request's")
+	tPRNotRead         = i18n.New("GitHub でこの PR を確かめられません", "this pull request cannot be checked on GitHub")
 	tCannotReplyNow    = i18n.New("GitHub でこのスレッドに返信できなくなりました", "this thread can no longer be replied to on GitHub")
 	tThreadGone        = i18n.New("GitHub にこのスレッドがありません", "GitHub does not have this thread")
 	tLinkChanged       = i18n.New("PR の結び付きの署名が合いません (B で結び直してください)", "the signature of the link to the pull request does not match (link it again with B)")

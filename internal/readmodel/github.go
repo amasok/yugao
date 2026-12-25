@@ -124,6 +124,9 @@ type SyncResult struct {
 	NewComments   int      `json:"new_comments"`
 	NotHanded     int      `json:"not_handed"`
 	Complete      bool     `json:"complete"`
+	// BaseMoved: GitHub changed the pull request's base (#367, ChangeSummary.BaseMoved); nil
+	// when it did not.
+	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
 	// Dropped counts the values not copied for not being of their form.
 	Dropped int `json:"-"`
 	// Closed: the pull request was merged and the change closed.

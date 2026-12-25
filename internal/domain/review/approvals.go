@@ -66,6 +66,7 @@ type ApprovalCandidate struct {
 	PRSynced   bool
 	PRState    string
 	PRHeadOID  string
+	PRBase     string // GitHub's base as last synced: another than BaseBranch is one it changed (#367)
 	PRSyncedAt time.Time
 	// PRNumber is the change's pull request number (0 for none, or a value that is not one).
 	PRNumber int

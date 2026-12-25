@@ -228,6 +228,9 @@ type CrossRow struct {
 	Checks         string    `json:"checks,omitempty"`
 	SyncedAt       time.Time `json:"synced_at,omitzero"`
 	HandedOffAt    time.Time `json:"handed_off_at,omitzero"`
+	// BaseMoved: GitHub changed the pull request's base (#367, ChangeSummary.BaseMoved); nil
+	// when it did not.
+	BaseMoved *BaseMoved `json:"base_moved,omitempty"`
 
 	Mark string `json:"mark"`
 	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
@@ -381,6 +384,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Edit:           c.Edit,
 	}
 	r.Refs = checkedRefs(c.Refs).Values()
+	r.BaseMoved = BaseMovedOf(c.State, c.PRState, c.Base, c.PRBase)
 	r.Mark = MarkOf(c)
 	r.ThreadStates = FromStatusCounts(c.States)
 	r.Drafts, r.Proposals = count(c.Drafts), count(c.Proposals)

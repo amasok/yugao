@@ -49,14 +49,22 @@ type Config struct {
 	// sets it, and empties MCP.Repos, when there are more than MaxMCPRepos of them, when
 	// config.toml can be written by someone else, or when the way to it cannot be checked.
 	MCPReposRefused string `toml:"-"`
+	// Store is [store]: how the stores of an older yugao are migrated (#377,
+	// openspec/changes/store-auto-migrate design.md 2 章).
+	Store StoreConfig `toml:"store"`
+	// StoreMigrateRefused says why [store] migrate = "auto" is not taken ("" when it is, or
+	// is not set): internal/config sets it, and makes Store.Migrate "ask", when config.toml
+	// can be written by someone else or the way to it cannot be checked. Where the file is
+	// (not inside a repository) and the build are internal/wire's to check, with ReadChain.
+	StoreMigrateRefused string `toml:"-"`
 	// Keys is [keys]: the keys of the TUI's inputs, by action (a key or a list of keys;
 	// openspec/changes/archive/2026-12-18-input-keys design.md 1 章). Only the TUI reads it, through
 	// KeyBindings, and refuses to start on a mistake: internal/config does not check it.
 	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
 	// link's own place, a file's or a folder's) and the real file at the end, in order.
-	// Set only when [mcp] repos or [review] approve_proposal is used: that it is set says
-	// nothing of which.
+	// Set only when [mcp] repos, [review] approve_proposal or [store] migrate is used: that
+	// it is set says nothing of which.
 	ReadChain []string `toml:"-"`
 }
 
@@ -160,6 +168,27 @@ var SendModes = []string{"", SendSubmit, SendPending}
 // Pending reports whether replies go to the pending review at first.
 func (r ReviewConfig) Pending() bool { return r.Send == SendPending }
 
+// StoreConfig is [store].
+type StoreConfig struct {
+	// Migrate is how the registered repositories' stores of an older yugao are migrated
+	// when `yugao tui` opens: "ask" (each by its row's enter and y, as before; "" is "ask")
+	// or "auto" (one after another, with the same checks and copies, no git run). Only
+	// `yugao tui` and `yugao repos migrate` read it.
+	Migrate string `toml:"migrate"`
+}
+
+// The values StoreConfig.Migrate may take ("" is StoreMigrateAsk).
+const (
+	StoreMigrateAsk  = "ask"
+	StoreMigrateAuto = "auto"
+)
+
+// StoreMigrateModes are the values StoreConfig.Migrate may take.
+var StoreMigrateModes = []string{"", StoreMigrateAsk, StoreMigrateAuto}
+
+// Auto reports whether [store] migrate asks for the stores to be migrated without asking.
+func (s StoreConfig) Auto() bool { return s.Migrate == StoreMigrateAuto }
+
 // MergeConfig is [merge].
 type MergeConfig struct {
 	// Cleanup are the steps of the cleanup after a merge chosen when the screen to merge
@@ -197,5 +226,5 @@ var Languages = []string{"", "auto", "ja", "en"}
 // Default is the settings when config.toml sets nothing.
 func Default() Config {
 	return Config{UI: UIConfig{Theme: "auto", Language: "auto"}, Review: ReviewConfig{Send: SendSubmit},
-		Agent: AgentConfig{AutoRequest: AutoRequestOff}}
+		Agent: AgentConfig{AutoRequest: AutoRequestOff}, Store: StoreConfig{Migrate: StoreMigrateAsk}}
 }

@@ -127,6 +127,7 @@ var (
 	tNoTheirsLink       = i18n.New("PR の結び付きを作れません", "cannot make the link to the pull request")
 	tTheirsUnread       = i18n.New("GitHub の PR が読めません", "cannot read the pull request on GitHub")
 	tNewPushFetch       = i18n.New("新しい push があります。F で取ってきます", "there is a new push; F fetches it")
+	tNewPushBaseMoved   = i18n.New("新しい push がありますが、GitHub で base が変わっているので追いません", "there is a new push, not followed while the base differs on GitHub")
 	tNewPushFailed      = i18n.New("新しい push を取ってこられません: %s", "cannot fetch the new push: %s")
 	tNewPushNoBase      = i18n.New("新しい push の base が分かりません", "the base of the new push is not known")
 	tNewHeadFailed      = i18n.New("新しい head に当て直せませんでした: %s", "could not move onto the new head: %s")

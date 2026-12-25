@@ -66,6 +66,7 @@ go install github.com/amasok/yugao/cmd/yugao@latest
 
 - **移行は元に戻せません。** 移行したあとの store は、古い版の yugao では開けません (「ローカルのストアが、この yugao より新しい版で作られています」と出て止まります)。受けたレビューへの対応 (第 2 段階) の版は、store の形を 5 まで進めるので、PR を出すところまで (第 1 段階) の版では、そのままでは開けません (戻すには、下のように写しを使います)。
 - 戻したいときは、yugao (TUI と MCP サーバー) をすべて止めてから古い版に戻し、`yugao.db` と隣の `yugao.db-wal`・`yugao.db-shm` をよけて、`backups/` の写しを `yugao.db` の名前で置きます (移行のあとに書いたものは消えます)。
+- **登録したリポジトリをまとめて移す**: 版を上げるたびにリポジトリごとに `enter` → `y` を押す代わりに、`config.toml` に `[store] migrate = "auto"` と書くと、`yugao tui` を開いたときに続けて移します ([開いたときに自動で移す](tui.md#開いたときに自動で移す-store-migrate))。入れる前に、移した store は古い版の yugao では開けないこと、sandbox の中の古い yugao を先に新しくすることを確かめてください (自動のときは、この注意の画面を出しません)。効くのはリリースのバイナリ (Homebrew・リリースのページのもの) だけで、`go install` や `go build` で作った yugao では効きません (今までどおり `enter` → `y` で移します)。
 - sbx の sandbox の中に別の版の yugao を入れて、同じ store を開かないでください ([mcp.md](mcp.md#注意))。
 
 ## Chrome の拡張 (使うときだけ)
