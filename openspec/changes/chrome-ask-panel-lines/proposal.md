@@ -25,4 +25,4 @@
 
 - 段 1: `internal/chromehost` (`request.go`・`host.go`・`match.go`・`kinds.go`・新しい `difflist.go`)、ADR 0120 の改訂
 - 段 2: `internal/chromeinstall/ext` (`worker.js`・`panel.js`・`talk.js`・`words.js`・`talk.css`) と `internal/chromeinstall/testdata/browser` のテスト、文書 `docs/chrome.md` と英語版
-- store・`internal/app`・`internal/domain` は変えない (差分は今の `Query.RawDiff`、書くのは今の `Review.StartThread`)
+- store・`internal/domain` は変えない。`internal/app` は、`RawDiff` のコメント (「見せるためには使わない」) を、termsafe を通してパネルに見せることに合わせて直すだけ (差分は今の `Query.RawDiff`、書くのは今の `Review.StartThread`)
