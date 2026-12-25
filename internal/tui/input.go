@@ -232,7 +232,7 @@ func (m *Model) openLineDraft() tea.Cmd {
 		m.setStatus(tPrevWait.In(m.lang))
 		return nil
 	}
-	if m.inRange() {
+	if m.inRange() && m.dview.rng.mode != app.RangeTrunk {
 		m.setStatus(tInputDraftWhole.In(m.lang))
 		return nil
 	}

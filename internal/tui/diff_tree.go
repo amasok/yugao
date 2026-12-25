@@ -506,7 +506,12 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 			rows = append(rows, treeRow{text: spreadCut(name, stats[i], w), file: i})
 			continue
 		}
-		rows = append(rows, treeRow{text: spread(name, m.fileMarks(f), w), file: i})
+		marks := m.fileMarks(f)
+		// A layer's mark after them (diff_stack.go): ↑, or the layer under that changed it.
+		if sm := m.fileStackMark(&sd.Files[i]); sm != "" {
+			marks = strings.TrimSpace(marks + " " + sm)
+		}
+		rows = append(rows, treeRow{text: spread(name, marks, w), file: i})
 	}
 	// The change's other files, which the range does not have, after them (openspec/changes/
 	// archive/2026-12-23-pr-followup design-respond.md 7 章): to read, not to open.

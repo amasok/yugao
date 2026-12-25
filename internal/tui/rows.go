@@ -50,6 +50,9 @@ type row struct {
 	// (design-diff.md 2.3).
 	ranged     bool
 	rangeShape lineShape
+	// mark is what is written right of a line of a layer's diff (diff_stack.go: "↑ #368",
+	// "#364"; "" nothing).
+	mark string
 	// Put on when the row is drawn (diffView.searchRow): the matches of the search on a
 	// line, the number of the one gone to in them (outside them: none), and whether an agent
 	// pointed at the line.

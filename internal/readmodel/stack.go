@@ -12,6 +12,19 @@ import (
 // the CLI and the MCP server give the same type. Every text went through termsafe; the
 // kinds and the reasons are values that do not change with the display's language.
 
+// StackMarks are the marks of one file of a layer's diff (openspec/changes/stacked-prs
+// design-local.md 1 章). Lines has, by a line of the file at HeadOID: with the range all
+// (the layer's own diff), the position of the layer over it for a line that layer removes
+// or rewrites; with the range trunk, the position of the layer that put the line. A line
+// with no mark is not in it. Shifted: none is told, because a layer does not sit on the
+// one under it as the store has them.
+type StackMarks struct {
+	Range   string      `json:"range"`
+	HeadOID string      `json:"head_oid"`
+	Lines   map[int]int `json:"lines"`
+	Shifted bool        `json:"shifted,omitempty"`
+}
+
 // Stack is a stack as seen from one of its layers.
 type Stack struct {
 	Trunk    termsafe.Text `json:"trunk"`    // the branch under the bottom layer

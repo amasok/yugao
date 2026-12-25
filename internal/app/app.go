@@ -61,6 +61,10 @@ type Git interface {
 	// LastTouched is the newest commit of base..head that changed each file, by its path as
 	// git keeps it. It reads a limited number of commits: a file may be left out.
 	LastTouched(ctx context.Context, base, head string) (map[string]review.Commit, error)
+	// Blame is, for each line of path at head (the first at 0), the commit that put it
+	// there, as far back as base (an older line has a commit not of base..head). To show
+	// only.
+	Blame(ctx context.Context, base, head, path string) ([]string, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
 	HasCommit(ctx context.Context, oid string) (bool, error)
 	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.
@@ -490,6 +494,9 @@ type Query struct {
 	diffs *diffMemo
 	// touchedWait is the longest DiffRange waits for the files' commits (0: touchedWaitMax).
 	touchedWait time.Duration
+	// marks keeps what StackMarks and the diff from the trunk last read from git (nil:
+	// nothing is kept).
+	marks *marksMemo
 	// pushes keeps the commits of the pushes the rounds read (nil: none are kept).
 	pushes *pushMemo
 	// watch keeps who waits (WithWatch; nil: nothing is written), watchLane the MCP
@@ -512,7 +519,7 @@ func New(store Store, git Git, clock Clock, verify LinkVerifier) (*Review, *Quer
 	mustHave("New", "the link verifier", verify)
 	d := newDeps(store, git, clock)
 	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second, diffs: &diffMemo{},
-		pushes: &pushMemo{}}
+		marks: &marksMemo{}, pushes: &pushMemo{}}
 }
 
 func newDeps(store Store, git Git, clock Clock) deps {

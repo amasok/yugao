@@ -437,6 +437,7 @@ var serialFiles = map[string][]struct{ pattern, why string }{
 	"internal/gitrepo": {
 		// git reads the process's environment (osEnv): these set it for git to see.
 		{"processenv_test.go", "t.Setenv of GIT_*: none reaches git"},
+		{"blame_tmpdir_attack_test.go", "t.Setenv of TMPDIR: the temporary folders left"},
 		{"fastforward_tmp_attack_test.go", "t.Setenv of TMPDIR: the temporary folders left"},
 		{"environ_test.go", "t.Setenv and RedirectForTests: what Environ keeps of the process's"},
 		{"file_test.go", "t.Setenv of GIT_NO_LAZY_FETCH, GIT_ALLOW_PROTOCOL"},

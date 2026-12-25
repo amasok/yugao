@@ -204,7 +204,12 @@ func (t *tabsView) stackStep(m *Model, dir int) tea.Cmd {
 	case tabAgent:
 		kind = navAgent
 	}
-	return m.restore(navPlace{kind: kind, change: x.ChangeID})
+	p := navPlace{kind: kind, change: x.ChangeID}
+	if kind == navDiff {
+		// The same line of the same file (diff_stack.go).
+		m.stackDiffWant(&p, dir, x)
+	}
+	return m.restore(p)
 }
 
 // stackCanOpen reports whether change id is one this screen opens, as the history's

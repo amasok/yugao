@@ -86,6 +86,12 @@ type fakeChange struct {
 
 	// synced is the pull request on fakeHub as the last sync read it (nil before).
 	synced *fakegithub.ReviewData
+
+	// trunk is the diff from the trunk (DiffRange's range trunk), marks what StackMarks
+	// gives by "<range>/<path>", marksReads those asked for, in order (diff_stack_test.go).
+	trunk      *readmodel.Diff
+	marks      map[string]readmodel.StackMarks
+	marksReads []string
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {

@@ -167,15 +167,22 @@ func (m *Model) setRange(mode string) tea.Cmd {
 }
 
 // nextRange is the range R goes to: the whole change → since the last hand-off → since the
-// last sending → the whole change, without those the change has not.
+// last sending → from the trunk (a layer of a stack with a layer under it,
+// openspec/changes/stacked-prs design-tui.md 1 章) → the whole change, without those the
+// change has not.
 func (m *Model) nextRange() string {
 	mode := m.dview.rng.mode
+	if mode == "" {
+		mode = app.RangeAll
+	}
 	switch {
-	case m.ov == nil || mode == app.RangeSent || mode == app.RangeThread:
-	case mode != app.RangeSinceReview && m.ov.ReviewedOID != "":
+	case m.ov == nil || mode == app.RangeTrunk || mode == app.RangeThread:
+	case mode == app.RangeAll && m.ov.ReviewedOID != "":
 		return app.RangeSinceReview
-	case m.ov.SentOID != "":
+	case mode != app.RangeSent && m.ov.SentOID != "":
 		return app.RangeSent
+	case m.canTrunk():
+		return app.RangeTrunk
 	}
 	return app.RangeAll
 }
@@ -191,9 +198,13 @@ func (m *Model) cycleRange() tea.Cmd {
 		m.setStatus(tRangeSince.F(m.lang, shortOID(m.ov.ReviewedOID)))
 	case next == app.RangeSent:
 		m.setStatus(tRangeSent.F(m.lang, shortOID(m.ov.SentOID)))
+	case next == app.RangeTrunk:
+		m.setStatus(tRangeTrunk.F(m.lang, m.trunkName(nil)))
 	case !m.inRange():
 		m.setStatus(tRangeNoSince.In(m.lang))
 		return nil
+	case m.stackShown() != nil:
+		m.setStatus(tRangeLayerShort.In(m.lang))
 	default:
 		m.setStatus(tRangeAll.In(m.lang))
 	}
@@ -298,6 +309,10 @@ func (m *Model) rangeTitles() []string {
 		}
 		return forms
 	}
+	// A layer of a stack: "this layer only", or all from the trunk (diff_stack.go).
+	if forms := m.stackRangeTitles(); forms != nil {
+		return forms
+	}
 	return []string{tRangeTitleAll.F(l, oneLine(ov.Base)), tRangeAll.In(l)}
 }
 
@@ -358,6 +373,9 @@ func (m *Model) rangeNotes(w, room int) (above, under string) {
 		}
 	case m.sinceSent() && room >= rangeNoteLeast && len(d.Files) > 0:
 		under = stDim.Render(cut(" "+tRangeSentNote.F(l, len(d.Files), len(m.unchangedSinceSent())), w))
+	case room >= rangeNoteLeast:
+		// A layer of a stack: what the line under the cursor is (diff_stack.go).
+		under, _ = m.stackLineNote(w)
 	}
 	return above, under
 }
@@ -454,6 +472,7 @@ func (m *Model) refreshed(msg refreshedMsg) tea.Cmd {
 	default:
 		m.setStatus(tReloaded.In(m.lang))
 	}
+	m.dview.marks.epoch++ // (the marks of a layer's diff are read again)
 	cmd := tea.Batch(m.reload(), m.loadGit(true), m.loadRange(true))
 	if msg.after != nil {
 		cmd = tea.Batch(cmd, msg.after(m))

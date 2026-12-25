@@ -44,6 +44,7 @@ var lateMsgs344 = map[string]struct {
 	"artifactsMsg": {byReply, "the change open, its artifacts' list on the stack, the last reading it asked for (seq)"},
 	"headMsg":      {byReply, "the change and the heads of the overview shown, else read again"},
 	"rangeMsg":     {byReply, "the key of the range shown, else read again"},
+	"marksMsg":     {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
 	"fixDiffMsg":   {byReply, "the response screens waiting for its key"},
 	"originMsg":    {byReply, "the response screens of its thread"},
 	"touchedMsg":   {byReply, "the response screens waiting for its key"},

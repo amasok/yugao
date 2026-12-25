@@ -118,6 +118,9 @@ type fakeGit struct {
 
 	diff    []anchor.File
 	diffErr error
+	// blames are Blame's answers by path, blameRuns those read.
+	blames    map[string][]string
+	blameRuns int
 }
 
 // The repository the use cases' tests start from: origin is github.com/octo/hello.
@@ -390,6 +393,15 @@ func (g *fakeGit) Subjects(_ context.Context, oids []string) (map[string]string,
 func (g *fakeGit) Diff(context.Context, string, string) ([]anchor.File, error) {
 	g.call()
 	return g.diff, g.diffErr
+}
+
+// Blame is what the test set for the path (blames), counted.
+func (g *fakeGit) Blame(_ context.Context, _, _, path string) ([]string, error) {
+	g.call()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.blameRuns++
+	return g.blames[path], nil
 }
 
 func (g *fakeGit) PushURL(context.Context, string, string, string) (string, error) {
