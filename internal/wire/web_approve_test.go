@@ -312,7 +312,7 @@ func TestApproveVerifiedRefusesAScreenNotInTheChallenge(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The challenge names the merge of another change only.
-	in, err := challengeOf(f.s.Publish, mv.Repo, []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
+	in, err := challengeOf(f.s.Publish, mv.Repo.String(), []app.ChallengeItem{{Change: "c_other", Kind: item.Kind, Fingerprint: item.Fingerprint}})
 	if err != nil {
 		t.Fatal(err)
 	}

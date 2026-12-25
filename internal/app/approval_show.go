@@ -328,7 +328,7 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 	if pl.reapprove {
 		cur := pl.cur
 		cur.ViewerID = pl.earlier.ViewerID
-		pv.Changed = append(pv.Changed, outbox.Changes(pl.earlier, cur)...)
+		pv.Changed = append(pv.Changed, termsafe.TextsOf(outbox.Changes(pl.earlier, cur))...)
 	}
 	pv.Reviewers = []readmodel.PublishReviewer{}
 	for _, cd := range pl.cands {

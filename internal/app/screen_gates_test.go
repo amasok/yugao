@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // What stops the approval of a screen that shows what is there: an operation of the change
@@ -81,7 +82,7 @@ func TestScreenGatesMerge(t *testing.T) {
 		opNow("another kind's held", outbox.ApprovalRespond, outbox.Held, nil),
 	})
 	now := pv
-	now.Owner, now.Name, now.BaseRepo = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name), strings.ToUpper(pv.BaseRepo)
+	now.Owner, now.Name, now.BaseRepo = strings.ToUpper(pv.Owner), strings.ToUpper(pv.Name), termsafe.Text(strings.ToUpper(pv.BaseRepo.String()))
 	a.takes(t, "the repository in capitals", pv, now)
 }
 

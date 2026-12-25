@@ -213,7 +213,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(again.Changed, "|") != "language of the body" {
+		if strings.Join(strs(again.Changed), "|") != "language of the body" {
 			t.Fatalf("Changed = %q, want [language of the body]", again.Changed)
 		}
 		a := showApproval(t, f.repo.Dir, "feat/x")
@@ -243,7 +243,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Join(again.Changed, "|") != "本文の言語" {
+		if strings.Join(strs(again.Changed), "|") != "本文の言語" {
 			t.Fatalf("Changed = %q, want [本文の言語]", again.Changed)
 		}
 	})

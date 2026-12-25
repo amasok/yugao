@@ -395,7 +395,7 @@ func TestPublishHeldThenApprovedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Draft || len(p.Changed) == 0 || !strings.HasPrefix(p.Changed[0], "head が ") {
+	if !p.Draft || len(p.Changed) == 0 || !strings.HasPrefix(p.Changed[0].String(), "head が ") {
 		t.Errorf("again: %+v", p)
 	}
 	if _, err := f.publish.Approve(ctx, pubUser, pubApproveInput(p)); err != nil {

@@ -47,7 +47,7 @@ func ignoredTree(tree, _, _ *readmodel.CleanupItem) {
 func mergeCleaning(id string, edit func(tree, branch, fix *readmodel.CleanupItem)) *mergeView {
 	pv := mergePreview(id)
 	pv.Repo, pv.BaseRepo, pv.Number, pv.Head = "acme/tasknote", "acme/tasknote", 31, "feat/due-date"
-	pv.Notes = []string{"ローカルのやりとり 4 件は、変更を閉じたあとも読めます"}
+	pv.Notes = []termsafe.Text{"ローカルのやりとり 4 件は、変更を閉じたあとも読めます"}
 	pv.Cleanup = cleanPlan(edit)
 	ms := &mergeView{pv: pv}
 	ms.firstClean()

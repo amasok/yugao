@@ -123,7 +123,7 @@ func TestAttackWebEditProofBoundToFingerprint(t *testing.T) {
 	// The challenge item of another kind for the same change is not an edit's.
 	bad := items[0]
 	bad.Kind = readmodel.ScreenMerge
-	if in, err := challengeOf(f.s.Publish, pv.Repo, []app.ChallengeItem{bad, bad}); err == nil {
+	if in, err := challengeOf(f.s.Publish, pv.Repo.String(), []app.ChallengeItem{bad, bad}); err == nil {
 		t.Errorf("a challenge of one screen twice = %+v", in)
 	}
 	for _, o := range f.ops(t) {

@@ -287,7 +287,7 @@ func TestAttackEditOpenCleanLines(t *testing.T) {
 	pv := editPV()
 	pv.BeforeTitle, pv.AfterTitle, pv.SetTitle = termsafe.TextOf(evil), termsafe.TextOf("x"+evil), true
 	pv.BeforeBody, pv.AfterBody = termsafe.TextOf(evil+"\nold"), termsafe.TextOf(evil+"\nnew")
-	pv.ProposedBy, pv.Viewer = termsafe.TextOf(evil).String(), termsafe.TextOf(evil).String()
+	pv.ProposedBy, pv.Viewer = termsafe.TextOf(evil), termsafe.TextOf(evil)
 	pv.Warnings = []termsafe.Text{termsafe.TextOf(evil)}
 	pv.BodyDiff, pv.Added, pv.Removed = app.EditDiff(pv.BeforeBody.String(), pv.AfterBody.String())
 	m := editModel(&fakeRewriter{pv: pv}, &fakeProposals{})

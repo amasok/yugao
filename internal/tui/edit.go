@@ -104,7 +104,7 @@ func (ev *editView) title(m *Model) string {
 	where := ""
 	switch {
 	case ev.blocked == nil:
-		where = ev.pv.Repo + " #" + itoa(ev.pv.Number)
+		where = ev.pv.Repo.String() + " #" + itoa(ev.pv.Number)
 	case m.ov != nil:
 		where = oneLine(m.ov.Repo) + " #" + itoa(m.ov.PRNumber)
 	}

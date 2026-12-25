@@ -194,7 +194,7 @@ func TestMergeScreenConditions(t *testing.T) {
 			if !st.Ready || len(st.Why) != 0 || st.Warning.String() != tc.warn || st.State != pv.MergeState {
 				t.Errorf("the overview: %+v, the screen: %+v", st, pv)
 			}
-			if got := strings.Join(pv.Warnings, " / "); got != tc.warn {
+			if got := strings.Join(strs(pv.Warnings), " / "); got != tc.warn {
 				t.Errorf("warnings = %q, want %q", got, tc.warn)
 			}
 		})
