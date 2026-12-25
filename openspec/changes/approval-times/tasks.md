@@ -6,7 +6,7 @@
 
 - [ ] 1.1 `internal/domain/review`: `ReviewDrafts` に `UpdatedAt`・`UpdatedAtSeen` を足す
 - [ ] 1.2 `internal/store/readonly_approval.go`: `reviewDraftsSQL` の集計に時刻 2 つ (形は `sqlTime` で確かめる)、`approvalReviews` の読み、`approvalColumns` の列
-- [ ] 1.3 `internal/app/approval_list.go` の `reviewMarks`: 案の時刻を、種類と同じ条件で渡す。`internal/readmodel/approval_list.go` の `ReviewMarksIn`・`ReviewMarks`・`reviewMarksOf` (`proposed_at`・`drafts_updated_at`、`omitempty`)、`review_marks.go` の `ReviewMark`・`ReviewMarkOf` (TUI 向けの時刻)
+- [ ] 1.3 `internal/app/approval_list.go` の `reviewMarks`: 案の時刻を、種類と同じ条件で渡す。`internal/readmodel/approval_list.go` の `ReviewMarksIn`・`ReviewMarks`・`reviewMarksOf` (`proposed_at`・`drafts_updated_at`、`omitzero`)、`review_marks.go` の `ReviewMark`・`ReviewMarkOf` (TUI 向けの時刻)
 - [ ] 1.4 `internal/cli/approval.go` の `reviewMarksLine` (4.1)
 - [ ] 1.5 `internal/tui/dash_reviews.go` の `reviewMarksLine` (4.2。落とす順、組の件)
 - [ ] 1.6 テスト: design.md 7 章

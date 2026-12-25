@@ -20,6 +20,10 @@
 - **WHEN** 利用者が、エージェントに渡していないスレッドの返信の下書きを直す
 - **THEN** `list_approvals` の `drafts_updated_at` は変わらず、`drafts.hidden` の数だけが出る
 
+#### Scenario: 送り方だけの案
+- **WHEN** 種類を付けず送り方だけの案を置いて `list_approvals` を呼ぶ
+- **THEN** `proposed_event` は `""` で `proposed_at` があり、`--json` なしの表示は `案なし` に時刻を付けない
+
 #### Scenario: 何も無い
 - **WHEN** 案も下書きも無い `review_pr` の件を読む
 - **THEN** `review` に `proposed_at` も `drafts_updated_at` も無い
