@@ -211,6 +211,14 @@ func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID)
 	if why := s.linkGitHubGate(ctx, c, p, read, target); len(why) > 0 {
 		return linkOpened{}, linkBlocked(why)
 	}
+	var undone bool
+	if err := s.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		undone, err = tx.AutoLinkUndone(read.NodeID)
+		return err
+	}); err != nil {
+		return linkOpened{}, err
+	}
 	seen := read.Seen(c.ID)
 	pv := readmodel.LinkPreview{
 		ChangeID: string(c.ID), Repo: termsafe.VisibleText(read.Repo), Number: read.Number, PRNodeID: termsafe.Visible(read.NodeID),
@@ -218,7 +226,7 @@ func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID)
 		Base: termsafe.VisibleText(read.BaseBranch), HeadOID: termsafe.Visible(read.HeadOID), ProposedOID: termsafe.Visible(p.HeadOID),
 		Pushed: read.HeadOID != p.HeadOID, Author: termsafe.VisibleText(read.AuthorLogin), Viewer: termsafe.VisibleText(read.ViewerLogin),
 		ViewerID: termsafe.Visible(read.ViewerID), ProposedBy: termsafe.VisibleText(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(),
-		Fingerprint: review.LinkFingerprint(seen),
+		Fingerprint: review.LinkFingerprint(seen), Undone: undone,
 	}
 	return linkOpened{pv: pv, read: read, target: target}, nil
 }

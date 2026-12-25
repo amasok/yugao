@@ -34,6 +34,9 @@ type LinkPull struct {
 	ViewerDidAuthor bool
 	AuthorLogin     string // "" when the author is gone (a deleted account)
 	Commits         int
+	// BaseOID is the base branch's head now ("" when the branch is gone, or its commit is
+	// not of an oid's form).
+	BaseOID string
 	// Rate is the answer's rate limit; Date is its time (GitHub's clock; zero when none).
 	Rate RateLimit
 	Date time.Time
@@ -47,7 +50,7 @@ const linkPRQuery = `query LinkPR($o: String!, $n: String!, $num: Int!) {
     pullRequest(number: $num) {
       id number state title headRefName baseRefName headRefOid
       isCrossRepository viewerDidAuthor author { login }
-      commits { totalCount }
+      commits { totalCount } baseRef { target { oid } }
     }
   }
 }`
@@ -66,33 +69,14 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 	if err != nil {
 		return out, err
 	}
-	bad := func(what string) error {
-		return &APIError{Status: http.StatusOK, Message: "the pull request's " + what + " is not of its form"}
-	}
 	v, err := viewerOf(r)
 	if err != nil {
 		return out, err
 	}
 	var d struct {
 		Repo *struct {
-			NameWithOwner string `json:"nameWithOwner"`
-			PR            *struct {
-				ID              string `json:"id"`
-				Number          int    `json:"number"`
-				State           string `json:"state"`
-				Title           string `json:"title"`
-				HeadRef         string `json:"headRefName"`
-				BaseRef         string `json:"baseRefName"`
-				HeadOID         string `json:"headRefOid"`
-				Cross           bool   `json:"isCrossRepository"`
-				ViewerDidAuthor bool   `json:"viewerDidAuthor"`
-				Author          *struct {
-					Login string `json:"login"`
-				} `json:"author"`
-				Commits struct {
-					Total int `json:"totalCount"`
-				} `json:"commits"`
-			} `json:"pullRequest"`
+			NameWithOwner string    `json:"nameWithOwner"`
+			PR            *linkNode `json:"pullRequest"`
 		} `json:"repository"`
 	}
 	if err := json.Unmarshal(r.Data, &d); err != nil {
@@ -103,38 +87,177 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 		return out, ErrNoPullRequest
 	}
 	pr := d.Repo.PR
-	repoOwner, repoName, _ := strings.Cut(d.Repo.NameWithOwner, "/")
+	if pr.Number != number {
+		return out, badLinkValue("number")
+	}
+	got, err := pr.pull(v, d.Repo.NameWithOwner)
+	if err != nil {
+		return out, err
+	}
+	got.Rate, got.Date = r.Rate, r.Date
+	return got, nil
+}
+
+// linkNode is a pull request of the two queries of this file.
+type linkNode struct {
+	ID              string `json:"id"`
+	Number          int    `json:"number"`
+	State           string `json:"state"`
+	Title           string `json:"title"`
+	HeadRef         string `json:"headRefName"`
+	BaseRef         string `json:"baseRefName"`
+	HeadOID         string `json:"headRefOid"`
+	Cross           bool   `json:"isCrossRepository"`
+	ViewerDidAuthor bool   `json:"viewerDidAuthor"`
+	Author          *struct {
+		Login string `json:"login"`
+	} `json:"author"`
+	Commits struct {
+		Total int `json:"totalCount"`
+	} `json:"commits"`
+	BaseHead *struct {
+		Target *struct {
+			OID string `json:"oid"`
+		} `json:"target"`
+	} `json:"baseRef"`
+}
+
+func badLinkValue(what string) error {
+	return &APIError{Status: http.StatusOK, Message: "the pull request's " + what + " is not of its form"}
+}
+
+// pull is n of repository repo as viewer v reads it, every value checked for its form.
+func (n *linkNode) pull(v Viewer, repo string) (LinkPull, error) {
+	repoOwner, repoName, _ := strings.Cut(repo, "/")
 	switch {
 	case !ValidRepo(repoOwner, repoName):
-		return out, bad("repository")
-	case !ValidNodeID(pr.ID):
-		return out, bad("id")
-	case pr.Number != number:
-		return out, bad("number")
-	case pr.State != "OPEN" && pr.State != "CLOSED" && pr.State != "MERGED":
-		return out, bad("state")
-	case !ValidRef(pr.HeadRef):
-		return out, bad("head branch")
-	case !ValidRef(pr.BaseRef):
-		return out, bad("base branch")
-	case !validOID(pr.HeadOID):
-		return out, bad("head commit")
-	case pr.Commits.Total < 0:
-		return out, bad("commits")
+		return LinkPull{}, badLinkValue("repository")
+	case !ValidNodeID(n.ID):
+		return LinkPull{}, badLinkValue("id")
+	case n.Number <= 0 || n.Number > 1_000_000_000:
+		return LinkPull{}, badLinkValue("number")
+	case n.State != "OPEN" && n.State != "CLOSED" && n.State != "MERGED":
+		return LinkPull{}, badLinkValue("state")
+	case !ValidRef(n.HeadRef):
+		return LinkPull{}, badLinkValue("head branch")
+	case !ValidRef(n.BaseRef):
+		return LinkPull{}, badLinkValue("base branch")
+	case !validOID(n.HeadOID):
+		return LinkPull{}, badLinkValue("head commit")
+	case n.Commits.Total < 0:
+		return LinkPull{}, badLinkValue("commits")
 	}
 	author := ""
-	if pr.Author != nil {
-		if !ValidLogin(pr.Author.Login) {
-			return out, bad("author")
+	if n.Author != nil {
+		if !ValidLogin(n.Author.Login) {
+			return LinkPull{}, badLinkValue("author")
 		}
-		author = pr.Author.Login
+		author = n.Author.Login
+	}
+	base := ""
+	if b := n.BaseHead; b != nil && b.Target != nil && validOID(b.Target.OID) {
+		base = b.Target.OID
 	}
 	return LinkPull{
-		ViewerID: v.ID, ViewerLogin: v.Login, Repo: d.Repo.NameWithOwner, Number: pr.Number, NodeID: pr.ID,
-		State: pr.State, Title: linkTitle(pr.Title), HeadBranch: pr.HeadRef, BaseBranch: pr.BaseRef, HeadOID: pr.HeadOID,
-		CrossRepository: pr.Cross, ViewerDidAuthor: pr.ViewerDidAuthor, AuthorLogin: author,
-		Commits: min(pr.Commits.Total, 1_000_000_000), Rate: r.Rate, Date: r.Date,
+		BaseOID: base, ViewerID: v.ID, ViewerLogin: v.Login, Repo: repo, Number: n.Number, NodeID: n.ID,
+		State: n.State, Title: linkTitle(n.Title), HeadBranch: n.HeadRef, BaseBranch: n.BaseRef, HeadOID: n.HeadOID,
+		CrossRepository: n.Cross, ViewerDidAuthor: n.ViewerDidAuthor, AuthorLogin: author,
+		Commits: min(n.Commits.Total, 1_000_000_000),
 	}, nil
+}
+
+// HeadLinkPulls is what OpenPullsOfHead read: the open pull requests of a branch.
+type HeadLinkPulls struct {
+	Pulls []LinkPull
+	// Complete: GitHub gave every one of them. More than a page, or one it did not show,
+	// makes it false.
+	Complete bool
+	Rate     RateLimit
+	Date     time.Time
+}
+
+const openPullsOfHeadQuery = `query OpenPullsOfHead($o: String!, $n: String!, $head: String!, $ref: String!) {
+  viewer { id login }
+  rateLimit { remaining resetAt cost }
+  repository(owner: $o, name: $n) {
+    nameWithOwner
+    ref(qualifiedName: $ref) {
+      associatedPullRequests(headRefName: $head, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}, first: 20) {
+        totalCount
+        pageInfo { hasNextPage }
+        nodes {
+          id number state title headRefName baseRefName headRefOid
+          isCrossRepository viewerDidAuthor author { login }
+          commits { totalCount } baseRef { target { oid } }
+        }
+      }
+    }
+  }
+}`
+
+// OpenPullsOfHead reads the open pull requests, into any base, whose head is branch head of
+// repository owner/name itself (#419, openspec/changes/send-all design-link.md 1 章). They
+// are asked of the repository's own ref, as PullRequestsOfHead's: a fork's branch of the
+// same name is not among them. A branch that is not there has none. It reads only.
+func (c *Client) OpenPullsOfHead(ctx context.Context, owner, name, head string) (HeadLinkPulls, error) {
+	var out HeadLinkPulls
+	if !ValidRepo(owner, name) || !ValidRef(head) {
+		return out, fmt.Errorf("%w: pull requests to look for", ErrInvalid)
+	}
+	r, err := c.Query(ctx, openPullsOfHeadQuery, map[string]any{"o": owner, "n": name, "head": head, "ref": "refs/heads/" + head})
+	out.Rate, out.Date = r.Rate, r.Date
+	if err != nil {
+		return out, err
+	}
+	var d struct {
+		Repo *struct {
+			NameWithOwner string `json:"nameWithOwner"`
+			Ref           *struct {
+				PRs *struct {
+					Total    int `json:"totalCount"`
+					PageInfo struct {
+						Next bool `json:"hasNextPage"`
+					} `json:"pageInfo"`
+					Nodes []*linkNode `json:"nodes"`
+				} `json:"associatedPullRequests"`
+			} `json:"ref"`
+		} `json:"repository"`
+	}
+	if err := json.Unmarshal(r.Data, &d); err != nil || d.Repo == nil || len(r.Errors) > 0 || (d.Repo.Ref != nil && d.Repo.Ref.PRs == nil) {
+		msg := "the branch's pull requests are not in the answer"
+		if len(r.Errors) > 0 {
+			msg = r.Errors[0].Message
+		}
+		return out, &APIError{Status: http.StatusOK, Message: msg}
+	}
+	if d.Repo.Ref == nil {
+		out.Complete = true // (the branch is not there)
+		return out, nil
+	}
+	v, err := viewerOf(r)
+	if err != nil {
+		return out, err
+	}
+	prs := d.Repo.Ref.PRs
+	if len(prs.Nodes) > FindPage {
+		return out, &APIError{Status: http.StatusOK, Message: "more pull requests than asked for"}
+	}
+	out.Complete = !prs.PageInfo.Next && prs.Total == len(prs.Nodes)
+	for _, n := range prs.Nodes {
+		if n == nil {
+			out.Complete = false // one GitHub does not show
+			continue
+		}
+		if n.Cross || n.HeadRef != head {
+			continue
+		}
+		p, err := n.pull(v, d.Repo.NameWithOwner)
+		if err != nil {
+			return HeadLinkPulls{Rate: r.Rate, Date: r.Date}, err
+		}
+		out.Pulls = append(out.Pulls, p)
+	}
+	return out, nil
 }
 
 // linkTitle is a pull request's title as the link_pr screen shows it: valid UTF-8,

@@ -269,9 +269,14 @@ type Groups interface {
 type PRSyncer interface {
 	SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt app.SyncOptions) (readmodel.SyncResult, error)
 	HeadRelation(ctx context.Context, changeRef string) (app.HeadRelation, error)
-	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkCandidate, error)
+	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkChoices, error)
 	LinkPR(ctx context.Context, by actor.Actor, cand app.LinkCandidate) (readmodel.SyncResult, error)
+	AutoLink(ctx context.Context, by actor.Actor, changeRef string, force bool) (app.AutoLinkResult, error)
+	AutoLinkedPR(ctx context.Context, by actor.Actor, changeRef string) (app.LinkedPRScreen, error)
+	UnlinkPR(ctx context.Context, by actor.Actor, scr app.LinkedPRScreen) error
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
+	// AutoFollow aligns the bases of the changes with no one asked (auto_follow.go).
+	AutoFollow(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.AutoFollowed, error)
 }
 
 // PRStarter starts a review from a pull request on GitHub (github.go).

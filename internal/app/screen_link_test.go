@@ -81,6 +81,7 @@ func TestScreenFieldsLink(t *testing.T) {
 		rows(told("Fingerprint is of it, and is compared with the one of GitHub read again"), "Repo Number PRNodeID Head Base ViewerID"),
 		rows(told("shown only: what is linked is what GitHub has, read again"), "Title Author Viewer"),
 		rows(told("HeadOID and ProposedOID are compared"), "Pushed"),
+		rows(told("a word of the screen: approving it is choosing it again"), "Undone"),
 		rows(told("who proposed it and when: ProposedOID is compared"), "ProposedBy ProposedAt")))
 	ft.on(t, "link", f.tryLink(), f.prepareLink(t), nil, nil)
 	ft.done(t, "")

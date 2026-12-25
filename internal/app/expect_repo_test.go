@@ -60,7 +60,7 @@ func TestSyncWithoutExpectIsRefused(t *testing.T) {
 	f.branchY()
 	pr := mine(2, "feat/y", "main", "y")
 	f.offer(pr)
-	if _, _, err := f.sync.startFromPR(ctx, pubUser, pr, expectRepo{}); !errors.Is(err, ErrRepoMismatch) {
+	if _, _, err := f.sync.startFromPR(ctx, pubUser, pr, expectRepo{}, nil); !errors.Is(err, ErrRepoMismatch) {
 		t.Errorf("startFromPR = %v", err)
 	}
 

@@ -244,6 +244,9 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 		if conv.State == review.ThreadResolved || (conv.State == review.ThreadAddressed && newOthers) {
 			conv.State = review.ThreadOpen
 		}
+		// Marked gone when the change was taken off another pull request (UnlinkPR): it is
+		// this one's now.
+		conv.GH.Gone, conv.GH.CanReply = false, true
 		conv.UpdatedAt = now
 		p.write(syncOp{kind: syncUpdateGHThread, thread: *conv})
 		p.unhold(conv, newOthers && !st.keepHold)

@@ -276,6 +276,13 @@ func TestAskTakeBackNotFromTheAgent(t *testing.T) {
 	if f.question() != "" || f.turn() != "agent" || !f.m.isErr || f.m.status != app.ErrAgentTurnRespond.Error() {
 		t.Errorf("from outside: asked %q, said %q, turn %s", f.question(), f.m.status, f.turn())
 	}
+	f = newTurnFix(t, i18n.Ja, nil)
+	f.m.opt.Sync = noAutoLink{}
+	f.m.remoteConfirm = "外から開きました"
+	pumpKeys(f.m, "P")
+	if f.question() != "" || f.turn() != "agent" || f.m.status != app.ErrAgentTurnPublish.Error() || f.m.remoteConfirm != "" {
+		t.Errorf("P from outside: asked %q, said %q, turn %s", f.question(), f.m.status, f.turn())
+	}
 	for _, tc := range []struct {
 		kind string
 		edit func(*fakeChange)
@@ -286,6 +293,7 @@ func TestAskTakeBackNotFromTheAgent(t *testing.T) {
 	} {
 		for _, open := range []bool{true, false} { // the change open already, or read first
 			f := newTurnFix(t, i18n.Ja, tc.edit)
+			f.m.opt.Sync = noAutoLink{} // (P looks for the head's pull request first)
 			id := f.c.ov.ID
 			g := &groupView{opened: map[int]bool{}, scr: &readmodel.GroupScreen{Items: []readmodel.GroupItemView{{N: 1, ChangeID: id, Kind: tc.kind}}}}
 			if !open {

@@ -205,7 +205,7 @@ func localTime(s string) string {
 
 // recSync is Options.Sync that records what each sync was asked with.
 type recSync struct {
-	Syncer
+	noAutoLink
 	opts map[string][]app.SyncOptions
 }
 

@@ -143,6 +143,7 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 		for _, w := range why {
 			ov.Merge.Why = append(ov.Merge.Why, termsafe.TextOf(w))
 		}
+		ov.ToSend = c.toSend()
 	}
 	for i := range ov.Threads {
 		if ov.Threads[i].Stage == "" {

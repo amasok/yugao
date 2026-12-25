@@ -37,7 +37,7 @@ Read the reason on the overview. To send it, press `P` (the PR), `S` (replies) o
 
 ## It says `⚠ base changed`
 
-The base of the pull request (where it is merged) changed on GitHub. It happens when the one below was merged, or when someone edited the base. Until you align it, the screens to reply and merge do not open.
+The base of the pull request (where it is merged) changed on GitHub. It happens when the one below was merged, or when someone edited the base. Usually yugao aligns it by itself and says so in one line. The mark stays when something you approved is not sent yet, or when yugao could not check it. Until you align it, the screens to reply and merge do not open.
 
 1. Press `b` on the overview. It shows the base before and after.
 2. If "The local branch" shows commands, copy them with `c`.

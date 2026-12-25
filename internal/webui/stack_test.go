@@ -82,11 +82,11 @@ func stackedWeb(t *testing.T, opts ...func(*Options)) *stackWeb {
 				t.Fatal(err)
 			}
 			f.ids = append(f.ids, string(c.ID))
-			cand, err := f.s.Sync.FindLink(bg, actor.UserTUI, string(c.ID))
+			found, err := f.s.Sync.FindLink(bg, actor.UserTUI, string(c.ID))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.s.Sync.LinkPR(bg, actor.UserTUI, cand); err != nil {
+			if _, err := f.s.Sync.LinkPR(bg, actor.UserTUI, found.Choices[0].Candidate); err != nil {
 				t.Fatal(err)
 			}
 		}

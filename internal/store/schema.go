@@ -1276,6 +1276,36 @@ CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND re
   mac       TEXT NOT NULL,
   PRIMARY KEY (change_id, item)
 );`,
+
+	// 44: what yugao moved here by itself to be as on GitHub (#419, openspec/changes/send-all
+	// design-follow.md 5 章): the base's name, or the head, before and after. Only to show; the
+	// newest review.MaxAutoFollows of a change are kept.
+	`CREATE TABLE auto_follows (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  change_id  TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('base','head')),
+  from_value TEXT NOT NULL,
+  to_value   TEXT NOT NULL,
+  commits    INTEGER NOT NULL DEFAULT 0,
+  at         TEXT NOT NULL
+);
+CREATE INDEX auto_follows_change ON auto_follows(change_id, id);`,
+
+	// 45: the changes linked to the user's own pull request without asking (#419,
+	// openspec/changes/send-all design-link.md 4 章): what the screens say of it, and the
+	// pull requests the user took off (undone_at), which are not linked so again whichever
+	// the change. It guards nothing. Only a new table.
+	`CREATE TABLE auto_links (
+  change_id   TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  pr_node_id  TEXT NOT NULL,
+  pr_number   INTEGER NOT NULL,
+  head_oid    TEXT NOT NULL,
+  proposed_by TEXT NOT NULL DEFAULT '',
+  linked_at   TEXT NOT NULL,
+  undone_at   TEXT,
+  PRIMARY KEY (change_id, pr_node_id)
+);
+CREATE INDEX auto_links_pr ON auto_links(pr_node_id) WHERE undone_at IS NOT NULL;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

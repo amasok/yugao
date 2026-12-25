@@ -312,6 +312,17 @@ func (m *Model) send() tea.Cmd {
 		return nil
 	}
 	m.sending = true
+	if m.gh.follow.busy {
+		// It may be fetching a base, holding the send lock: the send would find it busy,
+		// and what was approved would stay. It goes at its end (gotFollowed).
+		m.gh.follow.send = true
+		return nil
+	}
+	return m.startSend()
+}
+
+// startSend is send's own (m.sending is set).
+func (m *Model) startSend() tea.Cmd {
 	p := m.opt.Publish
 	return func() tea.Msg {
 		res, err := p.Send(m.ctx)
@@ -1186,6 +1197,24 @@ func (m *Model) sendLeft() bool {
 	return ov.ToSend.Held+ov.ToSend.Failed > 0 && !(m.stuck() && m.merging()) || m.stuck() && (m.responding() || m.editing())
 }
 
+// publishKey opens the confirmation of making the open change's pull request (P).
+func (m *Model) publishKey() tea.Cmd {
+	switch {
+	case m.ov == nil:
+		return nil
+	case m.linkProposed():
+		m.setStatus(tPubLinkWait.In(m.lang))
+		return nil
+	case m.ov.Turn != "agent":
+		return m.prepare(m.stuck(), nil, "")
+	case m.unfinishedOutbox() && !m.stuck():
+		m.setStatus(tSendingWait.In(m.lang))
+		return nil
+	}
+	return m.askTakeBack(tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish,
+		func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") })
+}
+
 // publishOverviewKey handles the overview's keys of making the pull request: P, r, x, o.
 func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	ov, l := m.ov, m.lang
@@ -1201,19 +1230,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tPubNotOpen.In(l))
 			return nil, true
 		}
-		if m.linkProposed() {
-			m.setStatus(tPubLinkWait.In(l))
-			return nil, true
-		}
-		if ov.Turn == "agent" {
-			if m.unfinishedOutbox() && !m.stuck() {
-				m.setStatus(tSendingWait.In(l))
-				return nil, true
-			}
-			return m.askTakeBack(tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish,
-				func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") }), true
-		}
-		return m.prepare(m.stuck(), nil, ""), true
+		// A head that has a pull request is linked to it, or said to have one, first
+		// (auto_link.go).
+		return m.autoFirst((*Model).publishKey), true
 	case "S":
 		if !m.fromGroup {
 			return m.sendKey(s, "")

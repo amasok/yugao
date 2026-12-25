@@ -92,6 +92,9 @@ type Overview struct {
 	TextTitle termsafe.Text `json:"-"`
 	TextBody  termsafe.Text `json:"-"`
 	TextBase  string        `json:"-"`
+	// Followed is what yugao moved here by itself to be as on GitHub, the newest first (#419,
+	// openspec/changes/send-all design-follow.md 5 章): the TUI's only.
+	Followed []AutoFollow `json:"-"`
 }
 
 // FromBoard shows c in the TUI's list.

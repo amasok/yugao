@@ -58,6 +58,9 @@ type fakeHub struct {
 	pending  map[string]outbox.Op
 	links    map[string]*fakeLink  // change id → an agent's proposal of linking it
 	aligns   map[string]*fakeAlign // change id → its base GitHub changed (align_base_test.go)
+	// follow answers AutoFollow (nil: nothing to say); followed are the changes asked of.
+	follow   func(ids []string) []app.AutoFollowed
+	followed [][]string
 }
 
 // fakePR is one change's pull request.
@@ -244,7 +247,7 @@ var errBadPRHead = errors.New("GitHub の PR の head が読めません")
 
 // fakeSync is Options.Sync on a fakeHub.
 type fakeSync struct {
-	Syncer
+	noAutoLink
 	h *fakeHub
 }
 
@@ -270,6 +273,20 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		return nil
 	})
 	return res, err
+}
+
+func (s *fakeSync) AutoFollow(_ context.Context, by actor.Actor, ids []string) ([]app.AutoFollowed, error) {
+	if by != me {
+		return nil, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	s.h.followed = append(s.h.followed, slices.Clone(ids))
+	follow := s.h.follow
+	s.h.q.mu.Unlock()
+	if follow == nil {
+		return nil, nil
+	}
+	return follow(ids), nil
 }
 
 // fakeLink is an agent's proposal of linking a change to the user's pull request, as the
@@ -460,6 +477,31 @@ func outboxState(c *fakeChange) (again, blocked bool) {
 		again = true
 	}
 	return again, false
+}
+
+// toSend is what c's synced pull request has to send, as app's sendCount counts it, of what
+// a fakeHub has: a merge on its way, else a head that is not GitHub's and the reviewers to
+// ask again.
+func (c *fakeChange) toSend() readmodel.SendCount {
+	var n readmodel.SendCount
+	for _, o := range c.ov.Outbox {
+		if o.State == string(outbox.Pending) || o.State == string(outbox.Sending) {
+			n.Active = true
+			n.All++
+		}
+	}
+	if n.Active || c.ov.PR == nil {
+		return n
+	}
+	if c.ov.PR.GitHubHeadOID != c.ov.HeadOID {
+		n.Rows++
+	}
+	for _, r := range c.ov.PR.Reviewers {
+		if r.Insider && !r.Requested && (r.State == "CHANGES_REQUESTED" || r.State == "COMMENTED") {
+			n.Rows++
+		}
+	}
+	return n
 }
 
 // mergeWhy is what keeps c's pull request d from being merged, the warning of the screen

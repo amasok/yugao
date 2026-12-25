@@ -536,7 +536,7 @@ func changesOf(t reflect.Type, v reflect.Value, path string, at []func(reflect.V
 		return out
 	case t.Kind() == reflect.Bool:
 		return []change{set(path, func(v reflect.Value) { v.SetBool(!v.Bool()) })}
-	case t.Kind() == reflect.Int:
+	case t.Kind() == reflect.Int, t.Kind() == reflect.Int64:
 		return []change{set(path, func(v reflect.Value) { v.SetInt(v.Int() + 1) })}
 	case t.Kind() == reflect.Pointer:
 		if v.IsNil() {

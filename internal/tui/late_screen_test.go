@@ -23,7 +23,7 @@ import (
 // lateApprovals counts what the confirmation screens approve; err is what reading gives.
 type lateApprovals struct {
 	Publisher
-	Syncer
+	noAutoLink
 	n     int
 	err   error
 	local int // what the next reading of P shows

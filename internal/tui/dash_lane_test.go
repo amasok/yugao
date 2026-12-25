@@ -261,7 +261,7 @@ func TestRemoteApprovalsLane(t *testing.T) {
 
 // laneTheirs is a TheirsSyncer that records the lane StartTheirsOf was given.
 type laneTheirs struct {
-	Syncer
+	noAutoLink
 	lanes []review.Lane
 }
 

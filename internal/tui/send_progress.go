@@ -165,7 +165,11 @@ func (v *sendView) leadSays(m *Model, w int) string {
 
 // lines are the lead, the list and, from a width of 100, the contents of the cursor's row.
 func (v *sendView) lines(m *Model, w, room int) []string {
-	out := v.lead(m, w)
+	var out []string
+	if s := m.autoSendNote(v.change); s != "" {
+		out = append(out, stWarn.Render(cut(" "+s, w)))
+	}
+	out = append(out, v.lead(m, w)...)
 	room = max(room-len(out), 1)
 	if v.add != nil {
 		add := v.add.lines(m.lang, w)

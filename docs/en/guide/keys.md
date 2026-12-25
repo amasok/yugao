@@ -173,7 +173,7 @@ Shown when `enter` opens a change (tab `1`).
 | `r` | send / again |
 | `x` | drop held/failed |
 | `o` | PR in browser |
-| `B` | link an existing PR (open change, unchecked link) |
+| `B` | choose a PR to link; see or undo an automatic link |
 | `R` | refs (outside keys) |
 | `@` | ask the agent |
 | `c` | the title and body by line, to talk with the agent (no PR yet) |
@@ -596,6 +596,27 @@ Tab `5`, or `A`.
 |---|---|
 | `y` | approve and link (nothing is sent to GitHub) |
 | `d` | drop the proposal |
+| `B` | choose a PR (when it cannot open) |
+| `esc` | back |
+
+## Choosing the pull request to link
+
+`B` on the overview of a change of your own before its pull request (with no proposal of a link).
+
+| Key | What it does |
+|---|---|
+| `y` | link the one chosen (nothing is sent to GitHub) |
+| `o` | open on GitHub |
+| `b` | change the base (before the PR) |
+| `esc` | cancel |
+
+## The pull request linked automatically
+
+`B` on the overview, when the pull request was linked automatically.
+
+| Key | What it does |
+|---|---|
+| `u` | take it off (the PR on GitHub does not change) |
 | `esc` | back |
 
 ## Aligning the base

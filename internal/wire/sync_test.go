@@ -223,11 +223,11 @@ func TestSyncRefusesAnUnsignedLink(t *testing.T) {
 	if err != nil || ov.GH == nil || !ov.GH.LinkUnverified {
 		t.Fatalf("overview = %+v, %v", ov.GH, err)
 	}
-	cand, err := f.s.Sync.FindLink(ctx, user, f.change)
-	if err != nil || cand.PR.Number != 1 {
-		t.Fatalf("L = %+v, %v", cand, err)
+	found, err := f.s.Sync.FindLink(ctx, user, f.change)
+	if err != nil || found.Choices[0].Candidate.PR.Number != 1 {
+		t.Fatalf("B = %+v, %v", found, err)
 	}
-	if _, err := f.s.Sync.LinkPR(ctx, user, cand); err != nil {
+	if _, err := f.s.Sync.LinkPR(ctx, user, found.Choices[0].Candidate); err != nil {
 		t.Fatal(err)
 	}
 	if ov, _ := f.s.Query.Overview(ctx, user, f.change); ov.GH == nil || ov.GH.LinkUnverified {

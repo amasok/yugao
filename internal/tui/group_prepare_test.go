@@ -41,7 +41,7 @@ func (p *anyPrep) PrepareAlignBase(_ context.Context, _ actor.Actor, id string) 
 
 // anyLink is anyPrep's link_pr.
 type anyLink struct {
-	Syncer
+	noAutoLink
 	p *anyPrep
 }
 

@@ -317,10 +317,11 @@ func TestSyncAttackRelinkAfterClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cand, err := f.sync.FindLink(ctx, pubUser, string(c.ID))
+	found, err := f.sync.FindLink(ctx, pubUser, string(c.ID))
 	if err != nil {
 		t.Fatalf("FindLink: %v", err)
 	}
+	cand := found.Choices[0].Candidate
 	res, err := f.sync.LinkPR(ctx, pubUser, cand)
 	if err != nil {
 		t.Fatalf("LinkPR: %v", err)
@@ -344,10 +345,11 @@ func TestSyncAttackRelinkTamperedCandidate(t *testing.T) {
 	f.reviewed()
 	f.sqlExec(t, `UPDATE changes SET pr_link_sig = 'AAAA'`)
 	f.gh.prs = []review.OpenPR{{NodeID: "PR_1", Number: 1, Head: "feat/x", Base: "main", ByViewer: true}}
-	cand, err := f.sync.FindLink(ctx, pubUser, f.change)
+	found, err := f.sync.FindLink(ctx, pubUser, f.change)
 	if err != nil {
 		t.Fatal(err)
 	}
+	cand := found.Choices[0].Candidate
 	for name, edit := range map[string]func(c *LinkCandidate){
 		"head":  func(c *LinkCandidate) { c.PR.Head = "other" },
 		"base":  func(c *LinkCandidate) { c.PR.Base = "release" },

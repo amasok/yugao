@@ -161,6 +161,24 @@ func TestToSendDrawn(t *testing.T) {
 	}
 }
 
+// A pull request linked without asking is said to be so above the list, until something was
+// sent to it (design-link.md 5.1).
+func TestToSendLinkedWithoutAsking(t *testing.T) {
+	t.Parallel()
+	for _, sent := range []bool{false, true} {
+		m, c, _, _ := sendFixture(t, 80, 30, i18n.Ja)
+		c.ov.AutoLinked = &readmodel.AutoLinked{Number: 42, Sent: sent}
+		m.ov.AutoLinked = c.ov.AutoLinked
+		typ(m, "S")
+		sendTop(t, m)
+		s := screenOf(m)
+		notWider(t, s, 80)
+		if strings.Contains(s, tAutoSend.In(i18n.Ja)) == sent {
+			t.Errorf("sent %v:\n%s", sent, s)
+		}
+	}
+}
+
 func sendTopOrNil(m *Model) *sendView { v, _ := m.top().(*sendView); return v }
 
 // Pressing on through what was not read: n, enter, the end, a second, space, and again.
