@@ -219,7 +219,7 @@ yugao は止めない (4 章)。60 秒で待つのをやめ、画面はその間
 - `internal/wire`: `OpenCommand(ctx, dir, cfg, opts...) (argv []string, refused string)` (`StoreAutoMigrate` から、リリース版の条件を除いた形。`settingsOutside` を使う)。
 - `internal/usercmd` (新しい。adapter の層): `Target{Owner, Name string; Number int}` と形の確かめ、`Expand(argv, target) ([]string, error)`、`Run(e env.Env, argv []string, home string, wait time.Duration) Result` (`Result` は終了コード・終わり方の種類・標準エラーの 1 行 `termsafe.Text`)。`env.Command` を呼ぶのは `Run` の 1 か所 (`archtest` の `commandMakersOf` は git の環境の決まり用なので、足さない)。`Setsid` は unix のファイルに分ける。
 - `cmd/yugao/tui.go`: `wire.OpenCommand` の結果から、**プロセスに 1 つ**の動かし手 (動かす関数・表示の名前・断ったわけ・「待っている」の印) を作り、ダッシュボードとすべてのリポジトリの画面に同じものを渡す。断ったわけを起動の注記に足す。work tree を移って画面を作り直すとき (`tui.ErrMove`) も同じものを渡し直す。その間に終わった結果は動かし手が 1 つ持っておき、新しい画面の最初に渡す。
-- `internal/tui`: `overview.go` の `key` に `O`、`overviewKeysBody` の案内、`help_screens_text.go` の一覧 (設定があるときだけ)、文の組。「待っている」の印は `Model` に持たず、動かし手に聞く。動かすのに画面の ctx (`m.ctx`) と `m.track` を使わない (画面を抜けても止めず、抜けるのを待たせない)。結果は、`editorClosedMsg` と同じく、`CrossModel` が画面の世代 (`gen`) を見ずに受ける専用のメッセージにして、今出ている画面の下の行に出す。`late_msgs_test.go` の表に「下の行だけに出す」と書く。
+- `internal/tui`: `overview.go` の `key` に `O`、`overviewKeysBody` の案内、`help_screens_text.go` の一覧 (設定があるときだけ)、文の組。「待っている」の印は `Model` に持たず、動かし手に聞く。動かすのに画面の ctx (`m.ctx`) と `m.track` を使わない (画面を抜けても止めず、抜けるのを待たせない)。結果は、`CrossModel` が画面の世代 (`gen`) を見ずに受けて、今出ている画面の下の行に出す。画面が返す `tea.Cmd` の結果は `wrap` が `gen` 付きで包んで捨てるので、動かし手のチャネルを `CrossModel` が待つ形 (`remoteWait` と同じ) にする。`late_msgs_test.go` の表に「下の行だけに出す」と書く。
 
 ## 8. テスト
 
