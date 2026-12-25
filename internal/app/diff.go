@@ -19,6 +19,10 @@ const (
 	RangeSinceReview = "since_review" // the head the user last saw to the head
 	RangeSent        = "sent"         // the head GitHub got by the last sending to the head
 	RangeThread      = "thread"       // a thread's fix commits: the oldest's first parent to the newest
+	// RangeTrunk is, of a layer of a stack, from where the lowest layer under it starts
+	// to the head: the layers under it too (openspec/changes/stacked-prs design-local.md
+	// 1 章). Of a change with no layer under it here, it is the whole change.
+	RangeTrunk = "trunk"
 )
 
 // DiffInput is what a diff takes: the change (or, with the range thread, the thread whose
@@ -49,7 +53,7 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 		rng = RangeAll
 	}
 	switch rng {
-	case RangeAll, RangeSinceReview, RangeSent, RangeThread:
+	case RangeAll, RangeSinceReview, RangeSent, RangeThread, RangeTrunk:
 	default:
 		return readmodel.Diff{}, inputErr("range", errBadRange)
 	}
@@ -73,6 +77,11 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 		return out, nil
 	case rng == RangeThread:
 		if err := q.fixDiff(ctx, c, links, in.Path, keep, &out); err != nil {
+			return readmodel.Diff{}, err
+		}
+		return out, nil
+	case rng == RangeTrunk:
+		if err := q.trunkDiff(ctx, in, keep, &out); err != nil {
 			return readmodel.Diff{}, err
 		}
 		return out, nil

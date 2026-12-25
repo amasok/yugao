@@ -568,6 +568,9 @@ type DiffFile struct {
 	// Commit is, in the diff since the last review and of a thread's fix commits, the
 	// newest commit of the range that changed the file (left out when it was not read).
 	Commit *FileCommit `json:"commit,omitempty"`
+	// Layer is, in the diff from the trunk of a layer of a stack, the position of the
+	// layer whose commit changed the file last (0: not known, or the layers are shifted).
+	Layer int `json:"layer,omitempty"`
 }
 
 // FileCommit is the commit a diff's file was last changed by.
@@ -598,6 +601,9 @@ type Diff struct {
 	External bool          `json:"external,omitempty"`
 	Range    string        `json:"range,omitempty"`
 	Note     termsafe.Text `json:"note,omitempty"`
+	// FromLayer is, with the range trunk, the position of the lowest layer of the stack
+	// the diff has (BaseOID is where that layer starts).
+	FromLayer int `json:"from_layer,omitempty"`
 	// FixCommits are, with the range thread, the fix commits the diff has (oldest first).
 	FixCommits []string   `json:"fix_commits,omitempty"`
 	Files      []DiffFile `json:"files"`

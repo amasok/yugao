@@ -20,7 +20,7 @@ var (
 	tSpecKind      = i18n.New("読めない種類のファイルです (シンボリックリンクか submodule)", "a kind of file that is not read (a symbolic link or a submodule)")
 
 	// diff.go
-	tBadRange          = i18n.New("range は all・since_review・sent・thread のどれかです", "range is one of all, since_review, sent, thread")
+	tBadRange          = i18n.New("range は all・since_review・sent・thread・trunk のどれかです", "range is one of all, since_review, sent, thread, trunk")
 	tNotSent           = i18n.New("range: sent は、yugao から GitHub に送ったことのある自分の PR だけで使えます", "range: sent is only for your own pull request, once something was sent to GitHub with yugao")
 	tNoteSentRewritten = i18n.New("前に送ったときの head (%s) が今の head の履歴にないので、全体の差分を出します", "the head of the last sending (%s) is not in the history of the head now, so the whole diff is shown")
 	tThreadOnlyRange   = i18n.New("thread は range: thread のときだけ指定します", "thread is given only with range: thread")
