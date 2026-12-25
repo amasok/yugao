@@ -195,7 +195,7 @@ func TestApprovalListWithoutGroups(t *testing.T) {
 	if strings.Contains(string(b), "group") {
 		t.Errorf("%s", b)
 	}
-	if _, err := l.ListAt(context.Background(), "", 3, ""); err == nil || errors.Is(err, nil) {
-		t.Errorf("version 3: %v", err)
+	if _, err := l.ListAt(context.Background(), "", 4, ""); err == nil || errors.Is(err, nil) {
+		t.Errorf("version 4: %v", err)
 	}
 }

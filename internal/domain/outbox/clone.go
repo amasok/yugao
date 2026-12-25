@@ -24,6 +24,7 @@ func (o Op) clone() Op {
 		p.Line, p.Lines = clonePtr(p.Line), slices.Clone(p.Lines)
 	}
 	o.Edit = clonePtr(o.Edit)
+	o.Artifact = clonePtr(o.Artifact)
 	return o
 }
 

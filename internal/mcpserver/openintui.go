@@ -223,7 +223,8 @@ func (s *Server) openInWeb(ctx context.Context, in OpenInTUIInput) (readmodel.TU
 	if f.ApprovalList == nil {
 		return refused("not_allowed")
 	}
-	list, err := f.ApprovalList.List(ctx, "")
+	// What the browser lists: not an artifact_pr item, which it does not approve.
+	list, err := f.ApprovalList.ListAt(ctx, "", readmodel.WebSchemaVersion, "")
 	if err != nil {
 		return readmodel.TUIOpened{}, err
 	}

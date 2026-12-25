@@ -695,7 +695,7 @@ func readSyncState(tx ReadTx, c review.Change, m review.RepoMeta, read review.PR
 			return st, err
 		}
 		for _, o := range ops {
-			st.unfinished = st.unfinished || !o.State.Finished()
+			st.unfinished = st.unfinished || !o.State.Finished() && !artifactSetAside(o)
 			st.mergeOp = st.mergeOp || mayHaveMerged(o)
 		}
 	}

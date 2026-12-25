@@ -258,11 +258,23 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 
 // unfinished tells a change's operations apart: any being sent or ready to be sent
 // (blocking), and the approval of the held or failed ones (to approve again or discard).
+//
+// The operations that put an artifact (artifact_pr) are kept apart (#387,
+// openspec/changes/pr-artifacts design-write.md 4 章): they and the other approvals hold
+// each other back only while one is being sent or ready to be sent (blocking). One held or
+// failed stops no reply, merge or rewrite, and is not thrown away when another approval is
+// approved again: it is in none of stuck, latest and all.
 type opsState struct {
-	blocking bool        // an operation sending, or pending and next in its approval
-	stuck    []outbox.Op // the held and failed operations
-	latest   []outbox.Op // the latest approval's operations
-	all      []outbox.Op // every operation of the change
+	blocking bool        // an operation of any kind sending, or pending and next in its approval
+	stuck    []outbox.Op // the held and failed operations (none of artifact_pr)
+	latest   []outbox.Op // the latest approval's operations (not artifact_pr's)
+	all      []outbox.Op // every operation of the change but artifact_pr's
+	// artifacts are every operation of artifact_pr, in the order they were approved.
+	artifacts []outbox.Op
+	// newest is the latest approval's operations whatever its kind (artifact_pr's too): the
+	// approval last recorded, as approval show writes it.
+	newest []outbox.Op
+	// byApprov has every approval, artifact_pr's too.
 	byApprov map[string][]outbox.Op
 	// counted is set when the store counted an unfinished operation of the change without
 	// reading it into all (the list of approvals: approval-list design.md 3 章).
@@ -301,18 +313,25 @@ func linkAwaiting(tx ReadTx, id review.ChangeID) (bool, error) {
 
 // opsStateOf is the state of a change's operations all (in the order they were approved).
 func opsStateOf(all []outbox.Op) opsState {
-	s := opsState{all: all, byApprov: map[string][]outbox.Op{}}
-	var order []string
+	s := opsState{byApprov: map[string][]outbox.Op{}}
+	var order []string // the approvals, artifact_pr's too
+	latest := ""       // the latest that is not artifact_pr's
 	for _, o := range all {
 		if _, ok := s.byApprov[o.ApprovalID]; !ok {
 			order = append(order, o.ApprovalID)
 		}
 		s.byApprov[o.ApprovalID] = append(s.byApprov[o.ApprovalID], o)
-		if o.State == outbox.Held || o.State == outbox.Failed {
-			s.stuck = append(s.stuck, o)
-		}
 		if o.State == outbox.Sending {
 			s.blocking = true
+		}
+		if o.ApprovalKind == outbox.ApprovalArtifact {
+			s.artifacts = append(s.artifacts, o)
+			continue
+		}
+		s.all = append(s.all, o)
+		latest = o.ApprovalID
+		if o.State == outbox.Held || o.State == outbox.Failed {
+			s.stuck = append(s.stuck, o)
 		}
 	}
 	for _, a := range order {
@@ -320,13 +339,17 @@ func opsStateOf(all []outbox.Op) opsState {
 			s.blocking = true
 		}
 	}
+	if latest != "" {
+		s.latest = s.byApprov[latest]
+	}
 	if len(order) > 0 {
-		s.latest = s.byApprov[order[len(order)-1]]
+		s.newest = s.byApprov[order[len(order)-1]]
 	}
 	return s
 }
 
-// unfinished reports whether the change has an operation not finished.
+// unfinished reports whether the change has an operation not finished that holds another
+// approval back: any but a held or a failed one of artifact_pr.
 func (s opsState) unfinished() bool {
 	if s.counted {
 		return true
@@ -336,7 +359,57 @@ func (s opsState) unfinished() bool {
 			return true
 		}
 	}
+	for _, o := range s.artifacts {
+		if o.State == outbox.Pending || o.State == outbox.Sending {
+			return true
+		}
+	}
 	return false
+}
+
+// artifactStuck are the held and failed operations of artifact_pr.
+func (s opsState) artifactStuck() []outbox.Op {
+	var out []outbox.Op
+	for _, o := range s.artifacts {
+		if o.State == outbox.Held || o.State == outbox.Failed {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// mayStillSend reports whether anything approved may still reach GitHub: an operation not
+// finished of any kind, a held or failed one of artifact_pr too (it may be sent again).
+// What links the change to a pull request asks this; closing it asks unfinished.
+func (s opsState) mayStillSend() bool {
+	return s.unfinished() || len(s.artifactStuck()) > 0
+}
+
+// artifactSetAside reports whether o is an operation of artifact_pr held or failed: it
+// holds nothing else of the change back, neither its closing nor its base's aligning
+// (openspec/changes/pr-artifacts design-write.md 4 章).
+func artifactSetAside(o outbox.Op) bool {
+	return o.ApprovalKind == outbox.ApprovalArtifact && (o.State == outbox.Held || o.State == outbox.Failed)
+}
+
+// artifactOnly is s with only the operations that put the artifact named name: what
+// approving that name again throws away (queueIn) are its earlier approvals only, never
+// another name's and never another kind's.
+func artifactOnly(s opsState, name string) opsState {
+	out := opsState{blocking: s.blocking, byApprov: s.byApprov, linkAwaiting: s.linkAwaiting}
+	for _, o := range s.artifacts {
+		if outbox.ArtifactOf(o) != name {
+			continue
+		}
+		out.all = append(out.all, o)
+		if o.State == outbox.Held || o.State == outbox.Failed {
+			out.stuck = append(out.stuck, o)
+		}
+	}
+	if n := len(out.all); n > 0 {
+		out.latest = s.byApprov[out.all[n-1].ApprovalID]
+	}
+	return out
 }
 
 // keyedError is a refusal in words that name the key to press next (#24); errors.Is still
@@ -853,7 +926,8 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 			return err
 		}
 		n := 0
-		for _, o := range s.stuck {
+		// The artifacts' too: the overview's r is for every failed operation of the change.
+		for _, o := range slices.Concat(s.stuck, s.artifactStuck()) {
 			if o.State != outbox.Failed {
 				continue
 			}
@@ -888,11 +962,13 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 		if err != nil {
 			return err
 		}
-		if len(s.stuck) == 0 {
+		// The artifacts' too: the overview's x is for every held or failed one of the change.
+		stuck := slices.Concat(s.stuck, s.artifactStuck())
+		if len(stuck) == 0 {
 			return ErrNothingToDiscard
 		}
 		rejected := map[string]bool{}
-		for _, st := range s.stuck {
+		for _, st := range stuck {
 			for _, o := range s.byApprov[st.ApprovalID] {
 				if o.State.Finished() || o.State == outbox.Sending {
 					continue

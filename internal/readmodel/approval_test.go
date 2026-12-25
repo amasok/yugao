@@ -273,14 +273,15 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalLink](): "author,base,head,head_oid,proposed_at,proposed_by,title",
 		reflect.TypeFor[ApprovalPush](): "base,base_oid,base_ref,commits,estimated,head,head_oid,more_commits,more_push_runs," +
 			"push_runs,push_url,remote,unreviewed",
-		reflect.TypeFor[ApprovalPushRun](): "command,has_value,in_repo,kind,name,origin,path,scope,sha256,size,usual",
-		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path," +
+		reflect.TypeFor[ApprovalPushRun]():  "command,has_value,in_repo,kind,name,origin,path,scope,sha256,size,usual",
+		reflect.TypeFor[ApprovalArtifact](): "name,replaces,type",
+		reflect.TypeFor[ApprovalSend](): "artifact,author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path," +
 			"proposed_by,proposed_event,proposed_reason,proposed_send_mode,resolve,reviewers,selected,send_mode,side,start_line,task_link,text,why,withdraw_suggested",
 		reflect.TypeFor[ApprovalEdit]():       "after,before,inherited_markers,set_body,set_title,stale",
 		reflect.TypeFor[ApprovalText]():       "body,body_external,body_omitted,bytes,hidden,title,title_external,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
 		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",
-		reflect.TypeFor[ApprovalRecordedOp](): "attempts,cleanup,draft,edit,fingerprint,message,op,pending,reviewers,state,url,verify,warning",
+		reflect.TypeFor[ApprovalRecordedOp](): "artifact,attempts,cleanup,draft,edit,fingerprint,message,op,pending,reviewers,state,url,verify,warning",
 	} {
 		if got := keys(typ); got != want {
 			t.Errorf("%s keys = %s, want %s", typ.Name(), got, want)
@@ -292,8 +293,11 @@ func TestApprovalNotRead(t *testing.T) {
 	a := ApprovalNotRead(approvalAt, ApprovalNoData, "データなし", 0)
 	b, _ := json.Marshal(a)
 	if a.Status != "nodata" || a.Screens == nil || a.Change != nil || !strings.Contains(string(b), `"screens":[]`) ||
-		a.SchemaVersion != 2 {
+		a.SchemaVersion != 3 {
 		t.Errorf("approval = %s", b)
+	}
+	if v := ApprovalNotRead(approvalAt, ApprovalNoData, "", 2).SchemaVersion; v != 2 {
+		t.Errorf("version 2 asked for, %d written", v)
 	}
 	if v := ApprovalNotRead(approvalAt, ApprovalNoData, "", 1).SchemaVersion; v != 1 {
 		t.Errorf("version 1 asked for, %d written", v)

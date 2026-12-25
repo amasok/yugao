@@ -85,6 +85,20 @@ var (
 	tBadEditPayload  = i18n.New("書き換えの中身が正しくありません", "the rewrite is not valid")
 	tEditNothingSent = i18n.New("変わっていません", "nothing changed")
 
+	// artifact.go (#387)
+	tArtNotAuthor        = i18n.New("PR の作者が、承認したときのアカウントではありません", "the PR's author is not the account of the approval")
+	tArtViewerMoved      = i18n.New("GitHub のアカウントが、承認したときと違います", "the GitHub account is not the one of the approval")
+	tArtAlike            = i18n.New("GitHub に、よく似た名前の自分の artifact があります", "GitHub has an artifact of yours with a name much alike")
+	tArtHeadMoved        = i18n.New("承認の後に head が進みました", "the head moved after the approval")
+	tArtMoved            = i18n.New("承認の後に GitHub で変わりました", "it changed on GitHub after the approval")
+	tChArtViewer         = i18n.New("GitHub のアカウント", "GitHub account")
+	tChArtName           = i18n.New("artifact の名前", "artifact's name")
+	tChArtType           = i18n.New("artifact の種類", "artifact's type")
+	tChArtBefore         = i18n.New("GitHub にあった版", "version on GitHub")
+	tChArtCommit         = i18n.New("結ぶコミット", "commit bound to")
+	tBadArtifactPayload  = i18n.New("artifact の中身が正しくありません", "the artifact is not valid")
+	tArtifactNothingSent = i18n.New("GitHub にあるものと同じです", "the same as what is on GitHub")
+
 	// request.go
 	tBadReviewers      = i18n.New("レビューを頼む相手が正しくありません", "the reviewers to request are not valid")
 	tBadReviewersCount = i18n.New("%w (1〜%d)", "%w (1 to %d)")

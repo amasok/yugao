@@ -27,8 +27,17 @@ func (o approvalOpenerFix) OpenRead(context.Context) (ReadStore, func(), error) 
 // showAndList reads the one store through approval show and approval list at version v.
 func (f *sendFix) showAndList(t *testing.T, v int) (readmodel.Approval, readmodel.ApprovalList) {
 	t.Helper()
+	return f.showAndListOf(t, v, true)
+}
+
+// showAndListOf is showAndList with the settings' [github] artifacts.
+func (f *sendFix) showAndListOf(t *testing.T, v int, artifacts bool) (readmodel.Approval, readmodel.ApprovalList) {
+	t.Helper()
 	ctx := context.Background()
 	show := NewApprovalShow(approvalOpenerFix{f}, f.hgit, f.clock, "/home/x", nil)
+	if !artifacts {
+		show.WithoutArtifacts()
+	}
 	a, err := show.ShowAt(ctx, f.change, v)
 	if err != nil {
 		t.Fatalf("show: %v", err)
@@ -44,6 +53,9 @@ func (f *sendFix) showAndList(t *testing.T, v int) (readmodel.Approval, readmode
 	defer ro.Close()
 	list := NewApprovalList(readmodel.StatusRepo, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{
 		{Scope: "acme/api", Store: ro}}}}, f.clock)
+	if !artifacts {
+		list.WithoutArtifacts()
+	}
 	l, err := list.ListAt(ctx, "", v, "")
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -314,7 +326,7 @@ func TestAttackListEditWhateverTurnButNotClosed(t *testing.T) {
 // The schema version is refused before anything is read, in both.
 func TestAttackSchemaVersionRefusedBeforeReading(t *testing.T) {
 	t.Parallel()
-	for _, v := range []int{-1, 0, 3, 99} {
+	for _, v := range []int{-1, 0, 4, 99} {
 		show := NewApprovalShow(approvalOpenerFix{nil}, nil, SystemClock{}, "", nil)
 		if _, err := show.ShowAt(context.Background(), "", v); err == nil || !strings.Contains(err.Error(), "schema") && !strings.Contains(err.Error(), "1") {
 			t.Errorf("show version %d: %v", v, err)

@@ -290,6 +290,8 @@ func eventApprovalName(l i18n.Lang, a review.EventApproval) string {
 		return tEventEdit.In(l)
 	case review.EventLinkPR:
 		return tEventLink.In(l)
+	case review.EventArtifactPR:
+		return tEventArtifact.In(l)
 	}
 	return "?"
 }

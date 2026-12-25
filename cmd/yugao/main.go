@@ -167,7 +167,7 @@ func openApproval(e env.Env) func(ctx context.Context) (*app.ApprovalShow, error
 		if err != nil {
 			return nil, err
 		}
-		return wire.OpenApproval(ctx, dir, wire.WithEnv(e))
+		return wire.OpenApproval(ctx, dir, wire.WithEnv(e), artifactsSetting(e))
 	}
 }
 
@@ -228,7 +228,7 @@ func openApprovalList(e env.Env) func(ctx context.Context) (*app.ApprovalList, e
 		if err != nil {
 			return nil, err
 		}
-		return wire.OpenApprovalList(ctx, dir, wire.WithEnv(e))
+		return wire.OpenApprovalList(ctx, dir, wire.WithEnv(e), artifactsSetting(e))
 	}
 }
 

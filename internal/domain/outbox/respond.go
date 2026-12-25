@@ -208,6 +208,8 @@ func signedV2(o Op) []byte {
 		payload = o.Review
 	case akind == ApprovalEdit:
 		payload = o.Edit
+	case akind == ApprovalArtifact:
+		payload = o.Artifact
 	case akind == ApprovalPublish || akind == "": // its review request (openspec/changes/archive/2026-12-05-request-reviewers 4.3)
 		payload, akind = o.Request, ApprovalPublish
 	}

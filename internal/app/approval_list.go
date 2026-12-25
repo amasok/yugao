@@ -22,6 +22,15 @@ type ApprovalList struct {
 	repos   ApprovalListRepos
 	clock   Clock
 	allWait time.Duration
+	// noArtifacts: the settings turn the artifacts off (WithoutArtifacts).
+	noArtifacts bool
+}
+
+// WithoutArtifacts leaves the artifact_pr items out ([github] artifacts = false): they are
+// not counted as hidden either.
+func (a *ApprovalList) WithoutArtifacts() *ApprovalList {
+	a.noArtifacts = true
+	return a
 }
 
 // ApprovalListRepos are the repositories a list reads: the registration, or the one
@@ -82,10 +91,11 @@ func (a *ApprovalList) List(ctx context.Context, repoFilter string) (readmodel.A
 	return a.ListAt(ctx, repoFilter, readmodel.ApprovalListSchemaVersion, "")
 }
 
-// ListAt is List of schema version (1 or 2: readmodel.CheckSchemaVersion; anything else is
-// refused before anything is read). Version 1 leaves the edit_pr items out (hidden). A lane
-// (#221; "" for all) narrows the items to those whose lane (review.ItemLane) is it and the
-// groups to its; one not of its form is refused before anything is read.
+// ListAt is List of schema version (1 to readmodel.ApprovalListSchemaVersion:
+// readmodel.CheckSchemaVersion; anything else is refused before anything is read). Version
+// 1 leaves the edit_pr items out (hidden). A lane (#221; "" for all) narrows the items to
+// those whose lane (review.ItemLane) is it and the groups to its; one not of its form is
+// refused before anything is read.
 func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version int, lane review.Lane) (readmodel.ApprovalList, error) {
 	if err := readmodel.CheckSchemaVersion(version); err != nil {
 		return readmodel.ApprovalList{}, &InputError{Field: "schema_version", Err: err}
@@ -187,6 +197,9 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	for i, cd := range cands.Changes {
 		if !has[i] {
 			continue
+		}
+		if a.noArtifacts {
+			cd.ArtifactDrafts, cd.ArtifactStuck = 0, 0
 		}
 		its, err := approvalItems(e, cd, views[i], grouped)
 		if err != nil {
@@ -313,16 +326,25 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
 	// The link's item shows whatever the turn (openspec/changes/archive/2026-12-15-link-own-pr design.md 10 章
 	// の 2): nothing is sent, no code is touched.
-	if !needs && !edited && !ls.live {
+	// The artifacts' item shows whatever the turn too, one a change: with a proposal, or
+	// with an operation of artifact_pr held or failed (openspec/changes/pr-artifacts
+	// design-write.md 8 章).
+	ag, artifact := artifactGate(c, s, pr, artifactSeen{drafts: int(min(cd.ArtifactDrafts, review.MaxArtifactDrafts)),
+		stuck: cd.ArtifactStuck > 0})
+	if !needs && !edited && !ls.live && !artifact {
 		return nil, nil
 	}
 	since := cd.HandedOffAt
 	if since.IsZero() {
 		since = cd.CreatedAt
 	}
+	gates := gatesOf(c, s, pr, es, ls)
+	if artifact {
+		gates = append(gates, ag)
+	}
 	var out []readmodel.ApprovalItem
-	for _, g := range gatesOf(c, s, pr, es, ls) {
-		if !needs && g.kind != readmodel.ScreenEdit && g.kind != readmodel.ScreenLink {
+	for _, g := range gates {
+		if !needs && g.kind != readmodel.ScreenEdit && g.kind != readmodel.ScreenLink && g.kind != readmodel.ScreenArtifact {
 			continue
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
@@ -344,6 +366,13 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			in.Summary = tLinkItem.F(i18n.Default(), ls.number)
 			in.CreatedBy, in.CreatedAt = ls.by, ls.at
 			in.PRNumber = ls.number
+		case g.kind == readmodel.ScreenArtifact:
+			// How many proposals wait, by the writer of the one last written.
+			n := int(min(max(cd.ArtifactDrafts, 0), review.MaxArtifactDrafts))
+			in.Summary = tArtifactItem.N(i18n.Default(), n, n)
+			if n > 0 {
+				in.CreatedBy, in.CreatedAt = cd.ArtifactBy, cd.ArtifactAt
+			}
 		}
 		if g.err != nil {
 			why, err := whyNot(g.err)

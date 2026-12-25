@@ -247,7 +247,9 @@ func (m *Model) merging() bool {
 
 // stuckFor is stuck for a screen's again (openspec/changes/archive/2026-12-15-pr-edit design.md 4.5): a held
 // or failed rewrite (edit_pr) is approved again only on the rewrite's screen (edit), and
-// another approval's only on the others'.
+// another approval's only on the others'. An operation that puts an artifact (artifact_pr)
+// is never the overview's latest approval (app: opsState.latest), so one held or failed
+// opens no reply, merge or rewrite again (openspec/changes/pr-artifacts design-write.md 4 章).
 func (m *Model) stuckFor(edit bool) bool {
 	if !m.stuck() {
 		return false

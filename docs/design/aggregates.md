@@ -51,7 +51,7 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
    - `AddRequest` は、自動で戻したラウンドに、あとから来た頼みの head とまとめを 1 回だけ書く (番は動かない)。次のラウンドを渡したあとに届き、まだ返事待ちがあるときも、前のラウンドに書く。
    - `TakeBack` (取り戻す) は番が `agent` のときに `user:tui` だけができ、番を `user` に戻してラウンドを閉じる (エージェントが止まったとき)。`P`・`S`・`s` から確かめて取り戻すとき (`TakeBackRound`・`HandOffAgain`) は、聞いたときのラウンドの番号が同じことを条件にする。`HandOffAgain` は取り戻しと次の `HandOff` を 1 つのトランザクションで行い、`reviewed_oid` を動かさない。
    - ユーザーは番が `agent` のときも下書きを書ける (次の `HandOff` で渡る)。エージェントは番が `user` のときも返信できる (番は変わらない)。
-6. 状態は `open`・`published` (PR を出した)・`closed`。`published` の変更は PR に結び付いている (PR の番号と node id がある)。PR の結び付けは、作成が送れたことの記録と同じトランザクションで書く。`Close` (閉じる) は `user:tui` だけができ、終わっていない送り出しの操作があるときはできない。閉じた変更のスレッドは残り、編集できない。
+6. 状態は `open`・`published` (PR を出した)・`closed`。`published` の変更は PR に結び付いている (PR の番号と node id がある)。PR の結び付けは、作成が送れたことの記録と同じトランザクションで書く。`Close` (閉じる) は `user:tui` だけができ、終わっていない送り出しの操作があるときはできない (保留・失敗の `put_artifact` は数えない)。閉じた変更のスレッドは残り、編集できない。
 7. 題は空でなく 1 行の 256 字まで、説明は 65,000 バイトまで (GitHub の PR の本文の上限 65,536 から印の分を引いた値)。
 8. ブランチの名前は `git check-ref-format --branch` を通り、`-` で始まらず、termsafe に通しても変わらないものだけ (表示のために洗っても、値が変わらないように)。
 9. **PR の結び付き**: `published` (theirs は `open`) の変更だけを取り込む (`Change.CheckSyncable`)。結び付きはユーザーが結んだとき (PR を作った・`L` で結んだ) に承認の鍵で署名し、署名が合わない結び付きは「未確認」として取り込み・送り出しに使わない ([ADR 0108](adr/0108-pr-sync-ownership.md))。theirs の変更は始めたときに結び、あとから結び直さない (`CheckLinkable`)。1 つの PR は、生きている (`open`・`published`) 自分の変更 1 つにだけ結ぶ。
@@ -155,7 +155,7 @@ id はすべて接頭辞と ULID の文字列。入り口ではそのまま、�
 1. 取り込み (`SyncPR`) は GitHub を読むだけで書かない。GitHub の PR・レビュー・スレッドを `review.PRRead` (domain の型。GitHub の JSON からの翻訳は `internal/ghsync`) で受け、PR の写し (`pr_snapshots`) とスレッドを 1 つのトランザクションで書く。
 2. 書く前に、変更が今も取り込める状態 (`CheckSyncable`) で、結び付き (署名・番号・node id・役割) が読み始めたときと同じことを確かめる。違えば書かない (`ErrLinkUnverified`)。
 3. GitHub の上限に当たったら、休み (`gh_backoff`、store に 1 行) を記録し、その間はその store のどの変更も読まない。
-4. GitHub で merge された自分の PR の変更は閉じる (`CloseMerged`)。ただし終わっていない送り出しの操作があれば閉じずに知らせる。
+4. GitHub で merge された自分の PR の変更は閉じる (`CloseMerged`)。ただし終わっていない送り出しの操作があれば閉じずに知らせる (保留・失敗の `put_artifact` は数えない)。
 
 ### 直す先 (PR の写し)
 

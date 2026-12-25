@@ -86,6 +86,8 @@ var (
 // mergeOps tells whether a change's operations let a merge be approved: blocked while one
 // is being sent or is to be sent, or one not finished is of another approval; again when
 // the unfinished ones are an earlier merge's, held or failed (the approval discards them).
+// An operation that puts an artifact, held or failed, is not among them (not in s.all): it
+// stops no merge and no merge discards it (openspec/changes/pr-artifacts design-write.md 4 章).
 func mergeOps(s opsState) (again, blocked bool) {
 	if s.blocking {
 		return false, true

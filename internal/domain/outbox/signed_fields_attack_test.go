@@ -65,6 +65,15 @@ func signedKinds() map[string]Op {
 			o.ApprovalKind, o.Kind = ApprovalReview, KindReply
 			o.Review = &ReviewPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", HeadOID: "bbb"}
 		}),
+		"v2 edit": with(func(o *Op) {
+			o.ApprovalKind, o.Kind, o.Target = ApprovalEdit, KindUpdatePR, ""
+			o.Edit = &EditPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", SetBody: true, AfterBody: "b"}
+		}),
+		"v2 artifact": with(func(o *Op) {
+			o.ApprovalKind, o.Kind, o.Target = ApprovalArtifact, KindPutArtifact, ""
+			o.Artifact = &ArtifactPayload{Owner: "octo", Name: "hello", Number: 1, PRNodeID: "PR_1", ViewerDBID: 7,
+				ArtifactName: "report", Type: "generic", AfterBody: "b", CommitOID: "bbb", ProposedBy: "agent:cli"}
+		}),
 	}
 }
 
@@ -125,6 +134,14 @@ func TestAttackEveryFieldOfTheSignature(t *testing.T) {
 				p := *o.Review
 				p.HeadOID = "ccc"
 				o.Review = &p
+			case o.Edit != nil:
+				p := *o.Edit
+				p.AfterBody = "other"
+				o.Edit = &p
+			case o.Artifact != nil:
+				p := *o.Artifact
+				p.AfterBody = "other"
+				o.Artifact = &p
 			}
 		},
 	}

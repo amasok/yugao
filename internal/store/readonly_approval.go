@@ -159,6 +159,9 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	if err := approvalLinks(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
+	if err := approvalArtifacts(ctx, tx, out.Changes); err != nil {
+		return out, err
+	}
 	if err := approvalReviews(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
@@ -520,6 +523,11 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 // counts and states (at most review.MaxApprovalLatestOps); of every approval, how many
 // operations are unfinished and whether one blocks (one sending, or a pending one first
 // among the unfinished of its approval: outbox.Next).
+//
+// The operations that put an artifact (artifact_pr, #387) are apart, as the app's opsState
+// has them (openspec/changes/pr-artifacts design-write.md 4 章): the latest approval is the
+// latest of another kind; one of theirs pending or being sent blocks and counts as any
+// other's, one held or failed is counted in ArtifactStuck only.
 func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
 	if len(cs) == 0 {
 		return nil
@@ -537,7 +545,7 @@ func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate)
   SELECT change_id, approval_id, approval_kind FROM (
     SELECT change_id, approval_id, approval_kind,
       row_number() OVER (PARTITION BY change_id ORDER BY created_at DESC, approval_id DESC) AS rn
-    FROM outbox WHERE change_id IN `+in+`) WHERE rn = 1)
+    FROM outbox WHERE change_id IN `+in+` AND ifnull(approval_kind, '') <> 'artifact_pr') WHERE rn = 1)
 SELECT `+txt("change_id", "64")+`, kind, st, np, nh, nf FROM (
   SELECT o.change_id, `+txt("l.approval_kind", "32")+` AS kind, `+txt("o.state", "16")+` AS st,
     row_number() OVER (PARTITION BY o.change_id ORDER BY o.seq) AS rn,
@@ -570,14 +578,15 @@ WHERE rn <= ? ORDER BY change_id, rn`, append(args, review.MaxApprovalLatestOps)
 	}
 	rows.Close()
 	rows, err = tx.QueryContext(ctx, `SELECT `+txt("o.change_id", "64")+`,
-  sum(o.state IN ('pending', 'sending', 'held', 'failed')),
+  sum(o.state IN ('pending', 'sending') OR ifnull(o.approval_kind, '') <> 'artifact_pr'),
   max(o.state = 'sending' OR (o.state = 'pending' AND NOT EXISTS (
     SELECT 1 FROM outbox p WHERE p.change_id = o.change_id AND p.approval_id = o.approval_id
       AND p.state NOT IN ('done', 'discarded') AND p.seq < o.seq))),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('pending', 'sending')),
   sum(ifnull(o.approval_kind, '') = 'edit_pr' AND o.state IN ('held', 'failed')),
   sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('pending', 'sending')),
-  sum(ifnull(o.approval_kind, '') <> 'edit_pr' AND o.state IN ('held', 'failed'))
+  sum(ifnull(o.approval_kind, '') NOT IN ('edit_pr', 'artifact_pr') AND o.state IN ('held', 'failed')),
+  sum(ifnull(o.approval_kind, '') = 'artifact_pr' AND o.state IN ('held', 'failed'))
 FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, args[:len(cs)]...)
 	if err != nil {
 		return err
@@ -585,15 +594,52 @@ FROM outbox o WHERE o.change_id IN `+in+` AND o.state NOT IN ('done', 'discarded
 	defer rows.Close()
 	for rows.Next() {
 		var id string
-		var n, editWay, editStuck, otherWay, otherStuck int64
+		var n, editWay, editStuck, otherWay, otherStuck, artifactStuck int64
 		var blocking bool
-		if err := rows.Scan(&id, &n, &blocking, &editWay, &editStuck, &otherWay, &otherStuck); err != nil {
+		if err := rows.Scan(&id, &n, &blocking, &editWay, &editStuck, &otherWay, &otherStuck, &artifactStuck); err != nil {
 			return err
 		}
 		if i, ok := at[id]; ok {
 			c := &cs[i]
 			c.Unfinished, c.Blocking = n, blocking
 			c.EditOnTheWay, c.EditStuck, c.OtherOnTheWay, c.OtherStuck = editWay, editStuck, otherWay, otherStuck
+			c.ArtifactStuck = artifactStuck
+		}
+	}
+	return rows.Err()
+}
+
+// approvalArtifacts counts the proposals of artifacts of changes cs (artifact_drafts,
+// openspec/changes/pr-artifacts design-write.md 8 章), without reading a body: how many a
+// change has, and the writer and the time of the one last written.
+func approvalArtifacts(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	at := make(map[string]int, len(cs))
+	args := make([]any, 0, len(cs))
+	for i, c := range cs {
+		at[c.ID] = i
+		args = append(args, c.ID)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("d.change_id", "64")+`, count(*),
+  ifnull((SELECT `+txt("l.proposed_by", "256")+` FROM artifact_drafts l WHERE l.change_id = d.change_id
+    ORDER BY l.updated_at DESC, l.name LIMIT 1), ''),
+  ifnull(max(`+txt("d.updated_at", "64")+`), '')
+FROM artifact_drafts d WHERE d.change_id IN (`+marks(len(args))+`) GROUP BY d.change_id`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, by, updated string
+		var n int64
+		if err := rows.Scan(&id, &n, &by, &updated); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok {
+			c := &cs[i]
+			c.ArtifactDrafts, c.ArtifactBy, c.ArtifactAt = n, by, parseTime(updated)
 		}
 	}
 	return rows.Err()

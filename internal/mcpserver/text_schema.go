@@ -164,10 +164,10 @@ var (
 	sOpenspecFile = i18n.New("読むファイル (変更のフォルダの下のパス。files の path。例: tasks.md)。name が要る",
 		"The file to read (a path under the change's folder; files' path, e.g. tasks.md). Needs name")
 
-	sSchemaVersionList = i18n.New("出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える",
-		"The version of the output's shape (1 or 2; left out, 2). Version 1 leaves out the edit_pr items and counts them in hidden")
-	sSchemaVersionApproval = i18n.New("出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の画面を出さず hidden_screens に数える",
-		"The version of the output's shape (1 or 2; left out, 2). Version 1 leaves out the edit_pr screen and counts it in hidden_screens")
+	sSchemaVersionList = i18n.New("出力の形の版 (1・2・3 のどれか。省くと 3)。1 では edit_pr の件を、1 と 2 では artifact_pr の件を出さず hidden に数える",
+		"The version of the output's shape (1, 2 or 3; left out, 3). Version 1 leaves out the edit_pr items, versions 1 and 2 the artifact_pr items, and counts them in hidden")
+	sSchemaVersionApproval = i18n.New("出力の形の版 (1・2・3 のどれか。省くと 3)。1 では edit_pr の画面を、1 と 2 では artifact_pr の画面を出さず hidden_screens に数える",
+		"The version of the output's shape (1, 2 or 3; left out, 3). Version 1 leaves out the edit_pr screen, versions 1 and 2 the artifact_pr screen, and counts it in hidden_screens")
 	sLaneFilter = i18n.New("レーンで絞る (完全一致。組で待っている件は組のレーン)。省くと全部 (yugao mcp --lane を既定にしない)。repos[].approvals は絞る前の数",
 		"Filter by lane (exact match; for an item waiting in a group, the group's lane). Left out, all (yugao mcp --lane is not the default). repos[].approvals is the count before the filter")
 

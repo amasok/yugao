@@ -4,9 +4,12 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the screen align_base (#367, openspec/changes/stacked-prs design-tui.md 8 章).
 var (
-	tAlignNothing      = i18n.New("b: することはありません (GitHub の base は記録と合っています)", "b: nothing to do (GitHub's base is the one recorded)")
-	tAlignKind         = i18n.New("base を合わせる", "align the base")
-	tAlignGist         = i18n.New("#%d base %s → %s", "#%d base %s → %s")
+	tAlignNothing = i18n.New("b: することはありません (GitHub の base は記録と合っています)", "b: nothing to do (GitHub's base is the one recorded)")
+	tAlignKind    = i18n.New("base を合わせる", "align the base")
+	tAlignGist    = i18n.New("#%d base %s → %s", "#%d base %s → %s")
+	// artifact_pr (#387): the kind's word and line, before its screen is there.
+	tArtifactKind      = i18n.New("artifact を付ける", "put an artifact")
+	tArtifactGist      = i18n.New("#%d artifact %s", "#%d artifact %s")
 	tAlignReading      = i18n.New("PR を読んでいます…", "reading the pull request…")
 	tAlignTitle        = i18n.New("base を合わせる ─ %s PR #%d   GitHub で base が変わりました ・ GitHub には何も送りません", "align the base ─ %s PR #%d   the base changed on GitHub · nothing is sent to GitHub")
 	tAlignKeys         = i18n.New("y 合わせる  @ agent に頼む  d 差分  esc やめる", "y align  @ ask an agent  d diff  esc cancel")

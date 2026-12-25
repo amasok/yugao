@@ -26,20 +26,32 @@ type ApprovalCandidate struct {
 	// Lane is the change's lane (#221; "" for none, or a value not in its form).
 	Lane Lane
 
-	// The latest approval: its kind, how many of its operations are on the way, held and
+	// The latest approval that is not one putting an artifact (artifact_pr: #387, those are
+	// counted apart below): its kind, how many of its operations are on the way, held and
 	// failed, and the states of its operations (at most MaxApprovalLatestOps).
 	ApprovalKind                   string
 	OpsPending, OpsHeld, OpsFailed int64
 	LatestStates                   []string
-	// Of every approval of the change: how many operations are not finished, and whether
-	// one is being sent or is pending and next in its approval (approval show's readOps).
+	// Of every approval of the change: how many operations are not finished (but those of
+	// artifact_pr held or failed, which hold no other approval back), and whether one is
+	// being sent or is pending and next in its approval (approval show's readOps).
 	Unfinished int64
 	Blocking   bool
 	// The unfinished operations by approval kind (openspec/changes/archive/2026-12-15-pr-edit design.md 4.5):
 	// of the rewrites (edit_pr) and of every other approval, how many are on the way
-	// (pending, sending) and how many stuck (held, failed).
+	// (pending, sending) and how many stuck (held, failed). One of artifact_pr on the way is
+	// among the others'; stuck, it is in ArtifactStuck only.
 	EditOnTheWay, EditStuck   int64
 	OtherOnTheWay, OtherStuck int64
+
+	// The artifacts to put on the pull request (#387, openspec/changes/pr-artifacts
+	// design-write.md 8 章): how many proposals the change has (artifact_drafts), the writer
+	// of the one last written and when, and how many operations of artifact_pr are held or
+	// failed.
+	ArtifactDrafts int64
+	ArtifactBy     string
+	ArtifactAt     time.Time
+	ArtifactStuck  int64
 
 	// The proposal of rewriting the pull request's title and body (pr_edits; HasEdit false
 	// when there is none): its writer, when it was last written, and whether a field it

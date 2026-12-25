@@ -716,7 +716,8 @@ WHERE t.change_id = ? AND c.state = 'published' AND t.gh_awaiting = 1 AND t.hold
   (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state IN ('pending', 'sending')),
   (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'held'),
   (SELECT count(*) FROM outbox p WHERE p.approval_id = o.approval_id AND p.change_id = o.change_id AND p.state = 'failed')
-FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DESC LIMIT 1`, c.ID).
+FROM outbox o WHERE o.change_id = ? AND ifnull(o.approval_kind, '') <> 'artifact_pr'
+ORDER BY o.created_at DESC, o.approval_id DESC LIMIT 1`, c.ID).
 		Scan(&c.ApprovalKind, &c.OpsPending, &c.OpsHeld, &c.OpsFailed)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err

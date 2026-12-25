@@ -37,7 +37,9 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 // approval it would discard has a held or a failed operation. A rewrite's screen
 // (edit_pr) looks at the rewrites only, the others at every other approval: approving one
 // never discards a held rewrite (canRespond refuses while one is there,
-// openspec/changes/archive/2026-12-15-pr-edit design.md 4.5).
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4.5). Neither looks at an operation
+// that puts an artifact (artifact_pr is not in s.all): approving another kind again never
+// discards one (openspec/changes/pr-artifacts design-write.md 4 章).
 func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	edit := kind == outbox.ApprovalEdit
 	var latest string
@@ -93,7 +95,8 @@ func mergeGate(c review.Change, pr prSeen) error {
 // mergeListGate is mergeGate with the operations the list can tell apart: one blocking, or
 // a rewrite unfinished, keeps the screen to merge closed as the local stage does
 // (mergeOps). The others' kinds are not told apart in the list's counts, so a merge held
-// again is not judged here.
+// again is not judged here. An artifact's operation held or failed is none of them (it
+// stops no merge); one pending or being sent is blocking.
 func mergeListGate(c review.Change, s opsState, pr prSeen) error {
 	if err := mergeGate(c, pr); err != nil {
 		return err
@@ -251,7 +254,7 @@ func linkGate(c review.Change, s opsState, ls linkSeen) error {
 	if ls.metaRepo == "" || !strings.EqualFold(ls.repo, ls.metaRepo) {
 		why = append(why, whyLinkRepo)
 	}
-	if s.unfinished() {
+	if s.mayStillSend() {
 		why = append(why, ErrUnfinished)
 	}
 	if ls.head != c.HeadBranch || ls.base != c.BaseBranch {
@@ -303,4 +306,37 @@ func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen, ls linkSeen) [
 		out = append(out, gate{kind: readmodel.ScreenEdit, err: editStoreGate(c, s, pr, es), asOf: asOf})
 	}
 	return out
+}
+
+// artifactSeen is what a change has of artifacts to put on its pull request, as approval
+// show and the list look at it (#387, openspec/changes/pr-artifacts design-write.md 8 章):
+// how many proposals, and whether an operation of artifact_pr is held or failed.
+type artifactSeen struct {
+	drafts int
+	stuck  bool
+}
+
+// artifactGate is the screen artifact_pr of change c, one a change, judged on the store
+// alone: listed (false: not) for one's own published change with a proposal, or with an
+// operation of artifact_pr held or failed, whatever the turn. It does not open while an
+// operation of the change, of any kind, is being sent or ready to be sent (those held or
+// failed stop it no more than it stops them), nor on a pull request not read or not open.
+// It waits in no group: gatesOf, which the groups' items are judged with, has none.
+func artifactGate(c review.Change, s opsState, pr prSeen, as artifactSeen) (gate, bool) {
+	if c.IsTheirs() || c.State != review.StatePublished || as.drafts <= 0 && !as.stuck {
+		return gate{}, false
+	}
+	g := gate{kind: readmodel.ScreenArtifact}
+	if pr.synced {
+		g.asOf = pr.syncedAt
+	}
+	switch {
+	case s.blocking:
+		g.err = ErrUnfinished
+	case !pr.synced:
+		g.err = errNotRead
+	case pr.state != review.PROpen:
+		g.err = review.ErrArtifactPRNotOpen
+	}
+	return g, true
 }

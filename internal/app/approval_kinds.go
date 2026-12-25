@@ -15,7 +15,8 @@ import (
 // discarding, and a challenge's check, have none), and Publish.screenFlow. A kind is added
 // to both, to review.GroupKinds and to readmodel's list; approval_kinds_test.go fails when
 // one is forgotten. The fast-forward is in neither: it does not pass the outbox. A kind that
-// waits in no group (align_base) comes after those of review.GroupKinds, and is not in it.
+// waits in no group (align_base, artifact_pr) comes after those of review.GroupKinds, and is
+// not in it: the rows with group true are review.GroupKinds, in its order.
 
 // screenKind is a kind of confirmation screen. What is not written is refused: a kind is
 // approved in a group, or in the browser, only when its row says so.
@@ -135,7 +136,22 @@ var screenKinds = []screenKind{
 		op: actor.OpApproveAlignBase, web: true,
 		put: func(in *readmodel.ApprovalScreenIn, pv *readmodel.AlignBasePreview) { in.Align = pv },
 	}),
+	// An artifact put on one's own pull request (#387, openspec/changes/pr-artifacts
+	// design-write.md 5 章): in no group and not in the browser, so approved alone in the
+	// TUI only. Its proposal is thrown away on the artifacts' screen, not with a group.
+	kindOf(screenRow[readmodel.ArtifactPreview]{
+		op: actor.OpApproveArtifact,
+		put: func(in *readmodel.ApprovalScreenIn, pv *readmodel.ArtifactPreview) {
+			in.Artifacts = append(in.Artifacts, *pv)
+		},
+	}),
 }
+
+// ErrArtifactByName is the screen that puts an artifact asked for by its change alone: it
+// is of one proposal, opened by the proposal's name from the artifacts' screen
+// (openspec/changes/pr-artifacts design-write.md 4 章), never by the entry the other kinds
+// share.
+var ErrArtifactByName = i18n.Errorf(tArtifactByName)
 
 // kindNamed is the row of the kind named name.
 func kindNamed(name string) (screenKind, bool) {
@@ -242,6 +258,19 @@ func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 		return screenFlow{prepare: prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.AlignBasePreview, error) {
 			return p.PrepareAlignBase(ctx, by, change)
 		})}, true
+	case readmodel.ScreenArtifact:
+		// Neither is made here. The screen is of one proposal, which a change's id does not
+		// name: prepare refuses for good (the artifacts' screen opens it by the name). plan
+		// refuses until the confirmation screen and its approval are there (tasks.md の段 5):
+		// until then nothing makes a put_artifact.
+		return screenFlow{
+			prepare: prepareWith(func(context.Context, actor.Actor, string, bool) (readmodel.ArtifactPreview, error) {
+				return readmodel.ArtifactPreview{}, ErrArtifactByName
+			}),
+			plan: planWith(func(context.Context, readmodel.ArtifactPreview) (approvalPlan, error) {
+				return nil, ErrArtifactByName
+			}),
+		}, true
 	}
 	return screenFlow{}, false
 }

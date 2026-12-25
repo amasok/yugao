@@ -39,14 +39,14 @@ func exitCode(err error) int {
 	return 0
 }
 
-// A version other than 1 and 2 is refused with exit code 2 before the store is opened, so
-// it is the same inside a repository, outside one, and where a store does not exist.
+// A version other than 1, 2 and 3 is refused with exit code 2 before the store is opened,
+// so it is the same inside a repository, outside one, and where a store does not exist.
 func TestAttackSchemaVersionExitCode(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n")
 	r.Commit("base")
 	t.Chdir(r.Dir)
-	for _, v := range []string{"0", "3", "-1", "99"} {
+	for _, v := range []string{"0", "4", "-1", "99"} {
 		for _, args := range [][]string{{"approval", "show"}, {"approval", "show", "--json"}, {"approval", "list"}, {"approval", "list", "--json"}} {
 			_, err := runCLI(append(args, "--schema-version", v)...)
 			if exitCode(err) != 2 {
@@ -148,7 +148,7 @@ func TestAttackVersionParityCLIAndMCP(t *testing.T) {
 		}
 		return m, b.String()
 	}
-	for _, v := range []int{1, 2} {
+	for _, v := range []int{1, 2, 3} {
 		vs := string(rune('0' + v))
 		for _, tc := range []struct {
 			name    string
@@ -188,11 +188,11 @@ func TestAttackVersionParityCLIAndMCP(t *testing.T) {
 	}
 	// No schema_version is the latest, 0 and the others are input errors in MCP.
 	m, _ := fromMCP("get_approval", map[string]any{})
-	if m["schema_version"].(float64) != 2 {
+	if m["schema_version"].(float64) != 3 {
 		t.Errorf("default schema_version = %v", m["schema_version"])
 	}
 	for _, tool := range []string{"get_approval", "list_approvals"} {
-		for _, v := range []int{-1, 3, 100} {
+		for _, v := range []int{-1, 4, 100} {
 			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"schema_version": v}})
 			if err == nil && !res.IsError {
 				t.Errorf("%s schema_version %d was read", tool, v)

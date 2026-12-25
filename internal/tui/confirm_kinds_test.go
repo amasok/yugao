@@ -88,8 +88,20 @@ func TestConfirmKindsOfEveryScreen(t *testing.T) {
 	words := map[string]string{}
 	for _, kind := range kinds {
 		pv, err := m.prepareItem(context.Background(), kind, "chg_a")
-		if err != nil || pv == nil || pv.ScreenKind() != kind {
+		if kind == readmodel.ScreenArtifact {
+			// The one kind not opened by the change's id: an artifact's confirmation is of one
+			// proposal, by its name, and the screen that opens it comes with the artifacts'
+			// screen (openspec/changes/pr-artifacts tasks.md 4.3, 5). Until then it is refused,
+			// and its line is made of a preview all the same.
+			if !errors.Is(err, app.ErrArtifactByName) || pv != nil {
+				t.Fatalf("%s: made %#v, %v", kind, pv, err)
+			}
+			pv = readmodel.ArtifactPreview{ChangeID: "chg_a", Name: "report"}
+		} else if err != nil || pv == nil || pv.ScreenKind() != kind {
 			t.Fatalf("%s: made %#v, %v", kind, pv, err)
+		}
+		if pv.ScreenKind() != kind {
+			t.Fatalf("%s: the screen is of %s", kind, pv.ScreenKind())
 		}
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 			if got := groupGist(l, 3, pv); !strings.HasPrefix(got, "[3] ") || len(got) == len("[3] ") {
@@ -131,6 +143,12 @@ func confirmScreens() map[string]confirmScreen {
 func TestConfirmScreensShare(t *testing.T) {
 	t.Parallel()
 	kinds, _ := readmodelScreens(t)
+	// artifact_pr has no confirmation screen yet (it comes with the artifacts' screen,
+	// openspec/changes/pr-artifacts tasks.md 5): the table refuses to open it.
+	if row := confirmKinds[readmodel.ScreenArtifact]; row.flow != nil {
+		t.Fatal("artifact_pr has a flow: give it its screen in confirmScreens and drop this")
+	}
+	kinds = slices.DeleteFunc(kinds, func(k string) bool { return k == readmodel.ScreenArtifact })
 	screens := confirmScreens()
 	if got := slices.Sorted(maps.Keys(screens)); !slices.Equal(got, kinds) {
 		t.Fatalf("screens of %q, readmodel has %q", got, kinds)

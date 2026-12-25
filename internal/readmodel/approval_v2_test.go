@@ -104,7 +104,7 @@ func TestApprovalRewriteFits(t *testing.T) {
 }
 
 func TestCheckSchemaVersion(t *testing.T) {
-	for v, ok := range map[int]bool{1: true, 2: true, 0: false, 3: false, -1: false} {
+	for v, ok := range map[int]bool{1: true, 2: true, 3: true, 0: false, 4: false, -1: false} {
 		if (CheckSchemaVersion(v) == nil) != ok {
 			t.Errorf("%d: %v", v, CheckSchemaVersion(v))
 		}
@@ -121,7 +121,7 @@ func TestApprovalListVersion1HidesTheRewrite(t *testing.T) {
 		t.Fatalf("edit item = %+v", edit)
 	}
 	repos := []ApprovalListRepo{{Scope: "acme/api", Status: CrossOK, Approvals: 2}}
-	v2 := ApprovalListOf(StatusFolder, now, "", []ApprovalItem{edit, resp}, repos, 0)
+	v2 := ApprovalListAt(2, StatusFolder, now, "", []ApprovalItem{edit, resp}, repos, 0)
 	if v2.SchemaVersion != 2 || len(v2.Approvals) != 2 || v2.Hidden != 0 || v2.Repos[0].Approvals != 2 {
 		t.Errorf("v2 = %+v", v2)
 	}

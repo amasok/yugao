@@ -47,10 +47,11 @@ var agentFace = map[string][]string{
 	"Status": {"Read", "ReadReviews", "ReadWith", "WithAutoRequest", "WithPlanned", "WithReviews", "WithWatchers"},
 	// WithApproveProposal gives the reader the user's setting [review] approve_proposal to
 	// read (#303): it changes what is shown, never the setting
-	// (TestAgentEntryPointsNeverNameApproveProposal).
-	"ApprovalShow": {"Show", "ShowAt", "WithApproveProposal", "WithRegisteredRepo"},
+	// (TestAgentEntryPointsNeverNameApproveProposal). WithoutArtifacts only leaves out what
+	// is shown ([github] artifacts = false, #387); nothing turns them on again.
+	"ApprovalShow": {"Show", "ShowAt", "WithApproveProposal", "WithRegisteredRepo", "WithoutArtifacts"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
-	"ApprovalList": {"List", "ListAt"},
+	"ApprovalList": {"List", "ListAt", "WithoutArtifacts"},
 	// The reader of `yugao events` (and list_events, #197): it only reads the stores.
 	"Events": {"Follow", "Read", "Wait"},
 	// A follow of `yugao events --follow`: it only reads.

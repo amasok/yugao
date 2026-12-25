@@ -60,7 +60,7 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 		return nil, err
 	}
 	reg := registeredRepo{common: repo.CommonDir(), top: loc.Top, reg: registry, env: o.env}
-	return RepoApproval(repo, o.env, o.home, reg), nil
+	return RepoApproval(repo, o.env, o.home, reg, o.noArtifacts), nil
 }
 
 // RepoApproval is the approval reader of repo: the MCP server's get_approval, and the
@@ -69,14 +69,18 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 // record's URLs take their owner/name from (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2): the
 // same as get_status's. [review] approve_proposal is read as the TUI's screen reads it, but
 // why it is not used is not handed on: an agent is not told (openspec/changes/archive/2026-12-23-approve-proposal
-// design.md 5 章).
-func RepoApproval(repo *gitrepo.Repo, e env.Env, home string, reg registeredRepo) *app.ApprovalShow {
+// design.md 5 章). noArtifacts leaves the artifacts to put out ([github] artifacts = false).
+func RepoApproval(repo *gitrepo.Repo, e env.Env, home string, reg registeredRepo, noArtifacts bool) *app.ApprovalShow {
 	approve := approveProposal(reg, home)
-	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e)).
+	a := app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e)).
 		WithRegisteredRepo(reg).WithApproveProposal(func() bool {
 		on, _ := approve()
 		return on
 	})
+	if noArtifacts {
+		a.WithoutArtifacts()
+	}
+	return a
 }
 
 // approvalSettings reads [review] reviewers and send from the settings of e; settings
@@ -160,7 +164,7 @@ func openRepoApprovalList(ctx context.Context, o options, folder string) (*app.A
 	if err != nil {
 		return nil, err
 	}
-	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: registry, env: o.env})), nil
+	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: registry, env: o.env}), o.noArtifacts), nil
 }
 
 // openRepoEvents is the events of the repository folder is in (the part of events.go's

@@ -515,7 +515,7 @@ var (
 	tEditFieldBody    = i18n.New("本文", "body")
 	tEditFieldBoth    = i18n.New("題と本文", "title and body")
 	tDiscardWithText  = i18n.New("--discard と --title・--body は一緒に使えません", "--discard cannot be used with --title or --body")
-	tSchemaVersionArg = i18n.New("--schema-version は 1 か 2 です", "--schema-version is 1 or 2")
+	tSchemaVersionArg = i18n.New("--schema-version は 1・2・3 のどれかです", "--schema-version is 1, 2 or 3")
 )
 
 // writeDescribed writes what review describe did, in l.

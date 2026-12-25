@@ -30,7 +30,8 @@ type syncState struct {
 	// has a thread: removeGone keeps those comments).
 	posted map[string]bool
 	// unfinished: the change has an operation still to be sent (read only when the pull
-	// request was read merged and the change is the viewer's own).
+	// request was read merged and the change is the viewer's own). One of artifact_pr held
+	// or failed is not counted (artifactSetAside): it does not keep the change open.
 	unfinished bool
 	// mergeOp: yugao was to merge the change (it has an operation of a merge; read as
 	// unfinished is).
