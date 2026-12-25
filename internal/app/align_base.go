@@ -321,7 +321,8 @@ func droppedApprovals(drop []outbox.Op) (kinds, ids []string) {
 // person's pull request whose new base was not here: the sizes were not shown either)
 // said nothing of it, and it is not compared.
 func sameAlignEffects(pv readmodel.AlignBasePreview, base string, ids []string) bool {
-	return (pv.BaseOID == "" || pv.BaseOID == base) && slices.Equal(pv.DroppedIDs, ids)
+	unknown := pv.BaseOID == "" && pv.Theirs && !pv.Sized()
+	return (unknown || pv.BaseOID == base) && slices.Equal(pv.DroppedIDs, ids)
 }
 
 // alignEffects writes in o's screen what aligning changes here: the diff's size before and

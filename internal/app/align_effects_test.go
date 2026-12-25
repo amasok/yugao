@@ -148,6 +148,13 @@ func TestAlignBaseRefusesAnotherDiffStart(t *testing.T) {
 	if _, err := f.wired(t).publish.ApproveAlignBase(ctx, pubUser, pv); !errors.Is(err, ErrChanged) {
 		t.Fatalf("approve align = %v, want changed", err)
 	}
+	// A screen of one's own pull request always says where the diff starts: one handed
+	// back without it is not taken as a screen that did not know.
+	blank := pv
+	blank.BaseOID = ""
+	if _, err := f.wired(t).publish.ApproveAlignBase(ctx, pubUser, blank); !errors.Is(err, ErrChanged) {
+		t.Fatalf("approve align without the diff's start = %v, want changed", err)
+	}
 	if got := f.stored(t); got != was {
 		t.Errorf("wrote %q, was %q", got, was)
 	}
