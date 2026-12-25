@@ -414,11 +414,17 @@ func (m *Model) applyDiffWant() {
 	d.want = nil
 	file := 0
 	found := false
+	// Going up a stack, the file left is the one the layer over starts from: the file it
+	// renamed, before a new file of that name.
 	for i := range sd.Files {
-		// Going up a stack, the file left is the one the layer over starts from.
-		if sd.Files[i].Path == p.file || p.stackFrom != "" && p.stackUp && sd.Files[i].OldPath == p.file {
+		if p.stackFrom != "" && p.stackUp && sd.Files[i].OldPath == p.file {
 			file, found = i, true
 			break
+		}
+	}
+	for i := 0; i < len(sd.Files) && !found; i++ {
+		if sd.Files[i].Path == p.file {
+			file, found = i, true
 		}
 	}
 	m.gotoFile(file)

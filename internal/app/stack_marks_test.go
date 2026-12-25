@@ -161,6 +161,22 @@ func TestStackMarksShifted(t *testing.T) {
 	}
 }
 
+// The layer under the open one changed: the open layer has no mark of the layer over,
+// though that one still sits on it.
+func TestStackMarksLowerChanged(t *testing.T) {
+	t.Parallel()
+	f := newMarksFix(t)
+	if got := f.marks(t, f.y.ID, RangeAll, "a.go"); got.Shifted || len(got.Lines) == 0 {
+		t.Fatalf("before the lower layer changed: %+v", got)
+	}
+	f.git.commit("feat/x", "x 2")
+	f.refreshOf(t, f.c.ID)
+	f.refreshOf(t, f.y.ID)
+	if got := f.marks(t, f.y.ID, RangeAll, "a.go"); !got.Shifted || len(got.Lines) != 0 {
+		t.Errorf("the layer over a changed one: %+v", got)
+	}
+}
+
 // The diff from the trunk starts where the bottom layer does, says the lowest layer it
 // has, and tells of each file the layer that changed it last.
 func TestDiffRangeTrunk(t *testing.T) {

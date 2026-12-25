@@ -50,8 +50,9 @@ var (
 	tDiffTrunkOtherFar  = i18n.New("この行は %s のものです ・ J で下の段へ", "this line is of %s · J goes to the layer below")
 	tDiffTrunkOutside   = i18n.New("この行は %s の差分にないので、コメントを付けられません", "this line is not in the diff of %s, so it takes no comment")
 
-	tStackNoLine = i18n.New("%s に対応する行がありません ・ ファイルの先頭です", "%s has no line for it · this is the top of the file")
-	tStackNoFile = i18n.New("%s に %s の変更はありません", "%s does not change %s")
+	tStackNoLine   = i18n.New("%s に対応する行がありません ・ ファイルの先頭です", "%s has no line for it · this is the top of the file")
+	tStackNearLine = i18n.New("その行は %s の差分の外です ・ 前のいちばん近い行です", "that line is outside the diff of %s · this is the nearest line before it")
+	tStackNoFile   = i18n.New("%s に %s の変更はありません", "%s does not change %s")
 )
 
 // marksState are the marks read for the diff's files (diffView.marks).
@@ -60,6 +61,12 @@ type marksState struct {
 	busy  string                           // the key being read
 	gen   int                              // counts the reads ended, so that the rows are made again
 	epoch int                              // counts the reloads by hand: the marks before are read again
+	// seen counts the times the store changed under the screen, at the value of it each
+	// file's marks were read at: a layer over the open one may have a new head, which
+	// the key does not have, so the marks are read again then. Those shown stay until
+	// the new ones come.
+	seen int
+	at   map[string]int
 }
 
 type (
@@ -67,6 +74,7 @@ type (
 	marksRead struct {
 		marks readmodel.StackMarks
 		err   error
+		seen  int // marksState.seen when the read was started
 	}
 )
 
@@ -248,10 +256,11 @@ func (m *Model) marksCmd() tea.Cmd {
 	f := m.diffFile()
 	key := m.marksKey(f)
 	st := &m.dview.marks
-	if key == "" || st.got[key] != nil || st.busy == key {
+	if key == "" || st.got[key] != nil && st.at[key] == st.seen || st.busy == key {
 		return nil
 	}
 	st.busy = key
+	seen := st.seen
 	in := app.StackMarksInput{Change: m.changeID, Range: m.dview.rng.mode, Path: f.Path.String()}
 	if in.Range == "" {
 		in.Range = app.RangeAll
@@ -259,7 +268,7 @@ func (m *Model) marksCmd() tea.Cmd {
 	ctx := m.ctx
 	return func() tea.Msg {
 		marks, err := q.StackMarks(ctx, me, in)
-		return late.Of(keyTicket(key), marksRead{marks: marks, err: err})
+		return late.Of(keyTicket(key), marksRead{marks: marks, err: err, seen: seen})
 	}
 }
 
@@ -278,10 +287,10 @@ func (m *Model) gotMarks(msg marksMsg) {
 		read.marks = readmodel.StackMarks{}
 	}
 	if st.got == nil || len(st.got) > 256 {
-		st.got = map[string]*readmodel.StackMarks{}
+		st.got, st.at = map[string]*readmodel.StackMarks{}, map[string]int{}
 	}
 	mk := read.marks
-	st.got[key] = &mk
+	st.got[key], st.at[key] = &mk, read.seen
 	st.gen++
 }
 
@@ -315,10 +324,18 @@ func (m *Model) fileStackMark(f *readmodel.DiffFile) string {
 		return ""
 	}
 	if m.dview.rng.mode == app.RangeTrunk {
-		if x := stackLayerAt(s, f.Layer); x != nil && f.Layer < s.Position {
-			return stDim.Render(stackLayerRef(x))
+		x := stackLayerAt(s, f.Layer)
+		if x == nil || f.Layer >= s.Position {
+			return ""
 		}
-		return ""
+		// (A file the open layer changes too is not the lower layer's alone, even when
+		// its last commit is of the lower layer: a merge of it into this one.)
+		for i := range m.diff.Files {
+			if m.diff.Files[i].Path == f.Path {
+				return ""
+			}
+		}
+		return stDim.Render(stackLayerRef(x))
 	}
 	if mk := m.marksOf(f); mk != nil && mk.Range == app.RangeAll && len(mk.Lines) > 0 {
 		return stDim.Render(gl().UpArrow)
@@ -390,7 +407,15 @@ func (m *Model) trunkRefusal(path termsafe.Text, left bool, start, line int) str
 		return tDiffNoCommentOutside.In(l)
 	}
 	if mk := m.marksOf(m.diffFile()); mk != nil {
-		if x := stackLayerAt(s, mk.Lines[line]); x != nil && x.Position < s.Position {
+		// (The first line of the range that a layer under put says why.)
+		if start <= 0 || start > line {
+			start = line
+		}
+		for n := start; n <= line; n++ {
+			x := stackLayerAt(s, mk.Lines[n])
+			if x == nil || x.Position >= s.Position {
+				continue
+			}
 			if x.Position == s.Position-1 {
 				return tDiffTrunkOther.F(l, stackLayerRef(x), stackLayerRef(x))
 			}
@@ -492,8 +517,21 @@ func (m *Model) stackDiffWant(p *navPlace, dir int, x *readmodel.StackLayer) {
 	}
 	d.build(m)
 	p.file, p.stackFrom, p.stackUp = f.Path, stackLayerRef(here), dir > 0
-	if dir < 0 && f.OldPath != "" && !m.inRange() {
-		p.file = f.OldPath // the file as the layer under names it
+	if dir < 0 {
+		// The file as the layer under names it: the old name in the layer's own diff
+		// (the diff of a range has the range's old name).
+		old := f.OldPath
+		if m.inRange() {
+			old = ""
+			for i := range m.diff.Files {
+				if m.diff.Files[i].Path == f.Path {
+					old = m.diff.Files[i].OldPath
+				}
+			}
+		}
+		if old != "" {
+			p.file = old
+		}
 	}
 	if dir > 0 && layerShifted(x) || dir < 0 && layerShifted(here) {
 		return
@@ -546,6 +584,23 @@ func (m *Model) stackLanding(p navPlace, found bool) {
 			!p.stackUp && r.line.Kind != "del" && r.line.New == p.stackLine {
 			at = i
 			break
+		}
+	}
+	if at < 0 && p.stackLine > 0 {
+		// Outside this layer's diff: the nearest line of the diff before it.
+		for i, r := range d.rows {
+			if r.kind != rowLine {
+				continue
+			}
+			if p.stackUp && r.line.Kind != "add" && r.line.Old < p.stackLine ||
+				!p.stackUp && r.line.Kind != "del" && r.line.New < p.stackLine {
+				at = i
+			}
+		}
+		if at >= 0 {
+			d.cursor, d.anchor = at, -1
+			m.setStatus(tStackNearLine.F(m.lang, m.stackHereRef()))
+			return
 		}
 	}
 	if at < 0 {

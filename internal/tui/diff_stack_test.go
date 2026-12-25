@@ -119,7 +119,7 @@ func diffStackModel(t *testing.T, w int, o ovStackOpt) (*Model, *fakeQuery) {
 				"trunk/sort.go": {Lines: map[int]int{3: 1, 4: 1, 5: 1, 6: 1, 7: 2, 8: 2, 9: 2, 10: 2, 11: 2, 12: 2, 13: 1, 14: 1}},
 			}
 			if o.stale {
-				c.marks = map[string]readmodel.StackMarks{"trunk/sort.go": {Shifted: true}}
+				c.marks = map[string]readmodel.StackMarks{"all/sort.go": {Shifted: true}, "trunk/sort.go": {Shifted: true}}
 			}
 		case stk368:
 			c.diff.Files = []readmodel.DiffFile{sortGo368(), otherFile("list.go", 0), otherFile("list_test.go", 0)}
@@ -514,6 +514,120 @@ func TestBaseLine(t *testing.T) {
 	}
 	if got := m.baseLine("untouched.go", 5); got != 5 {
 		t.Errorf("a file the change does not touch: %d", got)
+	}
+}
+
+// The store changed under the screen (the layer over may have a new head, which the
+// screen does not know): the marks are read again, those shown staying until they come.
+func TestDiffStackMarksReadAgainWhenTheStoreChanges(t *testing.T) {
+	t.Parallel()
+	m, q := diffStackModel(t, 120, ovStackOpt{})
+	pumpMarks(m)
+	if pumpMarks(m); len(reads(q, stk366)) != 1 {
+		t.Fatalf("marks read: %v", reads(q, stk366))
+	}
+	// #368 no longer changes the lines again.
+	q.mu.Lock()
+	c, _ := q.find(stk366)
+	c.marks = map[string]readmodel.StackMarks{}
+	q.mu.Unlock()
+	m.dvKnown = true
+	navPumpMsg(m, dvMsg{v: m.dv + 1})
+	if s := screenOf(m); !strings.HasSuffix(stackLineWith(s, "sort.SliceStable"), "↑ #368") {
+		t.Errorf("the marks went before the new ones came:\n%s", s)
+	}
+	cmd := m.marksCmd()
+	if cmd == nil {
+		t.Fatal("the marks are not read again after the store changed")
+	}
+	navPump(m, cmd)
+	if s := screenOf(m); strings.Contains(stackLineWith(s, "sort.SliceStable"), "↑ #368") || strings.Contains(treeRowOf(s, "M sort.go"), "↑") {
+		t.Errorf("the old marks stay:\n%s", s)
+	}
+	if got := reads(q, stk366); len(got) != 2 || m.marksCmd() != nil {
+		t.Errorf("marks read: %v, want twice", got)
+	}
+}
+
+// J on a file the open layer renamed: the layer under has it by its old name, from the
+// diff from the trunk too.
+func TestDiffStackRenamedFile(t *testing.T) {
+	t.Parallel()
+	for _, trunk := range []bool{false, true} {
+		m, q := diffStackModel(t, 120, ovStackOpt{})
+		m.diff.Files[0].OldPath, m.diff.Files[0].Status = "order.go", "renamed"
+		for _, c := range q.changes {
+			if c.ov.ID == stk364 {
+				f := sortGoTrunk()
+				f.Path = "order.go"
+				c.diff.Files = []readmodel.DiffFile{otherFile("task.go", 0), f}
+			}
+		}
+		if trunk {
+			typ(m, "R")
+			pumpMarks(m)
+		}
+		cursorOnLine(t, m, 7, false)
+		typ(m, "J")
+		if f := m.diffFile(); m.changeID != stk364 || f == nil || f.Path != "order.go" {
+			t.Errorf("trunk %v: J on %q %+v, status %q", trunk, m.changeID, f, m.status)
+		}
+	}
+	// K: the file the layer over renamed, before a new file of the old name.
+	m, q := diffStackModel(t, 120, ovStackOpt{})
+	for _, c := range q.changes {
+		if c.ov.ID == stk368 {
+			moved := sortGo368()
+			moved.Path, moved.OldPath, moved.Status = "order.go", "sort.go", "renamed"
+			c.diff.Files = []readmodel.DiffFile{otherFile("sort.go", 0), moved}
+		}
+	}
+	cursorOnLine(t, m, 7, false)
+	typ(m, "K")
+	if f, l := m.diffFile(), cursorLine(m); m.changeID != stk368 || f == nil || f.Path != "order.go" || l.Old != 7 {
+		t.Errorf("K: on %q %+v line %+v, status %q", m.changeID, f, l, m.status)
+	}
+}
+
+// A line that is not in the diff of the layer J or K goes to: the nearest line of its
+// diff before it, and that is said.
+func TestDiffStackOutsideHunkLandsBefore(t *testing.T) {
+	t.Parallel()
+	m, q := diffStackModel(t, 120, ovStackOpt{})
+	for _, c := range q.changes {
+		if c.ov.ID == stk368 {
+			f := sortGo368()
+			f.Hunks = []readmodel.DiffHunk{{OldStart: 4, OldLines: 2, NewStart: 4, NewLines: 2,
+				Lines: []readmodel.DiffLine{dl("context", 4, 4, ""), dl("context", 5, 5, "// byDue")}}}
+			c.diff.Files = []readmodel.DiffFile{f}
+		}
+	}
+	cursorOnLine(t, m, 13, false)
+	typ(m, "K")
+	if l := cursorLine(m); m.changeID != stk368 || l.Old != 5 || m.status != "その行は #368 の差分の外です ・ 前のいちばん近い行です" {
+		t.Errorf("K: on %q %+v, status %q, want line 5", m.changeID, l, m.status)
+	}
+	if s := screenOf(m); strings.Contains(s, "から来た") {
+		t.Errorf("a line that is not the same says it came from it:\n%s", s)
+	}
+}
+
+// From the trunk: a range from a lower layer's line to the open layer's is refused for
+// the lower layer's line, and a file both layers change has no lower layer's mark.
+func TestDiffStackFromTrunkRangeAndSharedFile(t *testing.T) {
+	t.Parallel()
+	m, q := diffStackModel(t, 120, ovStackOpt{})
+	q.mu.Lock()
+	c, _ := q.find(stk366)
+	c.trunk.Files[1].Layer = 1 // sort_test.go: its last commit is #364's (a merge of it)
+	q.mu.Unlock()
+	typ(m, "R")
+	pumpMarks(m)
+	if l := treeRowOf(screenOf(m), "M sort_test.go"); l == "" || strings.Contains(l, "#364") {
+		t.Errorf("a file this layer changes too: %q", l)
+	}
+	if got := m.trunkRefusal("sort.go", false, 2, 7); got != "この行は #364 のものです ・ J で #364 へ" {
+		t.Errorf("a range from #364's line: %q", got)
 	}
 }
 

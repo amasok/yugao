@@ -241,8 +241,9 @@ func (q *Query) StackMarks(ctx context.Context, _ actor.Actor, in StackMarksInpu
 			return out, nil
 		}
 		// The layer over this one starts at this one's head: its diff's old lines are
-		// this head's lines.
-		if up.shifted() || !(up.change.UnderOID == head || up.change.UnderOID == "" && up.change.BaseOID == head) {
+		// this head's lines. No mark either while this layer is to be stacked again on
+		// the one under it: its diff may have the lower layer's changes then (tasks 5.5).
+		if a.here.shifted() || up.shifted() || !(up.change.UnderOID == head || up.change.UnderOID == "" && up.change.BaseOID == head) {
 			out.Shifted = true
 			return out, nil
 		}
