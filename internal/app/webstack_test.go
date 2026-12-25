@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The layers of a GitHub stack picked in the browser (openspec/changes/stacked-prs design.md
+// The layers of a GitHub stack picked in the browser (openspec/changes/archive/2026-12-25-stacked-prs design.md
 // 12 章の C).
 
 // pickStack is a stack of four, the lowest three of which may go in and two do, each with a

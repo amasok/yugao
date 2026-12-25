@@ -1,6 +1,6 @@
 package tui
 
-// The artifacts of a pull request (#387, openspec/changes/pr-artifacts design-tui.md): the
+// The artifacts of a pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-tui.md): the
 // overview's a opens their list, enter one's body (artifact_view.go). They are the copies
 // the sync made; the screens read GitHub for nothing. Every text of them came from GitHub
 // through readmodel (termsafe.Text): the writer's mark is drawn from the store's columns,

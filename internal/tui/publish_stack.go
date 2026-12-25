@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to publish several layers of a stack by one approval (openspec/changes/stacked-prs
+// The screen to publish several layers of a stack by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 6 章): the order beside what the layer chosen sends, which is the screen to
 // publish it alone (publish.go), with its keys. y approves once each of them was looked at.
 

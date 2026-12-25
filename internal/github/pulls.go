@@ -353,7 +353,7 @@ const pullRequestsOfHeadQuery = `query PullRequestsOfHead($o: String!, $n: Strin
 // branch of the same name, which anyone may open, are not among them and cannot crowd
 // the repository's own out of the page. A branch that is gone has none (an open pull
 // request always has its branch). It is what a merge asks before it
-// goes into a branch that is itself a pull request's head (openspec/changes/stacked-prs
+// goes into a branch that is itself a pull request's head (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 2 章). It reads only.
 func (c *Client) PullRequestsOfHead(ctx context.Context, owner, name, head string) (HeadPulls, error) {
 	if !ValidRepo(owner, name) || !ValidRef(head) {

@@ -68,7 +68,7 @@ var selectorRules = []selectorRule{
 		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
 	{pkg: "", names: []string{"ApproveEdit"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a rewrite (the user)"},
-	// openspec/changes/pr-artifacts design-write.md 4〜6 章: only the sender puts an artifact,
+	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜6 章: only the sender puts an artifact,
 	// and only the TUI opens its screen, approves it, sends it again and throws it away.
 	{pkg: "internal/github", names: []string{"PutArtifact", "ArtifactPull"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},

@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The stacks on the dashboard (openspec/changes/stacked-prs design-tui.md 2・10 章): the
+// The stacks on the dashboard (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 2・10 章): the
 // pictures of the design, drawn from the stores' layers and GitHub's lists.
 
 const (

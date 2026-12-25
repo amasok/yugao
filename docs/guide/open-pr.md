@@ -35,6 +35,8 @@ push ✓ → PR の作成 ✓ #13 https://github.com/…
 
 出した PR は `o` でブラウザに開けます。手元のコメントは PR に載りません。
 
+ほかの変更の上に積んだ変更で、下の PR がまだなら、`P` は下の段から順にいっしょに出す画面になります。[積んだ PR を扱う](stacked-prs.md#3-まとめて-pr-を出す)を見てください。
+
 ## 4. PR に文書を付ける (要るときだけ)
 
 テストの報告や設計のメモを、PR の横に置く文書 (artifact) として付けられます。GitHub の Feature preview で Pull Request Artifacts を有効にしておきます。

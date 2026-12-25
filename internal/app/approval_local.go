@@ -38,7 +38,7 @@ type approvalLocal struct {
 	fix FixGit
 	// below is the layer under the change that the same approval publishes first (nil: the
 	// base is a branch GitHub has): the base is its head, not the remote-tracking branch
-	// (openspec/changes/stacked-prs design-github.md 4.1).
+	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.1).
 	below *layerBelow
 }
 

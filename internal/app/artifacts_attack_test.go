@@ -13,7 +13,7 @@ import (
 )
 
 // The pull request's artifacts against what an agent must not get, and against a clock and
-// syncs that do not behave (openspec/changes/pr-artifacts design.md 2・5 章).
+// syncs that do not behave (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2・5 章).
 
 // Nothing of an artifact that changed after it was handed reaches the agent, whichever of
 // its name, type or body changed; nor the words of the failure or of the error.

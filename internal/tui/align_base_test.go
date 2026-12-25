@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screen align_base (#367, openspec/changes/stacked-prs design-tui.md 8 章), on the
+// The screen align_base (#367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章), on the
 // fakes: b opens it on GitHub's reading when the base moved, y aligns, c copies the
 // commands, and b says there is nothing to do otherwise.
 

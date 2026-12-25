@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on a base GitHub changed (#367, openspec/changes/stacked-prs design-base.md 3 章):
+// Attacks on a base GitHub changed (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章):
 // each kind of operation, on its own, with the earlier ones of its approval already sent.
 // The sender stops at the first operation it throws away, so a base moved before the first
 // send only ever exercises the first one's check.

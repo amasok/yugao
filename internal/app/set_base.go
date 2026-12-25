@@ -10,7 +10,7 @@ import (
 )
 
 // Changing the base of a change before its pull request, and starting a change on another
-// (openspec/changes/stacked-prs design-local.md 2 章, design.md 12 章 A).
+// (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章, design.md 12 章 A).
 
 var (
 	tSetBaseUnfinished = i18n.New("承認した操作が終わっていないので、base を変えられません。送り終えるか、ユーザーが捨ててから変えます",

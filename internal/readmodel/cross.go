@@ -109,7 +109,7 @@ type CrossRepo struct {
 	ReviewsFailed bool                  `json:"-"`
 	ReviewsMore   bool                  `json:"-"`
 	// StackEntries are the layers the store gives for joining the stacks (stack.go,
-	// openspec/changes/stacked-prs design.md 2.1): its live changes and those merged within
+	// openspec/changes/archive/2026-12-25-stacked-prs design.md 2.1): its live changes and those merged within
 	// review.MergedShown. StackRepos joins them, with GitHub's lists when they were read.
 	StackEntries []StackEntry `json:"-"`
 }

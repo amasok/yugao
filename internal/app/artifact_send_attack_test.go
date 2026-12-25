@@ -14,7 +14,7 @@ import (
 )
 
 // Putting an artifact under what happens at the same time, after a change is closed, and
-// for the writers who may not (#387, openspec/changes/pr-artifacts design-write.md 4〜7 章).
+// for the writers who may not (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7 章).
 
 // artHook is the hub with something done while an artifact is looked for, or put.
 type artHook struct {

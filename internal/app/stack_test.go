@@ -12,7 +12,7 @@ import (
 )
 
 // The lower layer's head a change records, and why a layer is to be stacked again
-// (openspec/changes/stacked-prs design.md 3.1), on the fake git of the refresh's tests:
+// (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1), on the fake git of the refresh's tests:
 // feat/x on main (the fixture's change), and feat/y on feat/x.
 
 type stackFix struct {

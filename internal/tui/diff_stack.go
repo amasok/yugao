@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
-// The diff of a layer of a stack (openspec/changes/stacked-prs design-local.md 1 章,
+// The diff of a layer of a stack (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 1 章,
 // design-tui.md 5 章): its range in the heading ("this layer only", and "from the trunk"
 // that R goes to), the marks right of its lines (↑ #n: the layer over changes the line
 // again; #n: the layer that put the line, from the trunk) read behind the screen for the

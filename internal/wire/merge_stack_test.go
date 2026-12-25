@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The merge of the pull requests of a GitHub stack (openspec/changes/stacked-prs
+// The merge of the pull requests of a GitHub stack (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3 章), through the real store and git and the fake GitHub, whose merges
 // end when the test says so.
 

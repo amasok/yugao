@@ -158,7 +158,7 @@ var screenKinds = []screenKind{
 		put:  func(in *readmodel.ApprovalScreenIn, pv *readmodel.AlignBasePreview) { in.Align = pv },
 		seen: nil, // aligned from its own screen
 	}),
-	// An artifact put on one's own pull request (#387, openspec/changes/pr-artifacts
+	// An artifact put on one's own pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 	// design-write.md 5 章): in no group and not in the browser, so approved alone in the
 	// TUI only. Its proposal is thrown away on the artifacts' screen, not with a group.
 	kindOf(screenRow[readmodel.ArtifactPreview]{
@@ -172,7 +172,7 @@ var screenKinds = []screenKind{
 
 // ErrArtifactByName is the screen that puts an artifact asked for by its change alone: it
 // is of one proposal, opened by the proposal's name from the artifacts' screen
-// (openspec/changes/pr-artifacts design-write.md 4 章), never by the entry the other kinds
+// (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章), never by the entry the other kinds
 // share.
 var ErrArtifactByName = i18n.Errorf(tArtifactByName)
 

@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of the screen align_base (#367, openspec/changes/stacked-prs design-tui.md 8 章).
+// The texts of the screen align_base (#367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章).
 var (
 	tAlignNothing = i18n.New("b: することはありません (GitHub の base は記録と合っています)", "b: nothing to do (GitHub's base is the one recorded)")
 	tAlignKind    = i18n.New("base を合わせる", "align the base")

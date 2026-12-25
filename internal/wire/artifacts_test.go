@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The artifacts end to end (openspec/changes/pr-artifacts design.md 2・5 章): a pull
+// The artifacts end to end (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2・5 章): a pull
 // request with artifacts on the fake GitHub, synced by the TUI and by the MCP server, read
 // by the user and by the agent.
 

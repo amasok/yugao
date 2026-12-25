@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The lines of a stack without --json (openspec/changes/stacked-prs design.md 3.3): where
+// The lines of a stack without --json (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.3): where
 // the change is in it, and what to do next. The words are made here from the kinds: the
 // type has none.
 var (

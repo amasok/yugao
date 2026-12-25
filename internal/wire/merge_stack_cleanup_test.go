@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// The cleanup after the merge of a GitHub stack (openspec/changes/stacked-prs
+// The cleanup after the merge of a GitHub stack (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3.5): each layer's own, and none before every layer is in.
 
 var layerBranch = []string{"feat/x", "feat/y", "feat/z"}

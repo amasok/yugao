@@ -168,7 +168,7 @@ func (m *Model) setRange(mode string) tea.Cmd {
 
 // nextRange is the range R goes to: the whole change → since the last hand-off → since the
 // last sending → from the trunk (a layer of a stack with a layer under it,
-// openspec/changes/stacked-prs design-tui.md 1 章) → the whole change, without those the
+// openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 1 章) → the whole change, without those the
 // change has not.
 func (m *Model) nextRange() string {
 	mode := m.dview.rng.mode

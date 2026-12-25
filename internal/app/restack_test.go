@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Stacking layers again (openspec/changes/stacked-prs design-tui.md 7 章, tasks 6.1・6.6)
+// Stacking layers again (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 7 章, tasks 6.1・6.6)
 // on stackFix's stack: what Query.Restack tells, and the commands it makes. It only
 // reads.
 
@@ -181,9 +181,10 @@ func TestRestackPushExpectsGitHubsHead(t *testing.T) {
 		want := []string{
 			"git rebase --onto 'feat/x' '" + x + "' 'feat/y'",
 			"git rebase --onto 'feat/y' '" + f.yOID + "' 'feat/z'",
-			"git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'",
 		}
-		if !reflect.DeepEqual(r.Commands, want) || r.Push != want[2] || len(r.Steps) != 2 || r.Steps[0].GitHubOID != ghY || r.Steps[1].GitHubOID != "" {
+		// (The push is told apart: who runs the commands in turn does not push.)
+		push := "git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'"
+		if !reflect.DeepEqual(r.Commands, want) || r.Push != push ||len(r.Steps) != 2 || r.Steps[0].GitHubOID != ghY || r.Steps[1].GitHubOID != "" {
 			t.Errorf("seen from %s:\n got %q\nwant %q\nsteps %+v", id, r.Commands, want, r.Steps)
 		}
 	}
@@ -195,7 +196,7 @@ func TestRestackPushExpectsGitHubsHead(t *testing.T) {
 	}
 	// A head on GitHub that is no object id is not pushed, and is in no command.
 	f.pullOf(t, f.z.ID, 13, review.PROpen, "$(reboot)")
-	if r := f.restack(t, f.y.ID); r.Push != "git push '--force-with-lease=refs/heads/feat/y:"+ghY+"' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'" || len(r.Commands) != 3 ||
+	if r := f.restack(t, f.y.ID); r.Push != "git push '--force-with-lease=refs/heads/feat/y:"+ghY+"' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'" || len(r.Commands) != 2 ||
 		strings.Contains(strings.Join(r.Commands, "\n"), "reboot") {
 		t.Errorf("a bad head: push %q, commands %q", r.Push, r.Commands)
 	}
@@ -332,15 +333,16 @@ func TestRestackQuotesBranchNames(t *testing.T) {
 	gh := f.git.oid(odd)
 	f.pullOf(t, f.y.ID, 12, review.PROpen, gh)
 	r := f.restack(t, f.y.ID)
-	if len(r.Commands) != 2 {
-		t.Fatalf("commands = %q", r.Commands)
+	cmds := append(r.Commands, r.Push)
+	if len(cmds) != 2 {
+		t.Fatalf("commands = %q", cmds)
 	}
 	for i, want := range [][]string{
 		{"git", "rebase", "--onto", "feat/x", x, odd},
 		{"git", "push", "--force-with-lease=refs/heads/" + odd + ":" + gh, "origin", "refs/heads/" + odd + ":refs/heads/" + odd},
 	} {
-		if got, ok := shWords(r.Commands[i]); !ok || !reflect.DeepEqual(got, want) {
-			t.Errorf("command %d: %q\n is read as %q (all quoted: %v)\nwant %q", i, r.Commands[i], got, ok, want)
+		if got, ok := shWords(cmds[i]); !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("command %d: %q\n is read as %q (all quoted: %v)\nwant %q", i, cmds[i], got, ok, want)
 		}
 	}
 	// A name with a space, as a store someone else wrote may have: no command.
@@ -433,7 +435,7 @@ func TestRestackOnlyReads(t *testing.T) {
 	}
 	before, v0, y0 := branches(), version(), f.change(t, f.y.ID)
 	for _, id := range []review.ChangeID{f.c.ID, f.y.ID, f.z.ID} {
-		if r := f.restack(t, id); id != f.c.ID && len(r.Commands) != 3 {
+		if r := f.restack(t, id); id != f.c.ID && (len(r.Commands) != 2 || r.Push == "") {
 			t.Errorf("%s: commands %q", id, r.Commands)
 		}
 	}

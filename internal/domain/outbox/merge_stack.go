@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The merge of several pull requests of GitHub's stack at once (openspec/changes/stacked-prs
+// The merge of several pull requests of GitHub's stack at once (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3 章): one operation, approved once, of the changes of all its layers. All
 // of what GitHub had is approved (the stack's number, its base, each layer's pull request,
 // branch and head) and compared with GitHub again before it is asked; what came of it is

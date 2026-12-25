@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on handing artifacts (openspec/changes/pr-artifacts design.md 5 章): nothing of
+// Attacks on handing artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章): nothing of
 // an artifact that is not handed as it is now reaches an agent's side.
 
 // theirArt is another person's artifact whose name, body and login all carry mark.

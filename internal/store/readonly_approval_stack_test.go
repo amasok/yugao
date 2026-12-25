@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The merge of a stack (openspec/changes/stacked-prs design-github.md 3.2) is the latest
+// The merge of a stack (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.2) is the latest
 // approval of every change it is of, and blocks each while GitHub is at it; a row of
 // outbox_layers its payload does not say is none.
 func TestApprovalCandidatesOfAStacksMerge(t *testing.T) {

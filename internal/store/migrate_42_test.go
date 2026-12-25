@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 42 (#368, openspec/changes/stacked-prs design-github.md 4.2): outbox made again
+// Migration 42 (#368, openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.2): outbox made again
 // with the kinds publish_stack. Every row and column stays as it was written (the bytes of
 // the payloads, the fingerprints, the signatures, what a waiting merge was asked as), and so
 // do outbox_layers, the indexes and the other rules.

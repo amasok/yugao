@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the screens of the base (openspec/changes/stacked-prs design-tui.md 11 章):
+// Attacks on the screens of the base (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 11 章):
 // sizes and languages, keys while reading and writing, and answers that come late.
 
 // longBases are five layers under a head, none in yugao, with names and titles longer

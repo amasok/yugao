@@ -18,7 +18,7 @@ import (
 // and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章)
 // written when none is asked for. Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章)
 // adds the kind edit_pr; version 1 leaves those items out, counted in Hidden. Version 3
-// (#387, openspec/changes/pr-artifacts design-write.md 8 章) adds the kind artifact_pr, one
+// (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章) adds the kind artifact_pr, one
 // item a change; versions 1 and 2 leave it out, counted in Hidden.
 const ApprovalListSchemaVersion = ApprovalSchemaVersion
 

@@ -13,7 +13,7 @@ import (
 
 // A base GitHub changed (#367) and what reached GitHub before, what cannot be read, the
 // publish's review request, another person's push meanwhile, and the events
-// (openspec/changes/stacked-prs design-base.md 3 章).
+// (openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章).
 
 // A push that reached before its answer was lost is recorded done, not thrown away, though
 // the base moved since: only what did not reach is thrown away.

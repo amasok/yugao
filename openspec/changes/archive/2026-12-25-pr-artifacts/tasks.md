@@ -11,8 +11,8 @@
 
 ## 0. 本物の GitHub で確かめる (design.md 9 章。小)
 
-- [ ] 0.1 リーダーがユーザーに確かめてから、確認用のリポジトリの PR で、design.md 9 章の 13 項目を確かめる (ふだんのリポジトリでは行わない)
-- [ ] 0.2 結果を design.md 9 章に書き、違っていた所 (`Mine` の決め方・本文の比べ方・`o` の URL・結ぶコミット) の設計を直す。直しが大きければ、もう一度ユーザーに見せる
+- [x] 0.1 リーダーがユーザーに確かめてから、確認用のリポジトリの PR で、design.md 9 章の 13 項目を確かめる (ふだんのリポジトリでは行わない)
+- [x] 0.2 結果を design.md 9 章に書き、違っていた所 (`Mine` の決め方・本文の比べ方・`o` の URL・結ぶコミット) の設計を直す。直しが大きければ、もう一度ユーザーに見せる
 
 ## 1. 読む土台 (design.md 2・3・5〜7 章。中)
 
@@ -75,6 +75,6 @@
 - [x] 5.4 `internal/tui/artifact_confirm.go` (`confirm_kinds.go` の表に足す。名前を受け取る入り口): 確かめの画面・開かないわけ・`y`/`e`/`d`/`m`/`x`、案の行の状態 (⏸・✗) と承認し直し、済んだ知らせ。ダッシュボードの承認待ち・`open_in_tui` からは artifacts の画面を開く
 - [x] 5.5 テスト: design-write.md 9 章の「承認と送り出し」。照合を 1 つずつ外すと落ちること (`/mutation`)
 - [x] 5.6 文書: `docs/tui.md`・`docs/guide/`・`docs/troubleshooting.md` (preview を有効にしていないとき) と英語版
-- [ ] 5.7 仕上げ: archive と `npm run -s spec:validate`
+- [x] 5.7 仕上げ: archive と `npm run -s spec:validate`
 
 終わり: 承認した案だけが、自分の PR に 1 回だけ届く。承認の後に head・GitHub の artifact・案が変わると届かない。

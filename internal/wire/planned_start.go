@@ -43,7 +43,7 @@ func (c *CrossServices) OpenPlannedOn(ctx context.Context, key, dir, branch, bas
 	return Open(ctx, rdir, append([]Option{WithEnv(c.env), WithCommonDir(common), mode}, opts...)...)
 }
 
-// PlannedBases are what the planned branch may be stacked on (openspec/changes/stacked-prs
+// PlannedBases are what the planned branch may be stacked on (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 2 章), the worktree looked at again first: git is asked only, and no
 // store is opened or made. entries are the repository's layers as the view has them.
 func (c *CrossServices) PlannedBases(ctx context.Context, key, dir, branch string, entries []readmodel.StackEntry) (readmodel.BaseChoices, error) {

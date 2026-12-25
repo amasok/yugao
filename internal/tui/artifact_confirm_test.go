@@ -19,7 +19,7 @@ import (
 )
 
 // The confirmation screen that puts an artifact, and what the artifacts' list does of an
-// approval not finished, on the fakes (openspec/changes/pr-artifacts design-write.md 4・7 章,
+// approval not finished, on the fakes (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・7 章,
 // tasks.md 5.4).
 
 // fakePutter is Options.Publish for the artifacts: it opens the screen of the fake's

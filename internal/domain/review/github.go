@@ -371,7 +371,7 @@ func (e *BranchChangedError) Localize(l i18n.Lang) string {
 var ErrOtherPR = i18n.Errorf(tOtherPR)
 
 // ErrBaseMoved is a change whose pull request's base GitHub changed since it was linked
-// (#367, openspec/changes/stacked-prs design-base.md 3 章): nothing is prepared or sent for it.
+// (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章): nothing is prepared or sent for it.
 var ErrBaseMoved = i18n.Errorf(tBaseMoved)
 
 // BaseDiffers reports whether github, the base GitHub gives for a pull request, is another
@@ -467,7 +467,7 @@ type PRRead struct {
 	// sync): what was written here after it may not be in the reading.
 	LocalStart time.Time
 	// Stack is GitHub's stack the pull request is in (zero: none): the sync writes it on
-	// the change (openspec/changes/stacked-prs design.md 3.1).
+	// the change (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1).
 	Stack        StackRef
 	Snapshot     PRSnapshot // without ChangeID and SyncedAt
 	Threads      []GHThreadRead

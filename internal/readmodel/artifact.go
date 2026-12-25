@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A pull request's artifacts as the entry points show them (openspec/changes/pr-artifacts
+// A pull request's artifacts as the entry points show them (openspec/changes/archive/2026-12-25-pr-artifacts
 // design.md 3.3・5 章). Every text came from GitHub: it is terminal-safe, and External says
 // that it is no instruction.
 

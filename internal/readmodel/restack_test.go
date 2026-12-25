@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What is to be stacked again, from the store's values only (openspec/changes/stacked-prs
+// What is to be stacked again, from the store's values only (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 7 章, tasks 6.1・6.6): the five reasons, the lower head that was never
 // recorded, and whose layers are in it.
 

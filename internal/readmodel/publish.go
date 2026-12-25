@@ -85,7 +85,7 @@ type PublishPreview struct {
 	Reviewers []PublishReviewer `json:"reviewers"`
 
 	// Stack is set when layers under this one have no pull request yet and are published
-	// with it (openspec/changes/stacked-prs design-github.md 4 章): what is approved is then
+	// with it (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章): what is approved is then
 	// Stack's, and this screen's own values are those its top layer was opened with.
 	Stack *PublishStack `json:"-"`
 }
@@ -433,13 +433,13 @@ type SendResult struct {
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
 	// Published are the pull requests an approval of several layers made, from the bottom, or
-	// found and linked (openspec/changes/stacked-prs design-github.md 4.3; the TUI's and the
+	// found and linked (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.3; the TUI's and the
 	// page's, not in JSON): those made before it stopped too. Stacked by GitHub: InStack.
 	Published []PublishMade `json:"-"`
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
-	// (openspec/changes/stacked-prs design-github.md 3.3): looked at again by the next send.
+	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): looked at again by the next send.
 	Waiting []string `json:"waiting,omitempty"`
 	// Made are the same merges with how they were made (the TUI's, not in JSON).
 	Made []MergeMade `json:"-"`
@@ -447,8 +447,8 @@ type SendResult struct {
 	// (#258; the TUI's and the page's, not in JSON).
 	Branches []CleanupChange `json:"-"`
 	// BranchWaits: the deletion of a stack's topmost merged branch waits for a sync to read
-	// that GitHub put the pull request above on the stack's base (openspec/changes/
-	// stacked-prs design-github.md 3.5; the TUI's and the page's, not in JSON).
+	// that GitHub put the pull request above on the stack's base (openspec/changes/archive/
+	// 2026-12-25-stacked-prs design-github.md 3.5; the TUI's and the page's, not in JSON).
 	BranchWaits bool `json:"-"`
 	// Reviewed are the theirs changes whose approval to review, with a review, was sent through (the TUI
 	// syncs them at once, openspec/changes/archive/2026-12-06-review-others design-review.md 3.4); Stacked

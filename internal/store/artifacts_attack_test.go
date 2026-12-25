@@ -10,7 +10,7 @@ import (
 )
 
 // The artifacts' rows against another change, a reading that must not be taken, and rows
-// written from outside (openspec/changes/pr-artifacts design.md 3 章).
+// written from outside (openspec/changes/archive/2026-12-25-pr-artifacts design.md 3 章).
 
 // A complete reading of one change, even an empty one, leaves another change's copies and
 // handing alone, and handing by another change's id finds nothing.

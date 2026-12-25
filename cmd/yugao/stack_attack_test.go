@@ -11,7 +11,7 @@ import (
 )
 
 // A lower layer rewritten: `review show` and `status` say the same reason
-// (openspec/changes/stacked-prs tasks.md 3: the same from every entry).
+// (openspec/changes/archive/2026-12-25-stacked-prs tasks.md 3: the same from every entry).
 func TestStackStaleSameAttack(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")

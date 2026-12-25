@@ -8,7 +8,7 @@ import (
 )
 
 // Taking the base GitHub changed a pull request to as the change's (#367,
-// openspec/changes/stacked-prs design-base.md 4 章): what the user's approval is made on.
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 4 章): what the user's approval is made on.
 
 // AlignSeen are the values an approval of aligning the base is made on (design-base.md 4
 // 章の 3): the pull request as GitHub was read again, the change in the store, and who

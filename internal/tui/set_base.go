@@ -9,8 +9,8 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Changing the base of one's own change before its pull request (openspec/changes/
-// stacked-prs design-local.md 2 章, design-tui.md 11 章): what b opens (baseKey) when
+// Changing the base of one's own change before its pull request (openspec/changes/archive/
+// 2026-12-25-stacked-prs design-local.md 2 章, design-tui.md 11 章): what b opens (baseKey) when
 // nothing else is to be done of the base. The bases and how the layers would stand are
 // shown, and y changes it: nothing is sent to GitHub, and git is not written.
 

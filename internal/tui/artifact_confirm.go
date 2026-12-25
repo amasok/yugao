@@ -1,7 +1,7 @@
 package tui
 
 // The confirmation screen that puts one artifact on one's own pull request (#387,
-// openspec/changes/pr-artifacts design-write.md 4 章): enter on a proposal of the
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章): enter on a proposal of the
 // artifacts' list opens it on what PrepareArtifact read on GitHub. y approves and sends, e
 // edits the proposal (it becomes the user's), d shows the difference or the whole, m draws
 // the body here, x discards the proposal. When it does not open it says every reason, the

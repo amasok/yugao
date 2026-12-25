@@ -34,7 +34,7 @@ func nextOf(t *testing.T, entries []StackEntry, n int) StackNext {
 	return s.Next
 }
 
-// What to do next, in its order (openspec/changes/stacked-prs design.md 3.2): each case
+// What to do next, in its order (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.2): each case
 // is the one before with the earlier reason taken away.
 func TestStackNextOrder(t *testing.T) {
 	t.Parallel()

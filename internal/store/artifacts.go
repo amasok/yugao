@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The artifacts of a change's pull request (openspec/changes/pr-artifacts design.md 3 章):
+// The artifacts of a change's pull request (openspec/changes/archive/2026-12-25-pr-artifacts design.md 3 章):
 // the copies the sync writes, the mark of those the user handed to the agent, and how the
 // last reading ended. Only the sync writes the copies; a row not of its form (written from
 // outside) is left out when read.

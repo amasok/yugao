@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// [github] artifacts = false (#387, openspec/changes/pr-artifacts design.md 2 章) reaches
+// [github] artifacts = false (#387, openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章) reaches
 // every reader of the approvals: the CLI's in and outside the repository, the MCP server's
 // of its own repository and of another, and the cross-repository web's.
 func TestApprovalReadersWithoutArtifacts(t *testing.T) {

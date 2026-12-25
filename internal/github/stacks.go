@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The making of a stack (openspec/changes/stacked-prs design-github.md 1.2・4.3): GraphQL has
+// The making of a stack (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 1.2・4.3): GraphQL has
 // no mutation for it. Only internal/ghsync calls MakeStack and AddToStack (archtest). What
 // came of either is not taken from its answer: the caller reads the stack (StackPulls).
 

@@ -201,7 +201,7 @@ func (ms *mergeView) cleanLines(l i18n.Lang, w int) (out []string, at int) {
 // cleanLayersW is the width of a row's words of the layers of a stack: with how many.
 const cleanLayersW = 30
 
-// cleanLayersRow is row x of the cleanup of a stack's layers (openspec/changes/stacked-prs
+// cleanLayersRow is row x of the cleanup of a stack's layers (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 9 章): what goes of every layer, chosen together, and under it what stays
 // and why, by its layer's number.
 func (ms *mergeView) cleanLayersRow(l i18n.Lang, x readmodel.CleanupLine, w int) []string {

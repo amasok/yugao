@@ -10,7 +10,7 @@ import (
 )
 
 // The confirmation screen on a narrow terminal, and the artifacts of a closed change (#387,
-// openspec/changes/pr-artifacts design-write.md 4・7 章).
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・7 章).
 
 // On a narrow terminal no line of the screen, opened or not, is wider than it, and a long
 // body is not approved before its end was on show.

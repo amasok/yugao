@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen of stacking layers again and what b opens (openspec/changes/stacked-prs
+// The screen of stacking layers again and what b opens (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 1・7 章, tasks 6.2), on the fakes: ovStackQuery's #366, to be stacked again
 // on #364.
 
@@ -48,7 +48,6 @@ func (q *fakeQuery) Restack(_ context.Context, viewer actor.Actor, ref string) (
 		names += " 'refs/heads/" + l.Head.String() + ":refs/heads/" + l.Head.String() + "'"
 	}
 	r.Push = "git push" + leases + " 'origin'" + names
-	r.Commands = append(r.Commands, r.Push)
 	if first := s.Restack.Layers[0]; first.Position > 1 {
 		lo := stackLayerAt(s, first.Position-1)
 		r.Lower = &readmodel.RestackLower{Position: lo.Position, Number: lo.Number, Head: lo.Head, From: first.UnderOID, To: stackOID("a")}

@@ -15,7 +15,7 @@ import (
 )
 
 // What a change may be stacked on, changing its base before its pull request, and starting
-// layers together (openspec/changes/stacked-prs tasks 7), on the fake git: main, feat/x (a
+// layers together (openspec/changes/archive/2026-12-25-stacked-prs tasks 7), on the fake git: main, feat/x (a
 // change), feat/y (a change on it), and what the tests put over them.
 
 // branchOn makes branch with one commit on on's head.

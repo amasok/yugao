@@ -14,7 +14,7 @@ import (
 )
 
 // The approval that puts an artifact (artifact_pr, #387) beside the others
-// (openspec/changes/pr-artifacts design-write.md 4・5・8 章, tasks.md 4.5〜4.7): its
+// (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・5・8 章, tasks.md 4.5〜4.7): its
 // operations and the other approvals' hold each other back only while one is being sent or
 // ready to be sent. Nothing makes one yet, so the rows are written into the store here as
 // the store takes them (not signed with the key: the sender would not send them).

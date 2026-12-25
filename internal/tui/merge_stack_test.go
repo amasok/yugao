@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to merge the layers of a GitHub stack (openspec/changes/stacked-prs
+// The screen to merge the layers of a GitHub stack (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 9 章, tasks.md 8a.6), and waiting for GitHub after y.
 
 // stackPV is the design's example: #364 and #366 go in, #368 stays.

@@ -2,7 +2,7 @@ package review
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The base of a change before its pull request (openspec/changes/stacked-prs
+// The base of a change before its pull request (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 2 章): what it may be stacked on, and when it may be changed.
 
 // BranchTip is the head of a branch as git lists it: a local one, or a remote's as last

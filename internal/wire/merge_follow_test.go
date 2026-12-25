@@ -13,7 +13,7 @@ import (
 )
 
 // Waiting for the merge of a GitHub stack (app.Publish.FollowMerges,
-// openspec/changes/stacked-prs design-github.md 3.3): the looks, when it ends, and that
+// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): the looks, when it ends, and that
 // other changes are sent meanwhile. No test waits by the clock.
 
 // waits are the pauses f's use cases ask for; at runs what the test does in the nth.

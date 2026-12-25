@@ -11,7 +11,7 @@ import (
 )
 
 // Tips lists the branches in a commit's history, the ones checked out marked, with the
-// remote's as last fetched (openspec/changes/stacked-prs design-local.md 2 章).
+// remote's as last fetched (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章).
 func TestTips(t *testing.T) {
 	t.Parallel()
 	r := gitfixture.New(t)

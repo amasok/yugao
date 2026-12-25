@@ -37,7 +37,7 @@ type WebPicks struct {
 	Method   string // merge_pr
 	Draft    *bool  // publish_pr
 	Task     *bool  // publish_pr: the Asana task's link at the body's end
-	// Of several layers published at once (openspec/changes/stacked-prs design-tui.md 6 章):
+	// Of several layers published at once (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 6 章):
 	// Publish are the picks of each, by its change, and Stack whether they are put in a
 	// GitHub stack.
 	Publish map[string]WebPicks

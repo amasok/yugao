@@ -78,7 +78,7 @@ var (
 // operation of another approval is not finished; sending, a rewrite is pending or being
 // sent; again, a rewrite is held or failed (the approval discards it). An operation that
 // puts an artifact (not in s.all) is another approval's only while it is pending or being
-// sent: held or failed, it stops no rewrite (openspec/changes/pr-artifacts design-write.md
+// sent: held or failed, it stops no rewrite (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md
 // 4 章).
 func editOps(s opsState) (again, others, sending bool) {
 	for _, o := range s.artifacts {

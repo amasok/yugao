@@ -1,6 +1,6 @@
 package tui
 
-// One artifact's body (openspec/changes/pr-artifacts design-tui.md 4.3・4.4). Markdown is
+// One artifact's body (openspec/changes/archive/2026-12-25-pr-artifacts design-tui.md 4.3・4.4). Markdown is
 // drawn as another person's comment is: through termsafe, then mdrender, its links as
 // text ⟨URL⟩, its images not fetched, its HTML comments hidden and counted, m for the raw
 // text. HTML and a type yugao does not know are never drawn: their source's characters,

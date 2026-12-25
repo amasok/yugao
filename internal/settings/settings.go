@@ -211,7 +211,7 @@ type MergeConfig struct {
 // GitHubConfig is [github].
 type GitHubConfig struct {
 	// Artifacts is whether a sync reads the pull request's artifacts (GitHub's REST API, in
-	// public preview; openspec/changes/pr-artifacts design.md 2 章). nil (not set) is true;
+	// public preview; openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章). nil (not set) is true;
 	// false asks nothing and shows no artifacts anywhere.
 	Artifacts *bool `toml:"artifacts"`
 }

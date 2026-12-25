@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The pull request's artifacts (openspec/changes/pr-artifacts design.md 2・5 章): the sync
+// The pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2・5 章): the sync
 // copies them, and an agent reads its user's own and those handed to it, no others.
 
 const artViewer = 1001 // the database id of the account that reads (me)

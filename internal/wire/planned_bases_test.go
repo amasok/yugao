@@ -11,8 +11,8 @@ import (
 )
 
 // The bases of a planned branch made on another worktree's, read before any store is
-// opened, and the two started together from the screen's answer (openspec/changes/
-// stacked-prs tasks 7.1・7.2). A repository with no store gets none by the reading.
+// opened, and the two started together from the screen's answer (openspec/changes/archive/
+// 2026-12-25-stacked-prs tasks 7.1・7.2). A repository with no store gets none by the reading.
 func TestPlannedBasesAndStart(t *testing.T) {
 	t.Parallel()
 	f, cs := plannedCross(t)

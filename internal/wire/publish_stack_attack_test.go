@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on the publishing of several layers by one approval (openspec/changes/stacked-prs
+// Attacks on the publishing of several layers by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 4 章): tampering, faults of the stack's REST, two sends at once, a
 // process that ended halfway, and approving again halfway.
 

@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The merge of a GitHub stack approved in the browser (openspec/changes/stacked-prs design.md
+// The merge of a GitHub stack approved in the browser (openspec/changes/archive/2026-12-25-stacked-prs design.md
 // 12 章の C), through the real store and git and the fake GitHub.
 
 // stackWeb is a stack of three pull requests of the user's: #1 (feat/x, into main), #2

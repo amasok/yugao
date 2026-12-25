@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Stacking layers again on a lower layer that changed (openspec/changes/stacked-prs
+// Stacking layers again on a lower layer that changed (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 1・7 章): b on the overview and the dashboard opens, as yugao decides, the
 // screen to align the base (align_base.go), a line that says to change the base on GitHub,
 // or this screen. It only reads: what happened, the layers to stack again, and three ways
@@ -443,9 +443,6 @@ func (v *restackView) note(l i18n.Lang) string {
 	b.WriteString(tRestackNote.In(l))
 	b.WriteString("\n\n")
 	for _, c := range r.Commands {
-		if c == r.Push {
-			continue
-		}
 		b.WriteString(c + "\n")
 	}
 	if r.Push != "" {

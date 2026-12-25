@@ -10,7 +10,7 @@ import (
 )
 
 // A sync records GitHub's stack of the pull request as that reading gave it, and takes it
-// away when GitHub has it in none any more (openspec/changes/stacked-prs design.md 3.1).
+// away when GitHub has it in none any more (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1).
 // The trunk gone ahead of a GitHub stack is read off the snapshot's merge state.
 func TestStackSyncRecordsGitHubStack(t *testing.T) {
 	t.Parallel()

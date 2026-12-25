@@ -59,7 +59,7 @@ const (
 	// archive/2026-12-23-pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
 	DashLeft DashKind = "left"
 	// DashStackRef is a layer of a stack that has no row in the section (dash_stack.go,
-	// openspec/changes/stacked-prs design.md 2.4), sections 1 to 3: a faint row among the
+	// openspec/changes/archive/2026-12-25-stacked-prs design.md 2.4), sections 1 to 3: a faint row among the
 	// stack's, counted nowhere (Stack seen from it, Ref the row it stands for).
 	DashStackRef DashKind = "stack_ref"
 )
@@ -437,7 +437,7 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		return cmp.Compare(a.ID(), b.ID())
 	})
 	// A stack goes where its row of the highest place is, its layers together, the upper
-	// one first (openspec/changes/stacked-prs design-tui.md 2 章).
+	// one first (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 2 章).
 	GroupDashStacks(rows)
 }
 
