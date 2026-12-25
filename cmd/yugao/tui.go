@@ -182,6 +182,14 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// design.md 3.1).
 	theme.inputKeys = inputKeys
 	notes := startNotes(lang, cfg, inputKeys)
+	// [store] migrate = "auto" (#377, openspec/changes/store-auto-migrate design.md 2 章):
+	// the first view migrates the stores of an older yugao, only when the setting may be
+	// used and this is a release's build. Why it is not is one of the notes.
+	auto, refused := wire.StoreAutoMigrate(ctx, dir, cfg, releaseBuild(), wire.WithEnv(e))
+	theme.autoMigrate = auto
+	if refused != "" {
+		notes = append(notes, refused)
+	}
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -324,6 +332,9 @@ type screenOptions struct {
 	desk *treeDesk
 	// layout is every screen's (tui.Options.Layout; nil: each its own, not kept).
 	layout tui.Layout
+	// autoMigrate: the view migrates the stores of an older yugao when it opens ([store]
+	// migrate = "auto", used; the first view only, tuiRun.show).
+	autoMigrate bool
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -356,6 +367,9 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Lane:           theme.lane,
 		Watches:        cs.Watches,
 		AutoRequest:    cs.AutoRequest,
+	}
+	if theme.autoMigrate {
+		opt.AutoMigrate = autoMigrateFunc(cs, theme.lang)
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
@@ -398,6 +412,31 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		}
 	}
 	return tui.RunCross(ctx, opt)
+}
+
+// releaseBuild reports whether this is a release's build: the one whose -ldflags set
+// main.version. What buildVersion makes up from the build info is not looked at (a build
+// of a branch under development has a version there too): [store] migrate = "auto" is
+// used by a release's build only (store-auto-migrate design.md 2 章).
+func releaseBuild() bool { return version != "dev" }
+
+// autoMigrateFunc migrates a registered repository's store for the view's migration on
+// opening (wire.CrossServices.MigrateStore: no git runs), in the view's words.
+func autoMigrateFunc(cs *wire.CrossServices, l i18n.Lang) func(ctx context.Context, name string, from int) tui.AutoMigrated {
+	return func(ctx context.Context, name string, from int) tui.AutoMigrated {
+		m := cs.MigrateStore(ctx, name, from)
+		out := tui.AutoMigrated{Done: m.Result == wire.StoreMigrated, Current: m.Result == wire.StoreCurrent}
+		switch {
+		case out.Done || out.Current:
+		case m.Reason == wire.MigrateBare:
+			out.Bare = true
+		case m.Reason == wire.MigrateBackupExists && m.From > 0:
+			out.Copied = m.From
+		default:
+			out.Why = m.Detail(l)
+		}
+		return out
+	}
 }
 
 // noticeText is err in l, made safe and on one line, to show on top of the view.

@@ -106,6 +106,9 @@ type Remote struct {
 	// activity is what the TUI was doing after the last message (remote_activity.go; "" none
 	// yet).
 	activity string
+	// autoMig: the view migrates the stores on opening (cross_automig.go): busy, but a
+	// request to close is handed to it, as ctrl+c is taken.
+	autoMig bool
 }
 
 // OpenTree notes that the TUI has the work tree of the real path top open till the

@@ -14,6 +14,7 @@ var (
 
 	// existing.go
 	tNoData          = i18n.New("データなし", "no data")
+	tBackupDir       = i18n.New("写しのフォルダ (yugao/backups) を読めません", "the folder of the copies (yugao/backups) cannot be read")
 	tTooLarge        = i18n.New("大きすぎます", "too large")
 	tTooBigValue     = i18n.New("大きすぎる値があります", "a value is too large")
 	tShape           = i18n.New("形が違います", "not of yugao's form")
