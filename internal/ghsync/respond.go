@@ -94,12 +94,42 @@ func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
 	s.saw(got.Date)
 	out := outbox.Seen{Found: got.Found, PullRequestID: got.PullRequestID, Open: got.State == "OPEN" && !got.Locked,
 		CanReply: got.CanReply && !got.Locked, Resolved: got.Resolved, At: got.Date, StarterID: got.StarterID,
-		StarterCommentID: got.StarterCommentID}
+		StarterCommentID: got.StarterCommentID, BaseBranch: got.BaseBranch}
 	for _, c := range got.Comments {
 		out.Comments = append(out.Comments, outbox.Posted{NodeID: c.ID, URL: review.CheckCommentURL(c.URL, p.Owner, p.Name, p.Number),
 			AuthorID: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt, State: c.State})
 	}
 	return out
+}
+
+// LookPR reads the pull request of o's payload alone, by its node id: whether it is there,
+// open, and the name of its base now (#367, openspec/changes/stacked-prs design-base.md 3 章).
+// The look of the operations that have none of their own (a push, a review request, the
+// pending review's making), so that none goes to a pull request whose base moved.
+func (s *Sender) LookPR(ctx context.Context, v outbox.Verified) outbox.Seen {
+	o := v.Op()
+	p, ok := refOf(o)
+	if !ok {
+		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
+		return outbox.Seen{Failed: &r}
+	}
+	gh, err := s.ghAs(ctx, o.Viewer)
+	if err != nil {
+		r := clientReport(err)
+		return outbox.Seen{Failed: &r}
+	}
+	got, err := gh.PullRequestState(ctx, p.PRNodeID)
+	if err != nil {
+		s.forget(err)
+		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tPRUnreadable, err.Error())}
+		if github.DeliveryOf(err) == github.NotReached {
+			r.Outcome = outbox.NotSent
+		}
+		return outbox.Seen{Failed: &r}
+	}
+	s.saw(got.Date)
+	return outbox.Seen{Found: got.Found, PullRequestID: got.ID, Open: got.State == "OPEN", CanReply: true, At: got.Date,
+		HeadOID: got.HeadOID, BaseBranch: got.BaseBranch}
 }
 
 // writeReport is a failure of one of GitHub's writes as an outcome.

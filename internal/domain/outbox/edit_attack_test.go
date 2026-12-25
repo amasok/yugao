@@ -236,7 +236,7 @@ func TestEditCheckMatrixAttack(t *testing.T) {
 		{"gone", both, EditSeen{State: "OPEN", NodeID: "PR_7", Title: bef, Body: bef}, true, Moved},
 		{"before and after at once (title the same both ways)", title, seen("OPEN", FieldSeen{IsBefore: true, IsAfter: true}, oth), true, Sent},
 	} {
-		r, decided := EditCheck(c.p, c.s)
+		r, decided := EditCheck(c.p, c.s, "")
 		if decided != c.decided || (decided && r.Outcome != c.out) {
 			t.Errorf("%s: decided %v, %v (%s)", c.name, decided, r.Outcome, r.Message)
 		}
@@ -251,7 +251,7 @@ func TestEditCheckMatrixAttack(t *testing.T) {
 	rep := Report{Outcome: Retryable, Message: "net"}
 	s := seen("OPEN", aft, aft)
 	s.Failed = &rep
-	if r, decided := EditCheck(both, s); !decided || r.Outcome != Retryable || r.Message != "net" {
+	if r, decided := EditCheck(both, s, ""); !decided || r.Outcome != Retryable || r.Message != "net" {
 		t.Errorf("failed: %+v %v", r, decided)
 	}
 }

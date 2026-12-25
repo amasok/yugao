@@ -640,7 +640,7 @@ func (w *fakeReview) Close(_ context.Context, by actor.Actor, ref string) error 
 			return err
 		}
 		next := *c.change()
-		if err := next.CheckClosable("", false); err != nil {
+		if err := next.CheckClosable("", false, false); err != nil {
 			return err
 		}
 		if err := next.Close(time.Now()); err != nil {

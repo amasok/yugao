@@ -37,6 +37,9 @@ var (
 // RespondRemote is what responding asks of GitHub: a part of RemoteSender (ghsync.Sender).
 type RespondRemote interface {
 	Look(ctx context.Context, v outbox.Verified) outbox.Seen
+	// LookPR reads the pull request of v alone (found, open, its base's name now): the
+	// look of a push, a review request and the pending review's making (#367).
+	LookPR(ctx context.Context, v outbox.Verified) outbox.Seen
 	Reply(ctx context.Context, v outbox.Verified) outbox.Report
 	Resolve(ctx context.Context, v outbox.Verified) outbox.Report
 	RequestReviews(ctx context.Context, v outbox.Verified) outbox.Report
@@ -235,6 +238,10 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	}
 	if read.Snapshot.State != review.PROpen {
 		return out, ErrPRNotOpen
+	}
+	// GitHub changed the base (#367): said before the screen opens, on what was just read.
+	if review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
+		return out, review.ErrBaseMoved
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	if err != nil {

@@ -840,7 +840,12 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	if r.Section == readmodel.DashApprovals {
 		title, talk = c.dashApprovalCols(r, now)
 	}
-	if cm := convMarks(c.lang, r.Unread, r.AwaitingSince, now); cm != "" && k.title > cellWidth(cm)+8 {
+	cm := convMarks(c.lang, r.Unread, r.AwaitingSince, now)
+	if bm := dashBaseMoved(c.lang, r); bm != "" {
+		// A base GitHub changed is said after the title too (#367, stacked-prs design-tui.md 2 章).
+		cm = strings.TrimSpace(bm + " " + cm)
+	}
+	if cm != "" && k.title > cellWidth(cm)+8 {
 		// After the title, kept in sight (conv_read.go, agent-watch design-status.md 11.3).
 		s += fit(num, k.num) + " " + fit(title, k.title-cellWidth(cm)-1) + " " + cm + " "
 	} else {
@@ -888,6 +893,9 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		line1 += "  " + right
 	}
 	var meta []string
+	if bm := dashBaseMoved(c.lang, r); bm != "" {
+		meta = append(meta, bm) // on the second line (#367, stacked-prs design-tui.md 2 章)
+	}
 	if c.dash != nil && c.dash.oneRepo() == "" {
 		// The second line has room for the repository the narrow table leaves out.
 		meta = append(meta, c.repoLabel(r.Key, r.Repo))
@@ -910,6 +918,14 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		return []string{cut(line1, w), fitStyled(indent+p+stDim.Render(rest), w)}
 	}
 	return []string{cut(line1, w), stDim.Render(cut(indent+rest, w))}
+}
+
+// dashBaseMoved is the mark of a row whose change's base GitHub changed ("" for the others).
+func dashBaseMoved(l i18n.Lang, r readmodel.DashRow) string {
+	if r.Change == nil || r.Change.BaseMoved == nil {
+		return ""
+	}
+	return tGhListBaseMoved.In(l)
 }
 
 // dashCI is the CI column of checks (○ for pending: … is a thread awaiting them).

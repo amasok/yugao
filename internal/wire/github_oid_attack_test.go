@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -69,7 +68,8 @@ func TestAttackStartRefusesBadFormsAsRead(t *testing.T) {
 }
 
 // Following a push, a head that is a real commit but not the pull request's is not taken:
-// the change and the refs stay. A base branch changed on GitHub stops the sync.
+// the change and the refs stay. A base branch changed on GitHub does not stop the sync
+// (#367): it is said, and the change and the refs stay.
 func TestAttackFollowStopsAtRealOtherCommits(t *testing.T) {
 	t.Parallel()
 	w := newTheirs(t)
@@ -94,21 +94,26 @@ func TestAttackFollowStopsAtRealOtherCommits(t *testing.T) {
 	same(t)
 
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { *r = made; r.BaseRef = "release" })
-	wantBranchChanged(t, w.pubFixture, string(c.ID))
+	wantBaseMoved(t, w.pubFixture, string(c.ID), "release")
 	same(t)
 }
 
-func wantBranchChanged(t *testing.T, f *pubFixture, change string) {
+// wantBaseMoved syncs change, whose pull request GitHub has on base to now: the sync goes
+// on and says the base moved (#367), and so does the change, whose own base stays.
+func wantBaseMoved(t *testing.T, f *pubFixture, change, to string) {
 	t.Helper()
-	_, err := f.s.Sync.SyncPR(ctx, user, change, app.SyncOptions{Force: true})
-	var bc *review.BranchChangedError
-	if !errors.As(err, &bc) {
-		t.Errorf("sync err = %v, want BranchChangedError", err)
+	res, err := f.s.Sync.SyncPR(ctx, user, change, app.SyncOptions{Force: true})
+	if err != nil || res.BaseMoved == nil || res.BaseMoved.To.String() != to {
+		t.Errorf("sync = %+v, %v, want the base moved to %s", res.BaseMoved, err, to)
+	}
+	sum, err := f.s.Query.Summary(ctx, user, change)
+	if err != nil || sum.BaseMoved == nil || sum.BaseMoved.To.String() != to || sum.Base.String() == to {
+		t.Errorf("summary = %+v (base %s), %v", sum.BaseMoved, sum.Base, err)
 	}
 }
 
-// One's own pull request is synced without git: nothing after the read checks its head and
-// base branch.
+// One's own pull request is synced without git: nothing after the read checks its head. A
+// base branch GitHub changed is read and said (#367), and is as before once put back.
 func TestAttackSyncOwnRefusesHeadAndBase(t *testing.T) {
 	t.Parallel()
 	f := published(t)
@@ -122,15 +127,16 @@ func TestAttackSyncOwnRefusesHeadAndBase(t *testing.T) {
 		}
 	}
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { *r = made; r.BaseRef = "release" })
-	wantBranchChanged(t, f, f.change)
+	wantBaseMoved(t, f, f.change, "release")
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { *r = made })
-	if _, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{Force: true}); err != nil {
-		t.Errorf("sync as made: %v", err)
+	if res, err := f.s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{Force: true}); err != nil || res.BaseMoved != nil {
+		t.Errorf("sync as made: %+v, %v", res.BaseMoved, err)
 	}
 }
 
-// An approved merge is not sent when GitHub's head is another real commit or its base
-// another real branch.
+// An approved merge is not sent when GitHub's head is another real commit (held) or its
+// base another real branch (thrown away with why, #367: a held one would keep the change
+// from being closed).
 func TestAttackMergeStopsAtRealOtherCommits(t *testing.T) {
 	t.Parallel()
 	for name, edit := range map[string]func(r *fakegithub.ReviewData, other string){
@@ -147,8 +153,9 @@ func TestAttackMergeStopsAtRealOtherCommits(t *testing.T) {
 			if n := len(f.pulls.Merges()); n != 0 {
 				t.Errorf("%d merges sent", n)
 			}
-			if s, m := f.held(t); s != "held" || m == "" {
-				t.Errorf("ops = %s (%q), want it held with why", s, m)
+			want := map[string]string{"head": "held", "base": "discarded"}[name]
+			if s, m := f.held(t); s != want || m == "" {
+				t.Errorf("ops = %s (%q), want it %s with why", s, m, want)
 			}
 		})
 	}

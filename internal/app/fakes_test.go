@@ -797,6 +797,9 @@ func (r *fakeRemote) Look(context.Context, outbox.Verified) outbox.Seen {
 	return r.seen
 }
 
+// LookPR finds no pull request: the simple remote has none (the hub answers with its own).
+func (r *fakeRemote) LookPR(context.Context, outbox.Verified) outbox.Seen { return outbox.Seen{} }
+
 func (r *fakeRemote) LookReview(context.Context, outbox.Verified) outbox.Seen {
 	r.mu.Lock()
 	defer r.mu.Unlock()

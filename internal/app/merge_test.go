@@ -277,22 +277,26 @@ func TestMergeHeldWhenGitHubHeadMoves(t *testing.T) {
 	}
 }
 
-// After the approval the pull request's base was changed: held, nothing merged; approving
-// again after the base is back merges, the held one discarded.
-func TestMergeHeldWhenBaseMoves(t *testing.T) {
+// After the approval the pull request's base was changed: nothing merged, and the merge is
+// thrown away with why, not held (#367, openspec/changes/stacked-prs design-base.md 3 章: a
+// held one keeps the change from being closed); once the base is back a new approval
+// merges.
+func TestMergeDiscardedWhenBaseMoves(t *testing.T) {
 	t.Parallel()
 	f := mergeable(t)
 	f.approveMerge(t, "")
 	f.hub.edit(1, func(p *hubPR) { p.base = "release" })
-	f.send(t)
-	if s, _ := f.held(t); s != "held" {
-		t.Fatalf("ops = %s", s)
+	if res := f.send(t); !strings.Contains(res.Stopped, "base が変わりました") {
+		t.Errorf("send = %+v", res)
+	}
+	if s, m := f.held(t); s != "discarded" || !strings.Contains(m, "base が変わりました") {
+		t.Fatalf("ops = %s (%s)", s, m)
 	}
 	f.noMerge(t)
 	f.hub.edit(1, func(p *hubPR) { p.base = "main" })
 	pv := f.prepareMerge(t)
-	if !pv.Reapprove {
-		t.Errorf("not approving again: %+v", pv)
+	if pv.Reapprove {
+		t.Errorf("approving again what was thrown away: %+v", pv)
 	}
 	if _, err := f.publish.ApproveMerge(context.Background(), pubUser, pv); err != nil {
 		t.Fatal(err)

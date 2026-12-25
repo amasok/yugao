@@ -181,10 +181,17 @@ type PRState struct {
 
 // MergeCheck is what the read again of a merge's pull request says (6.6 の 1), before its
 // fingerprint: done when it is merged (with a warning when at another head), failed when it
-// is closed, held when its head or base moved; decided is false when the merge may go on.
-// Its words are in i18n.Default() (kept with the operation, design.md 4.4).
+// is closed, held when its head or its base's repository moved; decided is false when the
+// merge may go on. An open pull request whose base is another branch than the one approved
+// is BaseMoved (#367, openspec/changes/stacked-prs design-base.md 3 章): thrown away with its
+// approval, not held. Its words are in i18n.Default() (kept with the operation, design.md 4.4).
 func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
 	l := i18n.Default()
+	if s.Found && s.NodeID == p.PRNodeID && s.State == "OPEN" {
+		if r, decided := BaseCheck(p.BaseBranch, s.BaseBranch); decided {
+			return r, true
+		}
+	}
 	switch {
 	case !s.Found || s.NodeID != p.PRNodeID:
 		return Report{Outcome: Moved, Message: tMergeGone.In(l)}, true
@@ -195,7 +202,7 @@ func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
 			Warning: tMergedOtherAt.F(l, ShortLabel(l, s.HeadOID))}}, true
 	case s.State != "OPEN":
 		return Report{Outcome: Refused, Message: tMergeClosed.In(l)}, true
-	case s.HeadOID != p.HeadOID || s.BaseBranch != p.BaseBranch || !strings.EqualFold(s.BaseRepo, p.BaseRepo):
+	case s.HeadOID != p.HeadOID || !strings.EqualFold(s.BaseRepo, p.BaseRepo):
 		return Report{Outcome: Moved, Message: tMergeMoved.In(l)}, true
 	}
 	return Report{}, false
