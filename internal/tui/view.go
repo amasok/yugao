@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // view is a screen on the stack: it draws and handles its keys itself. Each method gets
@@ -151,10 +153,6 @@ func (m *Model) renderView(v view) string {
 		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
 	}
 	title := m.withToSend(v, m.laneTitle(v, v.title(m)))
-	if band := m.confirmBandLines(v, w); len(band) > 0 && len(band) < room {
-		// The band of the agent's group the confirmation screen waits in (group_band.go).
-		return m.frame(title, append(band, m.bodyOf(v, w, room-len(band))...), keys)
-	}
 	body := m.bodyOf(v, w, room)
 	if iv, ok := v.(*sendItemView); ok {
 		keys = iv.keys(m) // (what space does goes by whether body has the end)
@@ -162,14 +160,21 @@ func (m *Model) renderView(v view) string {
 	return m.frame(title, body, keys)
 }
 
+// tLaneHead is the lane beside the title of a screen that approves.
+var tLaneHead = i18n.New("レーン %s", "lane %s")
+
 // laneTitle is title of confirmation screen v with its change's lane (#221,
 // approval-lane design-ui.md 1.5), when it has one; another screen's as it is.
 func (m *Model) laneTitle(v view, title string) string {
 	if m.ov == nil || m.ov.Lane == "" {
 		return title
 	}
-	switch v.(type) {
-	case confirmScreen, *sendView, *sendItemView:
+	switch v := v.(type) {
+	case confirmScreen, *sendItemView:
+	case *sendView:
+		if len(v.parts) > 1 {
+			return title // (several changes, each of a lane of its own)
+		}
 	default:
 		return title
 	}

@@ -182,8 +182,6 @@ type Model struct {
 	afterOv   func(*Model) tea.Cmd
 	afterOvID string
 	afterAt   *asked
-	// cband is the agent's group the confirmation screen on show waits in (group_band.go).
-	cband confirmBand
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -209,8 +207,6 @@ type Model struct {
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 	returned map[string]int    // change id → its round that came back by itself, no request since
-	// fromGroup: the key now run is enter on an item of the agent's group (askTakeBack).
-	fromGroup bool
 	// handedOff is the status the last hand-off (h) put, as it was put: the agent's turn
 	// coming back clears it only while it is still that one (never by its words).
 	handedOff string
@@ -624,9 +620,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if md := m.mdCmd(); md != nil {
 		cmd = tea.Batch(cmd, md)
 	}
-	if gc := m.confirmGroupCmd(); gc != nil {
-		cmd = tea.Batch(cmd, gc)
-	}
 	if cc := m.diffCodeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
@@ -656,8 +649,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case trackedMsg:
 		m.inflight--
 		return m.update(msg.msg)
-	case groupMsg:
-		return m, msg.fn(m)
+	case withdrewMsg:
+		return m, m.withdrewOnSend(msg.change, msg.told, msg.err)
 	case sendListMsg:
 		m.outsideRead(msg.at)
 		return m, m.gotSendList(msg)
@@ -843,7 +836,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case !m.dvKnown || msg.v != m.dv:
 			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
-				m.cband.stale = true // the group's band is read again (an item excluded elsewhere)
 				m.dview.marks.seen++ // and a layer's marks (the layer over may have a new head)
 			}
 			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
@@ -1097,11 +1089,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			m.touch(id)
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})
-	}
-	// On a confirmation screen of an item of an agent's group: O and the refused y
-	// (group_band.go).
-	if cmd, took := m.confirmGroupKey(s); took {
-		return cmd
 	}
 	return m.screenKey(s)
 }

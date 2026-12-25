@@ -21,7 +21,11 @@ func takeOut(l *readmodel.SendList, kinds ...readmodel.SendKind) {
 }
 
 func (f *sendFix) approveList(l readmodel.SendList) ([]outbox.Op, error) {
-	return f.publish.ApproveAll(context.Background(), pubUser, SendSelection{Screens: screensOf(l).Screens, TakenOut: l.TakenOut()})
+	sel := SendSelection{Screens: screensOf(l).Screens}
+	if out := l.TakenOut(); out != nil {
+		sel.TakenOut = append(sel.TakenOut, *out)
+	}
+	return f.publish.ApproveAll(context.Background(), pubUser, sel)
 }
 
 // Of the drafts nothing goes and the user took one out: it is a local memo after the y, as

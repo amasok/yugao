@@ -162,7 +162,6 @@ func hintCases2() []hintCase {
 		{"merge, the cleanup", push(func() view { return mergeCleaning("chg_x", nil) }, nil), []string{"y", "1-3", "space", "esc", "?"}, nil},
 		{"fast-forward", push(func() view { return &ffView{pv: ffPreview("chg_x")} }, nil), []string{"y", "esc", "?"}, nil},
 		// 2.7・2.8
-		{"group", push(func() view { return &groupView{} }, nil), []string{"enter", "y", "x", "u", "d", "?"}, nil},
 		{"history", push(func() view { return &historyView{} }, nil), []string{"enter", "?"}, nil},
 		// 2.9
 		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
@@ -250,14 +249,14 @@ func crossCases() []crossCase {
 			}
 		}), []string{"F", "R", "g", "?"}, []i18n.Text{tKeyUnfilter}, dashHelpTexts}, // the filter left none
 		{"section 4, a request", sec4(readmodel.DashRequest), []string{"c", "}/{", "enter", "S", "?"}, []i18n.Text{tDashKeySend}, dashHelpTexts},
-		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
+		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "?"}, []i18n.Text{tDashKeyOpenSend}, dashHelpTexts},
 		{"section 4, a review", func(t *testing.T, w, h int) *CrossModel {
 			c := marksModel(t, w, h, marksRepos())
 			rpress(c, "4")
 			noPreview(t, c)
 			onRow(t, c, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashTheirs })
 			return c
-		}, []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
+		}, []string{"enter", "?"}, []i18n.Text{tDashKeyOpenSend}, dashHelpTexts},
 		// 2.2
 		{"repositories", repos(nil), []string{"enter", "/", "a", "x", "p", "?"}, nil, tReposHelp},
 		{"repositories, typing", repos(func(c *CrossModel) { rpress(c, "/") }), []string{"enter", "esc"}, []i18n.Text{tKeyClearIt}, nil},
@@ -335,8 +334,12 @@ func TestDashKeysFollowTheKeys(t *testing.T) {
 	for _, a := range []*CrossModel{approvalsModel(t, 100, 30), groupMarksModel(t, 100)} {
 		for _, r := range a.dashRows() {
 			a.dash.sel[a.dash.sec] = r.ID()
-			if got := slices.Contains(hintKeys(a.dashKeys()), "S"); got != a.dashCanSend(r) {
-				t.Errorf("section 4 %s: S on the line %v, dashCanSend %v", r.ID(), got, a.dashCanSend(r))
+			key := "S"
+			if approvalRow(r) {
+				key = "enter" // (which opens the same)
+			}
+			if got := slices.Contains(hintKeys(a.dashKeys()), key); got != a.dashCanSend(r) && key == "S" || !got && key == "enter" {
+				t.Errorf("section 4 %s: %s on the line %v, dashCanSend %v", r.ID(), key, got, a.dashCanSend(r))
 			}
 		}
 	}

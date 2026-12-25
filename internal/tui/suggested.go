@@ -50,7 +50,6 @@ var (
 	tSugStackAsk = i18n.NewN("取り下げの提案がある %d 件も下書きのレビューに積みます。よろしいですか (y/N)",
 		"%d draft suggested for withdrawal will be stacked too. Stack it? (y/N)", "%d drafts suggested for withdrawal will be stacked too. Stack them? (y/N)")
 	tSugReread = i18n.New("画面を読み直したので、まだ承認していません。見てから、もう一度 y を押してください", "not approved: the screen was read again. Look at it, then press y again")
-	tSugGroup  = i18n.New("⚠ 取り下げの提案がある案も送る件: %s", "⚠ items that send drafts suggested for withdrawal: %s")
 )
 
 // sugPrefix is before the reply's id in the id of a row of the section (its thread may have a
@@ -262,8 +261,14 @@ func (ss *sendAllView) withdraw(m *Model) tea.Cmd {
 	ss.loading = true
 	return m.track(func() tea.Msg {
 		err := rv.TakeSuggestions(ctx, me, change, seen)
-		return groupMsg{fn: func(m *Model) tea.Cmd { return m.withdrewOnSend(change, told, err) }}
+		return withdrewMsg{change: change, told: told, err: err}
 	})
+}
+
+// withdrewMsg is the end of w on the screen to send of change.
+type withdrewMsg struct {
+	change, told string
+	err          error
 }
 
 // withdrewOnSend is the end of w on the screen to send of change: told, or why not (err).
@@ -306,15 +311,4 @@ func (ss *sendAllView) askSuggested(m *Model, n int, yes func() tea.Cmd) {
 		}
 		return yes()
 	})
-}
-
-// sendsSuggested reports whether item p of a group sends a draft whose withdrawing is
-// suggested.
-func (p groupPrepared) sendsSuggested() bool {
-	pv, ok := p.pv.(readmodel.ReviewPreview)
-	if !ok {
-		return false
-	}
-	_, n := pv.SuggestionsSeen()
-	return n > 0
 }

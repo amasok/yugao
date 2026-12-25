@@ -42,19 +42,13 @@ const (
 	DashMinePR  DashKind = "mine"    // one of your pull requests yugao has no change of (Mine)
 	DashPlanned DashKind = "planned" // a planned branch (Plan)
 	DashRequest DashKind = "request" // a request to the agents (Request), section 4
-	// DashApproval is one of your changes whose approval is being sent, held or failed, or
-	// with a rewrite of the PR proposed (Change), section 4: approval list's row.
+	// DashApproval is one of your changes with something to approve or to give up (Change),
+	// section 4: one row a change, whatever it has to send (#419, openspec/changes/send-all
+	// design-entry.md 3 章).
 	DashApproval DashKind = "approval"
 	// DashResult is a result of a request (Request and Result), shown under the request's
 	// row of section 4 (design-agent.md 4 章): a proposal tied to it, or one thrown away.
 	DashResult DashKind = "result"
-	// DashGroup is an agent's group of approvals (#213, approval-groups design-ui.md 1.1),
-	// section 4: its band, after the requests and before the approvals (Group).
-	DashGroup DashKind = "group"
-	// DashGroupItem is an item of a group, shown under the group's band (Group and
-	// GroupItem; ChangeID its change). Neither of the group's rows takes the preview's a, e
-	// and x.
-	DashGroupItem DashKind = "group_item"
 	// DashLeft is what the cleanup after a merge left (Merged; #258, openspec/changes/
 	// archive/2026-12-23-pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
 	DashLeft DashKind = "left"
@@ -131,9 +125,9 @@ type DashRow struct {
 	// shows it).
 	LocalTalk
 	// Lane is the lane section 4 narrows the row by (#221, approval-lane design.md 5.1,
-	// review.ItemLane): an approval's the change's, a group's band the group's, a group's
-	// item the group's while it waits in it (else the change's), a request's the change's
-	// (shown, never narrowed by). "" for none, and in sections 1 to 3.
+	// review.ItemLane): an approval's the group's while it waits in one, else the change's,
+	// a request's the change's (shown, never narrowed by). "" for none, and in sections 1
+	// to 3.
 	Lane review.Lane
 
 	// The row it is made of: one of them, by Kind.
@@ -145,15 +139,14 @@ type DashRow struct {
 	Request *CrossRequest
 	// Result is a request's result (DashResult, its Request the request's).
 	Result *DashResultItem
-	// Group is the group of approvals of a row DashGroup or DashGroupItem, GroupItem the
-	// item of the latter.
-	Group     *ListedGroup
-	GroupItem *GroupItemView
-	// GroupItems are a group's band's item rows (DashGroupItem), put under it in order.
-	GroupItems []DashRow
-	// Review are the marks of another person's change's review (DashOther, DashTheirs, and
-	// the item of a group that sends one and still waits; openspec/changes/archive/2026-12-23-approval-marks
-	// design.md 2・3.1 章): nil when there is no change, or its marks were not read.
+	// ToSend is what an approval's row has to send, counted on the store alone (nil: not
+	// counted), and Together how many pull requests an agent asked to approve together with
+	// it, itself among them (0: it is in none).
+	ToSend   *SendCounts
+	Together int
+	// Review are the marks of another person's change's review (DashOther, DashTheirs;
+	// openspec/changes/archive/2026-12-23-approval-marks design.md 2・3.1 章): nil when there
+	// is no change, or its marks were not read.
 	Review *ReviewMark
 	// Stack is the stack the row is a layer of, seen from it (sections 1 to 3; nil when it
 	// is in none): a change's, or that of a pull request not taken in.
@@ -163,24 +156,12 @@ type DashRow struct {
 	Ref *DashRow
 }
 
-// IsGroup reports whether r is a row of an agent's group of approvals (its band or an
-// item).
-func (r DashRow) IsGroup() bool { return r.Kind == DashGroup || r.Kind == DashGroupItem }
-
 // ID names the row among the dashboard's: the same row read again has the same ID.
 func (r DashRow) ID() string {
 	switch r.Kind {
 	case DashResult:
 		if r.Request != nil && r.Result != nil {
 			return fmt.Sprintf("%s\x00%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID, r.Result.ID)
-		}
-	case DashGroup:
-		if r.Group != nil {
-			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Group.Summary.ID)
-		}
-	case DashGroupItem:
-		if r.Group != nil && r.GroupItem != nil {
-			return fmt.Sprintf("%s\x00%s\x00%s\x00%d", r.Kind, r.Key, r.Group.Summary.ID, r.GroupItem.N)
 		}
 	case DashRequest:
 		if r.Request != nil {
@@ -313,36 +294,29 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				Repo: cr.Name, Number: q.PR, Title: q.Title, Updated: q.UpdatedAt, ChangeID: q.ChangeID,
 				Proposals: q.Waiting, Request: &q, Lane: changeLane(cr, q.ChangeID)})
 		}
-		grouped := map[string]bool{}
-		for j := range cr.Groups {
-			g := &cr.Groups[j]
-			out[DashApprovals] = append(out[DashApprovals], dashGroupRow(cr, k, g, grouped))
-		}
+		asked := cr.asked()
 		for _, c := range cr.Rows {
-			// The rows of approval list (openspec/changes/archive/2026-12-14-approval-list
-			// design.md 4 章): your turn, held, failed. A change waiting in a group is shown
-			// under the group's band only (design-ui.md 1.1); but a row is the change's, not
-			// a screen's, so one held or failed (another screen of it, maybe) stays.
-			// An artifact to put is a wait of its own, in no group (#387): its change is here for
-			// it too, once.
-			if (!NeedsYou(c.Mark) || (grouped[c.ChangeID] && c.Mark != MarkHeld && c.Mark != MarkFailed)) && !c.Artifacts.NeedYou() {
+			if !cr.waitsMine(c, asked) {
 				continue
 			}
+			a := asked[c.ChangeID]
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,
 				Repo: cr.Name, Number: c.PRNumber, Title: c.Title, Head: c.Head, Updated: c.Updated, Checks: c.Checks,
 				Turn: c.Turn, ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals,
-				Many: cr.DashMany, Change: &c, Lane: review.ItemLane("", false, c.Lane)})
+				Many: cr.DashMany, Change: &c, Lane: review.ItemLane(a.lane, a.waits, c.Lane), ToSend: cr.toSend(c.ChangeID),
+				Together: a.together})
 		}
 		for j := range cr.TheirsOpen {
-			// The reviews of approval list with something prepared, or held or failed
-			// (openspec/changes/archive/2026-12-23-approval-marks design.md 1 章), the same under a group.
 			t := cr.TheirsOpen[j]
-			m := cr.reviewOf(t.ChangeID)
-			if m == nil || !m.waits() || (grouped[t.ChangeID] && !m.stuck()) {
+			if !cr.waitsTheirs(t, asked) {
 				continue
 			}
-			r := dashTheirsRow(cr, k, &t)
-			r.Section, r.Lane, r.Author, r.Head = DashApprovals, review.ItemLane("", false, t.Lane), authorOf(others, k, t.Number), m.Head
+			a, r := asked[t.ChangeID], dashTheirsRow(cr, k, &t)
+			r.Section, r.Lane, r.Author = DashApprovals, review.ItemLane(a.lane, a.waits, t.Lane), authorOf(others, k, t.Number)
+			r.ToSend, r.Together = cr.toSend(t.ChangeID), a.together
+			if r.Review != nil {
+				r.Head = r.Review.Head
+			}
 			out[DashApprovals] = append(out[DashApprovals], r)
 		}
 	}
@@ -441,47 +415,80 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 	GroupDashStacks(rows)
 }
 
-// dashGroupRow is group g of repository cr (of key k) as its band's row, its items' rows
-// with it; the changes of the items waiting in it (waiting or blocked, as the list judges
-// them) go in grouped.
-func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bool) DashRow {
-	glane := review.LaneOf(g.Lane)
-	row := DashRow{Section: DashApprovals, Kind: DashGroup, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
-		Title: g.Summary.ReasonLine, Group: g, Lane: glane}
-	for i := range g.Items {
-		it := &g.Items[i]
-		ir := DashRow{Section: DashApprovals, Kind: DashGroupItem, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
-			ChangeID: it.ChangeID, Group: g, GroupItem: it}
-		waiting := false
-		switch review.GroupItemState(it.State) {
-		case review.GroupWaiting, review.GroupBlocked:
-			waiting = true
-		}
-		ir.Lane = review.ItemLane(glane, waiting, changeLane(cr, it.ChangeID))
-		for _, c := range cr.Rows {
-			if c.ChangeID == it.ChangeID {
-				ir.Number, ir.Title, ir.Turn, ir.Change = c.PRNumber, c.Title, c.Turn, &c
-				break
-			}
-		}
-		if ir.Change == nil {
-			for _, t := range cr.TheirsOpen {
-				if t.ChangeID == it.ChangeID {
-					ir.Number, ir.Title, ir.Turn, ir.Theirs = t.Number, t.Title, t.Turn, &t
-					break
+// dashAsked is what an agent asked to be approved together with a change: the changes of the
+// group it is in, and the group's lane while the change waits in it as the group was made
+// (waits).
+type dashAsked struct {
+	together int
+	waits    bool
+	lane     review.Lane
+}
+
+// asked are the changes with an item in a group that is not approved nor left out, by their
+// id: of the newest group of each.
+func (r *CrossRepo) asked() map[string]dashAsked {
+	out := map[string]dashAsked{}
+	for i := range r.Groups {
+		g := &r.Groups[i]
+		in := map[string]bool{} // the changes, and whether one of their items waits as asked
+		for _, it := range g.Items {
+			switch review.GroupItemState(it.State) {
+			case review.GroupWaiting, review.GroupBlocked:
+				in[it.ChangeID] = true
+			case review.GroupChanged:
+				if !in[it.ChangeID] {
+					in[it.ChangeID] = false
 				}
 			}
 		}
-		if it.Kind == ScreenReview && ir.Theirs != nil && (waiting || it.State == string(review.GroupChanged)) {
-			// (one excluded or sent shows no marks: openspec/changes/archive/2026-12-23-approval-marks design.md 2.3)
-			ir.Review = cr.reviewOf(it.ChangeID)
+		for id, waits := range in {
+			if _, ok := out[id]; !ok {
+				out[id] = dashAsked{together: len(in), waits: waits, lane: review.LaneOf(g.Lane)}
+			}
 		}
-		if waiting {
-			grouped[it.ChangeID] = true
-		}
-		row.GroupItems = append(row.GroupItems, ir)
 	}
-	return row
+	return out
+}
+
+// waitsMine reports whether section 4 has a row of your change c: as approval list has it
+// (openspec/changes/archive/2026-12-14-approval-list design.md 4 章: your turn, held, failed),
+// with an artifact to put, or with something asked for in a group.
+func (r *CrossRepo) waitsMine(c CrossRow, asked map[string]dashAsked) bool {
+	_, in := asked[c.ChangeID]
+	return in || NeedsYou(c.Mark) || c.Artifacts.NeedYou()
+}
+
+// waitsTheirs is waitsMine of another person's change t: with something prepared, or held
+// or failed (openspec/changes/archive/2026-12-23-approval-marks design.md 1 章), or in a group.
+func (r *CrossRepo) waitsTheirs(t TheirsRow, asked map[string]dashAsked) bool {
+	_, in := asked[t.ChangeID]
+	m := r.reviewOf(t.ChangeID)
+	return in || m != nil && m.waits()
+}
+
+// Approvals are the changes section 4 has a row of, by their id.
+func (r *CrossRepo) Approvals() []string {
+	var out []string
+	asked := r.asked()
+	for _, c := range r.Rows {
+		if r.waitsMine(c, asked) {
+			out = append(out, c.ChangeID)
+		}
+	}
+	for _, t := range r.TheirsOpen {
+		if r.waitsTheirs(t, asked) {
+			out = append(out, t.ChangeID)
+		}
+	}
+	return out
+}
+
+// toSend is what change id has to send, nil when it was not counted.
+func (r *CrossRepo) toSend(id string) *SendCounts {
+	if n, ok := r.ToSend[id]; ok {
+		return &n
+	}
+	return nil
 }
 
 // changeLane is the lane of change id of repository cr, as last read ("" when it is not
@@ -520,14 +527,14 @@ func mergedRank(r DashRow) int {
 }
 
 // approvalRank is a row's place in section 4: a request open, one with proposals waiting,
-// one ended, the groups of approvals (the newest first), then the approvals.
+// one ended, the approvals, then the pull requests there is only to merge.
 func approvalRank(r DashRow) int {
 	q := r.Request
 	switch {
-	case r.Kind == DashGroup || r.Kind == DashGroupItem:
-		return 3
-	case q == nil:
+	case r.ToSend.OnlyMerge():
 		return 4
+	case q == nil:
+		return 3
 	case q.Open():
 		return 0
 	case q.Waiting > 0:

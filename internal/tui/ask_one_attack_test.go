@@ -315,7 +315,6 @@ func TestDashAskRowsRefused(t *testing.T) {
 	for name, r := range map[string]readmodel.DashRow{
 		"planned":              {Section: readmodel.DashLocal, Kind: readmodel.DashPlanned},
 		"planned with a id":    {Section: readmodel.DashLocal, Kind: readmodel.DashPlanned, ChangeID: "chg_x"},
-		"group":                {Section: readmodel.DashApprovals, Kind: readmodel.DashGroup, ChangeID: "chg_x"},
 		"closed":               {Section: readmodel.DashLocal, Kind: readmodel.DashChange, ChangeID: "chg_x", Closed: true},
 		"not imported, no PR":  {Section: readmodel.DashLocal, Kind: readmodel.DashChange},
 		"section 1 not in":     {Section: readmodel.DashReview, Kind: readmodel.DashOther, Number: 3},

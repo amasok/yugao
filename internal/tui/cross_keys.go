@@ -321,6 +321,12 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 	if (s == "esc" && in.atTop()) || ((s == "esc" || s == "q") && in.opt.BackFromOverview && in.atOverview()) {
 		return c.backOut()
 	}
+	if v, ok := in.top().(*sendView); ok && v.home && !v.busy && !v.grabbing() && (s == "esc" || s == "q") && !in.stopped(stopsScreen) && !in.sendingNow() {
+		// What to send, opened from a row of the dashboard: esc is back on the row, but while
+		// it is being sent, which goes on behind the change's own screen.
+		cmd := v.close(in)
+		return tea.Batch(cmd, c.backOut())
+	}
 	if in.atTop() {
 		// The list is on show (the start failed or was declined) and is used: an overview
 		// opened from it goes back to it, as from any list (design.md 4 章).

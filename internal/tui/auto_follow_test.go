@@ -117,7 +117,7 @@ func TestFollowWaits(t *testing.T) {
 		"under the diff": {func(m *Model) { m.pushView(&mergeView{pv: mergePreview("chg_1")}); m.pushView(m.dview) },
 			func(m *Model) { m.pop(); m.pop() }},
 		"stacking again":    {func(m *Model) { m.pushView(&restackView{change: "chg_1"}) }, func(m *Model) { m.pop() }},
-		"a group":           {func(m *Model) { m.pushView(&groupView{}) }, func(m *Model) { m.pop() }},
+		"what to send":      {func(m *Model) { m.pushView(newSendView("chg_1")) }, func(m *Model) { m.pop() }},
 		"a question":        {func(m *Model) { m.confirm = &confirmState{} }, func(m *Model) { m.confirm = nil }},
 		"an input":          {func(m *Model) { m.input = &inputState{} }, func(m *Model) { m.input = nil }},
 		"a write":           {func(m *Model) { m.inflight++ }, func(m *Model) { m.inflight-- }},

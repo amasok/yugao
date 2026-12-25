@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -455,15 +454,6 @@ func TestMergeStackWholeWay(t *testing.T) {
 	rec.settle(m, cmd)
 	if rec.waited != 1 || viewOf[*mergeView](m) != nil || len(rec.approved) != 1 {
 		t.Errorf("waited %d times, approved %d, the screen %v, %q", rec.waited, len(rec.approved), viewOf[*mergeView](m), m.status)
-	}
-}
-
-// A group approves no merge of a stack: it is said, with its screen left to M.
-func TestMergeStackNotInAGroup(t *testing.T) {
-	t.Parallel()
-	m := stackMergeModel(t, 120, &stackRec{})
-	if s, err := m.prepareItem(t.Context(), readmodel.ScreenMerge, m.changeID); !errors.Is(err, app.ErrStackAlone) || s != nil {
-		t.Errorf("%+v, %v", s, err)
 	}
 }
 

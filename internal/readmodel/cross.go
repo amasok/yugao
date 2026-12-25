@@ -108,6 +108,9 @@ type CrossRepo struct {
 	Reviews       map[string]ReviewMark `json:"-"`
 	ReviewsFailed bool                  `json:"-"`
 	ReviewsMore   bool                  `json:"-"`
+	// ToSend is what the changes of Approvals have to send, by the change's id, read for the
+	// dashboard only (#419): one that could not be counted is not there.
+	ToSend map[string]SendCounts `json:"-"`
 	// StackEntries are the layers the store gives for joining the stacks (stack.go,
 	// openspec/changes/archive/2026-12-25-stacked-prs design.md 2.1): its live changes and those merged within
 	// review.MergedShown. StackRepos joins them, with GitHub's lists when they were read.

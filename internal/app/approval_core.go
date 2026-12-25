@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -58,19 +59,97 @@ func (p *Publish) core() approvalCore {
 }
 
 // queue approves pl alone in one transaction: refused with ErrInGroup while its screen
-// waits in a group (design-approve.md 4 章); else its operations are built as the store
-// and git are now, check (when given) sees them, the change's held, failed and pending
-// operations are discarded (their approvals revoked), the new ones go in signed, and an
-// item of a group approved before of the same screen is pointed at the new approval.
+// waits in a group (design-approve.md 4 章), unless the TUI's user approves it on a screen of
+// its own that no list of what to send takes the place of (ownScreen: the group's items are
+// approved then); else its operations are built as the store and git are now, check (when
+// given) sees them, the change's held, failed and pending operations are discarded (their
+// approvals revoked), the new ones go in signed, and an item of a group approved before of
+// the same screen is pointed at the new approval.
 func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
 	id, kind := pl.screen()
+	var own []review.ChangeID
+	if o, ok := pl.(ownScreen); ok && by == actor.UserTUI {
+		own = o.approves()
+	}
 	return a.queueAll(ctx, by, approveOnce{now: pl.at(),
 		plans: func(tx Tx) ([]groupPlan, error) {
-			return []groupPlan{{change: id, kind: kind, plan: pl, check: check}}, inGroup(ctx, tx, a.git, id, kind)
+			plans := []groupPlan{{change: id, kind: kind, plan: pl, check: check}}
+			if len(own) > 0 {
+				return plans, nil
+			}
+			return plans, inGroup(ctx, tx, a.git, id, kind)
 		},
 		queued: func(tx Tx, ops [][]outbox.Op) error {
-			return tx.ReapproveGroupItem(id, kind, approvalOf(ops[0]))
+			if err := tx.ReapproveGroupItem(id, kind, approvalOf(ops[0])); err != nil {
+				return err
+			}
+			return a.approveItems(ctx, tx, own, kind, approvalOf(ops[0]), pl.at())
 		}})
+}
+
+// ownScreen is a plan the TUI approves on a screen of its own though it waits in a group
+// (openspec/changes/send-all design-approve.md 5 章): a merge, and the publishing of several
+// layers, which ApproveAll takes none of.
+type ownScreen interface {
+	approves() []review.ChangeID // nil: it is not one
+}
+
+// approveItems writes approved, by approvalID, the items of the groups not discarded that
+// wait on the screens of kind of the changes ids. Of items asked for together it takes all or
+// none (ErrLabelSplit), but for a merge, which is approved one pull request at a time.
+func (a approvalCore) approveItems(ctx context.Context, tx Tx, ids []review.ChangeID, kind, approvalID string, now time.Time) error {
+	plans := make([]groupPlan, len(ids))
+	for i, id := range ids {
+		plans[i] = groupPlan{change: id, kind: kind}
+	}
+	done := map[review.GroupID]bool{}
+	for _, id := range ids {
+		live, err := tx.LiveGroupItemsFor(id)
+		if err != nil {
+			return err
+		}
+		for _, it := range live {
+			if it.Kind != kind || done[it.GroupID] {
+				continue
+			}
+			gr, ok, err := tx.Group(it.GroupID)
+			if err != nil {
+				return err
+			}
+			c, err := tx.Change(id)
+			if err != nil {
+				return err
+			}
+			if !ok || gr.Discarded() || !groupDigestSame(ctx, tx, a.git, c, it) {
+				continue
+			}
+			done[gr.ID] = true
+			items, err := tx.GroupItems(gr.ID)
+			if err != nil {
+				return err
+			}
+			if kind == readmodel.ScreenMerge {
+				for i := range items {
+					items[i].Label = ""
+				}
+			}
+			marks, err := itemPlans(items, plans)
+			if err != nil {
+				return err
+			}
+			ns, by := make([]int, len(marks)), make([]string, len(marks))
+			for i, m := range marks {
+				ns[i], by[i] = m.n, approvalID
+			}
+			if err := tx.MarkGroupItemsApproved(gr.ID, ns, by, now); err != nil {
+				return err
+			}
+			if err := tx.BumpGroupRev(gr.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // approveOnce is what is approved at once, at one time (queueAll). ops[i] is what plans' i

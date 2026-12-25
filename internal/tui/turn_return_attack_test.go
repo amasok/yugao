@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
-	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // Attacks on the question that takes the turn back (#254, openspec/changes/archive/2026-12-24-turn-return):
@@ -33,23 +32,6 @@ func TestAttackDashSendTakesBack(t *testing.T) {
 	press2(c, "y")
 	if got := hv.q.fakeOverview("c1").Turn; got != "user" || hv.send.preps.Load() != 1 {
 		t.Errorf("turn %s, prepared %d (%q, %q)", got, hv.send.preps.Load(), c.status, c.inner.status)
-	}
-}
-
-// A review of another person's pull request in the agent's group does not ask either.
-func TestAttackGroupReviewItemDoesNotAsk(t *testing.T) {
-	t.Parallel()
-	for _, open := range []bool{true, false} {
-		f := newTurnFix(t, i18n.Ja, asState("theirs", "open"))
-		id := f.c.ov.ID
-		g := &groupView{opened: map[int]bool{}, scr: &readmodel.GroupScreen{Items: []readmodel.GroupItemView{{N: 1, ChangeID: id, Kind: readmodel.ScreenReview}}}}
-		if !open {
-			f.m.changeID, f.m.ov = "", nil
-		}
-		navPump(f.m, g.enterItem(f.m))
-		if f.question() != "" || f.turn() != "agent" || len(f.pub.made) != 0 || f.m.status != app.ErrAgentTurnRespond.Error() {
-			t.Errorf("open %v: asked %q, said %q, turn %s", open, f.question(), f.m.status, f.turn())
-		}
 	}
 }
 

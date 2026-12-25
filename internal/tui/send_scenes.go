@@ -63,6 +63,8 @@ func (v *sendView) wish(r readmodel.SendRow) bool {
 	pv := v.list.Publish
 	can := r.Why == nil && !r.Memo && r.AllSeen() && !r.GivenUp
 	switch {
+	case r.Unasked, r.Kind == readmodel.SendRowLink:
+		return false
 	case pv != nil && (r.Kind == readmodel.SendRowPush || r.Kind == readmodel.SendRowPublish),
 		r.Kind == readmodel.SendRowReview, r.Kind == readmodel.SendRowLine:
 		return can && !v.warned(r)
@@ -86,16 +88,20 @@ func (v *sendView) withPair(m *Model, of readmodel.SendRow) {
 }
 
 // outWhy is why r, which the user put in, is out all the same.
-func (v *sendView) outWhy(r readmodel.SendRow) i18n.Text {
+func (v *sendView) outWhy(m *Model, r readmodel.SendRow) string {
+	l := m.lang
+	if why := v.mateWhy(m, r); why != "" {
+		return why
+	}
 	switch {
 	case v.list.Publish != nil:
-		return tToSendNeedsPair
+		return tToSendNeedsPair.In(l)
 	case r.NeedsReview:
-		return tToSendNeedsReview
+		return tToSendNeedsReview.In(l)
 	case r.Kind == readmodel.SendRowReview:
-		return tToSendReviewEmpty
+		return tToSendReviewEmpty.In(l)
 	}
-	return tToSendNeedsPush
+	return tToSendNeedsPush.In(l)
 }
 
 // before reports whether the list is of a change without a pull request.
@@ -105,7 +111,8 @@ func (v *sendView) before() bool {
 
 // theirs reports whether the list is of another person's pull request.
 func (v *sendView) theirs(m *Model) bool {
-	return v.list.Review != nil || m.ov != nil && m.ov.ID == v.change && isTheirs(m.ov.BoardItem)
+	ov := v.overview(m)
+	return v.list.Review != nil || ov != nil && isTheirs(ov.BoardItem)
 }
 
 // pushShown is the push of the list, whichever screen it is of.

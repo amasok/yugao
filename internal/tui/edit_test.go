@@ -121,15 +121,13 @@ func editModel(pub *fakeRewriter, rv *fakeProposals) *Model {
 	return m
 }
 
-// openEdit opens the rewrite of an agent's group, which has the screen still (from the
-// overview, E goes to what is to be sent), and hands it what PrepareEdit gave.
+// openEdit opens the rewrite's own screen (no key does: E goes to what is to be sent), and
+// hands it what PrepareEdit gave.
 func openEdit(t *testing.T, m *Model) {
 	t.Helper()
-	m.fromGroup = true
-	cmd := m.oview.key(m, "E")
-	m.fromGroup = false
+	cmd := m.prepareEdit("")
 	if cmd == nil {
-		t.Fatalf("E made no command: %q", m.status)
+		t.Fatalf("no command: %q", m.status)
 	}
 	msg, ok := cmd().(confirmReadMsg)
 	if !ok {

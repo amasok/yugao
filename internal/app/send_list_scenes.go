@@ -33,11 +33,15 @@ func notReached(err error) bool {
 // listScene is the list out of change id, not published here: its screen's rows, or, when
 // the screen does not open, why in place of them (SendList.Why). err: GitHub was not
 // reached.
-func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.ChangeID, s opsState, out readmodel.SendList) (readmodel.SendList, error) {
+func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.ChangeID, s opsState, out readmodel.SendList, own review.GroupID) (readmodel.SendList, error) {
 	theirs := out.Number > 0
 	kind := outbox.ApprovalPublish
+	var linked *readmodel.LinkPreview
+	var linkErr error
 	if theirs {
 		kind = outbox.ApprovalReview
+	} else if linked, linkErr = p.readLink(ctx, by, id); notReached(linkErr) {
+		return out, linkErr
 	}
 	_, again, why := opening{together: true}.on(s, kind)
 	switch {
@@ -77,7 +81,7 @@ func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.Chang
 		if err != nil {
 			return err
 		}
-		l := &listing{p: p, tx: tx, c: c, m: m, v: v, out: &out}
+		l := &listing{p: p, tx: tx, c: c, m: m, v: v, out: &out, own: own, linked: linked, linkErr: linkErr}
 		switch {
 		case out.Publish != nil:
 			l.publish(ctx)
@@ -102,7 +106,7 @@ func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.Chang
 			return err
 		}
 		slices.SortStableFunc(out.Rows, func(a, b readmodel.SendRow) int { return sendRowOrder(a.Kind) - sendRowOrder(b.Kind) })
-		return l.group()
+		return l.group(ctx)
 	})
 	return out, err
 }
@@ -270,7 +274,8 @@ func (l *listing) pickScene() {
 // countReview counts in out what the review of v's change, another person's pull request, has
 // to send (sendCount): the review once it has something in it, its line comments, the replies
 // and the resolves. add counts one thing with a record.
-func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCount, add func(review.SendItem, bool, error) error) error {
+func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCounts,
+	add func(readmodel.SendKind) func(review.SendItem, bool, error) error) error {
 	c := v.change
 	of := false // the review's row is there
 	lines := 0
@@ -293,11 +298,11 @@ func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCount,
 			lines++
 		case !has:
 			if th.ResolveOnSend && th.State != review.ThreadResolved {
-				out.Rows++
+				out.Add(readmodel.SendRowResolve, false)
 			}
 			continue
 		}
-		if err := add(draftItemNow(tx, c, th)); err != nil {
+		if err := add(countedKind(c, th))(draftItemNow(tx, c, th)); err != nil {
 			return err
 		}
 	}
@@ -311,9 +316,9 @@ func countReview(tx ReadTx, v *changeView, s opsState, out *readmodel.SendCount,
 	switch used := ok && proposalView(p, c, s).Used(); {
 	case used && p.Event != "" && p.Event != review.EventApprove:
 		// (an APPROVE is only the first choice while the user's setting says so)
-		return add(review.SeenVerdictItem(c.PRNodeID, p), true, nil)
+		return add(readmodel.SendRowReview)(review.SeenVerdictItem(c.PRNodeID, p), true, nil)
 	case used || lines > 0:
-		out.Rows++
+		out.Add(readmodel.SendRowReview, false)
 	}
 	return nil
 }

@@ -75,7 +75,7 @@ func (m *Model) ffOverviewKey(s string) (tea.Cmd, bool) {
 
 func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
 	reread := msg.again != nil
-	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, reread && containsView(m.stack, msg.again)))
+	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, reread && slices.Contains(m.stack, view(msg.again))))
 	fs := &ffView{pv: got.pv}
 	switch {
 	case !ok && !reread:

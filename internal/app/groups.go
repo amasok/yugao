@@ -426,31 +426,10 @@ func (g *Groups) Screen(ctx context.Context, id string) (readmodel.GroupScreen, 
 		if !ok {
 			return inputErr("group", ErrGroupNotFound)
 		}
-		items, err := tx.GroupItems(gid)
-		if err != nil {
-			return err
-		}
-		states, err := groupItemStates(ctx, tx, g.git, items)
-		if err != nil {
-			return err
-		}
-		in := readmodel.GroupScreenIn{ID: string(gr.ID), Rev: gr.Rev, CreatedBy: string(gr.CreatedBy),
-			CreatedAt: gr.CreatedAt, Reason: gr.Reason, Lane: gr.Lane}
-		approvable, held := groupApprovable(items, states)
-		if !gr.Discarded() {
-			in.Approvable = approvable
-		}
-		for _, l := range held {
-			in.Notes = append(in.Notes, tGroupLabelHeld.F(i18n.Default(), l))
-		}
-		for i, it := range items {
-			in.Items = append(in.Items, groupItemIn(it, states[i]))
-		}
-		var ok2 bool
-		if out, ok2 = readmodel.GroupScreenOf(in); !ok2 {
+		if out, ok, err = groupScreenOf(ctx, tx, g.git, gr); err == nil && !ok {
 			return inputErr("group", ErrGroupNotFound)
 		}
-		return nil
+		return err
 	})
 	return out, err
 }

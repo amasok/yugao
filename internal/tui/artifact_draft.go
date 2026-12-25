@@ -98,20 +98,3 @@ func (m *Model) artifactsStuck() (waiting, stuck int) {
 	n := m.ov.PR.Artifacts
 	return n.Waiting, n.Failed + n.Held
 }
-
-// artifactsDue reports whether what waits for the user on the open change is its artifacts
-// alone: a proposal, or an approval held or failed, with nothing else to send. The entries
-// that know a change by its id only (S on the dashboard's approvals, open_in_tui) open the
-// artifacts' list then (design-write.md 4 章).
-func (m *Model) artifactsDue() bool {
-	ov := m.ov
-	if ov == nil || ov.State != "published" || ov.PR == nil || ov.PR.Artifacts == nil || isTheirs(ov.BoardItem) {
-		return false
-	}
-	_, stuck := m.artifactsStuck()
-	if ov.PR.Artifacts.Drafts+stuck == 0 || m.unfinishedOutbox() || m.putInToSend() {
-		return false
-	}
-	// (Commits not on GitHub are S's to push.)
-	return ov.PR.GitHubHeadOID == "" || ov.PR.GitHubHeadOID == ov.HeadOID
-}

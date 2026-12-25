@@ -264,16 +264,13 @@ func (r *run) yAgain() {
 // onModel is run on the program's model, as one of its keys is.
 type onModel func(*Model) tea.Cmd
 
-// groupKey is the key k as enter on an item of the agent's group runs it: the screens of
-// the group's items are not S's list.
-func (r *run) groupKey(k string) {
+// pubScreen opens the screen of making the pull request, which P has only with the layers
+// under it (alone it goes to S's list).
+func (r *run) pubScreen() {
 	r.t.Helper()
 	r.settle()
 	r.tm.Send(onModel(func(m *Model) tea.Cmd {
-		m.fromGroup = true
-		defer func() { m.fromGroup = false }()
-		cmd, _ := m.publishOverviewKey(k)
-		return cmd
+		return m.autoFirst(func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") })
 	}))
 }
 

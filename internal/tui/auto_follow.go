@@ -96,7 +96,7 @@ func (m *Model) followCmd() tea.Cmd {
 		clear(f.heads) // (once GitHub is read again, it is no longer the user who asked)
 	}
 	if len(f.due)+len(f.heads) == 0 || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
-		paused || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
+		paused || m.stopped(stopsOutside) || m.restackOpen() || m.lateScr != nil {
 		return nil
 	}
 	ids, heads := slices.Collect(maps.Keys(f.due)), m.touched()

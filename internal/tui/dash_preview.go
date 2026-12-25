@@ -52,16 +52,17 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	if c.enterThen != nil {
 		band = c.enterBand
 	}
-	c.enterThen, c.enterBand = nil, ""
+	home := c.enterHome && c.enterThen != nil
+	c.enterThen, c.enterBand, c.enterHome = nil, "", false
 	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
 		cmd = tea.Batch(cmd, t.switchTo(in, k))
 	}
 	in.afterAt = in.askedHere()
-	in.afterAt.typed = c.pressed != c.enterPressed
+	in.afterAt.typed, in.afterAt.home = c.pressed != c.enterPressed, home
 	in.outside = nil
 	if band != "" {
-		// (dashSendFrom: the confirmation to send)
-		in.afterAt.due, in.afterAt.kind = band, reflect.TypeFor[*sendAllView]()
+		// (dashSendFrom: what to send)
+		in.afterAt.due, in.afterAt.kind = band, reflect.TypeFor[*sendView]()
 		in.outside = in.afterAt
 	}
 	if ask {
@@ -190,6 +191,12 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		}
 		out = append(out, body...)
 		return append(out, "", stDim.Render(" "+cut(tDashPrevOpenTab.In(l), w-1)))
+	}
+	if tab == tabOverview && approvalRow(r) {
+		if r.Head != "" {
+			line(tDashPrevBranch.F(l, oneLine(r.Head)))
+		}
+		return append(out, c.dashSendsPreview(r, w)...)
 	}
 	switch {
 	case tab == tabOverview:

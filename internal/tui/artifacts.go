@@ -690,7 +690,7 @@ func (m *Model) saveArtifact(text string) tea.Cmd {
 			}
 		}, then: func(m *Model) tea.Cmd {
 			// Edited from the list of what to send, that is read again: what it shows is gone.
-			if v := viewOf[*sendView](m); v != nil && v.change == id {
+			if v := viewOf[*sendView](m); v != nil && v.has(id) {
 				return v.again(m, "", false)
 			}
 			return nil

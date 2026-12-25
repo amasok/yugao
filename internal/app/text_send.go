@@ -42,6 +42,10 @@ var (
 	// send_list.go
 	tSeveralLayers = i18n.New("下の層と一緒に PR を出します (層の画面で承認します)", "it is published with the layers under it, approved on their own screen")
 
+	// send_together.go
+	tOtherGroup = i18n.New("ほかのまとめての依頼に入っています。いまの依頼を送るか捨てる (X) と選べます", "it is asked for in another group; send or discard (X) this one first")
+	tHeadHasPR  = i18n.New("この head の PR #%d がもうあります。開いて B で結べます", "there is a pull request #%d of this head already; open it and link it with B")
+
 	tAlreadyAsked = i18n.New("頼み済みです", "asked already")
 	tOnlyLeft     = i18n.New("前の承認の残りです。いまは送るものがありません (x でやめられます)", "left of an earlier approval; there is nothing of it to send now (x gives it up)")
 	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")

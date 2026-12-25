@@ -40,7 +40,7 @@ func TestActivityRows(t *testing.T) {
 		set  func(c *CrossModel)
 		want string
 	}{
-		"a group's screen":        {inner(func(m *Model) { m.pushView(&groupView{}) }), activityWriting},
+		"what to send":            {inner(func(m *Model) { m.pushView(newSendView("chg_1")) }), activityWriting},
 		"the screen to send left": {inner(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
 		"a late question":         {func(c *CrossModel) { c.late = &crossLate{} }, activityWriting},
 		"a late question inside":  {inner(func(m *Model) { m.late = &lateAsk{} }), activityWriting},

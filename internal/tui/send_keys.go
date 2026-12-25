@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
@@ -24,6 +25,7 @@ type toSendPlace struct {
 	kind    bool // a review's kind can be picked
 	none    bool // nothing is picked
 	left    bool // nothing can be sent but what the last approval left
+	many    bool // y sends to several pull requests
 }
 
 func (p toSendPlace) open() bool { return !p.sending && !p.away && p.rows }
@@ -48,9 +50,11 @@ func (p toSendPlace) crowded() bool {
 var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: [][]keyRow[toSendPlace]{
 	{
 		{keys: "y", does: tToSendDoesYes, foot: []footKey[toSendPlace]{
-			{10, tToSendKeyYes, func(p toSendPlace) bool { return p.yes() && !p.stack && !p.narrow }},
-			{11, tToSendKeyYesShort, func(p toSendPlace) bool { return p.yes() && !p.stack && p.narrow }},
-			{12, tToSendKeyYesStack, func(p toSendPlace) bool { return p.yes() && p.stack }},
+			{10, tToSendKeyYes, func(p toSendPlace) bool { return p.yes() && !p.many && !p.stack && !p.narrow }},
+			{11, tToSendKeyYesShort, func(p toSendPlace) bool { return p.yes() && !p.many && !p.stack && p.narrow }},
+			{12, tToSendKeyYesStack, func(p toSendPlace) bool { return p.yes() && !p.many && p.stack }},
+			{13, tToSendKeyYesPRs, func(p toSendPlace) bool { return p.yes() && p.many && !p.narrow }},
+			{14, tToSendKeyYesPR2, func(p toSendPlace) bool { return p.yes() && p.many && p.narrow }},
 		}},
 	},
 	{
@@ -76,6 +80,7 @@ var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: []
 		{keys: "x", does: tToSendDoesStop, foot: []footKey[toSendPlace]{
 			{31, tToSendKeyStop, func(p toSendPlace) bool { return p.stop && !p.sending }},
 		}},
+		{keys: "X", does: tToSendDoesGroup},
 	},
 	{
 		{keys: "+", does: tToSendDoesAllIn},
@@ -125,9 +130,10 @@ var toSendKeys = keyTable[toSendPlace]{name: tToSendKeysName, col: 12, lines: []
 	},
 }}
 
-// toSendYes puts in the keys' line how many y sends, and how many of them are queued.
-func toSendYes(keys string, n, stacked int) string {
-	return strings.NewReplacer("%[1]d", itoa(n), "%[2]d", itoa(stacked)).Replace(keys)
+// toSendYes puts in the keys' line how many y sends, how many of them are queued, and to
+// how many pull requests.
+func toSendYes(keys string, n, stacked, prs int) string {
+	return strings.NewReplacer("%[1]d", itoa(n), "%[2]d", itoa(stacked), "%[3]d", itoa(prs)).Replace(keys)
 }
 
 // toSendItemPlace is what the keys' line of a row's contents depends on.
@@ -186,18 +192,25 @@ var toSendItemKeys = keyTable[toSendItemPlace]{name: tToSendItemKeysName, col: 1
 
 func (v *sendView) place(m *Model) toSendPlace {
 	r := v.row()
-	return toSendPlace{sending: v.list.Sending.Active, away: v.list.Offline != nil, rows: len(v.shown()) > 0, unread: v.nextUnread(-1) >= 0,
+	some, sending := len(v.rows()) > 0, v.sending()
+	p := toSendPlace{sending: sending, away: v.list.Offline != nil, rows: some, unread: v.nextUnread(-1) >= 0,
 		stop: r != nil && r.Op != nil, stack: v.stacks(), narrow: max(m.width, 20) < navWide,
-		merge:  len(v.shown()) == 0 && !v.list.Sending.Active && v.list.Offline == nil && !v.before() && !v.theirs(m),
+		merge:  !some && !sending && v.list.Offline == nil && !v.before() && !v.theirs(m),
 		before: v.list.Publish != nil, kind: v.list.Review != nil && !v.list.Review.IsPending(), none: v.picked() == 0,
-		left: v.list.Why != nil && v.list.Respond == nil}
+		left: v.list.Why != nil && v.list.Respond == nil, many: v.picksIn() > 1}
+	if len(v.parts) > 1 {
+		// (y is of all of them, whatever the cursor's one is)
+		p.away = !slices.ContainsFunc(v.parts, func(p *sendPart) bool { return p.list.Offline == nil })
+		p.left = !slices.ContainsFunc(v.parts, func(p *sendPart) bool { return p.list.Why == nil || p.list.Respond != nil })
+	}
+	return p
 }
 
 func (v *sendView) keys(m *Model) string {
 	if v.add != nil {
 		return tAddNameKeys.In(m.lang)
 	}
-	return toSendYes(toSendKeys.foot(m.lang, v.place(m)), v.picked(), v.stacked())
+	return toSendYes(toSendKeys.foot(m.lang, v.place(m)), v.picked(), v.stacked(), v.picksIn())
 }
 
 func (*sendView) help(m *Model) []string {
