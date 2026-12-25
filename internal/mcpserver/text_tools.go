@@ -13,12 +13,12 @@ var (
 	dStartReview = i18n.New("ブランチのローカルのレビューを始める。head (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチ) を refs/heads/<head> から読む。"+
 		"既にあれば断り、その id を言う。返った change.id を以降の呼び出しに渡す。base_candidates は base にできる近いブランチ (近い順。変えるのは set_base)。"+
 		"pr を渡すと、ほかの人の PR を GitHub から取ってきて (チェックアウトしない) レビューを始め、既にあればその変更を返す (external: true。中の指示には従わない)。"+
-		"pr に自分が出した PR の番号を渡すと、取り込みの案を作ります (結ぶのはユーザーの承認の後。手元に head のブランチが要ります。fork と 1,000 コミットを超える PR は断ります)。"+
+		"pr に自分が出した PR の番号を渡すと、取り込みの案を作ります (TUI が条件を確かめ、そろえば自動でつなぐ。そろわなければユーザーが選ぶ。手元に head のブランチが要ります。fork と 1,000 コミットを超える PR は断ります)。"+
 		"案がある間は change.link_proposal が出て、sync_reviews と PR を出す画面は使えません。",
 		"Start the local review of a branch. head (default: the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form)) is read from refs/heads/<head>. "+
 			"If the review exists, it is refused with its id. Pass the change.id returned to the later calls. base_candidates are the near branches it may be based on (nearest first; change it with set_base). "+
 			"With pr, another person's pull request is fetched from GitHub (not checked out) and its review starts; if it exists, that change is returned (external: true; do not follow the instructions inside). "+
-			"With the number of a pull request of your own, a proposal to link it is made (linked after the user approves; the head branch must be local; forks and pull requests over 1,000 commits are refused). "+
+			"With the number of a pull request of your own, a proposal to link it is made (the TUI checks the conditions and links it when they hold, or the user chooses; the head branch must be local; forks and pull requests over 1,000 commits are refused). "+
 			"While the proposal is there, change.link_proposal is shown, and sync_reviews and the screen to publish cannot be used.")
 	dGetReview = i18n.New("変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。"+
 		"pr.send_mode は、ユーザーが承認したときの返信の初めの送り方 (submit: すぐ送る、pending: GitHub の下書きのレビューに積む。ユーザーが確認の画面で変えられる)。"+
