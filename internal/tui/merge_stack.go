@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -21,11 +22,14 @@ import (
 // only based on another is merged as one pull request is (merge.go), told which one stays.
 
 var (
-	tMergeStackOne   = i18n.New("%s #%d", "%s #%d")
-	tMergeStackTwo   = i18n.New("%s #%d と #%d を下から順に", "%s #%d, then #%d")
-	tMergeStackMany  = i18n.New("%s #%d から #%d までの %d 枚を下から順に", "%s #%d up to #%d, %d from the bottom")
-	tMergeStackRead  = i18n.New(" ・ 開くときに GitHub から取り込みました", " · read from GitHub on opening")
-	tMergeStackKeys  = i18n.NewN("y 承認して %d 枚 merge  J/K 入れる段  1-3 方法  esc やめる", "y approve and merge %d  J/K layers  1-3 method  esc cancel", "y approve and merge %d  J/K layers  1-3 method  esc cancel")
+	tMergeStackOne  = i18n.New("%s #%d", "%s #%d")
+	tMergeStackTwo  = i18n.New("%s #%d と #%d を下から順に", "%s #%d, then #%d")
+	tMergeStackMany = i18n.New("%s #%d から #%d までの %d 枚を下から順に", "%s #%d up to #%d, %d from the bottom")
+	tMergeStackRead = i18n.New(" ・ 開くときに GitHub から取り込みました", " · read from GitHub on opening")
+	tMergeStackKeys = i18n.NewN("y 承認して %d 枚 merge  J/K 入れる段  1-3 方法  esc やめる", "y approve and merge %d  J/K layers  1-3 method  esc cancel", "y approve and merge %d  J/K layers  1-3 method  esc cancel")
+	// tMergeStackKeysClean is with a cleanup to choose.
+	tMergeStackKeysClean = i18n.NewN("y 承認して %d 枚 merge  J/K 入れる段  1-3 方法  space 片付け  esc やめる", "y approve and merge %d  J/K layers  1-3 method  space cleanup  esc cancel", "y approve and merge %d  J/K layers  1-3 method  space cleanup  esc cancel")
+
 	tMergeStackIn    = i18n.New("入れる段 ─ K 1 段増やす ・ J 1 段減らす", "layers to merge ─ K one more · J one fewer")
 	tMergeStackNth   = i18n.New("%d 番目", "no. %d")
 	tMergeStackStays = i18n.New("残す", "stays")
@@ -46,7 +50,7 @@ var (
 	tMergeLeftOld    = i18n.New("・ 手元の %s は古くなります。merge のあとに b で合わせます", "· %s here gets old: align it with b after the merge")
 	tMergeLeftOldN   = i18n.New("・ 手元のブランチは古くなります。merge のあとに b で合わせます", "· the branches here get old: align them with b after the merge")
 
-	tMergeStackKeep    = i18n.New("・ worktree とブランチ (手元・GitHub) は残ります。要らなくなったら手で消します", "· the worktrees and the branches (here and on GitHub) stay: remove them by hand when they are not needed")
+	tMergeStackKeep    = i18n.New("・ worktree とローカルのブランチは残します", "· the worktrees and the local branches stay")
 	tMergeStackThreads = i18n.New("・ ローカルのやりとり %d 件は、あとからも読めます", "· the %d local threads can still be read later")
 	tMergeStackOpenTh  = i18n.New("・ ローカルのやりとり %d 件は、あとからも読めます (未解決 %d 件)", "· the %d local threads can still be read later (%d not resolved)")
 	tMergeStackWarn    = i18n.New("⚠ #%d: %s", "⚠ #%d: %s")
@@ -59,6 +63,7 @@ var (
 	tMergeWaitingEsc  = i18n.New("esc で閉じても、結果は裏で見続けます", "close it with esc: the result is still waited for")
 	tMergeWaitingKeys = i18n.New("esc 閉じる (結果は裏で見続けます)", "esc close (the result is still waited for)")
 	tMergedNumbers    = i18n.New("%s を merge しました", "merged %s")
+	tMergedTwo        = i18n.New("%s と %s", "%s and %s")
 	tMergeLeftSays    = i18n.New("%s: %s", "%s: %s")
 	tMergeLeftWaits   = i18n.New("%s: GitHub がまだ merge しています。次に開いたときに続きを見ます", "%s: GitHub is still merging. The result is looked at when the repository is opened next")
 
@@ -129,48 +134,107 @@ func (m *Model) mergeWaited(msg sendMsg) {
 type followLeftMsg struct {
 	repo string
 	res  readmodel.SendResult
-	err  error
+	left []layerLeft
+	// cleaned is what the cleanup after them did.
+	cleaned readmodel.CleanupResult
+	err     error
 }
 
 // followLeft goes on waiting (two minutes at most, as FollowMerges) for the merges GitHub is
-// at when the screen in of a repository gone into is left, and closes its store after. nil:
-// there is none, and closing is the caller's to call.
+// at when the screen in of a repository gone into is left, cleans up after them, and closes
+// its store then. nil: there is none, and closing is the caller's to call.
 func (c *CrossModel) followLeft(in *Model, closing func() error) tea.Cmd {
 	if !in.following && !in.followed || closing == nil {
 		return nil
 	}
-	ctx, p, repo := c.ctx, in.opt.Publish, in.opt.Scope
+	ctx, p, cl, sync := c.ctx, in.opt.Publish, in.opt.Cleanup, in.opt.Sync
+	msg := followLeftMsg{repo: in.opt.Scope}
+	if in.merged != nil {
+		msg.left = in.merged.left
+	}
 	return func() tea.Msg {
-		res, err := p.FollowMerges(ctx)
-		return followLeftMsg{repo: repo, res: res, err: errors.Join(err, closing())}
+		msg.res, msg.err = p.FollowMerges(ctx)
+		if len(msg.res.Merged) > 0 {
+			// The branches on GitHub are deleted by the next send: the topmost's once the
+			// layer left was read to be on the base.
+			for _, x := range msg.left {
+				if sync != nil && x.change != "" {
+					_, _ = sync.SyncPR(ctx, me, x.change, app.SyncOptions{Auto: true, Force: true}) // (read again when it is opened)
+				}
+			}
+			sent, err := p.Send(ctx)
+			msg.err = errors.Join(msg.err, err)
+			if msg.res.Stopped == "" {
+				msg.res.Stopped = sent.Stopped
+			}
+			if cl != nil {
+				cl.Left() // no screen is shown in its work tree
+				msg.cleaned, err = cl.Run(ctx, me)
+				msg.err = errors.Join(msg.err, err)
+			}
+			msg.cleaned = msg.cleaned.WithBranches(sent.Branches)
+		}
+		msg.err = errors.Join(msg.err, closing())
+		return msg
 	}
 }
 
 func (c *CrossModel) gotFollowLeft(msg followLeftMsg) tea.Cmd {
 	l, repo := c.lang, oneLine(msg.repo)
+	for _, ch := range msg.cleaned.Changes {
+		c.noteLeft(ch)
+	}
+	if line, bad := msg.cleaned.Line(l); line != "" {
+		c.moved = append(c.moved, movedLine{tMergeLeftSays.F(l, repo, line), bad})
+	}
+	if len(msg.res.Merged) > 0 && (msg.err != nil || msg.res.Stopped != "") {
+		c.moved = append(c.moved, movedLine{tMergeLeftSays.F(l, repo, mergedLine(l, msg.res, msg.left)), false})
+	}
 	switch {
 	case msg.err != nil:
 		c.setErr(msg.err)
 	case msg.res.Stopped != "":
 		c.setErr(i18n.Errorf(tMergeLeftSays, repo, oneLine(msg.res.Stopped)))
 	case len(msg.res.Merged) > 0:
-		c.setStatus(tMergeLeftSays.F(l, repo, mergedLine(l, msg.res)))
+		c.setStatus(tMergeLeftSays.F(l, repo, mergedLine(l, msg.res, msg.left)))
 	case len(msg.res.Waiting) > 0:
 		c.setStatus(tMergeLeftWaits.F(l, repo))
 	}
 	return c.loadReg()
 }
 
-// mergedLine says what res merged: by their numbers when it is more than one.
-func mergedLine(l i18n.Lang, res readmodel.SendResult) string {
-	if len(res.Made) < 2 {
-		return tPubMerged.In(l)
+// mergedLine says what res merged, by their numbers when it is more than one, and what of
+// their stack stays.
+func mergedLine(l i18n.Lang, res readmodel.SendResult, left []layerLeft) string {
+	out := tPubMerged.In(l)
+	if len(res.Made) > 1 {
+		out = tMergedNumbers.F(l, numbersOf(l, res.Made))
 	}
+	if len(left) > 0 {
+		out += tSep.In(l) + leftLine(l, left)
+	}
+	return out
+}
+
+// numbersOf are the numbers of made: two joined by "and", more in a row.
+func numbersOf(l i18n.Lang, made []readmodel.MergeMade) string {
 	var ns []string
-	for _, x := range res.Made {
+	for _, x := range made {
 		ns = append(ns, "#"+itoa(x.Number))
 	}
-	return tMergedNumbers.F(l, strings.Join(ns, tSep.In(l)))
+	if len(ns) == 2 {
+		return tMergedTwo.F(l, ns[0], ns[1])
+	}
+	return strings.Join(ns, tSep.In(l))
+}
+
+// leftLine says which layers stay.
+func leftLine(l i18n.Lang, left []layerLeft) string {
+	var ns []string
+	for _, x := range left {
+		ns = append(ns, "#"+itoa(x.number))
+	}
+	return tCardLeft.F(l, len(left), strings.Join(ns, tSep.In(l)))
 }
 
 // upperOn is the pull request over the open change that is only based on its branch, when
@@ -236,19 +300,31 @@ func (ms *mergeView) stackTitle(m *Model) string {
 }
 
 // stackLines are the screen's lines: what stays and what to know beside the rest when
-// there is room, under it otherwise.
-func (ms *mergeView) stackLines(l i18n.Lang, w int) []string {
+// there is room, under it otherwise; and the line of the cleanup's row under the cursor (-1
+// none).
+func (ms *mergeView) stackLines(l i18n.Lang, w int) ([]string, int) {
 	var out []string
 	if ms.asked {
 		out = append(wrap(stWarn.Render(tMergeWaiting.In(l))+own("  ")+stDim.Render(tMergeWaitingEsc.In(l)), " ", w), "")
 	}
+	head := len(out)
+	left := func(w int) ([]string, int) {
+		ls := ms.stackLeft(l, w)
+		clean, at := ms.cleanLines(l, w)
+		if at >= 0 {
+			at += head + len(ls)
+		}
+		return append(ls, clean...), at
+	}
 	if w < navWide {
-		return append(append(out, ms.stackLeft(l, w)...), ms.stackRight(l, w)...)
+		ls, at := left(w)
+		return append(append(out, ls...), ms.stackRight(l, w)...), at
 	}
 	lw := w * 58 / 100
 	rw := w - lw - 3
-	left, right := ms.stackLeft(l, lw), ms.stackRight(l, rw)
-	return append(out, sideBySide(left, right, lw, rw, max(len(left), len(right)))...)
+	ls, at := left(lw)
+	right := ms.stackRight(l, rw)
+	return append(out, sideBySide(ls, right, lw, rw, max(len(ls), len(right)))...), at
 }
 
 func (ms *mergeView) stackLeft(l i18n.Lang, w int) []string {
@@ -348,7 +424,12 @@ func (ms *mergeView) stackRight(l i18n.Lang, w int) []string {
 			say(stWarn.Render(tMergeStackWarn.F(l, x.Number, oneLine(s))))
 		}
 	}
-	say(stDim.Render(tMergeStackKeep.In(l)))
+	for _, s := range ms.cleanNotes(l) {
+		say(stDim.Render(s))
+	}
+	if !ms.cleansHere() {
+		say(stDim.Render(tMergeStackKeep.In(l)))
+	}
 	switch {
 	case unresolved > 0:
 		say(stDim.Render(tMergeStackOpenTh.F(l, threads, unresolved)))
@@ -356,6 +437,17 @@ func (ms *mergeView) stackRight(l i18n.Lang, w int) []string {
 		say(stDim.Render(tMergeStackThreads.F(l, threads)))
 	}
 	return out
+}
+
+// cleansHere reports whether a worktree or a branch here is chosen to go.
+func (ms *mergeView) cleansHere() bool {
+	p := ms.pv.Cleanup
+	for i := 0; p != nil && i < len(p.Items); i++ {
+		if s := p.Items[i].Step; p.Chosen(i) && s != review.CleanupGHBranch && s != review.CleanupBase {
+			return true
+		}
+	}
+	return false
 }
 
 // chooseLayers is J (d -1) and K (d 1): one layer fewer or more goes in. GitHub is not read
@@ -376,7 +468,9 @@ func (ms *mergeView) chooseLayers(m *Model, d int) {
 		x := s.Layers[n-1]
 		m.setStatus(tMergeStackCannot.F(m.lang, x.Number, oneLine(x.Why)))
 	default:
-		s.Merging = n
-		ms.pv.Stack = &s
+		ms.pv.SetMerging(n) // (the cleanup's rows are of what goes in)
+		if _, ok := ms.cleanAt(); !ok {
+			ms.firstClean()
+		}
 	}
 }

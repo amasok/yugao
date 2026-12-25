@@ -252,9 +252,12 @@ type Model struct {
 	branches []readmodel.CleanupChange
 	// merged is the merge approved here till it is sent, card its card then, and cleaned what
 	// the cleanups did, all for the dashboard to take (dash_merged.go).
-	merged  *mergeSent
-	card    *mergeCard
-	cleaned []readmodel.CleanupChange
+	merged *mergeSent
+	card   *mergeCard
+	// branchWaits: the deletion of a merged stack's topmost branch waits for a sync
+	// (readmodel.SendResult.BranchWaits): sent again after each.
+	branchWaits bool
+	cleaned     []readmodel.CleanupChange
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int

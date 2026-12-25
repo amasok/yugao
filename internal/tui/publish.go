@@ -280,7 +280,9 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	if again == nil {
 		m.mergeWaited(msg)
 	}
-	m.cardOf(msg.res)
+	left := m.cardOf(msg.res)
+	// (One that did not look keeps it; a merge just seen has it looked for.)
+	m.branchWaits = msg.res.BranchWaits || len(left) > 0 || m.branchWaits && (msg.follow || msg.res.Busy || msg.err != nil)
 	// Whether this send said something: the line before it is kept when it did not, and
 	// the revocations not recorded are never joined to it (#237).
 	prev, prevErr := m.status, m.isErr
@@ -299,12 +301,13 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		line, bad := readmodel.CleanupResult{Changes: msg.res.Branches}.Line(m.lang)
 		m.setStatus(line)
 		m.isErr = bad
+		m.cleaned = append(m.cleaned, msg.res.Branches...) // (for the card)
 	case msg.res.Stopped != "":
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
 		m.setStatus(tPubBusy.In(m.lang))
 	case len(msg.res.Merged) > 0:
-		m.setStatus(mergedLine(m.lang, msg.res))
+		m.setStatus(mergedLine(m.lang, msg.res, left))
 	case len(msg.res.Reviewed) == 1 && msg.res.Review != nil:
 		// With what it sent; of more than one review, only that they were sent.
 		m.setStatus(reviewSentLine(m.lang, *msg.res.Review))
@@ -347,6 +350,20 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		// How GitHub's branch went is said with what is cleaned up here.
 		m.branches = append(m.branches, msg.res.Branches...)
 		cmds = append(cmds, m.clean())
+	}
+	if len(msg.res.Merged) > 0 && msg.follow {
+		// The branches on GitHub are the next send's: the topmost's once the layer left is
+		// read to be on the base (gotSync).
+		if m.sending {
+			m.sendAgain = true
+		} else {
+			cmds = append(cmds, m.send())
+		}
+	}
+	for _, x := range left {
+		if x.change != "" {
+			cmds = append(cmds, m.syncWith(x.change, false, app.SyncOptions{Auto: true, Force: true}))
+		}
 	}
 	sent := append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...)
 	for _, a := range msg.res.Artifacts {

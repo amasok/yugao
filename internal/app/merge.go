@@ -659,6 +659,7 @@ func (p *sender) sendDeleteBranch(ctx context.Context, j sendJob) (bool, string,
 			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
 	}
 	if waits, err := p.waitsForUpper(ctx, j); err != nil || waits {
+		res.BranchWaits = res.BranchWaits || waits
 		return false, "", err // not stopped: sent once the base moved
 	}
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {

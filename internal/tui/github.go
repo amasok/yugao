@@ -301,9 +301,19 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 		m.setStatus(tSyncMerged.In(m.lang))
 	}
 	m.gh.headKey = "" // GitHub's head may have moved
+	var branch tea.Cmd
+	switch {
+	case m.branchWaits && m.sending:
+		m.sendAgain = true // (that send may have looked before this sync)
+	case m.branchWaits:
+		branch = m.send()
+	}
 	if due && msg.id == m.changeID && m.gh.noArt[msg.id] && !res.Closed && !m.opt.Now().Before(m.gh.paused) {
 		// The change was opened while the list's sync of it ran: its artifacts are read now.
-		return tea.Batch(m.reload(), m.syncWith(msg.id, false, app.SyncOptions{Auto: true, Force: true}))
+		return tea.Batch(m.reload(), branch, m.syncWith(msg.id, false, app.SyncOptions{Auto: true, Force: true}))
+	}
+	if branch != nil {
+		return tea.Batch(m.reload(), branch)
 	}
 	return m.reload()
 }

@@ -374,6 +374,10 @@ type SendResult struct {
 	// Branches are how the deletion of GitHub's branch ended, of the merges that chose it
 	// (#258; the TUI's and the page's, not in JSON).
 	Branches []CleanupChange `json:"-"`
+	// BranchWaits: the deletion of a stack's topmost merged branch waits for a sync to read
+	// that GitHub put the pull request above on the stack's base (openspec/changes/
+	// stacked-prs design-github.md 3.5; the TUI's and the page's, not in JSON).
+	BranchWaits bool `json:"-"`
 	// Reviewed are the theirs changes whose approval to review, with a review, was sent through (the TUI
 	// syncs them at once, openspec/changes/archive/2026-12-06-review-others design-review.md 3.4); Stacked
 	// tells when it was stacked on the pending review.
