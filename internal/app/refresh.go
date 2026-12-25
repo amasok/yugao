@@ -73,13 +73,10 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id review.ChangeID
 			return nil, err
 		}
 		if !p.write {
-			if p.setUnder {
+			if p.under.dirty() {
 				// Only the lower layer's head moved. A value read off the store and git:
 				// when it cannot be written now, the next refresh writes it.
-				_ = d.store.Update(ctx, func(tx Tx) error {
-					_, err := tx.SetChangeUnder(id, p.from.HeadOID, p.under)
-					return err
-				})
+				_ = d.store.Update(ctx, func(tx Tx) error { return p.under.write(tx, id, p.from.HeadOID) })
 			}
 			if !p.read {
 				return nil, nil
@@ -123,10 +120,8 @@ type headPlan struct {
 	// write): the TUI writes it again in its write transaction, a screen that writes
 	// nothing lays it over the links it reads (linkPlan.overlay).
 	links *linkPlan
-	// under is the lower layer's head last seen in the change's history as the refresh
-	// would leave it (underPlan), setUnder whether that is another than the change has.
-	under    string
-	setUnder bool
+	// under is what the refresh would leave of the lower layer's head (underPlan).
+	under underPlanned
 }
 
 // on is change c with the head and merge-base p would write (c itself when p writes
@@ -136,24 +131,67 @@ func (p *headPlan) on(c review.Change) review.Change {
 		if p.write {
 			c.HeadOID, c.BaseOID = p.head, p.base
 		}
-		if p.setUnder {
-			c.UnderOID = p.under
+		if p.under.set {
+			c.UnderOID, c.UnderRewritten = p.under.under, p.under.rewritten
 		}
 	}
 	return c
 }
 
-// underPlan is the lower layer's head last seen in change c's history, as a refresh that
-// read head and the merge-base base leaves it (openspec/changes/stacked-prs design.md
-// 3.1), and whether it is another than c has. With a lower layer (a live change of this
+// underPlanned is what a refresh leaves of the lower layer's head a change records
+// (openspec/changes/stacked-prs design.md 3.1): under and whether the lower layer was
+// rewritten away from it, set when either is another than the change has; and uppers,
+// the changes stacked on this one whose mark of rewritten the change's new head changes.
+type underPlanned struct {
+	under     string
+	rewritten bool
+	set       bool
+	uppers    []upperMark
+}
+
+type upperMark struct {
+	id        review.ChangeID
+	under     string
+	rewritten bool
+}
+
+func (u underPlanned) dirty() bool { return u.set || len(u.uppers) > 0 }
+
+// write writes u for change id, whose head is head, in tx.
+func (u underPlanned) write(tx Tx, id review.ChangeID, head string) error {
+	if u.set {
+		ok, err := tx.SetChangeUnder(id, head, u.under)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := tx.SetUnderRewritten(id, u.under, u.rewritten); err != nil {
+				return err
+			}
+		}
+	}
+	for _, up := range u.uppers {
+		if err := tx.SetUnderRewritten(up.id, up.under, up.rewritten); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// underPlan is what a refresh of change c that read head and the merge-base base leaves
+// of the lower layer's head (design.md 3.1). With a lower layer (a live change of this
 // store whose head branch is c's base) whose head is in c's history, it is that head;
-// else what c has stays. With none, what c has is emptied when c's history no longer has
-// it (c was stacked again) or the base has it (it went into the trunk as it was); a base
-// that is the branch of a change closed here is no trunk, and what c has stays. What git
-// cannot tell (a commit not here) changes nothing.
-func underPlan(ctx context.Context, st ReadStore, git Git, c review.Change, head, base string) (string, bool) {
+// else what c has stays, marked rewritten when the lower layer's history has it no more.
+// With none, what c has is emptied when c's history no longer has it (c was stacked
+// again) or the base has it (it went into the trunk as it was); a base that is also the
+// branch of a change closed here may be a lower layer merged and not yet changed for the
+// trunk, so there only the first empties it. The changes stacked on c are marked by c's
+// new head the same way. What git cannot tell (a commit not here) changes nothing.
+func underPlan(ctx context.Context, st ReadStore, git Git, c review.Change, head, base string) underPlanned {
+	keep := underPlanned{under: c.UnderOID, rewritten: c.UnderRewritten}
 	var lower review.Change
 	var live, was bool
+	var uppers []review.Change
 	err := st.View(ctx, func(tx ReadTx) error {
 		cs, err := tx.ChangesByHead(c.BaseBranch)
 		if err != nil {
@@ -172,35 +210,87 @@ func underPlan(ctx context.Context, st ReadStore, git Git, c review.Change, head
 				lower, live = x, true
 			}
 		}
+		if c.HeadRepo != "" {
+			return nil
+		}
+		all, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, x := range all {
+			if x.ID != c.ID && x.State != review.StateClosed && x.BaseBranch == c.HeadBranch && x.UnderOID != "" {
+				uppers = append(uppers, x)
+			}
+		}
 		return nil
 	})
 	if err != nil {
-		return c.UnderOID, false
+		return keep
 	}
-	under := c.UnderOID
+	// gone reports whether tip's history has oid no more (was: what is known when git
+	// cannot tell).
+	gone := func(oid, tip string, was bool) bool {
+		if oid == tip {
+			return false
+		}
+		in, err := git.IsAncestor(ctx, oid, tip)
+		if err != nil {
+			return was
+		}
+		return !in
+	}
+	out := keep
 	switch {
 	case live:
 		if !review.ValidOID(lower.HeadOID) {
 			break
 		}
 		if in, err := git.IsAncestor(ctx, lower.HeadOID, head); err == nil && in {
-			under = lower.HeadOID
+			out.under = lower.HeadOID
 		}
-	case was:
-	case under != "":
-		in, err := git.IsAncestor(ctx, under, head)
+		out.rewritten = out.under != "" && gone(out.under, lower.HeadOID, out.under == c.UnderOID && c.UnderRewritten)
+	case out.under != "":
+		out.rewritten = false
+		in, err := git.IsAncestor(ctx, out.under, head)
 		if err != nil {
 			break
 		}
 		if !in {
-			under = ""
+			out.under = ""
 			break
 		}
-		if landed, err := git.IsAncestor(ctx, under, base); err == nil && landed {
-			under = ""
+		if was {
+			break
+		}
+		if landed, err := git.IsAncestor(ctx, out.under, base); err == nil && landed {
+			out.under = ""
 		}
 	}
-	return under, under != c.UnderOID
+	out.set = out.under != c.UnderOID || out.rewritten != c.UnderRewritten
+	for _, x := range uppers {
+		if r := gone(x.UnderOID, head, x.UnderRewritten); r != x.UnderRewritten {
+			out.uppers = append(out.uppers, upperMark{id: x.ID, under: x.UnderOID, rewritten: r})
+		}
+	}
+	return out
+}
+
+// recordUnder writes what underPlan leaves for change id as the store has it, its head
+// not read again: for a change just made, and for another person's pull request whose
+// head did not move. A value read off the store and git: a failure is left to the next
+// refresh.
+func (d *deps) recordUnder(ctx context.Context, id review.ChangeID) {
+	var c review.Change
+	if err := d.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		c, err = tx.Change(id)
+		return err
+	}); err != nil || c.State == review.StateClosed {
+		return
+	}
+	if u := underPlan(ctx, d.store, d.git, c, c.HeadOID, c.BaseOID); u.dirty() {
+		_ = d.store.Update(ctx, func(tx Tx) error { return u.write(tx, id, c.HeadOID) })
+	}
 }
 
 // linksOf is the fix links of thread threadID as p would leave them.
@@ -268,7 +358,7 @@ func refreshPlanOn(ctx context.Context, st ReadStore, git Git, remote string, id
 	}
 	if onBase == "" {
 		// Aligning the base leaves the lower layer's head as it is (design-base.md 5 章).
-		p.under, p.setUnder = underPlan(ctx, st, git, c, p.head, p.base)
+		p.under = underPlan(ctx, st, git, c, p.head, p.base)
 	}
 	if p.theirs && p.head == c.HeadOID && p.base == c.BaseOID {
 		return p, nil
@@ -333,10 +423,8 @@ func (p *headPlan) apply(tx Tx, by actor.Actor, now time.Time) error {
 	} else if !ok {
 		return errRetry
 	}
-	if p.setUnder {
-		if _, err := tx.SetChangeUnder(id, p.head, p.under); err != nil {
-			return err
-		}
+	if err := p.under.write(tx, id, p.head); err != nil {
+		return err
 	}
 	ths, err := tx.Threads(id)
 	if err != nil {

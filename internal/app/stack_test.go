@@ -75,6 +75,22 @@ func (f *stackFix) onTrunk(t *testing.T, id review.ChangeID) {
 	}
 }
 
+// forget takes away the lower head change id records: a change from before it was
+// recorded.
+func (f *stackFix) forget(t *testing.T, id review.ChangeID) {
+	t.Helper()
+	if err := f.st.Update(context.Background(), func(tx *store.Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		_, err = tx.SetChangeUnder(id, c.HeadOID, "")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // stack is the stack of change id as get_review gives it (nil: in none).
 func (f *stackFix) stack(t *testing.T, id review.ChangeID) *readmodel.Stack {
 	t.Helper()
@@ -107,9 +123,11 @@ func TestStackUnderRecorded(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
 	x := f.git.oid("feat/x")
-	if got := f.change(t, f.y.ID); got.UnderOID != "" || got.BaseOID != x {
+	// Starting the change on another's branch records it at once.
+	if got := f.change(t, f.y.ID); got.UnderOID != x || got.BaseOID != x || got.UnderRewritten {
 		t.Fatalf("at the start: under %q, base %q", got.UnderOID, got.BaseOID)
 	}
+	f.forget(t, f.y.ID)
 	before := f.change(t, f.y.ID)
 	f.refreshOf(t, f.y.ID)
 	got := f.change(t, f.y.ID)
@@ -191,13 +209,27 @@ func TestStackLowerRewritten(t *testing.T) {
 	f.refreshOf(t, f.y.ID)
 	f.git.setBranch("feat/x", f.git.base)
 	f.git.commit("feat/x", "change 42, again")
+	// The lower layer's own refresh marks the layer on it: nothing asks git on reading.
 	f.refreshOf(t, f.c.ID)
-	f.refreshOf(t, f.y.ID)
-	if got := f.change(t, f.y.ID); got.UnderOID != x {
-		t.Fatalf("under %q, want it to stay %q", got.UnderOID, x)
+	if got := f.change(t, f.y.ID); got.UnderOID != x || !got.UnderRewritten {
+		t.Fatalf("after the lower layer's refresh: under %q, rewritten %v", got.UnderOID, got.UnderRewritten)
 	}
 	if l := here(t, f.stack(t, f.y.ID)); l.Stale != review.StaleLowerRewritten {
 		t.Errorf("stale %q", l.Stale)
+	}
+	f.refreshOf(t, f.y.ID)
+	if got := f.change(t, f.y.ID); got.UnderOID != x || !got.UnderRewritten {
+		t.Fatalf("under %q, want it to stay %q, rewritten", got.UnderOID, x)
+	}
+	if l := here(t, f.stack(t, f.y.ID)); l.Stale != review.StaleLowerRewritten {
+		t.Errorf("stale %q", l.Stale)
+	}
+	// Stacked again on the new lower head: the mark goes with the head it was of.
+	f.git.setBranch("feat/y", f.git.oid("feat/x"))
+	f.git.commit("feat/y", "y 1'")
+	f.refreshOf(t, f.y.ID)
+	if got := f.change(t, f.y.ID); got.UnderOID != f.git.oid("feat/x") || got.UnderRewritten {
+		t.Errorf("stacked again: under %q, rewritten %v", got.UnderOID, got.UnderRewritten)
 	}
 }
 
@@ -206,6 +238,7 @@ func TestStackLowerRewritten(t *testing.T) {
 func TestStackUnknownLower(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
+	f.forget(t, f.y.ID)
 	if l := here(t, f.stack(t, f.y.ID)); l.Stale != "" {
 		t.Fatalf("on its lower layer, nothing recorded: stale %q", l.Stale)
 	}
@@ -290,6 +323,54 @@ func TestStackLowerMergedAsItWas(t *testing.T) {
 	f.refreshOf(t, f.y.ID)
 	if got := f.change(t, f.y.ID); got.UnderOID != "" || got.BaseOID != x {
 		t.Errorf("under %q, base %q", got.UnderOID, got.BaseOID)
+	}
+}
+
+// The trunk is also the head branch of a change closed here (a release branch looked at
+// once): a layer stacked again on it does not keep a lower head its history has no more,
+// and the layer alone that still carries a landed lower layer says so.
+func TestStackTrunkOfAClosedChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStackFix(t)
+	x := f.git.oid("feat/x")
+	// "feat/x" is closed, and stays the base's name: the squash lands on it.
+	if err := f.review.Close(ctx, pubUser, string(f.c.ID)); err != nil {
+		t.Fatal(err)
+	}
+	f.refreshOf(t, f.y.ID)
+	if got := f.change(t, f.y.ID); got.UnderOID != x {
+		t.Fatalf("still on the closed change's commits: under %q", got.UnderOID)
+	}
+	// feat/y is made again on what the branch is now, without the old commits.
+	f.git.setBranch("feat/x", f.git.base)
+	sq := f.git.commit("feat/x", "squash")
+	f.git.setBranch("feat/y", sq)
+	f.git.commit("feat/y", "y, again")
+	f.refreshOf(t, f.y.ID)
+	if got := f.change(t, f.y.ID); got.UnderOID != "" {
+		t.Errorf("stacked again: under %q stays", got.UnderOID)
+	}
+	if s := f.stack(t, f.y.ID); s != nil {
+		t.Errorf("stacked again, alone: %+v", s)
+	}
+}
+
+// Two layers, the lower one landed squashed and the upper's base aligned to the trunk:
+// the upper is alone, and its stack of one says it is to be stacked again.
+func TestStackAloneAfterLanding(t *testing.T) {
+	t.Parallel()
+	f := newStackFix(t)
+	if err := f.review.Close(context.Background(), pubUser, string(f.c.ID)); err != nil {
+		t.Fatal(err)
+	}
+	f.onTrunk(t, f.y.ID)
+	f.git.mainMoves("squash of feat/x")
+	f.refreshOf(t, f.y.ID)
+	s := f.stack(t, f.y.ID)
+	if s == nil || s.Size != 1 || s.Position != 1 || here(t, s).Stale != review.StaleLowerLanded ||
+		s.Next != (readmodel.StackNext{Kind: readmodel.NextRestack, Layer: 1}) {
+		t.Fatalf("%+v", s)
 	}
 }
 

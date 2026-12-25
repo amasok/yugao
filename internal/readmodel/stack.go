@@ -124,6 +124,12 @@ type StackEntry struct {
 	// HeadOID, BaseOID, UnderOID and MergeState are what review.StaleOf compares ("" for a
 	// pull request not taken in).
 	HeadOID, BaseOID, UnderOID, MergeState string
+	// UnderRewritten: the lower layer's history had UnderOID no more when a refresh last
+	// looked (review.Change.UnderRewritten).
+	UnderRewritten bool
+	// Unread: the pull request's review and checks were not read (one of GitHub's list not
+	// taken in): nothing says it waits for nothing.
+	Unread bool
 	// Awaiting is how many of GitHub's threads wait for the viewer's answer.
 	Awaiting int
 }
@@ -155,11 +161,19 @@ func (e StackEntry) section() string {
 	return StackSectionLocal
 }
 
-// ready reports whether the layer's pull request waits for nothing: open, approved (or
-// asked no review), its checks not failing nor running.
+// ready reports whether the layer's pull request waits for nothing: read and open,
+// approved (or asked no review), its checks not failing nor running, and GitHub not
+// saying it cannot be merged (as the merge's own check reads mergeStateStatus). A pull
+// request not read is not ready: nothing says so.
 func (e StackEntry) ready() bool {
-	st := e.state()
-	if st != StackApproved && (st != StackOpen || e.Decision != "") {
+	if e.Unread || e.Node.Number <= 0 || e.PRState != review.PROpen {
+		return false
+	}
+	switch e.MergeState {
+	case "BLOCKED", review.MergeStateBehind, "DIRTY", "DRAFT", "UNKNOWN":
+		return false
+	}
+	if e.Decision != "" && e.Decision != "APPROVED" {
 		return false
 	}
 	return e.ci() == "" || e.ci() == "SUCCESS"
@@ -176,17 +190,20 @@ func (e StackEntry) gone() bool {
 
 // StacksOf joins entries, the layers of one repository, by review.LinkStacks, and gives
 // the stack of each change that is a layer of one, by the change's id: a change in no
-// stack has none. rewritten tells, for a layer whose lower layer moved, whether the lower
-// head recorded (under) is gone from the lower layer's history (lowerHead); nil when
-// nothing can tell, which reads as commits added (review.StaleInput.Rewritten).
-func StacksOf(entries []StackEntry, rewritten func(under, lowerHead string) bool) map[string]*Stack {
+// stack has none, but one alone that is to be stacked again (its lower layer went into
+// the trunk squashed, design-base.md 5 章) has a stack of itself, which says so. Why a
+// layer is to be stacked again is told from the entries' values only: nothing is asked
+// of git here.
+func StacksOf(entries []StackEntry) map[string]*Stack {
 	nodes := make([]review.StackNode, len(entries))
 	for i, e := range entries {
 		nodes[i] = e.Node
 		nodes[i].Stack = review.StackRefOf(e.Node.Stack.Number, e.Node.Stack.Position, e.Node.Stack.Size)
+		nodes[i].Gone = e.gone()
 	}
 	out := map[string]*Stack{}
-	for _, ch := range review.LinkStacks(nodes) {
+	inChain := make([]bool, len(entries))
+	add := func(ch review.StackChain) {
 		// The layers from the bottom up, as the chain has them.
 		layers := make([]StackLayer, len(ch.Layers))
 		st := Stack{Size: len(ch.Layers), Cut: ch.Cut,
@@ -206,26 +223,35 @@ func StacksOf(entries []StackEntry, rewritten func(under, lowerHead string) bool
 			case review.StackLinkBase:
 				st.Loose++
 			}
+			if !faint {
+				inChain[idx] = true
+			}
 			if l.ChangeID != "" && !faint && !e.gone() {
-				in := review.StaleInput{BaseOID: e.BaseOID, UnderOID: e.UnderOID,
+				in := review.StaleInput{BaseOID: e.BaseOID, UnderOID: e.UnderOID, Rewritten: e.UnderRewritten,
 					GitHubStack: nodes[idx].Stack.Valid(), MergeState: e.MergeState}
-				if i > 0 {
-					lo := entries[ch.Layers[i-1]]
+				below := -1
+				switch {
+				case i > 0:
+					below = ch.Layers[i-1]
+				case ch.Continues:
+					below = ch.Below // the layer under it is the top of the chain cut
+				}
+				if below >= 0 {
 					in.HasLower = true
-					if lo.Node.ChangeID != "" {
+					if lo := entries[below]; lo.Node.ChangeID != "" {
 						// Only a change's head is compared: a pull request not taken in has
 						// GitHub's, which this computer may not have fetched.
 						in.LowerHead = lo.HeadOID
-					}
-					if rewritten != nil && review.ValidOID(in.UnderOID) && review.ValidOID(in.LowerHead) && in.UnderOID != in.LowerHead {
-						in.Rewritten = rewritten(in.UnderOID, in.LowerHead)
 					}
 				}
 				l.Stale = review.StaleOf(in)
 			}
 			layers[i] = l
 		}
-		if st.Loose == 0 {
+		if len(layers) == 1 && layers[0].Stale == "" {
+			return
+		}
+		if st.Loose == 0 && len(layers) > 1 {
 			st.GitHub = github
 		}
 		for i := range ch.Layers {
@@ -246,6 +272,21 @@ func StacksOf(entries []StackEntry, rewritten func(under, lowerHead string) bool
 			}
 			s.Next = stackNext(entries, ch, layers, i, st.GitHub != 0)
 			out[layers[i].ChangeID] = &s
+		}
+	}
+	for _, ch := range review.LinkStacks(nodes) {
+		add(ch)
+	}
+	// A change alone: it has a stack only when it is to be stacked again. One whose base
+	// is a layer's head is not alone (a fork, or the one layer left over a cut chain):
+	// nothing is told of it.
+	heads := map[string]bool{}
+	for _, n := range nodes {
+		heads[n.Head] = true
+	}
+	for i := range entries {
+		if !inChain[i] && !entries[i].gone() && !nodes[i].Fork && !heads[nodes[i].Base] {
+			add(review.StackChain{Layers: []int{i}, Links: []string{""}})
 		}
 	}
 	return out
@@ -293,10 +334,14 @@ func stackNext(entries []StackEntry, ch review.StackChain, layers []StackLayer, 
 			return at(NextPublish, i)
 		}
 	}
-	lowest := -1 // the lowest layer not merged nor closed
+	lowest := -1 // the lowest layer not merged
 	for i := 0; i <= h; i++ {
-		if e(i).gone() {
+		if layers[i].State == StackMerged {
 			continue
+		}
+		if i < h && e(i).gone() {
+			// A lower pull request closed without merging: nothing above goes in through it.
+			return StackNext{Kind: NextNone}
 		}
 		if lowest < 0 {
 			lowest = i
@@ -323,7 +368,7 @@ func StackEntriesOfLists(key string, others Others, numbers map[int]bool) []Stac
 			continue
 		}
 		seen[p.Number] = true
-		out = append(out, StackEntry{Mine: true, Title: string(p.Title), PRState: review.PROpen, HeadOID: p.HeadOID,
+		out = append(out, StackEntry{Mine: true, Unread: true, Title: string(p.Title), PRState: review.PROpen, HeadOID: p.HeadOID,
 			Node: review.StackNode{Number: p.Number, Head: string(p.Head), Base: string(p.Base), Fork: p.Fork, Stack: p.Stack}})
 	}
 	for _, p := range others.PRs {
@@ -331,7 +376,7 @@ func StackEntriesOfLists(key string, others Others, numbers map[int]bool) []Stac
 			continue
 		}
 		seen[p.Number] = true
-		out = append(out, StackEntry{Title: string(p.Title), PRState: review.PROpen, HeadOID: p.HeadOID,
+		out = append(out, StackEntry{Unread: true, Title: string(p.Title), PRState: review.PROpen, HeadOID: p.HeadOID,
 			Node: review.StackNode{Number: p.Number, Head: string(p.Head), Base: string(p.Base), Fork: p.Fork, Stack: p.Stack}})
 	}
 	return out
@@ -356,7 +401,7 @@ func StackRepos(repos []CrossRepo, others *Others) {
 			}
 			entries = append(append([]StackEntry(nil), entries...), StackEntriesOfLists(r.RepoKey(), *others, numbers)...)
 		}
-		stacks := StacksOf(entries, nil)
+		stacks := StacksOf(entries)
 		for j := range r.Rows {
 			r.Rows[j].Stack = stacks[r.Rows[j].ChangeID]
 		}

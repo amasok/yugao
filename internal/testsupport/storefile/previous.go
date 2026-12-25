@@ -11,6 +11,7 @@ const (
 	// 37: the columns of changes a stack keeps (stacked-prs): dropped again.
 	lastMigration     = 37
 	undoLastMigration = `ALTER TABLE changes DROP COLUMN under_oid;
+ALTER TABLE changes DROP COLUMN under_rewritten;
 ALTER TABLE changes DROP COLUMN stack_number;
 ALTER TABLE changes DROP COLUMN stack_position;
 ALTER TABLE changes DROP COLUMN stack_size;`

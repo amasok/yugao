@@ -69,6 +69,10 @@ type Change struct {
 	// this change's history ("" for none, and for a change older than the column): what a
 	// refresh writes, and what tells that the change is to be stacked again.
 	UnderOID string
+	// UnderRewritten: the lower layer's history had UnderOID no more when a refresh last
+	// looked (it was rebased or amended), which tells StaleLowerRewritten from
+	// StaleLowerAdded without asking git on reading.
+	UnderRewritten bool
 	// Stack is GitHub's stack the pull request was in when last synced (zero: none).
 	Stack       StackRef
 	ReviewedOID string // the head the user saw when last handing off ("" before the first)

@@ -24,7 +24,7 @@ func TestStacksOfHostileAttack(t *testing.T) {
 		e[i].Node.Number = math.MaxInt
 		e[i].Node.Stack = review.StackRef{Number: math.MaxInt, Position: math.MinInt, Size: math.MaxInt}
 	}
-	s := StacksOf(e, func(string, string) bool { t.Error("git was asked about values that are no commit"); return true })[chgID(2)]
+	s := StacksOf(e)[chgID(2)]
 	if s == nil {
 		t.Fatal("no stack")
 	}
@@ -119,7 +119,7 @@ func TestStackReusedBranchAttack(t *testing.T) {
 	live := mineLayer(5, "b", "a", oidC, oidA)
 	// The live ones come first, as app.stackEntries gives them.
 	e := []StackEntry{mineLayer(1, "a", "main", oidA, ""), live, old}
-	s := StacksOf(e, nil)[chgID(1)]
+	s := StacksOf(e)[chgID(1)]
 	if s == nil {
 		t.Fatal("no stack")
 	}
@@ -147,7 +147,7 @@ func TestStackBeyondBoundStaleAttack(t *testing.T) {
 	}
 	// Layer 21 was on oidC; the lower layer was rewritten since.
 	e[20].UnderOID, e[20].BaseOID = oidC, oidD
-	s := StacksOf(e, nil)[e[20].Node.ChangeID]
+	s := StacksOf(e)[e[20].Node.ChangeID]
 	if s == nil {
 		t.Fatal("no stack")
 	}

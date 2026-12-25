@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -24,14 +23,15 @@ func stackEntries(tx ReadTx, now time.Time, awaiting map[review.ChangeID]int) ([
 	if err != nil {
 		return nil, err
 	}
-	var live, merged []readmodel.StackEntry
+	// One's own before the other people's, as CrossStackEntries and underPlan have them.
+	var live, theirs, merged []readmodel.StackEntry
 	for _, c := range cs {
 		closed := c.State == review.StateClosed
 		if closed && (c.IsTheirs() || c.PRNumber <= 0 || now.Sub(c.UpdatedAt) > review.MergedShown || c.UpdatedAt.After(now)) {
 			continue
 		}
 		e := readmodel.StackEntry{Title: c.Title, Mine: !c.IsTheirs(),
-			HeadOID: c.HeadOID, BaseOID: c.BaseOID, UnderOID: c.UnderOID, Awaiting: awaiting[c.ID],
+			HeadOID: c.HeadOID, BaseOID: c.BaseOID, UnderOID: c.UnderOID, UnderRewritten: c.UnderRewritten, Awaiting: awaiting[c.ID],
 			Node: review.StackNode{ChangeID: string(c.ID), Number: c.PRNumber, Head: c.HeadBranch, Base: c.BaseBranch,
 				Fork: c.HeadRepo != "", Stack: c.Stack, CreatedAt: c.CreatedAt}}
 		if c.PRNumber > 0 {
@@ -51,9 +51,13 @@ func stackEntries(tx ReadTx, now time.Time, awaiting map[review.ChangeID]int) ([
 			merged = append(merged, e)
 			continue
 		}
+		if c.IsTheirs() {
+			theirs = append(theirs, e)
+			continue
+		}
 		live = append(live, e)
 	}
-	return append(live, merged...), nil
+	return append(append(live, theirs...), merged...), nil
 }
 
 // awaitingOf is how many of GitHub's threads of the view's change wait for the viewer's
@@ -71,16 +75,6 @@ func (v *changeView) awaitingOf() int {
 	return n
 }
 
-// stacksOf joins entries, read from the store, into the stacks by change. A layer whose
-// lower layer moved is told added to or rewritten by asking git whether the lower head it
-// recorded is still in the lower layer's history; what git cannot tell reads as added.
-func (d *deps) stacksOf(ctx context.Context, entries []readmodel.StackEntry) map[string]*readmodel.Stack {
-	return readmodel.StacksOf(entries, func(under, lowerHead string) bool {
-		in, err := d.git.IsAncestor(ctx, under, lowerHead)
-		return err == nil && !in
-	})
-}
-
 // CrossStackEntries are the layers the summary sum of a store read only gives at now, as
 // stackEntries's: one's own live changes, the other people's open ones, and one's own
 // merged within review.MergedShown. Their values are the store's, not trusted:
@@ -89,6 +83,7 @@ func CrossStackEntries(sum review.CrossSummary, now time.Time) []readmodel.Stack
 	var out []readmodel.StackEntry
 	layer := func(e *readmodel.StackEntry, l review.CrossLayer) {
 		e.HeadOID, e.BaseOID, e.UnderOID, e.MergeState = l.HeadOID, l.BaseOID, l.UnderOID, l.MergeState
+		e.UnderRewritten = l.UnderRewritten
 		e.Node.Stack, e.Node.CreatedAt = l.Stack, l.CreatedAt
 	}
 	number := func(n int64) int {

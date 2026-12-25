@@ -422,9 +422,7 @@ func (q *Query) viewStack(ctx context.Context, changeRef string) (*changeView, e
 	if err != nil {
 		return nil, err
 	}
-	if len(entries) > 1 {
-		v.stack = q.stacksOf(ctx, entries)[string(id)]
-	}
+	v.stack = readmodel.StacksOf(entries)[string(id)]
 	return v, nil
 }
 
@@ -453,10 +451,7 @@ func (q *Query) Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.Ch
 	if err != nil {
 		return out, err
 	}
-	var stacks map[string]*readmodel.Stack
-	if len(entries) > 1 {
-		stacks = q.stacksOf(ctx, entries)
-	}
+	stacks := readmodel.StacksOf(entries)
 	for _, v := range views {
 		if v.change.State != review.StateClosed {
 			v.stack = stacks[string(v.change.ID)]

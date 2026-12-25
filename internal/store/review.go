@@ -161,7 +161,8 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
 const changeSelect = changeCols + `, pr_link_sig, closed_by, lane, under_oid,
   CASE WHEN typeof(stack_number) = 'integer' THEN stack_number ELSE 0 END,
   CASE WHEN typeof(stack_position) = 'integer' THEN stack_position ELSE 0 END,
-  CASE WHEN typeof(stack_size) = 'integer' THEN stack_size ELSE 0 END`
+  CASE WHEN typeof(stack_size) = 'integer' THEN stack_size ELSE 0 END,
+  CASE WHEN typeof(under_rewritten) = 'integer' AND under_rewritten = 1 THEN 1 ELSE 0 END`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
@@ -171,13 +172,15 @@ func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var stackNumber, stackPosition, stackSize int64
 	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
 		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy, &lane,
-		&under, &stackNumber, &stackPosition, &stackSize)
+		&under, &stackNumber, &stackPosition, &stackSize, &c.UnderRewritten)
 	if err != nil {
 		return c, err
 	}
 	// What is not of its form (a sandbox may have written anything) is none.
 	if review.ValidOID(under) {
 		c.UnderOID = under
+	} else {
+		c.UnderRewritten = false
 	}
 	c.Stack = stackRef(stackNumber, stackPosition, stackSize)
 	c.Lane = review.LaneOf(lane)
@@ -399,12 +402,23 @@ func (t *Tx) SetChangeUnder(id review.ChangeID, head, under string) (bool, error
 	if under != "" && !review.ValidOID(under) {
 		return false, errors.New("store: the lower layer's head is not a commit's id")
 	}
-	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET under_oid = ? WHERE id = ? AND head_oid = ?`, under, id, head)
+	// Another lower head is not yet known to be rewritten away (SetUnderRewritten says).
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET under_rewritten = CASE WHEN under_oid = ? THEN under_rewritten ELSE 0 END,
+  under_oid = ? WHERE id = ? AND head_oid = ?`, under, under, id, head)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// SetUnderRewritten writes whether the lower layer's history has the change's recorded
+// lower head no more (a rebase, an amend: review.StaleLowerRewritten), only while that
+// head is still under. The change's time of update stays.
+func (t *Tx) SetUnderRewritten(id review.ChangeID, under string, rewritten bool) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET under_rewritten = ? WHERE id = ? AND under_oid = ? AND under_oid <> ''`,
+		rewritten, id, under)
+	return err
 }
 
 // SetChangeStack writes GitHub's stack the change's pull request is in as a sync read it

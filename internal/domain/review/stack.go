@@ -47,6 +47,9 @@ type StackNode struct {
 	// CreatedAt is when the change was made: the older wins among the layers with no pull
 	// request on one lower layer.
 	CreatedAt time.Time
+	// Gone: its pull request is merged or closed. Among the layers on one lower layer a
+	// live one wins over it (a branch name used again).
+	Gone bool
 }
 
 // How a layer is joined to the one under it.
@@ -65,6 +68,10 @@ type StackChain struct {
 	Faint bool
 	// Cut: there were more layers above than MaxStackLayers, not joined.
 	Cut bool
+	// Continues: the chain goes on from one that was cut, whose top layer is the node
+	// Below: Layers[0] sits on it, though it is not shown.
+	Continues bool
+	Below     int
 }
 
 // LinkStacks joins nodes, the layers of one repository, into stacks (2.1・2.3): an upper
@@ -105,6 +112,9 @@ func LinkStacks(nodes []StackNode) []StackChain {
 		if ga, gb := nodes[l].Stack.Below(na.Stack), nodes[l].Stack.Below(nb.Stack); ga != gb {
 			return ga
 		}
+		if na.Gone != nb.Gone {
+			return nb.Gone
+		}
 		if (na.Number > 0) != (nb.Number > 0) {
 			return na.Number > 0
 		}
@@ -139,14 +149,18 @@ func LinkStacks(nodes []StackNode) []StackChain {
 	// walk makes the chain from root up. It loops in place of calling itself for the
 	// layers beyond MaxStackLayers.
 	walk := func(root int, faint bool) {
+		below := -1 // the top of the chain cut that this one goes on from
 		for root >= 0 {
-			var ch StackChain
+			ch := StackChain{Continues: below >= 0, Below: max(below, 0)}
+			// stop is the faint bottom: a ring that comes back to it ends there, so that no
+			// layer is in one chain twice.
+			stop := -1
 			if faint {
-				ch.Faint = true
+				ch.Faint, stop = true, lower[root]
 				ch.Layers, ch.Links = append(ch.Layers, lower[root]), append(ch.Links, "")
 			}
 			cur := root
-			for cur >= 0 && !visited[cur] && len(ch.Layers) < MaxStackLayers {
+			for cur >= 0 && cur != stop && !visited[cur] && len(ch.Layers) < MaxStackLayers {
 				visited[cur] = true
 				l := ""
 				if len(ch.Layers) > 0 {
@@ -155,14 +169,14 @@ func LinkStacks(nodes []StackNode) []StackChain {
 				ch.Layers, ch.Links = append(ch.Layers, cur), append(ch.Links, l)
 				cur = next[cur]
 			}
-			over := cur >= 0 && !visited[cur]
+			over := cur >= 0 && cur != stop && !visited[cur]
 			ch.Cut = over
 			if len(ch.Layers) >= 2 {
 				out = append(out, ch)
 			}
 			root, faint = -1, false
 			if over {
-				root = cur
+				root, below = cur, ch.Layers[len(ch.Layers)-1]
 			}
 		}
 	}

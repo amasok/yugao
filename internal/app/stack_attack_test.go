@@ -28,9 +28,9 @@ func TestStackUnderGitErrorAttack(t *testing.T) {
 	onMain := c
 	onMain.BaseBranch = "main"
 	for label, ch := range map[string]review.Change{"with a lower layer": c, "with none": onMain} {
-		under, set := underPlan(context.Background(), testStore{f.st}, noAncestry{f.git}, ch, ch.HeadOID, ch.BaseOID)
-		if set || under != c.UnderOID {
-			t.Errorf("%s: under %q (set %v), want %q kept", label, under, set, c.UnderOID)
+		u := underPlan(context.Background(), testStore{f.st}, noAncestry{f.git}, ch, ch.HeadOID, ch.BaseOID)
+		if u.dirty() || u.under != c.UnderOID {
+			t.Errorf("%s: under %q (%+v), want %q kept", label, u.under, u, c.UnderOID)
 		}
 	}
 }
@@ -39,14 +39,15 @@ func TestStackUnderGitErrorAttack(t *testing.T) {
 func TestStackAlignKeepsUnderAttack(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
-	// Nothing is recorded yet, though the lower head is in y's history: an ordinary
-	// refresh would record it.
+	// Nothing is recorded (as of a change from before), though the lower head is in y's
+	// history: an ordinary refresh would record it.
+	f.forget(t, f.y.ID)
 	p, err := refreshPlanOn(context.Background(), testStore{f.st}, f.git, f.git.remote, f.y.ID, nil, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.setUnder {
-		t.Errorf("aligning the base would write the lower head %q", p.under)
+	if p.under.dirty() {
+		t.Errorf("aligning the base would write the lower head: %+v", p.under)
 	}
 }
 
@@ -56,12 +57,13 @@ func TestStackUnderHeadMovedAttack(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
 	ctx := context.Background()
+	f.forget(t, f.y.ID)
 	p, err := refreshPlanOn(ctx, testStore{f.st}, f.git, f.git.remote, f.y.ID, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.setUnder || p.write {
-		t.Fatalf("plan: set %v write %v", p.setUnder, p.write)
+	if !p.under.set || p.write {
+		t.Fatalf("plan: %+v write %v", p.under, p.write)
 	}
 	from := f.change(t, f.y.ID)
 	moved := f.git.commit("feat/y", "y 2")
@@ -72,7 +74,7 @@ func TestStackUnderHeadMovedAttack(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.st.Update(ctx, func(tx *store.Tx) error {
-		ok, err := tx.SetChangeUnder(f.y.ID, p.from.HeadOID, p.under)
+		ok, err := tx.SetChangeUnder(f.y.ID, p.from.HeadOID, p.under.under)
 		if ok {
 			t.Error("written over the head moved meanwhile")
 		}

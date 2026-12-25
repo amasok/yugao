@@ -260,6 +260,9 @@ type Tx interface {
 	// while the change's head is still head; SetChangeStack GitHub's stack as a sync read it
 	// (openspec/changes/stacked-prs design.md 3.1).
 	SetChangeUnder(id review.ChangeID, head, under string) (bool, error)
+	// SetUnderRewritten writes whether the lower layer's history has the recorded lower
+	// head under no more, only while the change still records under.
+	SetUnderRewritten(id review.ChangeID, under string, rewritten bool) error
 	SetChangeStack(id review.ChangeID, s review.StackRef) error
 
 	InsertThread(th review.Thread) error

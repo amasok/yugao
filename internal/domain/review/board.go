@@ -61,6 +61,7 @@ type CrossChange struct {
 // mergeStateStatus as last synced, and when the change was made.
 type CrossLayer struct {
 	HeadOID, BaseOID, UnderOID string
+	UnderRewritten             bool // Change.UnderRewritten
 	Stack                      StackRef
 	MergeState                 string
 	CreatedAt                  time.Time

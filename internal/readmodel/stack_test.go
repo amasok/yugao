@@ -27,7 +27,7 @@ func mineLayer(n int, head, base, headOID, under string) StackEntry {
 
 func nextOf(t *testing.T, entries []StackEntry, n int) StackNext {
 	t.Helper()
-	s := StacksOf(entries, nil)[chgID(n)]
+	s := StacksOf(entries)[chgID(n)]
 	if s == nil {
 		t.Fatalf("change %d is in no stack", n)
 	}
@@ -111,20 +111,20 @@ func TestStackNextGitHubStack(t *testing.T) {
 		e[i].Node.Stack = review.StackRef{Number: 9, Position: i + 1, Size: 3}
 	}
 	e[0].BaseOID = oidD
-	s := StacksOf(e, nil)[chgID(3)]
+	s := StacksOf(e)[chgID(3)]
 	if s.GitHub != 9 || s.Loose != 0 || s.Next != (StackNext{Kind: NextMerge, Layer: 3, Number: 3}) {
 		t.Errorf("github %d, loose %d, next %+v", s.GitHub, s.Loose, s.Next)
 	}
 	// The trunk went ahead: GitHub asks to rebase the stack.
 	e[0].MergeState = review.MergeStateBehind
-	s = StacksOf(e, nil)[chgID(3)]
+	s = StacksOf(e)[chgID(3)]
 	if s.Layers[2].Stale != review.StaleTrunkMoved || s.Next != (StackNext{Kind: NextRestack, Layer: 1, Number: 1}) {
 		t.Errorf("behind: %+v, next %+v", s.Layers[2], s.Next)
 	}
 	// A joint by the base only makes it no GitHub stack as a whole.
 	e[0].MergeState = ""
 	e[2].Node.Stack = review.StackRef{}
-	s = StacksOf(e, nil)[chgID(3)]
+	s = StacksOf(e)[chgID(3)]
 	if s.GitHub != 0 || s.Loose != 1 || s.Next.Kind != NextNone {
 		t.Errorf("mixed: github %d, loose %d, next %+v", s.GitHub, s.Loose, s.Next)
 	}
@@ -135,7 +135,7 @@ func TestStackNextGitHubStack(t *testing.T) {
 	for i := range e {
 		e[i].Node.Stack = review.StackRef{Number: 9, Position: i + 1, Size: review.MaxStackLayers + 1}
 	}
-	if s = StacksOf(e, nil)[chgID(3)]; s.GitHub != 0 || s.Loose != 2 {
+	if s = StacksOf(e)[chgID(3)]; s.GitHub != 0 || s.Loose != 2 {
 		t.Errorf("a size over the bound: github %d, loose %d", s.GitHub, s.Loose)
 	}
 }
@@ -150,7 +150,7 @@ func TestStackNextTheirs(t *testing.T) {
 	listed := StackEntry{Title: "lower", PRState: review.PROpen, Node: review.StackNode{Number: 1, Head: "a", Base: "main"}}
 	e := []StackEntry{listed, theirs(2, "b", "a")}
 	e[1].Awaiting = 2
-	s := StacksOf(e, nil)
+	s := StacksOf(e)
 	if len(s) != 1 {
 		t.Fatalf("%d stacks: a pull request not taken in has none of its own", len(s))
 	}
@@ -158,7 +158,7 @@ func TestStackNextTheirs(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	e[1].Awaiting = 0
-	st := StacksOf(e, nil)[chgID(2)]
+	st := StacksOf(e)[chgID(2)]
 	if st.Next != (StackNext{Kind: NextReviewLower, Layer: 1, Number: 1}) {
 		t.Errorf("%+v", st.Next)
 	}
@@ -167,7 +167,7 @@ func TestStackNextTheirs(t *testing.T) {
 		t.Errorf("%+v", st.Layers)
 	}
 	e[0] = theirs(1, "a", "main")
-	if got := StacksOf(e, nil)[chgID(2)].Next; got.Kind != NextNone {
+	if got := StacksOf(e)[chgID(2)].Next; got.Kind != NextNone {
 		t.Errorf("the lower layer is taken in: %+v", got)
 	}
 }
@@ -186,11 +186,9 @@ func TestStacksOfLayers(t *testing.T) {
 			Node: review.StackNode{ChangeID: chgID(3), Head: "c", Base: "b"}},
 		mineLayer(4, "d", "a", oidD, oidB),
 	}
-	var asked [][2]string
-	stacks := StacksOf(e, func(under, lower string) bool {
-		asked = append(asked, [2]string{under, lower})
-		return true
-	})
+	// What a refresh recorded: 1's history has the head 2 saw no more.
+	e[1].UnderRewritten = true
+	stacks := StacksOf(e)
 	if len(stacks) != 4 {
 		t.Fatalf("%d stacks", len(stacks))
 	}
@@ -208,9 +206,6 @@ func TestStacksOfLayers(t *testing.T) {
 	if bottom.Section != StackSectionReview || !bottom.Elsewhere || bottom.Link != "" || bottom.Position != 1 ||
 		strings.ContainsRune(string(bottom.Title), 0x1b) {
 		t.Errorf("bottom: %+v", bottom)
-	}
-	if len(asked) != 1 || asked[0] != [2]string{oidA, oidB} {
-		t.Errorf("git was asked %v: only of the layer whose lower head moved", asked)
 	}
 	if s.Next != (StackNext{Kind: NextRestack, Layer: 2, Number: 2}) {
 		t.Errorf("next: %+v", s.Next)
@@ -233,9 +228,74 @@ func TestStacksOfLayers(t *testing.T) {
 	if one := stacks[chgID(1)]; one.Size != 3 || one.Position != 1 {
 		t.Errorf("1: %+v", one)
 	}
-	// Without git, a moved lower head reads as commits added.
-	if got := StacksOf(e, nil)[chgID(2)].Layers[1].Stale; got != review.StaleLowerAdded {
-		t.Errorf("without git: %q", got)
+	// Not marked rewritten, a moved lower head reads as commits added.
+	e[1].UnderRewritten = false
+	if got := StacksOf(e)[chgID(2)].Layers[1].Stale; got != review.StaleLowerAdded {
+		t.Errorf("not rewritten: %q", got)
+	}
+}
+
+// A change alone has a stack only when it is to be stacked again: its lower layer went
+// into the trunk squashed, and it still carries that layer's commits.
+func TestStacksOfAloneStale(t *testing.T) {
+	t.Parallel()
+	e := []StackEntry{mineLayer(1, "a", "main", oidA, oidB), mineLayer(2, "x", "main", oidC, "")}
+	e[0].BaseOID = oidD // the trunk's, not the lower head recorded
+	e[1].BaseOID = oidD
+	stacks := StacksOf(e)
+	s := stacks[chgID(1)]
+	if len(stacks) != 1 || s == nil || s.Size != 1 || s.Position != 1 || s.GitHub != 0 || s.Loose != 0 || len(s.Layers) != 1 ||
+		!s.Layers[0].Here || s.Layers[0].Stale != review.StaleLowerLanded || s.Next != (StackNext{Kind: NextRestack, Layer: 1, Number: 1}) {
+		t.Fatalf("%+v (%d stacks)", s, len(stacks))
+	}
+	// Merged or closed, nothing is to be done with it.
+	e[0].PRState = review.PRMerged
+	if got := StacksOf(e); len(got) != 0 {
+		t.Errorf("a merged change alone: %+v", got)
+	}
+}
+
+// What cannot be merged is not said to be: conflicts, a draft, GitHub blocking it, a
+// pull request never read, a lower one closed without merging.
+func TestStackNextNotMergeable(t *testing.T) {
+	t.Parallel()
+	two := func() []StackEntry {
+		e := []StackEntry{mineLayer(1, "a", "main", oidA, ""), mineLayer(2, "b", "a", oidB, oidA)}
+		e[0].BaseOID = oidD
+		return e
+	}
+	if got := nextOf(t, two(), 1); got.Kind != NextMerge {
+		t.Fatalf("the bottom, ready: %+v", got)
+	}
+	for _, state := range []string{"DIRTY", "BLOCKED", "DRAFT", "UNKNOWN", "BEHIND"} {
+		e := two()
+		e[0].MergeState = state
+		if got := nextOf(t, e, 1); got.Kind != NextNone {
+			t.Errorf("%s: %+v", state, got)
+		}
+		if got := nextOf(t, e, 2); got != (StackNext{Kind: NextWaitLower, Layer: 1, Number: 1}) {
+			t.Errorf("%s under: %+v", state, got)
+		}
+	}
+	for _, state := range []string{"CLEAN", "HAS_HOOKS", "UNSTABLE", ""} {
+		e := two()
+		e[0].MergeState = state
+		if got := nextOf(t, e, 1); got.Kind != NextMerge {
+			t.Errorf("%s: %+v", state, got)
+		}
+	}
+	// Never synced: its number is known, nothing else.
+	e := two()
+	e[0].PRState, e[0].Decision, e[0].CI = "", "", ""
+	if got := nextOf(t, e, 1); got.Kind != NextNone {
+		t.Errorf("never read: %+v", got)
+	}
+	// The lower pull request closed without merging; merged, the upper is the bottom (and
+	// is told to change its base first).
+	e = two()
+	e[0].PRState = review.PRClosed
+	if got := nextOf(t, e, 2); got.Kind != NextNone {
+		t.Errorf("on a closed lower layer: %+v", got)
 	}
 }
 
@@ -245,7 +305,7 @@ func TestStacksOfMergedLayer(t *testing.T) {
 	t.Parallel()
 	e := []StackEntry{mineLayer(2, "b", "a", oidB, oidA), mineLayer(1, "a", "main", oidA, "")}
 	e[1].PRState = review.PRMerged
-	stacks := StacksOf(e, nil)
+	stacks := StacksOf(e)
 	s := stacks[chgID(2)]
 	if s == nil || s.Layers[1].State != StackMerged || s.Layers[0].Stale != "" || s.Next.Kind != NextFixBase {
 		t.Fatalf("%+v", s)
@@ -261,7 +321,7 @@ func TestStacksOfUntrusted(t *testing.T) {
 	e[0].CI = "\x1b[31mRED"
 	e[0].Node.Number = -4
 	e[1].Title = strings.Repeat("あ", 5000)
-	stacks := StacksOf(e, nil)
+	stacks := StacksOf(e)
 	if len(stacks) != 1 {
 		t.Fatalf("%d stacks", len(stacks))
 	}
@@ -284,7 +344,7 @@ func TestStackJSON(t *testing.T) {
 	t.Parallel()
 	e := []StackEntry{mineLayer(1, "a", "main", oidA, ""), mineLayer(2, "b", "a", oidB, oidA)}
 	e[0].BaseOID = oidD
-	b, err := json.Marshal(ChangeSummary{Stack: StacksOf(e, nil)[chgID(2)]})
+	b, err := json.Marshal(ChangeSummary{Stack: StacksOf(e)[chgID(2)]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +358,7 @@ func TestStackJSON(t *testing.T) {
 		`{"position":2,"change_id":"` + "chg_01HZZZZZZZZZZZZZZZZZZZZZC0" + `","number":2,"title":"tb","head":"b","section":"mine","link":"base","state":"approved","ci":"SUCCESS","here":true},` +
 		`{"position":1,"change_id":"` + "chg_01HZZZZZZZZZZZZZZZZZZZZZB0" + `","number":1,"title":"ta","head":"a","section":"mine","state":"approved","ci":"SUCCESS"}],` +
 		`"next":{"kind":"none"}}`
-	one, _ := json.Marshal(StacksOf(e, nil)[chgID(2)])
+	one, _ := json.Marshal(StacksOf(e)[chgID(2)])
 	if string(one) != want {
 		t.Errorf("the stack's JSON:\n%s\nwant:\n%s", one, want)
 	}
@@ -358,8 +418,9 @@ func TestStackRepos(t *testing.T) {
 	if s == nil || s.Size != 2 || s.Position != 2 || s.Layers[1].Number != 1 || s.Layers[1].Section != StackSectionReview || s.Layers[1].ChangeID != "" {
 		t.Fatalf("api: %+v", s)
 	}
-	// The lower layer is not a change: its head is not compared (GitHub's, not fetched).
-	if s.Layers[0].Stale != "" || s.Next.Kind != NextNone {
+	// The lower layer is not a change: its head is not compared (GitHub's, not fetched),
+	// and nothing says it is approved, so it is waited for.
+	if s.Layers[0].Stale != "" || s.Next != (StackNext{Kind: NextWaitLower, Layer: 1, Number: 1}) {
 		t.Errorf("api: %+v, next %+v", s.Layers[0], s.Next)
 	}
 	if rs[0].Rows[1].Stack != nil || rs[1].Rows[0].Stack != nil || rs[2].Rows[0].Stack != nil {

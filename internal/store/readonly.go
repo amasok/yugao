@@ -172,7 +172,7 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
 	"changes": {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane",
-		"base_oid", "under_oid", "stack_number", "stack_position", "stack_size", "created_at", "head_repo"},
+		"base_oid", "under_oid", "under_rewritten", "stack_number", "stack_position", "stack_size", "created_at", "head_repo"},
 	"change_refs": {"change_id", "key", "value", "written_by"},
 	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by",
 		"path", "line", "cur_path", "cur_line", "proposed_at", "question"},
@@ -602,17 +602,19 @@ func layerCols(p string) string {
 		return "CASE WHEN typeof(" + p + col + ") = 'integer' THEN " + p + col + " ELSE 0 END"
 	}
 	return txt(p+"head_oid", "64") + ", " + txt(p+"base_oid", "64") + ", " + txt(p+"under_oid", "64") + ", " +
-		num("stack_number") + ", " + num("stack_position") + ", " + num("stack_size") + ", " + txt(p+"created_at", "64")
+		num("stack_number") + ", " + num("stack_position") + ", " + num("stack_size") + ", " + txt(p+"created_at", "64") +
+		", CASE WHEN typeof(" + p + "under_rewritten) = 'integer' AND " + p + "under_rewritten = 1 THEN 1 ELSE 0 END"
 }
 
 type layerScan struct {
 	head, base, under      string
 	number, position, size int64
 	created                string
+	rewritten              bool
 }
 
 func (l *layerScan) dest() []any {
-	return []any{&l.head, &l.base, &l.under, &l.number, &l.position, &l.size, &l.created}
+	return []any{&l.head, &l.base, &l.under, &l.number, &l.position, &l.size, &l.created, &l.rewritten}
 }
 
 // layer is what was read: an oid or a stack not of its form is none.
@@ -624,7 +626,8 @@ func (l *layerScan) layer() review.CrossLayer {
 		return ""
 	}
 	return review.CrossLayer{HeadOID: oid(l.head), BaseOID: oid(l.base), UnderOID: oid(l.under),
-		Stack: stackRef(l.number, l.position, l.size), CreatedAt: parseTime(l.created)}
+		UnderRewritten: l.rewritten && oid(l.under) != "",
+		Stack:          stackRef(l.number, l.position, l.size), CreatedAt: parseTime(l.created)}
 }
 
 // hasColumns is ErrShape unless table is a plain table with cols.
