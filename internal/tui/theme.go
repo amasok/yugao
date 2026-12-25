@@ -32,6 +32,7 @@ import (
 // palette is one table of the colours.
 type palette struct {
 	Panel  color.Color // the ground in a frame
+	Stripe color.Color // the ground of every second item of a list, between Panel and Select
 	Fg     color.Color // the text
 	Muted  color.Color // what goes with the text: a key's words, a panel's title
 	Border color.Color // a frame not focused
@@ -58,6 +59,7 @@ var (
 		Add: lipgloss.Color("#7BD8A5"), Del: lipgloss.Color("#FF8C98"), Warn: lipgloss.Color("#F5C26B"),
 		Hunk: lipgloss.Color("#7FB4FF"), Author: lipgloss.Color("#C79BFF"), Agent: lipgloss.Color("#6FD3E0"),
 		Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
+		Stripe: lipgloss.Color("#282535"),
 	}
 	// The light one's text colours are read on Select too (a contrast of 4.5 or more, #363).
 	lightPalette = palette{
@@ -67,6 +69,7 @@ var (
 		Add: lipgloss.Color("#1A7142"), Del: lipgloss.Color("#B23343"), Warn: lipgloss.Color("#8A5800"),
 		Hunk: lipgloss.Color("#2961B7"), Author: lipgloss.Color("#7C47BB"), Agent: lipgloss.Color("#126C78"),
 		Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
+		Stripe: lipgloss.Color("#EAE6F2"),
 	}
 )
 
@@ -96,6 +99,8 @@ type theme struct {
 
 	// panelOn is the escape sequence that sets a panel's ground ("" with no colours).
 	panelOn string
+	// stripeOn is the same for every second item of a list.
+	stripeOn string
 	// inks are the text colours a line drawn again keeps (inkRuns, rowlist.go), by their
 	// parameters in the escape sequence ("r;g;b").
 	inks map[string]color.Color
@@ -139,6 +144,7 @@ func makeTheme(c Colors) *theme {
 	// in the terminal's colour (unreadable when the table is not the terminal's, as with
 	// ui.theme set the other way).
 	t.panelOn = ansi.Style{}.BackgroundColor(p.Panel).ForegroundColor(p.Fg).String()
+	t.stripeOn = ansi.Style{}.BackgroundColor(p.Stripe).ForegroundColor(p.Fg).String()
 	t.border = t.border.Background(p.Panel)
 	t.borderFocus = t.borderFocus.Background(p.Panel)
 	t.title = t.title.Background(p.Panel)
@@ -215,13 +221,25 @@ func setStyles(t *theme) {
 }
 
 // onPanel is s (styled) on the panel's ground: the ground set again after each reset in s.
-func (t *theme) onPanel(s string) string {
-	if t.panelOn == "" {
+func (t *theme) onPanel(s string) string { return onGround(t.panelOn, s) }
+
+// onStripe is s (styled) on the ground of every second item of a list, w cells of it at
+// least; on a panel too, whose ground set after a reset is set over by this one.
+func (t *theme) onStripe(s string, w int) string {
+	if t.stripeOn == "" {
 		return s
 	}
-	s = strings.ReplaceAll(s, "\x1b[m", "\x1b[m"+t.panelOn)
-	s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+t.panelOn)
-	return t.panelOn + s + "\x1b[m"
+	return onGround(t.stripeOn, s+strings.Repeat(" ", max(w-cellWidth(s), 0)))
+}
+
+// onGround is s (styled) on the ground the sequence on sets ("" none).
+func onGround(on, s string) string {
+	if on == "" {
+		return s
+	}
+	s = strings.ReplaceAll(s, "\x1b[m", "\x1b[m"+on)
+	s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on)
+	return on + s + "\x1b[m"
 }
 
 // keyStyled is a line of keys ("j/k 行  V 範囲  …": a key, a space, what it does, two
