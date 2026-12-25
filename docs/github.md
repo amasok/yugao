@@ -241,6 +241,23 @@ TUI の `F` ([tui.md](tui.md#早送り-github-にだけあるコミットを取�
 - 残るもの: ほかの worktree の場所は `.git/worktrees` の記録から読みます。記録を書き換えられると、その worktree の中のファイルを `~/.gitconfig` が include していても、リポジトリの中のものと見分けられません。worktree の中のファイルを `~/.gitconfig` から include しないでください。
 - 残るもの: object の置き場所は信じます。sandbox が GitHub の head と同じ oid の object を先に置けば、それが使われます。新しいコミットの中のパスとシンボリックリンクの扱いは、`core.protectHFS`・`core.protectNTFS` を固定したうえで git の守りに任せます (`git pull` と同じ)。
 
+### Update branch に追いつく
+
+TUI で変更を開くか `ctrl+r` を押したとき、GitHub で増えたのが base を取り込んだ merge だけなら、`F` と同じ動かし方で手元のブランチも進めます (条件は [tui.md](tui.md#update-branch-には自動で追いつく))。GitHub には何も書きません。
+
+- **見分け方**: GitHub が付ける名前や文は使わず、取ってきたコミットの形と中身で決めます。手元のコミットまで最初の親をたどった道 (50 個まで) が全部、base の履歴を 2 つ目の親に持つ merge で、その 2 つを git で merge し直した結果と中身が同じときだけです。確かめは一時のリポジトリでします。git が 2.38 より古い・shallow なリポジトリなど、確かめられないときは動かしません。
+- **知らない base は取り込まない**: base の名前と先頭のコミットは、動かす直前に GitHub から読み直したものを使います。手元の `origin/HEAD` は見ません。
+- **確かめを省く代わりに狭くする**: リポジトリの中に通信の設定 (`core.sshCommand` など) があれば、使わないものでも動かしません。チェックアウトした submodule・`assume-unchanged` などの印があって、変更の有無を確かめきれない作業ツリーも動かしません。どれも `F` で見て取り込めます。
+- **remote-tracking の ref も進める**: `refs/remotes/` の base と head を、早送りになるときだけ進めます。差分に base の分のコミットが混ざらないようにするためです。
+- 送り出しのロックの中で、条件をもう一度確かめてから動かします。途中で終わったときの守りは `F` と同じです。
+
+自動で追いつくのを止めるには、`config.toml` に次を書きます。GitHub の方が進んでいることは、今までどおり知らせます。
+
+```toml
+[github]
+follow_branch = false
+```
+
 ## ローカルの store の写し
 
 yugao の版を上げて store の形が変わるとき、移行の前に `.git/yugao/backups/` に写しを作ります (移行は元に戻せず、古い yugao は新しい store を開けないため)。

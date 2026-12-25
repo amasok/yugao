@@ -241,6 +241,23 @@ When the agent runs inside Docker Sandboxes ([mcp.md](mcp.md#using-it-from-claud
 - Residual risk: the places of the other worktrees are read from the record in `.git/worktrees`. If the record is rewritten, a file in such a worktree that your `~/.gitconfig` includes cannot be told to be the repository's. Do not include files in a worktree from `~/.gitconfig`.
 - Residual risk: where objects are stored is trusted. If the sandbox places an object with the same oid as GitHub's head first, that object is used. Paths and symbolic links in the new commits are left to git's protections, with `core.protectHFS` and `core.protectNTFS` pinned (the same as `git pull`).
 
+### Following Update branch
+
+When you open a change in the TUI, or press `ctrl+r`, and all that is new on GitHub is merges of the base, the branch here is moved too, the way `F` moves it (the conditions are in [tui.md](tui.md#following-update-branch-by-itself)). Nothing is written to GitHub.
+
+- **How it tells**: by the shape and the content of the commits fetched, not by the names or messages GitHub puts on them. Every commit from GitHub's head down the first parents to the commit here (50 at most) must be a merge whose second parent is in the base's history, with the same content git gives when it merges the two again. This is checked in the temporary repository. When it cannot be checked (git older than 2.38, a shallow repository), nothing is moved.
+- **No base it does not know**: the base's name and its latest commit are read from GitHub again right before the move. The `origin/HEAD` here is not looked at.
+- **Narrower, as you are not asked**: with a connection setting inside the repository (`core.sshCommand` and so on), even one that would not be used, nothing is moved. Nor is a working tree where changes cannot be told for certain: one with a submodule checked out, or files marked `assume-unchanged` and the like. `F` shows all of these and takes them in.
+- **The remote-tracking refs move too**: those of the base and the head under `refs/remotes/`, only when that is a fast-forward, so that the diff has none of the base's commits.
+- The conditions are checked again while holding the sending lock, right before the move. What protects you when it stops halfway is the same as with `F`.
+
+To turn it off, write this in `config.toml`. That GitHub is ahead is still said.
+
+```toml
+[github]
+follow_branch = false
+```
+
 ## Copies of the local store
 
 When an upgrade of yugao changes the store format, a copy is made in `.git/yugao/backups/` before the migration (because the migration cannot be undone, and an older yugao cannot open a newer store).
