@@ -52,7 +52,7 @@ type artifactsView struct {
 	cur    int
 	curID  int64 // GitHub's id of the one under the cursor: it stays there when they are read again
 	off    int
-	asked  int  // counts the readings asked for: only the last one's answer is taken
+	asked  int  // the last reading asked for (Model.artAsked then): only its answer is taken
 	synced bool // the sync of a pull request whose artifacts were never read was started
 }
 
@@ -252,7 +252,7 @@ func (v *artifactsView) rows(m *Model, w int) [][]string {
 	if wide {
 		nameW = min(nameW, max(w/3, 12))
 	} else {
-		nameW = min(nameW, max(w-numW-typeW-sizeW-6, 8))
+		nameW = min(nameW, max(w-numW-typeW-sizeW-7, 8))
 	}
 	sep := tSep.In(l)
 	out := make([][]string, 0, len(v.items))
@@ -325,7 +325,10 @@ func (m *Model) loadArtifacts() tea.Cmd {
 	if one := viewOf[*artifactView](m); one != nil {
 		number = one.number
 	}
-	v.asked++
+	// The count is the model's, not the list's: a list opened again never takes the answer
+	// a list since closed asked for.
+	m.artAsked++
+	v.asked = m.artAsked
 	seq := v.asked
 	return func() tea.Msg {
 		r := artifactsRead{seq: seq, number: number}

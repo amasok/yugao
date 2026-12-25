@@ -303,6 +303,8 @@ type Model struct {
 
 	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
 
+	artAsked int // counts the readings of the artifacts asked for, over every list of them (loadArtifacts)
+
 	seq       *atomic.Int64 // numbers the reads of the store as they begin and end (readSpan)
 	boardRead readSpan      // the list's read shown
 	ovRead    readSpan      // the overview's read shown

@@ -621,3 +621,61 @@ func TestArtifactsLateAndGone(t *testing.T) {
 		t.Errorf("an answer of another change was taken: %+v", v)
 	}
 }
+
+// A change opened right after the list's sync of it (which read no artifacts) is synced
+// again, with them, without the 60 seconds' wait; opened while that sync runs, as soon as
+// it ends. A change whose artifacts were read waits as before.
+func TestOpeningAfterTheListsSyncReadsArtifacts(t *testing.T) {
+	t.Parallel()
+	fixture := func() (*Model, string, *recSync) {
+		m, c, _ := artFixture(t, 120, 24, i18n.Ja)
+		rec := &recSync{}
+		m.opt.Sync = rec
+		item := readmodel.BoardItem{GH: &readmodel.GHBoard{}}
+		item.ID, item.State = c.ov.ID, "published"
+		m.board = []readmodel.BoardItem{item}
+		m.changeID, m.gh = "", ghState{}
+		return m, c.ov.ID, rec
+	}
+	withArtifacts := func(t *testing.T, got []app.SyncOptions, n int) {
+		t.Helper()
+		if len(got) != n || !got[0].NoArtifacts {
+			t.Fatalf("syncs = %+v, want %d", got, n)
+		}
+		for _, o := range got[1:] {
+			if o.NoArtifacts || !o.Force || !o.Auto {
+				t.Errorf("the open change's sync = %+v", o)
+			}
+		}
+	}
+
+	// The list's sync ended, then the change is opened.
+	m, id, rec := fixture()
+	settle(m, m.syncAll())
+	settle(m, m.enter(id))
+	withArtifacts(t, rec.opts[id], 2)
+	settle(m, m.enter(id)) // read now: the 60 seconds hold
+	withArtifacts(t, rec.opts[id], 2)
+
+	// Opened while the list's sync runs.
+	m, id, rec = fixture()
+	running := msgsOf(m.syncAll())
+	settle(m, m.enter(id))
+	withArtifacts(t, rec.opts[id], 1)
+	for _, msg := range running {
+		_, next := m.Update(msg)
+		settle(m, next)
+	}
+	withArtifacts(t, rec.opts[id], 2)
+
+	// Left before that sync ended: none is added.
+	m, id, rec = fixture()
+	running = msgsOf(m.syncAll())
+	settle(m, m.enter(id))
+	m.changeID = ""
+	for _, msg := range running {
+		_, next := m.Update(msg)
+		settle(m, next)
+	}
+	withArtifacts(t, rec.opts[id], 1)
+}
