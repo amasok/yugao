@@ -30,6 +30,9 @@ func TestParseTimeYearOutOfJSON(t *testing.T) {
 		"0001-01-01T00:00:00-05:00":      time.Date(1, 1, 1, 5, 0, 0, 0, time.UTC),
 		"2026-12-25T01:02:03.000000004Z": time.Date(2026, 12, 25, 1, 2, 3, 4, time.UTC),
 		"2026-12-25T01:02:03Z":           time.Date(2026, 12, 25, 1, 2, 3, 0, time.UTC),
+		// A zone JSON cannot hold reads: the time is told in UTC.
+		"2026-12-25T00:00:00+24:00": time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC),
+		"2026-12-25T00:00:00-23:60": time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC),
 	} {
 		got := parseTime(s)
 		if !got.Equal(want) {
@@ -40,6 +43,9 @@ func TestParseTimeYearOutOfJSON(t *testing.T) {
 		}
 		if _, err := json.Marshal(got); err != nil {
 			t.Errorf("parseTime(%q) as read: %v", s, err)
+		}
+		if got.Location() != time.UTC {
+			t.Errorf("parseTime(%q) is in %s, want UTC", s, got.Location())
 		}
 	}
 }

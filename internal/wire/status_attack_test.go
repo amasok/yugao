@@ -112,6 +112,7 @@ func TestAttackStatusHostileStoreContent(t *testing.T) {
 		"future updated":  {`UPDATE changes SET updated_at = '9999-12-31T23:59:59Z'`},
 		"year past JSON":  {`UPDATE changes SET created_at = '9999-12-31T23:00:00-05:00', updated_at = '9999-12-31T23:00:00-05:00'`},
 		"year before 1":   {`UPDATE changes SET created_at = '0000-01-01T00:00:00+05:00', updated_at = '0000-01-01T00:00:00+05:00'`},
+		"zone of a day":   {`UPDATE changes SET created_at = '2026-12-25T00:00:00+24:00', updated_at = '2026-12-25T00:00:00+24:00'`},
 		"checks not json": {`UPDATE pr_snapshots SET checks = '{{{'`},
 		"many changes": {`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 3000)
 INSERT INTO changes (id, role, base_branch, head_branch, start_oid, base_oid, head_oid, turn, round, state, title, created_by, created_at, updated_at)
