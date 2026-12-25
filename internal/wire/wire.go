@@ -153,6 +153,10 @@ type options struct {
 	// (nil: nothing). Only this package's tests set it (withBeforeApply).
 	beforeApply func()
 
+	// nudge changes what NudgeDesk makes (its clock, whether it puts the line by itself;
+	// nil: nothing). Only this package's tests set it.
+	nudge func(*app.NudgeDeskOptions)
+
 	// ghq is the settings' [ghq] (WithGhq), how yugao repos get runs ghq get.
 	ghq ghq.GetOptions
 

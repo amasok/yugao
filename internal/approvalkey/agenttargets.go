@@ -36,7 +36,7 @@ type AgentTarget struct {
 	Terminal string // the screen's id that stays when it is moved
 	Pane     string // the screen's id as it was chosen
 	Agent    string // the kind of agent on it ("": not known to be one)
-	Folder   string // the folder it worked in
+	Folder   string // the folder it worked in ("": not known)
 	Group    int    // the foreground process group
 	At       time.Time
 }
@@ -69,7 +69,7 @@ func (t AgentTarget) valid() bool {
 		return false
 	case len(t.Agent) > maxTargetAgent || termsafe.String(t.Agent) != t.Agent:
 		return false
-	case len(t.Folder) > maxTargetFolder || !filepath.IsAbs(t.Folder) || !utf8.ValidString(t.Folder):
+	case t.Folder != "" && (len(t.Folder) > maxTargetFolder || !filepath.IsAbs(t.Folder) || !utf8.ValidString(t.Folder)):
 		return false
 	}
 	return true
@@ -101,6 +101,9 @@ func NewAgentTargets(path string, in []Inside) *AgentTargets {
 	k := newKey(path, insideDirs("NewAgentTargets", in)...)
 	return &AgentTargets{path: k.path, inside: k.inside, uid: k.uid}
 }
+
+// All are the targets of the file, on Target's conditions.
+func (a *AgentTargets) All() []AgentTarget { return a.read() }
 
 // Target is the change's target; false when there is none, or the file is not to be trusted
 // or not of its form.
