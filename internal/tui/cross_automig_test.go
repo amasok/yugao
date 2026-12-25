@@ -14,7 +14,7 @@ import (
 )
 
 // The stores of an older yugao migrated when the view opens ([store] migrate = "auto",
-// #377, openspec/changes/store-auto-migrate design.md 3・4 章), on a fake of the reads and
+// #377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 3・4 章), on a fake of the reads and
 // of the migration: when it begins, what it leaves and says, and the keys meanwhile.
 
 // autoCross is the registration and the stores' readings of a view whose stores are

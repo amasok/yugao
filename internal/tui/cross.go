@@ -146,7 +146,7 @@ type CrossOptions struct {
 	// AutoMigrate migrates the store of the registered repository name from version from
 	// (the one read) and closes it, with the checks and the copy of Enter's migration but
 	// no git run, the user not asked ([store] migrate = "auto", #377,
-	// openspec/changes/store-auto-migrate design.md 3 章; nil: no store is migrated unasked).
+	// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 3 章; nil: no store is migrated unasked).
 	// The view calls it once for every store of an older yugao after its first reading
 	// (cross_automig.go).
 	AutoMigrate func(ctx context.Context, name string, from int) AutoMigrated

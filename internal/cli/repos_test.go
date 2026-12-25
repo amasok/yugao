@@ -27,6 +27,29 @@ type fakeRepos struct {
 	// are those SetPlace was given.
 	now, set []string
 	mcpOff   bool
+	// stores is what Stores reads, storesErr its error; ended how MigrateStore ends each,
+	// by key (none: migrated, with the copy "copy-<key>"). migrated are the keys asked.
+	stores    []readmodel.StoreMigration
+	storesErr error
+	ended     map[string]readmodel.StoreMigration
+	migrated  []string
+	skipped   int // the entries Stores says could not be read
+}
+
+func (f *fakeRepos) Stores(context.Context) (readmodel.StoreMigrations, error) {
+	f.calls = append(f.calls, "stores")
+	return readmodel.StoreMigrations{SchemaVersion: 1, Version: 35, Repos: slices.Clone(f.stores), Skipped: f.skipped}, f.storesErr
+}
+
+func (f *fakeRepos) MigrateStore(_ context.Context, m readmodel.StoreMigration) readmodel.StoreMigration {
+	f.calls = append(f.calls, "migrate")
+	f.migrated = append(f.migrated, m.Key)
+	if e, ok := f.ended[m.Key]; ok {
+		e.Key, e.Scope, e.Name = m.Key, m.Scope, m.Name
+		return e
+	}
+	m.Result, m.Backup, m.Old = readmodel.StoreMigrated, "copy-"+m.Key, false
+	return m
 }
 
 func (f *fakeRepos) List(context.Context) (readmodel.RegisteredRepos, error) {
@@ -85,7 +108,7 @@ func (f *fakeRepos) Get(_ context.Context, _ app.RepoGet, _ io.Reader, out io.Wr
 func TestReposGetGhqOutputTermsafe(t *testing.T) {
 	f := &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }, StoreMigrateGate{}))
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
@@ -106,7 +129,7 @@ func TestReposGetGhqOutputTermsafe(t *testing.T) {
 func TestReposGetGivesGhqTheStandardError(t *testing.T) {
 	f := &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }, StoreMigrateGate{}))
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
@@ -125,7 +148,7 @@ func TestReposGetGivesGhqTheStandardError(t *testing.T) {
 func runRepos(t *testing.T, f *fakeRepos, terminal bool, in string, args ...string) (string, error) {
 	t.Helper()
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return terminal }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return terminal }, StoreMigrateGate{}))
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)

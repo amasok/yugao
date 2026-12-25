@@ -18,7 +18,7 @@ func TestAttackReposNilTerminalCheck(t *testing.T) {
 	for _, args := range [][]string{{"add", "a/b"}, {"remove", "a/b"}, {"set-worktrees", "x"}, {"get", "a/b"}} {
 		opened := false
 		root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-		root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { opened = true; return &fakeRepos{}, nil }, nil))
+		root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { opened = true; return &fakeRepos{}, nil }, nil, StoreMigrateGate{}))
 		root.SetIn(strings.NewReader("y\n"))
 		root.SetArgs(append([]string{"repos"}, args...))
 		err := root.Execute()
@@ -79,7 +79,7 @@ func (f *failingGet) Get(context.Context, app.RepoGet, io.Reader, io.Writer, io.
 func TestAttackReposGetFailureIsExit1AndNotDone(t *testing.T) {
 	f := &failingGet{fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }, StoreMigrateGate{}))
 	var out strings.Builder
 	root.SetOut(&out)
 	root.SetIn(strings.NewReader("y\n"))
@@ -97,7 +97,7 @@ func TestAttackReposGetFailureIsExit1AndNotDone(t *testing.T) {
 func TestAttackReposGetPlanRefusedAsksNothing(t *testing.T) {
 	f := &planFails{}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return true }, StoreMigrateGate{}))
 	var out strings.Builder
 	root.SetOut(&out)
 	root.SetIn(strings.NewReader("y\ny\n"))
@@ -131,7 +131,7 @@ func TestAttackReposSearchExitCodes(t *testing.T) {
 	}{{&app.UsageError{Err: errors.New("x")}, ExitUsage}, {errors.New("boom"), 1}} {
 		root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
 		f := &searchFails{err: tc.err}
-		root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return false }))
+		root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return false }, StoreMigrateGate{}))
 		root.SetArgs([]string{"repos", "search", "acme"})
 		if got := ExitCode(root.Execute()); got != tc.want {
 			t.Errorf("%v: exit %d, want %d", tc.err, got, tc.want)
@@ -144,7 +144,7 @@ func TestAttackReposSearchExitCodes(t *testing.T) {
 func TestAttackReposListSearchPrintNoEscapes(t *testing.T) {
 	f := &escRepos{}
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return false }))
+	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { return f, nil }, func() bool { return false }, StoreMigrateGate{}))
 	for _, sub := range []string{"list", "search"} {
 		var out strings.Builder
 		root.SetOut(&out)

@@ -30,6 +30,10 @@ type Repos interface {
 	SetPlace(ctx context.Context, p *app.RepoPick, places []string, leave bool) error
 	PlanGet(ctx context.Context, gh string) (app.RepoGet, error)
 	Get(ctx context.Context, g app.RepoGet, in io.Reader, out, errOut io.Writer, leave bool) error
+	// Stores reads every registered repository's store (those to migrate are
+	// readmodel.StoreOlder), and MigrateStore migrates one of them: repos migrate.
+	Stores(ctx context.Context) (readmodel.StoreMigrations, error)
+	MigrateStore(ctx context.Context, m readmodel.StoreMigration) readmodel.StoreMigration
 }
 
 // ReposOpener opens the use cases of `yugao repos`.
@@ -81,9 +85,10 @@ var (
 // ReposCommand is `yugao repos` (list, search, add, remove, set-worktrees, get). The
 // commands that change the registration or fetch run only when terminal says the standard
 // input and output are a terminal, and only after the user types y (design-cli.md 1.1:
-// not a boundary, but so that an agent's shell does not change them by mistake).
-func ReposCommand(open ReposOpener, terminal func() bool) *cobra.Command {
-	r := &reposCmd{open: open, terminal: terminal}
+// not a boundary, but so that an agent's shell does not change them by mistake). migrate
+// asks gate instead (repos_migrate.go).
+func ReposCommand(open ReposOpener, terminal func() bool, gate StoreMigrateGate) *cobra.Command {
+	r := &reposCmd{open: open, terminal: terminal, gate: gate}
 	cmd := hRepos.set(&cobra.Command{
 		Use: "repos",
 		Example: `  yugao repos list
@@ -92,13 +97,14 @@ func ReposCommand(open ReposOpener, terminal func() bool) *cobra.Command {
   yugao repos get acme/web`,
 		Args: cobra.NoArgs,
 	})
-	cmd.AddCommand(r.list(), r.search(), r.add(), r.remove(), r.setWorktrees(), r.get())
+	cmd.AddCommand(r.list(), r.search(), r.add(), r.remove(), r.setWorktrees(), r.get(), r.migrate())
 	return cmd
 }
 
 type reposCmd struct {
 	open     ReposOpener
 	terminal func() bool
+	gate     StoreMigrateGate
 }
 
 // usageCode makes a refused command line exit with ExitUsage.
@@ -120,7 +126,12 @@ func (r *reposCmd) writing(cmd *cobra.Command) (Repos, error) {
 
 // confirm asks q on the terminal and reads an answer: true for y.
 func confirm(cmd *cobra.Command, in *bufio.Reader, q string) bool {
-	fmt.Fprint(out(cmd), q)
+	return confirmOn(out(cmd), in, q)
+}
+
+// confirmOn is confirm, asking on w.
+func confirmOn(w io.Writer, in *bufio.Reader, q string) bool {
+	fmt.Fprint(w, q)
 	line, _ := in.ReadString('\n')
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":

@@ -132,6 +132,7 @@ var (
 	tStoreMigrateDev       = i18n.New("リリース版でないビルドです", "this build is not a release")
 	tMigrateBare           = i18n.New("bare は worktree を選んで TUI から移します", "a bare repository is migrated from the TUI, by one of its worktrees")
 	tMigrateNewer          = i18n.New("新しい yugao のデータです", "data of a newer yugao")
+	tMigratePathHidden     = i18n.New("読めません (わけに手元のパスがあるので出しません。yugao tui の横断の画面で見られます)", "cannot be read (why is not shown: it holds a path of this computer; the cross-repo view of yugao tui shows it)")
 	tMigrateBackupExists   = i18n.New("前に作った写し (版 %d) があります。TUI の enter で確かめて移します。戻すときは、いちばん新しい写しを使います",
 		"a copy made before (version %d) is there: migrate it from the TUI with enter. To go back, use the newest copy")
 	tMigrateStep       = i18n.New("移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", "migration %d failed (%s); it stays at version %d and nothing was migrated")

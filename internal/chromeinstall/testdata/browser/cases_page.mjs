@@ -263,6 +263,64 @@ const cases = {
     assert.equal(await rows(page), 4);
   } },
 
+  // ---- A line chosen in the panel, and the frame under the same line -------------------------------
+
+  'written under a line, the question is in the panel on that line too; sent from both, it is asked once': { pr: empty, async f({ browser, page, host }) {
+    await browser.flower(page, cell('', F, 'R', 12));
+    const frame = await browser.frame(page, '12 行目について');
+    assert.ok(await frame.when(FIELD));
+    await frame.type('枠で書いた質問');
+    const panel = await browser.openPanel(page);
+    await panel.click('#foot button', '行を選んで聞く');
+    await panel.click('.row', 'filter.go');
+    await panel.click('.line[data-i]', 'func match');
+    assert.ok(await panel.valued('枠で書いた質問'), await panel.text());
+    assert.ok(await panel.when('open.checked?.ok'));
+    // Both have come to the worker before the first is answered.
+    const go = host.hold('ask');
+    await Promise.all([frame.press(MOD), panel.eval(`document.querySelector('button.p').click()`)]);
+    await Promise.all([frame.heard(), panel.heard()]);
+    assert.ok(await host.until(() => host.of('ask').length === 1));
+    await go();
+    // Asked from the panel, with no lines of the page, the page compares the line itself and puts the talk under it again.
+    const again = await browser.frame(page, '1 往復');
+    for (const p of [again, panel]) assert.ok(await p.has('枠で書いた質問', '.talk'), await p.text());
+    for (const p of [again, panel]) assert.ok(await p.valued(''));
+    assert.equal(host.of('ask').length, 1);
+    assert.equal(Object.keys(host.prs['acme/tasknote#42'].items).length, 1);
+    assert.equal(await rows(page), 1);
+  } },
+
+  'asked under the line, the panel that had the line open goes on in the same talk': { pr: empty, async f({ browser, page, host }) {
+    const panel = await browser.openPanel(page);
+    await panel.click('#foot button', '行を選んで聞く');
+    await panel.click('.row', 'filter.go');
+    await panel.click('.line[data-i]', 'func match');
+    assert.ok(await panel.when('open.checked?.ok'), await panel.text());
+    await browser.flower(page, cell('', F, 'R', 12));
+    const frame = await browser.frame(page, '12 行目について');
+    assert.ok(await frame.when(FIELD));
+    await frame.type('枠からの質問');
+    await frame.press(MOD);
+    assert.ok(await frame.has('枠からの質問', '.talk'), await frame.text());
+    assert.ok(await panel.has('枠からの質問', '.talk'), await panel.text());
+    const [thread] = Object.keys(host.prs['acme/tasknote#42'].items);
+    assert.equal(await panel.eval('open.at.thread'), thread);
+    await panel.type('パネルで続ける');
+    await panel.click('button.p');
+    assert.ok(await frame.has('パネルで続ける', '.talk'), await frame.text());
+    assert.deepEqual([host.of('ask').length, host.of('say').map(q => q.thread)], [1, [thread]]);
+    assert.equal(Object.keys(host.prs['acme/tasknote#42'].items).length, 1);
+    // A question written in the panel shows under its line, with the place and no more told to the page.
+    await panel.click('.head button', '行');
+    await panel.click('.line[data-i]', '// match');
+    assert.ok(await panel.when('open.checked?.ok'), await panel.text());
+    await panel.type('パネルで書いた');
+    const under10 = await browser.frame(page, '10 行目について');
+    assert.ok(await under10.valued('パネルで書いた'));
+    assert.deepEqual(await browser.worker.evaluate(() => [...lastPage.values()].map(s => JSON.parse(s).slots.map(x => Object.keys(x).join())).flat()), ['id,hash,side,line', 'id,hash,side,line']);
+  } },
+
   'the frame and the panel, at once: one word': { async f({ browser, page, host }) {
     const frame = await browser.frame(page, '日本語でも'), panel = await browser.openPanel(page);
     await panel.click('.row', '14 行目');
@@ -336,7 +394,7 @@ const cases = {
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42/changes/0123456'));
     assert.ok(await browser.changing(page, () => browser.frames(page).length === 0));
     const panel = await browser.openPanel(page);
-    assert.ok(await panel.has('新しい質問は、差分の全体の画面で聞けます'));
+    assert.ok(await panel.has('新しい質問は、差分の全体の画面の花か、下の「行を選んで聞く」から聞けます'));
     await page.evaluate(() => history.pushState({}, '', '/acme/tasknote/pull/42/files'));
     await browser.frame(page, '日本語でも');
   } },
