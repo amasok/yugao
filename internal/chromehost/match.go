@@ -121,6 +121,13 @@ func indexOf(d app.RawDiff) *diffIndex {
 			df.file.Hunks = nil
 			x.files[h] = df
 			x.order = append(x.order, df)
+		} else {
+			// The same path twice: git gives a file that became of another type (a link, …) as
+			// one removed and one added. Listed as one file, with the lines of both.
+			df.file.Status = anchor.TypeChanged
+			df.file.Additions += f.Additions
+			df.file.Deletions += f.Deletions
+			df.file.Binary = df.file.Binary || f.Binary
 		}
 		df.file.Hunks = append(df.file.Hunks, f.Hunks...)
 		for _, hk := range f.Hunks {

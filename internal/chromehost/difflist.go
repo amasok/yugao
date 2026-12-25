@@ -38,7 +38,8 @@ type listedFile struct {
 	Status    string        `json:"status"`
 	Additions int           `json:"additions"`
 	Deletions int           `json:"deletions"`
-	Lines     bool          `json:"lines"` // it has lines to choose (false: binary, or only renamed)
+	Lines     bool          `json:"lines"`            // it has lines to choose
+	Binary    bool          `json:"binary,omitempty"` // why it has none, when it is this
 }
 
 // listFiles is x's files, as many of the first as fit in room bytes.
@@ -66,6 +67,7 @@ func (x *diffIndex) listFiles(room int) (filesResult, error) {
 			Additions: f.file.Additions,
 			Deletions: f.file.Deletions,
 			Lines:     len(f.file.Hunks) > 0,
+			Binary:    f.file.Binary,
 		}
 		b, err := encode(lf)
 		if err != nil {

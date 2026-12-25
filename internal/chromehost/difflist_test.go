@@ -157,7 +157,7 @@ func TestFilesList(t *testing.T) {
 	want := `{"id":1,"result":{"base_oid":"` + fakeBase + `","head_oid":"` + fakeHead + `","files":[` +
 		`{"hash":"` + pathHash("a.go") + `","path":"a.go","status":"modified","additions":1,"deletions":1,"lines":true},` +
 		`{"hash":"` + pathHash("new name.go") + `","path":"new name.go","old_path":"old⟨U+202E⟩name.go","status":"renamed","additions":0,"deletions":0,"lines":false},` +
-		`{"hash":"` + pathHash("<img src=x>.png") + `","path":"<img src=x>.png","status":"added","additions":0,"deletions":0,"lines":false}` +
+		`{"hash":"` + pathHash("<img src=x>.png") + `","path":"<img src=x>.png","status":"added","additions":0,"deletions":0,"lines":false,"binary":true}` +
 		`],"unnamed":3}}`
 	if got := one(t, f, filesIn); got != want {
 		t.Errorf("files = %s\nwant    %s", got, want)
