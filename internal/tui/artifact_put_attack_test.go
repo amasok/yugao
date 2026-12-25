@@ -9,11 +9,11 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The confirmation screen on a narrow terminal, and the artifacts of a closed change (#387,
+// An artifact's contents on a narrow terminal, and the artifacts of a closed change (#387,
 // openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・7 章).
 
-// On a narrow terminal no line of the screen, opened or not, is wider than it, and a long
-// body is not approved before its end was on show.
+// On a narrow terminal no line of the contents, able to go or not, is wider than it, and a
+// long body is not put in before its end was on show.
 func TestArtifactAttackNarrow(t *testing.T) {
 	t.Parallel()
 	for _, w := range []int{24, 40} {
@@ -27,24 +27,24 @@ func TestArtifactAttackNarrow(t *testing.T) {
 				if blocked {
 					p.blocked = []string{strings.Repeat("unbroken", 30), strings.Repeat("わけ", 60)}
 				}
-				artKeys(m, "a", "enter")
-				check := func() {
-					t.Helper()
-					for _, line := range strings.Split(screenOf(m), "\n") {
+				artKeys(m, "a", "enter", "enter")
+				ended := false
+				for range 80 {
+					s := screenOf(m)
+					for _, line := range strings.Split(s, "\n") {
 						if cellWidth(line) > w {
-							t.Errorf("%d cells (%s, blocked %v): a line of %d: %q", w, l, blocked, cellWidth(line), line)
+							t.Fatalf("%d cells (%s, blocked %v): a line of %d: %q", w, l, blocked, cellWidth(line), line)
 						}
 					}
+					ended = ended || strings.Contains(s, "THE END")
+					if len(p.called("mark")) > 0 && !ended {
+						t.Fatalf("%d (%s): put in before the end was on show", w, l)
+					}
+					pastSecond(m)
+					artKeys(m, "space")
 				}
-				check()
-				artKeys(m, "y")
-				if len(p.approved) != 0 {
-					t.Errorf("%d (%s, blocked %v): approved before the end was on show", w, l, blocked)
-				}
-				check()
-				artKeys(m, "y")
-				if want := !blocked; (len(p.approved) == 1) != want {
-					t.Errorf("%d (%s, blocked %v): approved %d", w, l, blocked, len(p.approved))
+				if want := !blocked; (len(p.called("mark")) == 1) != want {
+					t.Errorf("%d (%s, blocked %v): %q", w, l, blocked, p.calls)
 				}
 			}
 		}

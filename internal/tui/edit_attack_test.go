@@ -169,18 +169,15 @@ func TestAttackEditApproveFails(t *testing.T) {
 	}
 }
 
-// E on a change whose send is under way is refused; a held or failed rewrite opens it
-// again (E approves it again), and the keys and the outbox say E.
+// E on a change whose rewrite is under way opens the list of what to send, to follow it, and
+// so does a held or failed one (to approve it again there): never the input for a new one.
 func TestAttackEditHeldOverview(t *testing.T) {
 	t.Parallel()
 	pub := &fakeRewriter{pv: editPV()}
 	m := editModel(pub, &fakeProposals{})
 	m.ov.Outbox = []readmodel.PublishOp{{Approval: string(outbox.ApprovalEdit), Kind: string(outbox.KindUpdatePR), State: "pending"}}
-	if cmd := m.oview.key(m, "E"); cmd != nil {
-		t.Error("E opened over a rewrite being sent")
-	}
-	if !strings.Contains(m.status, "送っている途中") {
-		t.Errorf("status = %q", m.status)
+	if cmd := m.oview.key(m, "E"); cmd == nil || m.input != nil || m.status != tToSendReading.In(m.lang) {
+		t.Errorf("E over a rewrite being sent: %v, input %v, %q", cmd != nil, m.input != nil, m.status)
 	}
 	for _, st := range []string{"held", "failed"} {
 		m = editModel(pub, &fakeProposals{})
@@ -188,8 +185,8 @@ func TestAttackEditHeldOverview(t *testing.T) {
 		if !m.stuck() {
 			t.Fatalf("%s is not stuck", st)
 		}
-		if cmd := m.oview.key(m, "E"); cmd == nil {
-			t.Errorf("E on a %s rewrite made no command: %q", st, m.status)
+		if cmd := m.oview.key(m, "E"); cmd == nil || m.input != nil || m.status != tToSendReading.In(m.lang) {
+			t.Errorf("E on a %s rewrite: %v, input %v, %q", st, cmd != nil, m.input != nil, m.status)
 		}
 		if k := m.overviewKeys(); !strings.Contains(k, "E 承認し直す") || strings.Contains(k, "S 承認し直す") {
 			t.Errorf("%s keys = %q", st, k)
@@ -407,7 +404,8 @@ func TestAttackEditEndToEnd(t *testing.T) {
 	r.key("enter")
 	r.waitFor("書き換えの案があります")
 	r.key("E")
-	r.waitFor("題と本文の書き換え ─ octo/hello #1")
+	r.waitFor("送るもの ─ octo/hello #1")
+	r.waitFor("見ていない 1 件は送りません")
 	r.waitFor("+ Refs: #9")
 	// e: the user's own text over the agent's.
 	r.key("e")
@@ -416,10 +414,11 @@ func TestAttackEditEndToEnd(t *testing.T) {
 	r.typeText("User line.")
 	r.key("ctrl+s")
 	r.waitFor("+ User line.")
-	r.waitFor("あなたの案です (エージェントは直せません)")
+	r.waitFor("● あなた が書いた")
+	r.waitFor("y 1 件を承認して送る") // (one's own words are read)
 	r.yAgain()
 	r.key("y")
-	r.waitFor("承認しました")
+	r.waitFor("1 件を送りました")
 	r.settle() // the sending, and a second one if the second y made it
 	ups := f.pulls.Updates()
 	if len(ups) != 1 {

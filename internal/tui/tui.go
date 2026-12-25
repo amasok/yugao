@@ -132,6 +132,9 @@ type Options struct {
 	// OpenCommand is the user's command the overview's O hands the pull request to ([open]
 	// command, opencmd.go; nil: none, O does nothing). One for all the screens of a TUI.
 	OpenCommand *OpenCommand
+	// SendPicks are what the user put in and took out of what there is to send (send.go),
+	// kept while the TUI runs: one for all its screens.
+	SendPicks *SendPicks
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
 	// actions make wait for approval, ask, say or accept as a plan when its change has none
 	// (approval-lane design.md 3.4, #242, #263).
@@ -154,7 +157,13 @@ type Model struct {
 	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
 	// it back as it was (nav.go's navSend).
 	sendKept *sendAllView
-	mo       motionState // a key of two letters begun, or the line after : (motion.go)
+	// toSendKept is the list of what to send left for its line on the diff (send.go), as
+	// sendKept; sendCount what the last list opened counted, and pushSeen the push whose diff
+	// was marked seen from the diff's tab.
+	toSendKept *sendView
+	sendCount  sendCounted
+	pushSeen   string
+	mo         motionState // a key of two letters begun, or the line after : (motion.go)
 	// reqFilter is the request whose results the agent tab shows alone ("" all): the
 	// dashboard's preview of a request's row (dash_results.go).
 	reqFilter string
@@ -623,6 +632,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
+	if sc := m.toSendDue(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
+	if sc := m.markPushSeen(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
 	return m, cmd
 }
 
@@ -633,6 +648,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.update(msg.msg)
 	case groupMsg:
 		return m, msg.fn(m)
+	case sendListMsg:
+		m.outsideRead(msg.at)
+		return m, m.gotSendList(msg)
+	case sendViewMsg:
+		v := m.toSendView()
+		if f, ok := msg.Take(late.At(v).If(v != nil)); ok {
+			return m, f(m)
+		}
+		return m, nil
+	case sendAllMsg:
+		return m, m.gotSendAll(msg)
 	case mdDoneMsg:
 		return m, m.mdDone(msg)
 	case mdRetryMsg:
@@ -809,7 +835,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.dvLost = true
 		}
 		// The agents watching are read each tick (watch.go): their file changes out of the store.
-		return m, tea.Batch(cmd, m.loadWatch(), m.tick())
+		return m, tea.Batch(cmd, m.loadWatch(), m.toSendTick(), m.tick())
 	case doneMsg:
 		if msg.saved && m.input != nil {
 			m.input.saving = false
@@ -843,7 +869,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case confirmDoneMsg:
 		return m, m.gotConfirmDone(msg)
 	case sendMsg:
-		return m, m.gotSend(msg)
+		return m, tea.Batch(m.gotSend(msg), m.toSendTick())
 	case followTickMsg:
 		m.followDue = false
 		return m, m.send()
@@ -1022,6 +1048,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 		return nil
 	case "ctrl+r":
+		if onTop[*sendView](m) || onTop[*sendItemView](m) {
+			return m.screenKey(s) // (its own reading of GitHub)
+		}
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		// It pulls the pull request in as g did (g begins gg now, design.md 3.2), once the
@@ -1072,6 +1101,8 @@ type confirmState struct {
 	yes  func() tea.Cmd
 	// keys are other keys than y that do something (the cross-repo view's p: e).
 	keys map[string]func() tea.Cmd
+	// no is what n does (nil: nothing, as the other keys).
+	no func() tea.Cmd
 	// late: it came once work behind the screen ended (late_ask.go).
 	late bool
 	// after is when a late one of the screen takes a y (zero: at once).
@@ -1095,6 +1126,9 @@ func (m *Model) confirmKey(s string) tea.Cmd {
 	m.confirm = nil
 	if s == "y" || s == "Y" {
 		return c.yes()
+	}
+	if (s == "n" || s == "N") && c.no != nil {
+		return c.no()
 	}
 	m.setStatus(tCancelled.In(m.lang))
 	return nil

@@ -157,7 +157,13 @@ func typedName(s string) (review.ReviewerName, error) {
 func (m *Model) gotLookup(msg revLookupMsg) {
 	var in *nameInput
 	snd, ps := m.sendShown(msg.id), m.pubPart(msg.id)
+	list := m.toSendView()
+	if list != nil && (list.change != msg.id || list.add == nil || !msg.send) {
+		list = nil
+	}
 	switch {
+	case list != nil:
+		in = list.add
 	case msg.send && snd != nil && snd.resp != nil:
 		in = snd.add
 	case !msg.send && ps != nil:
@@ -178,6 +184,12 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		return
 	}
 	r := got.row
+	if list != nil {
+		if in.err = list.addedReviewer(m, r); in.err == "" {
+			added(r)
+		}
+		return
+	}
 	if msg.send {
 		ss := snd
 		ss.add = nil

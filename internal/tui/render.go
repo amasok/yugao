@@ -691,6 +691,10 @@ func helpLines(m *Model, v view, ask string) []string {
 	if _, ok := v.(agentView); ok {
 		screen = append(screen, tHelpAsk.F(m.lang, ask))
 	}
+	switch v.(type) {
+	case *tabsView, *overviewView, *diffView, *threadView, *responseView, *bodyView, *artifactsView, *artifactView:
+		screen = append(screen, tHelpSend.In(m.lang))
+	}
 	if _, ok := v.(confirmScreen); ok {
 		// The band of an agent's group (group_band.go).
 		screen = append(screen, helpOf(m, tConfirmGroupHelp)...)

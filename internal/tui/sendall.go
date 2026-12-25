@@ -1276,6 +1276,7 @@ type sendJump struct {
 	threads map[string]bool
 	thread  string
 	nth, of int
+	list    bool // left from the list of what to send (send.go)
 }
 
 // sendShown is the screen to send on the stack, or the one left for the diff (R6-2) of

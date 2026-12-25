@@ -44,6 +44,16 @@ func (p *lateApprovals) PrepareRespond(_ context.Context, _ actor.Actor, id stri
 	pv.Replies[0].Body += termsafe.Text(fmt.Sprint(p.local))
 	return pv, p.err
 }
+func (p *lateApprovals) SendList(_ context.Context, _ actor.Actor, id string) (readmodel.SendList, error) {
+	return repliesList(id, respPV(id)), p.err
+}
+func (p *lateApprovals) ApproveAll(context.Context, actor.Actor, app.SendSelection) ([]outbox.Op, error) {
+	p.n++
+	return nil, p.fail
+}
+func (p *lateApprovals) SendProgress(context.Context, actor.Actor, string) (readmodel.SendProgress, error) {
+	return readmodel.SendProgress{}, nil
+}
 func (p *lateApprovals) ApproveRespond(context.Context, actor.Actor, readmodel.RespondPreview) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
@@ -558,11 +568,20 @@ func TestLateScreenDashboardSend(t *testing.T) {
 		}
 		tc.before(c)
 		runAll(c, cmd)
-		if got := viewOf[*sendAllView](c.inner) != nil; got != tc.opens {
+		if got := viewOf[*sendView](c.inner) != nil; got != tc.opens {
 			t.Errorf("%s: opened %v (%q)", name, got, c.inner.status)
 		}
 		if _, cmd = c.Update(keyMsg("y")); cmd != nil {
 			msgsOf(cmd)
+		}
+		if p.n != 0 {
+			t.Errorf("%s: y approved in the first second", name)
+		}
+		if tc.sent > 0 {
+			pastSecond(c.inner)
+			if _, cmd = c.Update(keyMsg("y")); cmd != nil {
+				msgsOf(cmd)
+			}
 		}
 		if p.n != tc.sent {
 			t.Errorf("%s: y approved %d (%q)", name, p.n, c.inner.status)

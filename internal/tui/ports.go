@@ -108,6 +108,9 @@ type Threads interface {
 type SeenMarker interface {
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
 	MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (string, error)
+	// MarkSendSeen records that the user saw item of what the change sends, as it was shown
+	// (send_item.go): shown is its digest.
+	MarkSendSeen(ctx context.Context, by actor.Actor, changeRef string, item review.SendItemName, shown string) error
 	// ReadConversation marks the change's conversation read up to upTo, forward only
 	// (conv_read.go, openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2).
 	ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error)
@@ -229,13 +232,25 @@ type Publisher interface {
 	Rewriter
 	GroupApprover
 	ArtifactPutter
+	SendLister
 }
 
-// ArtifactPutter puts the proposals of artifacts on GitHub (artifact_confirm.go, #387,
-// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7 章), one at a time by its name.
+// SendLister is the screen of everything one's own pull request sends (send.go, #419,
+// openspec/changes/send-all design.md 2・3 章): the list, what one y approves of it, and how
+// that stands.
+type SendLister interface {
+	SendList(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendList, error)
+	ApproveAll(ctx context.Context, by actor.Actor, sel app.SendSelection) ([]outbox.Op, error)
+	SendProgress(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendProgress, error)
+	StopSending(ctx context.Context, by actor.Actor, changeRef, op string) (int, error)
+	// PushDiff is the diff of what the push sends, from and to as the list has them.
+	PushDiff(ctx context.Context, by actor.Actor, changeRef, from, to string) (readmodel.Diff, error)
+}
+
+// ArtifactPutter sends an approved artifact again, or throws its proposal away
+// (artifact_draft.go, #387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 7 章), by its
+// name. Its approval is SendLister's.
 type ArtifactPutter interface {
-	PrepareArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactPreview, error)
-	ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error)
 	RetryArtifact(ctx context.Context, by actor.Actor, changeRef, name string) error
 	DiscardArtifact(ctx context.Context, by actor.Actor, in app.ArtifactDrop) error
 }

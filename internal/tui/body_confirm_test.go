@@ -49,6 +49,15 @@ func (p *sendRec) PrepareEdit(context.Context, actor.Actor, string) (readmodel.E
 	return p.edit, p.err
 }
 
+// SendList is the rewrite alone.
+func (p *sendRec) SendList(_ context.Context, by actor.Actor, id string) (readmodel.SendList, error) {
+	p.reads++
+	pv := p.edit
+	row := sendRowAs(readmodel.SendRowEdit, sendEditKey, "", string(by), -1)
+	row.Threads = pv.BodyThreads
+	return readmodel.SendList{ChangeID: id, Repo: pv.Repo, Number: pv.Number, Edit: &pv, Rows: []readmodel.SendRow{row}}, p.err
+}
+
 func (p *sendRec) ApproveEdit(_ context.Context, _ actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error) {
 	p.wrote = append(p.wrote, pv)
 	return nil, nil
@@ -59,7 +68,7 @@ func readings(cmd tea.Cmd) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case confirmReadMsg:
+		case confirmReadMsg, sendListMsg:
 			out = append(out, msg)
 		}
 	}
@@ -115,6 +124,7 @@ func editConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 		Warnings: []termsafe.Text{}, BodyThreads: unresolved}
 	rec := &sendRec{edit: pv}
 	m.opt.Publish = rec
+	m.ov.PREdit = &readmodel.PREditState{SetBody: true, Author: pv.ProposedBy, AuthorKind: "user", UpdatedAt: canvasNow}
 	m.gotConfirmRead(editPrep(m.ov.ID, pv, nil))
 	if editOf(m) == nil {
 		t.Fatalf("no screen of the rewrite: %q", m.status)

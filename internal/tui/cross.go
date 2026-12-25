@@ -200,13 +200,16 @@ const crossPeekers = app.CrossPeekers
 
 // CrossModel is the cross-repo view's state, and the repository's screen gone into.
 type CrossModel struct {
-	opt      CrossOptions
-	lang     i18n.Lang // opt.Lang
-	ctx      context.Context
-	home     string
-	realHome string
-	width    int
-	height   int
+	opt CrossOptions
+	// sendPicks are what was put in and taken out of what to send, for every screen gone
+	// into (Options.SendPicks).
+	sendPicks SendPicks
+	lang      i18n.Lang // opt.Lang
+	ctx       context.Context
+	home      string
+	realHome  string
+	width     int
+	height    int
 
 	// gen numbers the view's times: it changes on going into a repository and on coming
 	// back. The work of the view and of the screen gone into carries the number it was
@@ -1465,8 +1468,9 @@ func (m *Model) atOverview() bool {
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
 	snd, pub := viewOf[*sendAllView](m), viewOf[*pubView](m)
-	ed, art := viewOf[*editView](m), viewOf[*artConfirmView](m)
-	return (art != nil && art.busy) || m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
+	ed := viewOf[*editView](m)
+	lst := m.toSendView()
+	return (lst != nil && lst.busy) || m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
 		(snd != nil && snd.busy) || (ed != nil && ed.busy)
 }
 

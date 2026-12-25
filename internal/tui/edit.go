@@ -355,6 +355,25 @@ func (m *Model) rewriteOnGitHub() tea.Cmd {
 		editBase{title: ov.PR.Title.String(), body: ov.PR.Body.String(), setTitle: ov.PREdit.SetTitle, setBody: ov.PREdit.SetBody})
 }
 
+// firstPREdit opens the input of a rewrite of the title and the body, none being there yet,
+// on GitHub's as the last sync copied them.
+func (m *Model) firstPREdit() tea.Cmd {
+	ov := m.ov
+	switch {
+	case m.prClosed():
+		m.setErr(app.ErrPRNotOpen)
+		return nil
+	case ov.PR == nil || !ov.PR.External:
+		m.setStatus(tEditRereading.In(m.lang))
+		return m.reload()
+	case ov.PR.BodyTruncated:
+		m.setStatus(tEditTooBig.In(m.lang))
+		return nil
+	}
+	return m.openPREdit(ov.ID, ov.PR.Title.String()+"\n\n"+ov.PR.Body.String(),
+		editBase{title: ov.PR.Title.String(), body: ov.PR.Body.String()})
+}
+
 // openPREdit opens the input of the proposal of change id's rewrite with initial.
 func (m *Model) openPREdit(id, initial string, base editBase) tea.Cmd {
 	if m.opt.Review == nil {
@@ -398,7 +417,12 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 		return doneMsg{status: written, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {
-				return m.askedFrom(at, func(m *Model) tea.Cmd { return m.prepareEdit("") })
+				return m.askedFrom(at, func(m *Model) tea.Cmd {
+					if viewOf[*editView](m) != nil {
+						return m.prepareEdit("") // (of an agent's group)
+					}
+					return m.askToSend(sendEditKey, "")
+				})
 			}}
 	}
 }

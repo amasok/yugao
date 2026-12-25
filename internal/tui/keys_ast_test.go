@@ -59,6 +59,7 @@ var keysMoved = map[string][]string{
 	"commentsTab.key":  {"c"},
 	"sendAllView.key":  {"x"},
 	"pubView.key":      {"+"},
+	"sendView.key":     {"tab"},
 }
 
 // anywhereKeys mean the same on every screen (K3): looked for in the whole key list (the
@@ -67,7 +68,8 @@ var anywhereKeys = map[string]bool{
 	"j": true, "k": true, "gg": true, "G": true, "ctrl+d": true, "ctrl+u": true, "ctrl+f": true, "ctrl+b": true,
 	"n": true, "N": true, "}": true, "{": true, "]u": true, "[u": true, "]r": true, "[r": true,
 	"q": true, "esc": true, "?": true, "H": true, "L": true, "A": true,
-	"ctrl+r": true, // read again (the screens hand it on)
+	"ctrl+r": true,            // read again (the screens hand it on)
+	"S":      true, "M": true, // on every screen of a change (tHelpSend)
 }
 
 // helpListHasKey is helpHasKey on the whole key list of v (helpLines).

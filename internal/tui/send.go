@@ -1,0 +1,1192 @@
+package tui
+
+// The screen of everything one's own pull request sends (#419, openspec/changes/send-all
+// design.md 2・3 章, design-entry.md 1 章): S opens it from any tab and screen of the change.
+// A row is one thing to send; y approves what is picked, all at once, with nothing asked
+// after it, and the same screen then shows how the sending goes (send_progress.go). A row's
+// contents are on the right, or over the screen (send_item.go), where a text is read before
+// it goes.
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/tui/late"
+)
+
+type (
+	// sendListMsg is the list read to open the screen, the cursor to go on the row sel.
+	sendListMsg struct {
+		prepAsk
+		sel string
+		late.Reply[changeTicket, sendListRead]
+	}
+	sendListRead struct {
+		list readmodel.SendList
+		err  error
+	}
+	// sendViewMsg is what was read or written behind the screen, to be done on it while it
+	// is there: on the stack, or left for the diff.
+	sendViewMsg = late.Reply[*sendView, func(*Model) tea.Cmd]
+	// sendAllMsg is what came of y. What was approved is sent whatever is on show.
+	sendAllMsg struct {
+		v   *sendView
+		err error
+	}
+)
+
+// keptKey is the cursor's place on the line of what is not sent.
+const keptKey = "\x00kept"
+
+// SendPicks are the rows the user put in or took out, by change and row, for as long as the
+// TUI runs: each only for the contents it was chosen on.
+type SendPicks struct {
+	picks map[string]map[string]sendPick
+	added map[string][]readmodel.RespondReviewer // the reviewers typed (a)
+}
+
+// sendPick is one: on, or out when it was the user who took it out.
+type sendPick struct {
+	on, out bool
+	token   string // sendToken
+}
+
+// sendToken is the contents of r a choice is of.
+func sendToken(r readmodel.SendRow) string {
+	return strings.Join([]string{r.Digest, r.RunsDigest, itoa(r.Threads), r.Name.String()}, "\x00")
+}
+
+func (m *Model) picks() *SendPicks {
+	if m.opt.SendPicks == nil {
+		m.opt.SendPicks = &SendPicks{}
+	}
+	return m.opt.SendPicks
+}
+
+func (p *SendPicks) set(change string, r readmodel.SendRow, on, out bool) {
+	if p.picks == nil {
+		p.picks = map[string]map[string]sendPick{}
+	}
+	if p.picks[change] == nil {
+		p.picks[change] = map[string]sendPick{}
+	}
+	p.picks[change][r.Key] = sendPick{on: on, out: out, token: sendToken(r)}
+}
+
+// sendView is the screen (a view, a busyView, a grabView, an mdView and a draftView).
+type sendView struct {
+	confirmBase
+	change string
+	list   readmodel.SendList
+	first  map[string]bool // the rows picked at first, by key
+	sel    string          // the key of the row under the cursor, or keptKey
+	at     int             // its place, for when it is gone
+	memos  bool            // the local memos are shown
+	way    string          // how the replies go, once p was pressed ("": as the settings say)
+	add    *nameInput
+	item   *sendItemView // the contents over the screen (nil: closed)
+	readAt time.Time
+
+	// The contents: their scroll, drawn (m) and whole (d; of a push, what is not reviewed).
+	toff         int
+	drawn, whole bool
+	// ends is when the end of a text, or of what a push runs, was first on show (endKey);
+	// end whether it was at the last drawing.
+	ends    map[string]time.Time
+	end     bool
+	page    int // the lines of contents on show then
+	marking bool
+	push    pushRead
+	made    pushMade
+
+	asked, got int // the readings again asked for, and the last one taken
+	// polling: how the sending stands is being read, and pollMore: once more after that.
+	polling, pollMore bool
+	// queued: the last y put replies on the pending review. whats is what it pushed and
+	// rewrote, which their operations do not say.
+	queued bool
+	whats  map[readmodel.SendKind]string
+	// stamp is the change as the list was read on; adopt: it is that of the next overview.
+	stamp sendStamp
+	adopt bool
+	gen   int
+	// from is the place S was pressed on, gone back to when the screen was left for the diff
+	// (jumped) and its stack is not there any more.
+	from    navPlace
+	hasFrom bool
+	jumped  bool
+}
+
+func (*sendView) asksAgent() {}
+
+// sendStamp is what of the change makes its list be read again.
+type sendStamp struct {
+	rows, unseen, held, failed int
+	head, github               string
+	draft                      bool
+}
+
+func sendStampOf(ov *readmodel.Overview) sendStamp {
+	s := sendStamp{rows: ov.ToSend.Rows, unseen: ov.ToSend.Unseen, held: ov.ToSend.Held, failed: ov.ToSend.Failed, head: ov.HeadOID}
+	if ov.PR != nil {
+		s.github, s.draft = ov.PR.GitHubHeadOID, ov.PR.IsDraft
+	}
+	return s
+}
+
+// toSendView is the screen on the stack, or the one left for the diff (nil: none).
+func (m *Model) toSendView() *sendView {
+	if v := viewOf[*sendView](m); v != nil {
+		return v
+	}
+	return m.toSendKept
+}
+
+// sendKey is S and M on every tab and screen of the change (design-entry.md 1 章): sel is
+// the row the cursor goes on ("": the first not read). false: the key is another.
+func (m *Model) sendKey(s, sel string) (tea.Cmd, bool) {
+	ov, l := m.ov, m.lang
+	if !(s == "S" || s == "M") || ov == nil {
+		return nil, false
+	}
+	if isTheirs(ov.BoardItem) {
+		if s == "M" {
+			m.setStatus(tOvNotOnTheirs.In(l))
+			return nil, true
+		}
+		return m.sendTheirs(), true
+	}
+	if m.opt.Publish == nil || ov.State != "published" {
+		return nil, false
+	}
+	if s == "M" {
+		return m.openMerge(), true
+	}
+	return m.openToSend(sel, ""), true
+}
+
+// openMerge is M on one's own pull request.
+func (m *Model) openMerge() tea.Cmd {
+	if m.unfinishedOutbox() && !m.stuck() {
+		m.setStatus(tSendingWait.In(m.lang))
+		return nil
+	}
+	return m.prepareMerge()
+}
+
+// sendTheirs is S on another person's pull request: the review to send
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
+func (m *Model) sendTheirs() tea.Cmd {
+	ov := m.ov
+	switch {
+	case m.opt.Publish == nil:
+		return nil
+	case ov.State != "open":
+		m.setStatus(tNotOpen.In(m.lang))
+		return nil
+	case m.unfinishedOutbox() && !m.stuck():
+		m.setStatus(tOvSending.In(m.lang))
+		return nil
+	case ov.Turn == "agent":
+		return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
+			func(m *Model) tea.Cmd { return m.prepareReview(m.stuck(), "") })
+	}
+	return m.prepareReview(m.stuck(), "")
+}
+
+// openToSend opens the list on the row sel. On the agent's turn it asks to take the turn
+// back first; n opens it all the same when it has what does not wait for the turn, and so
+// does an approval not finished, to be followed or given up.
+func (m *Model) openToSend(sel, note string) tea.Cmd {
+	ov := m.ov
+	if ov.Turn == "agent" && !m.unfinishedOutbox() && m.toSendView() == nil {
+		if m.prClosed() {
+			m.setErr(app.ErrPRNotOpen)
+			return nil
+		}
+		cmd := m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
+			func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
+		if m.confirm != nil && m.anyTurn() {
+			m.confirm.no = func() tea.Cmd { return m.askToSend(sel, note) }
+		}
+		return cmd
+	}
+	return m.askToSend(sel, note)
+}
+
+// anyTurn reports whether the change has something to send whoever's turn it is: a rewrite
+// of the title and the body, or an artifact.
+func (m *Model) anyTurn() bool {
+	pr := m.ov.PR
+	return m.ov.PREdit != nil || pr != nil && pr.Artifacts != nil && pr.Artifacts.Drafts > 0
+}
+
+// askToSend reads the list and opens it on the row sel ("": the first not read), or goes
+// back to the one there. note is said once it is open.
+func (m *Model) askToSend(sel, note string) tea.Cmd {
+	if m.opt.Publish == nil || m.ov == nil {
+		return nil
+	}
+	if v := m.toSendView(); v != nil && v.change == m.ov.ID {
+		return m.backToSend(v, sel, note)
+	}
+	id, p := m.ov.ID, m.opt.Publish
+	m.setStatus(tToSendReading.In(m.lang))
+	ask := prepAsk{id: id, note: note, at: askedFor[*sendView](m)}
+	return func() tea.Msg {
+		l, err := p.SendList(m.ctx, me, id)
+		return sendListMsg{prepAsk: ask, sel: sel, Reply: late.Of(ask.ticket(), sendListRead{list: l, err: err})}
+	}
+}
+
+// gotSendList opens the screen with the list read for it.
+func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
+	got, ok := msg.Take(m.changeSlot())
+	switch {
+	case !ok:
+		m.notOpened(msg.at)
+		return nil
+	case got.err != nil:
+		m.setErr(got.err)
+		return m.reload()
+	}
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		v := &sendView{change: msg.id}
+		v.from, v.hasFrom = m.here()
+		if old := m.toSendView(); old != nil {
+			m.drop(old)
+		}
+		m.toSendKept = nil
+		m.pushView(v)
+		v.put(m, got.list)
+		v.goTo(m, msg.sel, msg.note)
+		m.opened(at, v)
+		return m.reload()
+	})
+}
+
+// goTo puts the cursor on the row sel when the list has it, else on the first not read; a
+// row asked for and not there is said, unless note is.
+func (v *sendView) goTo(m *Model, sel, note string) {
+	m.status = ""
+	rows := v.shown()
+	has := func(k string) bool {
+		return slices.ContainsFunc(v.list.Rows, func(r readmodel.SendRow) bool { return r.Key == k })
+	}
+	if id, ok := strings.CutPrefix(sel, sendThreadKey); ok && !has(sel) && has(sendResolveKey+id) {
+		sel = sendResolveKey + id
+	}
+	v.toff = 0
+	if has(sel) {
+		v.sel = sel
+		if r := v.row(); r != nil && r.Memo {
+			v.memos = true
+		}
+	} else {
+		v.sel = ""
+		if i := v.nextUnread(-1); i >= 0 {
+			v.sel = rows[i].Key
+		} else if len(rows) > 0 {
+			v.sel = rows[0].Key
+		}
+	}
+	v.settle(m)
+	if note != "" {
+		m.setStatus(note)
+	}
+}
+
+// The beginnings of the rows' keys (app's send_list.go).
+const (
+	sendThreadKey   = "thread:"
+	sendResolveKey  = "resolve:"
+	sendArtifactKey = "artifact:"
+	sendRequestKey  = "request:"
+	sendEditKey     = "edit"
+)
+
+// backToSend shows the screen v again: over it nothing any more, or once more on the stack
+// when it was left for the diff. It is read again for what was written meanwhile.
+func (m *Model) backToSend(v *sendView, sel, note string) tea.Cmd {
+	var cmd tea.Cmd
+	if i := slices.Index(m.stack, view(v)); i >= 0 {
+		m.stack = m.stack[:i+1]
+		v.item = nil
+		cmd = v.again(m, "", false)
+	} else {
+		cmd = m.restore(navPlace{kind: navSend, change: v.change})
+	}
+	if sel != "" {
+		if v.item != nil {
+			m.drop(v.item)
+			v.item = nil
+		}
+		v.goTo(m, sel, note)
+	} else if note != "" {
+		m.setStatus(note)
+	}
+	return cmd
+}
+
+// restored puts the screen left for the diff on the stack again (nav.go).
+func (v *sendView) restored(m *Model) tea.Cmd {
+	m.toSendKept = nil
+	m.pushView(v)
+	if v.item != nil {
+		m.pushView(v.item)
+	}
+	return v.again(m, "", false)
+}
+
+// again reads the list again; note is said once it is in (bad: as an error).
+func (v *sendView) again(m *Model, note string, bad bool) tea.Cmd {
+	p := m.opt.Publish
+	if p == nil {
+		return nil
+	}
+	v.reads++
+	v.asked++
+	n := v.asked
+	return func() tea.Msg {
+		l, err := p.SendList(m.ctx, me, v.change)
+		return late.Of(v, func(m *Model) tea.Cmd { return v.took(m, n, sendListRead{list: l, err: err}, note, bad) })
+	}
+}
+
+// took puts the reading n in place, unless a later one is there. One that failed leaves the
+// screen as it was, and y waits for one that does not.
+func (v *sendView) took(m *Model, n int, got sendListRead, note string, bad bool) tea.Cmd {
+	v.reads = max(v.reads-1, 0)
+	if n < v.got {
+		return nil
+	}
+	v.got = n
+	if s := m.status; s == tToSendReading.In(m.lang) || got.err == nil && !got.list.Sending.Active &&
+		(s == tToSendBusy.In(m.lang) || s == tApprovedSending.In(m.lang)) {
+		m.status = "" // (it is over)
+	}
+	if got.err != nil {
+		v.unread = true
+		m.setErr(got.err)
+		return nil
+	}
+	v.unread = false
+	same := v.shows(got.list)
+	v.put(m, got.list)
+	if !same {
+		m.holdY(v)
+		if v.item != nil {
+			m.holdY(v.item)
+		}
+	}
+	if note != "" {
+		m.status, m.isErr = note, bad
+	}
+	return m.reload()
+}
+
+// shows reports whether what the screen has is l, but for what the user chose on it.
+func (v *sendView) shows(l readmodel.SendList) bool {
+	plain := func(l readmodel.SendList) ([]readmodel.SendRow, []string) {
+		rows, texts := slices.Clone(l.Rows), []string{}
+		for i := range rows {
+			rows[i].Picked, rows[i].TakenOut, rows[i].Seen, rows[i].RunsSeen = false, false, false, false
+		}
+		if l.Respond != nil {
+			texts = append(texts, l.Respond.LocalOID, l.Respond.GitHubOID, l.Respond.PushRunsOf)
+			for _, r := range l.Respond.Replies {
+				texts = append(texts, r.Body.String())
+			}
+		}
+		return rows, texts
+	}
+	a, at := plain(v.list)
+	b, bt := plain(l)
+	return v.list.Draft == l.Draft && reflect.DeepEqual(a, b) && slices.Equal(at, bt)
+}
+
+// put makes l the list, with what the user chose on its rows before.
+func (v *sendView) put(m *Model, l readmodel.SendList) {
+	if l.Respond != nil {
+		pv := cloneRespond(*l.Respond)
+		l.Respond = &pv
+	}
+	l.Rows = slices.Clone(l.Rows)
+	for _, r := range m.picks().added[v.change] {
+		addReviewer(&l, r)
+	}
+	v.list, v.readAt = l, m.opt.Now()
+	v.first = map[string]bool{}
+	for _, r := range l.Rows {
+		v.first[r.Key] = r.Picked
+		if r.NeedsPush {
+			// (the list has it out while the push is: the push decides, settle)
+			v.first[r.Key] = r.Why == nil && r.AllSeen() && !r.Memo
+		}
+	}
+	if v.push.of != v.pushOf() {
+		v.push = pushRead{}
+	}
+	v.settle(m)
+	if v.item != nil && v.row() == nil {
+		m.drop(v.item)
+		v.item = nil
+	}
+	v.adopt, v.gen = true, m.ovGen
+	m.countToSend(v)
+}
+
+// settle picks the rows as the user chose, or as they are at first; a reply that links to
+// commits GitHub does not have goes only with the push.
+func (v *sendView) settle(m *Model) {
+	l := &v.list
+	if l.Respond != nil && v.way != "" {
+		l.Respond.SendMode = v.way
+	}
+	picks := m.picks().picks[v.change]
+	push := false
+	for i := range l.Rows {
+		r := &l.Rows[i]
+		r.Picked, r.TakenOut = v.first[r.Key], false
+		if p, ok := picks[r.Key]; ok && p.token == sendToken(*r) {
+			r.Picked, r.TakenOut = p.on, p.out
+		}
+		r.Picked = r.Picked && v.cannot(m, *r) == ""
+		if r.Kind == readmodel.SendRowPush {
+			push = r.Picked
+		}
+	}
+	for i := range l.Rows {
+		if r := &l.Rows[i]; r.NeedsPush && !push {
+			r.Picked = false
+		}
+	}
+	rows := v.shown()
+	if v.sel == keptKey {
+		return
+	}
+	i := slices.IndexFunc(rows, func(r *readmodel.SendRow) bool { return r.Key == v.sel })
+	if i < 0 && len(rows) > 0 {
+		i = min(v.at, len(rows)-1)
+		v.sel, v.toff = rows[i].Key, 0
+	}
+	v.at = max(i, 0)
+}
+
+// cannot is why r cannot be picked whatever was read of it ("": it can once read).
+func (v *sendView) cannot(m *Model, r readmodel.SendRow) string {
+	switch {
+	case r.Why != nil:
+		return readmodel.MessageText(m.lang, r.Why).String()
+	case !r.AllSeen():
+		return tToSendUnseen.In(m.lang)
+	}
+	if pv := v.list.Respond; pv != nil && rowReply(r) && r.At >= 0 && pv.BlockedBody(pv.Replies[r.At]) {
+		return pv.BodyWhy()
+	}
+	return ""
+}
+
+func rowReply(r readmodel.SendRow) bool {
+	return r.Kind == readmodel.SendRowReply || r.Kind == readmodel.SendRowComment
+}
+
+// shown are the rows on the list: the local memos only once opened, or picked.
+func (v *sendView) shown() []*readmodel.SendRow {
+	var out []*readmodel.SendRow
+	for i := range v.list.Rows {
+		if r := &v.list.Rows[i]; !r.Memo || r.Picked || v.memos {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// row is the row under the cursor (nil: the line of what is not sent, or none).
+func (v *sendView) row() *readmodel.SendRow {
+	for i := range v.list.Rows {
+		if v.list.Rows[i].Key == v.sel {
+			return &v.list.Rows[i]
+		}
+	}
+	return nil
+}
+
+// nextUnread is the place of the next row after i, round, that is still to be read (-1: none).
+func (v *sendView) nextUnread(i int) int {
+	rows := v.shown()
+	for n := range rows {
+		j := (i + 1 + n) % len(rows)
+		if r := rows[j]; !r.AllSeen() && r.Why == nil && !r.Memo {
+			return j
+		}
+	}
+	return -1
+}
+
+func (v *sendView) picked() int {
+	n := 0
+	for _, r := range v.list.Rows {
+		if r.Picked {
+			n++
+		}
+	}
+	return n
+}
+
+// stacks reports whether the replies go to the pending review, with a reply there.
+func (v *sendView) stacks() bool {
+	return v.list.Respond != nil && v.list.Respond.IsPending() &&
+		slices.ContainsFunc(v.list.Rows, func(r readmodel.SendRow) bool { return r.Kind == readmodel.SendRowReply })
+}
+
+// stacked is how many of the rows picked go to the pending review.
+func (v *sendView) stacked() int {
+	n := 0
+	for _, r := range v.list.Rows {
+		if r.Picked && r.Kind == readmodel.SendRowReply && v.stacks() {
+			n++
+		}
+	}
+	return n
+}
+
+// kept is the line of what is not sent ("": nothing is kept).
+func (v *sendView) kept(m *Model) string {
+	k, l := v.list.Kept, m.lang
+	var parts []string
+	memos := tToSendMemos
+	if v.memos {
+		memos = tToSendMemosShut
+	}
+	for _, x := range []struct {
+		n int
+		t i18n.Text
+	}{{k.Memos, memos}, {k.Talks, tToSendTalks}, {k.Lines, tToSendLines}} {
+		if x.n > 0 {
+			parts = append(parts, x.t.F(l, x.n))
+		}
+	}
+	return strings.Join(parts, tSep.In(l))
+}
+
+func (v *sendView) showsMD(*Model) bool { return v.drawn }
+
+// drafted follows a reply saved from its input (e).
+func (v *sendView) drafted(m *Model) tea.Cmd { return v.again(m, "", false) }
+
+func (v *sendView) grabbing() bool { return v.add != nil && !v.busy }
+
+// grab takes the keys while a reviewer's name is typed.
+func (v *sendView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !v.grabbing() {
+		return nil, false
+	}
+	return v.nameKey(m, k.String()), true
+}
+
+func (v *sendView) nameKey(m *Model, s string) tea.Cmd {
+	return m.nameKey(&v.add, s, v.change, true, func(n review.ReviewerName) (bool, string) {
+		if v.list.Respond == nil {
+			return false, ""
+		}
+		for i := range v.list.Rows {
+			r := &v.list.Rows[i]
+			if r.Kind != readmodel.SendRowRequest || r.At < 0 {
+				continue
+			}
+			x := v.list.Respond.Reviewers[r.At]
+			if x.Team != n.Team || !strings.EqualFold(x.Login.String(), n.Name) {
+				continue
+			}
+			if why := v.cannot(m, *r); why != "" {
+				return true, why
+			}
+			v.sel = r.Key
+			v.pick(m, r, true)
+			return true, ""
+		}
+		return false, ""
+	})
+}
+
+// addReviewer puts the reviewer x in l as a row, unless it is there.
+func addReviewer(l *readmodel.SendList, x readmodel.RespondReviewer) (key string) {
+	if l.Respond == nil {
+		return ""
+	}
+	key = sendRequestKey + strings.ToLower(x.Login.String())
+	if slices.ContainsFunc(l.Rows, func(r readmodel.SendRow) bool { return r.Key == key }) {
+		return key
+	}
+	l.Respond.Reviewers = append(l.Respond.Reviewers, x)
+	row := readmodel.SendRow{Kind: readmodel.SendRowRequest, Key: key, At: len(l.Respond.Reviewers) - 1, Name: x.Login}
+	at := len(l.Rows)
+	for i, r := range l.Rows {
+		if r.Kind == readmodel.SendRowArtifact || r.Kind == readmodel.SendRowOther {
+			at = i
+			break
+		}
+	}
+	l.Rows = slices.Insert(l.Rows, at, row)
+	return key
+}
+
+// addedReviewer puts the reviewer whose name was looked up on GitHub in the list, picked
+// when it may be.
+func (v *sendView) addedReviewer(m *Model, x readmodel.PublishReviewer) (why string) {
+	if !x.CanPick() {
+		return x.Why.String()
+	}
+	v.add = nil
+	r := readmodel.RespondReviewer{ID: x.ID, Login: x.Name, Team: x.Team, Source: x.Source}
+	p := m.picks()
+	if p.added == nil {
+		p.added = map[string][]readmodel.RespondReviewer{}
+	}
+	p.added[v.change] = append(p.added[v.change], r)
+	v.sel = addReviewer(&v.list, r)
+	if row := v.row(); row != nil {
+		v.pick(m, row, true)
+	}
+	return ""
+}
+
+// pick puts r in or out as the user's own choice.
+func (v *sendView) pick(m *Model, r *readmodel.SendRow, on bool) {
+	m.picks().set(v.change, *r, on, !on)
+	v.settle(m)
+	m.countToSend(v)
+}
+
+// close leaves the screen for the place it was opened on.
+func (v *sendView) close(m *Model) tea.Cmd {
+	m.toSendKept = nil
+	if v.jumped && v.hasFrom {
+		return m.restore(v.from) // (its stack went with the diff)
+	}
+	m.drop(v)
+	return nil
+}
+
+func (v *sendView) key(m *Model, s string) tea.Cmd {
+	if v.busy {
+		return nil
+	}
+	l := m.lang
+	switch s {
+	case "esc", "q":
+		return v.close(m)
+	case "j", "down":
+		v.move(1)
+		return nil
+	case "k", "up":
+		v.move(-1)
+		return nil
+	case "home":
+		v.move(-len(v.list.Rows) - 1)
+		return nil
+	case "G", "end":
+		v.move(len(v.list.Rows) + 1)
+		return nil
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		v.toff = max(v.toff+pageStep(max(v.page, 2), s), 0)
+		return nil
+	case "ctrl+r":
+		m.setStatus(tToSendReading.In(l))
+		return v.again(m, "", false)
+	case "tab":
+		m.keyMoved(tToSendMovedTab, "enter")
+		return nil
+	}
+	if m.confirmHeld(s, "y", "space", " ", "x", "+", "-", "p", "t", "a", "e") {
+		return nil // (late_screen.go)
+	}
+	switch s {
+	case "x":
+		return v.stop(m)
+	case "M":
+		return m.openMerge()
+	}
+	switch {
+	case v.list.Sending.Active:
+		if strings.Contains(" y space n enter e + - t p a d c m ", " "+s+" ") {
+			m.setStatus(tToSendBusy.In(l))
+		}
+		return nil
+	case v.list.Offline != nil:
+		if strings.Contains(" y space n enter e + - t p a d c m ", " "+s+" ") {
+			m.setStatus(tToSendAwayKeys.In(l))
+		}
+		return nil
+	}
+	r := v.row()
+	switch s {
+	case "y":
+		return v.approve(m)
+	case "n":
+		rows := v.shown()
+		i := v.nextUnread(v.at)
+		if i < 0 {
+			m.setStatus(tToSendNoUnseen.In(l))
+			return nil
+		}
+		v.sel, v.at, v.toff = rows[i].Key, i, 0
+	case "enter":
+		if v.sel == keptKey {
+			v.memos = !v.memos && v.list.Kept.Memos > 0
+			v.settle(m)
+			return nil
+		}
+		if r != nil {
+			return v.openItem(m)
+		}
+	case "space", " ":
+		if r != nil {
+			return v.toggle(m, r)
+		}
+	case "+":
+		for _, x := range v.list.Rows {
+			if !x.Memo && !v.warned(x) && x.Kind != readmodel.SendRowRequest && v.cannot(m, x) == "" {
+				m.picks().set(v.change, x, true, false)
+			}
+		}
+		v.settle(m)
+		m.setStatus(tToSendAllIn.In(l))
+	case "-":
+		for _, x := range v.list.Rows {
+			if x.Picked {
+				m.picks().set(v.change, x, false, true)
+			}
+		}
+		v.settle(m)
+		m.setStatus(tToSendAllOut.In(l))
+	case "p":
+		return v.nextWay(m)
+	case "a":
+		if v.list.Respond != nil {
+			v.add = &nameInput{}
+		} else if v.list.Why != nil {
+			m.setErr(v.list.Why)
+		}
+	case "t":
+		return v.resolveToo(m, r)
+	case "d", "m":
+		v.look(m, r, s)
+	case "c":
+		return v.threads(m, r)
+	case "e":
+		return v.edit(m, r)
+	}
+	return nil
+}
+
+// move moves the cursor d rows, the line of what is not sent after the last.
+func (v *sendView) move(d int) {
+	rows := v.shown()
+	n := len(rows)
+	at := v.at
+	if v.sel == keptKey {
+		at = n
+	}
+	last := n - 1
+	if k := v.list.Kept; k.Memos+k.Talks+k.Lines > 0 && !v.list.Sending.Active {
+		last = n
+	}
+	at = max(min(at+d, last), 0)
+	v.toff = 0
+	switch {
+	case at < n:
+		v.sel, v.at = rows[at].Key, at
+	case last == n:
+		v.sel, v.at = keptKey, at
+	}
+}
+
+// warned reports whether r has a warning to be read before it goes (design.md 3.4).
+func (v *sendView) warned(r readmodel.SendRow) bool {
+	return r.RunsDigest != "" || r.Threads > 0
+}
+
+// toggle is space on r: it takes it out, puts it in, or, not read yet, opens its contents
+// unless they are all on the right.
+func (v *sendView) toggle(m *Model, r *readmodel.SendRow) tea.Cmd {
+	switch {
+	case r.Why != nil:
+		m.setErr(r.Why)
+		return nil
+	case !r.AllSeen():
+		if r.Kind == readmodel.SendRowPush || !v.done(m, r) {
+			return v.openItem(m)
+		}
+		return v.read(m, r, nil)
+	case r.Picked:
+		v.pick(m, r, false)
+		m.setStatus(tToSendOut.In(m.lang))
+		return nil
+	}
+	if why := v.cannot(m, *r); why != "" {
+		m.setStatus(why)
+		return nil
+	}
+	v.pick(m, r, true)
+	if !r.Picked {
+		m.setStatus(tToSendNeedsPush.In(m.lang))
+		return nil
+	}
+	m.setStatus(tToSendIn.In(m.lang))
+	return nil
+}
+
+// nextWay is p: how the replies go, for this approval only.
+func (v *sendView) nextWay(m *Model) tea.Cmd {
+	pv := v.list.Respond
+	if pv == nil {
+		return nil
+	}
+	if pv.IsPending() {
+		v.way = readmodel.SendSubmit
+		m.setStatus(tSendNow.In(m.lang))
+	} else {
+		v.way = readmodel.SendPending
+		m.setStatus(tSendStack.In(m.lang))
+	}
+	v.settle(m)
+	return nil
+}
+
+// resolveToo is t: the reply's thread is resolved once it is sent, or not.
+func (v *sendView) resolveToo(m *Model, r *readmodel.SendRow) tea.Cmd {
+	if r == nil || r.Kind != readmodel.SendRowReply || r.At < 0 || m.opt.Review == nil {
+		m.setStatus(tToSendNoResolve.In(m.lang))
+		return nil
+	}
+	x := v.list.Respond.Replies[r.At]
+	switch {
+	case !x.Mine:
+		m.setStatus(i18n.Message(m.lang, review.ErrNotStarter))
+		return nil
+	case !x.CanResolve:
+		m.setStatus(tSendCannotResolve.In(m.lang))
+		return nil
+	}
+	rv, id, on := m.opt.Review, r.Thread, !x.Resolve
+	v.stale = true
+	return m.track(func() tea.Msg {
+		_, err := rv.SetResolveOnSend(m.ctx, me, id, on)
+		return doneMsg{err: err}
+	})
+}
+
+// look is d and m: the contents shown another way.
+func (v *sendView) look(m *Model, r *readmodel.SendRow, s string) {
+	switch {
+	case r == nil:
+	case s == "m":
+		v.drawn, v.toff = !v.drawn, 0
+		m.setStatus(rawWord(m, !v.drawn))
+	case !v.hasDiff(*r):
+		m.setStatus(tToSendNoWhole.In(m.lang))
+	default:
+		v.whole, v.toff = !v.whole, 0
+	}
+}
+
+// threads is c on the title and the body: their threads, after which the list is read again.
+func (v *sendView) threads(m *Model, r *readmodel.SendRow) tea.Cmd {
+	if r == nil || r.Kind != readmodel.SendRowEdit {
+		m.setStatus(tToSendNoThreads.In(m.lang))
+		return nil
+	}
+	v.stale = true
+	m.openBody("")
+	return nil
+}
+
+// edit is e: the text of r in its input. Saved, it is the user's and counts as read.
+func (v *sendView) edit(m *Model, r *readmodel.SendRow) tea.Cmd {
+	if r == nil {
+		return nil
+	}
+	if v.rereading() {
+		m.setStatus(tReadingAgain.In(m.lang))
+		return nil
+	}
+	var moved *app.EditBlockedError
+	var artMoved *app.ArtifactBlockedError
+	switch {
+	case rowReply(*r) && r.At >= 0:
+		x := v.list.Respond.Replies[r.At]
+		body := x.Body.String()
+		if th := m.findThread(r.Thread); th != nil {
+			// The draft as written: the screen has the links to its fixes after it.
+			if d := th.Draft(); d != nil && d.ID == x.ReplyID {
+				body = d.Body.String()
+			}
+		}
+		return m.openInput(inputState{kind: inGHReply, thread: r.Thread, title: sendKindWord(r.Kind).In(m.lang) + " " + oneLine(r.Name),
+			initial: body, header: tSendDraftHeader.In(m.lang)})
+	case r.Kind == readmodel.SendRowEdit && errors.As(r.Why, &moved) && moved.Moved:
+		return m.rewriteOnGitHub()
+	case r.Kind == readmodel.SendRowEdit && v.list.Edit != nil:
+		pv := v.list.Edit
+		return m.openPREdit(pv.ChangeID, pv.AfterTitle.String()+"\n\n"+review.CanonBody(pv.AfterBody.String()),
+			editBase{title: pv.BeforeTitle.String(), body: review.CanonBody(pv.BeforeBody.String()), setTitle: pv.SetTitle, setBody: pv.SetBody})
+	case r.Kind == readmodel.SendRowArtifact && errors.As(r.Why, &artMoved) && artMoved.Moved:
+		return m.rewriteArtifactDraft(r.Name.String())
+	case r.Kind == readmodel.SendRowArtifact:
+		return m.editArtifactDraft(r.Name.String())
+	}
+	m.setStatus(tToSendNoEdit.In(m.lang))
+	return nil
+}
+
+// approve is y: everything picked, at once. Nothing is asked after it; what is not as the
+// screen shows it approves nothing, and the list is read again.
+func (v *sendView) approve(m *Model) tea.Cmd {
+	l := m.lang
+	switch {
+	case v.confirmBase.unread:
+		m.setStatus(tToSendUnread.In(l))
+		return nil
+	case v.rereading() || v.marking:
+		m.setStatus(tReadingAgain.In(l))
+		return nil
+	case m.opt.Now().Before(v.readAt.Add(remoteWaitY)):
+		m.setStatus(tConfirmWait.In(l)) // (design.md 1 章: just opened, or read again)
+		return nil
+	case v.picked() == 0:
+		m.setStatus(tToSendNothing.In(l))
+		return nil
+	}
+	screens := v.list.Screens()
+	for _, s := range screens {
+		if s.ScreenKind() != readmodel.ScreenRespond {
+			continue
+		}
+		p := s.(readmodel.RespondPreview)
+		if p.SubmitBlocked() {
+			m.setErr(app.ErrPendingExists)
+			return nil
+		}
+		if p.Ops() > outbox.MaxRespondOps {
+			m.setErr(outbox.ErrTooManyOps)
+			return nil
+		}
+	}
+	sel := app.SendSelection{Screens: screens, GroupID: v.list.Group, GroupRev: v.list.GroupRev}
+	p := m.opt.Publish
+	v.busy = true
+	m.setStatus(tToSendApproving.In(l))
+	return m.track(func() tea.Msg {
+		_, err := p.ApproveAll(m.ctx, me, sel)
+		return sendAllMsg{v: v, err: err}
+	})
+}
+
+// gotSendAll follows y. The user may be elsewhere by now: what was approved is sent all the
+// same.
+func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
+	v, l := msg.v, m.lang
+	v.busy = false
+	here := m.toSendView() == v
+	if msg.err != nil {
+		var ns *app.NotSeenError
+		note := i18n.Message(l, msg.err)
+		switch {
+		case errors.As(msg.err, &ns):
+			note = tToSendChanged.N(l, len(ns.Items), len(ns.Items))
+		case errors.Is(msg.err, app.ErrChanged):
+			note = tToSendChangedAny.In(l)
+		}
+		m.status, m.isErr = note, true
+		if !here {
+			return m.reload()
+		}
+		return v.again(m, note, true)
+	}
+	// What was sent, and what became a local memo, is chosen anew the next time.
+	picks := m.picks().picks[v.change]
+	for _, r := range v.list.Rows {
+		if r.Picked || r.TakenOut && rowReply(r) {
+			delete(picks, r.Key)
+		}
+		if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {
+			added[v.change] = slices.DeleteFunc(added[v.change], func(x readmodel.RespondReviewer) bool {
+				return sendRequestKey+strings.ToLower(x.Login.String()) == r.Key
+			})
+		}
+	}
+	m.setStatus(tApprovedSending.In(l))
+	cmds := []tea.Cmd{m.reload(), m.send()}
+	if here {
+		v.queued, v.whats = v.stacked() > 0, map[readmodel.SendKind]string{}
+		for _, r := range v.list.Rows {
+			if r.Kind == readmodel.SendRowPush || r.Kind == readmodel.SendRowEdit {
+				v.whats[r.Kind] = v.what(m, r)
+			}
+		}
+		v.list.Sending.Active = true // (nothing else is approved till its end is read)
+		v.list.Rows, v.list.Sending.Ops = nil, nil
+		if v.item != nil {
+			m.drop(v.item)
+			v.item = nil
+		}
+		cmds = append(cmds, v.progress(m))
+	}
+	return tea.Batch(cmds...)
+}
+
+// toSendDue reads the list again when the change under it moved, or once back from what may
+// have changed it (stale).
+func (m *Model) toSendDue() tea.Cmd {
+	v := m.toSendView()
+	if v == nil || m.ov == nil || m.ov.ID != v.change {
+		return nil
+	}
+	now := sendStampOf(m.ov)
+	if v.adopt && m.ovGen != v.gen {
+		v.adopt, v.stamp = false, now
+		m.countToSend(v)
+	}
+	if t := m.top(); t != view(v) && (v.item == nil || t != view(v.item)) {
+		return nil
+	}
+	if m.inflight > 0 || v.busy || v.marking || m.input != nil || m.confirm != nil {
+		return nil
+	}
+	if !v.stale && (v.adopt || now == v.stamp || v.reads > 0 || v.list.Sending.Active) {
+		return nil
+	}
+	v.stale, v.stamp = false, now // (one that fails is not asked for again at once)
+	note, bad := "", false
+	if m.isErr {
+		note, bad = m.status, true
+	}
+	return v.again(m, note, bad)
+}
+
+// markPushSeen records the push as seen once the diff's tab shows all of it, from GitHub's
+// head to the one here (design.md 3.1): once a push, and nothing is said when it cannot be.
+func (m *Model) markPushSeen() tea.Cmd {
+	t, ok := m.top().(*tabsView)
+	ov, sn := m.ov, m.opt.Seen
+	if !ok || t.cur != tabDiff || sn == nil || m.unlooked || m.peeking || m.statOnly || ov == nil || ov.PR == nil ||
+		ov.State != "published" || isTheirs(ov.BoardItem) || m.covered() {
+		return nil
+	}
+	d, from := m.shown(), ov.PR.GitHubHeadOID
+	if d == nil || from == "" || from == ov.HeadOID || d.BaseOID != from || d.HeadOID != ov.HeadOID {
+		return nil
+	}
+	seen := review.SeenDigest(review.SeenPushItem(ov.Repo.String(), ov.Head.String(), from, ov.HeadOID))
+	if m.pushSeen == seen {
+		return nil
+	}
+	m.pushSeen = seen
+	id := ov.ID
+	return m.track(func() tea.Msg {
+		_ = sn.MarkSendSeen(m.ctx, me, id, review.SendPush, seen)
+		return doneMsg{}
+	})
+}
+
+// countToSend keeps what the list counts for the tabs (toSendCount).
+func (m *Model) countToSend(v *sendView) {
+	m.sendCount.change = ""
+	if m.ov != nil && m.ov.ID == v.change && v.list.Offline == nil {
+		m.sendCount = sendCounted{change: v.change, of: m.ov.ToSend, n: v.list.Count()}
+	}
+}
+
+// sendCounted is what a list opened counted (n), for as long as the store's count is the one
+// it had then (of).
+type sendCounted struct {
+	change string
+	of, n  readmodel.SendCount
+}
+
+// toSendCount is how much there is to send, for the tabs' number (design-entry.md 2 章).
+func (m *Model) toSendCount() readmodel.SendCount {
+	if m.ov == nil {
+		return readmodel.SendCount{}
+	}
+	if c := m.sendCount; c.change == m.ov.ID && c.of == m.ov.ToSend {
+		return c.n
+	}
+	return m.ov.ToSend
+}
+
+// toSendLabels are the number at the right of the tabs, the longest first (none: nothing is
+// to be sent), and whether it is to be marked.
+func (m *Model) toSendLabels() (labels []string, warn bool) {
+	n, l := m.toSendCount(), m.lang
+	stuck := n.Held + n.Failed
+	switch {
+	case n.Active:
+		return []string{tCountSending.F(l, n.Done, n.All), tCountSendingTiny.F(l, n.Done, n.All)}, false
+	case n.Rows+stuck == 0:
+		return nil, false
+	}
+	rows := max(n.Rows, stuck)
+	long, short := tCountLong.F(l, rows), tCountShort.F(l, rows)
+	switch {
+	case stuck > 0:
+		return []string{tCountHeld.F(l, long, stuck), tCountHeld.F(l, short, stuck), short}, true
+	case n.Unseen > 0:
+		return []string{tCountUnseen.F(l, long, n.Unseen), tCountUnseen.F(l, short, n.Unseen), short}, true
+	}
+	return []string{long, short}, false
+}
+
+// toSendRight is the longest number that fits in room cells ("": none does, or nothing is to
+// be sent), yellow when something waits for the user.
+func (m *Model) toSendRight(room int) string {
+	labels, warn := m.toSendLabels()
+	for _, s := range labels {
+		if cellWidth(s) > room {
+			continue
+		}
+		if warn {
+			return stWarn.Render(s)
+		}
+		return s
+	}
+	return ""
+}
+
+// withToSend is the heading of a screen of the change without the tabs, the number at its
+// right.
+func (m *Model) withToSend(v view, title string) string {
+	switch v.(type) {
+	case *threadView, *responseView, *bodyView, *artifactsView, *artifactView:
+	default:
+		return title
+	}
+	w := max(m.width, 20)
+	if c := m.opt.Crumb; c != "" {
+		w -= cellWidth(c) + 1
+	}
+	n := m.toSendRight(w / 2)
+	if n == "" {
+		return title
+	}
+	return spread(cut(title, w-cellWidth(n)-3), n, w-1)
+}
+
+var (
+	_ busyView  = (*sendView)(nil)
+	_ grabView  = (*sendView)(nil)
+	_ mdView    = (*sendView)(nil)
+	_ draftView = (*sendView)(nil)
+)

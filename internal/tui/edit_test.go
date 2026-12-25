@@ -121,10 +121,13 @@ func editModel(pub *fakeRewriter, rv *fakeProposals) *Model {
 	return m
 }
 
-// openEdit presses E on the overview and hands the screen what PrepareEdit gave.
+// openEdit opens the rewrite of an agent's group, which has the screen still (from the
+// overview, E goes to what is to be sent), and hands it what PrepareEdit gave.
 func openEdit(t *testing.T, m *Model) {
 	t.Helper()
+	m.fromGroup = true
 	cmd := m.oview.key(m, "E")
+	m.fromGroup = false
 	if cmd == nil {
 		t.Fatalf("E made no command: %q", m.status)
 	}
@@ -371,7 +374,7 @@ func TestEditOverviewLine(t *testing.T) {
 		t.Errorf("keys = %q", k)
 	}
 	if text := strings.Join(m.overviewOutbox(100), "\n"); !strings.Contains(text, "題と本文を書き換える (#42)") ||
-		!strings.Contains(text, "E 承認し直す") {
+		!strings.Contains(text, "S 残りを開く") {
 		t.Errorf("outbox = %q", text)
 	}
 }

@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
@@ -41,14 +40,14 @@ func (h *heldMsgs) give(msg tea.Msg) {
 
 func (h *heldMsgs) press(s string) { h.give(keyMsg(s)) }
 
-func isRespPrep(msg tea.Msg) bool { _, ok := msg.(respPrepMsg); return ok }
+func isSendList(msg tea.Msg) bool { _, ok := msg.(sendListMsg); return ok }
 
 // goneTo is moveModel gone to moveTarget's approval from outside, the reading of its
 // confirmation kept back.
 func goneTo(t *testing.T) (*heldMsgs, *remoteClock) {
 	t.Helper()
 	c, k := moveModel(t)
-	h := &heldMsgs{c: c, hold: isRespPrep}
+	h := &heldMsgs{c: c, hold: isSendList}
 	_, cmd := approve(c, moveTarget, "cli")
 	h.run(cmd)
 	if len(h.kept) != 1 || c.inner == nil {
@@ -62,7 +61,7 @@ func goneTo(t *testing.T) (*heldMsgs, *remoteClock) {
 // second.
 func fromOutside(t *testing.T, c *CrossModel, k *remoteClock) {
 	t.Helper()
-	ss := sendOf(c.inner)
+	ss := toSendOf(c.inner)
 	if ss == nil {
 		t.Fatalf("no confirmation:\n%s", crossScreen(c))
 	}
@@ -72,7 +71,7 @@ func fromOutside(t *testing.T, c *CrossModel, k *remoteClock) {
 	k.add(900 * time.Millisecond)
 	c.Update(keyMsg("space"))
 	c.Update(keyMsg("y"))
-	if ss.busy || !ss.resp.Replies[0].Selected {
+	if ss.busy || ss.picked() != 1 {
 		t.Error("a key 0.9s after it opened was taken")
 	}
 	k.add(200 * time.Millisecond)
@@ -114,7 +113,7 @@ func TestRemoteApprovalWithOwnKeyCovered(t *testing.T) {
 			for _, i := range order {
 				h.give(h.kept[i])
 			}
-			if sendOf(h.c.inner) != nil {
+			if toSendOf(h.c.inner) != nil {
 				t.Fatal("opened under the help")
 			}
 			h.press("x")
@@ -138,7 +137,7 @@ func TestRemoteApprovalWithOwnKeyBeforeOverview(t *testing.T) {
 	ov := readOf(readOf(in).(overviewMsg)).ov
 	c.inner.ov = &ov // (an earlier reading's, on show)
 	k.add(3 * time.Second)
-	h.hold = isRespPrep
+	h.hold = isSendList
 	h.kept = nil
 	h.press("S")
 	if len(h.kept) != 1 {
@@ -173,7 +172,7 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		h.press("esc")
 		h.press("S")
 		h.give(h.kept[1])
-		if sendOf(h.c.inner) == nil {
+		if toSendOf(h.c.inner) == nil {
 			t.Fatal("not opened")
 		}
 		if s := crossScreen(h.c); strings.Contains(s, "外から開きました: "+moveTarget) {
@@ -183,12 +182,12 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 	t.Run("failed", func(t *testing.T) {
 		t.Parallel()
 		h, _ := goneTo(t)
-		p := readOf(h.kept[0].(innerMsg)).(respPrepMsg)
-		p.Reply = respPrep(p.id, readmodel.RespondPreview{}, errors.New("offline")).Reply
+		p := readOf(h.kept[0].(innerMsg)).(sendListMsg)
+		p.Reply = late.Of(changeTicket(p.id), sendListRead{err: errors.New("offline")})
 		h.give(late.Of(h.c.ticket(), tea.Msg(p)))
 		h.press("S")
 		h.give(h.kept[1])
-		if sendOf(h.c.inner) == nil {
+		if toSendOf(h.c.inner) == nil {
 			t.Fatal("not opened")
 		}
 		own(t, h)
@@ -213,7 +212,7 @@ func TestRemoteApprovalOwnScreen(t *testing.T) {
 		m.stay++ // (leaveHere)
 		h.press("S")
 		h.give(h.kept[1])
-		if sendOf(m) == nil {
+		if toSendOf(m) == nil {
 			t.Fatal("not opened")
 		}
 		own(t, h)
