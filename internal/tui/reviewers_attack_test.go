@@ -139,6 +139,45 @@ func (f *pubFixture) waitWrites(t *testing.T, n int) []fakegithub.Write {
 	return f.reviewWrites()
 }
 
+// On S's list the agent's reviewer is asked once the pull request is made, with one y, and
+// not when it is made a draft; the settings' name is not in by itself.
+func TestToSendReviewersOnRealStore(t *testing.T) {
+	t.Parallel()
+	for _, draft := range []bool{false, true} {
+		f := newRevFixture(t, "carol")
+		users(f)
+		f.propose(t, "alice", "ghost")
+		r := start(t, f.options())
+		r.waitFor("feat/x → main")
+		r.key("enter")
+		r.waitFor("P PR を出す")
+		r.key("P")
+		r.waitFor("[✓] 依頼       @alice")
+		r.waitFor("[ ] 依頼       @carol")
+		r.waitFor(" ·  依頼       @ghost")
+		if draft {
+			r.key("D")
+			r.waitFor("[ ] 依頼       @alice")
+		}
+		r.readAll()
+		r.yAgain()
+		r.waitFor("PR #1 を作りました")
+		var asked []string
+		if !draft {
+			for _, w := range f.waitWrites(t, 1) {
+				asked = append(asked, w.Users...)
+			}
+		}
+		r.settle()
+		if want := map[bool][]string{false: {"U_alice"}, true: nil}[draft]; !slices.Equal(asked, want) || len(f.reviewWrites()) != len(want) {
+			t.Errorf("draft %v: asked %+v", draft, f.reviewWrites())
+		}
+		if cs := f.pulls.Creates(); len(cs) != 1 || cs[0].Draft != draft {
+			t.Errorf("draft %v: creates %+v", draft, cs)
+		}
+	}
+}
+
 func users(f *pubFixture) {
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		f.pulls.AddUser(u)

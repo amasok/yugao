@@ -277,7 +277,11 @@ func (v *sendView) reviewBody(m *Model, r readmodel.SendRow, w int) rowText {
 				}
 				s += "  " + word
 			}
-			add(hang(s+"  "+tToSendKindHow.In(l), w)...)
+			if how := tToSendKindHow.In(l); cellWidth(s)+2+cellWidth(how) <= w {
+				add(s + "  " + how)
+			} else {
+				add(append(hang(s, w), cut("     "+how, w))...)
+			}
 		}
 		switch p := pv.Proposal; {
 		case pv.AsTheAgentSays():

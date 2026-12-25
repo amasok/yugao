@@ -63,6 +63,8 @@ func (f *fakeSend) SendList(_ context.Context, by actor.Actor, id string) (readm
 		r.RunsSeen = r.RunsSeen || f.seen[string(review.SendPushRuns)+r.RunsDigest]
 		r.Picked = (r.Picked || r.Item != "" && !r.Memo) && r.AllSeen() && r.Why == nil
 	}
+	l.VerdictSeen = l.VerdictSeen || f.seen[string(review.SendVerdict)+l.Verdict]
+	l.AskVerdict()
 	return l, nil
 }
 
@@ -73,7 +75,8 @@ func (f *fakeSend) MarkSendSeen(_ context.Context, by actor.Actor, _ string, ite
 		return actor.ErrUserOnly
 	}
 	for _, r := range f.list.Rows {
-		if r.Item == item && r.Digest == shown || item == review.SendPushRuns && r.RunsDigest == shown {
+		if r.Item == item && r.Digest == shown || item == review.SendPushRuns && r.RunsDigest == shown ||
+			item == review.SendVerdict && f.list.Verdict == shown {
 			f.calls = append(f.calls, "mark "+string(item))
 			if f.seen == nil {
 				f.seen = map[string]bool{}
@@ -117,6 +120,47 @@ func pickedOf(sel app.SendSelection) []string {
 			out = append(out, "edit")
 		case readmodel.ArtifactPreview:
 			out = append(out, "artifact:"+pv.Name.String())
+		case readmodel.PublishPreview:
+			what := "publish"
+			if pv.Draft {
+				what += " draft"
+			}
+			if pv.TaskOff {
+				what += " no-task"
+			}
+			out = append(out, what)
+			for _, x := range pv.Reviewers {
+				if x.Selected {
+					out = append(out, "request:"+x.Name.String())
+				}
+			}
+		case readmodel.ReviewPreview:
+			what := "review " + pv.SendMode + " " + pv.Event
+			if pv.EventPicked {
+				what += " picked"
+			}
+			out = append(out, what)
+			put := func(k string, x readmodel.SendItem) {
+				if x.Selected {
+					out = append(out, k+":"+x.ThreadID)
+				} else if !x.Aside {
+					out = append(out, "memo:"+x.ThreadID)
+				}
+			}
+			if pv.Body != nil {
+				put("body", pv.Body.SendItem)
+			}
+			for _, x := range pv.Lines {
+				put("line", x.SendItem)
+			}
+			for _, x := range pv.Replies {
+				put("reply", x.SendItem)
+			}
+			for _, x := range pv.Resolves {
+				if x.Selected {
+					out = append(out, "resolve:"+x.ThreadID)
+				}
+			}
 		}
 	}
 	return out
@@ -136,9 +180,13 @@ func (f *fakeSend) ApproveAll(_ context.Context, by actor.Actor, sel app.SendSel
 	if f.onApprove != nil {
 		f.onApprove(&f.list)
 	} else {
-		f.list.Rows, f.list.Respond, f.list.Edit = nil, nil, nil
+		f.list.Rows, f.list.Respond, f.list.Edit, f.list.Publish, f.list.Review = nil, nil, nil, nil, nil
 	}
 	return nil, nil
+}
+
+func (f *fakeSend) LookupReviewer(_ context.Context, _ actor.Actor, _, name string) (readmodel.PublishReviewer, error) {
+	return readmodel.PublishReviewer{ID: "U_" + name, Name: termsafe.TextOf(name), Source: readmodel.SourceTyped, Selected: true}, nil
 }
 
 func (f *fakeSend) SendProgress(context.Context, actor.Actor, string) (readmodel.SendProgress, error) {
