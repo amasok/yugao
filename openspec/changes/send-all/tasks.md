@@ -121,8 +121,8 @@
 段 4〜6 のあとに入れると、`S` の戻り方の作りをそのまま使える。先に入れるときは、今の移動の履歴 (`motion.go`) に積む。
 
 - [ ] 10.1 `!`: `internal/tui/tabs.go`・`thread.go`・`bodyview.go`・`artifacts.go`・`dash.go`・一覧と管理の画面から「4 承認待ち」を開き、`esc`・`H` で元の場所に戻る
-- [ ] 10.2 `@`: `internal/tui/diff.go`・`thread.go`・`threadtalk.go`・`agent.go`・`response.go`・`bodyview.go`・コメントと openspec のタブ。`i` と同じ関数を呼び、`i` の無い所は `openAsk`
+- [ ] 10.2 `@`: `internal/tui/ask_agent.go` の窓に `i 質問する` と対象を足す。`diff.go`・`thread.go`・`agent.go`・`response.go`・`bodyview.go`・コメントと openspec のタブから、カーソルの場所を渡して開く。質問を送る口は今の `i` と同じ (`threadtalk.go` の `writeOn`・`input.go` の `openLineQuestion`・`agent.go` の `openSay`) で、文を窓から渡せる形に分ける
 - [ ] 10.3 足もとと `?` の文・`key_table.go`・`docs/tui.md`・手引き (早見表は `go run -C scripts/helpkeys .`) と英語版
-- [ ] 10.4 テスト: `!` → `esc` で同じタブと行に戻る・入力欄と「送るもの」では動かない、`@` と `i` が同じ画面を開く (スレッド・ほかの人の PR の行)・`i` が断る所で同じわけが出る
+- [ ] 10.4 テスト: `!` → `esc` で同じタブと行に戻る・入力欄と「送るもの」では動かない、`@` がどの場所でも同じ窓を開く・スレッドと行の上では質問が選ばれて文の欄にいる・質問の行き先が 4 つの場所で正しい・選びを変えても文が残る・確かめの問いと断るわけが `i` と同じ・対象が消えたら送らない
 
 終わり: 待っているものは `!`、agent に聞くのは `@` で、どの画面でも通じる。前のキーも動く。
