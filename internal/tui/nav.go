@@ -51,6 +51,13 @@ type navPlace struct {
 	row  rowID
 	num  int
 	left bool
+	// J and K on the diff (stackDiffWant): the layer left (stackFrom, "" for no such
+	// move) and its line (stackFromLine), and the line to put the cursor on (stackLine,
+	// 0: none): going up (stackUp) the line whose old number it is, going down the head's.
+	stackFrom     string
+	stackFromLine int
+	stackLine     int
+	stackUp       bool
 }
 
 // sameSpot reports whether a and b are the same place, apart from the cursor and the scroll.
@@ -408,12 +415,17 @@ func (m *Model) applyDiffWant() {
 	file := 0
 	found := false
 	for i := range sd.Files {
-		if sd.Files[i].Path == p.file {
+		// Going up a stack, the file left is the one the layer over starts from.
+		if sd.Files[i].Path == p.file || p.stackFrom != "" && p.stackUp && sd.Files[i].OldPath == p.file {
 			file, found = i, true
 			break
 		}
 	}
 	m.gotoFile(file)
+	if p.stackFrom != "" {
+		m.stackLanding(*p, found)
+		return
+	}
 	if !found {
 		return
 	}

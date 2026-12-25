@@ -252,7 +252,7 @@ Tab `3`, or `d` on the overview.
 | `t` | file tree (narrower than 100) |
 | `z` | fold/open the thread at the cursor (on a diff line: its thread) |
 | `Z` | fold/open all (folds if any is open) |
-| `R` | range (all / since last / since last sent) |
+| `R` | range (all / since last / since last sent / in a stack: all from trunk) |
 | `F` | a thread's fix diff (esc back) |
 | `r` | write on a thread (local: talk with the agent; GitHub: reply draft) |
 | `i` | ask the agent on it (not sent; local: as r) |

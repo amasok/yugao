@@ -55,9 +55,8 @@ func (r *Repo) Blame(ctx context.Context, base, head, path string) ([]string, er
 		return nil, err
 	}
 	extra := append(onlyItsConfig(filepath.Join(r.common, "objects"), empty), noAttributes(sha256)...)
-	extra = append(extra, "GIT_LITERAL_PATHSPECS=1")
 	out, err := runWith(ctx, r.env, gitDir, maxOutput, extra,
-		"--git-dir="+gitDir, "-c", "core.attributesFile="+os.DevNull,
+		"--git-dir="+gitDir, "--literal-pathspecs", "-c", "core.attributesFile="+os.DevNull,
 		"blame", "--incremental", "--no-textconv", base+".."+head, "--", path)
 	if err != nil {
 		return nil, err

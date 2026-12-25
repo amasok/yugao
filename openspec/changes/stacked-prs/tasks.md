@@ -67,11 +67,11 @@
 
 ## 5. 差分 (design-local.md 1 章、design-tui.md 5 章)
 
-- [ ] 5.1 `internal/app/diff.go`: 範囲 `RangeTrunk` (`DiffRange`・`rangeFrom`)。`internal/gitrepo`: ファイル 1 つの blame を読む関数 (確かめた設定で動かす。出力の大きさの上限)
-- [ ] 5.2 `internal/app/stack_marks.go`: `↑ #n` (上の段の差分との対応) と `#n` (コミット → 段)。ずれているときは印を出さない
-- [ ] 5.3 `internal/tui/rangeview.go` (`nextRange`・`cycleRange`)・`diff.go`・`diff_rows.go` (`rowMaker.rows`): 見出しの範囲、行の右の印、ファイルの一覧の印、コメントを断る行。裏の読み込みは `internal/tui/late` (新しい `…Msg` を `late_msgs_test.go` の表に)
-- [ ] 5.4 `J`/`K` で同じ行へ (対応する行が無いときの落ち着き先)
-- [ ] 5.5 テスト: カンプの 3 枚 (diff・diff-upper・diff-all)。下が変わっているときは印が出ず、見出しに注意が出る。main から全部で、ほかの段の行と消えた行にコメントできない。印が遅れて届いてもカーソルが動かない
+- [x] 5.1 `internal/app/diff.go`: 範囲 `RangeTrunk` (`DiffRange`・`rangeFrom`)。`internal/gitrepo`: ファイル 1 つの blame を読む関数 (確かめた設定で動かす。出力の大きさの上限)
+- [x] 5.2 `internal/app/stack_marks.go`: `↑ #n` (上の段の差分との対応) と `#n` (コミット → 段)。ずれているときは印を出さない
+- [x] 5.3 `internal/tui/rangeview.go` (`nextRange`・`cycleRange`)・`diff.go`・`diff_rows.go` (`rowMaker.rows`): 見出しの範囲、行の右の印、ファイルの一覧の印、コメントを断る行。裏の読み込みは `internal/tui/late` (新しい `…Msg` を `late_msgs_test.go` の表に)
+- [x] 5.4 `J`/`K` で同じ行へ (対応する行が無いときの落ち着き先)
+- [x] 5.5 テスト: カンプの 3 枚 (diff・diff-upper・diff-all)。下が変わっているときは印が出ず、見出しに注意が出る。main から全部で、ほかの段の行と消えた行にコメントできない。印が遅れて届いてもカーソルが動かない
 
 終わり: カンプと照合済み。印の計算は、開いているファイルの分しか git を呼ばない (呼び出しの数をテストで数える)。
 

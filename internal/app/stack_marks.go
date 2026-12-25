@@ -79,7 +79,11 @@ func (q *Query) stackAround(ctx context.Context, changeRef string) (stackAround,
 			if !ok || l.ChangeID == "" || l.State == readmodel.StackMerged || l.State == readmodel.StackClosed {
 				return nil, nil
 			}
-			lc, err := tx.Change(review.ChangeID(l.ChangeID))
+			id, err := review.ParseChangeID(l.ChangeID)
+			if err != nil {
+				return nil, nil // (not a change of this store)
+			}
+			lc, err := tx.Change(id)
 			if err != nil || lc.State == review.StateClosed {
 				return nil, err
 			}
