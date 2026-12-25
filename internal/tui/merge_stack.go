@@ -353,6 +353,7 @@ func (ms *mergeView) stackLeft(l i18n.Lang, w int) []string {
 		}
 	}
 	out = append(out, cut("   "+stDim.Render(oneLine(pv.Base)), w))
+	out = append(out, ms.baseWarnLines(l, w)...)
 	label := func(k, v string) []string {
 		ls := wrap(v, strings.Repeat(" ", 12), w)
 		if len(ls) > 0 {

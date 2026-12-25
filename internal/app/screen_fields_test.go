@@ -382,6 +382,8 @@ func TestScreenFieldsRespondFix(t *testing.T) {
 
 // ---- merge_pr ----
 
+const whyFollowed = "a warning that yugao took the base by itself: Base is what is compared"
+
 func mergeRows() handlings {
 	return rowsOf(prRows(),
 		rows(checked, "Head HeadOID Base BaseRepo"),
@@ -391,6 +393,7 @@ func mergeRows() handlings {
 			"Approvers[]+ Approvers[] Approvers[]- ReviewDecision ChecksState FailedChecks[]+ FailedChecks[] FailedChecks[]- MergeState Mergeable"),
 		rows(told("words to know"), "Warnings[]+ Warnings[]- Warnings[] Notes[]+ Notes[]- Notes[]"),
 		rows(told("what is held is discarded whatever it says"), "Reapprove"),
+		rows(told(whyFollowed), "BaseFollowed- "+under("BaseFollowed", "ID Kind From To Commits At")),
 		cleanupRows())
 }
 
@@ -437,6 +440,7 @@ func TestScreenFieldsMerge(t *testing.T) {
 	// (told only)
 	c[0].Names, c[3].Runs = shownText(), []readmodel.FFRun{{Use: "shown"}}
 	pv.FailedChecks, pv.Warnings, pv.Notes = shownText(), shownText(), shownText()
+	pv.BaseFollowed = &readmodel.AutoFollow{ID: 1, Kind: "base", From: "feat/a", To: "main"}
 	none := pv
 	none.Cleanup = nil
 
@@ -461,6 +465,7 @@ func stackRows() handlings {
 		rows(told("of the layers, not of the screen's own"),
 			"Approvers[]+ ReviewDecision ChecksState FailedChecks[]+ MergeState Mergeable Warnings[]+ Notes[]+ Reapprove"),
 		rows(told("the merge of a stack cleans nothing up"), "Cleanup+"),
+		rows(told(whyFollowed), "BaseFollowed+"),
 		rows(checked, "Stack- Stack.Merging Stack.Max"), // (more than there are; as a merge of one, the base is not its own)
 		rows(sent, "Stack.Number"),
 		rows(told("the ones above those merged"), layer+"+"),

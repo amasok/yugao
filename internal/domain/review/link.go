@@ -175,6 +175,7 @@ type LinkRead struct {
 	ViewerDidAuthor bool
 	AuthorLogin     string // "" when not of a login's form (a deleted account)
 	Commits         int
+	BaseOID         string // the base branch's head now ("" when GitHub gave none): only what is fetched, not shown
 }
 
 // Seen is what the user sees of r on change id: the values of the fingerprint.

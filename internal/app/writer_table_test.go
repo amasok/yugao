@@ -38,7 +38,8 @@ var writerTable = []struct{ answers, rows string }{
 		Review.ReadConversation Review.Reopen Review.Request Review.Resolve Review.RestoreDraft Review.SetHold
 		Review.SetResolveOnSend Review.TakeBack Review.TakeBackRound Review.TakeSuggestions
 		Sync.ApproveLink Sync.DiscardLinkProposal Sync.FindLink Sync.LinkPR Sync.MarkSeen Sync.StartCandidates
-		Sync.StartFromPR Sync.StartMine Sync.AutoLink Sync.AutoLinkedPR Sync.UnlinkPR`},
+		Sync.StartFromPR Sync.StartMine Sync.AutoLink Sync.AutoLinkedPR Sync.UnlinkPR
+		Sync.AutoFollow`},
 	{"ok tui-only ok user-only user-only user-only user-only user-only", `Review.StartThread`},
 	// The approvals with no passkey's proof.
 	{"ok needs-proof not-chrome user-only user-only user-only user-only user-only", `

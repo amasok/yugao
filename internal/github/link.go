@@ -34,6 +34,9 @@ type LinkPull struct {
 	ViewerDidAuthor bool
 	AuthorLogin     string // "" when the author is gone (a deleted account)
 	Commits         int
+	// BaseOID is the base branch's head now ("" when the branch is gone, or its commit is
+	// not of an oid's form).
+	BaseOID string
 	// Rate is the answer's rate limit; Date is its time (GitHub's clock; zero when none).
 	Rate RateLimit
 	Date time.Time
@@ -47,7 +50,7 @@ const linkPRQuery = `query LinkPR($o: String!, $n: String!, $num: Int!) {
     pullRequest(number: $num) {
       id number state title headRefName baseRefName headRefOid
       isCrossRepository viewerDidAuthor author { login }
-      commits { totalCount }
+      commits { totalCount } baseRef { target { oid } }
     }
   }
 }`
@@ -112,6 +115,11 @@ type linkNode struct {
 	Commits struct {
 		Total int `json:"totalCount"`
 	} `json:"commits"`
+	BaseHead *struct {
+		Target *struct {
+			OID string `json:"oid"`
+		} `json:"target"`
+	} `json:"baseRef"`
 }
 
 func badLinkValue(what string) error {
@@ -146,8 +154,12 @@ func (n *linkNode) pull(v Viewer, repo string) (LinkPull, error) {
 		}
 		author = n.Author.Login
 	}
+	base := ""
+	if b := n.BaseHead; b != nil && b.Target != nil && validOID(b.Target.OID) {
+		base = b.Target.OID
+	}
 	return LinkPull{
-		ViewerID: v.ID, ViewerLogin: v.Login, Repo: repo, Number: n.Number, NodeID: n.ID,
+		BaseOID: base, ViewerID: v.ID, ViewerLogin: v.Login, Repo: repo, Number: n.Number, NodeID: n.ID,
 		State: n.State, Title: linkTitle(n.Title), HeadBranch: n.HeadRef, BaseBranch: n.BaseRef, HeadOID: n.HeadOID,
 		CrossRepository: n.Cross, ViewerDidAuthor: n.ViewerDidAuthor, AuthorLogin: author,
 		Commits: min(n.Commits.Total, 1_000_000_000),
@@ -176,7 +188,7 @@ const openPullsOfHeadQuery = `query OpenPullsOfHead($o: String!, $n: String!, $h
         nodes {
           id number state title headRefName baseRefName headRefOid
           isCrossRepository viewerDidAuthor author { login }
-          commits { totalCount }
+          commits { totalCount } baseRef { target { oid } }
         }
       }
     }

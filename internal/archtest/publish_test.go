@@ -128,6 +128,10 @@ var selectorRules = []selectorRule{
 		why: "only the user's entry points make the screen to align a base (the browser's through WebScreens)"},
 	{pkg: "", names: []string{"ApproveAlignBase"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves aligning a base: the link is signed again (the browser through ApproveVerified)"},
+	// openspec/changes/send-all design-follow.md 1 章: the base aligned with no one asked, the
+	// link signed again (the TUI's user alone).
+	{pkg: "", names: []string{"AutoFollow"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI aligns a base by itself: the link is signed again"},
 	{pkg: "", names: []string{"ApproveLinkProposal"}, allowed: []string{"internal/app", "internal/store"},
 		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},

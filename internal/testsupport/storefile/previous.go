@@ -8,8 +8,8 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 44: the changes linked to a pull request without asking (send-all): the table auto_links.
-	lastMigration     = 44
+	// 45: the changes linked to a pull request without asking (send-all): the table auto_links.
+	lastMigration     = 45
 	undoLastMigration = `DROP TABLE auto_links;`
 )
 

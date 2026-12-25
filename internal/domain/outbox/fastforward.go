@@ -214,6 +214,17 @@ type PRFetchRequest struct {
 	Runs      []PushRun
 }
 
+// BaseFetchRequest is a pull request's new base branch to fetch, moving the
+// remote-tracking ref of it forward (openspec/changes/send-all design-follow.md 2 章).
+// Nobody confirmed anything: no setting of the repository's is used.
+type BaseFetchRequest struct {
+	Remote  string // whose remote-tracking ref is moved (refs/remotes/<Remote>/<Branch>)
+	Branch  string // the base branch's name, as GitHub gave it
+	URL     string // made by yugao from the registered owner/name
+	Allowed []string
+	OID     string // GitHub's head of the branch as read: what is fetched must be it
+}
+
 // InRepoPins are the settings among runs given to the fetch with -c that are set in the
 // repository (what the user must confirm).
 func InRepoPins(runs []PushRun) []string {

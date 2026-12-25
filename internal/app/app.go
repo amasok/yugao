@@ -188,6 +188,9 @@ type ReadTx interface {
 	// request off any change (#419, auto_link.go). Not trusted: they guard nothing.
 	AutoLink(changeID review.ChangeID, nodeID string) (review.AutoLink, bool, error)
 	AutoLinkUndone(nodeID string) (bool, error)
+	// AutoFollows are what yugao moved by itself to be as on GitHub, the newest first, at
+	// most review.MaxAutoFollows (#419, auto_follow.go): only to show.
+	AutoFollows(changeID review.ChangeID) ([]review.AutoFollow, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -366,6 +369,8 @@ type Tx interface {
 	PutAutoLink(a review.AutoLink) error
 	ForgetAutoLinks(nodeID string) error
 	UnlinkPR(a review.AutoLink, now time.Time) error
+	// AddAutoFollow records f, and drops the change's oldest past review.MaxAutoFollows.
+	AddAutoFollow(f review.AutoFollow) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

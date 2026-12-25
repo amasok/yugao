@@ -312,6 +312,17 @@ func (m *Model) send() tea.Cmd {
 		return nil
 	}
 	m.sending = true
+	if m.gh.follow.busy {
+		// It may be fetching a base, holding the send lock: the send would find it busy,
+		// and what was approved would stay. It goes at its end (gotFollowed).
+		m.gh.follow.send = true
+		return nil
+	}
+	return m.startSend()
+}
+
+// startSend is send's own (m.sending is set).
+func (m *Model) startSend() tea.Cmd {
 	p := m.opt.Publish
 	return func() tea.Msg {
 		res, err := p.Send(m.ctx)

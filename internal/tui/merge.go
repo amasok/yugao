@@ -31,6 +31,9 @@ type mergeView struct {
 	// request only based on this one, which stays (nil: none).
 	asked bool
 	upper *readmodel.StackLayer
+	// moved: yugao took the base as the change's by itself, and this is the first screen to
+	// merge since (auto_follow.go; nil: neither).
+	moved *readmodel.AutoFollow
 }
 
 // mergeMethods are the keys of the methods, in the order the screen shows them.
@@ -66,6 +69,7 @@ func mergeFlow() *confirmFlow {
 			ms := &mergeView{pv: got.screen.(readmodel.MergePreview), cleanErr: got.cleanErr}
 			ms.firstClean()
 			ms.upper = m.upperOn(ms.pv)
+			ms.moved = m.firstOnBase(ms.pv)
 			return ms, msg.note, nil
 		},
 		failed: func(m *Model, _ confirmScreen, err error) tea.Cmd {
@@ -139,6 +143,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 		label("head", shortOID(pv.HeadOID)+" "+stDim.Render(tMergeHead.In(l))),
 		label("base", pv.Base.String()+" ("+pv.BaseRepo.String()+")"),
 	}
+	out = append(out, ms.baseWarnLines(l, w)...)
 	review := decisionWord(l, pv.ReviewDecision)
 	if review == "" {
 		review = tMergeNoDecision.In(l)

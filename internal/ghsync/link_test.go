@@ -16,14 +16,14 @@ import (
 func TestReadLinkPR(t *testing.T) {
 	imp, f, pulls, link := newImporter(t)
 	pulls.SetRate(5000, 900)
-	pulls.EditReview(link.Number, func(r *fakegithub.ReviewData) { r.Commits = 4 })
+	pulls.EditReview(link.Number, func(r *fakegithub.ReviewData) { r.Commits, r.BaseOID = 4, goodOID })
 	got, rate, err := imp.ReadLinkPR(context.Background(), "octo", "hello", link.Number)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := review.LinkRead{ViewerID: "U_me", ViewerLogin: "me", Repo: "octo/hello", Number: link.Number, NodeID: link.NodeID,
 		State: review.PROpen, HeadBranch: "feat/x", BaseBranch: "main", HeadOID: goodOID, ViewerDidAuthor: true,
-		AuthorLogin: "me", Commits: 4}
+		AuthorLogin: "me", Commits: 4, BaseOID: goodOID}
 	if got != want {
 		t.Errorf("read\n%+v\nwant\n%+v", got, want)
 	}

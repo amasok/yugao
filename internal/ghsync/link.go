@@ -42,7 +42,7 @@ func linkReadOf(got github.LinkPull) (review.LinkRead, error) {
 		ViewerID: got.ViewerID, ViewerLogin: got.ViewerLogin, Repo: got.Repo, Number: got.Number, NodeID: got.NodeID,
 		State: got.State, Title: got.Title, HeadBranch: got.HeadBranch, BaseBranch: got.BaseBranch, HeadOID: got.HeadOID,
 		CrossRepository: got.CrossRepository, ViewerDidAuthor: got.ViewerDidAuthor, AuthorLogin: got.AuthorLogin,
-		Commits: got.Commits,
+		Commits: got.Commits, BaseOID: got.BaseOID,
 	}, nil
 }
 

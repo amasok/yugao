@@ -270,6 +270,9 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if out, err = p.local().localMerge(ctx, c, m, s, snap); err != nil {
 		return out, err
 	}
+	if out.BaseFollowed, err = baseFollowed(ctx, p.store, c.ID, c.BaseBranch); err != nil {
+		return readmodel.MergePreview{}, err
+	}
 	viewer, err := p.remote.Viewer(ctx)
 	if err != nil {
 		return readmodel.MergePreview{}, err
