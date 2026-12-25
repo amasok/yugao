@@ -487,6 +487,12 @@ func TestAttackApproveAllOnlyOneKind(t *testing.T) {
 	}
 	g.git.setRuns()
 	rpv := g.together(t, readmodel.ScreenRespond)[0].(readmodel.RespondPreview)
+	// A push "taken out" of a screen that has none is not this screen.
+	off := rpv
+	off.PushOff = true
+	if _, err := g.approveAll(off); !errors.Is(err, ErrChanged) {
+		t.Errorf("push off with nothing to push = %v, want ErrChanged", err)
+	}
 	ops, err := g.approveAll(rpv)
 	if err != nil {
 		t.Fatalf("resolve alone: %v (line %s)", err, line.ID)
