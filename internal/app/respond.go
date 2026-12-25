@@ -386,13 +386,10 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 				}
 				item.Body, item.Hidden = termsafe.TextOf(body), termsafe.TextsOf(review.HiddenParts(body))
 				item.CanSend = conv || gt.CanReply
-				switch {
-				case !item.CanSend:
+				if !item.CanSend {
 					item.Why = termsafe.TextOf(tCannotReply.In(i18n.Default()))
-				case outbox.CheckSent(body) != nil:
-					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
-				case !shownAsSent(body):
-					item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
+				} else if why := cannotGoAsShown(body); why != nil {
+					item.CanSend, item.Why = false, termsafe.ErrorText(why)
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked

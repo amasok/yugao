@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -240,6 +241,10 @@ func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID
 		HeadMoved: local != read.headOID, Viewer: termsafe.VisibleText(read.viewer), ViewerID: termsafe.Visible(read.viewerID),
 		Dropped: droppedKinds(drop), Fingerprint: review.AlignFingerprint(o.seen),
 	}
+	_, o.pv.DroppedIDs = droppedApprovals(drop)
+	if o.plan != nil {
+		o.pv.BaseOID = termsafe.Visible(o.plan.base)
+	}
 	if err := s.alignEffects(ctx, &o, read); err != nil {
 		o.release()
 		return alignOpened{}, err
@@ -293,15 +298,31 @@ func (s *Sync) alignTheirsPlan(ctx context.Context, c review.Change, m review.Re
 
 // droppedKinds are the kinds of the approvals of drop, one an approval, in their order.
 func droppedKinds(drop []outbox.Op) []string {
-	var out []string
+	kinds, _ := droppedApprovals(drop)
+	return kinds
+}
+
+// droppedApprovals are the approvals of drop, one an approval, in their order: their
+// kinds (the screen's) and their ids (what the approval compares, Issue #400).
+func droppedApprovals(drop []outbox.Op) (kinds, ids []string) {
 	seen := map[string]bool{}
 	for _, o := range drop {
 		if !seen[o.ApprovalID] {
 			seen[o.ApprovalID] = true
-			out = append(out, string(o.ApprovalKind))
+			kinds, ids = append(kinds, string(o.ApprovalKind)), append(ids, termsafe.Visible(o.ApprovalID))
 		}
 	}
-	return out
+	return kinds, ids
+}
+
+// sameAlignEffects reports whether what aligning does now (the diff's first commit base,
+// "" when not known, and the approvals thrown away, ids) is what the screen pv said it
+// does (Issue #400). A screen that did not know the diff's first commit yet (another
+// person's pull request whose new base was not here: the sizes were not shown either)
+// said nothing of it, and it is not compared.
+func sameAlignEffects(pv readmodel.AlignBasePreview, base string, ids []string) bool {
+	unknown := pv.BaseOID == "" && pv.Theirs && !pv.Sized()
+	return (unknown || pv.BaseOID == base) && slices.Equal(pv.DroppedIDs, ids)
 }
 
 // alignEffects writes in o's screen what aligning changes here: the diff's size before and
@@ -466,11 +487,16 @@ func (s *Sync) alignStillOpens(ctx context.Context, by actor.Actor, pv readmodel
 	if err != nil || !review.ValidFingerprint(pv.Fingerprint) {
 		return ErrChanged
 	}
-	c, _, _, _, _, err := s.alignLocal(ctx, by, id)
+	c, _, _, drop, _, err := s.alignLocal(ctx, by, id)
 	if err != nil {
 		return err
 	}
 	if c.BaseBranch != pv.From.String() {
+		return ErrChanged
+	}
+	// The approvals the screen said are thrown away are the store's now (the diff's first
+	// commit is git's, compared by the approval).
+	if _, ids := droppedApprovals(drop); !slices.Equal(pv.DroppedIDs, ids) {
 		return ErrChanged
 	}
 	return nil
@@ -506,6 +532,11 @@ func (s *Sync) approveAlign(ctx context.Context, by actor.Actor, pv readmodel.Al
 	if o.plan == nil {
 		return &keyedError{ErrAlignNoBase, i18n.Errorf(tAlignNoBaseTheirs, termsafe.Visible(o.seen.To))}
 	}
+	// What the screen said aligning does is what it does now: the diff's first commit and
+	// the approvals thrown away, as read again (and again in the transaction, below).
+	if !sameAlignEffects(pv, o.pv.BaseOID, o.pv.DroppedIDs) {
+		return ErrChanged
+	}
 	approvalID, err := s.newID(outbox.PrefixApproval)
 	if err != nil {
 		return err
@@ -535,6 +566,11 @@ func (s *Sync) approveAlign(ctx context.Context, by actor.Actor, pv readmodel.Al
 		drop, err := alignDrops(tx, id)
 		if err != nil {
 			return err
+		}
+		// The approvals thrown away are those the screen named, and the diff starts where
+		// it said: an approval made since is not thrown away unseen.
+		if _, ids := droppedApprovals(drop); !sameAlignEffects(pv, termsafe.Visible(plan.base), ids) {
+			return ErrChanged
 		}
 		if plan.write {
 			if err := plan.apply(tx, by, at); errors.Is(err, errRetry) {
