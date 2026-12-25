@@ -84,6 +84,7 @@ var (
 	hArtifact          = help{hArtifactShort, hArtifactLong}
 	hArtifactList      = help{hArtifactListShort, hArtifactListLong}
 	hArtifactShow      = help{hArtifactShowShort, hArtifactShowLong}
+	hArtifactPropose   = help{hArtifactProposeShort, hArtifactProposeLong}
 )
 
 // hl is t in the help's language: a flag's usage.

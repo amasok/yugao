@@ -55,4 +55,40 @@ not write it back.
 %s
 
 --json prints the same shape as the MCP tool get_artifact.`)
+
+	hArtifactProposeShort = i18n.New("自分の PR に artifact を付ける案を置く・取り下げる (GitHub には送らない)", "Put or withdraw a proposal of an artifact on your own pull request (nothing is sent to GitHub)")
+	hArtifactProposeLong  = i18n.New(`PR を出した後の自分の変更に、artifact (Markdown の文書) を付ける案を置きます。同じ名前の
+案があれば置き換えます。置くだけで、GitHub には何も送りません。送るのは、ユーザーが
+TUI の artifacts の画面で確かめて承認した後です。
+
+名前は、文字・数字・空白・「.」「-」「_」だけで、初めと終わりは文字か数字、数字だけは
+不可、200 バイトまで。本文は空でない UTF-8 の Markdown で 65,536 バイトまで、端末に
+出せない文字 (制御文字など) を含められません。1 つの変更に 10 までで、大文字と小文字・
+英数字の全角と半角をそろえると同じになる名前の案は 1 つだけです。
+
+ユーザーが書いたか直した案は、置き換えも取り下げもできません。ほかの人の PR・PR を
+出す前の変更・開いていない PR には置けません。artifact show で読んだ本文のうち
+body_exact が false のものを、付け直しのもとにしないでください。
+
+%s
+
+--json は、MCP の道具 propose_artifact と同じ形を出します。`,
+		`Put a proposal of an artifact (a Markdown document) on your own change, after its pull
+request is opened. It takes the place of a proposal of the same name. It is only put:
+nothing is sent to GitHub before the user checks and approves it on the artifacts screen
+of the TUI.
+
+A name is letters, digits, single spaces, '.', '-' and '_', starting and ending with a
+letter or a digit, not digits alone, of at most 200 bytes. A body is Markdown in UTF-8,
+not empty, of at most 65,536 bytes, with no character a terminal cannot show (controls,
+...). A change keeps up to 10, and only one whose name is the same once case and width
+are folded.
+
+A proposal the user wrote or changed can be neither replaced nor withdrawn. None can be
+put on another person's pull request, before the pull request is opened, or on one that
+is not open. Do not write back a body artifact show gave with body_exact false.
+
+%s
+
+--json prints the same shape as the MCP tool propose_artifact.`)
 )

@@ -24,6 +24,10 @@ type artifactView struct {
 	art    *readmodel.Artifact // nil: not read yet, or gone
 	gone   bool                // it is no longer among the copies
 	off    int
+	// draft is the name of the proposal shown in place of an artifact ("": an artifact), dr
+	// it as read (design-write.md 3.3): text written here, drawn as Markdown of one's own.
+	draft string
+	dr    *readmodel.ArtifactDraft
 	// src are the source's lines of an artifact that is not Markdown, made for srcW cells.
 	src  []string
 	srcW int
@@ -37,14 +41,29 @@ func (v *artifactView) set(a *readmodel.Artifact) {
 	v.art, v.gone, v.src, v.srcW = a, false, nil, 0
 }
 
-// isMD reports whether the artifact shown is Markdown.
-func (v *artifactView) isMD() bool { return v.art != nil && v.art.Type == review.ArtifactMarkdown }
+// setDraft takes the proposal read: the place stays when it is the same text.
+func (v *artifactView) setDraft(d *readmodel.ArtifactDraft) {
+	if v.dr == nil || v.dr.Body != d.Body {
+		v.off = 0
+	}
+	v.dr, v.gone = d, false
+}
+
+// isMD reports whether what is shown is Markdown: an artifact of that type, or a proposal.
+func (v *artifactView) isMD() bool {
+	return v.dr != nil || v.art != nil && v.art.Type == review.ArtifactMarkdown
+}
 
 func (v *artifactView) showsMD(m *Model) bool { return v.isMD() && !m.raw }
 
-func (v *artifactView) hidesMD(*Model) bool { return v.isMD() }
+// hidesMD: another person's Markdown has its HTML comments left out and counted; a
+// proposal, which is to be sent, is shown whole.
+func (v *artifactView) hidesMD(*Model) bool { return v.isMD() && v.dr == nil }
 
 func (v *artifactView) title(m *Model) string {
+	if v.draft != "" {
+		return tArtDraftTitle.F(m.lang, oneLine(v.draft)) + " " + gl().Rule + " " + m.prWords()
+	}
 	name := ""
 	if v.art != nil {
 		name = oneLine(v.art.Name)
@@ -54,14 +73,33 @@ func (v *artifactView) title(m *Model) string {
 
 func (v *artifactView) lines(m *Model, w, room int) []string {
 	switch {
+	case v.gone && v.draft != "":
+		return []string{tArtDraftGone.In(m.lang)}
 	case v.gone:
 		return []string{tArtGone.In(m.lang)}
+	case v.dr != nil:
+		return v.draftLines(m, w, room)
 	case v.art == nil:
 		return []string{tListLoading.In(m.lang)}
 	}
 	head, body := v.head(m, w), v.body(m, w)
 	if len(head)+3 > room {
 		// Too low for the head to stay: it scrolls away with the body.
+		return scrolled(append(head, body...), &v.off, room)
+	}
+	return append(head, scrolled(body, &v.off, room-len(head))...)
+}
+
+// draftLines are a proposal's lines: who wrote it and what sending it would do, that it is
+// not on GitHub, and its body, drawn as Markdown (m: its raw text, which is what is sent).
+func (v *artifactView) draftLines(m *Model, w, room int) []string {
+	d, l, sep := *v.dr, m.lang, tSep.In(m.lang)
+	first := append(draftMeta(m, d)[:1:1], artType(l, d.Type), artBytes(d.BodyBytes), draftMeta(m, d)[1])
+	head := wrap(strings.Join(first, sep), " ", w)
+	head = append(head, wrap(tArtDraftNotSent.In(l), " ", w)...)
+	head = append(head, rule("", w))
+	body := mdLinesWhole(m, d.Body, " ", w, m.raw)
+	if len(head)+3 > room {
 		return scrolled(append(head, body...), &v.off, room)
 	}
 	return append(head, scrolled(body, &v.off, room-len(head))...)
@@ -186,8 +224,20 @@ func (v *artifactView) key(m *Model, s string) tea.Cmd {
 		}
 		toggleRaw(m)
 	case "n":
+		if v.draft != "" {
+			m.setStatus(tArtNoHandDraft.In(m.lang))
+			return nil
+		}
 		if v.art != nil {
 			return m.handArtifact(*v.art)
+		}
+	case "e":
+		if v.dr != nil {
+			return m.editArtifactDraft(v.draft)
+		}
+	case "x":
+		if v.dr != nil {
+			m.withdrawArtifactDraft(v.draft)
 		}
 	case "o":
 		return m.openArtifactPage()

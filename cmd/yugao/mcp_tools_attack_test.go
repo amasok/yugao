@@ -24,7 +24,7 @@ func TestAttackMCPToolsFlagIgnoresBrokenConfig(t *testing.T) {
 		want string
 	}{
 		{"flag", []string{"--tools", "core"}, "yugao mcp: tools: core (12)\n"},
-		{"flag equals", []string{"--tools=all"}, "yugao mcp: tools: core, review, approval, request, conversation, watch, openspec, artifact (30)\n"},
+		{"flag equals", []string{"--tools=all"}, "yugao mcp: tools: core, review, approval, request, conversation, watch, openspec, artifact (31)\n"},
 		{"flag default", []string{"--tools", "default"}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

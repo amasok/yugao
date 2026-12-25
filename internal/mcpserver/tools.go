@@ -318,6 +318,7 @@ var ToolNames = []string{
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 	"list_events", "set_change_refs", "open_in_tui", "group_approvals", "list_artifacts", "get_artifact",
+	"propose_artifact",
 }
 
 // GroupItemInput is one item of group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
@@ -355,8 +356,39 @@ type GetOpenspecInput struct {
 type GetArtifactInput struct {
 	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"change"`
-	Number int    `json:"number" jsonschema:"artifact_number"`
+	Number int    `json:"number,omitempty" jsonschema:"artifact_number"`
+	// Draft reads, in place of an artifact, the proposal of that name (design-write.md 3.3).
+	Draft string `json:"draft,omitempty" jsonschema:"artifact_draft"`
 }
+
+// ProposeArtifactInput is propose_artifact's input (openspec/changes/pr-artifacts
+// design-write.md 3.3): a proposal's name and Markdown body, or its name and withdraw. It
+// takes no writer, type, commit or file: the server is the writer, the type is Markdown,
+// and what is sent where is the user's confirmation screen's.
+type ProposeArtifactInput struct {
+	RepoArg
+	Change   string `json:"change,omitempty" jsonschema:"change"`
+	Name     string `json:"name" jsonschema:"artifact_name"`
+	Body     string `json:"body,omitempty" jsonschema:"artifact_body"`
+	Withdraw bool   `json:"withdraw,omitempty" jsonschema:"artifact_withdraw"`
+}
+
+// fixInputSchema bounds the name and the body in the schema too.
+func (ProposeArtifactInput) fixInputSchema(s *jsonschema.Schema) {
+	if p := s.Properties["name"]; p != nil {
+		p.MaxLength = new(review.MaxArtifactDraftName)
+	}
+	if p := s.Properties["body"]; p != nil {
+		p.MaxLength = new(review.MaxArtifactDraftBody)
+	}
+}
+
+var (
+	tArtifactWhich          = i18n.New("number か draft のどちらか 1 つを渡してください", "give either number or draft")
+	tArtifactWithdrawBody   = i18n.New("withdraw と body は一緒に渡せません", "withdraw cannot be given with body")
+	errArtifactWhich        = i18n.Errorf(tArtifactWhich)
+	errArtifactWithdrawBody = i18n.Errorf(tArtifactWithdrawBody)
+)
 
 // ToolNamesFor are the tools when [mcp] repos is empty (enabled false) or not: list_repos
 // comes last when it is not (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章).
@@ -440,6 +472,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addRepoTool(s, srv, &mcp.Tool{Name: "set_change_refs", Description: dSetChangeRefs.F(l)}, writes, s.setChangeRefs)
 	addRepoTool(s, srv, &mcp.Tool{Name: "list_artifacts", Description: dListArtifacts.F(l)}, reads, s.listArtifacts)
 	addRepoTool(s, srv, &mcp.Tool{Name: "get_artifact", Description: dGetArtifact.F(l)}, reads, s.getArtifact)
+	addRepoTool(s, srv, &mcp.Tool{Name: "propose_artifact", Description: dProposeArtifact.F(l)}, writes, s.proposeArtifact)
 	s.addOpenInTUI(srv)
 	addRepoTool(s, srv, &mcp.Tool{Name: "group_approvals", Description: dGroupApprovals.F(l)}, writes, s.groupApprovals)
 	if s.reposOn() {
@@ -846,9 +879,37 @@ func (s *Server) listArtifacts(ctx context.Context, by actor.Actor, in ChangeInp
 	})
 }
 
-func (s *Server) getArtifact(ctx context.Context, by actor.Actor, in GetArtifactInput) (repoCall[readmodel.Artifact], error) {
-	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.Artifact, error) {
-		return f.Agent.Query.Artifact(ctx, by, in.Change, in.Number)
+func (s *Server) getArtifact(ctx context.Context, by actor.Actor, in GetArtifactInput) (repoCall[readmodel.ArtifactOne], error) {
+	if (in.Number != 0) == (in.Draft != "") {
+		return repoCall[readmodel.ArtifactOne]{}, &app.InputError{Field: "number", Err: errArtifactWhich}
+	}
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.ArtifactOne, error) {
+		if in.Draft != "" {
+			d, err := f.Agent.Query.ArtifactDraft(ctx, by, in.Change, in.Draft)
+			if err != nil {
+				return readmodel.ArtifactOne{}, err
+			}
+			return readmodel.ArtifactOne{Draft: &d}, nil
+		}
+		a, err := f.Agent.Query.Artifact(ctx, by, in.Change, in.Number)
+		if err != nil {
+			return readmodel.ArtifactOne{}, err
+		}
+		return readmodel.ArtifactOne{Artifact: &a}, nil
+	})
+}
+
+// proposeArtifact puts or withdraws the proposal of an artifact, as `yugao artifact
+// propose` does (app.Review.ProposeArtifact): the store alone is written.
+func (s *Server) proposeArtifact(ctx context.Context, by actor.Actor, in ProposeArtifactInput) (repoCall[readmodel.ArtifactProposed], error) {
+	if in.Withdraw && in.Body != "" {
+		return repoCall[readmodel.ArtifactProposed]{}, &app.InputError{Field: "withdraw", Err: errArtifactWithdrawBody}
+	}
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.ArtifactProposed, error) {
+		if in.Withdraw {
+			return f.Agent.Review.WithdrawArtifact(ctx, by, in.Change, in.Name)
+		}
+		return f.Agent.Review.ProposeArtifact(ctx, by, app.ArtifactInput{Change: in.Change, Name: in.Name, Body: in.Body})
 	})
 }
 

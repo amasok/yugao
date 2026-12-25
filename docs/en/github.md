@@ -31,7 +31,7 @@ For a change with an opened PR, yugao reads the PR's state, reviews, threads, co
 
 ### PR artifacts
 
-At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them. `a` on the TUI's overview ([tui.md](tui.md#pr-artifacts-a)), `yugao artifact list` and MCP's `list_artifacts` show them ([cli.md](cli.md#artifact-read-only)).
+At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them. `a` on the TUI's overview ([tui.md](tui.md#pr-artifacts-a)), `yugao artifact list` and MCP's `list_artifacts` show them ([cli.md](cli.md#artifact)).
 
 - GraphQL does not have them, so this alone uses REST (`GET /repos/{owner}/{repo}/pulls/{number}/artifacts`). Where the token is sent, not following redirects and the limit on a response are the same as for every other query. The `repo` scope you already have is enough.
 - Limits of one reading: 50 artifacts, 65,536 bytes of body each (cut beyond that), 8 requests, 10 seconds. A page that is too large is read again from the start with half as many per page.

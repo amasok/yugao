@@ -42,6 +42,10 @@ func (q *fakeQuery) Artifacts(_ context.Context, viewer actor.Actor, ref string)
 	}
 	out := c.arts
 	out.Items = slices.Clone(c.arts.Items)
+	out.Drafts = slices.Clone(c.arts.Drafts)
+	for i := range out.Drafts {
+		out.Drafts[i].Body = ""
+	}
 	out.NotHanded = 0
 	for i := range out.Items {
 		out.Items[i].Body = ""
@@ -100,14 +104,14 @@ func (h *fakeHand) HandArtifact(_ context.Context, by actor.Actor, id string, gh
 
 // countArts puts the artifacts' counts in the overview, as app's does.
 func (c *fakeChange) countArts() {
-	n := &readmodel.PRArtifacts{Count: len(c.arts.Items)}
+	n := &readmodel.PRArtifacts{Count: len(c.arts.Items), Drafts: len(c.arts.Drafts)}
 	for _, a := range c.arts.Items {
 		if !a.Mine && !a.Handed && !a.HandedStale {
 			n.NotHanded++
 		}
 	}
 	c.ov.PR.Artifacts = nil
-	if n.Count > 0 {
+	if n.Count > 0 || n.Drafts > 0 {
 		c.ov.PR.Artifacts = n
 	}
 }
@@ -156,7 +160,7 @@ func artFixture(t *testing.T, w, h int, lang i18n.Lang, items ...readmodel.Artif
 func settle(m *Model, cmd tea.Cmd) {
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case trackedMsg, doneMsg, artifactsMsg, overviewMsg, syncMsg:
+		case trackedMsg, doneMsg, artifactsMsg, artifactEditMsg, overviewMsg, syncMsg:
 			_, next := m.Update(msg)
 			settle(m, next)
 		}
@@ -528,14 +532,34 @@ func TestArtifactHand(t *testing.T) {
 	if len(hand.calls) != 2 || m.status != "自分の artifact は、渡さなくても agent に見えます" || m.isErr {
 		t.Errorf("calls = %q, status = %q", hand.calls, m.status)
 	}
-	// From the body's screen, and one changed since it was handed is handed again.
+	// From the body's screen.
+	artKeys(m, "j", "enter", "n")
+	if len(hand.calls) != 3 || hand.calls[2] != "user:tui 101 "+c.arts.Items[0].Mark+" false" {
+		t.Fatalf("calls = %q", hand.calls)
+	}
+	wantOnScreen(t, screenOf(m), "agent には渡していません", "agent に渡すのをやめました: #1 perf-dashboard")
+}
+
+// n on an artifact that changed since it was handed stops handing it, and hands nothing:
+// its new text is handed only by another n, after the user saw it.
+func TestArtifactHandStaleIsTakenBack(t *testing.T) {
+	t.Parallel()
+	m, c, hand := artFixture(t, 120, 24, i18n.Ja)
 	settleWrite(m, c, func(c *fakeChange) { c.arts.Items[0].Handed, c.arts.Items[0].HandedStale = false, true })
-	artKeys(m, "j")
+	artKeys(m, "a", "j", "j")
 	wantOnScreen(t, screenOf(m), "│▌ #1 perf-dashboard  HTML       38 KiB  ○ github:hanako ・ 結んでいない ・ 渡した後に変わりました ")
 	artKeys(m, "enter")
-	wantOnScreen(t, screenOf(m), "渡した後に変わりました (agent には見えません。n でもう一度渡す)")
+	wantOnScreen(t, screenOf(m), "渡した後に変わりました (agent には見えません。n で渡すのをやめ、もう一度 n で今の中身を渡す)")
 	artKeys(m, "n")
-	if len(hand.calls) != 3 || hand.calls[2] != "user:tui 101 "+c.arts.Items[0].Mark+" true" {
+	if len(hand.calls) != 1 || !strings.HasSuffix(hand.calls[0], " false") {
+		t.Fatalf("n on a stale artifact: calls = %q, want one taking back", hand.calls)
+	}
+	if s := screenOf(m); !strings.Contains(s, "agent に渡すのをやめました: #1 perf-dashboard") || !strings.Contains(s, "agent には渡していません") {
+		t.Errorf("after n on a stale artifact:\n%s", s)
+	}
+	// Once more: what is shown now is handed.
+	artKeys(m, "n")
+	if len(hand.calls) != 2 || hand.calls[1] != "user:tui 101 "+c.arts.Items[0].Mark+" true" {
 		t.Fatalf("calls = %q", hand.calls)
 	}
 	wantOnScreen(t, screenOf(m), "agent に渡した (", "agent に渡しました: #1 perf-dashboard")

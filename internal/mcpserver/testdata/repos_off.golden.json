@@ -165,14 +165,15 @@
             "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
+          "draft": {
+            "description": "番号の代わりに、付ける案の名前 (list_artifacts の drafts の name)。その案を本文とともに draft に返す",
+            "type": "string"
+          },
           "number": {
-            "description": "artifact の番号 (list_artifacts の number)",
+            "description": "artifact の番号 (list_artifacts の number)。draft とは一緒に使えない",
             "type": "integer"
           }
         },
-        "required": [
-          "number"
-        ],
         "type": "object"
       }
     },
@@ -548,6 +549,36 @@
         },
         "required": [
           "body"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "propose_artifact",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "本文 (Markdown)。空でない UTF-8 で 65,536 バイトまで。制御文字など端末に出せない文字は断る。withdraw とは一緒に使えない",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "change": {
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
+            "type": "string"
+          },
+          "name": {
+            "description": "artifact の名前。文字・数字・空白 (続けない)・「.」「-」「_」だけで、初めと終わりは文字か数字、数字だけは不可、200 バイトまで",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "withdraw": {
+            "description": "true で、その名前の案を取り下げる (ユーザーが書いた案は取り下げられない)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       }

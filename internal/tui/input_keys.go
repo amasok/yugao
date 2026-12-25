@@ -20,11 +20,13 @@ var (
 	tInputKeySay = i18n.New("%s 会話に置く (すぐ見えます)", "%s tell the agent now")
 	// tInputKeyAccept is tInputKeySave where saving accepts an agent's proposal as edited
 	// (Model.saveAccepts).
-	tInputKeyAccept  = i18n.New("%s 保存して受け入れる", "%s save and accept")
-	tInputKeyEditor  = i18n.New("%s $EDITOR", "%s $EDITOR")
-	tInputKeyPreview = i18n.New("%s 整形の確認", "%s see it formatted")
-	tInputKeyBack    = i18n.New("%s 入力に戻る", "%s back to typing")
-	tInputKeyCancel  = i18n.New("esc やめる", "esc cancel")
+	tInputKeyAccept = i18n.New("%s 保存して受け入れる", "%s save and accept")
+	// tInputKeyArtifact is tInputKeySave for the proposal of an artifact (inArtifact).
+	tInputKeyArtifact = i18n.New("%s 案として置く", "%s put as a proposal")
+	tInputKeyEditor   = i18n.New("%s $EDITOR", "%s $EDITOR")
+	tInputKeyPreview  = i18n.New("%s 整形の確認", "%s see it formatted")
+	tInputKeyBack     = i18n.New("%s 入力に戻る", "%s back to typing")
+	tInputKeyCancel   = i18n.New("esc やめる", "esc cancel")
 	// tInputPreviewHead follows the heading while the input is shown formatted;
 	// tInputPreviewHeadEsc when no key of input_preview is left to go back with.
 	tInputPreviewHead    = i18n.New(" ─ 整形の確認 (%s で入力に戻る)", " ─ formatted (%s goes back to typing)")
@@ -199,6 +201,8 @@ func (m *Model) inputKeysLine(preview bool) string {
 		save = tInputKeySay
 	case m.saveAccepts(m.input):
 		save = tInputKeyAccept
+	case m.input.kind == inArtifact:
+		save = tInputKeyArtifact
 	}
 	if preview {
 		add(tInputKeyBack, settings.InputPreview)

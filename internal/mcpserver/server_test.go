@@ -211,7 +211,7 @@ func TestToolList(t *testing.T) {
 		t.Fatalf("tools = %v", names)
 	}
 	init := f.cs.InitializeResult()
-	if len(names) != 30 || !strings.Contains(strings.Join(names, ","), "list_artifacts") || !strings.Contains(strings.Join(names, ","), "get_artifact") || !strings.Contains(strings.Join(names, ","), "group_approvals") || !strings.Contains(strings.Join(names, ","), "open_in_tui") || !strings.Contains(strings.Join(names, ","), "set_change_refs") || !strings.Contains(strings.Join(names, ","), "list_events") || !strings.Contains(strings.Join(names, ","), "wait_for_request") ||
+	if len(names) != 31 || !strings.Contains(strings.Join(names, ","), "propose_artifact") || !strings.Contains(strings.Join(names, ","), "list_artifacts") || !strings.Contains(strings.Join(names, ","), "get_artifact") || !strings.Contains(strings.Join(names, ","), "group_approvals") || !strings.Contains(strings.Join(names, ","), "open_in_tui") || !strings.Contains(strings.Join(names, ","), "set_change_refs") || !strings.Contains(strings.Join(names, ","), "list_events") || !strings.Contains(strings.Join(names, ","), "wait_for_request") ||
 		!strings.Contains(strings.Join(names, ","), "take_request") || !strings.Contains(strings.Join(names, ","), "finish_request") ||
 		!strings.Contains(strings.Join(names, ","), "list_messages") ||
 		!strings.Contains(strings.Join(names, ","), "post_message") || !strings.Contains(strings.Join(names, ","), "list_drafts") ||

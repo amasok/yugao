@@ -150,7 +150,7 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
 - `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`); up to 3 places in the texts a change, and the diff besides. When the diff cannot be read (too large, for example), `diff_unread: true` is set and only what is written is looked at.
 
-## artifact (read-only)
+## artifact
 
 `yugao artifact list [<change>] [--json]` and `yugao artifact show <change> <number> [--json]` print the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) from the copies of the last pull-in. They do not ask GitHub and write nothing.
 
@@ -160,6 +160,17 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 - `read_at` is when they were last tried, `ok_at` when they were last read (the time of the copies; left out when never), and `outcome` how the last reading ended (`ok`, `refused` (GitHub refused; `http` is 404 or 403), `changed` (a form yugao does not know) or `failed`). When it did not succeed, the copies read before are printed. `more: true` means there were more than 50, and `skipped` counts those not copied for not being of their form.
 - `--json` has the same shape as MCP's `list_artifacts` and `get_artifact` (in the group artifact, not listed by default; `yugao mcp --tools default,artifact` lists them. See [Groups of tools](mcp.md#groups-of-tools---tools)).
 - `[github] artifacts = false` in `config.toml` stops reading artifacts ([github.md](github.md#pr-artifacts)). The commands then refuse.
+
+### artifact propose (proposals to attach)
+
+`yugao artifact propose [<change>] --name <name> --body-file <file> [--json]` puts the proposal of an artifact (Markdown) to attach to your own PR. A proposal of the same name is replaced. `--body-file -` reads standard input. `yugao artifact propose [<change>] --name <name> --withdraw` takes the proposal away. **Nothing is sent to GitHub.** It is sent only after the user approves it on a confirmation screen (the approval and the sending come in a later version). It writes the local store only (`list` and `show` only read it).
+
+- A proposal can be put only on your own change whose PR is published and open (a change with no PR, another person's PR, a fork's PR and a closed PR are refused). Withdrawing still works after the PR is closed.
+- A name has only letters, digits, single spaces, `.`, `-` and `_`, begins and ends with a letter or a digit, and is at most 200 bytes. A name of digits alone is refused (GitHub reads it as a number). Two proposals of one change may not have names that differ only in upper and lower case, full and half width of letters and digits, or the number of spaces.
+- A body is UTF-8 of at most 65,536 bytes; one with characters a terminal cannot show (control characters and the like) is refused. Line breaks become LF. A change keeps at most 10 proposals.
+- A proposal the user wrote or edited in the TUI (`by_user: true`) can be neither replaced nor withdrawn by an agent.
+- Proposals come first in `artifact list` (`drafts`, without bodies), and `yugao artifact show <change> --draft <name>` prints one with its body (under `draft` with `--json`). `replaces` is the number of your own artifact of the same name among the copies now (none: a new one would be made; a hint, as GitHub is read again before sending). `pr.artifacts.drafts` of `review show --json` is the number of proposals.
+- `--json` has the same shape as MCP's `propose_artifact`. In the TUI it is `c`, `e` and `x` on the artifacts screen ([tui.md](tui.md#pr-artifacts-a)).
 
 ## status (read-only)
 

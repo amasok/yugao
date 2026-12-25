@@ -717,6 +717,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case artifactsMsg:
 		return m, m.gotArtifacts(msg)
+	case artifactEditMsg:
+		return m, m.gotArtifactEdit(msg)
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:

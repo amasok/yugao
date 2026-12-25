@@ -44,6 +44,10 @@ const (
 	// on the diff, openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3 章): a talk with the agent
 	// from its first word, never sent to GitHub.
 	inQuestion
+	// inArtifact is the body of the proposal of an artifact to put on one's own pull request
+	// (c and e on the artifacts' list, artifacts.go): written as the user's, sent only once
+	// approved.
+	inArtifact
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -55,7 +59,8 @@ type inputState struct {
 	comment string // inEdit: the draft
 	thread  string // inReply: the thread
 	target  app.CommentInput
-	change  string   // inDescription, inPREdit: the change
+	change  string   // inDescription, inPREdit, inArtifact: the change
+	artName string   // inArtifact: the proposal's name
 	edit    editBase // inPREdit: what saving compares with
 	header  string   // where it is written ("" for a comment)
 	// under: the input is drawn under its line of the diff, this its head line (the name of
@@ -507,6 +512,9 @@ func (m *Model) save() tea.Cmd {
 	}
 	if in.kind == inPREdit {
 		return m.savePREdit(body)
+	}
+	if in.kind == inArtifact {
+		return m.saveArtifact(body)
 	}
 	if in.rewrite != nil {
 		return m.saveRewrite(body)
