@@ -1027,10 +1027,11 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 		}
 		return v.again(m, note, true)
 	}
-	// What was sent is chosen anew the next time; what was taken out stays out.
+	// What was sent is chosen anew the next time, and so is the user's draft that became a
+	// memo (out by itself, until it is taken again); what else was taken out stays out.
 	picks := m.picks().picks[v.change]
 	for _, r := range v.list.Rows {
-		if r.Picked {
+		if r.Picked || r.TakenOut && rowReply(r) && !r.Agent {
 			delete(picks, r.Key)
 		}
 		if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {

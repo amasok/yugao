@@ -648,7 +648,12 @@ func (p *Publish) nameLeft(ctx context.Context, c review.Change, out *readmodel.
 // pick sets what goes at first (design.md 3.3), on the rows and on the screens.
 func (l *listing) pick() {
 	pv := l.out.Respond
-	answered := map[string]bool{}
+	answered, aside := map[string]bool{}, map[string]bool{}
+	for _, r := range l.out.Rows {
+		if r.Memo {
+			aside[r.Thread] = true
+		}
+	}
 	for i := range l.out.Rows {
 		r := &l.out.Rows[i]
 		if r.Kind == readmodel.SendRowRequest || r.Why != nil || r.Memo || !r.AllSeen() || l.given[r.Key] {
@@ -661,7 +666,9 @@ func (l *listing) pick() {
 			r.Picked = r.Threads == 0
 		case readmodel.SendRowReply, readmodel.SendRowComment:
 			r.Picked = !pv.BlockedBody(pv.Replies[r.At])
-		case readmodel.SendRowResolve, readmodel.SendRowArtifact:
+		case readmodel.SendRowResolve:
+			r.Picked = !aside[r.Thread] // (its answer was set aside: not resolved without one unasked)
+		case readmodel.SendRowArtifact:
 			r.Picked = true
 		}
 	}

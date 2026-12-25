@@ -46,8 +46,22 @@ func TestSendAllTakenOutAlone(t *testing.T) {
 		t.Fatalf("approved %+v, %v", ops, err)
 	}
 	f.send(t)
-	if r := rowOf(t, f.sendList(t), readmodel.SendRowReply); !r.Memo || r.Picked {
+	l = f.sendList(t)
+	if r := rowOf(t, l, readmodel.SendRowReply); !r.Memo || r.Picked {
 		t.Errorf("after: %+v", r)
+	}
+	// The resolve that went with it is there to be put in, and is not picked by itself.
+	if r := rowOf(t, l, readmodel.SendRowResolve); r.Picked {
+		t.Errorf("resolved without its answer: %+v", r)
+	}
+	ops, err = f.approveList(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range ops {
+		if o.Kind == outbox.KindResolve {
+			t.Errorf("the next y resolves: %+v", o)
+		}
 	}
 }
 

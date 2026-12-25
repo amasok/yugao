@@ -641,6 +641,10 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 		}
 		return give()
 	}
+	if op.State != string(outbox.Pending) { // (nothing is left that has not begun)
+		m.setErr(outbox.ErrSending)
+		return nil
+	}
 	n := 0 // (one being sent now goes on, and what an earlier y has left is not of this one)
 	for _, o := range v.list.Sending.Ops {
 		if !o.Earlier && (o.State == string(outbox.Pending) || o.State == string(outbox.Waiting) || o.State == string(outbox.Held) || o.State == string(outbox.Failed)) {

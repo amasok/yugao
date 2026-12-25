@@ -323,6 +323,12 @@ func TestToSendTakenOutStaysOut(t *testing.T) {
 	t.Parallel()
 	m, f, clock := toSendOpened(t, 120, 40, i18n.Ja, nil)
 	v := sendTop(t, m)
+	f.onApprove = func(l *readmodel.SendList) { // the user's own draft taken out is a memo
+		for i := range l.Rows {
+			l.Rows[i].Memo = l.Rows[i].Key == "thread:th_b"
+			l.Rows[i].Picked = l.Rows[i].Picked && !l.Rows[i].Memo
+		}
+	}
 	typ(m, "-")
 	v.goTo(m, "resolve:th_c", "")
 	typ(m, "space", "y")
@@ -334,6 +340,24 @@ func TestToSendTakenOutStaysOut(t *testing.T) {
 	clock.add(2 * time.Second)
 	if got := pickedKeys(v); slices.Contains(got, "thread:th_a") || slices.Contains(got, "thread:th_b") || slices.Contains(got, "request:hanako") {
 		t.Errorf("picked again: %q", got)
+	}
+	if _, kept := m.picks().picks[v.change]["thread:th_b"]; kept {
+		t.Error("the memo is remembered as taken out: it would stay out once taken again")
+	}
+}
+
+// x with nothing left but what is being sent says so, and asks nothing.
+func TestToSendStopBeingSent(t *testing.T) {
+	t.Parallel()
+	m, _, _ := toSendOpened(t, 120, 40, i18n.Ja, func(f *fakeSend) {
+		f.list.Sending = readmodel.SendProgress{Active: true, Ops: []readmodel.SendOp{
+			{ID: "o1", Kind: readmodel.SendRowReply, State: string(outbox.Sending)},
+		}}
+		f.list.Rows, f.list.Respond, f.list.Edit = nil, nil, nil
+	})
+	typ(m, "x")
+	if m.confirm != nil || !m.isErr {
+		t.Errorf("asked %v, status %q", m.confirm != nil, m.status)
 	}
 }
 
