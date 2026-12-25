@@ -196,7 +196,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close the change (PR closed) |
 | `E` | rewrite title and body (check, approve; held/failed: again) |
 | `F` | fast-forward (pull commits only on GitHub) |
-| `b` | align the base (when GitHub changed it; others' PRs too), stack again (a lower layer changed; read only) |
+| `b` | align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR) |
 | `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
 
 **Others' PRs**
@@ -266,7 +266,7 @@ Tab `3`, or `d` on the overview.
 | `a`, `e`, `x` | accept, edit, drop the pane's proposal |
 | `m` | drawn / raw |
 | `H`, `esc` | back to sending (from there) |
-| `b` | stack again or align the base (as overview) |
+| `b` | stack again, align or change the base (as overview) |
 
 - Threads: framed under their line (writer's color; heavy: proposal waiting)
 - ▾ open
@@ -574,6 +574,16 @@ Tab `5`, or `A`.
 | `esc` | back |
 
 - (yugao runs no rebase and no push)
+
+## Changing the base
+
+`b` on the overview, the diff or the dashboard, on a change of your own before its pull request.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` | pick the base |
+| `y` | change to it (nothing is sent to GitHub) |
+| `esc` | cancel |
 
 ## Group of approvals
 

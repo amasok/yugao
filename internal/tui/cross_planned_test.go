@@ -18,8 +18,8 @@ import (
 // 4・6): real worktrees made by git worktree add, the place set with p.
 
 // startPlanned is the start of a planned branch as cmd/yugao builds it.
-func (cf *crossFolder) startPlanned(ctx context.Context, name, dir, branch string, create bool) (Options, func() error, error) {
-	s, err := cf.cs.OpenPlanned(ctx, name, dir, branch, create)
+func (cf *crossFolder) startPlanned(ctx context.Context, name, dir, branch, base string, create bool) (Options, func() error, error) {
+	s, err := cf.cs.OpenPlannedOn(ctx, name, dir, branch, base, create)
 	if err != nil {
 		return Options{}, nil, errors.New(cf.cs.PlannedError(name, err))
 	}

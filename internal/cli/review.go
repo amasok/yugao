@@ -55,7 +55,7 @@ func (c *commands) review() *cobra.Command {
   yugao review request --message "Fixed both threads" --json`,
 	})
 	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
-		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk(), c.reviewRefs(), c.reviewRestack())
+		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk(), c.reviewRefs(), c.reviewRestack(), c.reviewBase())
 	return cmd
 }
 
@@ -328,11 +328,16 @@ func (c *commands) reviewStart() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// (The review is started: what git cannot tell of the bases is no failure.)
+				bases, _ := s.Query.BaseChoices(cmd.Context(), by, string(ch.ID), false)
 				if asJSON {
-					return writeJSON(cmd, readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)})
+					return writeJSON(cmd, readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum), BaseCandidates: bases.Near()})
 				}
 				w, l := out(cmd), Lang(cmd)
 				fmt.Fprintln(w, tReviewStarted.F(l, sum.ID, sum.Head, sum.Base))
+				if near, ok := bases.Nearer(); ok {
+					fmt.Fprintln(w, tBaseNearer.N(l, near.Commits, near.Branch, near.Commits, sum.ID))
+				}
 				fmt.Fprintln(w, turnText(l, sum.Turn))
 				fmt.Fprintln(w, tNext.F(l, nextAction(sum)))
 				return nil

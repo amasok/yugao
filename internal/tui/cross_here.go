@@ -139,7 +139,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	case req.pr > 0:
 		cmds = append(cmds, in.startTheirs(req.pr, req.label, req.expect))
 	case req.plan != nil:
-		cmds = append(cmds, in.startPlanned(req.plan.Head))
+		cmds = append(cmds, in.startPlannedOn(req.plan.Head, req.planBase, req.planLower))
 	case req.mine > 0:
 		cmds = append(cmds, in.startMine(req.mine, req.head, req.base, req.expect))
 	}

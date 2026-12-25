@@ -23,8 +23,8 @@ func TestAttackMCPToolsFlagIgnoresBrokenConfig(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"flag", []string{"--tools", "core"}, "yugao mcp: tools: core (12)\n"},
-		{"flag equals", []string{"--tools=all"}, "yugao mcp: tools: core, review, approval, request, conversation, watch, openspec, artifact (31)\n"},
+		{"flag", []string{"--tools", "core"}, "yugao mcp: tools: core (13)\n"},
+		{"flag equals", []string{"--tools=all"}, "yugao mcp: tools: core, review, approval, request, conversation, watch, openspec, artifact (32)\n"},
 		{"flag default", []string{"--tools", "default"}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -87,7 +87,7 @@ func TestAttackMCPToolsRepeatedFlag(t *testing.T) {
 	}
 	a, err := runMCPToEnd(t, "--tools", "core", "--tools", "watch")
 	b, err2 := runMCPToEnd(t, "--tools", "watch", "--tools", "core")
-	if err != nil || err2 != nil || a != b || a != "yugao mcp: tools: core, watch (14)\n" {
+	if err != nil || err2 != nil || a != b || a != "yugao mcp: tools: core, watch (15)\n" {
 		t.Errorf("%q %q %v %v", a, b, err, err2)
 	}
 }
