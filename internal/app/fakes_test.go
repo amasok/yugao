@@ -93,6 +93,7 @@ type fakeGit struct {
 	branchErr map[string]error  // CheckBranch and BranchOID of a branch fail so
 	oidErr    map[string]error  // BranchOID alone fails so (a branch whose ref cannot be read)
 	tracking  map[string]string // "<remote>/<branch>" → oid
+	localBase bool              // LocalBase's answer
 	commits   map[string]fakeCommit
 	seq       int
 
@@ -404,6 +405,14 @@ func (g *fakeGit) TrackingOID(_ context.Context, remote, branch string) (string,
 	defer g.mu.Unlock()
 	oid, ok := g.tracking[remote+"/"+branch]
 	return oid, ok, nil
+}
+
+// LocalBase reports whether the remote's branches are read from the local ones (a bare
+// repository with no remote-tracking refs).
+func (g *fakeGit) LocalBase(context.Context, string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.localBase
 }
 
 // Ahead is how far the local branch is from oid (both counted on the history).

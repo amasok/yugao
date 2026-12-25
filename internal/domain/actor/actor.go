@@ -204,6 +204,11 @@ const (
 	// OpApproveLink approves linking a change to the user's own pull request as an agent
 	// proposed (#169, design.md 4.2・5.1): the user only (the TUI and the browser).
 	OpApproveLink Op = "approve_link"
+	// OpApproveAlignBase approves taking the base GitHub changed a pull request to as the
+	// change's (#367, openspec/changes/stacked-prs design-base.md 4 章): the link is signed again,
+	// so the user only (the TUI and the browser), on one's own pull request and another
+	// person's. Nothing is sent to GitHub.
+	OpApproveAlignBase Op = "approve_align_base"
 	// OpProposeReview puts an agent's proposal of the kind and the way of sending the review
 	// of another person's pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 	// design.md 3.1): nothing is sent; it is only the confirmation screen's first choice,
@@ -276,7 +281,7 @@ var Ops = []Op{
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
-	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
+	OpProposeLink, OpApproveLink, OpApproveAlignBase, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
@@ -325,6 +330,7 @@ var table = map[Op][]Kind{
 	OpApproveEdit:       {KindUser},
 	OpProposeLink:       {KindAgent},
 	OpApproveLink:       {KindUser},
+	OpApproveAlignBase:  {KindUser},
 	OpProposeReview:     {KindAgent},
 	OpMarkHeadSeen:      {KindUser},
 	OpSay:               {KindUser, KindAgent},
@@ -365,8 +371,10 @@ var webOps = map[Op]bool{
 	OpApproveReview:  true,
 	OpApproveEdit:    true,
 	OpApproveLink:    true, // not OpLinkPR: the TUI's L and N stay the TUI's (#169)
-	OpRefresh:        true,
-	OpSync:           true,
+	// The base GitHub changed taken as the change's (#367): with the passkey's proof.
+	OpApproveAlignBase: true,
+	OpRefresh:          true,
+	OpSync:             true,
 	// A group's items excluded, restored and the group discarded (#213 design.md 3 章):
 	// they narrow what is approved, and are the browser's too, under /api/'s gate.
 	OpExcludeGroupItem: true,

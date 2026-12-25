@@ -90,6 +90,8 @@ func ScreenKey(kind string) string {
 		return "E"
 	case ScreenLink:
 		return "B"
+	case ScreenAlignBase:
+		return "b"
 	}
 	return "S"
 }
@@ -429,6 +431,9 @@ type ApprovalScreenIn struct {
 	// LinkRead is link_pr as the browser's screen opened it: GitHub read again
 	// (WebScreenOf writes it in WebScreen.Link; nothing is left to the TUI).
 	LinkRead *LinkPreview
+	// Align is align_base as the browser's screen opened it: GitHub read again (WebScreenOf
+	// writes it in WebScreen.Align). Approval show never has one.
+	Align *AlignBasePreview
 	// Group is the group the screen waits in (nil for none), whether it opens or not.
 	Group *ApprovalScreenGroup
 }
@@ -446,9 +451,12 @@ var (
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
 	// screenKinds are the kinds a screen may be of: version 2's (the browser's too).
-	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit, ScreenLink}
-	authorKinds    = []string{"user", "agent", "github", "unknown"}
-	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
+	screenKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit, ScreenLink}
+	// everyScreenKind are screenKinds and the kinds only the TUI's and the browser's own
+	// screens are of (align_base: in no group, and not in approval show's output).
+	everyScreenKind = append(slices.Clone(screenKinds), ScreenAlignBase)
+	authorKinds     = []string{"user", "agent", "github", "unknown"}
+	reviewerSource  = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
 )
 
 // ApprovalNotRead is the output when the store could not be read as it is (status
@@ -523,10 +531,10 @@ func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScree
 
 // screenOf writes one screen.
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
-	kind := oneOf(in.Kind, false, screenKinds...)
+	kind := oneOf(in.Kind, false, everyScreenKind...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind), ApprovalGroup: in.Group}
 	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil ||
-		in.LinkRead != nil
+		in.LinkRead != nil || in.Align != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -635,6 +643,12 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		// The browser's link_pr: its values are GitHub's (read again when the screen was
 		// made), in WebScreen.Link.
 		pv := in.LinkRead
+		s.CheckedOnGitHub = new(true)
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+	case in.Align != nil:
+		// The browser's align_base: GitHub's values (read again when the screen was made),
+		// in WebScreen.Align. Nothing is sent.
+		pv := in.Align
 		s.CheckedOnGitHub = new(true)
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 	case in.Review != nil:

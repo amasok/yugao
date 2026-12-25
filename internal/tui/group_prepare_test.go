@@ -35,6 +35,10 @@ func (p *anyPrep) PrepareEdit(_ context.Context, _ actor.Actor, id string) (read
 	return readmodel.EditPreview{ChangeID: id}, p.err
 }
 
+func (p *anyPrep) PrepareAlignBase(_ context.Context, _ actor.Actor, id string) (readmodel.AlignBasePreview, error) {
+	return readmodel.AlignBasePreview{ChangeID: id}, p.err
+}
+
 // anyLink is anyPrep's link_pr.
 type anyLink struct {
 	Syncer

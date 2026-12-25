@@ -59,29 +59,31 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		// approves with its passkey's proof only, and does not discard.
 		"ApproveLink":         func() error { _, err := sy.ApproveLink(ctx, by, readmodel.LinkPreview{}); return err },
 		"DiscardLinkProposal": func() error { return sy.DiscardLinkProposal(ctx, by, "c") },
-		"LinkPR":              func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
-		"StartCandidates":     func() error { _, err := sy.StartCandidates(ctx, by); return err },
-		"StartFromPR":         func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },
-		"StartMine":           func() error { _, _, err := sy.StartMine(ctx, by, StartMineInput{}); return err },
-		"StartReview":         func() error { _, err := rv.StartReview(ctx, by, StartInput{}); return err },
-		"AddComment":          func() error { _, err := rv.AddComment(ctx, by, CommentInput{}); return err },
-		"StartThread":         func() error { _, _, err := rv.StartThread(ctx, by, CommentInput{}); return err },
-		"Reply":               func() error { _, err := rv.Reply(ctx, by, "t", "b"); return err },
-		"EditDraft":           func() error { _, err := rv.EditDraft(ctx, by, "cm", "b"); return err },
-		"DeleteDraft":         func() error { _, err := rv.DeleteDraft(ctx, by, "cm"); return err },
-		"HandOff":             func() error { _, err := rv.HandOff(ctx, by, "c"); return err },
-		"TakeBack":            func() error { return rv.TakeBack(ctx, by, "c") },
-		"TakeBackRound":       func() error { _, err := rv.TakeBackRound(ctx, by, "c", 1); return err },
-		"HandOffAgain":        func() error { _, err := rv.HandOffAgain(ctx, by, "c", 1); return err },
-		"RequestReview":       func() error { _, _, err := rv.RequestReview(ctx, by, "", "c", "m"); return err },
-		"Resolve":             func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
-		"Reopen":              func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
-		"ReviewMarkSeen":      func() error { return rv.MarkSeen(ctx, by, "t") },
-		"MarkHeadSeen":        func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
-		"Close":               func() error { return rv.Close(ctx, by, "c") },
-		"UpdateDescription":   func() error { _, err := rv.UpdateDescription(ctx, by, "", "c", nil, nil); return err },
-		"ProposeReviewers":    func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
-		"DiscardEdit":         func() error { return rv.DiscardEdit(ctx, by, "c") },
+		// Aligning a base in the TUI (#367): the browser approves with its passkey's proof only.
+		"ApproveAlignBase":  func() error { _, err := pb.ApproveAlignBase(ctx, by, readmodel.AlignBasePreview{}); return err },
+		"LinkPR":            func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
+		"StartCandidates":   func() error { _, err := sy.StartCandidates(ctx, by); return err },
+		"StartFromPR":       func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },
+		"StartMine":         func() error { _, _, err := sy.StartMine(ctx, by, StartMineInput{}); return err },
+		"StartReview":       func() error { _, err := rv.StartReview(ctx, by, StartInput{}); return err },
+		"AddComment":        func() error { _, err := rv.AddComment(ctx, by, CommentInput{}); return err },
+		"StartThread":       func() error { _, _, err := rv.StartThread(ctx, by, CommentInput{}); return err },
+		"Reply":             func() error { _, err := rv.Reply(ctx, by, "t", "b"); return err },
+		"EditDraft":         func() error { _, err := rv.EditDraft(ctx, by, "cm", "b"); return err },
+		"DeleteDraft":       func() error { _, err := rv.DeleteDraft(ctx, by, "cm"); return err },
+		"HandOff":           func() error { _, err := rv.HandOff(ctx, by, "c"); return err },
+		"TakeBack":          func() error { return rv.TakeBack(ctx, by, "c") },
+		"TakeBackRound":     func() error { _, err := rv.TakeBackRound(ctx, by, "c", 1); return err },
+		"HandOffAgain":      func() error { _, err := rv.HandOffAgain(ctx, by, "c", 1); return err },
+		"RequestReview":     func() error { _, _, err := rv.RequestReview(ctx, by, "", "c", "m"); return err },
+		"Resolve":           func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
+		"Reopen":            func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
+		"ReviewMarkSeen":    func() error { return rv.MarkSeen(ctx, by, "t") },
+		"MarkHeadSeen":      func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
+		"Close":             func() error { return rv.Close(ctx, by, "c") },
+		"UpdateDescription": func() error { _, err := rv.UpdateDescription(ctx, by, "", "c", nil, nil); return err },
+		"ProposeReviewers":  func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
+		"DiscardEdit":       func() error { return rv.DiscardEdit(ctx, by, "c") },
 		"ProposeReview": func() error {
 			_, err := rv.ProposeReview(ctx, by, "", "c", ProposeReviewInput{Event: "COMMENT"})
 			return err
@@ -129,7 +131,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveGroup":
+		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveGroup", "ApproveAlignBase":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}

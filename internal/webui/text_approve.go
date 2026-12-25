@@ -67,6 +67,7 @@ var (
 	tLinkedSyncTUI    = i18n.New("結びました。取り込みに失敗しました (TUI で取り込みます): %s", "linked; the sync failed (the TUI syncs it): %s")
 	tLinkedNotSynced  = i18n.New("結びました。取り込んでいません: %s", "linked; not synced: %s")
 	tLinkedSynced     = i18n.New("結びました → 取り込みました", "linked → synced")
+	tAligned          = i18n.New("base を合わせました (TUI を開くと取り込みます)", "the base was aligned (the TUI syncs it when opened)")
 	tQueuedClosed     = i18n.New("積みました。段を閉じたため送っていません (TUI を開くか r で送ります)", "queued; not sent, as the section was closed (open the TUI, or press r in it, to send)")
 	tSendBusy         = i18n.New("ほかのプロセスが送っています。TUI を開くか r で送ります", "another process is sending; open the TUI, or press r in it, to send")
 	tQueuedFailed     = i18n.New("積みました。送れませんでした (TUI を開くか r で送ります): %s", "queued; could not send (open the TUI, or press r in it, to send): %s")
@@ -81,6 +82,7 @@ var (
 // The gist of a screen in the confirmation (beginItem.Points).
 var (
 	tPointPRTitle   = i18n.New("PR の題: %s", "PR title: %s")
+	tPointAlign     = i18n.New("base %s → %s (GitHub には何も送りません)", "base %s → %s (nothing is sent to GitHub)")
 	tPointEditTitle = i18n.New("%s: 題 %s → %s", "%s: title %s → %s")
 	tPointEditBody  = i18n.New("%s (本文を書き換え)", "%s (body rewritten)")
 )

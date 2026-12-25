@@ -50,6 +50,12 @@ func sinceProof(err error) error {
 // store's repo_meta names scope (ErrChangedSinceProof otherwise), and the passkey's result
 // goes in web_approvals (kind link_pr) with item's fingerprint and rec (webTake's).
 func webLinkRecord(proof *WebProof, scope string, item ChallengeItem, rec string) func(Tx, string, time.Time) error {
+	return webKindRecord(outbox.WebKindLinkPR, proof, scope, item, rec)
+}
+
+// webKindRecord is webLinkRecord for an approval of kind (outbox.WebKind*) that queues no
+// operation: link_pr's, and align_base's (#367).
+func webKindRecord(kind string, proof *WebProof, scope string, item ChallengeItem, rec string) func(Tx, string, time.Time) error {
 	enc := base64.RawURLEncoding.EncodeToString
 	return func(tx Tx, approvalID string, at time.Time) error {
 		m, _, err := tx.RepoMeta()
@@ -59,7 +65,7 @@ func webLinkRecord(proof *WebProof, scope string, item ChallengeItem, rec string
 		if m.Repo() == "" || !strings.EqualFold(m.Repo(), scope) {
 			return ErrChangedSinceProof
 		}
-		return tx.InsertWebApproval(outbox.WebApproval{ApprovalID: approvalID, Kind: outbox.WebKindLinkPR,
+		return tx.InsertWebApproval(outbox.WebApproval{ApprovalID: approvalID, Kind: kind,
 			Fingerprint: item.Fingerprint, CredentialID: enc(proof.result.CredentialID()), ChallengeInput: rec,
 			ClientDataJSON: enc(proof.result.ClientDataJSON()), AuthenticatorData: enc(proof.result.AuthenticatorData()),
 			Signature: enc(proof.result.Signature()), CreatedAt: at})

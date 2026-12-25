@@ -41,7 +41,7 @@ var writerTable = []struct{ answers, rows string }{
 	{"ok tui-only ok user-only user-only user-only user-only user-only", `Review.StartThread`},
 	// The approvals with no passkey's proof.
 	{"ok needs-proof not-chrome user-only user-only user-only user-only user-only", `
-		Publish.Approve Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview
+		Publish.Approve Publish.ApproveAlignBase Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview
 		Publish.ApproveGroup/edit Publish.ApproveGroup/link Publish.ApproveGroup/merge Publish.ApproveGroup/publish
 		Publish.ApproveGroup/respond Publish.ApproveGroup/review`},
 	{"no-items needs-proof no-items no-items no-items no-items no-items no-items", `Publish.ApproveGroup`},
@@ -56,7 +56,7 @@ var writerTable = []struct{ answers, rows string }{
 	// The confirmation screens, the cleanup and the narrowing of a group: the user's, in the
 	// TUI and the browser.
 	{"ok ok not-chrome user-only user-only user-only user-only user-only", `
-		Publish.Prepare Publish.PrepareEdit Publish.PrepareMerge Publish.PrepareRespond Publish.PrepareReview
+		Publish.Prepare Publish.PrepareAlignBase Publish.PrepareEdit Publish.PrepareMerge Publish.PrepareRespond Publish.PrepareReview
 		Publish.WebScreenAgain Publish.WebScreenPicked Publish.WebScreens
 		Publish.ApprovalDigests/edit Publish.ApprovalDigests/link Publish.ApprovalDigests/merge
 		Publish.ApprovalDigests/publish Publish.ApprovalDigests/respond Publish.ApprovalDigests/review

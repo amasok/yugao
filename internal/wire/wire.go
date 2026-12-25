@@ -608,9 +608,14 @@ func (a keyAdapter) Verify(msg []byte, sig string) (bool, error) {
 type storeAdapter struct{ s *store.Store }
 
 var (
-	_ app.Tx            = (*store.Tx)(nil)
-	_ app.ReadTx        = (*store.ReadTx)(nil)
-	_ app.Git           = (*gitrepo.Repo)(nil)
+	_ app.Tx     = (*store.Tx)(nil)
+	_ app.ReadTx = (*store.ReadTx)(nil)
+	_ app.Git    = (*gitrepo.Repo)(nil)
+	// (What the screen align_base asks of its git before it offers commands: without it,
+	// none are offered.)
+	_ interface {
+		LocalBase(context.Context, string) bool
+	} = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.RemoteReader  = (*ghsync.Sender)(nil)
 	_ app.RemoteSender  = (*ghsync.Sender)(nil)

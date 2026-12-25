@@ -48,6 +48,7 @@ var (
 	tKeyOpenPR       = i18n.New("o PR を開く", "o open the PR")
 	tKeyRelink       = i18n.New("B 結び直す", "B link again")
 	tKeyClose        = i18n.New("X 閉じる", "X close")
+	tKeyAlign        = i18n.New("b base を合わせる", "b align the base")
 	tKeyBack         = i18n.New("q 戻る", "q back")
 	tKeyWholeComment = i18n.New("C 全体のコメント", "C whole comment")
 	tKeyPublish      = i18n.New("P PR を出す", "P open a PR")

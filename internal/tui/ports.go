@@ -181,9 +181,17 @@ type GroupApprover interface {
 	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen) ([]outbox.Op, error)
 }
 
+// BaseAligner is the screen of taking the base GitHub changed as the change's
+// (align_base.go, #367, openspec/changes/stacked-prs design-tui.md 8 章).
+type BaseAligner interface {
+	PrepareAlignBase(ctx context.Context, by actor.Actor, changeRef string) (readmodel.AlignBasePreview, error)
+	ApproveAlignBase(ctx context.Context, by actor.Actor, pv readmodel.AlignBasePreview) (readmodel.SyncResult, error)
+}
+
 // Publisher is Options.Publish (*app.Publish).
 type Publisher interface {
 	PRPublisher
+	BaseAligner
 	ReviewSender
 	Responder
 	Merger

@@ -93,6 +93,10 @@ func (v *linkView) chosen() (choice, bool) {
 	return choice{screen: v.pv}, true
 }
 
+// (align_base waits in no group: nothing is taken of it.)
+func (v *alignView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenAlignBase }
+func (v *alignView) chosen() (choice, bool)     { return choice{}, false }
+
 func (v *mergeView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenMerge }
 func (v *mergeView) chosen() (choice, bool)     { return choice{screen: v.pv}, true }
 
@@ -139,6 +143,7 @@ var (
 	_ rereader      = (*pubView)(nil)
 	_ rereader      = (*editView)(nil)
 	_ confirmScreen = (*linkView)(nil)
+	_ confirmScreen = (*alignView)(nil)
 	_ confirmScreen = (*mergeView)(nil)
 	_ confirmScreen = (*sendAllView)(nil)
 	_ busyView      = (*ffView)(nil)
