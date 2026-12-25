@@ -74,6 +74,7 @@ func TestParseArtifactsHostileLists(t *testing.T) {
 		"a key twice deep in an unknown field": `[` + strings.TrimSuffix(attackElement, "}") + `,"x":{"y":[{"k":1,"k":2}]}}]`,
 		"a key twice by an escape":             `[{"id":1,"\u0069d":2}]`,
 		"very deep":                            deep,
+		"one past the depth bound":             `[{"x":` + strings.Repeat("[", maxJSONDepth-1) + strings.Repeat("]", maxJSONDepth-1) + `}]`,
 		"a huge number":                        `[{"x":1e999999}]`,
 		"cut short":                            `[` + attackElement,
 		"two values":                           `[] []`,
