@@ -207,6 +207,9 @@ func (p *Publish) prepareLayer(ctx context.Context, by actor.Actor, id review.Ch
 	if errors.As(err, &b) {
 		return pv, b, nil
 	}
+	if err == nil {
+		pv.BaseFollowed, err = baseFollowed(ctx, p.store, c.ID, c.BaseBranch)
+	}
 	return pv, nil, err
 }
 

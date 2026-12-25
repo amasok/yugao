@@ -1276,6 +1276,20 @@ CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND re
   mac       TEXT NOT NULL,
   PRIMARY KEY (change_id, item)
 );`,
+
+	// 44: what yugao moved here by itself to be as on GitHub (#419, openspec/changes/send-all
+	// design-follow.md 5 章): the base's name, or the head, before and after. Only to show; the
+	// newest review.MaxAutoFollows of a change are kept.
+	`CREATE TABLE auto_follows (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  change_id  TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('base','head')),
+  from_value TEXT NOT NULL,
+  to_value   TEXT NOT NULL,
+  commits    INTEGER NOT NULL DEFAULT 0,
+  at         TEXT NOT NULL
+);
+CREATE INDEX auto_follows_change ON auto_follows(change_id, id);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

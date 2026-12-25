@@ -573,6 +573,7 @@ func (m *Model) enter(id string) tea.Cmd {
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
+		m.gh.follow.showAll = false
 	}
 	m.changeID = id
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
@@ -622,6 +623,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
+	}
+	if fc := m.followCmd(); fc != nil {
+		cmd = tea.Batch(cmd, fc)
 	}
 	return m, cmd
 }
@@ -694,7 +698,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fillFixSubjects()
 		m.dview.placeMade(m)
 		// Every overview on the stack: the Model's one (oview), and a test's own.
-		n := len(m.selectable())
+		m.followDueFor(m.ov.ID, m.ov.BaseMoved, false)
+		n := m.overviewRows()
 		m.oview.clampSel(n)
 		for _, v := range m.stack {
 			if o, ok := v.(*overviewView); ok {
@@ -728,6 +733,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotArtifactEdit(msg)
 	case syncMsg:
 		return m, m.gotSync(msg)
+	case followedMsg:
+		return m, m.gotFollowed(msg)
 	case syncTickMsg:
 		return m, tea.Batch(m.dueSyncs(), m.syncTick())
 	case headMsg:

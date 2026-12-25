@@ -297,6 +297,10 @@ const (
 	// openspec/changes/send-all design-approve.md 2 章), and opens the screens for it: the
 	// TUI's user only. The approval of each screen's kind is checked besides.
 	OpApproveAll Op = "approve_all"
+	// OpAutoFollow takes the base GitHub changed as the change's with no one asked, when no
+	// approval is thrown away (#419, openspec/changes/send-all design-follow.md 1・2 章): the
+	// TUI's user only, as it signs the link again.
+	OpAutoFollow Op = "auto_follow"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -312,6 +316,7 @@ var Ops = []Op{
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
 	OpApproveArtifact, OpMarkSendSeen, OpApproveAll,
+	OpAutoFollow,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -383,6 +388,7 @@ var table = map[Op][]Kind{
 	OpApproveArtifact:   {KindUser}, // the TUI's only: not in webOps
 	OpMarkSendSeen:      {KindUser}, // the TUI's only: neither in webOps nor in chromeOps
 	OpApproveAll:        {KindUser}, // the TUI's only: the same
+	OpAutoFollow:        {KindUser}, // the TUI's only: the same
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

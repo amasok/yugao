@@ -63,7 +63,7 @@ var previewFields = map[string]map[string]string{
 		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,
 		"ChecksState": fieldWeb, "FailedChecks": fieldWeb, "MergeState": fieldWeb, "Mergeable": fieldWeb,
 		"Methods": fieldScreen, "Method": fieldOut, "Warnings": fieldOut, "Notes": fieldOut, "Reapprove": fieldOut,
-		"Cleanup": fieldScreen, "Stack": fieldScreen},
+		"Cleanup": fieldScreen, "Stack": fieldScreen, "BaseFollowed": fieldScreen},
 	"ReviewPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,

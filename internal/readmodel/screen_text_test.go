@@ -38,6 +38,7 @@ var screenStrings = [][3]string{
 	{whyID, "PublishReviewer", "ID"},
 	{whyWord, "PublishReviewer", "Source"},
 	{whyID, "PublishWith", "NodeID"},
+	{whyWord, "AutoFollow", "Kind"},
 	{whyWord, "PushRun", "Kind Scope"}, // Scope is git's word for where a setting is set
 
 	{whyID, "MergePreview", "ChangeID PRNodeID ViewerID"},

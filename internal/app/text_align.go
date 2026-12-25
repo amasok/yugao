@@ -14,5 +14,6 @@ var (
 	tAlignNoBase       = i18n.New("新しい base (%s) が手元にありません。git fetch してから、もう一度 b を押します", "the new base (%s) is not here; run git fetch, then press b again")
 	tAlignNoBaseTheirs = i18n.New("新しい base のコミットが手元にありません: %s", "the new base's commit is not here: %s")
 	tAlignDropped      = i18n.New("base を合わせたので、前の base で作った承認は使いません", "the base was aligned: the approval made on the earlier base is not used")
+	tFollowNoBase      = i18n.New("手元の %s を GitHub と同じにできません。git fetch してから ctrl+r で読み直すか、b で合わせます", "%s here cannot be brought up to GitHub's; run git fetch, then read again with ctrl+r, or align it with b")
 	tAlignUnfinished   = i18n.New("送り出しの途中か、保留・失敗の操作があります。送り終えるか、x で捨ててから合わせます", "an operation is being sent, held or failed; finish sending it, or discard it with x, before aligning")
 )

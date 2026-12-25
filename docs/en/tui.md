@@ -906,6 +906,16 @@ command = ["my-explain", "open", "{target}"]   # {target} is owner/name#number (
 
 ### Aligning the base (`b`)
 
+When a sync of the TUI finds that GitHub changed a PR's base, **yugao aligns its record without asking** and says so in one line. It checks what the screen of `b` below checks (GitHub read again, the signature of the link to the PR, the registered repository). Nothing is sent to GitHub, and your branches and files are not touched.
+
+- When the new base is not here, it is fetched from GitHub (only the remote-tracking ref moves). It is not fetched when the repository has settings of its own for git's connection or hooks: run `git fetch` and read again with `ctrl+r`, or align it with `b`.
+- **With an approval that is not sent yet, it is not aligned.** Aligning would discard that approval, so yugao says why and leaves it to the screen of `b`.
+- It does not start while a screen to confirm is open or something is being sent. It aligns once that is closed.
+- What was aligned stays on the overview under "Aligned by yugao" (the newest 3 at first; for the rest, choose the last line with `j` and press `enter`). The first screen to merge opened after it warns that where the PR goes has changed.
+- The agent's sync (`sync_reviews`), the CLI and `yugao web` never align it by themselves.
+
+When it could not be aligned that way, align it by hand as follows.
+
 When the PR's base changes on GitHub (GitHub moved it after the PR under it was merged, or someone edited it), the list says `⚠ base changed` and the overview `⚠ base changed to …`, and the screens to send replies, review, rewrite the title and body, and merge do not open. `b` on the overview (on the dashboard, `b` on that row) takes GitHub's base as the one yugao records. The same goes for another person's PR.
 
 - **The confirmation screen**: it opens after reading GitHub again. It shows what changed (the base before and after, the PR's head) and what aligning does (the diff's size before and after, the comments whose position goes out of date, the approvals thrown away). Side by side from a width of 100, stacked when narrower.

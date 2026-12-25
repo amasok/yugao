@@ -60,7 +60,7 @@ Claude Code のように、あなたの代わりにコードを書くプログ�
 
 ### base を合わせる
 
-GitHub で PR の base が変わったとき、yugao の記録を同じ base にすることです。GitHub には何も送りません。
+GitHub で PR の base が変わったとき、yugao の記録を同じ base にすることです。ふつうは自動で合い、承認して送っていないものがあるときなどは `b` で合わせます。GitHub には何も送りません。
 
 ## GitHub に送るときの言葉
 

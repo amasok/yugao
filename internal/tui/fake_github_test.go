@@ -58,6 +58,9 @@ type fakeHub struct {
 	pending  map[string]outbox.Op
 	links    map[string]*fakeLink  // change id → an agent's proposal of linking it
 	aligns   map[string]*fakeAlign // change id → its base GitHub changed (align_base_test.go)
+	// follow answers AutoFollow (nil: nothing to say); followed are the changes asked of.
+	follow   func(ids []string) []app.AutoFollowed
+	followed [][]string
 }
 
 // fakePR is one change's pull request.
@@ -270,6 +273,20 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		return nil
 	})
 	return res, err
+}
+
+func (s *fakeSync) AutoFollow(_ context.Context, by actor.Actor, ids []string) ([]app.AutoFollowed, error) {
+	if by != me {
+		return nil, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	s.h.followed = append(s.h.followed, slices.Clone(ids))
+	follow := s.h.follow
+	s.h.q.mu.Unlock()
+	if follow == nil {
+		return nil, nil
+	}
+	return follow(ids), nil
 }
 
 // fakeLink is an agent's proposal of linking a change to the user's pull request, as the

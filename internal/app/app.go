@@ -183,6 +183,9 @@ type ReadTx interface {
 	// SendSeen is the record that the user saw item of the change (#419, send_seen.go): not
 	// trusted, sendSeenOf checks it.
 	SendSeen(changeID review.ChangeID, item review.SendItemName) (review.SendSeen, bool, error)
+	// AutoFollows are what yugao moved by itself to be as on GitHub, the newest first, at
+	// most review.MaxAutoFollows (#419, auto_follow.go): only to show.
+	AutoFollows(changeID review.ChangeID) ([]review.AutoFollow, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -355,6 +358,8 @@ type Tx interface {
 	// The record of what the user saw: one an item, replaced; deleting none is nothing.
 	PutSendSeen(s review.SendSeen) error
 	DeleteSendSeen(changeID review.ChangeID, item review.SendItemName) error
+	// AddAutoFollow records f, and drops the change's oldest past review.MaxAutoFollows.
+	AddAutoFollow(f review.AutoFollow) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 
