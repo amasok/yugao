@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -258,6 +259,9 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	if review.BaseDiffers(c.BaseBranch, snap.BaseBranch) { // GitHub changed the base (#367)
 		return out, review.ErrBaseMoved
 	}
+	if err := p.mergeBaseGuard(ctx, c, m); err != nil {
+		return out, err
+	}
 	if out, err = p.local().localMerge(ctx, c, m, s, snap); err != nil {
 		return out, err
 	}
@@ -267,6 +271,57 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	}
 	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
 	return out, nil
+}
+
+// Why the merge's guard refuses (openspec/changes/stacked-prs design-local.md 2 章):
+// errors.Is finds them under the words.
+var (
+	// ErrMergeLowerOpen: the base is the head branch of a pull request that is open (the
+	// layer under this one is merged first).
+	ErrMergeLowerOpen = errors.New("merge: the base is the branch of an open pull request")
+	// ErrMergeBaseMerged: the base is the head branch of a merged pull request and has not
+	// moved since: the pull request's base is changed on GitHub first.
+	ErrMergeBaseMerged = errors.New("merge: the base is the branch of a merged pull request")
+)
+
+// mergeBaseGuard refuses the merge of change c into a branch that is itself a pull
+// request's head, asked of GitHub once (read only): an open one is the layer under c,
+// merged first; with none open, a merged one whose branch is still where it was merged
+// means c's base was not changed after the layer under it went in, and merging would put
+// c into a branch already merged. A base that is the repository's default branch is not
+// asked of: no layer sits under it. A long-lived branch that moved on after its own pull
+// request was merged (a release from an integration branch) is let through; one that has
+// an open pull request from it is refused as a lower layer is (it cannot be told apart
+// on GitHub): the words say it can be merged on GitHub.
+func (p *Publish) mergeBaseGuard(ctx context.Context, c review.Change, m review.RepoMeta) error {
+	if c.BaseBranch == p.git.DefaultBranch(ctx, m.Remote) {
+		return nil
+	}
+	got, err := p.remote.HeadPulls(ctx, m.Owner, m.Name, c.BaseBranch)
+	if err != nil {
+		return err
+	}
+	base := termsafe.Visible(c.BaseBranch)
+	var merged *review.HeadPull
+	for i, pr := range got.Pulls {
+		if pr.Number == c.PRNumber {
+			continue
+		}
+		if !pr.Merged {
+			msg := i18n.Errorf(tMergeLowerOpen, pr.Number, base, pr.Number)
+			if c.Stack.Valid() {
+				msg = i18n.Errorf(tMergeLowerStack, pr.Number)
+			}
+			return &keyedError{ErrMergeLowerOpen, msg}
+		}
+		if merged == nil {
+			merged = &got.Pulls[i] // (the newest)
+		}
+	}
+	if merged != nil && review.ValidOID(merged.HeadOID) && merged.HeadOID == got.BranchOID {
+		return &keyedError{ErrMergeBaseMerged, i18n.Errorf(tMergeBaseMerged, base, merged.Number)}
+	}
+	return nil
 }
 
 // mergeHeadWhy is headWhy as the merge says it, with s the change's operations.

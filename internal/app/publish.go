@@ -31,6 +31,9 @@ type RemoteReader interface {
 	RemoteBranch(ctx context.Context, url, branch string) (oid string, found bool, err error)
 	// CommitExists is whether GitHub has commit oid in repository owner/name.
 	CommitExists(ctx context.Context, owner, name, oid string) (bool, error)
+	// HeadPulls are the pull requests, open or merged, of repository owner/name whose head
+	// is branch, and where the branch is now (the merge's guard, merge.go).
+	HeadPulls(ctx context.Context, owner, name, branch string) (review.HeadPulls, error)
 	ReviewerRemote
 }
 

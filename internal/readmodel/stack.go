@@ -12,6 +12,19 @@ import (
 // the CLI and the MCP server give the same type. Every text went through termsafe; the
 // kinds and the reasons are values that do not change with the display's language.
 
+// StackMarks are the marks of one file of a layer's diff (openspec/changes/stacked-prs
+// design-local.md 1 章). Lines has, by a line of the file at HeadOID: with the range all
+// (the layer's own diff), the position of the layer over it for a line that layer removes
+// or rewrites; with the range trunk, the position of the layer that put the line. A line
+// with no mark is not in it. Shifted: none is told, because a layer does not sit on the
+// one under it as the store has them.
+type StackMarks struct {
+	Range   string      `json:"range"`
+	HeadOID string      `json:"head_oid"`
+	Lines   map[int]int `json:"lines"`
+	Shifted bool        `json:"shifted,omitempty"`
+}
+
 // Stack is a stack as seen from one of its layers.
 type Stack struct {
 	Trunk    termsafe.Text `json:"trunk"`    // the branch under the bottom layer
@@ -25,6 +38,9 @@ type Stack struct {
 	Cut    bool         `json:"cut,omitempty"`
 	Layers []StackLayer `json:"layers"` // from the top down
 	Next   StackNext    `json:"next"`
+	// Restack is what is to be stacked again seen from the layer (restack.go; nil when
+	// nothing is).
+	Restack *StackRestack `json:"restack,omitempty"`
 }
 
 // The sections a layer is in.
@@ -242,6 +258,9 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 	add := func(ch review.StackChain) {
 		// The layers from the bottom up, as the chain has them.
 		layers := make([]StackLayer, len(ch.Layers))
+		// unders: the lower head each layer is known to sit on; can: one's own open changes
+		// here (restackOf).
+		unders, can := make([]string, len(ch.Layers)), make([]bool, len(ch.Layers))
 		st := Stack{Size: len(ch.Layers), Cut: ch.Cut,
 			Trunk: termsafe.VisibleText(nodes[ch.Layers[0]].Base).Clip(256)}
 		github := nodes[ch.Layers[0]].Stack.Number
@@ -284,6 +303,14 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 					}
 				}
 				l.Stale = review.StaleOf(in)
+				can[i] = e.Mine
+				under := e.UnderOID
+				if under == "" && (!in.HasLower || in.LowerHead == e.BaseOID) {
+					under = e.BaseOID // it starts where the layer under it (or the trunk) is
+				}
+				if review.ValidOID(under) {
+					unders[i] = under
+				}
 			}
 			layers[i] = l
 		}
@@ -314,6 +341,7 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 				s.Layers = append(s.Layers, l)
 			}
 			s.Next = stackNext(entries, ch, layers, i, st.GitHub != 0)
+			s.Restack = restackOf(entries, ch, layers, unders, can, i)
 			out[key] = &s
 		}
 	}

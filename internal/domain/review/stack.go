@@ -207,6 +207,22 @@ const (
 // base.
 const MergeStateBehind = "BEHIND"
 
+// HeadPull is a pull request, open or merged, whose head is a branch asked of GitHub:
+// what a merge reads of the branch it goes into (openspec/changes/stacked-prs
+// design-local.md 2 章). HeadOID is its head ("" when not known).
+type HeadPull struct {
+	Number  int
+	Merged  bool
+	HeadOID string
+}
+
+// HeadPulls are the pull requests whose head is a branch, the newest first, and the
+// commit the branch is at on GitHub now ("" when it has none, or it is not known).
+type HeadPulls struct {
+	Pulls     []HeadPull
+	BranchOID string
+}
+
 // StaleInput is what StaleOf compares: values of the store only.
 type StaleInput struct {
 	// HasLower: the layer has a lower layer, whose head is LowerHead ("" when not known:

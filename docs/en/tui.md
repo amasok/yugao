@@ -892,6 +892,18 @@ When the PR's base changes on GitHub (GitHub moved it after the PR under it was 
 - The browser ([web.md](web.md)) can approve it too (with the passkey check). The commands are shown in the TUI only. Agents (CLI, MCP) cannot align.
 - To start again without aligning, close the change with `X` as before.
 
+### Stacking again (`b`)
+
+In a stack of PRs (the upper one's base is the lower one's head branch), when the lower layer changes (commits added, rewritten, or gone into the trunk squashed), the upper layer says `⚠ #n below changed` and what to do next says `b stacks it again`. `b` on the overview or the diff of a layer of your own (on the dashboard, on its row) opens the screen of stacking again. **It only reads: yugao runs no rebase and no push.**
+
+- It shows: why, the lower layer that changed (its head before → now), the commits that came into it (up to 20), the files that may conflict (those both the lower layer's new commits and the layers to stack again change; by name only), the layers to stack again (the lowest of your own that is to be, and your own layers over it; another person's layer is never one), and the commands (`git fetch`, a `git rebase --onto <onto> <the lower head before> <branch>` for each layer, `git push --force-with-lease=refs/heads/<branch>:<oid> <remote> refs/heads/<branch>:refs/heads/<branch>`). Side by side from 100 columns, one under another when narrower.
+- The commands are made only of branch and remote names and object ids that passed their checks, each quoted as one word of a shell. When a name does not pass, no command is shown. The push goes through only while GitHub's head is what was last synced (nobody else's push after the sync is overwritten).
+- When GitHub's head of a layer is not in the history of the branch here (someone pushed to the PR and it was not brought in here; stacking again would lose those commits), no command is shown and the screen says which layer. Bring the commits in first, then press `b` again. The same is said after you stacked again yourself and before the push: then run the push you copied before.
+- `c` copies the commands (the push's line is commented out with `#`: check the rebase, then run it yourself. The lines of explanation that begin with `#` hold no branch name and none of the shell's characters, so that nothing of a name runs when pasted into a shell that does not take `#` as a comment). `@` asks an agent after a confirmation (the agent runs the rebase only; you push). `o` is there only for a GitHub stack, and opens the PR in the browser (GitHub can rebase the stack there). `esc` closes it.
+- Once stacked again, `ctrl+r` (or the next sync) takes the warning away.
+- `b` is one key, in this order: when GitHub changed the base, [aligning the base](#aligning-the-base-b); when the layer below is merged, one line saying to change the base on GitHub; when a layer is to be stacked again, this screen; otherwise "nothing to do".
+- For agents, a change's `stack.restack` and `yugao review restack` tell the same ([cli.md](cli.md)).
+
 ### PR artifacts (`a`)
 
 yugao shows a PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview), on your own pull request and on another person's alike. With one or more, the overview has the line `artifacts 3 (2 not handed to the agent) · a opens them` and the key hints have `a artifacts` (with none they are not shown, but `a` still works). A change with no pull request yet has none.
@@ -999,6 +1011,7 @@ On your own PR the title says the place, whose thread it is, which of GitHub's t
 - The local head and GitHub's head are the same (send unpushed commits with `S` first; pull in commits that exist only on GitHub with `F` first)
 - No sending operations are unfinished (a held or failed merge is discarded when you approve again)
 - No change requests (`CHANGES_REQUESTED`) remain
+- The base is not another PR's branch (a stack of PRs). When a PR whose head is the base is open, it says "#n below is merged first"; when none is open and a merged PR's branch has not moved since it was merged, it says to change the base on GitHub and align it with `b`; the screen does not open (GitHub is asked once; not when the base is the repository's default branch). An integration branch that is not the default one and has an open PR from it is refused with the same words: to merge this PR alone first, merge it on GitHub (`o`)
 - GitHub's merge verdict (`mergeStateStatus`) is `CLEAN`, `HAS_HOOKS`, or `UNSTABLE` (a non-required check failed; it opens with a warning). It does not open on `BLOCKED` (protection rules), `BEHIND` (behind base), `DIRTY` (conflict), `DRAFT`, or `UNKNOWN` (GitHub is still computing; wait a little. While the overview is open, it pulls in every 30 seconds). When no verdict is returned, it opens only when `mergeable` is `MERGEABLE`, CI succeeded or there is no CI, and no required reviews remain
 - Even on a draft PR, GitHub may return `CLEAN` rather than `DRAFT` for `mergeStateStatus`. So whether the PR is a draft is checked apart from the verdict, with the PR's `isDraft` ("not a draft" above)
 

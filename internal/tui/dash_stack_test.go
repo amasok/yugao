@@ -409,7 +409,7 @@ func TestDashStackLongNames(t *testing.T) {
 	st.Next = readmodel.StackNext{Kind: readmodel.NextRestack, Layer: 1}
 	s := strings.Join(c.stackLines(r, 70), "\n")
 	t.Logf("\n%s", s)
-	for _, want := range []string{"#123456 upper", "#123455 lower", "まだ取り込んでいない", "土台が進んだ ・ 積み直しが要る"} {
+	for _, want := range []string{"#123456 upper", "#123455 lower", "まだ取り込んでいない", "土台が進んだ ・ b で積み直す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q", want)
 		}
@@ -455,7 +455,7 @@ func TestDashStackNarrow(t *testing.T) {
 		t.Errorf("the preview of the layer over one to be stacked again:\n%s", s)
 	}
 	rpress(c, "j")
-	if s := crossScreen(c); !strings.Contains(s, "次     下の段が変わった ・ 積み直しが要る") {
+	if s := crossScreen(c); !strings.Contains(s, "次     下の #364 が変わった ・ b で積み直") {
 		t.Errorf("the preview of a layer to be stacked again:\n%s", s)
 	}
 }

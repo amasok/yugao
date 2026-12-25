@@ -54,9 +54,10 @@ type Pulls struct {
 	// The repository's collaborators (logins in lower case; nil: everyone): a review
 	// request drops anyone else without an error.
 	collaborators    map[string]bool
-	requestsUnlisted bool       // a review request's answer leaves out reviewRequests
-	teamsDropped     bool       // a review request leaves the teams out
-	arts             *artifacts // artifacts.go
+	requestsUnlisted bool              // a review request's answer leaves out reviewRequests
+	teamsDropped     bool              // a review request leaves the teams out
+	arts             *artifacts        // artifacts.go
+	heads            map[string]string // where a branch is (SetBranchHead)
 }
 
 // PR is one pull request. Draft and the fields of its author are those of the create
@@ -97,6 +98,7 @@ func (s *Server) servePulls(p *Pulls) {
 	s.funcs["CommitExists"] = p.commitExists
 	s.funcs["CreatePullRequest"] = p.create
 	s.funcs["FindPullRequests"] = p.find
+	s.funcs["PullRequestsOfHead"] = p.ofHead
 	s.funcs["PullRequestReview"] = p.pullRequestReview
 	s.funcs["ThreadComments"] = p.threadComments
 	s.funcs["OpenPullRequests"] = p.openPullRequests
@@ -302,6 +304,64 @@ func (p *Pulls) find(q Query) answer {
 	}
 	return p.data(map[string]any{"repository": map[string]any{"id": p.repoID, "pullRequests": map[string]any{
 		"pageInfo": map[string]any{"hasPreviousPage": more}, "nodes": match}}})
+}
+
+// SetBranchHead puts branch at commit oid for PullRequestsOfHead ("" : the repository has
+// no such branch). Without it a branch is at the head of the newest pull request from it
+// (its ReviewData.HeadOID), as one left where it was merged.
+func (p *Pulls) SetBranchHead(branch, oid string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.heads == nil {
+		p.heads = map[string]string{}
+	}
+	p.heads[branch] = oid
+}
+
+// ofHead answers PullRequestsOfHead: the open and merged pull requests from a branch, the
+// newest first, and where the branch is.
+func (p *Pulls) ofHead(q Query) answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if str(q, "o") != p.owner || str(q, "n") != p.name {
+		return p.refuse("repository", "NOT_FOUND", "Could not resolve to a Repository.")
+	}
+	head := str(q, "head")
+	// The pull requests of the repository's own ref: a fork's branch of the same name is
+	// another ref.
+	nodes := []any{}
+	at, open := "", false
+	for i := len(p.prs) - 1; i >= 0 && len(nodes) < 20; i-- {
+		pr := p.prs[i]
+		if pr.Cross || pr.Head != head || (pr.State != "OPEN" && pr.State != "MERGED" && pr.State != "") {
+			continue
+		}
+		oid := ""
+		if r := p.reviews[pr.Number]; r != nil {
+			oid = r.HeadOID
+		}
+		if at == "" {
+			at = oid
+		}
+		open = open || pr.State == "OPEN" || pr.State == ""
+		nodes = append(nodes, map[string]any{"number": pr.Number, "state": or(pr.State, "OPEN"), "baseRefName": pr.Base,
+			"headRefName": pr.Head, "headRefOid": oid, "isCrossRepository": false})
+	}
+	set, wasSet := p.heads[head]
+	if wasSet {
+		at = set
+	}
+	// The branch is there when it has a commit, and while a pull request from it is open
+	// (unless the test took it away).
+	var ref any
+	if (at != "" || (open && !wasSet)) && str(q, "ref") == "refs/heads/"+head {
+		var target any
+		if at != "" {
+			target = map[string]any{"oid": at}
+		}
+		ref = map[string]any{"target": target, "associatedPullRequests": map[string]any{"nodes": nodes}}
+	}
+	return p.data(map[string]any{"repository": map[string]any{"ref": ref}})
 }
 
 func str(q Query, k string) string { s, _ := q.Variables[k].(string); return s }

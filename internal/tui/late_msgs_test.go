@@ -45,6 +45,7 @@ var lateMsgs344 = map[string]struct {
 	"artifactEditMsg": {byReply, "the change open, its artifacts' list on the stack and no input open"},
 	"headMsg":         {byReply, "the change and the heads of the overview shown, else read again"},
 	"rangeMsg":        {byReply, "the key of the range shown, else read again"},
+	"marksMsg":        {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
 	"fixDiffMsg":      {byReply, "the response screens waiting for its key"},
 	"originMsg":       {byReply, "the response screens of its thread"},
 	"touchedMsg":      {byReply, "the response screens waiting for its key"},
@@ -55,6 +56,7 @@ var lateMsgs344 = map[string]struct {
 	"watchMsg":      {byReply, "the change open, else what was shown is taken away"},
 	"revLookupMsg":  {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
 	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
+	"restackMsg":    {byAny, "put on the screen it was read for (v), on show or not"},
 	"dvMsg":         {byAny, "the store's version: every reading"},
 
 	// The repository's screen: what opens a screen or a question.
@@ -86,6 +88,7 @@ var lateMsgs344 = map[string]struct {
 	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
 	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
 	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"restackAskedMsg":   {byAny, "said anywhere; its screen (v) closed"},
 	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
 	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
 

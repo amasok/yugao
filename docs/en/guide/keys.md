@@ -196,7 +196,7 @@ Shown when `enter` opens a change (tab `1`).
 | `X` | close the change (PR closed) |
 | `E` | rewrite title and body (check, approve; held/failed: again) |
 | `F` | fast-forward (pull commits only on GitHub) |
-| `b` | align the base (when GitHub changed it; others' PRs too) |
+| `b` | align the base (when GitHub changed it; others' PRs too), stack again (a lower layer changed; read only) |
 | `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
 
 **Others' PRs**
@@ -254,7 +254,7 @@ Tab `3`, or `d` on the overview.
 | `t` | file tree (narrower than 100) |
 | `z` | fold/open the thread at the cursor (on a diff line: its thread) |
 | `Z` | fold/open all (folds if any is open) |
-| `R` | range (all / since last / since last sent) |
+| `R` | range (all / since last / since last sent / in a stack: all from trunk) |
 | `F` | a thread's fix diff (esc back) |
 | `r` | write on a thread (local: talk with the agent; GitHub: reply draft) |
 | `i` | ask the agent on it (not sent; local: as r) |
@@ -266,6 +266,7 @@ Tab `3`, or `d` on the overview.
 | `a`, `e`, `x` | accept, edit, drop the pane's proposal |
 | `m` | drawn / raw |
 | `H`, `esc` | back to sending (from there) |
+| `b` | stack again or align the base (as overview) |
 
 - Threads: framed under their line (writer's color; heavy: proposal waiting)
 - ▾ open
@@ -558,6 +559,21 @@ Tab `5`, or `A`.
 | `@` | ask an agent |
 | `d` | open the diff |
 | `esc` | cancel |
+
+## Stacking again
+
+`b` on the overview, the diff or the dashboard of a layer of your own, when a lower layer of the stack changed. It only reads.
+
+| Key | What it does |
+|---|---|
+| `@` | ask an agent (the rebases only, no push) |
+| `c` | copy the commands |
+| `o` | open GitHub (a GitHub stack) |
+| `d` | open the diff |
+| `j` / `k` | up/down |
+| `esc` | back |
+
+- (yugao runs no rebase and no push)
 
 ## Group of approvals
 

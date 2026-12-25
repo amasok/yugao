@@ -62,6 +62,10 @@ type diffView struct {
 	// and } / { go over them only.
 	fromSend *sendJump
 	search   diffSearch // the search that is on (/, diff_search.go)
+	// marks are the marks of a layer's diff read for its files, came the line J or K put
+	// the cursor on (diff_stack.go).
+	marks marksState
+	came  *cameFrom
 }
 
 func newDiffView() *diffView {
@@ -159,7 +163,7 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.cardsKey())
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey())
 	if key == d.built {
 		return
 	}
@@ -501,6 +505,10 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 		rk = []i18n.Text{tKeySince}
 	case next == app.RangeSent:
 		rk = []i18n.Text{tKeySent}
+	case next == app.RangeTrunk:
+		rk = []i18n.Text{tKeyTrunk}
+	case m.inRange() && m.stackShown() != nil:
+		rk = []i18n.Text{tKeyLayerOnly}
 	case m.inRange():
 		rk = []i18n.Text{tKeyWholeRange}
 	}
@@ -590,7 +598,8 @@ func (m *Model) canLineComment() bool {
 	if theirs && m.ov.State != "open" {
 		return false
 	}
-	return !m.inRange()
+	// The diff from the trunk has the head's lines too: the layer's own take a draft.
+	return !m.inRange() || m.dview.rng.mode == app.RangeTrunk
 }
 
 // hintJoin is items in l as a keys' line (two spaces between).
@@ -747,7 +756,7 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 	if cursor || inCard {
 		mark = gl().Bar
 	}
-	var s string
+	var s, tail string
 	switch r.kind {
 	case rowLine:
 		nw := max(r.numW, 4)
@@ -779,6 +788,12 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 		}
 		nums := num(r.line.Old) + " " + num(r.line.New)
 		rest := sign + " " + expandTabs(r.line.Text)
+		// A layer's mark at the right end: the line's text is cut for it, never the mark
+		// (design-tui.md 5 章), unless the row is too narrow for both.
+		if mw := cellWidth(r.mark) + 1; r.mark != "" && w-mw > cellWidth(nums)+8 {
+			tail = " " + stDim.Render(r.mark)
+			w -= mw
+		}
 		if len(r.found) > 0 && w-1 > cellWidth(nums)+1 {
 			sep := style(" ")
 			if r.ranged {
@@ -807,6 +822,7 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 		}
 		s = t
 	}
+	s += tail
 	switch {
 	case cursor:
 		return stCursor.Render(mark) + s
@@ -890,6 +906,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	}
 	if s == "A" {
 		return m.askFromDiff()
+	}
+	if s == "b" {
+		return m.baseKey() // (restack.go: what the diff's warning of a lower layer changed says)
 	}
 	if s == "m" {
 		toggleRaw(m) // the frames' Markdown drawn or raw
@@ -1168,7 +1187,13 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	left := side == "LEFT"
 	// Since the last hand-off, the base's side is the head handed off; a comment goes on
 	// the change's diff (base…head), so the lines must be in one of its hunks too.
-	if m.sinceNarrowed() {
+	if m.dview.rng.mode == app.RangeTrunk {
+		// From the trunk: only the lines of the open layer's own diff, and no removed line
+		// (design-local.md 1 章; the base's side is the trunk's, not the layer's base).
+		if bad := m.trunkRefusal(f.Path, left, start, line); bad != "" {
+			return "", "", 0, 0, bad
+		}
+	} else if m.sinceNarrowed() {
 		if left {
 			return "", "", 0, 0, tDiffNoCommentRemoved.In(m.lang)
 		}

@@ -404,16 +404,23 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		}
 		return c.dashEnter(rows[cur])
 	case "b":
-		// The base GitHub changed (#367): the row's change opened with the screen to align
-		// it on top, as the overview's b opens it.
+		// The base GitHub changed (#367), or the row's layer is to be stacked again
+		// (stacked-prs design-tui.md 1 章): the row's change opened with what the overview's
+		// b opens on top (baseKey decides, on the change as read then).
 		if len(rows) == 0 || rows[cur].IsGroup() {
 			return nil
 		}
-		if dashBaseMoved(c.lang, stackReal(rows[cur])) == "" {
-			c.setStatus(tAlignNothing.In(c.lang))
+		switch r := stackReal(rows[cur]); {
+		case dashBaseMoved(c.lang, r) != "":
+		case r.Stack != nil && r.Stack.Next.Kind == readmodel.NextFixBase:
+			c.setStatus(baseFixLine(c.lang, r.Stack))
+			return nil
+		case r.Stack != nil && r.Stack.Restack != nil && r.ChangeID != "":
+		default:
+			c.setStatus(tBaseNothing.In(c.lang))
 			return nil
 		}
-		c.enterThen = func(m *Model) tea.Cmd { return m.alignKey() }
+		c.enterThen = func(m *Model) tea.Cmd { return m.baseKey() }
 		cmd := c.dashEnterOn(rows[cur], tabOverview)
 		if cmd == nil {
 			c.enterThen = nil

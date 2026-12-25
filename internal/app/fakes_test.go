@@ -118,6 +118,9 @@ type fakeGit struct {
 
 	diff    []anchor.File
 	diffErr error
+	// blames are Blame's answers by path, blameRuns those read.
+	blames    map[string][]string
+	blameRuns int
 }
 
 // The repository the use cases' tests start from: origin is github.com/octo/hello.
@@ -392,6 +395,15 @@ func (g *fakeGit) Diff(context.Context, string, string) ([]anchor.File, error) {
 	return g.diff, g.diffErr
 }
 
+// Blame is what the test set for the path (blames), counted.
+func (g *fakeGit) Blame(_ context.Context, _, _, path string) ([]string, error) {
+	g.call()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.blameRuns++
+	return g.blames[path], nil
+}
+
 func (g *fakeGit) PushURL(context.Context, string, string, string) (string, error) {
 	g.call()
 	g.mu.Lock()
@@ -474,15 +486,19 @@ type fakeRemote struct {
 	branchErr map[string]error // RemoteBranch's answer for a branch (setBranchErr)
 	commits   map[string]bool  // the commits GitHub has (CommitExists; addCommit)
 	commitErr error            // CommitExists's error
-	repoID    string
-	branches  map[string]string // the remote's branches
-	pulls     []fakePull        // oldest first
-	seen      outbox.Seen       // what Look and LookReview see
-	calls     map[string]int
-	pushes    []outbox.PushPayload
-	creates   []outbox.Op
-	tokens    []string   // the markers the last create was given
-	ensuredOp *outbox.Op // the body the last EnsurePending was given
+	// headPulls are HeadPulls's answers by branch (none: no pull request from it),
+	// headPullsErr its error.
+	headPulls    map[string]review.HeadPulls
+	headPullsErr error
+	repoID       string
+	branches     map[string]string // the remote's branches
+	pulls        []fakePull        // oldest first
+	seen         outbox.Seen       // what Look and LookReview see
+	calls        map[string]int
+	pushes       []outbox.PushPayload
+	creates      []outbox.Op
+	tokens       []string   // the markers the last create was given
+	ensuredOp    *outbox.Op // the body the last EnsurePending was given
 
 	hooks map[string]func(o outbox.Op) (outbox.Report, bool) // by method (Push: o.Push)
 	find  func(o outbox.Op, tokens []string, firstSent time.Time) (outbox.Lookup, bool)
@@ -632,6 +648,13 @@ func (r *fakeRemote) CommitExists(_ context.Context, _, _, oid string) (bool, er
 		return false, r.commitErr
 	}
 	return r.commits[oid], nil
+}
+
+func (r *fakeRemote) HeadPulls(_ context.Context, _, _, branch string) (review.HeadPulls, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.count("HeadPulls")
+	return r.headPulls[branch], r.headPullsErr
 }
 
 // setBranchErr makes RemoteBranch of branch fail with err (nil: answer again).

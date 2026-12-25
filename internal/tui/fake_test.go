@@ -46,6 +46,11 @@ type fakeQuery struct {
 	version atomic.Int64
 	// refsCalls counts fakeReview.SetRefs's calls.
 	refsCalls int
+	// restackEdit changes what Restack gives (restack_test.go), restackErr is its error,
+	// restackReads its reads counted.
+	restackEdit  func(*readmodel.Restack)
+	restackErr   error
+	restackReads int
 	// codes are what OriginCode and HeadCode give, codeErr their error, codeReads their
 	// reads counted (fakeQuery.code).
 	codes     map[string]readmodel.OriginCode
@@ -86,6 +91,12 @@ type fakeChange struct {
 
 	// synced is the pull request on fakeHub as the last sync read it (nil before).
 	synced *fakegithub.ReviewData
+
+	// trunk is the diff from the trunk (DiffRange's range trunk), marks what StackMarks
+	// gives by "<range>/<path>", marksReads those asked for, in order (diff_stack_test.go).
+	trunk      *readmodel.Diff
+	marks      map[string]readmodel.StackMarks
+	marksReads []string
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {

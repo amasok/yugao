@@ -28,6 +28,7 @@ var (
 	tBadOID       = i18n.New("oid が正しくありません", "the oid is not valid")
 	tBadPath      = i18n.New("パスが正しくありません", "the path is not valid")
 	tCatFileSize  = i18n.New("git cat-file -s の出力を読めません", "cannot read the output of git cat-file -s")
+	tBlameLine    = i18n.New("git blame の出力を読めません", "cannot read the output of git blame")
 
 	// repo.go
 	tBare          = i18n.New("bare のリポジトリです。worktree の中で開いてください", "this is a bare repository; open it inside a worktree")

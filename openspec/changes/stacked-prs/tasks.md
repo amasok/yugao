@@ -67,22 +67,22 @@
 
 ## 5. 差分 (design-local.md 1 章、design-tui.md 5 章)
 
-- [ ] 5.1 `internal/app/diff.go`: 範囲 `RangeTrunk` (`DiffRange`・`rangeFrom`)。`internal/gitrepo`: ファイル 1 つの blame を読む関数 (確かめた設定で動かす。出力の大きさの上限)
-- [ ] 5.2 `internal/app/stack_marks.go`: `↑ #n` (上の段の差分との対応) と `#n` (コミット → 段)。ずれているときは印を出さない
-- [ ] 5.3 `internal/tui/rangeview.go` (`nextRange`・`cycleRange`)・`diff.go`・`diff_rows.go` (`rowMaker.rows`): 見出しの範囲、行の右の印、ファイルの一覧の印、コメントを断る行。裏の読み込みは `internal/tui/late` (新しい `…Msg` を `late_msgs_test.go` の表に)
-- [ ] 5.4 `J`/`K` で同じ行へ (対応する行が無いときの落ち着き先)
-- [ ] 5.5 テスト: カンプの 3 枚 (diff・diff-upper・diff-all)。下が変わっているときは印が出ず、見出しに注意が出る。main から全部で、ほかの段の行と消えた行にコメントできない。印が遅れて届いてもカーソルが動かない
+- [x] 5.1 `internal/app/diff.go`: 範囲 `RangeTrunk` (`DiffRange`・`rangeFrom`)。`internal/gitrepo`: ファイル 1 つの blame を読む関数 (確かめた設定で動かす。出力の大きさの上限)
+- [x] 5.2 `internal/app/stack_marks.go`: `↑ #n` (上の段の差分との対応) と `#n` (コミット → 段)。ずれているときは印を出さない
+- [x] 5.3 `internal/tui/rangeview.go` (`nextRange`・`cycleRange`)・`diff.go`・`diff_rows.go` (`rowMaker.rows`): 見出しの範囲、行の右の印、ファイルの一覧の印、コメントを断る行。裏の読み込みは `internal/tui/late` (新しい `…Msg` を `late_msgs_test.go` の表に)
+- [x] 5.4 `J`/`K` で同じ行へ (対応する行が無いときの落ち着き先)
+- [x] 5.5 テスト: カンプの 3 枚 (diff・diff-upper・diff-all)。下が変わっているときは印が出ず、見出しに注意が出る。main から全部で、ほかの段の行と消えた行にコメントできない。印が遅れて届いてもカーソルが動かない
 
 終わり: カンプと照合済み。印の計算は、開いているファイルの分しか git を呼ばない (呼び出しの数をテストで数える)。
 
 ## 6. 積み直しの画面と merge の守り (design-tui.md 7 章、design-local.md 2 章)
 
-- [ ] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料: remote の名前・載せる先・`under_oid`・GitHub にある oid)。コマンドの文字列は `CheckBranch`・`ValidOID`・remote の名前の検査を通った値だけで作り、引用する
-- [ ] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分け (design-tui.md 1 章の 5 つ)
-- [ ] 6.3 CLI・MCP: 変更の `stack.restack` (わけ・段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
-- [ ] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。`fix_base` を「次」に。偽の GitHub にも
-- [ ] 6.5 `docs/design/adr/0102-one-fix-one-commit.md` に、積み直しの扱いを書き足す
-- [ ] 6.6 テスト: わけの 5 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
+- [x] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料: remote の名前・載せる先・`under_oid`・GitHub にある oid)。コマンドの文字列は `CheckBranch`・`ValidOID`・remote の名前の検査を通った値だけで作り、引用する
+- [x] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分け (design-tui.md 1 章の 5 つ)
+- [x] 6.3 CLI・MCP: 変更の `stack.restack` (わけ・段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
+- [x] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。`fix_base` を「次」に。偽の GitHub にも
+- [x] 6.5 `docs/design/adr/0102-one-fix-one-commit.md` に、積み直しの扱いを書き足す
+- [x] 6.6 テスト: わけの 5 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
 
 終わり: カンプ (restack) と照合済み。yugao が rebase・push を 1 度も動かさない (git の呼び出しをテストで見る)。
 

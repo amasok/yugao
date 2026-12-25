@@ -98,6 +98,8 @@ func (k *rowMaker) notes(wide int) []row {
 	if sd.Note != "" {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
 	}
+	// A layer of a stack: that the lower layer changed, what the diff from the trunk has.
+	rows = append(rows, m.stackNotes()...)
 	if wide > 0 {
 		text := tDiffPRWide.N(m.lang, wide, wide)
 		if beforePR(m.ov) {
@@ -161,11 +163,13 @@ func (k *rowMaker) group(id, title string, ths []readmodel.Thread) []row {
 // the threads put there, by id.
 func (k *rowMaker) hunks(lt *lineThreads) (body [][]row, placed map[string]bool) {
 	placed = map[string]bool{}
+	marks := k.m.marksOf(k.f) // (nil until they are read: the rows are made again then)
 	for hi, h := range k.f.Hunks {
 		hr := []row{{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}}
 		for li, l := range h.Lines {
 			r := row{kind: rowLine, hunk: hi, line: l, lineAt: li, numW: k.numW}
 			r.rangeShape, r.ranged = lt.ranged(l)
+			r.mark = k.m.lineMark(marks, l)
 			hr = append(hr, r)
 			for _, th := range lt.under(l) {
 				if !placed[th.ID] {
