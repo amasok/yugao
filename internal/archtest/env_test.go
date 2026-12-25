@@ -511,6 +511,7 @@ var serialTests = map[string]map[string]string{
 		"TestHandOffStatusGoesByValue":                      "i18n.SetDefaultForTests: the hand-off in English",
 		// The glyphs in use are the process's (one terminal, #208).
 		"TestASCIIGlyphsMainScreens":          "useASCIIGlyphs: the process's set of glyphs",
+		"TestAttackSetBaseScreenSizesASCII":   "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIMarksColours":               "useASCIIGlyphs: the process's set of glyphs (#363)",
 		"TestLocalColumnsAlign":               "useASCIIGlyphs: the process's set of glyphs",
 		"TestDashStackShapes":                 "useASCIIGlyphs: the process's set of glyphs",
