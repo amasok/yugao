@@ -107,6 +107,8 @@ var keyRoots2 = []struct {
 	{"sendAllView.key", &sendAllView{}, nil},
 	{"editView.key", &editView{}, nil},
 	{"linkView.key", &linkView{}, nil},
+	{"linkPickView.key", &linkPickView{}, nil},
+	{"linkedView.key", &linkedView{}, nil},
 	{"mergeView.key", &mergeView{}, nil},
 	{"ffView.key", &ffView{}, nil},
 	{"groupView.key", &groupView{}, nil},

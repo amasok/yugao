@@ -421,6 +421,9 @@ type ChangeSummary struct {
 	// LinkProposal is the change's proposal of linking it to the user's own pull request,
 	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
+	// AutoLinked: the change was linked to its pull request without asking (nil: it was not,
+	// or it has none). The user's screens only.
+	AutoLinked *AutoLinked `json:"-"`
 	// Refs are the change's references outside with a value, by key (#216,
 	// openspec/changes/archive/2026-12-18-change-refs design.md 4 章); none when there are none. RefsBy is who
 	// wrote each key, user or agent: the keys with a value, and the keys the user cleared

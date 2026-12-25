@@ -81,10 +81,6 @@ type (
 		h   app.HeadRelation
 		err error
 	}
-	findLinkMsg struct {
-		err error
-		late.Reply[lateSpot, app.LinkCandidate]
-	}
 	candidatesMsg struct {
 		err error
 		late.Reply[lateSpot, []review.OpenPR]
@@ -105,6 +101,10 @@ type (
 		made   bool
 		err    error
 		late.Reply[startPlace, string]
+		// in is what was asked for, and place where: with Auto, the question of one not sure
+		// comes there.
+		in    app.StartMineInput
+		place startPlace
 	}
 	// startPlace is where the user was when a start began.
 	startPlace struct {
@@ -1101,24 +1101,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	case "b":
 		return m.baseKey(), true // (restack.go: the base to align, or the layers to stack again)
 	case "B":
-		if m.opt.Sync == nil {
-			return nil, true
-		}
-		// An agent's proposal waits: B is its confirmation screen (link_pr), not the
-		// search of the head's pull request (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1.1).
-		if m.linkProposed() {
-			return m.prepareLink(), true
-		}
-		if !(ov.State == "open" || (published && ov.GH != nil && ov.GH.LinkUnverified)) {
-			m.setStatus(tGhLinkOnly.In(m.lang))
-			return nil, true
-		}
-		m.setStatus(tGhSearching.In(m.lang))
-		id, sy, at := ov.ID, m.opt.Sync, m.spot()
-		return func() tea.Msg {
-			cand, err := sy.FindLink(m.ctx, me, id)
-			return findLinkMsg{err: err, Reply: late.Of(at, cand)}
-		}, true
+		return m.linkKey(), true // (link_pick.go)
 	case "X":
 		if !published {
 			return nil, false
@@ -1179,24 +1162,6 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	return nil, false
-}
-
-func (m *Model) gotFindLink(c app.LinkCandidate) tea.Cmd {
-	m.status = ""
-	// The repository first: its names come from the store, which a sandbox can write
-	// (design.md 2.5).
-	text := tGhLinkAsk.F(m.lang, termsafe.Visible(c.Repo), c.PR.Number, termsafe.String(c.PR.Title), c.PR.Head, c.PR.Base)
-	if c.PR.AuthorLogin != "" {
-		text = tGhLinkAskBy.F(m.lang, termsafe.Visible(c.Repo), c.PR.Number, termsafe.String(c.PR.Title), c.PR.Head, c.PR.Base, c.PR.AuthorLogin)
-	}
-	sy := m.opt.Sync
-	m.ask(text, func() tea.Cmd {
-		return m.track(func() tea.Msg {
-			res, err := sy.LinkPR(m.ctx, me, c)
-			return syncMsg{id: string(c.ChangeID), res: res, err: err, manual: true}
-		})
-	})
-	return nil
 }
 
 // startFromPR is N: the open pull requests to start from.
@@ -1260,20 +1225,26 @@ func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 // startMine starts the review of the viewer's own pull request number (head into base),
 // read again from GitHub by its head and base, in the screen gone into: it is started
 // only when it is still open, the viewer's, linked to no change and its branch is here
-// (app.Sync.StartMine, user:tui). expect is the registration's owner/name.
-func (m *Model) startMine(number int, head, base, expect string) tea.Cmd {
+// (app.Sync.StartMine, user:tui). expect is the registration's owner/name. With Auto the
+// user was not asked: gotMineStarted asks when it is not sure to be the branch's.
+func (m *Model) startMine(in app.StartMineInput) tea.Cmd {
 	sy := m.opt.Sync
 	if sy == nil {
 		m.setErr(app.ErrNoTheirs)
 		return nil
 	}
-	m.setStatus(tMineChecking.F(m.lang, number))
-	in := app.StartMineInput{Number: number, Head: head, Base: base, Expect: expect}
+	m.setStatus(tMineChecking.F(m.lang, in.Number))
 	at := m.startPlace()
 	return m.track(func() tea.Msg {
 		c, _, err := sy.StartMine(m.ctx, me, in)
-		msg := mineStartedMsg(startedOf(at, c, err))
-		msg.number = number
+		var miss *app.AutoLinkMissError
+		if in.Auto && errors.As(err, &miss) && slices.Contains(miss.Misses, review.MissLinkedElsewhere) {
+			// A change has it: which one is said without the question.
+			in.Auto = false
+			c, _, err = sy.StartMine(m.ctx, me, in)
+		}
+		s := startedOf(at, c, err)
+		msg := mineStartedMsg{number: in.Number, made: s.made, err: s.err, Reply: s.Reply, in: in, place: at}
 		var ms *app.MineStartError
 		var ex *app.ExistsError
 		switch {
@@ -1289,7 +1260,20 @@ func (m *Model) startMine(number int, head, base, expect string) tea.Cmd {
 func (m *Model) gotMineStarted(msg mineStartedMsg) tea.Cmd {
 	var ms *app.MineStartError
 	var ex *app.ExistsError
+	var miss *app.AutoLinkMissError
 	switch {
+	case msg.in.Auto && errors.As(msg.err, &miss):
+		if m.startPlace() != msg.place {
+			m.setErr(msg.err)
+			return nil
+		}
+		in := msg.in
+		in.Auto = false
+		m.status = ""
+		return m.askLate(func() tea.Cmd {
+			m.ask(tMineAutoAsk.F(m.lang, in.Number, missWords(m.lang, miss.Misses)), func() tea.Cmd { return m.startMine(in) })
+			return nil
+		})
 	case errors.As(msg.err, &ms) && ms.Reason == app.MineLinked && ms.ID != "":
 		// Linked meanwhile: that change is opened.
 		m.setStatus(tMineLinkedOpen.F(m.lang, msg.number))
@@ -1303,7 +1287,7 @@ func (m *Model) gotMineStarted(msg mineStartedMsg) tea.Cmd {
 		cmd, _ := m.openStarted(msg.Reply)
 		return cmd
 	}
-	return m.gotStarted(startedMsg(msg))
+	return m.gotStarted(startedMsg{number: msg.number, made: msg.made, err: msg.err, Reply: msg.Reply})
 }
 
 // pickKey handles N's choice.

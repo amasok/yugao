@@ -75,33 +75,23 @@ func TestCrossMineSectionNotShownBeforeOthersRead(t *testing.T) {
 func TestCrossMineEnterAsksAndNDoesNothing(t *testing.T) {
 	t.Parallel()
 	c := mineModel(CrossOptions{})
-	moveTo(t, c, "n\x00api\x009")
+	// A repository with no store is asked about: its making is said.
+	moveTo(t, c, "n\x00web\x0041")
 	crossPress(c, "enter")
-	if c.mineAsk == nil || c.mineAsk.create || c.mineAsk.expect != "acme/api" {
+	if c.mineAsk == nil || !c.mineAsk.create || c.mineAsk.expect != "acme/web" {
 		t.Fatalf("mineAsk = %+v", c.mineAsk)
 	}
 	s := crossScreen(c)
-	for _, want := range []string{"api の PR #9「First import」のレビューを始めますか", "head  import", "base  main",
-		"GitHub で PR を読み直してから始め、取り込みます。GitHub には書きません。", "y で始めて api の画面に入る ・ n やめる"} {
+	for _, want := range []string{"web の PR #41「Fix sync retry」のレビューを始めますか", "head  fix-sync", "base  develop",
+		"web に yugao のデータを作ります (.git/yugao)",
+		"GitHub で PR を読み直してから始め、取り込みます。GitHub には書きません。", "y で始めて web の画面に入る ・ n やめる"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "データを作ります") {
-		t.Errorf("a store is made for a repository that has one:\n%s", s)
-	}
 	cmd := c.key(keyMsg("n"))
 	if cmd != nil || c.mineAsk != nil || c.opening != "" || c.waitIn != nil || c.status != "やめました" {
 		t.Errorf("n: cmd=%v ask=%v opening=%q wait=%v status=%q", cmd != nil, c.mineAsk, c.opening, c.waitIn, c.status)
-	}
-	// A repository with no store: its making is said.
-	moveTo(t, c, "n\x00web\x0041")
-	crossPress(c, "enter")
-	if c.mineAsk == nil || !c.mineAsk.create {
-		t.Fatalf("mineAsk = %+v", c.mineAsk)
-	}
-	if s = crossScreen(c); !strings.Contains(s, "web に yugao のデータを作ります (.git/yugao)") || !strings.Contains(s, "base  develop") {
-		t.Errorf("no data confirmation:\n%s", s)
 	}
 }
 
@@ -152,14 +142,10 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 	c := mineModel(CrossOptions{})
 	c.syncBusy = true
 	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "enter")
-	if c.mineAsk == nil {
-		t.Fatalf("no confirmation:\n%s", crossScreen(c))
-	}
-	if cmd := c.key(keyMsg("y")); cmd != nil {
+	if cmd := c.key(keyMsg("enter")); cmd != nil {
 		t.Fatalf("went in at once while syncing")
 	}
-	if c.waitIn == nil || c.waitIn.mine != 9 || c.waitIn.head != "import" || c.waitIn.base != "main" || c.waitIn.expect != "acme/api" || !strings.Contains(c.opening, "api を開いています") {
+	if c.waitIn == nil || c.waitIn.mine != 9 || !c.waitIn.auto || c.waitIn.head != "import" || c.waitIn.base != "main" || c.waitIn.expect != "acme/api" || !strings.Contains(c.opening, "api を開いています") {
 		t.Fatalf("waitIn = %+v opening = %q", c.waitIn, c.opening)
 	}
 	// Another enter (and any key) does nothing while going in.
@@ -361,10 +347,11 @@ func noGitHubMutations(t *testing.T, fake *fakegithub.Server) {
 	}
 }
 
+// countFindPullRequests are the searches of the pull requests to start from or to link.
 func countFindPullRequests(fake *fakegithub.Server, from int) int {
 	n := 0
 	for _, q := range fake.Queries()[from:] {
-		if q.Operation == "FindPullRequests" {
+		if q.Operation == "FindPullRequests" || q.Operation == "OpenPullsOfHead" {
 			n++
 		}
 	}
@@ -392,28 +379,10 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	r.key("2") // section 2: my pull requests
 	r.waitFor("Start from cross")
 
-	r.key("enter")
-	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
-	if strings.Contains(r.screen(), "データを作ります") {
-		t.Errorf("unexpected store creation notice:\n%s", r.screen())
-	}
-
-	// n cancels: nothing created, no FindPullRequests query sent.
-	before := len(e.fake.Queries())
-	r.key("n")
-	r.waitFor("やめました")
-	if countFindPullRequests(e.fake, before) != 0 {
-		t.Error("FindPullRequests was called after n")
-	}
+	// enter starts it as user:tui without a question (it is sure to be the branch's), opens
+	// the overview, and esc back hides it from 自分の PR.
 	db := filepath.Join(e.repo.Dir, ".git", "yugao", "yugao.db")
-	if by := createdBy(t, db, "feat/y"); !strings.HasPrefix(by, "none") {
-		t.Fatalf("created_by after n = %s", by)
-	}
-
-	// enter then y starts as user:tui, opens overview, and esc back hides it from 自分の PR.
 	r.key("enter")
-	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
-	r.key("y")
 	r.waitFor("PR #2 から始めました")
 	r.waitFor("feat/y → main")
 	r.waitFor("GitHub ─ 取り込んだ")
@@ -425,6 +394,54 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	// esc on the overview gone into from the dashboard goes straight back to it.
 	r.key("esc")
 	r.waitFor("yugao ─ ダッシュボード")
+}
+
+// One that is not sure to be the branch's (another commit here) is asked about in the
+// repository's screen, with why: n starts nothing, y starts it.
+func TestCrossMineEndToEndAsksWhenNotSure(t *testing.T) {
+	t.Parallel()
+	e := newMineEnv(t, "repo", "octo", "hello", true)
+	e.repo.Feature("feat/y", "b.go", "b\n")
+	e.register(t, "repo", "octo/hello")
+	e.others.Repo("octo", "hello", fakegithub.OtherPR{
+		Number: 2, Title: "Pushed elsewhere", Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC(),
+	})
+	pr := e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Pushed elsewhere"})
+	e.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = e.repo.OID("main") })
+	db := filepath.Join(e.repo.Dir, ".git", "yugao", "yugao.db")
+
+	opt, clk := e.mineOptions(), newAheadClock(nil)
+	enter := opt.Enter
+	opt.Now = clk.Now
+	opt.Enter = func(ctx context.Context, name string, migrate bool, from int) (Options, func() error, error) {
+		o, done, err := enter(ctx, name, migrate, from)
+		o.Now = clk.Now
+		return o, done, err
+	}
+	r := startOn(t, NewCross(context.Background(), opt), clk)
+	r.waitFor("yugao ─ ダッシュボード")
+	r.key("g")
+	r.key("2")
+	r.waitFor("Pushed elsewhere")
+	const asked = "PR #2 は、手元と GitHub のコミットが違うので自動ではつなぎません"
+	r.key("enter")
+	r.waitFor(asked)
+	r.key("n")
+	r.waitFor("やめました")
+	if by := createdBy(t, db, "feat/y"); !strings.HasPrefix(by, "none") {
+		t.Fatalf("created_by after n = %s", by)
+	}
+	r.key("esc")
+	r.waitFor("yugao ─ ダッシュボード")
+	r.key("enter")
+	r.waitFor(asked)
+	r.yAgain()
+	r.waitFor("feat/y → main")
+	r.waitFor("PR #2 から始めました")
+	if by := createdBy(t, db, "feat/y"); by != string(actor.UserTUI) {
+		t.Errorf("created_by = %s", by)
+	}
+	noGitHubMutations(t, e.fake)
 }
 
 func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
@@ -514,12 +531,8 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-		crossPress(c, "enter")
-		if c.mineAsk == nil {
-			t.Fatalf("no confirmation:\n%s", crossScreen(c))
-		}
 
-		// Another process links PR #2 after confirmation opened.
+		// Another process links PR #2 after the view read it.
 		s, err := wire.Open(context.Background(), e.repo.Dir, wire.WithGitHubClient(e.client), wire.WithWriteGap(time.Millisecond), wire.WithEnv(e.env))
 		if err != nil {
 			t.Fatal(err)
@@ -532,7 +545,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		crossPress(c, "y")
+		crossPress(c, "enter")
 		if c.inner == nil || c.inner.changeID != string(linked.ID) || !strings.Contains(crossScreen(c), "もう yugao の変更に結ばれています") {
 			t.Errorf("inner=%v screen:\n%s", c.inner, crossScreen(c))
 		}
@@ -552,9 +565,8 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-		crossPress(c, "enter")
 		e.pulls.SetState(2, "CLOSED")
-		crossPress(c, "y")
+		crossPress(c, "enter")
 		if !strings.Contains(crossScreen(c), "PR #2 は開いていません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
 		}
@@ -577,10 +589,10 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-		crossPress(c, "enter")
 		e.pulls.SetState(2, "CLOSED")
 		e.pulls.Add(fakegithub.PR{Number: 9, Head: "feat/y", Base: "main", Title: "New PR"})
-		crossPress(c, "y")
+		e.pulls.EditReview(9, func(d *fakegithub.ReviewData) { d.HeadOID = e.repo.OID("feat/y") })
+		crossPress(c, "enter")
 		if !strings.Contains(crossScreen(c), "PR #2 が変わりました。N で選び直してください") {
 			t.Errorf("screen:\n%s", crossScreen(c))
 		}
@@ -596,13 +608,14 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 			Number: 5, Title: "Remote only", Head: "remote-only", Base: "main", Author: "me", UpdatedAt: time.Now().UTC(),
 		})
 		e.pulls.Add(fakegithub.PR{Number: 5, Head: "remote-only", Base: "main", Title: "Remote only"})
+		e.pulls.EditReview(5, func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("a", 40) })
 
 		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
 		moveTo(t, c, "n\x00"+e.repo.Dir+"\x005")
-		crossPress(c, "enter", "y")
+		crossPress(c, "enter")
 		if !strings.Contains(crossScreen(c), "手元に remote-only のブランチがありません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
 		}
@@ -648,7 +661,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pump(c, c.readOthers(true), 5*time.Second)
 		before := len(e.fake.Queries())
 		moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-		crossPress(c, "enter", "y")
+		crossPress(c, "enter")
 		if !strings.Contains(crossScreen(c), "このリポジトリは登録の other/wrong と違うので始めません") {
 			t.Errorf("screen:\n%s", crossScreen(c))
 		}
@@ -683,7 +696,7 @@ func TestCrossMineEndToEndOldPRWhen60Open(t *testing.T) {
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
 	moveTo(t, c, "n\x00"+e.repo.Dir+"\x001")
-	crossPress(c, "enter", "y")
+	crossPress(c, "enter")
 	if c.inner == nil || c.inner.changeID == "" || !strings.Contains(crossScreen(c), "PR #1 から始めました") {
 		t.Errorf("failed to start old PR:\n%s", crossScreen(c))
 	}
@@ -715,7 +728,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	gateClient := &http.Client{Transport: rtFunc(func(req *http.Request) (*http.Response, error) {
 		body, _ := io.ReadAll(req.Body)
 		req.Body = io.NopCloser(strings.NewReader(string(body)))
-		if strings.Contains(string(body), "FindPullRequests") {
+		if strings.Contains(string(body), "OpenPullsOfHead") {
 			select {
 			case <-entered:
 			default:
@@ -747,13 +760,12 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
 	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-	crossPress(c, "enter")
-	_, cmd := c.Update(keyMsg("y"))
+	_, cmd := c.Update(keyMsg("enter"))
 	_, inCmd := c.Update(cmd())
 	if c.inner == nil || c.inner.inflight == 0 {
 		t.Fatalf("expected inflight startMine in inner screen: inner=%v", c.inner)
 	}
-	// Run the inner batch commands concurrently so startMine blocks on FindPullRequests.
+	// Run the inner batch commands concurrently so startMine blocks on OpenPullsOfHead.
 	gen := c.gen
 	batch := readOf(inCmd().(innerMsg)).(tea.BatchMsg)
 	startDone := make(chan tea.Msg, len(batch))

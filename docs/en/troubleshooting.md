@@ -57,7 +57,7 @@ The message is "not a GitHub repository". A PR cannot be opened unless the remot
 
 ### "The PR link cannot be confirmed"
 
-The message is "the link to the PR cannot be verified; link it again with B on the overview". The signature on the link between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes linked on another computer, and changes whose DB was rewritten. `B` on the overview looks for an open PR with the same head and base branches and links it again ([Linking an existing PR](tui.md#linking-an-existing-pr-b-and-starting-from-a-pr-n)).
+The message is "the link to the PR cannot be verified; link it again with B on the overview". The signature on the link between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes linked on another computer, and changes whose DB was rewritten. `B` on the overview lists the open PRs of the head for you to choose and link again (such a change is not linked automatically) ([Linking an existing PR](tui.md#linking-an-existing-pr-b-and-starting-from-a-pr-n)).
 
 ### Pulling in pauses or is refused
 

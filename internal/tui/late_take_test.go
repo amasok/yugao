@@ -73,6 +73,10 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 			msg:   func(at crossTicket) tea.Msg { return late.Of(at, ownSynced{err: err}) },
 			took:  said,
 			after: func(c *CrossModel) bool { return !c.syncBusy }},
+		{name: "crossLinkMsg", set: func(c *CrossModel) { c.linkBusy = true },
+			msg:   func(at crossTicket) tea.Msg { return late.Of(at, crossLinked{repo: "api", linked: 1}) },
+			took:  func(c *CrossModel) bool { return c.status == tAutoLinkedN.N(c.lang, 1, 1) },
+			after: func(c *CrossModel) bool { return !c.linkBusy }},
 		{name: "plannedMsg", set: func(c *CrossModel) { c.planBusy, c.planned = true, &readmodel.StatusPlanned{} },
 			msg: func(at crossTicket) tea.Msg { return late.Of(at, plannedRead{}) },
 			// No folder has a place here: taken, what was shown is taken away.

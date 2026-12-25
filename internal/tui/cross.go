@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -61,6 +62,11 @@ type CrossOptions struct {
 	// version, never made nor migrated, with Review and Query only (nil: the preview shows
 	// the counts only). close closes its store.
 	Peek func(ctx context.Context, name string) (opt Options, close func() error, err error)
+	// AutoLink looks at the changes ids of the registered repository name, and links those
+	// whose pull request is sure to be theirs (app.Sync.AutoLink; its store is opened
+	// without migrating it), giving how many it linked: nothing is asked, and what fails is
+	// not said (nil: never; cross_auto_link.go).
+	AutoLink func(ctx context.Context, by actor.Actor, name string, ids []string) int
 	// Stamp is a repository's store's size and time (by Lstat): a store is read again
 	// when its stamp changed (nil: never).
 	Stamp func(name string) string
@@ -236,6 +242,8 @@ type CrossModel struct {
 	othWait     bool // the last reading of the others' pull requests met GitHub's limit
 	othAgain    bool // the registration changed while the others' pull requests were read
 	syncBusy    bool
+	linkBusy    bool                 // changes are looked at to link them (cross_auto_link.go)
+	linkLooks   map[string]crossLook // the changes looked at, by registration key and id
 	// The planned branches (cross_planned.go): nil before the first reading and when the
 	// folder has no worktrees' place.
 	planned   *readmodel.StatusPlanned
@@ -413,6 +421,8 @@ type enterReq struct {
 	// in; expect is the registration's owner/name it was read of.
 	mine       int
 	head, base string
+	// auto: the user was not asked about it (app.StartMineInput.Auto).
+	auto bool
 	// fresh: the repository has no store; it is made (CrossOptions.Create).
 	fresh bool
 	// wt is the worktree of a bare repository to go in by (CrossOptions.EnterWorktree):
@@ -764,7 +774,9 @@ func (c *CrossModel) syncOwn(force bool) tea.Cmd {
 }
 
 // idle reports whether none of the view's work that opens a store runs.
-func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy && !c.planBusy }
+func (c *CrossModel) idle() bool {
+	return len(c.peeking) == 0 && !c.syncBusy && !c.planBusy && !c.linkBusy
+}
 
 func (c *CrossModel) setStatus(s string) { c.status, c.isErr = s, false }
 
@@ -1010,6 +1022,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			c.clamp()
 		}
 		return c, c.next()
+	case crossLinkMsg:
+		return c, c.gotCrossLinked(msg)
 	case crossSyncMsg:
 		c.syncBusy = false
 		done, ok := msg.Take(c.slot())
@@ -1136,7 +1150,7 @@ func (c *CrossModel) next() tea.Cmd {
 	if a := c.auto; a != nil && a.running && a.waiting && c.idle() {
 		return c.autoNext()
 	}
-	return c.startPeeks()
+	return tea.Batch(c.startPeeks(), c.autoLinkMine())
 }
 
 // watch reads again the repositories whose stores' stamps changed (design.md 8.3).
@@ -1330,7 +1344,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	case msg.req.plan != nil:
 		cmds = append(cmds, in.startPlannedOn(msg.req.plan.Head, msg.req.planBase, msg.req.planLower))
 	case msg.req.mine > 0:
-		cmds = append(cmds, in.startMine(msg.req.mine, msg.req.head, msg.req.base, msg.req.expect))
+		cmds = append(cmds, in.startMine(msg.req.startMine()))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }

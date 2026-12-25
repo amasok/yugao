@@ -33,6 +33,10 @@ type StartMineInput struct {
 	// Expect is the registered owner/name the pull request was read of: the repository
 	// must be that one ("" none).
 	Expect string
+	// Auto: the user only opened it, and was not asked: it is started only when every
+	// condition of linking without asking holds (*AutoLinkMissError when not;
+	// openspec/changes/send-all design-link.md 1 章).
+	Auto bool
 }
 
 // MineStartError is why a review was not started from a pull request of the viewer.
@@ -92,6 +96,12 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	if in.Expect != "" && !strings.EqualFold(owner+"/"+name, in.Expect) {
 		return fail(&MineStartError{Reason: MineOtherRepo, Number: in.Number, Head: in.Head, Repo: in.Expect})
 	}
+	if in.Auto {
+		if err := actor.Check(by, actor.OpAutoLink); err != nil {
+			return fail(err)
+		}
+		return s.startMineAuto(ctx, by, in, owner, name)
+	}
 	expect := in.Expect
 	if expect == "" {
 		expect = owner + "/" + name
@@ -137,5 +147,5 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	}
 	// A live change of the head that is not linked to this pull request is an ExistsError
 	// (the caller opens it).
-	return s.startFromPR(ctx, by, *pr, onlyRepo(expect))
+	return s.startFromPR(ctx, by, *pr, onlyRepo(expect), nil)
 }

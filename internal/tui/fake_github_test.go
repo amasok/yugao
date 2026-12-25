@@ -247,7 +247,7 @@ var errBadPRHead = errors.New("GitHub の PR の head が読めません")
 
 // fakeSync is Options.Sync on a fakeHub.
 type fakeSync struct {
-	Syncer
+	noAutoLink
 	h *fakeHub
 }
 

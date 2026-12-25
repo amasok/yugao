@@ -134,6 +134,9 @@ func (lv *linkView) all(m *Model, w int) []string {
 	}
 	out = append(out, cut(label(tLinkAuthor.In(l), tLinkAuthorLine.F(l, author, oneLine(pv.Viewer))), w))
 	out = append(out, cut(label(tLinkProposal.In(l), tLinkProposedBy.F(l, oneLine(pv.ProposedBy), pv.ProposedAt.Local().Format("2006-01-02 15:04"))), w))
+	if pv.Undone {
+		out = append(out, stWarn.Render(cut(label("", tLinkUndone.In(l)), w)))
+	}
 	out = append(out, "")
 	out = append(out, wrap(tLinkNothingSent.F(l, pv.Number), "  ", w)...)
 	return out
@@ -173,6 +176,13 @@ func (lv *linkView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "d":
 		return m.discardLink(lv)
+	case "B":
+		// The proposal does not open: the head's pull requests, to choose one of.
+		if lv.reasons == nil || m.opt.Sync == nil || m.ov == nil {
+			return nil
+		}
+		m.pop()
+		return m.findLink()
 	case "y":
 		return m.confirmYes(lv)
 	}

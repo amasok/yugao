@@ -106,7 +106,7 @@ func (p *fakePutter) Send(context.Context) (readmodel.SendResult, error) {
 
 // fakeArtSync is Options.Sync: it counts the syncs.
 type fakeArtSync struct {
-	Syncer
+	noAutoLink
 	syncs int
 }
 

@@ -117,7 +117,7 @@ var (
 	tNotLinkedByProposal = i18n.New("承認した取り込みの案で結んだ変更ではありません", "the change was not linked by an approved link proposal")
 	tNoSigner            = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
 	tNoOpenPROf          = i18n.New("%s → %s の%w", "%s → %s: %w")
-	tManyOpenPRs         = i18n.New("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", "%s → %s has %d open pull requests (%s); make it one on GitHub first")
+	tAutoMissed          = i18n.New("PR #%d を自動ではつなぎませんでした: %s", "PR #%d was not linked automatically: %s")
 
 	// theirs.go
 	tNoTheirs           = i18n.New("ほかの人の PR は TUI か MCP で始めてください", "start another person's pull request in the TUI or MCP")

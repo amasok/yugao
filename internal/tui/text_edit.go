@@ -56,7 +56,7 @@ var (
 	tLinkReading     = i18n.New("PR を読んでいます…", "reading the pull request…")
 	tLinkTitleNo     = i18n.New("PR を取り込めません (link_pr)%s", "the pull request cannot be taken in (link_pr)%s")
 	tLinkTitle       = i18n.New("PR を取り込む (link_pr) ─ %s #%d", "take in a pull request (link_pr) ─ %s #%d")
-	tLinkKeysNo      = i18n.New("d 案を捨てる", "d discard the proposal")
+	tLinkKeysNo      = i18n.New("d 案を捨てる  B PR を選ぶ", "d discard the proposal  B choose a PR")
 	tLinkKeys        = i18n.New("y 承認して結ぶ  d 案を捨てる", "y approve and link  d discard the proposal")
 	tLinkRepo        = i18n.New("リポジトリ", "repository")
 	tLinkPR          = i18n.New("#%d「%s」", "#%d \"%s\"")

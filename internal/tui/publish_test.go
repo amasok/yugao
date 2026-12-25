@@ -63,6 +63,19 @@ func newPubFixture(t *testing.T) *pubFixture {
 	return f
 }
 
+// register registers the repository with its GitHub name: only then is a change linked
+// without asking (auto_link.go).
+func (f *pubFixture) register(t *testing.T) {
+	t.Helper()
+	cs, err := openCross(context.Background(), filepath.Dir(f.repo.Dir), f.env)
+	if err == nil {
+		err = cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{{Key: f.repo.Dir, Name: "hello", GitHub: "octo/hello", Path: f.repo.Dir}})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (f *pubFixture) client(context.Context) (*github.Client, error) {
 	return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
 }

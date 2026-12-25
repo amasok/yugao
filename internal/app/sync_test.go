@@ -187,12 +187,16 @@ func TestSyncRefusesAnUnsignedLink(t *testing.T) {
 		t.Fatalf("overview = %+v, %v", ov.GH, err)
 	}
 	f.gh.prs = []review.OpenPR{{NodeID: "PR_1", Number: 1, Head: "feat/x", Base: "main", ByViewer: true}}
-	cand, err := f.sync.FindLink(ctx, pubUser, f.change)
-	if err != nil || cand.PR.Number != 1 || cand.Repo != "octo/hello" {
-		t.Fatalf("L = %+v, %v", cand, err)
+	found, err := f.sync.FindLink(ctx, pubUser, f.change)
+	if err != nil || len(found.Choices) != 1 || !found.Published || found.Choices[0].Blocked != "" {
+		t.Fatalf("B = %+v, %v", found, err)
 	}
-	if got := f.gh.got; got.owner != "octo" || got.name != "hello" || got.head != "feat/x" || got.base != "main" {
-		t.Errorf("FindOpenPRs(%+v)", got)
+	cand := found.Choices[0].Candidate
+	if cand.PR.Number != 1 || cand.Repo != "octo/hello" {
+		t.Fatalf("B = %+v", cand)
+	}
+	if got := f.gh.got; got.owner != "octo" || got.name != "hello" || got.head != "feat/x" {
+		t.Errorf("OpenPRsOfHead(%+v)", got)
 	}
 	if _, err := f.sync.LinkPR(ctx, pubUser, cand); err != nil {
 		t.Fatal(err)
