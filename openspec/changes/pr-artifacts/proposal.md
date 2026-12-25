@@ -1,6 +1,6 @@
 # PR の artifacts を読む・付ける (`pr-artifacts`)
 
-振る舞いを足す変更。Issue #387 に応える。artifacts の無い PR と、この機能を使わない人の画面・出力は変えない。store のマイグレーションは 3 つ (段 1・3・4。番号は取り込む順にリーダーが決める)。
+振る舞いを足す変更。Issue #387 に応える。artifacts の無い PR と、この機能を使わない人の画面・出力は変えない。store のマイグレーションは 3 つ (段 1・3・4。全部で 5 段と、初めの確かめの段 0。番号は取り込む順にリーダーが決める)。
 
 ## なぜ
 
@@ -8,10 +8,10 @@ GitHub の pull request artifacts (PR に付ける Markdown・HTML の文書。P
 
 ## 何を変えるか
 
-1. **読む**: PR の取り込みのたびに、その PR の artifacts を REST で 1 回読んで store に写す (design.md 2・3 章)。読めなくても取り込みは止めない。
-2. **見る**: 概要の `a` で artifacts の画面を開き、一覧と本文を読む。Markdown は今の守りで整形し、HTML は動かさずソースの文字で見せ、`o` で GitHub の画面を開く (design.md 4 章)。
+1. **読む**: 変更を開いた画面での取り込みと MCP の `sync_reviews` で、その PR の artifacts を REST で 1 回読んで store に写す (design.md 2・3 章。ダッシュボードの取り込みでは読まない)。読めなくても取り込みは止めない。
+2. **見る**: 概要の `a` で artifacts の画面を開き、一覧と本文を読む。Markdown は今の守りで整形し、HTML は動かさずソースの文字で見せ、`o` で GitHub の画面を開く (design-tui.md)。
 3. **agent に見せる**: ほかの人が書いた artifact は、ユーザーが渡したものだけを CLI・MCP に出す (`external: true`)。渡していないものは数だけ (design.md 5 章)。
-4. **付ける**: 自分の PR に付ける Markdown の artifact の案を、agent (CLI・MCP) かユーザー (TUI) が置き、ユーザーが確かめの画面で承認したものだけを送る。承認の指紋に PR・名前・本文・結ぶコミット・GitHub にあった版を入れ、送る直前に GitHub を読み直して照合する (design-write.md)。
+4. **付ける**: 自分の PR に付ける Markdown の artifact の案を、agent (CLI・MCP) かユーザー (TUI) が置き、ユーザーが確かめの画面で承認したものだけを送る。承認の指紋に PR・名前・本文・結ぶコミット・GitHub にあった版を入れ、送る直前に GitHub を読み直して照合する (design-write.md)。保留・失敗の artifact は、返信や merge を止めない。
 5. preview の API なので、断られた・形が変わったときは、わけを artifacts の画面にだけ出し、ほかの動きを変えない (design.md 6 章)。
 
 ## やらないこと
