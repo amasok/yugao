@@ -53,7 +53,7 @@ var writerTable = []struct{ answers, rows string }{
 		Publish.ApproveVerifiedGroup/edit Publish.ApproveVerifiedGroup/link Publish.ApproveVerifiedGroup/merge
 		Publish.ApproveVerifiedGroup/publish Publish.ApproveVerifiedGroup/respond Publish.ApproveVerifiedGroup/review`},
 	{"no-items no-items no-items no-items no-items no-items no-items no-items", `Publish.ApproveVerifiedGroup`},
-	{"web-only ok web-only web-only web-only web-only web-only web-only", `Publish.SyncLinked`},
+	{"web-only ok web-only web-only web-only web-only web-only web-only", `Publish.SyncAbove Publish.SyncLinked`},
 	// The confirmation screens, the cleanup and the narrowing of a group: the user's, in the
 	// TUI and the browser.
 	{"ok ok not-chrome user-only user-only user-only user-only user-only", `

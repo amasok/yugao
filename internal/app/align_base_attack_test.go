@@ -422,7 +422,7 @@ func TestAttackAlignCommands(t *testing.T) {
 	gh := f.git.commit("gh", "restacked on GitHub")
 	c := review.Change{HeadBranch: branch}
 	cmds := func(localOID, ghOID string) []string {
-		return f.sync.alignCommands(ctx, c, localOID, ghOID)
+		return f.sync.alignCommands(ctx, c, localOID, ghOID, "ma'in")
 	}
 	if got := cmds(local, gh); got != nil {
 		t.Errorf("nothing tracked: %q", got)
@@ -432,7 +432,7 @@ func TestAttackAlignCommands(t *testing.T) {
 	// The commits since the last push are put on GitHub's oid itself (fetched by the
 	// branch's name), not on <remote>/<branch>: a fetch does not move that in every clone.
 	wantOn := func(ghOID string) []string {
-		return []string{"git fetch 'origin' " + q, "git rebase --onto '" + ghOID + "' '" + pushed + "' " + q}
+		return []string{"git fetch 'origin' " + q + ` 'ma'\''in'`, "git rebase --onto '" + ghOID + "' '" + pushed + "' " + q}
 	}
 	if got := cmds(local, gh); !slices.Equal(got, wantOn(gh)) {
 		t.Errorf("commands = %q, want %q", got, wantOn(gh))
@@ -441,6 +441,9 @@ func TestAttackAlignCommands(t *testing.T) {
 	notHere := strings.Repeat("d", 40)
 	if got := cmds(local, notHere); !slices.Equal(got, wantOn(notHere)) {
 		t.Errorf("head not here: %q", got)
+	}
+	if got := f.sync.alignCommands(ctx, c, local, gh, "--upload-pack=x"); got != nil {
+		t.Errorf("a base that is no branch: %q", got)
 	}
 	if got := cmds(local, "--exec=x"); got != nil {
 		t.Errorf("GitHub's head that is no oid: %q", got)

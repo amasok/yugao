@@ -148,13 +148,26 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 			return res, err
 		}
 		if !done {
-			skip[next.ApprovalID] = true
+			// The deletion of a layer's branch refused does not keep the other layers' (Next);
+			// one to be tried again later does, so that this send ends.
+			skip[next.ApprovalID] = next.Kind != outbox.KindDeleteBranch || p.stillPending(ctx, next.ID)
 			if msg != "" {
 				res.Stopped = msg
 			}
 		}
 	}
 	return res, nil
+}
+
+// stillPending reports whether operation id waits to be sent (or cannot be read).
+func (p *sender) stillPending(ctx context.Context, id string) bool {
+	pending := true
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		o, err := tx.Op(id)
+		pending = o.State == outbox.Pending
+		return err
+	})
+	return err != nil || pending
 }
 
 // sendJob is one operation to send, verified, with its handler and what was read for it.
@@ -831,30 +844,41 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 // is not (outbox.RevokeCleanupID). With GitHub's branch still to delete, only the merge is
 // (as finishCreate), the approval when that is done.
 func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
-	if sent.Merge != nil && sent.Merge.IsStack() {
-		return func(res *readmodel.SendResult) {
-			p.revoke(res, cur.ApprovalID)
-			tellLayers(res, *sent.Merge, r)
-		}, recordLayers(tx, r, now)
-	}
-	if err := recordMerged(tx, cur.ChangeID, now); err != nil {
-		return nil, err
-	}
-	if err := recordCleanup(tx, sent, r.OtherHead, now); err != nil {
-		return nil, err
+	stack := sent.Merge != nil && sent.Merge.IsStack() && r.Stack != nil
+	if stack {
+		if err := recordLayers(tx, r, now); err != nil {
+			return nil, err
+		}
+		for _, l := range r.Stack.Merged {
+			if err := recordCleanup(tx, sent, l.ChangeID, l.OtherHead(), now); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		if err := recordMerged(tx, cur.ChangeID, now); err != nil {
+			return nil, err
+		}
+		if err := recordCleanup(tx, sent, sent.ChangeID, r.OtherHead, now); err != nil {
+			return nil, err
+		}
 	}
 	through, err := approvalDone(tx, cur.ApprovalID)
 	if err != nil {
 		return nil, err
 	}
 	return func(res *readmodel.SendResult) {
+		p.revokeDone(res, cur, through)
+		if stack {
+			for _, l := range r.Stack.Merged {
+				if !l.OtherHead() {
+					p.merged.add(sent.ApprovalID, l.HeadOID, l.Commit)
+				}
+			}
+			tellLayers(res, *sent.Merge, r)
+			return
+		}
 		if sent.Merge != nil && !r.OtherHead {
 			p.merged.add(sent.ApprovalID, sent.Merge.HeadOID, r.MergeCommit)
-		}
-		if through {
-			p.revoke(res, cur.ApprovalID)
-		} else {
-			p.revoke(res, revokeID(cur.ApprovalID, cur.Seq))
 		}
 		res.Merged = append(res.Merged, cur.ChangeID)
 		if m := sent.Merge; m != nil {
@@ -864,15 +888,29 @@ func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r out
 	}, nil
 }
 
+// revokeDone revokes o, done: the whole of its approval when all of it is (through), or o
+// alone, so that the rest can be sent still.
+func (p *sender) revokeDone(res *readmodel.SendResult, o outbox.Op, through bool) {
+	if through {
+		p.revoke(res, o.ApprovalID)
+		return
+	}
+	p.revoke(res, revokeID(o.ApprovalID, o.Seq))
+}
+
 // finishDeleteBranch records how the deletion of GitHub's branch ended (deleted, or kept and
-// why); the approval to merge is through.
+// why); the approval to merge is through, unless another layer's branch of a stack is not.
 func finishDeleteBranch(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
 	tell, err := putGHBranch(tx, sent, r.Cleanup, false, now)
 	if err != nil {
 		return nil, err
 	}
+	through, err := approvalDone(tx, cur.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return func(res *readmodel.SendResult) {
-		p.revoke(res, cur.ApprovalID)
+		p.revokeDone(res, cur, through)
 		tell(res)
 	}, nil
 }

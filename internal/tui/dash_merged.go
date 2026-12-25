@@ -27,6 +27,13 @@ var (
 	tCardGone    = i18n.New("消した worktree: %s", "worktree removed: %s")
 	tCardRunning = i18n.New("片付けています…", "cleaning up…")
 
+	// Of a stack's layers (openspec/changes/stacked-prs design-tui.md 2.2).
+	tCardMergedN = i18n.New("✓ %s %s を merge しました (%s)", "✓ merged %s %s (%s)")
+	tCardClosedN = i18n.New("変更を %d つ閉じました", "%d changes are closed")
+	tCardLeft    = i18n.New("残り %d 枚: %s", "%d left: %s")
+	tCardMovedOn = i18n.New("GitHub が %s の上に積み直しました", "GitHub stacked it again on %s")
+	tCardUpper   = i18n.New("いちばん上のブランチは、#%d の base でなくなってから消します (手元は b のあと。10 分を過ぎたら X で)", "the topmost branch goes once it is no longer the base of #%d (the one here after b; past 10 minutes, by X)")
+
 	tMergedAgo = i18n.New("✓ merge 済み (%s)", "✓ merged (%s)")
 	tLeftRowOf = i18n.New("⚠ %s", "⚠ %s")
 	tLeftHead  = i18n.New("片付けで残したもの", "left by the cleanup")
@@ -62,64 +69,145 @@ const cardFor = time.Minute
 
 // mergeCard is a merge this TUI approved and sent, till it is shown and read.
 type mergeCard struct {
-	made  readmodel.MergeMade
-	repo  string                  // the repository's name to show
-	steps []readmodel.CleanupDone // those chosen, in the order they are done
-	where string                  // where the TUI went, after leaving the worktree removed
-	also  []string                // what else the send said went wrong
-	at    time.Time               // shown since, or last changed
+	from  string                // the change whose screen it was approved on
+	made  []readmodel.MergeMade // one, or a stack's layers from the bottom
+	left  []layerLeft           // the stack's that stay open
+	repo  string                // the repository's name to show
+	steps []cardStep            // those chosen, in the order they are done
+	where string                // where the TUI went, after leaving the worktree removed
+	also  []string              // what else the send said went wrong
+	at    time.Time             // shown since, or last changed
+}
+
+// cardStep is a step of the cleanup of change (a layer's, of a stack).
+type cardStep struct {
+	change string
+	readmodel.CleanupDone
+}
+
+// layerLeft is a layer of a stack that stays when those under it are merged; change is ""
+// when it is none here.
+type layerLeft struct {
+	change string
+	number int
 }
 
 // mergeSent is a merge approved here, waiting to be sent.
 type mergeSent struct {
-	change string
-	steps  []review.CleanupStep
+	change string   // whose screen it was approved on
+	goes   []string // the changes merged
+	left   []layerLeft
+	steps  []cardStep // to be done
 }
 
 // sentOf is what of the screen to merge its card needs.
 func sentOf(pv readmodel.MergePreview) *mergeSent {
-	out := &mergeSent{change: pv.ChangeID}
+	out := &mergeSent{change: pv.ChangeID, goes: []string{pv.ChangeID}}
+	if s := pv.Stack; s != nil {
+		out.goes = nil
+		for i, x := range s.Layers {
+			if i < s.Merging {
+				out.goes = append(out.goes, x.ChangeID)
+			} else {
+				out.left = append(out.left, layerLeft{x.ChangeID, x.Number})
+			}
+		}
+	}
 	for _, s := range review.CleanupSteps {
-		if pv.Cleanup == nil {
+		if pv.Cleanup == nil || len(out.goes) == 0 {
 			break
 		}
 		for i, it := range pv.Cleanup.Items {
-			if it.Step == s && pv.Cleanup.Chosen(i) {
-				out.steps = append(out.steps, s)
+			if it.Step != s || !pv.Cleanup.Chosen(i) {
+				continue
 			}
+			of := out.goes[len(out.goes)-1] // (the base's is the topmost's)
+			if it.Layer > 0 && it.Layer <= len(out.goes) {
+				of = out.goes[it.Layer-1]
+			}
+			out.steps = append(out.steps, cardStep{of, readmodel.CleanupDone{Step: s, State: review.CleanupPending}})
 		}
 	}
 	return out
 }
 
-// cardOf makes the card of the merge approved here when res made it.
-func (m *Model) cardOf(res readmodel.SendResult) {
-	for _, x := range res.Made {
-		if m.merged == nil || x.ChangeID != m.merged.change {
-			continue
-		}
-		m.card = &mergeCard{made: x}
-		for _, s := range m.merged.steps {
-			m.card.steps = append(m.card.steps, readmodel.CleanupDone{Step: s, State: review.CleanupPending})
-		}
-		m.merged = nil
-		return
+// cardOf makes the card of the merge approved here when res made it, and gives what of its
+// stack stays.
+func (m *Model) cardOf(res readmodel.SendResult) []layerLeft {
+	if m.merged == nil {
+		return nil
 	}
+	k := &mergeCard{from: m.merged.change, left: m.merged.left, steps: m.merged.steps}
+	for _, x := range res.Made {
+		if slices.Contains(m.merged.goes, x.ChangeID) {
+			k.made = append(k.made, x)
+		}
+	}
+	if len(k.made) == 0 {
+		return nil
+	}
+	if len(k.made) < len(m.merged.goes) {
+		k.steps = nil // only a part went in: nothing is cleaned up
+	}
+	m.card, m.merged = k, nil
+	return k.left
+}
+
+// of reports whether change is one the card's merge merged.
+func (k *mergeCard) of(change string) bool {
+	return k != nil && slices.ContainsFunc(k.made, func(x readmodel.MergeMade) bool { return x.ChangeID == change })
+}
+
+// numberOf is the number of the pull request of change, one merged.
+func (k *mergeCard) numberOf(change string) int {
+	for _, x := range k.made {
+		if x.ChangeID == change {
+			return x.Number
+		}
+	}
+	return 0
 }
 
 // note writes how the steps of ch went on the card; false: it is not its change.
 func (k *mergeCard) note(ch readmodel.CleanupChange, now time.Time) bool {
-	if k == nil || string(ch.ChangeID) != k.made.ChangeID {
+	if !k.of(string(ch.ChangeID)) {
 		return false
 	}
 	for _, s := range ch.Steps {
 		for i := range k.steps {
-			if k.steps[i].Step == s.Step {
-				k.steps[i], k.at = s, now
+			if k.steps[i].Step == s.Step && k.steps[i].change == string(ch.ChangeID) {
+				k.steps[i].CleanupDone, k.at = s, now
 			}
 		}
 	}
 	return true
+}
+
+// progress are the card's steps, those of one kind of a stack's layers as one: as the one
+// that went worst did, or as one still to be done.
+func (k *mergeCard) progress() []readmodel.CleanupDone {
+	rank := func(s review.CleanupState) int {
+		switch s {
+		case review.CleanupDone:
+			return 0
+		case review.CleanupKept:
+			return 2
+		case review.CleanupFailed:
+			return 3
+		}
+		return 1
+	}
+	var out []readmodel.CleanupDone
+	for _, s := range k.steps {
+		if n := len(out); n > 0 && out[n-1].Step == s.Step {
+			if rank(s.State) > rank(out[n-1].State) {
+				out[n-1] = s.CleanupDone
+			}
+			continue
+		}
+		out = append(out, s.CleanupDone)
+	}
+	return out
 }
 
 // cardDue takes what the screens' cleanups did, and shows the card of the merge just sent
@@ -143,7 +231,7 @@ func (c *CrossModel) cardDue() tea.Cmd {
 		if c.here != nil && c.page == pageDash {
 			c.takeCard(c.here)
 		}
-	case in.card == nil, in.changeID != in.card.made.ChangeID, c.asking(), in.asking(), in != c.here && in.typing():
+	case in.card == nil, in.changeID != in.card.from, c.asking(), in.asking(), in != c.here && in.typing():
 	default:
 		return c.leave()
 	}
@@ -177,35 +265,51 @@ func (c *CrossModel) cardStored() {
 	if k == nil {
 		return
 	}
-	var row *readmodel.MergedRow
 	for _, cr := range c.repos {
 		for i := range cr.Merged {
-			if cr.Merged[i].ChangeID == k.made.ChangeID {
-				row = &cr.Merged[i]
+			if k.of(cr.Merged[i].ChangeID) {
+				k.stored(c.lang, &cr.Merged[i], c.opt.Now())
 			}
 		}
 	}
-	if row == nil {
-		return
-	}
+}
+
+// stored takes row, of a change the card is of.
+func (k *mergeCard) stored(l i18n.Lang, row *readmodel.MergedRow, now time.Time) {
 	for _, r := range row.Steps {
 		for i := range k.steps {
 			s := &k.steps[i]
-			if s.Step != r.Step || s.State != review.CleanupPending {
+			if s.Step != r.Step || s.change != row.ChangeID || s.State != review.CleanupPending {
 				continue
 			}
 			switch r.State {
 			case review.CleanupDone, review.CleanupKept, review.CleanupFailed:
-				s.State, s.Reason, k.at = r.State, r.Reason, c.opt.Now()
+				s.State, s.Reason, k.at = r.State, r.Reason, now
 				if s.Step == review.CleanupBase {
-					s.Shown = k.made.Base
+					s.Shown = k.made[0].Base
 				}
 				if r.State == review.CleanupKept {
-					s.Why = readmodel.CleanupWhy(c.lang, r.Reason, review.WorktreeCheck{})
+					s.Why = readmodel.CleanupWhy(l, r.Reason, review.WorktreeCheck{})
 				}
 			}
 		}
 	}
+}
+
+// movedOn reports whether GitHub was read to have put the lowest layer left of the card's
+// stack on the base merged into.
+func (c *CrossModel) movedOn(k *mergeCard) bool {
+	if len(k.left) == 0 || k.left[0].change == "" {
+		return false
+	}
+	for _, cr := range c.repos {
+		for _, r := range cr.Rows {
+			if r.ChangeID == k.left[0].change {
+				return r.Base == k.made[0].Base || r.BaseMoved != nil && r.BaseMoved.To == k.made[0].Base
+			}
+		}
+	}
+	return false
 }
 
 // cardSays reports whether the card says all of msg, a message of a screen's cleanup.
@@ -215,7 +319,7 @@ func (c *CrossModel) cardSays(msg tea.Msg) bool {
 		return false
 	}
 	for _, ch := range d.res.Changes {
-		if string(ch.ChangeID) != c.card.made.ChangeID {
+		if !c.card.of(string(ch.ChangeID)) {
 			return false
 		}
 	}
@@ -256,12 +360,12 @@ func (m *Model) repoShort() string {
 func (c *CrossModel) cardRepo(k *mergeCard) string {
 	for key, cr := range c.repos {
 		for _, r := range cr.Rows {
-			if r.ChangeID == k.made.ChangeID {
+			if k.of(r.ChangeID) {
 				return key
 			}
 		}
 		for _, r := range cr.Merged {
-			if r.ChangeID == k.made.ChangeID {
+			if k.of(r.ChangeID) {
 				return key
 			}
 		}
@@ -285,18 +389,23 @@ func (c *CrossModel) cardLines(w, room int) []string {
 		return nil
 	}
 	l := c.lang
-	how := oneLine(k.made.Base)
-	if k.made.Commit != "" {
-		how += " " + shortOID(k.made.Commit)
+	top := k.made[len(k.made)-1] // (its commit is the last on the base)
+	how := oneLine(top.Base)
+	if top.Commit != "" {
+		how += " " + shortOID(top.Commit)
 	}
-	if k.made.Method != "" {
-		how = tCardHow.F(l, k.made.Method, how)
+	if top.Method != "" {
+		how = tCardHow.F(l, top.Method, how)
 	}
-	lines := []string{stAdd.Bold(true).Render(tCardMerged.F(l, k.repo, k.made.Number, how)) + stDim.Render(tSep.In(l)+tCardClosed.In(l))}
+	did, closed := tCardMerged.F(l, k.repo, top.Number, how), tCardClosed.In(l)
+	if n := len(k.made); n > 1 {
+		did, closed = tCardMergedN.F(l, k.repo, numbersOf(l, k.made), how), tCardClosedN.F(l, n)
+	}
+	lines := []string{stAdd.Bold(true).Render(did) + stDim.Render(tSep.In(l)+closed)}
 	for _, s := range k.also {
 		lines = append(lines, "  "+stErr.Render(oneLine(s)))
 	}
-	lines = append(lines, "  "+readmodel.CleanupProgress(l, k.steps, oneLine(k.made.Base), func(s review.CleanupState, t string) string {
+	lines = append(lines, "  "+readmodel.CleanupProgress(l, k.progress(), oneLine(top.Base), func(s review.CleanupState, t string) string {
 		switch s {
 		case review.CleanupDone:
 			return strings.ReplaceAll(t, "✓", stAdd.Render("✓"))
@@ -305,6 +414,13 @@ func (c *CrossModel) cardLines(w, room int) []string {
 		}
 		return stDim.Render(t)
 	}))
+	if len(k.left) > 0 {
+		s := leftLine(l, k.left)
+		if c.movedOn(k) {
+			s += tSep.In(l) + tCardMovedOn.F(l, oneLine(top.Base))
+		}
+		lines = append(lines, "  "+s)
+	}
 	if s := c.cardEnd(k); s != "" {
 		lines = append(lines, "  "+s)
 	}
@@ -325,20 +441,42 @@ func (c *CrossModel) cardLines(w, room int) []string {
 // where the TUI is now.
 func (c *CrossModel) cardEnd(k *mergeCard) string {
 	l := c.lang
-	var bad, end []string
-	var tree review.CleanupReason
-	waits := false
+	var bad, end, gone []string
+	tree := map[string]review.CleanupReason{} // by change
+	waits, upper := false, false
+	topmost := k.made[len(k.made)-1].ChangeID
 	for _, s := range k.steps {
 		if s.Step == review.CleanupWorktree && s.State != review.CleanupDone {
-			tree = s.Reason
+			tree[s.change] = s.Reason
 		}
 		if s.Step == review.CleanupWorktree && s.State == review.CleanupDone && s.Shown != "" {
-			end = append(end, tCardGone.F(l, oneLine(s.Shown)))
+			gone = append(gone, oneLine(s.Shown))
 		}
-		waits = waits || s.State == review.CleanupPending || s.State == review.CleanupRunning
-		if t := s.Trouble(l); t != "" && (s.Step != review.CleanupBranch || tree == "" || s.Reason != tree) {
-			bad = append(bad, oneLine(t)) // (a branch kept with its worktree goes without saying)
+		if s.State == review.CleanupPending || s.State == review.CleanupRunning {
+			// The branch the layer left is on goes only once that is on the base.
+			if len(k.left) > 0 && s.change == topmost && (s.Step == review.CleanupBranch || s.Step == review.CleanupGHBranch) {
+				upper = true
+			} else {
+				waits = true
+			}
 		}
+		if t := s.Trouble(l); t != "" && (s.Step != review.CleanupBranch || tree[s.change] == "" || s.Reason != tree[s.change]) {
+			if t = oneLine(t); len(k.made) > 1 {
+				t = tMergeLeftSays.F(l, "#"+itoa(k.numberOf(s.change)), t)
+			}
+			bad = append(bad, t) // (a branch kept with its worktree goes without saying)
+		}
+	}
+	if upper && !waits {
+		end = append(end, tCardUpper.F(l, k.left[0].number))
+	}
+	if len(gone) > 1 {
+		for i := range gone {
+			gone[i] = folderOf(gone[i])
+		}
+	}
+	if len(gone) > 0 {
+		end = append(end, tCardGone.F(l, strings.Join(gone, tSep.In(l))))
 	}
 	switch {
 	case len(bad) > 0:

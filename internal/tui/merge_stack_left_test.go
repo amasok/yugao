@@ -17,7 +17,7 @@ func TestLeaveWhileGitHubMerges(t *testing.T) {
 		says string
 		bad  bool
 	}{
-		"merged":      {bothIn, "octo/hello: #364 ・ #366 を merge しました", false},
+		"merged":      {bothIn, "octo/hello: #364 と #366 を merge しました", false},
 		"failed":      {readmodel.SendResult{Stopped: "GitHub が断りました"}, "octo/hello: GitHub が断りました", true},
 		"still at it": {atIt, "octo/hello: GitHub がまだ merge しています", false},
 	} {

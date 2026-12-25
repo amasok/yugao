@@ -14,6 +14,9 @@ func (o Op) clone() Op {
 	}
 	if o.Merge = clonePtr(o.Merge); o.Merge != nil {
 		o.Merge.Cleanup, o.Merge.Layers = o.Merge.Cleanup.clone(), slices.Clone(o.Merge.Layers)
+		for i := range o.Merge.Layers {
+			o.Merge.Layers[i].Cleanup = o.Merge.Layers[i].Cleanup.clone()
+		}
 	}
 	o.LayerChanges = slices.Clone(o.LayerChanges)
 	if o.Request = clonePtr(o.Request); o.Request != nil {

@@ -22,7 +22,7 @@ import (
 type mergeView struct {
 	confirmBase
 	pv readmodel.MergePreview
-	// The cleanup's part (merge_cleanup.go): why pv has none, the row under the cursor (-1
+	// The cleanup's part (merge_cleanup.go): why pv has none, the row (CleanupPlan.Lines) under the cursor (-1
 	// none), and whether to scroll to it.
 	cleanErr error
 	cur      int
@@ -55,9 +55,6 @@ func mergeFlow() *confirmFlow {
 		view: reflect.TypeFor[*mergeView](), reading: tPullingGitHub, reloads: true,
 		more: func(ctx context.Context, m *Model, got confirmRead) confirmRead {
 			pv := got.screen.(readmodel.MergePreview)
-			if pv.Stack != nil {
-				return got // nothing is cleaned up after it
-			}
 			pv.Cleanup, got.cleanErr = m.prepareClean(ctx, pv)
 			got.screen = pv
 			return got
@@ -108,6 +105,8 @@ func (ms *mergeView) keys(m *Model) string {
 	switch {
 	case ms.asked:
 		return tMergeWaitingKeys.In(m.lang)
+	case ms.pv.Stack != nil && ms.pv.Cleanup.Any():
+		return tMergeStackKeysClean.N(m.lang, ms.pv.Stack.Merging, ms.pv.Stack.Merging)
 	case ms.pv.Stack != nil:
 		return tMergeStackKeys.N(m.lang, ms.pv.Stack.Merging, ms.pv.Stack.Merging)
 	}
@@ -132,7 +131,7 @@ func (ms *mergeView) lines(m *Model, w, room int) []string {
 func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	pv := ms.pv
 	if pv.Stack != nil {
-		return ms.stackLines(l, w), -1
+		return ms.stackLines(l, w)
 	}
 	label := func(k, v string) string { return " " + stDim.Render(fit(k, 10)) + " " + cut(v, w-12) }
 	out := []string{
@@ -231,13 +230,14 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 			ms.off = max(ms.off-1, 0)
 		}
 	case "space", " ":
-		if !ms.pv.Cleanup.Selectable(ms.cur) {
+		x, ok := ms.cleanAt()
+		if !ok {
 			if ms.pv.Cleanup.Any() {
 				m.setStatus(tCleanCannot.In(m.lang))
 			}
 			return nil
 		}
-		ms.pv.Cleanup.Toggle(ms.cur)
+		ms.pv.Cleanup.ToggleLine(x)
 	case "1", "2", "3":
 		for _, x := range mergeMethods {
 			if x.key != s {
@@ -265,7 +265,7 @@ func mergeEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
 		} else {
 			m.drop(ms)
 		}
-		if msg.err == nil && ms.pv.Stack == nil {
+		if msg.err == nil {
 			m.merged = sentOf(ms.pv)
 		}
 	}

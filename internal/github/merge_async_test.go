@@ -74,6 +74,34 @@ func TestAskMerge(t *testing.T) {
 	}
 }
 
+// The reason of a refusal is read where GitHub puts it, washed and cut as any other.
+func TestAskMergeRefusedInDetails(t *testing.T) {
+	t.Parallel()
+	c, _, _, m := stackFake(t)
+	a := ask2
+	a.HeadOID = asyncHead1
+	var ae *APIError
+	if _, err := c.AskMerge(context.Background(), a); !errors.As(err, &ae) || ae.Status != http.StatusBadRequest || !ae.Refused ||
+		ae.Message != "Pull request head branch was modified." {
+		t.Errorf("another head: %v", err)
+	}
+	for body, want := range map[string]string{
+		`{"message":"top","details":{"message":"inner"}}`:                     "top",
+		`{"message":"top","details":"words"}`:                                 "top",
+		`{"status":"failed","details":{"message":"\u001b]52;c;aGk=\u0007x"}}`: "]52;c;aGk=x",
+		`{"status":"failed","details":["x"]}`:                                 "",
+	} {
+		m.NextAsk(fakegithub.StackFault{Status: http.StatusBadRequest, Body: body})
+		if _, err := c.AskMerge(context.Background(), ask2); !errors.As(err, &ae) || ae.Message != want {
+			t.Errorf("%s: %v, want %q", body, err, want)
+		}
+	}
+	m.NextAsk(fakegithub.StackFault{Status: http.StatusBadRequest, Body: `{"details":{"message":"` + strings.Repeat("a", 5000) + `"}}`})
+	if _, err := c.AskMerge(context.Background(), ask2); !errors.As(err, &ae) || len(ae.Message) > maxMessage+8 {
+		t.Errorf("not cut: %d bytes", len(ae.Message))
+	}
+}
+
 // A merge in progress is taken over only when it is the very one asked for.
 func TestAskMergeInProgress(t *testing.T) {
 	t.Parallel()

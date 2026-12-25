@@ -101,6 +101,15 @@ GitHub の stacked PR の読み方、REST の client、GitHub の stack の merg
 
 どの場合も、確かめられなければ `waiting` のまま残し、次に確かめ直す。ユーザーに「入りましたか」と聞かない。
 
+本物の GitHub で確かめた答えの形 (2026-12-25。merge queue は試していない):
+
+- 頼む `PUT`: 202 `{"status":"pending","details":{"message","uuid","merge_method","merge_action","expected_head_sha","bypass_rules":false}}`。進んでいる間の 2 回目は、方法が違っても 409 で、本文は同じ形 (先の依頼の uuid と設定)。
+- head が違う: 400 `{"status":"failed","details":{"message":"Pull request head branch was modified."}}`。わけは上の `message` ではなく `details.message` に入る。
+- 済んだあとの `PUT` と結果の `GET`: 200 `{"status":"merged","details":{"message","sha"}}` (uuid は無い)。
+- merge 済みの段は stack の `entries` に残る (`MERGED`、`position` も base もそのまま)。残った上の段は、base が土台に変わり、**head も GitHub が積み直した新しいコミットになる** (手元のブランチとは分かれるので、`b` の画面のコマンドで載せ直す)。merge 済みの段が下にある stack の、残った 1 枚の merge も通る。2 枚で 10 秒ほど。
+
+GitHub に届いているのに、結果も PR も 24 時間読めないままなら、操作を `held` にして捨てられるようにする (`Result.unread_since`。つながらない間は数えず、1 度でも読めたら数え直す)。もう 1 度承認する画面は GitHub を読めなければ開かないので、進み具合が分からないうちに頼み直すことはない。
+
 ### 3.5 片付けと、merge のあと (段 8b)
 
 - 片付けは段ごと。今の順 (GitHub のブランチ → base の早送り → worktree → ローカルのブランチ) を、下の段から行う。全部の段が merge できてから始め、片付けの失敗は merge を戻さない。

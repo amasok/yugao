@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -35,6 +36,34 @@ func stackPV(id string) readmodel.MergePreview {
 			ReviewDecision: "REVIEW_REQUIRED", ChecksState: "SUCCESS"},
 	}}
 	return pv
+}
+
+// stackPlan is what may be cleaned up of stackPV's three layers: a worktree, a branch here
+// and one on GitHub each, and the base.
+func stackPlan() *readmodel.CleanupPlan {
+	p := &readmodel.CleanupPlan{In: 2}
+	for _, step := range []review.CleanupStep{review.CleanupWorktree, review.CleanupBranch, review.CleanupGHBranch, review.CleanupFix} {
+		for i, name := range []string{"due-type", "due-sort", "due-list"} {
+			it := readmodel.CleanupItem{Step: step, Layer: i + 1, Number: 364 + 2*i, Branch: "feat/" + name, Shown: termsafe.Text("feat/" + name), Can: true, On: true}
+			switch step {
+			case review.CleanupWorktree:
+				it.Path, it.Shown = "/home/me/src/tasknote/.worktrees/feat-"+name, termsafe.Text("~/src/tasknote/.worktrees/feat-"+name)
+			case review.CleanupFix:
+				it = readmodel.CleanupItem{Step: step, Layer: i + 1, Number: 364 + 2*i, None: true}
+			}
+			p.Items = append(p.Items, it)
+		}
+		if step == review.CleanupGHBranch {
+			p.Items = append(p.Items, readmodel.CleanupItem{Step: review.CleanupBase, Branch: "main", Path: "/home/me/src/tasknote", Shown: "~/src/tasknote", Can: true, On: true})
+		}
+	}
+	return p
+}
+
+// stackText are the lines of ms's screen of a stack.
+func stackText(ms *mergeView, l i18n.Lang, w int) []string {
+	ls, _ := ms.stackLines(l, w)
+	return ls
 }
 
 // stackRec is a publisher whose merge is of a stack: what it approved, and what its sends
@@ -86,7 +115,7 @@ func (p *stackRec) FollowMerges(context.Context) (readmodel.SendResult, error) {
 func stackMergeModel(t *testing.T, w int, rec *stackRec) *Model {
 	t.Helper()
 	m, _, _ := lateModel(t)
-	m.opt.Publish, m.opt.Cleanup, m.opt.Poll = rec, &fakeCleaner{planErr: errors.New("asked for a cleanup")}, -1
+	m.opt.Publish, m.opt.Cleanup, m.opt.Sync, m.opt.Poll = rec, &fakeCleaner{plan: stackPlan()}, &syncRec{}, -1
 	m.width, m.height = w, 45
 	hand(m, msgsOf(m.prepareMerge()))
 	if !onTop[*mergeView](m) {
@@ -132,9 +161,20 @@ func TestMergeStackScreen(t *testing.T) {
 		hasAllOf(t, s, "merge ─ tasknote #364 と #366 を下から順に", "→ main", "入れる段 ─ K 1 段増やす ・ J 1 段減らす",
 			"▌ #366", "▌ #364", "2 番目", "1 番目", "残す", "✓ 承認 CI ✓", "@me として merge する",
 			"#366 bbbbbbb", "#364 aaaaaaa", "(●) squash", "残る段", "#368 一覧に期限の列を出す", "開いたまま残ります",
-			"y 承認して 2 枚 merge  J/K 入れる段  1-3 方法  esc やめる")
-		hasNoneOf(t, s, "▌ #368", "片付けの", "asked for a cleanup")
+			"y 承認して 2 枚 merge  J/K 入れる段  1-3 方法  space 片付け  ",
+			"merge したあとの片付け ─ space 入れる/外す", "[✓] worktree を消す (2)", "feat-due-type ・ feat-due-sort",
+			"[✓] ローカルのブランチを消す (2)", "feat/due-type ・ feat/due-sort", "[✓] GitHub のブランチを消す (2)", "同じ 2 つ", "[✓] main を早送りする")
+		hasNoneOf(t, s, "▌ #368", "feat-due-list", "残します")
 		one := unbroken(s)
+		hasAllOf(t, s, "~/src/tasknote (きれい)")
+		for _, line := range strings.Split(s, "\n") {
+			if strings.HasSuffix(strings.TrimRight(line, " │"), "・") {
+				t.Errorf("a mark without its words: %q", line)
+			}
+		}
+		if w == 80 {
+			hasAllOf(t, one, "片付けは、2 枚とも merge できてから行います", "片付けに失敗しても merge は戻しません", "feat/due-sort は #368 の base なので")
+		}
 		if w == 80 {
 			hasAllOf(t, one, "PR ごとに 1 コミット。2 枚とも入るか、1 枚も入らないか", "GitHub が main の上に積み直し、base を main に変えます",
 				"手元の feat/due-list は古くなります", "⚠ #366: 依頼したレビューが残っています", "ローカルのやりとり 5 件は、あとからも読めます (未解決 1 件)")
@@ -162,7 +202,7 @@ func TestMergeStackTitles(t *testing.T) {
 		if got := ansi.Strip(ms.title(m)); !strings.Contains(got, want) || strings.Contains(got, "承認し直す") {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
-		all := ansi.Strip(strings.Join(ms.stackLines(i18n.Ja, 80), "\n"))
+		all := ansi.Strip(strings.Join(stackText(ms, i18n.Ja, 80), "\n"))
 		if strings.Contains(all, "1 枚も入らないか") != (n > 1) {
 			t.Errorf("%d layers:\n%s", n, all)
 		}
@@ -220,7 +260,8 @@ func TestMergeStackChooseLayers(t *testing.T) {
 	step("J", 1, "いちばん下の 1 枚より少なくはできません")
 	step("3", 1, "")
 	yes(m)
-	if len(rec.approved) != 1 || rec.approved[0].Stack.Merging != 1 || rec.approved[0].Method != outbox.MethodRebase || rec.approved[0].Cleanup != nil {
+	if len(rec.approved) != 1 || rec.approved[0].Stack.Merging != 1 || rec.approved[0].Method != outbox.MethodRebase ||
+		rec.approved[0].Cleanup == nil || rec.approved[0].Cleanup.In != 1 {
 		t.Fatalf("approved %+v", rec.approved)
 	}
 }
@@ -286,7 +327,7 @@ func TestMergeStackWaits(t *testing.T) {
 		t.Fatalf("following %v, the screen %v, sending %v", m.following, viewOf[*mergeView](m), m.sending)
 	}
 	m.Update(sendMsg{res: bothIn, follow: true})
-	if m.following || viewOf[*mergeView](m) != nil || !strings.Contains(m.status, "#364 ・ #366 を merge しました") {
+	if m.following || viewOf[*mergeView](m) != nil || !strings.Contains(m.status, "#364 と #366 を merge しました ・ 残り 1 枚: #368") {
 		t.Errorf("following %v, the screen %v, %q", m.following, viewOf[*mergeView](m), m.status)
 	}
 }
@@ -421,7 +462,7 @@ func TestMergeStackWholeWay(t *testing.T) {
 func TestMergeStackNotInAGroup(t *testing.T) {
 	t.Parallel()
 	m := stackMergeModel(t, 120, &stackRec{})
-	if s, err := m.prepareItem(t.Context(), readmodel.ScreenMerge, m.changeID); !errors.Is(err, app.ErrStackInTUI) || s != nil {
+	if s, err := m.prepareItem(t.Context(), readmodel.ScreenMerge, m.changeID); !errors.Is(err, app.ErrStackAlone) || s != nil {
 		t.Errorf("%+v, %v", s, err)
 	}
 }
@@ -477,7 +518,7 @@ func TestMergeStackHostile(t *testing.T) {
 	pv.Stack.Layers[2].Why = termsafe.TextOf("why\nEVIL " + strings.Repeat("y", 300))
 	ms := &mergeView{pv: pv}
 	for _, w := range []int{120, 80, 40} {
-		ls := ms.stackLines(i18n.Ja, w)
+		ls := stackText(ms, i18n.Ja, w)
 		for _, l := range ls {
 			p := ansi.Strip(l)
 			if cellWidth(p) > w || strings.ContainsAny(p, "\n\x1b\x07") || strings.HasPrefix(strings.TrimSpace(p), "▌ #999") || strings.HasPrefix(p, "EVIL") {
@@ -485,7 +526,7 @@ func TestMergeStackHostile(t *testing.T) {
 			}
 		}
 	}
-	if !slices.ContainsFunc(ms.stackLines(i18n.Ja, 80), func(l string) bool { return strings.Contains(l, "#366") }) {
+	if !slices.ContainsFunc(stackText(ms, i18n.Ja, 80), func(l string) bool { return strings.Contains(l, "#366") }) {
 		t.Error("the numbers are gone")
 	}
 }

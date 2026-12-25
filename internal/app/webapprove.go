@@ -148,8 +148,20 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 	if err != nil {
 		return ChallengeItem{}, err
 	}
+	id, kind := provenScreen(plan, preview)
+	return ChallengeItem{Change: id, Kind: kind, Fingerprint: fp}, nil
+}
+
+// provenScreen is the change and the kind a passkey's challenge names plan, of preview, by:
+// the operation's change, but for the merge of a stack the one its screen was opened on
+// (the operation is the topmost layer's that goes in, which the user's pick moves; the
+// fingerprint has every layer).
+func provenScreen(plan approvalPlan, preview readmodel.Screen) (change, kind string) {
 	id, kind := plan.screen()
-	return ChallengeItem{Change: string(id), Kind: kind, Fingerprint: fp}, nil
+	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil {
+		return pv.ChangeID, kind
+	}
+	return string(id), kind
 }
 
 // ChallengeItem is one screen a passkey's check approves: the change's id, the screen's
@@ -371,8 +383,8 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview r
 	if err != nil {
 		return nil, err
 	}
-	id, kind := plan.screen()
-	item, rec, err := webTake(proof, whole, scope, string(id), kind)
+	change, kind := provenScreen(plan, preview)
+	item, rec, err := webTake(proof, whole, scope, change, kind)
 	if err != nil {
 		return nil, err
 	}

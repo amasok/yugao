@@ -953,8 +953,15 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 				Replaces: max(p.BeforeNumber, 0)}
 		}
 		if o.Merge != nil && o.Kind == outbox.KindMerge {
-			for _, s := range o.Merge.Cleanup.Steps() {
-				x.Cleanup = append(x.Cleanup, string(s))
+			// (of a stack, the steps chosen of any of its layers)
+			chosen := o.Merge.Cleanup.Steps()
+			for _, l := range o.Merge.Layers {
+				chosen = append(chosen, l.Cleanup.Steps()...)
+			}
+			for _, s := range review.CleanupSteps {
+				if slices.Contains(chosen, s) {
+					x.Cleanup = append(x.Cleanup, string(s))
+				}
 			}
 		}
 		x.URL, x.Pending = place.placeOf(o)

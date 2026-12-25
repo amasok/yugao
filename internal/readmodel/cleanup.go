@@ -15,7 +15,12 @@ import (
 type CleanupPlan struct {
 	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's
 	// payload has the order they are done in (outbox.MergeCleanup.Steps).
+	// Of a stack's merge they are every layer's that may go in (CleanupItem.Layer), those of
+	// one step together.
 	Items []CleanupItem
+	// In is how many layers go in, of a stack's merge (MergeStack.Merging, which
+	// MergePreview.SetMerging moves with it): nothing of those above is cleaned up.
+	In int
 	// Unread is why what may be cleaned up was not read (the page of yugao web's, which has
 	// no items then): nothing is removed.
 	Unread termsafe.Text
@@ -24,6 +29,9 @@ type CleanupPlan struct {
 // CleanupItem is one step on the screen.
 type CleanupItem struct {
 	Step review.CleanupStep
+	// Layer is the place from the bottom (1 is the lowest) of the layer it is of, and Number
+	// its pull request's: 0 for a merge of one, and for the base, which all the layers move.
+	Layer, Number int
 	// Path is the worktree's real path, as the approval signs it ("" for the branch), and
 	// Shown the same to show (under ~, terminal-safe).
 	Path  string
@@ -53,23 +61,20 @@ func (it CleanupItem) ByRepoSettings() bool {
 	return slices.ContainsFunc(it.Runs, func(r FFRun) bool { return r.InRepo && r.Use == string(outbox.FFPinned) })
 }
 
-// item is p's item of step (nil when it has none).
-func (p *CleanupPlan) item(step review.CleanupStep) *CleanupItem {
-	if p == nil {
-		return nil
-	}
-	for i := range p.Items {
-		if p.Items[i].Step == step {
-			return &p.Items[i]
+// treeOf is the worktree of the layer item i is of (nil when it has none).
+func (p *CleanupPlan) treeOf(i int) *CleanupItem {
+	for j := range p.Items {
+		if p.Items[j].Step == review.CleanupWorktree && p.Items[j].Layer == p.Items[i].Layer {
+			return &p.Items[j]
 		}
 	}
 	return nil
 }
 
-// Selectable reports whether item i may be chosen now: the branch waits for its worktree,
-// which stays checked out on it unless it goes too.
+// Selectable reports whether item i may be chosen now: its layer goes in, and the branch
+// waits for its worktree, which stays checked out on it unless it goes too.
 func (p *CleanupPlan) Selectable(i int) bool {
-	return p != nil && i >= 0 && i < len(p.Items) && p.Items[i].Can && !p.WithWorktree(i)
+	return p != nil && i >= 0 && i < len(p.Items) && p.Items[i].Can && p.Items[i].Layer <= p.In && !p.WithWorktree(i)
 }
 
 // WithWorktree reports whether item i is the branch of a worktree that is not to be
@@ -78,7 +83,7 @@ func (p *CleanupPlan) WithWorktree(i int) bool {
 	if p.Items[i].Step != review.CleanupBranch {
 		return false
 	}
-	w := p.item(review.CleanupWorktree)
+	w := p.treeOf(i)
 	return w != nil && !w.None && !(w.Can && w.On)
 }
 
@@ -87,9 +92,11 @@ func (p *CleanupPlan) Any() bool {
 	if p == nil {
 		return false
 	}
-	w := p.item(review.CleanupWorktree)
-	for _, it := range p.Items {
-		if it.Can && (it.Step != review.CleanupBranch || w == nil || w.None || w.Can) {
+	for i, it := range p.Items {
+		if !it.Can || it.Layer > p.In {
+			continue
+		}
+		if w := p.treeOf(i); it.Step != review.CleanupBranch || w == nil || w.None || w.Can {
 			return true
 		}
 	}
@@ -105,6 +112,73 @@ func (p *CleanupPlan) Toggle(i int) {
 
 // Chosen reports whether item i is to be done.
 func (p *CleanupPlan) Chosen(i int) bool { return p.Selectable(i) && p.Items[i].On }
+
+// CleanupLine is a row of the screen: an item, or those of one step of a stack's layers,
+// chosen together (openspec/changes/stacked-prs design-tui.md 9 章).
+type CleanupLine struct {
+	Step review.CleanupStep
+	At   []int // its items in CleanupPlan.Items, from the bottom layer
+}
+
+// Lines are the rows of what goes in now, in the screen's order.
+func (p *CleanupPlan) Lines() []CleanupLine {
+	if p == nil {
+		return nil
+	}
+	var out []CleanupLine
+	for i, it := range p.Items {
+		switch n := len(out); {
+		case it.Layer > p.In:
+		case n > 0 && it.Layer > 0 && out[n-1].Step == it.Step:
+			out[n-1].At = append(out[n-1].At, i)
+		default:
+			out = append(out, CleanupLine{Step: it.Step, At: []int{i}})
+		}
+	}
+	return out
+}
+
+// LineCan reports whether an item of row l may be chosen now, and LineOn how many of them
+// are, of how many that may be.
+func (p *CleanupPlan) LineCan(l CleanupLine) bool { return slices.ContainsFunc(l.At, p.Selectable) }
+
+func (p *CleanupPlan) LineOn(l CleanupLine) (on, of int) {
+	for _, i := range l.At {
+		if p.Selectable(i) {
+			of++
+		}
+		if p.Chosen(i) {
+			on++
+		}
+	}
+	return on, of
+}
+
+// SetStep chooses step of every layer that goes in that may be, or, off, of no layer at all:
+// one put in later does not bring back what the user put out. false: none may be chosen.
+func (p *CleanupPlan) SetStep(step review.CleanupStep, on bool) bool {
+	found := false
+	for i := range p.Items {
+		it := &p.Items[i]
+		if it.Step != step {
+			continue
+		}
+		switch {
+		case !on:
+			it.On, found = false, true
+		case it.Can && it.Layer <= p.In:
+			it.On, found = true, true
+		}
+	}
+	return found
+}
+
+// ToggleLine chooses all of row l, or, when all are chosen, none.
+func (p *CleanupPlan) ToggleLine(l CleanupLine) {
+	if on, of := p.LineOn(l); of > 0 {
+		p.SetStep(l.Step, on < of)
+	}
+}
 
 // CleanupResult is what a run of the cleanup did.
 type CleanupResult struct {

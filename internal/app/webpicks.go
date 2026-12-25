@@ -3,6 +3,7 @@ package app
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -27,7 +28,10 @@ type WebPicks struct {
 	// Reviewers: "rv:<GitHub's node id>" → ask them.
 	Reviewers map[string]bool
 	// Cleanup: a review.CleanupStep → do it after the merge (merge_pr).
-	Cleanup  map[string]bool
+	Cleanup map[string]bool
+	// Layers is how many of a GitHub stack's layers go in, from the bottom (0: as the
+	// screen opened).
+	Layers   int
 	Event    string // review_pr
 	SendMode string // respond_pr・review_pr
 	Method   string // merge_pr
@@ -39,7 +43,7 @@ type WebPicks struct {
 type WebPick struct {
 	What  string // PickItem, PickResolve, ...
 	Key   string // item・resolve・reviewer・cleanup
-	Value string // event・send_mode・method
+	Value string // event・send_mode・method・layers (a number)
 	On    bool   // item・resolve・reviewer・cleanup・draft・task
 }
 
@@ -54,6 +58,7 @@ const (
 	PickDraft    = "draft"
 	PickTask     = "task"
 	PickCleanup  = "cleanup"
+	PickLayers   = "layers"
 )
 
 // The prefixes of the picks' keys: readmodel.WebChoices'.
@@ -140,6 +145,11 @@ func CheckWebPick(c *readmodel.WebChoices, p WebPick) error {
 		return oneOfPick(c.SendModes, p.Value)
 	case PickMethod:
 		return oneOfPick(c.Methods, p.Value)
+	case PickLayers:
+		if n, ok := layersOf(p.Value); !ok || c.Stack == nil || n > c.Stack.Max {
+			return badPick(p.Value)
+		}
+		return nil
 	case PickDraft:
 		if c.Draft == nil {
 			return badPick(p.What)
@@ -152,6 +162,13 @@ func CheckWebPick(c *readmodel.WebChoices, p WebPick) error {
 		return nil
 	}
 	return badPick(p.What)
+}
+
+// layersOf is the number of layers v picks: "1" to outbox.MaxMergeLayers, written as Go
+// writes it.
+func layersOf(v string) (int, bool) {
+	n, err := strconv.Atoi(v)
+	return n, err == nil && n >= 1 && n <= outbox.MaxMergeLayers && strconv.Itoa(n) == v
 }
 
 func oneOfPick(values []string, v string) error {
@@ -218,6 +235,16 @@ func (w WebPicks) With(p WebPick) (WebPicks, error) {
 		err = value(&out.SendMode, review.SendModeSubmit, review.SendModePending)
 	case PickMethod:
 		err = value(&out.Method, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)
+	case PickLayers:
+		n, ok := layersOf(p.Value)
+		if !ok || p.Key != "" || p.On {
+			err = badPick(p.Value)
+			break
+		}
+		out.Layers = n
+		// A step chosen was chosen of the layers shown then: with others it is as the screen
+		// has it, so that nothing the user did not see is removed. One put out stays out.
+		maps.DeleteFunc(out.Cleanup, func(_ string, on bool) bool { return on })
 	case PickDraft:
 		err = flag(&out.Draft)
 	case PickTask:
@@ -237,7 +264,7 @@ var cleanupSteps = []review.CleanupStep{review.CleanupWorktree, review.CleanupBr
 
 // Empty reports whether w picks nothing (the screen as it opened).
 func (w WebPicks) Empty() bool {
-	return len(w.Cleanup) == 0 && len(w.Items) == 0 && len(w.Resolve) == 0 && len(w.Reviewers) == 0 && w.Event == "" && w.SendMode == "" &&
+	return w.Layers == 0 && len(w.Cleanup) == 0 && len(w.Items) == 0 && len(w.Resolve) == 0 && len(w.Reviewers) == 0 && w.Event == "" && w.SendMode == "" &&
 		w.Method == "" && w.Draft == nil && w.Task == nil
 }
 
@@ -271,8 +298,12 @@ func ApplyWebPicks(preview readmodel.Screen, w WebPicks) (readmodel.Screen, erro
 	return k.picks(preview, w)
 }
 
-// noCleanup refuses the picks of a cleanup: only the screen to merge has one.
+// noCleanup refuses the picks of a cleanup and of a stack's layers: only the screen to
+// merge has them.
 func noCleanup(w WebPicks) error {
+	if w.Layers != 0 {
+		return badPick(PickLayers)
+	}
 	if len(w.Cleanup) > 0 {
 		return badPick(PickCleanup)
 	}
@@ -367,6 +398,10 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (readmodel.Screen, error)
 		}
 		pv.Method = w.Method
 	}
+	// (before the cleanup's: its rows are those of the layers that go in)
+	if w.Layers != 0 && !pv.SetMerging(w.Layers) {
+		return nil, badPick(PickLayers)
+	}
 	if len(w.Cleanup) == 0 {
 		return pv, nil
 	}
@@ -377,13 +412,11 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (readmodel.Screen, error)
 	plan.Items = slices.Clone(plan.Items)
 	pv.Cleanup = &plan
 	for key, on := range w.Cleanup {
-		i := slices.IndexFunc(plan.Items, func(it readmodel.CleanupItem) bool { return string(it.Step) == key })
-		if i < 0 || on && !plan.Items[i].Can {
-			return nil, badPick(key)
-		}
 		// The branch of a worktree put out is not chosen whatever is picked here
 		// (CleanupPlan.Chosen), and comes back with it, as the TUI's space does.
-		plan.Items[i].On = on
+		if !plan.SetStep(review.CleanupStep(key), on) {
+			return nil, badPick(key)
+		}
 	}
 	return pv, nil
 }

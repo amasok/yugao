@@ -110,12 +110,12 @@
 
 ## 8b. GitHub の stack の merge: 片付け・知らせ・ブラウザ (design-github.md 3.5、design-tui.md 2.2・9 章)
 
-- [ ] 8b.1 段ごとの片付け: payload の `MergeLayer.Cleanup`、`internal/app/cleanup.go`・`cleanup_remote.go` (段ごとの `delete_branch`)・`cleanup_retry.go` (base の付け替えを見てからの 1 回)。`internal/tui/merge_cleanup.go`
-- [ ] 8b.2 merge のあとの知らせ: `internal/tui/dash_results.go` (「残り 1 枚」)、merge 済みの薄い行と重なりの位置
-- [ ] 8b.3 ブラウザ: `internal/app/webscreens.go`・`webpicks.go`・`internal/webui` の merge の画面に、入れる段・残る段・段ごとの片付け (design.md 12 章 C)
-- [ ] 8b.4 テスト: 片付けは全部の段が入ってから。片付けの失敗で merge を戻さない。merge された head が承認と違う段は片付けない。いちばん上に入れた段のブランチを、付け替えのあとに消す
+- [x] 8b.1 段ごとの片付け: payload の `MergeLayer.Cleanup`、`internal/app/cleanup.go`・`cleanup_remote.go` (段ごとの `delete_branch`)・`cleanup_retry.go` (base の付け替えを見てからの 1 回)。`internal/tui/merge_cleanup.go`
+- [x] 8b.2 merge のあとの知らせ: `internal/tui/dash_results.go` (「残り 1 枚」)、merge 済みの薄い行と重なりの位置
+- [x] 8b.3 ブラウザ: `internal/app/webscreens.go`・`webpicks.go`・`internal/webui` の merge の画面に、入れる段・残る段・段ごとの片付け (design.md 12 章 C)
+- [x] 8b.4 テスト: 片付けは全部の段が入ってから。片付けの失敗で merge を戻さない。merge された head が承認と違う段は片付けない。いちばん上に入れた段のブランチを、付け替えのあとに消す
 
-終わり: カンプ (merge・merged) と照合済み。
+終わり: カンプ (merge・merged) と照合済み。設計・カンプと変えた所は [design-tui-notes-merge.md](design-tui-notes-merge.md)。
 
 ## 9. 2 枚以上を出す (design-github.md 4 章、design-tui.md 6 章)
 

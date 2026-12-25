@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -36,11 +37,25 @@ var (
 	tCleanIgnored  = i18n.NewN("無視されたファイル %d 個も消えます (%s)", "%d ignored file goes too (%s)", "%d ignored files go too (%s)")
 	tCleanCannot   = i18n.New("この行は選べません", "this row cannot be chosen")
 
+	// Of the layers of a stack.
+	tCleanCount      = i18n.New(" (%d)", " (%d)")
+	tCleanCountOf    = i18n.New(" (%d/%d)", " (%d/%d)")
+	tCleanSame       = i18n.New("同じ %d つ", "the same %d")
+	tCleanNotChosen  = i18n.New("選んでいません (space で全部選びます)", "not chosen (space chooses all)")
+	tCleanLayerStays = i18n.New("#%d は残します: %s", "#%d stays: %s")
+	tCleanWhenAll    = i18n.New("・ 片付けは、%d 枚とも merge できてから行います", "· the cleanup runs once all %d are merged")
+	tCleanWhenOne    = i18n.New("・ 片付けは、merge できてから行います", "· the cleanup runs once it is merged")
+	tCleanNoUndo     = i18n.New("・ 片付けに失敗しても merge は戻しません", "· if the cleanup fails, the merge is not undone")
+	tCleanUpper      = i18n.New("・ %s は #%d の base なので、GitHub のブランチは base が %s に変わってから、手元のブランチは b のあとに消します (merge から 10 分を過ぎたら、一覧の ⚠ の行の X で)",
+		"· %s is the base of #%d: GitHub's branch goes once that base is %s, and the one here after b (past 10 minutes from the merge, by X on the list's ⚠ row)")
+	tCleanNote = i18n.New("・ %s", "· %s")
+
 	tCleanGH      = i18n.New("GitHub のブランチを消す", "delete GitHub's branch")
 	tCleanGHIf    = i18n.New("%s (リポジトリの設定: 自動では消さない)", "%s (the repository's setting: not deleted by itself)")
 	tCleanBase    = i18n.New("%s を早送りする", "fast-forward %s")
 	tCleanBaseAny = i18n.New("base を早送りする", "fast-forward the base")
 	tCleanBaseAt  = i18n.New("%s (%s を開いている所、きれい)", "%s (where %s is open, clean)")
+	tCleanBaseIn  = i18n.New("%s (きれい)", "%s (clean)")
 	tCleanBaseNo  = i18n.New("(開いている作業ツリーなし。ブランチだけ進めます)", "(not checked out: only the branch moves)")
 	tCleanFrom    = i18n.New("取り先 %s ・ merge のコミットまで ・ フックは動かしません", "from %s · up to the merge's commit · no hooks run")
 
@@ -159,15 +174,22 @@ func (ms *mergeView) cleanLines(l i18n.Lang, w int) (out []string, at int) {
 	case p == nil:
 		return nil, at
 	case p.Any():
-		out = []string{rule(tCleanRule.In(l), w)}
+		out = []string{cut(rule(tCleanRule.In(l), w), w)}
 	case slices.ContainsFunc(p.Items, func(it readmodel.CleanupItem) bool { return !it.None && it.Step != review.CleanupBranch }):
 		out = []string{rule(tCleanNoRule.In(l), w)} // none may be chosen: the rows say why
 	default:
 		return []string{rule(tCleanNoRule.In(l), w), "   " + tCleanNothing.In(l)}, at
 	}
-	for i := range p.Items {
-		row := ms.cleanRow(l, i, w)
-		if i == ms.cur && p.Selectable(i) {
+	for i, x := range p.Lines() {
+		first := p.Items[x.At[0]]
+		if x.Step == review.CleanupFix && first.Layer > 0 && !slices.ContainsFunc(x.At, func(i int) bool { return !p.Items[i].None }) {
+			continue // (few layers have one: not said of a stack that has none)
+		}
+		row := ms.cleanRow(l, x.At[0], w)
+		if first.Layer > 0 {
+			row = ms.cleanLayersRow(l, x, w)
+		}
+		if i == ms.cur && p.LineCan(x) {
 			at = len(out)
 			row[0] = selLine(row[0], w, true)
 		}
@@ -176,11 +198,99 @@ func (ms *mergeView) cleanLines(l i18n.Lang, w int) (out []string, at int) {
 	return out, at
 }
 
+// cleanLayersW is the width of a row's words of the layers of a stack: with how many.
+const cleanLayersW = 30
+
+// cleanLayersRow is row x of the cleanup of a stack's layers (openspec/changes/stacked-prs
+// design-tui.md 9 章): what goes of every layer, chosen together, and under it what stays
+// and why, by its layer's number.
+func (ms *mergeView) cleanLayersRow(l i18n.Lang, x readmodel.CleanupLine, w int) []string {
+	p := ms.pv.Cleanup
+	word := map[review.CleanupStep]i18n.Text{review.CleanupWorktree: tCleanTree, review.CleanupBranch: tCleanBranch,
+		review.CleanupGHBranch: tCleanGH, review.CleanupFix: tCleanFix}[x.Step].In(l)
+	on, of := p.LineOn(x)
+	var names, under []string
+	some := false // of them all: there is one to say something of
+	for _, i := range x.At {
+		it := p.Items[i]
+		some = some || !it.None
+		// Those that go, or, with none chosen, those that may.
+		if p.Selectable(i) && (it.On || on == 0) {
+			names = append(names, cleanName(it))
+		}
+		why := ""
+		switch {
+		case it.None:
+		case !it.Can:
+			why = it.Why.String()
+		case p.WithWorktree(i):
+			why = tCleanBranchWT.In(l)
+		case !it.On && on > 0:
+			why = tCleanNotChosen.In(l)
+		}
+		if why != "" {
+			under = append(under, wrap(stDim.Render(tCleanLayerStays.F(l, it.Number, why)), "       ", w)...)
+		}
+		if n := it.Ignored.Count; n > 0 && it.Can {
+			under = append(under, wrap(stWarn.Render(tMergeStackWarn.F(l, it.Number, tCleanIgnored.N(l, n, n, cleanNames(l, it.Names, n)))), "       ", w)...)
+		}
+	}
+	if !some {
+		return []string{stDim.Render(cut(" [ ] "+fit(word, cleanLayersW)+tCleanNone.In(l), w))}
+	}
+	if of == 0 {
+		return append([]string{stDim.Render(cut(" [-] "+word, w))}, under...)
+	}
+	box, count := "[ ] ", tCleanCount.F(l, of)
+	switch {
+	case on == of:
+		box = "[✓] "
+	case on > 0:
+		box, count = "[~] ", tCleanCountOf.F(l, on, of)
+	}
+	what := strings.Join(names, tSep.In(l))
+	if x.Step == review.CleanupGHBranch && len(names) > 1 && slices.Equal(names, ms.branchNames()) {
+		what = tCleanSame.F(l, len(names))
+	}
+	row := " " + box + fit(word+count, cleanLayersW)
+	if cellWidth(row)+cellWidth(what) > w {
+		// What is removed is always said whole.
+		return append(append([]string{row}, wrap(stDim.Render(what), "       ", w)...), under...)
+	}
+	return append([]string{row + stDim.Render(what)}, under...)
+}
+
+// cleanName is what item it, of a stack's layer, is shown by: a worktree by its folder.
+func cleanName(it readmodel.CleanupItem) string {
+	s := it.Shown.String()
+	if it.Step == review.CleanupWorktree || it.Step == review.CleanupFix {
+		s = folderOf(s)
+	}
+	return oneLine(s)
+}
+
+// folderOf is the last part of path p.
+func folderOf(p string) string { return p[strings.LastIndexAny(p, `/\`)+1:] }
+
+// branchNames are the local branches of the stack's layers that are chosen.
+func (ms *mergeView) branchNames() (out []string) {
+	for i, it := range ms.pv.Cleanup.Items {
+		if it.Step == review.CleanupBranch && ms.pv.Cleanup.Chosen(i) {
+			out = append(out, cleanName(it))
+		}
+	}
+	return out
+}
+
 // cleanRow is row i of the cleanup: its box, what it removes, and under it what was looked
 // at or why it cannot be chosen.
 func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 	p := ms.pv.Cleanup
 	it := p.Items[i]
+	col := 26
+	if ms.pv.Stack != nil {
+		col = cleanLayersW
+	}
 	word, ok := tCleanTree.In(l), tCleanTreeOK
 	what, shown := it.Shown.String(), it.Shown.String()
 	switch it.Step {
@@ -193,14 +303,19 @@ func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 		if word = tCleanBase.F(l, base); cellWidth(word) > 25 {
 			word = tCleanBaseAny.In(l) // (the screen has its name above)
 		}
-		if what = tCleanBaseAt.F(l, what, base); it.Path == "" {
+		switch {
+		case it.Path == "":
 			what = tCleanBaseNo.In(l)
+		case ms.pv.Stack != nil: // (its words are wider: what is clean would be cut)
+			what = tCleanBaseIn.F(l, what)
+		default:
+			what = tCleanBaseAt.F(l, what, base)
 		}
 	case review.CleanupFix:
 		word, ok = tCleanFix.In(l), tCleanFixOK
 	}
 	if it.None {
-		return []string{stDim.Render(cut(" [ ] "+fit(word, 26)+tCleanNone.In(l), w))}
+		return []string{stDim.Render(cut(" [ ] "+fit(word, col)+tCleanNone.In(l), w))}
 	}
 	var under []string
 	if it.Step == review.CleanupBase {
@@ -225,13 +340,13 @@ func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 		if it.Can {
 			why = tCleanBranchWT.In(l)
 		}
-		return append([]string{stDim.Render(cut(" [-] "+fit(word, 26)+shown, w)), stDim.Render(cut("       "+why, w))}, under...)
+		return append([]string{stDim.Render(cut(" [-] "+fit(word, col)+shown, w)), stDim.Render(cut("       "+why, w))}, under...)
 	}
 	box := "[ ] "
 	if it.On {
 		box = "[✓] "
 	}
-	return append([]string{" " + box + fit(word, 26) + stDim.Render(cut(what, w-31))}, under...)
+	return append([]string{" " + box + fit(word, col) + stDim.Render(cut(what, w-col-5))}, under...)
 }
 
 // cleanNames are the first of the ignored files' names.
@@ -251,28 +366,53 @@ func (ms *mergeView) cleanNotes(l i18n.Lang) []string {
 	}
 	var out []string
 	for _, it := range p.Items {
-		if it.Can && (it.Step == review.CleanupWorktree || it.Step == review.CleanupFix) {
+		if it.Can && it.Layer <= p.In && (it.Step == review.CleanupWorktree || it.Step == review.CleanupFix) {
 			out = append(out, tCleanNoteOpen.In(l), tCleanNoteShell.In(l))
 			break
 		}
 	}
-	return append(out, tCleanNoteWhen.In(l))
+	if ms.pv.Stack == nil {
+		return append(out, tCleanNoteWhen.In(l))
+	}
+	for i := range out {
+		out[i] = tCleanNote.F(l, out[i])
+	}
+	when := tCleanWhenOne.In(l)
+	in, stay := ms.layers()
+	if len(in) > 1 {
+		when = tCleanWhenAll.F(l, len(in))
+	}
+	out = append([]string{when, tCleanNoUndo.In(l)}, out...)
+	for i, it := range p.Items {
+		if len(stay) > 0 && it.Layer == len(in) && (it.Step == review.CleanupBranch || it.Step == review.CleanupGHBranch) && p.Chosen(i) {
+			return append(out, tCleanUpper.F(l, oneLine(in[len(in)-1].Head), stay[0].Number, oneLine(ms.pv.Base)))
+		}
+	}
+	return out
 }
 
 // moveClean moves the cursor by d over the rows that may be chosen; false: there is none
 // further.
 func (ms *mergeView) moveClean(d int) bool {
 	p := ms.pv.Cleanup
-	if p == nil {
-		return false
-	}
-	for i := ms.cur + d; i >= 0 && i < len(p.Items); i += d {
-		if p.Selectable(i) {
+	ls := p.Lines()
+	for i := ms.cur + d; i >= 0 && i < len(ls); i += d {
+		if p.LineCan(ls[i]) {
 			ms.cur, ms.follow = i, true
 			return true
 		}
 	}
 	return false
+}
+
+// cleanAt is the row under the cursor; false: none that may be chosen is.
+func (ms *mergeView) cleanAt() (readmodel.CleanupLine, bool) {
+	p := ms.pv.Cleanup
+	ls := p.Lines()
+	if ms.cur < 0 || ms.cur >= len(ls) || !p.LineCan(ls[ms.cur]) {
+		return readmodel.CleanupLine{}, false
+	}
+	return ls[ms.cur], true
 }
 
 // firstClean puts the cursor on the first row that may be chosen.

@@ -35,7 +35,7 @@ func (u *Cleanup) PrepareRetry(ctx context.Context, by actor.Actor, change strin
 	if err != nil {
 		return plan, err
 	}
-	p, rows, err := u.retryable(ctx, id)
+	p, _, rows, err := u.retryable(ctx, id)
 	if err != nil {
 		return plan, err
 	}
@@ -47,34 +47,33 @@ func (u *Cleanup) PrepareRetry(ctx context.Context, by actor.Actor, change strin
 }
 
 // retryable are the steps of change id's cleanup left behind, with the payload that
-// names what they are on, as the user signed it.
-func (u *Cleanup) retryable(ctx context.Context, id review.ChangeID) (outbox.MergePayload, []review.CleanupRow, error) {
-	var rows []review.CleanupRow
+// names what they are on, as the user signed it, and the operation of the merge.
+func (u *Cleanup) retryable(ctx context.Context, id review.ChangeID) (p outbox.MergePayload, merge outbox.Op, rows []review.CleanupRow, _ error) {
 	if err := u.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		rows, err = tx.Cleanups(id)
 		return err
 	}); err != nil {
-		return outbox.MergePayload{}, nil, err
+		return p, merge, nil, err
 	}
 	if len(rows) == 0 {
-		return outbox.MergePayload{}, nil, i18n.Errorf(tRetryNothing)
+		return p, merge, nil, i18n.Errorf(tRetryNothing)
 	}
-	p, mergedOp, ok, err := u.signedCleanup(ctx, id, rows[0].ApprovalID)
+	p, merge, ok, err := u.signedCleanup(ctx, id, rows[0].ApprovalID)
 	if err != nil {
-		return p, nil, err
+		return p, merge, nil, err
 	}
 	if !ok {
-		return p, nil, i18n.Errorf(tRetryUnsigned)
+		return p, merge, nil, i18n.Errorf(tRetryUnsigned)
 	}
 	named, now := p.Cleanup.Steps(), u.now()
 	rows = slices.DeleteFunc(rows, func(r review.CleanupRow) bool {
-		return r.ApprovalID != mergedOp.ApprovalID || !slices.Contains(named, r.Step) || !r.LeftBehind(now, mergedOp.UpdatedAt)
+		return r.ApprovalID != merge.ApprovalID || !slices.Contains(named, r.Step) || !r.LeftBehind(now, merge.UpdatedAt)
 	})
 	if len(rows) == 0 {
-		return p, nil, i18n.Errorf(tRetryNothing)
+		return p, merge, nil, i18n.Errorf(tRetryNothing)
 	}
-	return p, rows, nil
+	return p, merge, rows, nil
 }
 
 // signedCleanup is the payload of merge approval apID of change id and its operation: ok
@@ -89,11 +88,11 @@ func (u *Cleanup) signedCleanup(ctx context.Context, id review.ChangeID, apID st
 	}); err != nil {
 		return p, merge, false, err
 	}
-	i := slices.IndexFunc(ops, func(o outbox.Op) bool { return o.Kind == outbox.KindMerge })
-	if i < 0 || ops[i].State != outbox.Done || ops[i].ChangeID != string(id) {
+	i := mergeAmong(ops)
+	if i < 0 || ops[i].State != outbox.Done {
 		return p, merge, false, nil
 	}
-	p, err := (approvalCore{store: u.store, signer: u.signer}).cleanupPayload(ops)
+	p, err := (approvalCore{store: u.store, signer: u.signer}).cleanupPayload(ops, string(id))
 	if errors.Is(err, outbox.ErrBadSignature) || errors.Is(err, outbox.ErrRevoked) {
 		return p, merge, false, nil
 	}
@@ -118,27 +117,28 @@ func (u *Cleanup) RetryCleanup(ctx context.Context, by actor.Actor, plan readmod
 	}
 	u.run.Lock()
 	defer u.run.Unlock()
-	p, rows, err := u.retryable(ctx, plan.ChangeID)
+	p, merge, rows, err := u.retryable(ctx, plan.ChangeID)
 	if err != nil {
 		return res, err
 	}
 	if rows[0].ApprovalID != plan.ApprovalID {
 		return res, i18n.Errorf(tRetryChanged)
 	}
-	otherHead := false
-	if _, proven := u.proofs.of(plan.ApprovalID, p.HeadOID); !proven {
-		made, merged, err := u.sync.mergedHead(ctx, plan.ChangeID, p)
-		if err != nil {
-			if ctx.Err() != nil {
-				return res, err
-			}
-			return res, i18n.Errorf(tRetryUnread, readmodel.MessageText(i18n.Default(), err))
-		}
-		if !merged {
-			return res, i18n.Errorf(tRetryUnmerged)
-		}
-		otherHead = made.head != p.HeadOID
+	in, err := u.allIn(ctx, merge, plan.ChangeID)
+	var made mergeMade
+	if in && err == nil {
+		made, in, err = u.mergedIn(ctx, plan.ChangeID, plan.ApprovalID, p, false)
 	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return res, err
+		}
+		return res, i18n.Errorf(tRetryUnread, readmodel.MessageText(i18n.Default(), err))
+	}
+	if !in {
+		return res, i18n.Errorf(tRetryUnmerged)
+	}
+	otherHead := made.head != p.HeadOID
 	at, err := u.around(ctx, plan.ChangeID)
 	if err != nil {
 		return res, err

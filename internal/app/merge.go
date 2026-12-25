@@ -496,11 +496,12 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 
 // mergePlan is an approval to merge, checked before its transaction.
 type mergePlan struct {
-	p                 *Publish
-	pv                readmodel.MergePreview
-	id                review.ChangeID
-	apID, opID, delID string
-	now               time.Time
+	p          *Publish
+	pv         readmodel.MergePreview
+	id         review.ChangeID
+	apID, opID string
+	delIDs     []string // one a pull request
+	now        time.Time
 }
 
 func (pl *mergePlan) at() time.Time { return pl.now }
@@ -532,11 +533,16 @@ func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*me
 	if err != nil {
 		return nil, err
 	}
-	delID, err := p.newID(outbox.PrefixOp)
-	if err != nil {
-		return nil, err
+	delIDs := make([]string, 1)
+	if pv.Stack != nil {
+		delIDs = make([]string, pv.Stack.Merging)
 	}
-	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, delID: delID, now: p.now()}, nil
+	for i := range delIDs {
+		if delIDs[i], err = p.newID(outbox.PrefixOp); err != nil {
+			return nil, err
+		}
+	}
+	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, delIDs: delIDs, now: p.now()}, nil
 }
 
 // build compares the screen's values with the change and git as they are now and makes
@@ -578,7 +584,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	if err != nil || local != pv.HeadOID {
 		return nil, opsState{}, ErrChanged
 	}
-	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, DeleteID: pl.delID, By: by, At: pl.now,
+	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, DeleteID: pl.delIDs[0], By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method,
@@ -652,10 +658,77 @@ func (p *sender) sendDeleteBranch(ctx context.Context, j sendJob) (bool, string,
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
 	}
+	if waits, err := p.waitsForUpper(ctx, j); err != nil || waits {
+		res.BranchWaits = res.BranchWaits || waits
+		return false, "", err // not stopped: sent once the base moved
+	}
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
-	return p.sendNow(ctx, j, o)
+	if handled, done, msg, err := p.begin(ctx, &o, j.h.first, res); handled {
+		return done, msg, err
+	}
+	r, err := j.h.write(p, ctx, j)
+	if err != nil {
+		return false, "", err
+	}
+	if r.Cleanup == review.KeptOtherPR && p.topmostWaits(j) {
+		// GitHub has not moved the pull request above yet, one yugao may not have (so that
+		// waitsForUpper saw none): it is asked again by a later send, not kept for good.
+		res.BranchWaits = true
+		r = outbox.Report{Outcome: outbox.NotSent}
+	}
+	return p.finish(ctx, o, r, res)
+}
+
+// upperGrace is how long the deletion of the branch of a stack's topmost layer merged waits
+// for GitHub to put the pull request above it on the stack's base.
+const upperGrace = 24 * time.Hour
+
+// topmostWaits reports whether j's operation deletes the branch of the topmost layer that
+// went in by a stack's merge, no longer than upperGrace ago.
+func (p *sender) topmostWaits(j sendJob) bool {
+	i := mergeAmong(j.approval)
+	if i < 0 || j.approval[i].Merge == nil || !j.approval[i].Merge.IsStack() {
+		return false
+	}
+	merge := j.approval[i]
+	return j.v.Op().Merge.Branch == merge.Merge.Branch && p.now().Sub(merge.UpdatedAt) < upperGrace
+}
+
+// waitsForUpper reports whether j's operation, the deletion of a layer's branch, is not to
+// be sent yet: it is the topmost's that went in, and an open pull request is on it still as
+// last read (openspec/changes/stacked-prs design-github.md 3.5). GitHub moves that one after
+// the merge, and deleting its base before would close it. Past upperGrace it is sent once
+// all the same: GitHub is asked again there, and a branch still used is kept.
+func (p *sender) waitsForUpper(ctx context.Context, j sendJob) (bool, error) {
+	if !p.topmostWaits(j) {
+		return false, nil
+	}
+	o := j.v.Op()
+	waits := false
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		waits = false
+		all, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, c := range all {
+			if c.State == review.StateClosed || c.PRNumber == 0 {
+				continue
+			}
+			snap, ok, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			if ok && snap.State == review.PROpen && snap.BaseBranch == o.Merge.Branch {
+				waits = true
+				return nil
+			}
+		}
+		return nil
+	})
+	return waits, err
 }
 
 // recordMerged records a merge done (design.md 6.6 の 3), in the transaction that records

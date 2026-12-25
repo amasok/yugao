@@ -157,6 +157,23 @@
       event_kind: "種類",
       approve_warn: "承認 (Approve) として送ります。送ったら取り消せません",
       merge_method: "merge の方法",
+      layers: "入れる段",
+      layers_n: "下から {0} 枚 ({1})",
+      layer_in: "{0} 番目に入れる",
+      layer_stays: "残す",
+      layer_head: "head {0} ({1})",
+      layer_approved: "✓ 承認 ({0})",
+      layer_not_approved: "承認なし",
+      layer_ci: "CI {0}",
+      layer_threads: "ローカルのやりとり {0} 件 (未解決 {1} 件)",
+      layers_all: "PR ごとに merge します。選んだ段が全部入るか、1 枚も入らないかです",
+      layers_left: "残る段は開いたままです。GitHub が {0} の上に積み直し、base を変えます。手元のブランチは古くなるので、TUI の b で合わせます",
+      clean_same_step: "{0} ({1} 枚)",
+      clean_of: "#{0}  {1}",
+      clean_when_all: "片付けは、選んだ段が全部 merge できてから行います。片付けに失敗しても merge は戻しません",
+      clean_upper: "残る段の base になっているブランチは、GitHub では base が変わってから、手元では b のあとに消します (merge から 10 分を過ぎたら、TUI の一覧の ⚠ の行の X で)",
+      rv_layers: "入れる段 (下から順に、全部入るか 1 枚も入らないか):",
+      rv_layers_left: "開いたまま残る段: {0}",
       cleanup: "merge したあとの片付け",
       step_worktree: "worktree を消す",
       step_branch: "ローカルのブランチを消す",
@@ -404,6 +421,23 @@
       event_kind: "Kind",
       approve_warn: "Sent as Approve; it cannot be taken back once sent",
       merge_method: "Merge method",
+      layers: "Layers that go in",
+      layers_n: "the lowest {0} ({1})",
+      layer_in: "goes in: {0}",
+      layer_stays: "stays",
+      layer_head: "head {0} ({1})",
+      layer_approved: "✓ approved ({0})",
+      layer_not_approved: "not approved",
+      layer_ci: "CI {0}",
+      layer_threads: "local threads: {0} (open: {1})",
+      layers_all: "each pull request is merged; the layers chosen all go in, or none does",
+      layers_left: "the layers left stay open. GitHub puts them on {0} and changes their base; your branches are then old, and b in the TUI aligns them",
+      clean_same_step: "{0} ({1})",
+      clean_of: "#{0}  {1}",
+      clean_when_all: "the cleanup runs once all the layers chosen are merged; if it fails, the merges are not undone",
+      clean_upper: "a branch that is the base of a layer left is deleted on GitHub once that base changed, and here after b (past 10 minutes from the merge, by X on the ⚠ row of the TUI's list)",
+      rv_layers: "the layers that go in (from the bottom; all or none):",
+      rv_layers_left: "layers left open: {0}",
       cleanup: "Cleanup after the merge",
       step_worktree: "remove the worktree",
       step_branch: "delete the local branch",
@@ -1106,7 +1140,7 @@
     const draft = firstOf(s, "draft");
     const task = s.choices && s.choices.task !== undefined && s.choices.task !== null ? s.choices.task : null;
     const cleanup = ((s.choices && s.choices.cleanup) || []).filter((c) => c.selected);
-    return { cleanup: cleanup, send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
+    return { stack: (s.choices && s.choices.stack) || null, cleanup: cleanup, send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
       task: task, sends: sends, reviewers: reviewers, event: eventOf(s) || "" };
   }
   function sameAsPage(it, sc) {
@@ -1117,7 +1151,71 @@
     if (!!it.as_proposed !== !!sc.as_proposed) return false;
     return (it.send_mode || "") === e.send_mode && (it.method || "") === e.method && v(it.draft) === e.draft &&
       v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers) &&
-      JSON.stringify(it.cleanup || []) === JSON.stringify(e.cleanup);
+      JSON.stringify(it.cleanup || []) === JSON.stringify(e.cleanup) &&
+      JSON.stringify(it.stack || null) === JSON.stringify(e.stack);
+  }
+
+  // layerWords are a stack's layer in words: the same in the screen and in the dialog.
+  function layerWords(x) {
+    const out = [t("layer_head", x.head, (x.head_oid || "").slice(0, 7))];
+    out.push((x.approvers || []).length ? t("layer_approved", x.approvers.join(", ")) : x.review_decision || t("layer_not_approved"));
+    if (x.checks_state) out.push(t("layer_ci", x.checks_state + ((x.failed_checks || []).length ? " (" + x.failed_checks.join(", ") + ")" : "")));
+    if (x.threads) out.push(t("layer_threads", x.threads, x.open || 0));
+    return out.join("  ");
+  }
+
+  // layersBox is the layers of a GitHub stack, the topmost first, and how many go in.
+  function layersBox(box, sc, st) {
+    const r = row(box, t("layers"));
+    const list = el("div", undefined, "pick-items");
+    const sel = el("select");
+    sel.disabled = approving;
+    for (let n = 1; n <= st.max; n++) {
+      const o = el("option", t("layers_n", n, st.layers.slice(0, n).map((x) => "#" + x.number).join(", ")));
+      o.value = String(n);
+      o.selected = n === st.merging;
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", () => choose(sc, { what: "layers", value: sel.value }));
+    list.appendChild(sel);
+    for (let i = st.layers.length - 1; i >= 0; i--) {
+      const x = st.layers[i];
+      const line = el("div", undefined, x.in ? "layer-in" : "layer-out");
+      line.appendChild(el("div", (x.in ? "▌ " : "   ") + "#" + x.number + "  " + x.title + "  " + (x.in ? t("layer_in", i + 1) : t("layer_stays"))));
+      line.appendChild(el("div", layerWords(x) + (x.author ? "  " + x.author : ""), "ext clean-under"));
+      if (x.why) line.appendChild(el("div", x.why, "why clean-under"));
+      for (const w of x.warnings || []) line.appendChild(el("div", "⚠ " + w, "warn-note clean-under"));
+      list.appendChild(line);
+    }
+    list.appendChild(el("div", t("layers_all"), "ext"));
+    if (st.merging < st.layers.length) list.appendChild(el("div", t("layers_left", (sc.screen.github || {}).base || "base"), "ext"));
+    r.appendChild(list);
+  }
+
+  // cleanSteps are the steps of c, those of one step of a stack's layers together.
+  function cleanSteps(steps) {
+    const out = [];
+    for (const x of steps) {
+      const last = out[out.length - 1];
+      if (x.number && last && last[0].key === x.key) last.push(x);
+      else out.push([x]);
+    }
+    return out;
+  }
+
+  // layersClean is one step of a stack's layers: one box for all, and each layer's under it.
+  function layersClean(sc, xs) {
+    const line = el("div");
+    const can = xs.filter((x) => x.can_pick), on = xs.filter((x) => x.selected);
+    const cb = checkbox(line, t("clean_same_step", word("step_", xs[0].key), on.length + "/" + xs.length), can.length > 0 && on.length === can.length,
+      !can.length, (v) => choose(sc, { what: "cleanup", key: xs[0].key, on: v }));
+    cb.indeterminate = on.length > 0 && on.length < can.length;
+    for (const x of xs) {
+      const mark = x.selected ? "✓ " : "- ";
+      line.appendChild(el("div", mark + t("clean_of", x.number, cleanWords(x)[1]) + (x.why ? "  " + x.why : ""), (x.why ? "why" : "ext") + " clean-under"));
+      for (const u of cleanUnder(x)) line.appendChild(el("div", u[0], u[1] + " clean-under"));
+    }
+    return line;
   }
 
   // cleanWords are a cleanup step's name and what it is done to (#258): the same in the
@@ -1164,7 +1262,12 @@
       return;
     }
     const list = el("div", undefined, "pick-items");
-    for (const x of steps) {
+    for (const xs of cleanSteps(steps)) {
+      const x = xs[0];
+      if (x.number) {
+        if (x.key !== "fix" || xs.some((y) => !y.none)) list.appendChild(layersClean(sc, xs));
+        continue;
+      }
       const line = el("div");
       const words = cleanWords(x);
       checkbox(line, words[0] + "  " + words[1], x.selected, !x.can_pick, (on) => choose(sc, { what: "cleanup", key: x.key, on: on }));
@@ -1176,7 +1279,8 @@
       list.appendChild(el("div", t("clean_note_open"), "ext"));
       list.appendChild(el("div", t("clean_note_shell"), "ext"));
     }
-    list.appendChild(el("div", t("clean_note_when"), "ext"));
+    if (c.stack && c.stack.merging < c.stack.layers.length) list.appendChild(el("div", t("clean_upper"), "ext"));
+    list.appendChild(el("div", c.stack ? t("clean_when_all") : t("clean_note_when"), "ext"));
     r.appendChild(list);
   }
 
@@ -1266,6 +1370,7 @@
       r.appendChild(el("span", now === "APPROVE" && !sc.as_proposed ? "" : agentMark("event", now, firstOf(s, "proposed_event")), "ext"));
       if (approves(s)) box.appendChild(el("p", t("approve_warn"), "warn-note"));
     }
+    if (c.stack) layersBox(box, sc, c.stack);
     if ((c.methods || []).length) {
       const r = row(box, t("merge_method"));
       const sel = el("select");
@@ -1544,11 +1649,19 @@
         for (const p of it.points) pts.appendChild(el("li", p));
         li.appendChild(pts);
       }
+      if (it.stack) {
+        li.appendChild(el("div", t("rv_layers")));
+        const ll = el("ul", undefined, "points");
+        for (const x of it.stack.layers.filter((y) => y.in)) ll.appendChild(el("li", "#" + x.number + "  " + x.title + "  " + layerWords(x)));
+        li.appendChild(ll);
+        const left = it.stack.layers.filter((y) => !y.in);
+        if (left.length) li.appendChild(el("div", t("rv_layers_left", left.map((x) => "#" + x.number).join(", "))));
+      }
       if (it.kind === "merge_pr") {
         li.appendChild(el("div", (it.cleanup || []).length ? t("rv_clean") : t("rv_no_clean")));
         const cl = el("ul", undefined, "points");
         for (const c of it.cleanup || []) {
-          const cli = el("li", cleanWords(c).join("  "));
+          const cli = el("li", (c.number ? "#" + c.number + "  " : "") + cleanWords(c).join("  "));
           for (const u of cleanUnder(c)) cli.appendChild(el("div", u[0], u[1]));
           cl.appendChild(cli);
         }
@@ -1609,7 +1722,10 @@
     else reloadOthers();
   }
 
+  let following = 0;
+
   async function approveWith(r, cred) {
+    following++;
     let res;
     try {
       res = await post("/api/approve/finish", {
@@ -1628,6 +1744,25 @@
     showResults(res ? res.results : []);
     picked.clear();
     load(false);
+    if (res) followMerges(r.session, res.results);
+  }
+
+  // followMerges reads the results again while GitHub is at a stack's merge: the server
+  // looks at it behind, whether or not this page does.
+  async function followMerges(session, rs) {
+    const at = ++following;
+    while ((rs || []).some((x) => x.waiting)) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      const g = await fetch("/api/results/" + encodeURIComponent(session), { credentials: "same-origin" }).catch(() => null);
+      if (at !== following) return; // another approval's results are shown
+      if (!g || !g.ok) return;
+      const res = await g.json().catch(() => null);
+      if (!res || !res.done) return;
+      const ended = !res.results.some((x) => x.waiting);
+      rs = res.results;
+      showResults(rs);
+      if (ended && !approving) load(false);
+    }
   }
 
   function showResults(rs) {

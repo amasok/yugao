@@ -117,6 +117,8 @@ type beginItem struct {
 	// Cleanup are the steps of the cleanup after the merge chosen (merge_pr): what the
 	// approval signs.
 	Cleanup []readmodel.WebChoiceCleanup `json:"cleanup,omitempty"`
+	// Stack is the merge of a GitHub stack's layers: those that go in, and those left.
+	Stack *readmodel.WebStack `json:"stack,omitempty"`
 }
 
 // maxPoints and maxPointChars bound a screen's gist.
@@ -228,6 +230,7 @@ func (it beginItem) withSends(sc readmodel.WebScreen) beginItem {
 		it.Task = new(*c.Task)
 	}
 	if c := sc.Choices; c != nil {
+		it.Stack = c.Stack
 		for _, step := range c.Cleanup {
 			if step.Selected {
 				it.Cleanup = append(it.Cleanup, step)
@@ -388,6 +391,11 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	var sitems []sessionItem
 	repos := map[Repo]bool{}
 	for _, b := range chosen {
+		if gv != nil && b.in.Screen.Choices != nil && b.in.Screen.Choices.Stack != nil {
+			// Its approval would refuse it, after the passkey's check.
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: errWords(l, app.ErrStackAlone)})
+			continue
+		}
 		again, nb, err := s.again(r.Context(), b)
 		if r.Context().Err() != nil {
 			return
@@ -557,9 +565,13 @@ type result struct {
 	Message   string `json:"message"`
 	// Cleanup is how the cleanup after a merge went (merge_pr, "" for none).
 	Cleanup string `json:"cleanup,omitempty"`
+	// Waiting: GitHub is at the merge of a stack still; the page reads the results again
+	// until it ended (follow).
+	Waiting bool `json:"waiting,omitempty"`
 }
 
-// outcome is a session's results, filled on the server's context.
+// outcome is a session's results, filled on the server's context. Once done is closed,
+// results is under the server's mu: a merge followed changes it (tell).
 type outcome struct {
 	done    chan struct{}
 	results []result
@@ -695,7 +707,7 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 	}()
 	select {
 	case <-out.done:
-		writeJSON(w, http.StatusOK, resultsResponse{Done: true, Results: out.results})
+		writeJSON(w, http.StatusOK, resultsResponse{Done: true, Results: s.resultsOf(out)})
 	case <-r.Context().Done():
 	}
 }
@@ -764,10 +776,16 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 	for i, it := range linked {
 		results[i].Message = s.syncLinked(ctx, it)
 	}
+	waits := map[Repo][]int{}
 	for _, repo := range sendOrder {
-		s.sendAndClean(ctx, repo, sess.items, approved[repo], results)
+		waits[repo] = s.sendAndClean(ctx, repo, sess.items, approved[repo], results)
 	}
 	out.results = results
+	for _, repo := range sendOrder {
+		if len(waits[repo]) > 0 {
+			s.follow(ctx, repo, sess.items, waits[repo], out)
+		}
+	}
 }
 
 // approveOne approves it in its repository, unless the repository is being let go.
@@ -807,16 +825,16 @@ func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
 	return tLinkedSynced.In(l)
 }
 
-// send sends what is queued in repo: how it went, in words, and how GitHub's branches of
-// the merges went.
-func (s *Server) send(ctx context.Context, repo Repo) (state, msg string, branches []readmodel.CleanupChange) {
+// send sends what is queued in repo: what it did, and how it went, in words.
+func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult, state, msg string) {
 	l := s.opt.Lang
 	release, ok := repo.Use()
 	if !ok {
-		return "queued", tQueuedClosed.In(l), nil
+		return res, "queued", tQueuedClosed.In(l)
 	}
 	defer release()
-	res, err := repo.Publisher().Send(ctx)
+	var err error
+	res, err = repo.Publisher().Send(ctx)
 	if res.RevokeFailed > 0 {
 		s.logf("%s", tLogRevoke.N(s.opt.Lang, res.RevokeFailed, res.RevokeFailed))
 	}
@@ -825,16 +843,16 @@ func (s *Server) send(ctx context.Context, repo Repo) (state, msg string, branch
 	}
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
-		return "queued", tSendBusy.In(l), res.Branches
+		return res, "queued", tSendBusy.In(l)
 	case err != nil:
 		s.logT(tLogSend, err)
-		return "queued", tQueuedFailed.F(l, errWords(l, err)), res.Branches
+		return res, "queued", tQueuedFailed.F(l, errWords(l, err))
 	case res.Stopped != "":
-		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped)), res.Branches
+		return res, "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
 	case res.PRNumber > 0:
-		return "sent", tSentPR.F(l, res.PRNumber), res.Branches
+		return res, "sent", tSentPR.F(l, res.PRNumber)
 	}
-	return "sent", tSent.In(l), res.Branches
+	return res, "sent", tSent.In(l)
 }
 
 // approveWords is why a screen was not approved, in the page's words in l.
@@ -863,7 +881,7 @@ func (s *Server) getResults(w http.ResponseWriter, id string) {
 	}
 	select {
 	case <-out.done:
-		writeJSON(w, http.StatusOK, resultsResponse{Done: true, Results: out.results})
+		writeJSON(w, http.StatusOK, resultsResponse{Done: true, Results: s.resultsOf(out)})
 	default:
 		writeJSON(w, http.StatusOK, resultsResponse{Done: false, Results: []result{}})
 	}

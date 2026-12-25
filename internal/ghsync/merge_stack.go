@@ -137,7 +137,11 @@ func (s *Sender) AskedMerge(ctx context.Context, v outbox.Verified) outbox.Asked
 			return outbox.AskedMerge{Status: outbox.AskForgotten}
 		}
 		s.forget(err)
-		return outbox.AskedMerge{Failed: &outbox.Report{Outcome: outbox.NotSent, Message: sayf(tMergeUnreadable, err.Error())}}
+		r := outbox.Report{Outcome: outbox.Retryable, Message: sayf(tMergeUnreadable, err.Error())}
+		if github.DeliveryOf(err) == github.NotReached {
+			r.Outcome = outbox.NotSent
+		}
+		return outbox.AskedMerge{Failed: &r}
 	}
 	s.saw(got.Date)
 	return askedMerge(got)

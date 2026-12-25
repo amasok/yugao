@@ -521,18 +521,28 @@ WHERE e.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
 }
 
 // opsOfChanges is the SQL (after WITH) of ops, the operations of the changes in (named
-// twice): their own, and those of a stack's merge they are a layer of, under the layer's
-// change (Tx.OpsOfChange; openspec/changes/stacked-prs design-github.md 3.2). A row of
-// outbox_layers the operation's payload does not say is none.
+// opsOfChangesTimes times): their own, and those of a stack's merge they are a layer of and
+// of the deletions after it, under the layer's change (Tx.OpsOfChange;
+// openspec/changes/stacked-prs design-github.md 3.2). A row of outbox_layers the operation's
+// payload does not say is none.
 func opsOfChanges(in string) string {
 	return `ops AS (
   SELECT change_id, approval_id, approval_kind, seq, state, created_at FROM outbox WHERE change_id IN ` + in + `
   UNION ALL SELECT l.change_id, o.approval_id, o.approval_kind, o.seq, o.state, o.created_at
   FROM outbox_layers l JOIN outbox o ON o.id = l.op_id
-  WHERE l.change_id IN ` + in + ` AND o.change_id <> l.change_id AND o.kind = 'merge_pr' AND CASE WHEN json_valid(o.payload) THEN
-    EXISTS (SELECT 1 FROM json_each(o.payload, '$.layers') j
-      WHERE CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.change_id') = l.change_id ELSE 0 END) ELSE 0 END)`
+  WHERE l.change_id IN ` + in + ` AND o.change_id <> l.change_id AND ` + ofLayer + `
+  UNION ALL SELECT l.change_id, d.approval_id, d.approval_kind, d.seq, d.state, d.created_at
+  FROM outbox_layers l JOIN outbox o ON o.id = l.op_id JOIN outbox d ON d.approval_id = o.approval_id
+  WHERE l.change_id IN ` + in + ` AND d.kind = 'delete_branch' AND d.change_id <> l.change_id AND ` + ofLayer + `)`
 }
+
+const opsOfChangesTimes = 3
+
+// ofLayer is the SQL of the operation o being a merge whose payload has the change of l, a
+// row of outbox_layers, among its layers.
+const ofLayer = `o.kind = 'merge_pr' AND CASE WHEN json_valid(o.payload) THEN
+    EXISTS (SELECT 1 FROM json_each(o.payload, '$.layers') j
+      WHERE CASE WHEN j.type = 'object' THEN json_extract(j.value, '$.change_id') = l.change_id ELSE 0 END) ELSE 0 END`
 
 // approvalOps reads the operations of changes cs as approval show's readOps judges them,
 // in two queries for all of them (not a few for each): of the latest approval, its kind,
@@ -557,7 +567,7 @@ func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate)
 		marks = append(marks, "?")
 	}
 	in := "(" + strings.Join(marks, ", ") + ")"
-	args = append(args, args...) // opsOfChanges names them twice
+	args = slices.Repeat(args, opsOfChangesTimes)
 	rows, err := tx.QueryContext(ctx, `WITH `+opsOfChanges(in)+`, l AS (
   SELECT change_id, approval_id, approval_kind FROM (
     SELECT change_id, approval_id, approval_kind,

@@ -30,8 +30,9 @@ const baseMoveLimit = 75 * time.Second
 var tGHBranchUnread = i18n.New("GitHub のブランチを読めませんでした", "could not read GitHub's branch")
 
 // ghBranchItem is the row of GitHub's branch: it may be chosen only when nothing keeps the
-// branch as GitHub says now.
-func (u *Cleanup) ghBranchItem(ctx context.Context, pv readmodel.MergePreview) readmodel.CleanupItem {
+// branch as GitHub says now. based: a layer of the stack is on it now, so that another pull
+// request uses it is no reason yet; GitHub is asked again when it is deleted.
+func (u *Cleanup) ghBranchItem(ctx context.Context, pv readmodel.MergePreview, based bool) readmodel.CleanupItem {
 	head := pv.Head.String()
 	it := readmodel.CleanupItem{Step: review.CleanupGHBranch, Branch: head, Shown: termsafe.VisibleText(head)}
 	if u.opt.GitHub == nil {
@@ -43,6 +44,7 @@ func (u *Cleanup) ghBranchItem(ctx context.Context, pv readmodel.MergePreview) r
 		it.Why = termsafe.TextOf(tGHBranchUnread.In(i18n.Default()))
 		return it
 	}
+	b.Used = b.Used && !based
 	r := b.Kept(pv.BaseRepo.String(), head, pv.Base.String(), pv.HeadOID)
 	switch {
 	case r != "":

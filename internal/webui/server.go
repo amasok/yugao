@@ -118,6 +118,10 @@ type Options struct {
 	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
 	// which it fires itself (so a loaded machine does not stop the server early, #149).
 	afterFunc afterFuncHook
+	// mergeWait waits between two looks at a stack's merge: waitFor unless a test sets its own.
+	// mergeFollowed tells a test that the looks behind ended.
+	mergeWait     func(ctx context.Context, d time.Duration) error
+	mergeFollowed func()
 	// peerUID reads the uid of a socket's peer: the system's unless a test sets its own.
 	peerUID func(*net.UnixConn) (int, error)
 }
@@ -156,6 +160,10 @@ type Publisher interface {
 	Send(ctx context.Context) (readmodel.SendResult, error)
 	// SyncLinked syncs a change right after its link_pr was approved (#169).
 	SyncLinked(ctx context.Context, by actor.Actor, change string) (readmodel.SyncResult, error)
+	// SyncAbove syncs the pull requests on the branches of those a stack's merge merged.
+	SyncAbove(ctx context.Context, by actor.Actor) error
+	// MergesLeft reports whether a stack's merge approved earlier is to be gone on with.
+	MergesLeft(ctx context.Context) (bool, error)
 }
 
 var _ Publisher = (*app.Publish)(nil)
@@ -209,6 +217,10 @@ type Server struct {
 	// cleanMu: one cleanup after a merge at a time, an approval's from its send on (never
 	// taken with mu held).
 	cleanMu sync.Mutex
+	// following are the merges of stacks looked at behind, by repository (follow), and looks
+	// the repositories the look of each minute sends in too (tidyStack). Both under mu.
+	following map[Repo]int
+	looks     map[Repo]bool
 }
 
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is

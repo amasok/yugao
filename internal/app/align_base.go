@@ -107,7 +107,7 @@ func (s *Sync) alignLocal(ctx context.Context, by actor.Actor, id review.ChangeI
 		return c, m, "", nil, 0, err
 	}
 	if m.Repo() == "" || !strings.EqualFold(m.Repo(), target) {
-		return c, m, "", nil, 0, ErrAlignUnregistered
+		return c, m, "", nil, 0, &keyedError{ErrAlignUnregistered, i18n.Errorf(tAlignOtherRepo)}
 	}
 	return c, m, target, drop, paused, nil
 }
@@ -381,7 +381,7 @@ func (s *Sync) alignEffects(ctx context.Context, o *alignOpened, read alignRead)
 		}
 	}
 	if !c.IsTheirs() && pv.HeadMoved {
-		pv.Commands = s.alignCommands(ctx, c, o.seen.LocalOID, read.headOID)
+		pv.Commands = s.alignCommands(ctx, c, o.seen.LocalOID, read.headOID, read.base)
 	}
 	return nil
 }
@@ -428,13 +428,14 @@ func diffSize(files []anchor.File) (add, del int) {
 //
 // The commits are put on GitHub's oid itself, fetched by the branch's name: not on
 // <remote>/<branch>, which a fetch does not move in every clone (one that fetches only some
-// branches). None in a repository whose remote's branches are read from the local ones (a
+// branches). The new base goes with it: the diff is read from <remote>/<base>, and one left
+// behind the merge GitHub restacked for would leave the merged layers' changes in it. None in a repository whose remote's branches are read from the local ones (a
 // bare one with no remote-tracking refs): what was last pushed is not recorded there, and
 // the local branch read in its place would drop every commit not pushed.
-func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh string) []string {
+func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh, base string) []string {
 	remote, err := s.remote(ctx)
 	if err != nil || !alignRemoteRE.MatchString(remote) || !review.ValidRef(c.HeadBranch) || s.git.CheckBranch(ctx, c.HeadBranch) != nil ||
-		!review.ValidOID(gh) {
+		!review.ValidRef(base) || s.git.CheckBranch(ctx, base) != nil || !review.ValidOID(gh) {
 		return nil
 	}
 	if lb, ok := s.git.(localBaseGit); !ok || lb.LocalBase(ctx, remote) {
@@ -456,7 +457,7 @@ func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh str
 		return nil
 	}
 	return []string{
-		"git fetch " + shQuote(remote) + " " + shQuote(c.HeadBranch),
+		"git fetch " + shQuote(remote) + " " + shQuote(c.HeadBranch) + " " + shQuote(base),
 		"git rebase --onto " + shQuote(gh) + " " + shQuote(pushed) + " " + shQuote(c.HeadBranch),
 	}
 }

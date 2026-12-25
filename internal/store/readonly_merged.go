@@ -76,10 +76,14 @@ func mergedCleanup(ctx context.Context, tx *sql.Tx, m *review.CrossMerged) error
 	if m.Steps, err = t.Cleanups(id); err != nil {
 		return err
 	}
-	var at, approval, payload string
-	err = tx.QueryRowContext(ctx, `SELECT `+txt("updated_at", "64")+`, `+txt("approval_id", "65")+`,
+	var of, at, approval, payload string
+	// Its own merge, or a stack's it was a layer of (outbox_layers; the payload says which
+	// layer it was, or none: outbox.MergeOf).
+	err = tx.QueryRowContext(ctx, `SELECT `+txt("change_id", "64")+`, `+txt("updated_at", "64")+`, `+txt("approval_id", "65")+`,
   CASE WHEN length(CAST(payload AS BLOB)) <= `+maxMergePayload+` THEN CAST(payload AS TEXT) ELSE '' END
-FROM outbox WHERE change_id = ? AND kind = 'merge_pr' AND state = 'done' ORDER BY created_at DESC, id DESC LIMIT 1`, m.ID).Scan(&at, &approval, &payload)
+FROM outbox o WHERE kind = 'merge_pr' AND state = 'done' AND (change_id = ?1
+  OR id IN (SELECT l.op_id FROM outbox_layers l WHERE l.change_id = ?1) AND EXISTS (SELECT 1 FROM outbox_layers l WHERE l.op_id = o.id AND l.change_id = ?1 AND `+ofLayer+`))
+ORDER BY created_at DESC, id DESC LIMIT 1`, m.ID).Scan(&of, &at, &approval, &payload)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -94,7 +98,11 @@ FROM outbox WHERE change_id = ? AND kind = 'merge_pr' AND state = 'done' ORDER B
 		return err
 	}
 	var p outbox.MergePayload
-	if payload == "" || termsafe.Unmarshal([]byte(payload), &p) != nil || p.Cleanup == nil || !p.Cleanup.Valid(p.Branch, p.BaseBranch) {
+	if payload == "" || termsafe.Unmarshal([]byte(payload), &p) != nil || !p.CleanupsValid() {
+		return nil
+	}
+	p, ok := outbox.MergeOf(outbox.Op{ChangeID: of, Merge: &p}, m.ID)
+	if !ok || p.Cleanup == nil {
 		return nil
 	}
 	// Only the steps of this very approval are of what it names.

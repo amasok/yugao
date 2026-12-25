@@ -392,7 +392,8 @@ func (m *StackMerges) ask(n int, ask *StackAsk, enqueue bool) (code int, status 
 	case pr.State != "OPEN":
 		return http.StatusUnprocessableEntity, "", nil, "Pull request is not open"
 	case r.HeadOID != ask.SHA:
-		return http.StatusConflict, "", nil, "Head branch was modified. Review and try the merge again."
+		// (as the real one was seen to answer: the reason is in the details)
+		return http.StatusBadRequest, "failed", map[string]any{"message": "Pull request head branch was modified."}, ""
 	case !allowed[ask.Method]:
 		return http.StatusUnprocessableEntity, "", nil, "Merge method is not allowed on this repository"
 	case r.MergeRefusal != "":
