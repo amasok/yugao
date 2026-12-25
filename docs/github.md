@@ -31,13 +31,13 @@ PR を出した変更について、PR の状態・レビュー・スレッド�
 
 ### PR の artifacts
 
-取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。読むだけで、この版では画面には出ません (`yugao artifact list`・MCP の `list_artifacts` で読めます。[cli.md](cli.md#artifact-読むだけ))。
+取り込みの最後に、PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を読んで store に写します。読むだけです。TUI の概要の `a` ([tui.md](tui.md#pr-の-artifacts-a))、`yugao artifact list`、MCP の `list_artifacts` で読めます ([cli.md](cli.md#artifact-読むだけ))。
 
 - GraphQL に無いので、ここだけ REST (`GET /repos/{owner}/{repo}/pulls/{番号}/artifacts`) を使います。トークンの送り先・リダイレクトに従わないこと・応答の上限は、ほかの問い合わせと同じです。権限は今までの `repo` の scope で足ります。
 - 1 回の読みの上限: 50 件、本文は 1 件 65,536 バイト (超えたら切る)、問い合わせ 8 回、10 秒。大きすぎるページは、1 ページの数を半分にして初めから読み直します。
 - 読めなくても取り込みは失敗にしません (GitHub が断った・形が変わった・つながらない)。結果を写しの横に残し、前に読めた写しはそのままにします。401 と GitHub の上限だけは、ほかの問い合わせと同じ扱いです (PR の取り込みは済んでいても、その回はエラーを出します)。
-- TUI が自分でする取り込みでは 5 分に 1 回まで、手での取り込みと `sync_reviews` では毎回読みます。横断の画面の取り込みでは読みません。
-- エージェントに見えるのは、自分 (gh のアカウント) が付けてほかの人が直していないものと、ユーザーが渡したものだけです。
+- 読むのは、TUI で変更を開いた画面からの取り込みと `sync_reviews` です。TUI が自分でする取り込みでは 5 分に 1 回まで、`ctrl+r` と `sync_reviews` では毎回読みます。一覧 (自動の取り込みと `g`) と横断の画面からの取り込みでは、開いていない変更の artifacts を読みません (公開中の変更の数だけ問い合わせが増えるため)。まだ 1 回も読んでいない PR は、TUI で artifacts の画面を開いたときに 1 回取り込みます。
+- エージェントに見えるのは、自分 (gh のアカウント) が付けてほかの人が直していないものと、ユーザーが TUI の artifacts の画面の `n` で渡したものだけです。
 - 読まないようにするには、`config.toml` に次を書きます。CLI と MCP は、`config.toml` が読めないとき (書き方の誤りなど) も読みません。
 
 ```toml

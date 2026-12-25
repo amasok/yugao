@@ -134,6 +134,12 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if out.PR, err = prState(tx, v); err != nil {
 			return err
 		}
+		if out.PR != nil {
+			// The artifacts' counts (#387): the overview's line of them.
+			if out.PR.Artifacts, err = q.prArtifacts(tx, c.ID, viewer); err != nil {
+				return err
+			}
+		}
 		if c.IsTheirs() && out.PR != nil {
 			// Another person's pull request: its author, title and body (the TUI shows
 			// them with the external mark, design-theirs.md 3.1).

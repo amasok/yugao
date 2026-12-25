@@ -32,7 +32,55 @@ var (
 	// ErrArtifactStale is an artifact the user handed to the agent that changed since: the
 	// agent is told so, and nothing of it, until the user hands it over again.
 	ErrArtifactStale = i18n.Errorf(tArtifactStale)
+	// ErrArtifactMoved is an artifact handed to the agent that is no longer what the user
+	// was shown: nothing is handed, and the user looks again.
+	ErrArtifactMoved = i18n.Errorf(tArtifactMoved)
+	// ErrArtifactMine is the user's own artifact handed: an agent reads it as it is.
+	ErrArtifactMine = i18n.Errorf(tArtifactMine)
+	// ErrArtifactGone is an artifact handed that is no longer among the copies.
+	ErrArtifactGone = i18n.Errorf(tArtifactGone)
 )
+
+// HandArtifact hands the artifact ghID (GitHub's id) of changeRef's pull request to the
+// agents as it is now, or (on false) takes the handing away (design.md 5 章): the user's
+// only, in the TUI. seen is the artifact's mark as the screen showed it
+// (readmodel.Artifact.Mark): one whose name, type or body is another now is not handed
+// (ErrArtifactMoved), so that the agents get only what the user looked at. Taking away
+// needs no such look.
+func (r *Review) HandArtifact(ctx context.Context, by actor.Actor, changeRef string, ghID int64, seen string, on bool) error {
+	if err := actor.Check(by, actor.OpHandArtifact); err != nil {
+		return err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	return r.store.Update(ctx, func(tx Tx) error {
+		as, err := tx.Artifacts(id)
+		if err != nil {
+			return err
+		}
+		state, _, err := tx.ArtifactRead(id)
+		if err != nil {
+			return err
+		}
+		for _, a := range as {
+			if a.GHID != ghID {
+				continue
+			}
+			switch {
+			case !on:
+				return tx.SetArtifactHanded(id, ghID, "", r.now())
+			case a.Mine(state.ViewerID):
+				return ErrArtifactMine
+			case seen == "" || a.HandMark() != seen:
+				return ErrArtifactMoved
+			}
+			return tx.SetArtifactHanded(id, ghID, a.HandMark(), r.now())
+		}
+		return ErrArtifactGone
+	})
+}
 
 // WithArtifacts makes the sync read the pull request's artifacts with r (nil: it reads
 // none, the settings' [github] artifacts = false).

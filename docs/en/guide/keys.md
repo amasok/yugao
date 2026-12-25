@@ -196,6 +196,7 @@ Shown when `enter` opens a change (tab `1`).
 | `E` | rewrite title and body (check, approve; held/failed: again) |
 | `F` | fast-forward (pull commits only on GitHub) |
 | `b` | align the base (when GitHub changed it; others' PRs too) |
+| `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
 
 **Others' PRs**
 
@@ -342,6 +343,30 @@ Tab `5`, or `A`.
 | `ctrl+s` | ask |
 | `esc` | cancel |
 | `v` / `a` | on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line |
+
+## Artifacts (documents on a pull request)
+
+`a` on the overview of a change with a pull request.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` | choose |
+| `enter` | open its body |
+| `o` | open the pull request on GitHub (browser) |
+| `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
+
+- to read them again: ctrl+r (the pull request, and its artifacts with it)
+
+## An artifact's body
+
+`enter` on the list of artifacts.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` | scroll |
+| `m` | Markdown drawn / raw (HTML is always its source) |
+| `o` | open the pull request on GitHub (browser) |
+| `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 
 ## Thread
 

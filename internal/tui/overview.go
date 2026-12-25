@@ -118,7 +118,11 @@ func (o *overviewView) clampSel(n int) {
 // state's own keys first, then the diff and the comments. @ is in the overview's box (@a)
 // and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
-	return hintJoin(m.lang, m.overviewKeysBody()...)
+	items := m.overviewKeysBody()
+	if m.artifactCounts() != nil && len(items) < hintMax-1 {
+		items = append(items, tKeyArtifacts) // (pr-artifacts design-tui.md 4.1: where there is room)
+	}
+	return hintJoin(m.lang, items...)
 }
 
 // overviewKeysBody are the items of the overview's keys' line, five at most (the sixth is
@@ -858,6 +862,8 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		return m.askChange()
 	case "@":
 		return m.openAsk("")
+	case "a":
+		return m.openArtifacts()
 	}
 	if m.ov != nil {
 		if cmd, ok := m.ghOverviewKey(o, s); ok {

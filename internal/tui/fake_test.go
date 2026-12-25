@@ -73,6 +73,10 @@ type fakeChange struct {
 	withdrawn []readmodel.WithdrawnDraft
 	// suggested are the suggestions to withdraw drafts accepted (suggested.go).
 	suggested []readmodel.WithdrawSuggestion
+	// arts are the pull request's artifacts with their bodies (artifacts_test.go), artsErr
+	// what reading them fails with.
+	arts    readmodel.Artifacts
+	artsErr error
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.

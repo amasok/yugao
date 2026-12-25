@@ -170,6 +170,9 @@ func (m *Model) syncWith(id string, manual bool, opt app.SyncOptions) tea.Cmd {
 	}
 	m.gh.syncing[id] = true
 	m.gh.synced[id] = m.opt.Now()
+	// The artifacts are read only with the sync of the change open (openspec/changes/
+	// pr-artifacts design.md 2 章): the list's syncs of every published change read none.
+	opt.NoArtifacts = id != m.changeID
 	s := m.opt.Sync
 	return func() tea.Msg {
 		res, err := s.SyncPR(m.ctx, me, id, opt)
@@ -798,6 +801,7 @@ func (m *Model) ghLines(w int) []string {
 		}
 		body = append(append(body, cut(state, w)), withdrawnLines(l, pr, w)...)
 		body = append(body, cut("   CI       "+ciWords(l, pr.Checks), w))
+		body = append(body, m.artifactsLine(w)...)
 		if hl, todo := m.headWords(); hl != "" {
 			body = append(body, cut("   head     "+hl, w))
 			if todo != "" {
