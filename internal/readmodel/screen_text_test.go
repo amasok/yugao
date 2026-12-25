@@ -19,7 +19,7 @@ import (
 const (
 	whyID       = "an id (GitHub's node id, or one yugao made)"
 	whyOID      = "an oid, a digest or a fingerprint (hex)"
-	whyWord     = "one of a few words the code decides"
+	whyWord     = "one of a few words: the code's, or GitHub's and git's through termsafe (compared as a word)"
 	whyCompared = "compared with the store's as it is (Repo is what is shown)"
 	whySigned   = "what the approval signs, as git has it (Shown is what is shown)"
 	whyTaskLink = "yugao's own URL, made of a gid's digits (outbox.TaskURL): what the approval compares"
@@ -103,6 +103,9 @@ func stringFields(ty reflect.Type, seen map[reflect.Type]bool, fields, foreign m
 	for i := range ty.NumField() {
 		f := ty.Field(i)
 		ft := f.Type
+		if ft.Kind() == reflect.Map && ft.Key() != text && ft.Key().Kind() == reflect.String {
+			fields[ty.Name()+"."+f.Name] = true // a map's keys are strings too
+		}
 		for slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map}, ft.Kind()) {
 			ft = ft.Elem()
 		}
@@ -158,8 +161,8 @@ func TestScreenStringFields(t *testing.T) {
 	}
 }
 
-// The walk finds a string under a pointer, a slice and a map, and an interface; a Text is
-// none.
+// The walk finds a string under a pointer, a slice and a map, a map's string keys, and an
+// interface; a Text is none.
 func TestStringFieldsWalk(t *testing.T) {
 	t.Parallel()
 	type inner struct {
@@ -176,7 +179,7 @@ func TestStringFieldsWalk(t *testing.T) {
 	}
 	fields, foreign := map[string]bool{}, map[string]bool{}
 	stringFields(reflect.TypeOf(outer{}), map[reflect.Type]bool{}, fields, foreign)
-	if got, want := sortedKeys(fields), []string{"inner.Raw", "outer.Any", "outer.Names"}; !slices.Equal(got, want) {
+	if got, want := sortedKeys(fields), []string{"inner.Raw", "outer.Any", "outer.ByKey", "outer.Names"}; !slices.Equal(got, want) {
 		t.Errorf("fields = %q, want %q", got, want)
 	}
 	if len(foreign) != 0 {
