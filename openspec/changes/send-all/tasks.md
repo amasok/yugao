@@ -80,13 +80,13 @@
 
 段 1〜7 のどこに入れてもよい。「送るもの」の見出しと「PR を出す」の行 (5.1・5.3) は、段 4・5 が先なら新しい画面に、後なら今の `P`・`S` の画面に付け、段 4・5 で移す。
 
-- [ ] 8.1 `internal/domain/review/link.go`: 条件の判定 (純粋な関数。足りないものを全部返す)。`internal/domain/actor`: `OpAutoLink`・`OpUnlinkPR`
-- [ ] 8.2 `internal/store/schema.go` の末尾に `auto_links`、`internal/store/github.go`: 書く・読む・外す (`SetPRLink` の逆と、写しを消す)
-- [ ] 8.3 `internal/github`: 同じ head の開いた PR を base を問わず読む。`PullRequestsOfHead` の形で fork の同名のブランチを混ぜず、読み切れたか (`Complete`) を返す。読み切れなければ自動にしない。`internal/testsupport/fakegithub`
-- [ ] 8.4 `internal/app/auto_link.go`: `AutoLink`・`UnlinkPR`。`sync_link.go` の `link` を使う。`internal/archtest/linksign_test.go` の表
-- [ ] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
-- [ ] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
-- [ ] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
+- [x] 8.1 `internal/domain/review/link.go`: 条件の判定 (純粋な関数。足りないものを全部返す)。`internal/domain/actor`: `OpAutoLink`・`OpUnlinkPR`
+- [x] 8.2 `internal/store/schema.go` の末尾に `auto_links`、`internal/store/github.go`: 書く・読む・外す (`SetPRLink` の逆と、写しを消す)
+- [x] 8.3 `internal/github`: 同じ head の開いた PR を base を問わず読む。`PullRequestsOfHead` の形で fork の同名のブランチを混ぜず、読み切れたか (`Complete`) を返す。読み切れなければ自動にしない。`internal/testsupport/fakegithub`
+- [x] 8.4 `internal/app/auto_link.go`: `AutoLink`・`UnlinkPR`。`sync_link.go` の `link` を使う。`internal/archtest/linksign_test.go` の表
+- [x] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
+- [x] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
+- [x] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
 - [ ] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
 
 終わり: ブラウザで出した PR が、変更を開くだけでつながる。GitHub には何も書かない。外したものはつながらない。
