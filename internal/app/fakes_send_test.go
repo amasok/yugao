@@ -1346,6 +1346,9 @@ type hubGit struct {
 	diffs   map[string][]anchor.File // by head oid ("" any other)
 	fetched []int
 	refs    map[int][]string
+	// bases are what FetchBase was asked, baseStop why it stops (nil: it fetches).
+	bases    []outbox.BaseFetchRequest
+	baseStop error
 }
 
 func newHubGit(g *fakeGit) *hubGit {
@@ -1375,6 +1378,19 @@ func (g *hubGit) FetchPR(_ context.Context, req outbox.PRFetchRequest) error {
 	g.dmu.Lock()
 	defer g.dmu.Unlock()
 	g.fetched = append(g.fetched, req.Number)
+	return nil
+}
+
+// FetchBase moves the remote-tracking branch to what was asked for (the commits are in the
+// history already), or stops as baseStop says.
+func (g *hubGit) FetchBase(_ context.Context, req outbox.BaseFetchRequest) error {
+	g.dmu.Lock()
+	defer g.dmu.Unlock()
+	g.bases = append(g.bases, req)
+	if g.baseStop != nil {
+		return g.baseStop
+	}
+	g.setTracking(req.Remote+"/"+req.Branch, req.OID)
 	return nil
 }
 

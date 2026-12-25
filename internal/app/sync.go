@@ -111,6 +111,8 @@ type Sync struct {
 	backoff time.Duration                 // the last pause
 	last    map[review.ChangeID]time.Time // when each change was last synced by this process
 	rate    review.GitHubRate             // GitHub's points as last seen
+	// followSaid is why each change was last not aligned by itself, as told (auto_follow.go).
+	followSaid map[review.ChangeID]string
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with

@@ -149,6 +149,7 @@ func alignDrops(tx ReadTx, id review.ChangeID) ([]outbox.Op, error) {
 // alignRead is the pull request of c as GitHub has it now, as far as align_base looks.
 type alignRead struct {
 	base, headOID      string
+	baseOID            string // the base branch's head ("" when GitHub gave none)
 	viewerID, viewer   string
 	theirs             *review.PRRead // another person's: the reading the fetch takes
 	theirsBase, forked string
@@ -183,14 +184,27 @@ func (s *Sync) readAlign(ctx context.Context, c review.Change, m review.RepoMeta
 	if read.State != review.PROpen {
 		return alignRead{}, ErrPRClosed
 	}
-	return alignRead{base: read.BaseBranch, headOID: read.HeadOID, viewerID: read.ViewerID, viewer: read.ViewerLogin}, nil
+	return alignRead{base: read.BaseBranch, headOID: read.HeadOID, baseOID: read.BaseOID, viewerID: read.ViewerID, viewer: read.ViewerLogin}, nil
 }
 
+// alignHow is what openAlign is for.
+type alignHow int
+
+const (
+	// alignLook: the screen alone, which fetches nothing.
+	alignLook alignHow = iota
+	// alignApprove: the approval of it: the new base of another person's pull request is
+	// fetched when it is not here.
+	alignApprove
+	// alignAuto: with no one asked (auto_follow.go): that, and the new base of one's own is
+	// brought up to GitHub's too; once anything was fetched it is errAlignFetched.
+	alignAuto
+)
+
 // openAlign opens the screen align_base of change id (by already checked): the store's
-// stage, GitHub read again, and what aligning would write. fetch: the new base of another
-// person's pull request is fetched when it is not here (the approval's; the screen alone
-// fetches nothing), and the send lock it took is the caller's to let go of (unlock).
-func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID, fetch bool) (alignOpened, error) {
+// stage, GitHub read again, and what aligning would write. The send lock a fetch took
+// (alignApprove) is the caller's to let go of (unlock).
+func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID, how alignHow) (alignOpened, error) {
 	c, m, target, drop, paused, err := s.alignLocal(ctx, by, id)
 	if err != nil {
 		return alignOpened{}, err
@@ -212,13 +226,22 @@ func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID
 	o := alignOpened{c: c, target: target}
 	local := c.HeadOID
 	if c.IsTheirs() {
-		if o.plan, o.unlock, err = s.alignTheirsPlan(ctx, c, m, read, fetch); err != nil {
+		if o.plan, o.unlock, err = s.alignTheirsPlan(ctx, c, m, read, how != alignLook); err != nil {
 			return alignOpened{}, err
+		}
+		if how == alignAuto && o.unlock != nil {
+			o.release()
+			return alignOpened{}, errAlignFetched
 		}
 	} else {
 		remote, err := s.remote(ctx)
 		if err != nil {
 			return alignOpened{}, err
+		}
+		if how == alignAuto {
+			if err := s.bringBase(ctx, m, remote, read); err != nil {
+				return alignOpened{}, err
+			}
 		}
 		if local, err = s.git.BranchOID(ctx, c.HeadBranch); err != nil {
 			return alignOpened{}, err
@@ -475,7 +498,7 @@ func (s *Sync) prepareAlign(ctx context.Context, by actor.Actor, changeRef strin
 	if err != nil {
 		return readmodel.AlignBasePreview{}, err
 	}
-	o, err := s.openAlign(ctx, by, id, false)
+	o, err := s.openAlign(ctx, by, id, alignLook)
 	return o.pv, err
 }
 
@@ -521,7 +544,7 @@ func (s *Sync) approveAlign(ctx context.Context, by actor.Actor, pv readmodel.Al
 	if err != nil || !review.ValidFingerprint(want) {
 		return ErrChanged
 	}
-	o, err := s.openAlign(ctx, by, id, true)
+	o, err := s.openAlign(ctx, by, id, alignApprove)
 	if err != nil {
 		return err
 	}
@@ -540,11 +563,28 @@ func (s *Sync) approveAlign(ctx context.Context, by actor.Actor, pv readmodel.Al
 	if !sameAlignEffects(pv, o.pv.BaseOID, o.pv.DroppedIDs) {
 		return ErrChanged
 	}
+	// The approvals thrown away are those the screen named, and the diff starts where it
+	// said: an approval made since is not thrown away unseen.
+	return s.writeAlign(ctx, by, &o, func(base string, ids []string) error {
+		if !sameAlignEffects(pv, base, ids) {
+			return ErrChanged
+		}
+		return nil
+	}, revoke, record)
+}
+
+// writeAlign is the transaction of aligning what o read (its plan not nil), of the user's
+// approval and of auto_follow.go: the change and repo_meta checked against what was read
+// and the link signed before checked again, effects asked whether what is written (the
+// diff's first commit, the approvals thrown away) may be, then all of it written. It lets
+// go of o's send lock once written.
+func (s *Sync) writeAlign(ctx context.Context, by actor.Actor, o *alignOpened, effects func(base string, dropped []string) error,
+	revoke func(approvalID string) error, record func(tx Tx, approvalID string, at time.Time) error) error {
 	approvalID, err := s.newID(outbox.PrefixApproval)
 	if err != nil {
 		return err
 	}
-	seen, plan := o.seen, o.plan
+	seen, plan, id := o.seen, o.plan, o.c.ID
 	err = s.store.Update(ctx, func(tx Tx) error {
 		at := s.now()
 		c, err := tx.Change(id)
@@ -570,10 +610,9 @@ func (s *Sync) approveAlign(ctx context.Context, by actor.Actor, pv readmodel.Al
 		if err != nil {
 			return err
 		}
-		// The approvals thrown away are those the screen named, and the diff starts where
-		// it said: an approval made since is not thrown away unseen.
-		if _, ids := droppedApprovals(drop); !sameAlignEffects(pv, termsafe.Visible(plan.base), ids) {
-			return ErrChanged
+		_, ids := droppedApprovals(drop)
+		if err := effects(termsafe.Visible(plan.base), ids); err != nil {
+			return err
 		}
 		if plan.write {
 			if err := plan.apply(tx, by, at); errors.Is(err, errRetry) {

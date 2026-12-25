@@ -189,6 +189,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			}
 			out.Withdrawn = len(told)
 			out.Suggested = suggestedToSend(v.replies, v.drafts)
+			if out.Followed, err = readAutoFollows(tx, c.ID); err != nil {
+				return err
+			}
 		}
 		if c.IsTheirs() || c.PRNumber == 0 {
 			return nil
