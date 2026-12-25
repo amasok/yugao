@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -219,6 +221,7 @@ func TestSendEndedAfterEachWrite(t *testing.T) {
 		"AddThreadReply":    {outbox.KindReply, "done,done,?,done,pending,pending,done"},
 		"AddPRComment":      {outbox.KindComment, "done,done,done,?,done,pending,done"},
 		"ResolveThread":     {outbox.KindResolve, "done,done,done,done,?,done,done"},
+		"RequestReviews":    {outbox.KindRequest, "done,done,done,done,done,?,done"},
 		"PutArtifact":       {outbox.KindPutArtifact, "done,done,done,done,done,done,?"},
 	} {
 		t.Run(op, func(t *testing.T) {
@@ -245,7 +248,11 @@ func TestSendEndedAfterEachWrite(t *testing.T) {
 			}
 			f.once(t)
 			for _, w := range strings.Split(oneYWrites, ",") {
-				if got := f.hub.wrote(w); got != 1 {
+				want := 1
+				if w == op && op == "RequestReviews" {
+					want = 2 // asked again: GitHub keeps one request of a reviewer
+				}
+				if got := f.hub.wrote(w); got != want {
 					t.Errorf("%s written %d times", w, got)
 				}
 			}
@@ -408,6 +415,80 @@ func TestSendAfterThePushedBranchMoved(t *testing.T) {
 	f.send(t)
 	if got := f.stateOf(t, inOneY...); got != "done,held,held,held,held,held,held" || f.wroteAll() != "" {
 		t.Errorf("ops = %s, writes %s", got, f.wroteAll())
+	}
+}
+
+// The branch is read before the pull request's text, which is written over at once; and a
+// rewrite GitHub has already is found done though the branch moved meanwhile.
+func TestSendRewriteReadsTheBranchFirst(t *testing.T) {
+	t.Parallel()
+	f := oneY(t)
+	f.hub.cutAfter("UpdatePullRequest", 1)
+	f.send(t)
+	f.remote.setBranch("feat/x", strings.Repeat("9", 40))
+	f.send(t)
+	if got := f.stateOf(t, outbox.KindUpdatePR); got != "done" || f.hub.wrote("UpdatePullRequest") != 1 {
+		t.Errorf("the rewrite there already = %s, written %d times", got, f.hub.wrote("UpdatePullRequest"))
+	}
+
+	f = oneY(t)
+	reads := 0
+	f.remote.on("Push", func(o outbox.Op) (outbox.Report, bool) {
+		f.remote.setBranch(o.Push.Branch, o.Push.OID)
+		reads = f.remote.called("RemoteBranch")
+		return outbox.Report{Outcome: outbox.Sent}, true
+	})
+	at := -1
+	f.hub.edit(1, func(p *hubPR) { p.onText = func() { at = f.remote.called("RemoteBranch") } })
+	f.hub.fail("UpdatePullRequest", &outbox.Report{Outcome: outbox.NotSent, Message: "away"})
+	f.send(t)
+	if now := f.remote.called("RemoteBranch"); at <= reads || at != now {
+		t.Errorf("the branch was read %d times after the push before the text, %d after it", at-reads, now-at)
+	}
+}
+
+// Trouble with git or an answer about one change's repository keeps that push alone: another
+// change's rewrite goes, though the push approved first is tried first every time.
+func TestSendTroubleOfOnePushKeepsNoOtherChange(t *testing.T) {
+	t.Parallel()
+	for name, trouble := range map[string]func(f *sendFix){
+		"remote not reached": func(f *sendFix) { f.remote.setBranchErr("main", fmt.Errorf("%w: x", outbox.ErrOffline)) },
+		"key refused":        func(f *sendFix) { f.remote.setBranchErr("main", errors.New("Permission denied (publickey)")) },
+		"commit not read": func(f *sendFix) {
+			f.remote.setBranch("main", strings.Repeat("9", 40))
+			f.remote.mu.Lock()
+			defer f.remote.mu.Unlock()
+			f.remote.commitErr = errors.New("502")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := editable(t)
+			f.proposeAdding(t, pubAgent, "x")
+			f.approveEdit(t)
+			edit := f.takeOut(t, outbox.KindUpdatePR)
+			f.git.setBranch("feat/y", f.git.oid("main"))
+			f.git.commit("feat/y", "another")
+			other, err := f.review.StartReview(context.Background(), pubAgent, StartInput{Head: "feat/y", Title: "別の変更", Body: "b"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := f.change
+			f.change = string(other.ID)
+			f.approve(t)
+			f.clock.add(time.Minute)
+			edit.ApprovedAt, edit.CreatedAt = f.clock.Now(), f.clock.Now()
+			f.putIn(t, edit)
+			trouble(f)
+			f.send(t)
+			if got := f.states(t); got != "pending,pending" {
+				t.Errorf("the push in trouble = %s", got)
+			}
+			f.change = first
+			if got := f.stateOf(t, outbox.KindUpdatePR); got != "done" {
+				t.Errorf("the other change's rewrite = %s", got)
+			}
+		})
 	}
 }
 

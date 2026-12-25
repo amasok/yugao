@@ -37,7 +37,9 @@ func awayOf(a outbox.ApprovalKind, r outbox.Report) reach {
 }
 
 // unread is something an operation is checked against that could not be read now: the
-// operation is not held for it but waits. remote: only the git remote was not reached.
+// operation is not held for it but waits. remote: it says nothing of GitHub's API (the git
+// remote, git, or an answer about this operation's repository alone), so only what needs a
+// push waits with it: else an error of one change would keep every other's.
 type unread struct {
 	err    error
 	remote bool
@@ -55,6 +57,14 @@ func unreadReport(err error) (outbox.Report, bool) {
 	}
 	return outbox.Report{Outcome: outbox.NotSent, RemoteAway: u.remote,
 		Message: termsafe.String(tCannotReadBranch.F(i18n.Default(), i18n.Message(i18n.Default(), u.err)))}, true
+}
+
+// unreadAPI is err of a reading of GitHub's API as unread: everything waits only when GitHub
+// was not reached or nobody is logged in. (A rate limit stops the rest at the next
+// operation's check of the account.)
+func unreadAPI(err error) error {
+	all := errors.Is(err, outbox.ErrOffline) || errors.Is(err, outbox.ErrNotLoggedIn) || errors.Is(err, outbox.ErrNoGH)
+	return &unread{err: err, remote: !all}
 }
 
 // remoteBranch is r.RemoteBranch, with the remote not reached told as unread.
@@ -77,7 +87,7 @@ func (p *sender) respondBranch(ctx context.Context, ap outbox.RespondPayload, ur
 	}
 	hp, err := p.reads.HeadPulls(ctx, link.Owner, link.Name, branch)
 	if err != nil {
-		return "", false, &unread{err: err}
+		return "", false, unreadAPI(err)
 	}
 	return hp.BranchOID, hp.BranchOID != "", nil
 }
@@ -192,15 +202,14 @@ func (p *sender) holdBehind(ctx context.Context, id string) error {
 	})
 }
 
-// pushMoved checks, right before j's operation is written, that what the push of the same y
-// (of another approval: outbox.WaitsFor) put on GitHub is still there: a rewrite or an artifact
-// goes with the commits it was approved with. The operations of the push's own approval have
-// it in their fingerprint (respondNow). stop: j's operation ends with r.
+// pushMoved checks, for a rewrite or an artifact, that what the push of the same y (of
+// another approval: outbox.WaitsFor) put on GitHub is still there: it goes with the commits it
+// was approved with. The operations of the push's own approval have it in their fingerprint
+// (respondNow). It is asked before the pull request is read, for what is read is to be
+// written over at once; stop: j's operation, unless that reading finds it sent already,
+// ends with r.
 func (p *sender) pushMoved(ctx context.Context, j sendJob) (r outbox.Report, stop bool, err error) {
 	o := j.v.Op()
-	if o.ApprovalKind != outbox.ApprovalEdit && o.ApprovalKind != outbox.ApprovalArtifact {
-		return r, false, nil
-	}
 	held := func(msg string) (outbox.Report, bool, error) {
 		return outbox.Report{Outcome: outbox.Moved, Message: msg}, true, nil
 	}

@@ -532,6 +532,10 @@ func (p *sender) sendEdit(ctx context.Context, j sendJob) (bool, string, error) 
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
+	moved, stop, err := p.pushMoved(ctx, j)
+	if err != nil {
+		return false, "", err
+	}
 	// 1・2. GitHub read again: done when it has the after already, held when it has
 	// neither the before nor the after, thrown away when GitHub changed its base (#367:
 	// the base of the link, whose signature was checked above).
@@ -539,6 +543,9 @@ func (p *sender) sendEdit(ctx context.Context, j sendJob) (bool, string, error) 
 	seen := r.PullRequestText(ctx, v)
 	if rep, decided := outbox.EditCheck(*ap, seen, c.BaseBranch); decided {
 		return p.finish(ctx, o, rep, res)
+	}
+	if stop {
+		return p.finish(ctx, o, moved, res)
 	}
 	// 5. The rewrite at once (editWrite).
 	return p.sendNow(ctx, j, o)

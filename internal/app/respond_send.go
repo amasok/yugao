@@ -307,6 +307,10 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 		cur.GitHubOID = ap.GitHubOID
 	case pushed && gh == ap.HeadOID:
 		cur.GitHubOID = ap.GitHubOID
+	case pushed && ap.Push:
+		// The commits the replies tell of are not there (or the push was not done at all,
+		// whatever the store says).
+		return cur, tPushedMoved.In(i18n.Default()), nil
 	case !pushed && gh == ap.GitHubOID:
 	case ap.FixRequest != "" && !pushed:
 		// The pull request moved on from the head the fix was asked on.

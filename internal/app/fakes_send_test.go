@@ -102,6 +102,7 @@ type hubPR struct {
 	headRepo string
 	title    string
 	body     string
+	onText   func() // runs as its title and body are read for a rewrite
 
 	artifacts []review.Artifact // fakes_artifact_test.go
 	notMine   bool              // the author is not the viewer, to who puts an artifact
@@ -1058,6 +1059,9 @@ func (h *fakeHub) PullRequestText(_ context.Context, v outbox.Verified) outbox.E
 	h.hmu.Lock()
 	defer h.hmu.Unlock()
 	h.log = append(h.log, hubWrite{op: "PullRequestText"})
+	if pr := h.byNumber(1); pr != nil && pr.onText != nil {
+		pr.onText()
+	}
 	if r, ok := h.readFails["PullRequestText"]; ok {
 		return outbox.EditSeen{Failed: &r}
 	}

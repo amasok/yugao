@@ -219,12 +219,6 @@ func (p *sender) sendOne(ctx context.Context, o outbox.Op, res *readmodel.SendRe
 // sendNow sends o, the operation of j its checks let through: recorded as being sent
 // first (begin), then its handler's write, then what came of it (finish).
 func (p *sender) sendNow(ctx context.Context, j sendJob, o outbox.Op) (bool, string, error) {
-	switch r, stop, err := p.pushMoved(ctx, j); {
-	case err != nil:
-		return false, "", err
-	case stop:
-		return p.finish(ctx, o, r, j.res)
-	}
 	if handled, done, msg, err := p.begin(ctx, &o, j.h.first, j.res); handled {
 		return done, msg, err
 	}
@@ -1040,8 +1034,9 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 		refuse, err := githubBase(ctx, p.reads, p.git, m, cur.PushURL, c.BaseBranch, cur.BaseOID)
 		switch {
 		case err != nil:
-			r, _ := unreadReport(err)
-			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, RemoteAway: r.RemoteAway, Message: termsafe.ErrorText(err).String()}, res)
+			// What git says (a key refused, a commit not read) is this push's trouble alone.
+			r, api := unreadReport(err)
+			return p.finish(ctx, o, outbox.Report{Outcome: outbox.NotSent, RemoteAway: !api || r.RemoteAway, Message: termsafe.ErrorText(err).String()}, res)
 		case refuse != nil:
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 				Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, res)

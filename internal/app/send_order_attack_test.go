@@ -43,17 +43,14 @@ func TestSendDoneWrittenBackIsNotSentAgain(t *testing.T) {
 }
 
 // The push told done in the store without having run: what goes by the pushed branch (the
-// rewrite and the artifact of the same y) does not go.
+// rewrite and the artifact of the same y) does not go, nor the replies that tell of it.
 func TestSendPushForgedDone(t *testing.T) {
 	t.Parallel()
 	f := oneY(t)
 	f.exec(t, `UPDATE outbox SET state = 'done' WHERE kind = 'push_branch' AND state = 'pending'`)
 	f.send(t)
-	if got := f.stateOf(t, outbox.KindUpdatePR, outbox.KindPutArtifact); got != "held,held" {
-		t.Errorf("edit, artifact = %s", got)
-	}
-	if n := f.hub.wrote("UpdatePullRequest") + f.hub.wrote("PutArtifact"); n != 0 {
-		t.Errorf("written %d times, writes %s", n, f.wroteAll())
+	if got := f.stateOf(t, inOneY...); got != "done,held,held,held,held,held,held" || f.wroteAll() != "" {
+		t.Errorf("ops = %s, writes %s", got, f.wroteAll())
 	}
 }
 

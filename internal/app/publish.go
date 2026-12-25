@@ -632,7 +632,7 @@ func githubBase(ctx context.Context, r RemoteReader, g PublishGit, m review.Repo
 	// A commit GitHub has, it has with its history: the push sends nothing of base.
 	on, err := r.CommitExists(ctx, m.Owner, m.Name, base)
 	if err != nil {
-		return nil, err
+		return nil, unreadAPI(err)
 	}
 	if !on {
 		return ErrBaseNotOnGitHub, nil
