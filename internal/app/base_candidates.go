@@ -65,17 +65,27 @@ func readBases(ctx context.Context, git Git, a baseAsk) (readmodel.BaseChoices, 
 		name string
 		over int // the head's commits over it
 		oid  string
+		// unpushed: the remote's branch is not in the range, only the local one is.
+		unpushed bool
 	}
-	inWorktree, best := map[string]bool{}, map[string]int{}
+	inWorktree, inHistory := map[string]bool{}, map[string]bool{}
 	for _, t := range tips {
+		inHistory[t.Name] = true
 		if t.Worktree {
 			inWorktree[t.Name] = true
 		}
+	}
+	best := map[string]found{}
+	for _, t := range tips {
 		if _, ok := r.at[t.OID]; !ok || t.OID == a.headOID || t.Name == a.head || t.Name == trunk {
 			continue
 		}
-		if n, ok := best[t.Name]; !ok || r.over(t.OID) < n {
-			best[t.Name] = r.over(t.OID)
+		// (The base now is one whatever it is: the change is on it.)
+		if _, ok := known[t.Name]; !ok && !inWorktree[t.Name] && t.Name != a.current {
+			continue
+		}
+		if b, ok := best[t.Name]; !ok || r.over(t.OID) < b.over {
+			best[t.Name] = found{name: t.Name, over: r.over(t.OID), oid: t.OID}
 		}
 	}
 	nearest := func(x, y found) int {
@@ -83,16 +93,22 @@ func readBases(ctx context.Context, git Git, a baseAsk) (readmodel.BaseChoices, 
 		_, ky := known[y.name]
 		return cmp.Or(cmp.Compare(x.over, y.over), cmp.Compare(btoi(ky), btoi(kx)), cmp.Compare(x.name, y.name))
 	}
-	var fs []found
-	for name, n := range best {
-		if _, ok := known[name]; ok || inWorktree[name] {
-			fs = append(fs, found{name: name, over: n})
+	// firstOf are the n nearest of fs, the base now among them.
+	firstOf := func(fs []found, n int) []found {
+		slices.SortFunc(fs, nearest)
+		if i := slices.IndexFunc(fs, func(f found) bool { return f.name == a.current }); i >= n {
+			fs[n-1] = fs[i]
 		}
+		return fs[:min(len(fs), n)]
 	}
-	slices.SortFunc(fs, nearest)
-	fs = fs[:min(len(fs), maxBaseTries)]
+	fs := make([]found, 0, len(best))
+	for _, f := range best {
+		fs = append(fs, f)
+	}
+	fs = firstOf(fs, maxBaseTries)
 	// Where a change put on the branch would start from is MergeBase's to say (it reads
-	// the remote's branch before the local one).
+	// the remote's branch before the local one). When the remote's is out of the range (the
+	// branch was rebased here and not pushed yet), it is told as the local one has it.
 	kept := fs[:0]
 	for _, f := range fs {
 		if git.CheckBranch(ctx, f.name) != nil {
@@ -102,21 +118,20 @@ func readBases(ctx context.Context, git Git, a baseAsk) (readmodel.BaseChoices, 
 		if err != nil || oid == a.headOID {
 			continue
 		}
-		if _, ok := r.at[oid]; !ok {
-			continue // no nearer than the trunk
+		if _, ok := r.at[oid]; ok {
+			f.oid, f.over = oid, r.over(oid)
+		} else {
+			f.unpushed = true
 		}
-		f.oid, f.over = oid, r.over(oid)
 		kept = append(kept, f)
 	}
-	fs = kept
-	slices.SortFunc(fs, nearest)
-	fs = fs[:min(len(fs), review.MaxBaseCandidates)]
+	fs = firstOf(kept, review.MaxBaseCandidates)
 
 	list := make([]readmodel.BaseCandidate, 0, len(fs)+2)
 	starts := make([]string, 0, len(fs)+2) // where the diff on each begins
 	for _, f := range fs {
 		c := readmodel.BaseCandidate{Branch: termsafe.VisibleText(f.name), Commits: f.over,
-			Title: termsafe.TextOf(r.at[f.oid].Subject), Under: termsafe.VisibleText(trunk), Current: f.name == a.current}
+			Title: termsafe.TextOf(r.at[f.oid].Subject), Under: termsafe.VisibleText(trunk), Current: f.name == a.current, Unpushed: f.unpushed}
 		for _, g := range fs {
 			if g.oid != f.oid && r.reach(f.oid)[g.oid] {
 				c.Under = termsafe.VisibleText(g.name)
@@ -130,7 +145,8 @@ func readBases(ctx context.Context, git Git, a baseAsk) (readmodel.BaseChoices, 
 		list, starts = append(list, c), append(starts, f.oid)
 	}
 	if a.current != "" && a.current != trunk && !slices.ContainsFunc(list, func(c readmodel.BaseCandidate) bool { return c.Current }) {
-		c := readmodel.BaseCandidate{Branch: termsafe.VisibleText(a.current), Current: true, Far: true, Under: termsafe.VisibleText(trunk)}
+		c := readmodel.BaseCandidate{Branch: termsafe.VisibleText(a.current), Current: true, Far: true, InHistory: inHistory[a.current],
+			Under: termsafe.VisibleText(trunk)}
 		if e, ok := known[a.current]; ok {
 			c.Title, c.ChangeID, c.Number = termsafe.TextOf(e.Title), termsafe.Visible(e.Node.ChangeID), max(e.Node.Number, 0)
 			c.Under = termsafe.VisibleText(e.Node.Base)

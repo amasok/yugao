@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui/late"
@@ -259,6 +260,36 @@ func TestPlannedPickKeys(t *testing.T) {
 	msgsOf(cmd)
 	if base != "feat/due-sort" {
 		t.Errorf("started on %q", base)
+	}
+}
+
+// On a screen too low for what y starts, y starts nothing and says why.
+func TestPlannedPickTooLow(t *testing.T) {
+	t.Parallel()
+	b := dueBases()
+	b.List[1].ChangeID, b.List[1].Number = "", 0
+	c := pickCross(t, 80, 30, b, nil)
+	c.height = 7
+	if cmd := c.planAskKey("y"); cmd != nil || c.planAsk == nil || !strings.Contains(c.status, "画面が低くて") {
+		t.Errorf("y on 7 rows: %+v, status %q", c.planAsk, c.status)
+	}
+}
+
+// The note of a base says what is so: rewritten here and not pushed, in the history though
+// it is none of the candidates, and gone from it.
+func TestBasePickNotes(t *testing.T) {
+	t.Parallel()
+	b := dueBases()
+	b.List[0].Unpushed = true
+	b.List[1].Current, b.List[1].Far, b.List[1].InHistory = true, true, true
+	p := newBasePick(b, 0)
+	s := strings.Join(p.rows(i18n.Ja, 80), "\n")
+	if !strings.Contains(s, "push 前: push まで差分は広く出ます") || !strings.Contains(s, "今の base") || strings.Contains(s, "履歴の途中にありません") {
+		t.Errorf("rows:\n%s", s)
+	}
+	b.List[1].InHistory = false
+	if s := strings.Join(p.rows(i18n.Ja, 80), "\n"); !strings.Contains(s, "履歴の途中にありません") {
+		t.Errorf("rebased:\n%s", s)
 	}
 }
 

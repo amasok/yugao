@@ -83,7 +83,6 @@ func TestAttackSetBaseScreenSizesASCII(t *testing.T) {
 // What y starts is on the screen: the base picked and the layers taken in with it.
 func TestAttackPlannedPickShowsWhatYStarts(t *testing.T) {
 	t.Parallel()
-	t.Skip("不具合の再現: 低い画面では、renderPlanPick の下の行が切られ、y が始める base と下の段が見えない")
 	b := dueBases()
 	b.List[1].ChangeID, b.List[1].Number = "", 0
 	for _, h := range []int{10, 12, 14, 24} {

@@ -368,8 +368,14 @@ func (c *CrossModel) gotPlanBases(got planBasesMsg) {
 func (c *CrossModel) planAskKey(s string) tea.Cmd {
 	a := c.planAsk
 	yes := s == "y" || s == "Y"
-	if a.reading && yes {
+	if a.reading && s != "esc" && s != "q" && s != "n" && s != "N" {
 		return nil // (what it would be stacked on is not shown yet)
+	}
+	if a.pick != nil && yes {
+		if _, ok := c.planPickBody(); !ok {
+			c.setStatus(tPlanPickLow.In(c.lang))
+			return nil
+		}
 	}
 	if a.pick != nil && !yes {
 		switch s {
@@ -403,36 +409,50 @@ func (c *CrossModel) planAskKey(s string) tea.Cmd {
 var (
 	tPlanPickTitle = i18n.New("始める %s %s の %s   PR 予定", "Start %s %[3]s of %[2]s   planned PR")
 	tPlanPickKeys  = i18n.New("y 始める  j/k base を選ぶ  space 一緒に始める段  esc やめる", "y start  j/k pick the base  space layers started together  esc cancel")
+	tPlanPickLow   = i18n.New("画面が低くて、始めるものを出しきれません。高くしてから y を押します", "the screen is too low to show what is started: make it taller, then y")
 	tPlanReading   = i18n.New("積む先の候補を読んでいます…", "reading what it may be stacked on…")
 	tPlanLowerDone = i18n.New("%s のレビューを始めました (下の %s も)", "the review of %s started (and of %s under it)")
 	tPlanLowerPart = i18n.New("%s は始めました。%s は始められませんでした: %s", "%s started, but %s could not be: %s")
 )
 
 // renderPlanPick draws the confirmation with the choice of the base (stacked-prs
-// design-tui.md 11 章). Where the lines have no room, how the layers stand is left out:
-// what y starts is always shown.
+// design-tui.md 11 章).
 func (c *CrossModel) renderPlanPick() string {
+	body, _ := c.planPickBody()
+	header := " " + tPlanPickTitle.F(c.lang, gl().Rule, c.repoLabel(c.planAsk.repo, ""), oneLine(c.planAsk.row.Branch))
+	return c.frame(header, body, tPlanPickKeys.In(c.lang))
+}
+
+// planPickBody are the confirmation's lines. Where they have no room, how the layers stand
+// is left out, then all but the bases and what y starts. ok is false when not even that is
+// on the screen: y does not start what is not shown.
+func (c *CrossModel) planPickBody() (body []string, ok bool) {
 	a, l, w := c.planAsk, c.lang, max(c.width, 20)
 	branch := oneLine(a.row.Branch)
 	top := []string{
 		"   head  " + branch + " @ " + shortOID(a.pick.b.HeadOID) + " (" + oneLine(a.row.Worktree) + ")",
 		tPlanTitleLabel.In(l) + branch + tPlanTitleNote.In(l),
 	}
+	var create []string
 	if a.create {
-		top = append(top, stWarn.Render(tPlanCreate.F(l, c.repoLabel(a.repo, ""))))
+		create = []string{stWarn.Render(tPlanCreate.F(l, c.repoLabel(a.repo, "")))}
 	}
-	top = append(top, a.pick.rows(l, w)...)
+	top = append(append(top, create...), a.pick.rows(l, w)...)
 	bottom := a.pick.lowerRows(l, w)
 	for _, s := range wrap(tBaseTitles.In(l), " ", w) {
 		bottom = append(bottom, stDim.Render(s))
 	}
-	body := append(append(top, a.pick.figure(l, w, tBaseStarting.In(l))...), bottom...)
+	// (frame's own lines: the header, the two rules and the status.)
 	keys := tPlanPickKeys.In(l)
-	header := " " + tPlanPickTitle.F(l, gl().Rule, c.repoLabel(a.repo, ""), branch)
-	if room := max(c.height, 6) - 5 - len(c.keyLines(keys)); len(body) > room {
-		body = append(top[:len(top):len(top)], bottom...)
+	room := max(c.height, 6) - 4 - len(c.fitHereLines(keys)) - len(c.keyLines(keys))
+	top = top[:len(top):len(top)]
+	if body = append(append(top, a.pick.figure(l, w, tBaseStarting.In(l))...), bottom...); len(body) <= room {
+		return body, true
 	}
-	return c.frame(header, body, keys)
+	if body = append(top, bottom...); len(body) <= room {
+		return body, true
+	}
+	return a.pick.short(l, w, room, create)
 }
 
 // renderPlanAsk draws the confirmation (design.md 4.2).

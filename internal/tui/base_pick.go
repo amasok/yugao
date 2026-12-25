@@ -21,6 +21,7 @@ var (
 	tBaseNowNear   = i18n.New("今の base ・ いちばん近いブランチ", "the base now · the nearest branch")
 	tBaseNowTrunk  = i18n.New("今の base ・ 積まずに、全部を 1 つの変更にする", "the base now · not stacked: all in one change")
 	tBaseNowFar    = i18n.New("今の base ・ 履歴の途中にありません", "the base now · not in the history")
+	tBaseUnpushed  = i18n.New("push 前: push まで差分は広く出ます", "not pushed: a wider diff until then")
 	tBaseStacked   = i18n.New("こう積まれます", "it will be stacked so")
 	tBaseStarting  = i18n.New("今から始める", "to be started now")
 	tBaseThis      = i18n.New("この変更", "this change")
@@ -28,8 +29,8 @@ var (
 	tBaseHere      = i18n.New("PR の前の変更", "a change before its PR")
 	tBaseTogether  = i18n.New("一緒に始める ─ space 入れる / 外す", "start together ─ space takes in / leaves out")
 	tBaseLowerBase = i18n.New("base は %s", "base %s")
-	tBaseTitles    = i18n.New("上の図の題は、いちばん新しいコミットの 1 行目です。GitHub には何も送りません",
-		"The titles above are the newest commits' first lines. Nothing is sent to GitHub")
+	tBaseTitles    = i18n.New("題は変更・PR の題か、最新のコミットの 1 行目。GitHub には何も送りません",
+		"Titles: the change's or PR's, or the newest commit's. Nothing goes to GitHub")
 )
 
 // basePick is the choices with the one picked.
@@ -114,9 +115,11 @@ func (p *basePick) rows(l i18n.Lang, w int) []string {
 		switch {
 		case c.Current && c.Trunk:
 			note = tBaseNowTrunk.In(l)
-		case c.Current && c.Far:
+		case c.Unpushed:
+			note = tBaseUnpushed.In(l)
+		case c.Current && c.Far && !c.InHistory:
 			note = tBaseNowFar.In(l)
-		case c.Current && i == 0:
+		case c.Current && i == 0 && !c.Far:
 			note = tBaseNowNear.In(l)
 		case c.Current:
 			note = tBaseNow.In(l)
@@ -133,6 +136,22 @@ func (p *basePick) rows(l i18n.Lang, w int) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// short are the rows for a screen with no room for all: must, the bases around the one
+// picked and the layers started with it. ok is false when even what y starts has no room.
+func (p *basePick) short(l i18n.Lang, w, room int, must []string) (out []string, ok bool) {
+	bases, lower := p.rows(l, w)[1:], p.lowerRows(l, w)
+	if len(lower) > 0 {
+		lower = lower[1:]
+	}
+	n := room - len(must) - len(lower)
+	ok = n >= 1
+	n = min(max(n, 1), len(bases))
+	from := max(min(p.cur-n/2, len(bases)-n), 0)
+	out = append(out, must...)
+	out = append(out, bases[from:from+n]...)
+	return append(out, lower...), ok
 }
 
 // figure is how the layers stand on the base picked, the branch itself first with

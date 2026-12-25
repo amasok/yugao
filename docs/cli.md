@@ -64,8 +64,8 @@ yugao review start --title "一覧に期限の列を出す" --json   # base_cand
 yugao review base --set feat/due-sort
 ```
 
-- 候補は `review start --json` の `base_candidates` (`[{"branch": "feat/due-sort", "commits": 2}, …]`。近い順に 5 つまで。無ければ欄なし) です。head の履歴の途中に先頭があるブランチのうち、開いている変更か PR の head と、worktree のあるものです。`commits` は、その base にしたときのコミットの数です。base を渡さない `review start` は、今までどおり既定のブランチを base にします。
-- base を変えると、差分の始まり (merge-base) とスレッドの位置を読み直します。新しい差分に無い行のスレッドは `outdated` になります。
+- 候補は `review start --json` の `base_candidates` (`[{"branch": "feat/due-sort", "commits": 2}, …]`。近い順に 5 つまで。無ければ欄なし) です。head の履歴の途中に先頭があるブランチのうち、開いている変更か PR の head と、worktree のあるものです。`commits` は、その base にしたときのコミットの数です。手元で書き換えてまだ push していないブランチは、手元の先頭から数えます (push するまで、差分はもっと前のコミットから始まります)。base を渡さない `review start` は、今までどおり既定のブランチを base にします。
+- base を変えると、差分の始まり (merge-base) とスレッドの位置を読み直します。新しい差分に無い行のスレッドは `outdated` になり、base を戻しても元の位置には戻りません。
 - 次のときは断り、何も書きません: PR を出したあと、ほかの人の PR、閉じた変更、承認した操作が終わっていない間、この変更の上に積まれたブランチ、head のコミットが残らない base。もうその base なら、何も変えずに返します。
 - `--json` は `{"change": {...}}` です。
 

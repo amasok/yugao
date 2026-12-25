@@ -29,8 +29,12 @@ type BaseCandidate struct {
 	// Trunk is the repository's default branch; Current the change's base now.
 	Trunk   bool `json:"-"`
 	Current bool `json:"-"`
-	// Far: the change's base now, not in its history (the lower layer was rebased).
-	Far bool `json:"-"`
+	// Far: the change's base now, with no head in the middle of its history: the lower
+	// layer was rebased, or (InHistory) it has nothing past the trunk.
+	Far, InHistory bool `json:"-"`
+	// Unpushed: the branch was rewritten here and not pushed. Commits and the lines are
+	// over the local branch; until the push the diff begins further down.
+	Unpushed bool `json:"-"`
 }
 
 // Known reports whether the branch is a change of yugao or has a pull request: it is not

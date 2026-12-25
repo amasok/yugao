@@ -137,6 +137,73 @@ func TestBaseCandidatesLowerRebased(t *testing.T) {
 	}
 }
 
+// The base now is told as git has it, with no change nor worktree of its own: in its place
+// by nearness with its title, also when five are nearer; one with nothing past the trunk is
+// in the history, though none of the candidates.
+func TestBaseChoicesCurrentPlainBranch(t *testing.T) {
+	t.Parallel()
+	f := newStackFix(t)
+	f.branchOn("feat/plain", "feat/y")
+	f.branchOn("feat/top", "feat/plain")
+	f.git.setBranch("feat/empty", f.git.oid("main"))
+	top := f.start(t, "feat/top", "feat/plain")
+	choices := func() readmodel.BaseChoices {
+		b, err := f.query.BaseChoices(context.Background(), pubUser, string(top.ID), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	b := choices()
+	if c := b.List[0]; c.Branch != "feat/plain" || !c.Current || c.Far || c.Commits != 1 || c.Title != "feat/plain の題" {
+		t.Errorf("the base now = %+v", c)
+	}
+	if got := near(b); got != "feat/plain 1, feat/y 2, feat/x 3" {
+		t.Errorf("candidates: %s", got)
+	}
+
+	on := "feat/top"
+	f.git.worktrees = map[string]bool{}
+	for i := range 6 {
+		s := fmt.Sprintf("s/%d", i)
+		f.branchOn(s, on)
+		f.git.worktrees[s], on = true, s
+	}
+	far := f.start(t, "s/5", "feat/plain")
+	top = far
+	if got := near(choices()); got != "s/4 1, s/3 2, s/2 3, s/1 4, feat/plain 7" {
+		t.Errorf("with the base now the sixth or more: %s", got)
+	}
+	if _, err := f.review.SetBase(context.Background(), pubUser, string(far.ID), "feat/empty"); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := choices().Of(f.text("feat/empty"))
+	if !ok || !c.Current || !c.Far || !c.InHistory {
+		t.Errorf("a base with nothing past the trunk = %+v", c)
+	}
+}
+
+// The lower layer rebased here and not pushed yet is a candidate: the remote's branch is
+// out of the history, the local one is in its middle.
+func TestBaseCandidatesUnpushedRewrite(t *testing.T) {
+	t.Parallel()
+	f := newStackFix(t)
+	f.git.setTracking("origin/feat/x", f.git.oid("feat/x"))
+	f.git.setBranch("feat/x", f.git.oid("main"))
+	f.git.commit("feat/x", "x again")
+	f.branchOn("feat/new", "feat/x")
+	b, err := PlannedBases(context.Background(), f.git, "feat/new", f.entries(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := near(b); got != "feat/x 1" || !b.List[0].Unpushed || !b.List[0].Sized {
+		t.Errorf("candidates: %s, %+v", got, b.List)
+	}
+	if b.List[len(b.List)-1].Unpushed {
+		t.Error("the trunk is marked")
+	}
+}
+
 // base_candidates has the branch and the commits only.
 func TestBaseCandidateJSON(t *testing.T) {
 	t.Parallel()

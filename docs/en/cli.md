@@ -64,8 +64,8 @@ yugao review start --title "Show the due dates in the list" --json   # see base_
 yugao review base --set feat/due-sort
 ```
 
-- The candidates are `base_candidates` of `review start --json` (`[{"branch": "feat/due-sort", "commits": 2}, …]`; up to 5, nearest first; absent when there are none): the branches whose head is in the middle of the head's history and that are the head of an open change or PR, or have a worktree. `commits` is how many commits the change would have on it. `review start` without a base still takes the default branch.
-- When the base changes, where the diff begins (the merge base) and the threads' places are read again. A thread on a line not in the new diff becomes `outdated`.
+- The candidates are `base_candidates` of `review start --json` (`[{"branch": "feat/due-sort", "commits": 2}, …]`; up to 5, nearest first; absent when there are none): the branches whose head is in the middle of the head's history and that are the head of an open change or PR, or have a worktree. `commits` is how many commits the change would have on it. For a branch rewritten here and not pushed yet it is counted from the local branch (until the push, the diff begins at an earlier commit). `review start` without a base still takes the default branch.
+- When the base changes, where the diff begins (the merge base) and the threads' places are read again. A thread on a line not in the new diff becomes `outdated`, and changing the base back does not put it back.
 - It is refused, and nothing is written: after the PR is opened, on another person's PR, on a closed change, while an approved operation is not finished, for a branch stacked on this change, and for a base that leaves the head no commit. The base it has already changes nothing.
 - `--json` is `{"change": {...}}`.
 
