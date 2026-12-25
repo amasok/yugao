@@ -49,7 +49,7 @@ func (r *Remote) Quit(until time.Time) (closing bool, why string) {
 	if r.isEnding() {
 		return true, ""
 	}
-	if a := r.Activity(); a != activityIdle {
+	if a, auto := r.activityNow(); a != activityIdle && !auto {
 		return false, a
 	}
 	t := time.NewTimer(time.Until(until))
@@ -101,6 +101,16 @@ func (r *Remote) isEnding() bool {
 func (c *CrossModel) quit(q quitMsg) tea.Cmd {
 	if !q.state.CompareAndSwap(quitAsked, quitTaken) {
 		return c.remoteWait()
+	}
+	if c.autoRunning() {
+		// As ctrl+c while the stores are migrated on opening (store-auto-migrate design.md
+		// 3 章): the one being migrated is finished, then the TUI ends.
+		c.autoStop()
+		if r := c.opt.Remote; r != nil {
+			r.end()
+		}
+		q.reply <- quitReply{closing: true}
+		return nil
 	}
 	if why := c.staysFor(q, c.opt.Now()); why != "" {
 		q.reply <- quitReply{why: why}

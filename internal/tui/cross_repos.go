@@ -215,7 +215,8 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 	for _, s := range shown {
 		if fold && s.Attention == readmodel.AttentionNothing {
 			seenIdle++
-			if seenIdle > foldedShown && s.Key != cursorRepo {
+			// (a store left by the migration on opening stays on show: its row says why)
+			if seenIdle > foldedShown && s.Key != cursorRepo && c.autoWhyOf(s.Key) == "" {
 				hidden++
 				continue
 			}
@@ -236,6 +237,10 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 			}
 			if g := c.ghWords(s); g != "" {
 				meta = append(meta, g)
+			}
+			if why := c.autoWhyOf(s.Key); why != "" {
+				// Why the migration on opening left its store (cross_automig.go).
+				meta = append(meta, why)
 			}
 			more(stDim.Render(cut("    "+strings.Join(meta, " "+gl().Dot+" "), w)))
 		}
@@ -261,7 +266,13 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 		if showGH {
 			line += fit(c.githubOf(s.Key), gw) + " "
 		}
-		line += fit(c.ownWords(s), ow) + "  " + c.ghWords(s)
+		if why := c.autoWhyOf(s.Key); why != "" {
+			// One line a row: why the migration on opening left its store takes the place
+			// of the state's words and of GitHub's counts (store-auto-migrate design.md 4 章).
+			line += tAutoRowShort.F(c.lang, why)
+		} else {
+			line += fit(c.ownWords(s), ow) + "  " + c.ghWords(s)
+		}
 		add(cut(line, w), &crossItem{kind: itemRepo, repo: s.Key})
 	}
 	folded()
