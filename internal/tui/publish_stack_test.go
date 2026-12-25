@@ -77,7 +77,109 @@ func layersModel(t *testing.T, w, h int, rec *layersRec) *Model {
 	if !onTop[*pubView](m) || pubOf(m).st == nil {
 		t.Fatalf("not opened: %T %q", m.top(), m.status)
 	}
+	screenOf(m)
 	return m
+}
+
+// see presses the keys, the screen drawn after each: a layer is seen once it is drawn.
+func see(m *Model, keys ...string) {
+	for _, k := range keys {
+		press(m, k)
+		screenOf(m)
+	}
+}
+
+// yesSeen is yes, and the screen drawn.
+func yesSeen(m *Model) { yes(m); screenOf(m) }
+
+// A layer counts as seen only once its content was on the screen, in every size of it: with
+// one column in a small terminal, the lowest is not there when the screen opens (M1).
+func TestPublishLayersSeenOnScreen(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		w, h int
+		ys   int // presses of y until it approves
+	}{
+		"two columns": {120, 45, 2}, "wide and low": {120, 24, 3}, "small": {80, 24, 3}, "narrow and high": {80, 60, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rec := &layersRec{edit: func(pv *readmodel.PublishPreview) { pv.Stack.Layers[0].Title = "下の段だけの題" }}
+			m := layersModel(t, tc.w, tc.h, rec)
+			for n := 1; len(rec.approvals()) == 0; n++ {
+				st := pubOf(m).st
+				if s := screenOf(m); st.seen[0] && n == 1 && !strings.Contains(s, "下の段だけの題") {
+					t.Errorf("counted as seen when not on the screen:\n%s", s)
+				}
+				if n > tc.ys {
+					t.Fatalf("not approved by %d y: %v %q", n, st.seen, m.status)
+				}
+				yesSeen(m)
+				if len(rec.approvals()) > 0 && n != tc.ys {
+					t.Errorf("approved by the y %d, want %d", n, tc.ys)
+				}
+			}
+		})
+	}
+	// Two keys before the screen is drawn: the second does not approve what was not shown.
+	rec := &layersRec{}
+	m := layersModel(t, 120, 45, rec)
+	yes(m)
+	yes(m)
+	if len(rec.approvals()) != 0 {
+		t.Error("approved before it was drawn")
+	}
+}
+
+// Scrolled past where a layer begins, it is seen too.
+func TestPublishLayersSeenByScroll(t *testing.T) {
+	t.Parallel()
+	m := layersModel(t, 80, 24, &layersRec{})
+	if pubOf(m).st.seen[0] {
+		t.Fatal("seen when opened")
+	}
+	see(m, "ctrl+d", "ctrl+d")
+	if !pubOf(m).st.seen[0] {
+		t.Errorf("not seen:\n%s", screenOf(m))
+	}
+}
+
+// The last layer of an approval that stopped, approved again with the stack: the title says
+// what it is, and all that is sent names those already there.
+func TestPublishLayersOneLeft(t *testing.T) {
+	t.Parallel()
+	rec := &layersRec{edit: func(pv *readmodel.PublishPreview) {
+		s := pv.Stack
+		s.Layers = s.Layers[1:]
+		s.Layers[0].Reapprove = true
+		s.AddTo, s.Size = 9, 4
+		s.With = append(s.With, readmodel.PublishWith{Number: 366, NodeID: "PR_366", Head: "feat/due-sort"})
+	}}
+	m := layersModel(t, 160, 45, rec)
+	s := screenOf(m)
+	hasAllOf(t, unbroken(s), "途中で止まった承認の、残りの 1 枚です", "#366・①", "#364")
+	hasNoneOf(t, s, "下から 1 枚", "まだ PR がない")
+	yesSeen(m)
+	if got := rec.approvals(); len(got) != 1 || len(got[0].Layers) != 1 || got[0].AddTo != 9 {
+		t.Errorf("approved %+v", got)
+	}
+}
+
+// Where it is pushed and what that does there are both whole, also in a narrow column (M6).
+func TestPublishLayersPushTarget(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{80, 120} {
+		m := layersModel(t, w, 60, &layersRec{edit: func(pv *readmodel.PublishPreview) {
+			for i := range pv.Stack.Layers {
+				pv.Stack.Layers[i].PushURL = "https://github.com/acme/tasknote-with-a-long-name.git"
+				pv.Stack.Layers[i].Head = "feat/a-rather-long-branch"
+			}
+		}})
+		s := screenOf(m)
+		t.Logf("%s", s)
+		hasAllOf(t, s, "https://github.com/acme/tasknote-with-", "name.git", "リモートにブランチがない → 新しく作る")
+		noLinePast(t, s, w)
+	}
 }
 
 func TestPublishLayersScreen(t *testing.T) {
@@ -117,10 +219,7 @@ func TestPublishLayersYLooksFirst(t *testing.T) {
 		pv.Stack.Layers = []readmodel.PublishPreview{pv.Stack.Layers[0], mid, pv.Stack.Layers[1]}
 	}}
 	m := layersModel(t, 120, 45, rec)
-	m.Update(keyMsg("k"))
-	m.Update(keyMsg("k"))
-	m.Update(keyMsg("j"))
-	m.Update(keyMsg("j")) // all of them seen
+	see(m, "k", "k", "j", "j") // all of them seen
 	yes(m)
 	if len(rec.approvals()) != 1 {
 		t.Fatalf("seen, and not approved: %q", m.status)
@@ -128,7 +227,7 @@ func TestPublishLayersYLooksFirst(t *testing.T) {
 
 	m = layersModel(t, 120, 45, rec)
 	for i, want := range []string{"②", "③"} {
-		yes(m)
+		yesSeen(m)
 		if st := pubOf(m).st; st.sel != i+1 || !strings.Contains(m.status, want+" をまだ見ていませんでした") {
 			t.Errorf("y %d: layer %d, %q", i+1, st.sel, m.status)
 		}
@@ -147,7 +246,7 @@ func TestPublishLayersApproves(t *testing.T) {
 	t.Parallel()
 	rec := &layersRec{}
 	m := layersModel(t, 120, 45, rec)
-	press(m, "D", "r", " ", "r", "k", "s")
+	see(m, "D", "r", " ", "r", "k", "s")
 	yes(m)
 	want := layersPV(m.ov.ID)
 	want.Stack.Layers[0].Draft, want.Stack.Layers[0].Reviewers[0].Selected, want.Stack.Stack = true, false, false
@@ -156,7 +255,7 @@ func TestPublishLayersApproves(t *testing.T) {
 	}
 	rec = &layersRec{}
 	m = layersModel(t, 120, 45, rec)
-	press(m, "k")
+	see(m, "k")
 	yes(m)
 	if got := rec.approvals(); len(got) != 1 || !got[0].Stack || len(got[0].With) != 1 || got[0].With[0].NodeID != "PR_364" {
 		t.Errorf("approved %+v", got)
@@ -185,7 +284,7 @@ func TestPublishLayersReadAgain(t *testing.T) {
 	t.Parallel()
 	rec := &layersRec{}
 	m := layersModel(t, 120, 45, rec)
-	press(m, "k", "D", "s", "j")
+	see(m, "k", "D", "s", "j")
 	rec.edit = func(pv *readmodel.PublishPreview) { pv.Stack.Layers[1].Title = "べつの題" }
 	hand(m, msgsOf(m.prepare(false, m.keepPub(), "")))
 	st := pubOf(m).st
@@ -193,7 +292,7 @@ func TestPublishLayersReadAgain(t *testing.T) {
 		t.Fatalf("read again: %+v", st)
 	}
 	rec.clk.add(remoteWaitY) // (y waits after another screen came in its place)
-	yes(m)
+	yesSeen(m)
 	if len(rec.approvals()) != 0 || st.sel != 1 {
 		t.Error("a changed layer was approved unseen")
 	}

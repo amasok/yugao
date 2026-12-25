@@ -70,10 +70,12 @@ type headSent struct {
 func headsSent(ops []outbox.Op, id review.ChangeID) []headSent {
 	var out []headSent
 	for _, o := range ops {
-		if o.State != outbox.Done {
+		i := layerOf(o, id)
+		// A layer made is out though those above it, or the stack, were not.
+		if o.State != outbox.Done && (i < 0 || i >= o.Result.Made) {
 			continue
 		}
-		if l, ok := o.PublishLayer(layerOf(o, id), outbox.KindCreatePR); ok {
+		if l, ok := o.PublishLayer(i, outbox.KindCreatePR); ok {
 			l.UpdatedAt = o.UpdatedAt // of several layers, the change's own
 			o = l
 		}

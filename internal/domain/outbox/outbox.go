@@ -370,6 +370,10 @@ type Result struct {
 	// (LayerThrough): a review is not asked for twice by one that goes on halfway. That a
 	// layer's pull request is made is told by its change's signed link, not by this.
 	Through int `json:"through,omitempty"`
+	// Made is how many of the lowest layers of a publish_stack have their pull request
+	// (LayerMade): their heads reached GitHub, whatever became of the rest. Nothing is sent,
+	// or left out, by it.
+	Made int `json:"made,omitempty"`
 }
 
 // Op is one operation of an approval.

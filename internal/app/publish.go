@@ -583,7 +583,10 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 		if err != nil {
 			return f, nil, err
 		}
-		if !on || f.HeadOID == f.BaseOID {
+		if f.HeadOID == f.BaseOID {
+			return f, nil, i18n.Errorf(tNothingOnBelow, termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
+		}
+		if !on {
 			return f, nil, i18n.Errorf(tNotOnBelow, termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
 		}
 	}
@@ -690,7 +693,7 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err != nil {
 		return out, err
 	}
-	if len(under.ids) > 0 {
+	if len(under.ids) > 0 || keepsStack(s, id) && len(under.under) > 0 {
 		return p.prepareLayers(ctx, by, id, under, again)
 	}
 	if c, m, s, err = p.local().load(ctx, id); err != nil {

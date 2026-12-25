@@ -44,7 +44,8 @@ type PublishStackPayload struct {
 	Layers []PublishLayer `json:"layers"`
 	// Stack: they are put in a stack of GitHub's once all are made. AddTo is the number of the
 	// stack they go on top of (0: a new one), and With the pull requests there already, from
-	// the bottom, that a new one begins with, or the top one of the stack AddTo.
+	// the bottom, that a new one begins with, or the top one of the stack AddTo and those over
+	// it that are in none.
 	Stack bool      `json:"stack"`
 	AddTo int       `json:"add_to,omitempty"`
 	With  []StackPR `json:"with,omitempty"`
@@ -81,7 +82,9 @@ var ErrBadPublishLayers = i18n.Errorf(tBadPubLayers)
 // change the operation is of.
 func (p PublishStackPayload) check(changeID string) error {
 	n := len(p.Layers)
-	if n < 2 || n > MaxPublishLayers || p.Owner == "" || p.Name == "" || p.Remote == "" || p.PushURL == "" ||
+	// One alone is the rest of an approval that stopped halfway, put in a stack with those
+	// made; any other single one is a publish_pr.
+	if n == 0 || n == 1 && (!p.Stack || len(p.With) == 0) || n > MaxPublishLayers || p.Owner == "" || p.Name == "" || p.Remote == "" || p.PushURL == "" ||
 		p.Layers[n-1].ChangeID != changeID {
 		return ErrBadPublishLayers
 	}
@@ -111,7 +114,7 @@ func (p PublishStackPayload) check(changeID string) error {
 
 // checkWith checks what the layers are put in a stack with.
 func (p PublishStackPayload) checkWith() error {
-	if !p.Stack && (p.AddTo != 0 || len(p.With) > 0) || p.AddTo < 0 || p.AddTo > 0 && len(p.With) != 1 {
+	if !p.Stack && (p.AddTo != 0 || len(p.With) > 0) || p.AddTo < 0 || p.AddTo > 0 && len(p.With) == 0 {
 		return ErrBadPublishLayers
 	}
 	seen := map[string]bool{}
@@ -283,9 +286,10 @@ func ApprovedOf(ops []Op, id string) Fingerprint {
 // The way through the layers. Which are made is told by the changes' signed links, never by
 // the operation: only what those cannot tell is kept with it.
 
-// LayerMade records that the pull request of the layer being sent is made and linked: what
-// was kept to look for it is for the next one now.
-func (o *Op) LayerMade(now time.Time) {
+// LayerMade records that the pull request of the layer being sent, the nth from the bottom,
+// is made and linked: what was kept to look for it is for the next one now.
+func (o *Op) LayerMade(n int, now time.Time) {
+	o.Result.Made = max(o.Result.Made, n)
 	o.Verify, o.FirstSentAt, o.Attempts = false, time.Time{}, 0
 	o.touch(now)
 }

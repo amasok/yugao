@@ -84,6 +84,17 @@ func TestLayersRefusedOutsideTheOperation(t *testing.T) {
 	}
 }
 
+// Added to a stack, the pull requests between its top and the layers go in too, its top not.
+func TestMakeStackAddsThoseBetween(t *testing.T) {
+	t.Parallel()
+	s, _, _, m := layersSender(t)
+	top, between := outbox.StackPR{Number: 7, NodeID: "PR_7", Branch: "low"}, outbox.StackPR{Number: 8, NodeID: "PR_8", Branch: "main"}
+	_, _ = s.MakeStack(ctx, vf(t, layersOp(true, 9, top, between)), []int{10, 11})
+	if asks := m.Asks(); len(asks) != 1 || asks[0].AddTo != 9 || !slices.Equal(asks[0].Pulls, []int{8, 10, 11}) {
+		t.Errorf("asked %+v", asks)
+	}
+}
+
 // The stack is asked for with those under the layers, or added to with the layers alone;
 // GitHub at work on it (409) is told from a refusal, and an answer lost is not known.
 func TestMakeStackAsks(t *testing.T) {

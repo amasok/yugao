@@ -82,6 +82,12 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 		Viewer: string(pv.Viewer), RepoID: pv.RepoID, PushRuns: pv.PushRunsOf, TaskLink: link, Again: pv.Reapprove,
 		Reviewers: slices.Clone(pv.Reviewers)}
 	if s := pv.Stack; s != nil {
+		if len(s.Layers) == 1 && !(s.Stack && s.CanStack) {
+			// The last of an approval that stopped, put in no stack: a publish_pr.
+			l := s.Layers[0]
+			l.Stack = nil
+			return ApproveInputOf(l)
+		}
 		for _, l := range s.Layers {
 			l.Stack = nil
 			in.Layers = append(in.Layers, ApproveInputOf(l))

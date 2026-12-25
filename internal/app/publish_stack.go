@@ -28,6 +28,12 @@ var (
 		"%s is not on top of the head of %s below; stack it again first (b)")
 	tTooManyLayers = i18n.New("一度に出せるのは %d 枚までです。下の段から先に出してください",
 		"at most %d pull requests can be published at once; publish the lower layers first")
+	tNothingOnBelow = i18n.New("%s に、下の %s より先のコミットがありません。コミットしてから出してください",
+		"%s has no commit over %s below; commit first")
+	tBelowClosed = i18n.New("下の PR #%d が閉じられています。開き直すか、base を変えてから承認し直してください", "the pull request #%d below is closed: open it again, or change the base, then approve again")
+	tBelowMerged = i18n.New("下の PR #%d は merge 済みです。base を変えてから承認し直してください", "the pull request #%d below is merged: change the base, then approve again")
+	tBelowUnread = i18n.New("下の PR #%d を確かめられません", "the pull request #%d below could not be checked")
+	tStackUnseen = i18n.New("GitHub は受け付けましたが、stack になったことを確かめられません", "GitHub took it, but the stack could not be seen there")
 	tOfLayer     = i18n.New("%s: %w", "%s: %w")
 	tLayerWhy    = i18n.New("%s: %s", "%s: %s")
 	tLayersAlone = i18n.New("下の段もいっしょに出す PR は、まとめての承認には入れられません。その画面で承認します (TUI は P)",
@@ -97,31 +103,91 @@ func (p approvalLocal) layersUnder(ctx context.Context, id review.ChangeID, now 
 	}); err != nil {
 		return out, err
 	}
-	st := readmodel.StacksOf(entries)[string(id)]
-	if st == nil {
+	layers, trunk := downFrom(entries, string(id))
+	if len(layers) == 0 {
 		return out, nil
 	}
-	at := slices.IndexFunc(st.Layers, func(l readmodel.StackLayer) bool { return l.ChangeID == string(id) })
-	if at < 0 {
-		return out, nil
+	heads := map[string]string{} // (whole: a layer's Head is cut for the screen)
+	for _, e := range entries {
+		heads[e.Node.ChangeID] = e.Node.Head
 	}
-	out.trunk = st.Trunk
-	upper := st.Layers[at]
-	for i, l := range st.Layers[at+1:] { // from the top down
+	out.trunk = trunk
+	upper := layers[0]
+	for i, l := range layers[1:] { // from the top down
 		lid, err := review.ParseChangeID(l.ChangeID)
 		if err != nil || l.Section != readmodel.StackSectionLocal || l.State != readmodel.StackBeforePR {
-			out.under = st.Layers[at+1+i:]
+			out.under = layers[1+i:]
 			break
 		}
 		if upper.Stale != "" {
 			out.stale = i18n.Errorf(tNotOnBelow, upper.Head, l.Head)
 		}
-		out.ids, out.heads = append(out.ids, lid), append(out.heads, l.Head.String())
+		out.ids, out.heads = append(out.ids, lid), append(out.heads, heads[l.ChangeID])
 		upper = l
 	}
 	slices.Reverse(out.ids)
 	slices.Reverse(out.heads)
 	return out, nil
+}
+
+// downFrom is change id and what is under it down to the trunk, each layer as its own stack
+// has it: a stack as shown ends at the layer it branches off, or where the one under it
+// was cut, and that layer's own goes on from there.
+func downFrom(entries []readmodel.StackEntry, id string) (layers []readmodel.StackLayer, trunk termsafe.Text) {
+	stacks := readmodel.StacksOf(entries)
+	seen := map[string]bool{}
+	for {
+		st := stacks[id]
+		if st == nil {
+			// Alone over a stack cut: in none itself.
+			below := cutUnder(entries, stacks, id)
+			if below == "" || seen[id] {
+				return layers, trunk
+			}
+			seen[id] = true
+			layers = append(layers, readmodel.StackLayer{ChangeID: id})
+			id = below
+			continue
+		}
+		at := slices.IndexFunc(st.Layers, func(l readmodel.StackLayer) bool { return l.ChangeID == id })
+		if at < 0 {
+			return layers, trunk
+		}
+		seen[id], trunk = true, st.Trunk
+		layers = append(layers, st.Layers[at])
+		under := st.Layers[at+1:]
+		if len(under) == 0 {
+			if id = cutUnder(entries, stacks, id); id == "" || seen[id] {
+				return layers, trunk
+			}
+			continue
+		}
+		if id = under[0].ChangeID; stacks[id] == nil || seen[id] {
+			return append(layers, under...), trunk
+		}
+	}
+}
+
+// cutUnder is the change that id, the bottom of its stack as shown, sits on: the top of a
+// stack cut there for its length ("" when there is none).
+func cutUnder(entries []readmodel.StackEntry, stacks map[string]*readmodel.Stack, id string) string {
+	i := slices.IndexFunc(entries, func(e readmodel.StackEntry) bool { return e.Node.ChangeID == id })
+	if i < 0 {
+		return ""
+	}
+	for _, e := range entries {
+		st := stacks[e.Node.ChangeID]
+		if e.Node.Head == entries[i].Node.Base && !e.Node.Fork && st != nil && st.Cut && st.Position == st.Size {
+			return e.Node.ChangeID
+		}
+	}
+	return ""
+}
+
+// keepsStack reports whether what stopped of s was to put change id in a stack of GitHub's:
+// approved again it still is, also when id alone is left of it.
+func keepsStack(s opsState, id review.ChangeID) bool {
+	return slices.ContainsFunc(s.stuck, func(o outbox.Op) bool { return o.PublishStack != nil && o.PublishStack.Stack && layerOf(o, id) >= 0 })
 }
 
 // prepareLayers is the screen to publish change id with the layers under it.
@@ -185,6 +251,22 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	}
 	st.Stack = st.CanStack && stack
 	out := st.Layers[len(st.Layers)-1]
+	if len(st.Layers) == 1 && (!st.CanStack || len(st.With) == 0) {
+		// The last of what stopped, as a pull request of its own: it says why.
+		why := st.Why
+		if len(under.under) > 0 {
+			switch l := under.under[0]; l.State {
+			case readmodel.StackMerged:
+				why = termsafe.TextOf(tBelowMerged.F(i18n.Default(), l.Number))
+			case readmodel.StackClosed:
+				why = termsafe.TextOf(tBelowClosed.F(i18n.Default(), l.Number))
+			}
+		}
+		if why != "" {
+			out.Warnings = append(slices.Clone(out.Warnings), why)
+		}
+		return out, nil
+	}
 	out.Stack = st
 	return out, nil
 }
@@ -277,11 +359,22 @@ func (p *Publish) stackWith(ctx context.Context, st *readmodel.PublishStack, und
 			return no(tNoStackUnverified, w.Number)
 		}
 	}
+	size := len(with)
 	if gh.Number > 0 {
-		return no(tNoStackMiddle, with[len(with)-1].Number)
+		// The lowest are in one, those over them in none (made by an approval that stopped):
+		// these are added to it too.
+		open := slices.DeleteFunc(slices.Clone(gh.Pulls), func(x outbox.StackPull) bool { return x.State != review.PROpen })
+		top := -1
+		if gh.Whole && len(open) > 0 {
+			top = slices.IndexFunc(with, func(w readmodel.PublishWith) bool { return w.NodeID == open[len(open)-1].NodeID })
+		}
+		if top < 0 {
+			return no(tNoStackMiddle, with[len(with)-1].Number)
+		}
+		st.AddTo, with, size = gh.Number, with[:top+1], len(open)+top
 	}
 	slices.Reverse(with)
-	st.CanStack, st.With, st.Size = true, with, len(with)+len(st.Layers)
+	st.CanStack, st.With, st.Size = true, with, size+len(st.Layers)
 	return nil
 }
 
@@ -345,8 +438,11 @@ func (p *Publish) planLayers(ctx context.Context, in ApproveInput) (approvalPlan
 	if err != nil {
 		return nil, err
 	}
-	if in.ViewerID == "" || in.RepoID == "" || len(in.Layers) < 2 || len(in.Layers) > outbox.MaxPublishLayers {
+	if in.ViewerID == "" || in.RepoID == "" || len(in.Layers) == 0 || len(in.Layers) == 1 && (!in.Stack || len(in.With) == 0) || len(in.Layers) > outbox.MaxPublishLayers {
 		return nil, ErrChanged
+	}
+	if n := len(in.With); n > 0 && in.With[n-1].Head.String() != in.Layers[0].Base {
+		return nil, ErrChanged // (the lowest layer shown is not among them)
 	}
 	pl := &layersPlan{p: p, in: in, id: id, now: p.now()}
 	for _, l := range in.Layers {
@@ -515,6 +611,7 @@ func (p *sender) sendLayers(ctx context.Context, j sendJob) (bool, string, error
 		return done, msg, err
 	}
 	s := &layersSend{p: p, v: j.v, o: o, pay: *pay, m: j.m, res: res}
+	s.note(o.Result.Warning) // what an earlier send said: the layers it was of do not say it again
 	r, err := s.run(ctx)
 	if err != nil {
 		return false, "", err
@@ -557,8 +654,8 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 		}
 		s.res.InStack = len(s.pay.Layers) + len(s.pay.With)
 	}
-	r.Result.Through = len(s.pay.Layers)
-	r.Result.Warning = termsafe.Clip(joined(s.notes), outbox.MaxMessage)
+	r.Result.Through, r.Result.Made = len(s.pay.Layers), len(s.pay.Layers)
+	r.Result.Warning = s.warning()
 	return r, nil
 }
 
@@ -650,6 +747,7 @@ func (s *layersSend) make(ctx context.Context, i int, c review.Change, tokens []
 	}
 	s.note(r.Result.Warning)
 	if err := s.write(ctx, func(_ Tx, o *outbox.Op) error {
+		o.Result.Warning = s.warning()
 		o.SentFirst(p.remote.Now())
 		return nil
 	}); err != nil {
@@ -676,6 +774,9 @@ func (s *layersSend) base(ctx context.Context, i int) (outbox.Report, bool) {
 		case refuse != nil:
 			return outbox.Report{Outcome: outbox.Moved, Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, true
 		}
+		if n := len(s.pay.With); n > 0 {
+			return s.belowOpen(ctx, review.PRLink{Number: s.pay.With[n-1].Number, NodeID: s.pay.With[n-1].NodeID})
+		}
 		return outbox.Report{}, false
 	}
 	oid, found, err := p.reads.RemoteBranch(ctx, s.pay.PushURL, l.Base)
@@ -684,6 +785,27 @@ func (s *layersSend) base(ctx context.Context, i int) (outbox.Report, bool) {
 		return notRead(err)
 	case !found || oid != l.BaseOID:
 		return outbox.Report{Outcome: outbox.Moved, Message: termsafe.String(tBelowMoved.F(i18n.Default(), l.Base))}, true
+	}
+	return s.belowOpen(ctx, s.made[i-1])
+}
+
+// belowOpen stops the layer over pull request below unless that one is open: its branch may
+// be there though it was closed or merged.
+func (s *layersSend) belowOpen(ctx context.Context, below review.PRLink) (outbox.Report, bool) {
+	var gh LayerRemote = s.p.remote
+	l := i18n.Default()
+	st := gh.LookLayers(ctx, s.v, []string{below.NodeID})
+	if st.Failed != nil {
+		return *st.Failed, true
+	}
+	i := slices.IndexFunc(st.Asked, func(x outbox.StackPull) bool { return x.NodeID == below.NodeID })
+	switch {
+	case i < 0:
+		return outbox.Report{Outcome: outbox.Retryable, Message: tBelowUnread.F(l, below.Number)}, true
+	case st.Asked[i].State == review.PRMerged:
+		return outbox.Report{Outcome: outbox.Moved, Message: tBelowMerged.F(l, below.Number)}, true
+	case st.Asked[i].State != review.PROpen:
+		return outbox.Report{Outcome: outbox.Moved, Message: tBelowClosed.F(l, below.Number)}, true
 	}
 	return outbox.Report{}, false
 }
@@ -749,6 +871,7 @@ func (s *layersSend) write(ctx context.Context, f func(tx Tx, o *outbox.Op) erro
 // and records that the next one is sent now.
 func (s *layersSend) link(ctx context.Context, i int, made outbox.Result, found bool) (outbox.Report, bool, error) {
 	l, now := s.pay.Layers[i], s.p.now()
+	s.note(made.Warning)
 	err := s.write(ctx, func(tx Tx, o *outbox.Op) error {
 		id, err := storedChange(l.ChangeID)
 		if err != nil {
@@ -760,7 +883,8 @@ func (s *layersSend) link(ctx context.Context, i int, made outbox.Result, found 
 		if err := s.p.signLink(tx, id); err != nil {
 			return err
 		}
-		o.LayerMade(now)
+		o.LayerMade(i+1, now)
+		o.Result.Warning = s.warning()
 		if i == len(s.pay.Layers)-1 {
 			return nil // told when the operation ends (sendEvent)
 		}
@@ -769,7 +893,6 @@ func (s *layersSend) link(ctx context.Context, i int, made outbox.Result, found 
 	if err != nil {
 		return outbox.Report{}, true, err
 	}
-	s.note(made.Warning)
 	url := termsafe.TextOf(made.URL)
 	s.res.Published = append(s.res.Published, readmodel.PublishMade{ChangeID: l.ChangeID, Number: made.Number, URL: url})
 	s.res.PRNumber, s.res.PRURL, s.res.PRFound = made.Number, url, found
@@ -810,7 +933,7 @@ func (s *layersSend) request(ctx context.Context, i int, link review.PRLink) (ou
 	now := s.p.now()
 	err := s.write(ctx, func(tx Tx, o *outbox.Op) error {
 		o.LayerThrough(i+1, now)
-		o.Result.Warning = termsafe.Clip(joined(s.notes), outbox.MaxMessage)
+		o.Result.Warning = s.warning()
 		if r.Outcome != outbox.Sent {
 			return nil
 		}
@@ -825,10 +948,13 @@ func (s *layersSend) request(ctx context.Context, i int, link review.PRLink) (ou
 }
 
 func (s *layersSend) note(w string) {
-	if w != "" && !slices.Contains(s.notes, w) {
+	if w != "" && !slices.ContainsFunc(s.notes, func(x string) bool { return strings.Contains(x, w) }) {
 		s.notes = append(s.notes, w)
 	}
 }
+
+// warning is what the sends so far have to say though they went on.
+func (s *layersSend) warning() string { return termsafe.Clip(joined(s.notes), outbox.MaxMessage) }
 
 // stackPause is how long after GitHub said it was changing the stack it is asked once more.
 const stackPause = 2 * time.Second
@@ -861,10 +987,14 @@ func (s *layersSend) stack(ctx context.Context) outbox.Report {
 			continue
 		case busy:
 			return outbox.Report{Outcome: outbox.Retryable, Message: tStackBusy.In(i18n.Default())}
-		case r.Outcome == outbox.Unsure:
-			// The answer was lost: GitHub tells whether they are in it.
+		case r.Outcome == outbox.Unsure || r.Outcome == outbox.Sent:
+			// Whatever was answered, GitHub's stack tells whether they are in it. Not seen
+			// there, it is looked for again by the next send.
 			if st := gh.LookLayers(ctx, s.v, ids); st.Failed == nil && outbox.StackHas(st, ids) {
 				return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: st.At}}
+			}
+			if r.Outcome == outbox.Sent {
+				return outbox.Report{Outcome: outbox.Unsure, Message: tStackUnseen.In(i18n.Default())}
 			}
 		}
 		return r
