@@ -1023,7 +1023,7 @@ ALTER TABLE changes ADD COLUMN stack_position INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE changes ADD COLUMN stack_size INTEGER NOT NULL DEFAULT 0;`,
 
 	// 38: the artifacts of a change's pull request as the sync copies them, and how the last
-	// reading of them ended (#387, openspec/changes/pr-artifacts design.md 3.1). body is cut
+	// reading of them ended (#387, openspec/changes/archive/2026-12-25-pr-artifacts design.md 3.1). body is cut
 	// at 65,536 bytes; body_sha is of the whole body as GitHub gave it. handed_mark is what
 	// the user handed to the agent (the name, type and body_sha then). viewer_id is the
 	// account the reading was made with, which says whose an artifact is. Only new tables.
@@ -1062,7 +1062,7 @@ CREATE TABLE pr_artifact_reads (
 );`,
 
 	// 39: the artifacts a change proposes to put on its own pull request (#387,
-	// openspec/changes/pr-artifacts design-write.md 3.1): one for a name, kept until the
+	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3.1): one for a name, kept until the
 	// user approves and sends it or it is withdrawn. proposed_by is the last to write it
 	// (shown, never trusted). seen_number and seen_sha are the viewer's artifact of the
 	// same name among the copies when it was written (NULL: none). Only a new table.
@@ -1079,7 +1079,7 @@ CREATE TABLE pr_artifact_reads (
   CHECK ((seen_number IS NULL) = (seen_sha IS NULL))
 );`,
 
-	// 40: the approval to put an artifact on a pull request (#387, openspec/changes/pr-artifacts
+	// 40: the approval to put an artifact on a pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 	// design-write.md 5・8 章). outbox is made again as in 29, every row and column copied
 	// as it is (the payloads, the fingerprints, the signatures and the marks of the
 	// revocations do not change; no table refers to it), only its CHECK changed: an

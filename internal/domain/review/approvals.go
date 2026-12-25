@@ -44,7 +44,7 @@ type ApprovalCandidate struct {
 	EditOnTheWay, EditStuck   int64
 	OtherOnTheWay, OtherStuck int64
 
-	// The artifacts to put on the pull request (#387, openspec/changes/pr-artifacts
+	// The artifacts to put on the pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 	// design-write.md 8 章): how many proposals the change has (artifact_drafts), the writer
 	// of the one last written and when, and how many operations of artifact_pr are held or
 	// failed.

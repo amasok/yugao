@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The artifacts' screens on the fakes (openspec/changes/pr-artifacts design-tui.md 4.1〜4.4,
+// The artifacts' screens on the fakes (openspec/changes/archive/2026-12-25-pr-artifacts design-tui.md 4.1〜4.4,
 // tasks.md 2.5): the design's own example, drawn.
 
 const (

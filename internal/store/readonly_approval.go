@@ -551,7 +551,7 @@ const ofLayer = `o.kind IN ('merge_pr', 'publish_stack') AND CASE WHEN json_vali
 // among the unfinished of its approval: outbox.Next).
 //
 // The operations that put an artifact (artifact_pr, #387) are apart, as the app's opsState
-// has them (openspec/changes/pr-artifacts design-write.md 4 章): the latest approval is the
+// has them (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章): the latest approval is the
 // latest of another kind; one of theirs pending or being sent blocks and counts as any
 // other's, one held or failed is counted in ArtifactStuck only.
 func approvalOps(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
@@ -638,7 +638,7 @@ FROM ops o WHERE o.state NOT IN ('done', 'discarded') GROUP BY o.change_id`, arg
 }
 
 // approvalArtifacts counts the proposals of artifacts of changes cs (artifact_drafts,
-// openspec/changes/pr-artifacts design-write.md 8 章), without reading a body: how many a
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章), without reading a body: how many a
 // change has, and the writer and the time of the one last written.
 func approvalArtifacts(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
 	if len(cs) == 0 {

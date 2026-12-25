@@ -2,8 +2,8 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The keys of the artifacts' list and of one artifact (keyTable; openspec/changes/
-// pr-artifacts design-tui.md 4.2〜4.4): what the key list says of each, and the words of the
+// The keys of the artifacts' list and of one artifact (keyTable; openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-tui.md 4.2〜4.4): what the key list says of each, and the words of the
 // keys' line.
 var (
 	tArtsKeysName = i18n.New("artifacts", "artifacts")

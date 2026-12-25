@@ -183,7 +183,7 @@ type SyncOptions struct {
 	// case, before GitHub is read and again in the write transaction. "": not compared
 	// (SyncPR says who leaves it so).
 	ExpectRepo string
-	// NoArtifacts: do not read the pull request's artifacts (openspec/changes/pr-artifacts
+	// NoArtifacts: do not read the pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts
 	// design.md 2 章): the TUI's syncs of a change that is not the one open (the list's own
 	// syncs and its g, which sync every published change at once). The sync of the change
 	// open and an agent's sync_reviews read them.
@@ -227,7 +227,7 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 		expect = onlyRepo(opt.ExpectRepo)
 	}
 	res, read, err := s.syncRead(ctx, by, id, syncRun{force: opt.Force && by == actor.UserTUI, noPlace: opt.NoPlace, expect: expect})
-	// The artifacts last, apart from the rest (openspec/changes/pr-artifacts design.md 2 章):
+	// The artifacts last, apart from the rest (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2 章):
 	// only after a sync that read GitHub, and never from the cross-repo view or the list,
 	// which sync many changes at once.
 	if err == nil && read != nil && !opt.NoPlace && !opt.NoArtifacts {

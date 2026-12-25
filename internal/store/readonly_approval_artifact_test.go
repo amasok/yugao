@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The operations that put an artifact (artifact_pr, #387, openspec/changes/pr-artifacts
+// The operations that put an artifact (artifact_pr, #387, openspec/changes/archive/2026-12-25-pr-artifacts
 // design-write.md 4・8 章) in the candidates of approval list and in the cross-repository
 // summary: apart from the other approvals'.
 

@@ -14,7 +14,7 @@ import (
 )
 
 // The confirmation screen, the approval and the send of an artifact (#387,
-// openspec/changes/pr-artifacts design-write.md 4〜7・9 章).
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7・9 章).
 
 const artBody = "# Report\n\nok\n"
 

@@ -68,13 +68,13 @@ var (
 	tLabelEdit     = i18n.New("題と本文を書き換える (#%d)", "rewrite the title and body (#%d)")
 	tEditInTUI     = i18n.New("直すときは TUI の E で", "to change it, use E in the TUI")
 	tSchemaVersion = i18n.New("schema_version は 1・2・3 のどれかです", "schema_version is 1, 2 or 3")
-	// artifact_pr (#387, openspec/changes/pr-artifacts design-write.md 8 章).
+	// artifact_pr (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章).
 	tLabelArtifact = i18n.New("artifact「%s」を付ける", "put the artifact \"%s\"")
 	tArtifactInTUI = i18n.New("確かめて送るのは TUI の a (artifacts) で。ブラウザと承認の組では承認できません",
 		"check and send them with a (artifacts) in the TUI; they cannot be approved in the browser nor in a group")
 	tNextEdit = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
 		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
-	// The proposal of an artifact (#387, openspec/changes/pr-artifacts design-write.md 3.3).
+	// The proposal of an artifact (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3.3).
 	tNextArtifact = i18n.New("artifact の案を置きました。GitHub にはまだ送っていません。送るのは、ユーザーが TUI の artifacts の画面で確かめて承認した後です",
 		"The proposal of the artifact is put; nothing is sent to GitHub yet. It is sent only after the user checks and approves it on the artifacts screen of the TUI")
 	tNextArtifactGone = i18n.New("artifact の案を取り下げました。GitHub には何も送っていません", "The proposal of the artifact is withdrawn; nothing was sent to GitHub")

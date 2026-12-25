@@ -151,7 +151,7 @@ type ReadTx interface {
 	LiveChangesOfPR(number int) ([]review.Change, error)
 	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
 	// The pull request's artifacts as last copied, in the order of their numbers, and how
-	// the last reading of them ended (false: never read; openspec/changes/pr-artifacts).
+	// the last reading of them ended (false: never read; openspec/changes/archive/2026-12-25-pr-artifacts).
 	Artifacts(changeID review.ChangeID) ([]review.Artifact, error)
 	ArtifactRead(changeID review.ChangeID) (review.ArtifactReadState, bool, error)
 	// ArtifactCounts counts the copies without reading their bodies: all of them, and those

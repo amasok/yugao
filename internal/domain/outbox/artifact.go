@@ -14,7 +14,7 @@ import (
 )
 
 // The approval to put one artifact on a change's own pull request (#387,
-// openspec/changes/pr-artifacts design-write.md 5・6 章): one operation, a PUT by the
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 5・6 章): one operation, a PUT by the
 // artifact's name. Its fingerprint has the pull request, the account that makes it (the
 // viewer's node id and database id), the name, what GitHub had of that name (before: its
 // number, its body's SHA-256 and its commit), what is sent (after) and the commit it is

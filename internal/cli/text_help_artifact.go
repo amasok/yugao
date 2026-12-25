@@ -2,7 +2,7 @@ package cli
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The help of yugao artifact (artifact.go; openspec/changes/pr-artifacts design.md 5 章).
+// The help of yugao artifact (artifact.go; openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章).
 var (
 	hArtifactShort = i18n.New("PR の artifacts (PR に付いた文書) を読む", "Read the pull request's artifacts (documents attached to it)")
 	hArtifactLong  = i18n.New(`PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書) を、最後の取り込みの

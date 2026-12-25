@@ -359,7 +359,7 @@ type GetOpenspecInput struct {
 	File   string `json:"file,omitempty" jsonschema:"openspec_file"`
 }
 
-// GetArtifactInput is get_artifact's input (openspec/changes/pr-artifacts design.md 5 章):
+// GetArtifactInput is get_artifact's input (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章):
 // the change and the artifact's number in its pull request.
 type GetArtifactInput struct {
 	RepoArg
@@ -369,7 +369,7 @@ type GetArtifactInput struct {
 	Draft string `json:"draft,omitempty" jsonschema:"artifact_draft"`
 }
 
-// ProposeArtifactInput is propose_artifact's input (openspec/changes/pr-artifacts
+// ProposeArtifactInput is propose_artifact's input (openspec/changes/archive/2026-12-25-pr-artifacts
 // design-write.md 3.3): a proposal's name and Markdown body, or its name and withdraw. It
 // takes no writer, type, commit or file: the server is the writer, the type is Markdown,
 // and what is sent where is the user's confirmation screen's.

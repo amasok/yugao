@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The proposals of artifacts on the fakes (openspec/changes/pr-artifacts design-tui.md
+// The proposals of artifacts on the fakes (openspec/changes/archive/2026-12-25-pr-artifacts design-tui.md
 // 4.1・4.2, design-write.md 3.3, tasks.md 3.5).
 
 // ArtifactDraft is the fake's one proposal, with its body.

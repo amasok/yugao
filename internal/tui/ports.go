@@ -231,7 +231,7 @@ type Publisher interface {
 }
 
 // ArtifactPutter puts the proposals of artifacts on GitHub (artifact_confirm.go, #387,
-// openspec/changes/pr-artifacts design-write.md 4〜7 章), one at a time by its name.
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7 章), one at a time by its name.
 type ArtifactPutter interface {
 	PrepareArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactPreview, error)
 	ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error)

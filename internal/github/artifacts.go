@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// A pull request's artifacts (openspec/changes/pr-artifacts design.md 1・3.2 章): documents
+// A pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md 1・3.2 章): documents
 // beside a pull request, which only the REST API has, in public preview. Only the list is
 // read. Each one is checked for its form before it is handed on; one that is not is left
 // out and counted, and a key yugao does not know is dropped (the preview may add some).

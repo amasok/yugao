@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Reading a pull request's artifacts (openspec/changes/pr-artifacts design.md 2・7 章):
+// Reading a pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md 2・7 章):
 // the bounds of one reading, and what GitHub's answers become.
 
 func artifactPages(f *fakegithub.Server) []string {

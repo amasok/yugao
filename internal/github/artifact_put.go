@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Putting an artifact on a pull request (openspec/changes/pr-artifacts design-write.md 4・6
+// Putting an artifact on a pull request (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・6
 // 章): the pull request as the confirmation screen and the send read it, and the one write
 // of the REST API yugao makes. PUT replaces the artifact of that name the caller made, or
 // makes one; another person's of the same name is not touched.

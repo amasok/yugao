@@ -46,7 +46,7 @@ func TestApprovalListSchemaVersion(t *testing.T) {
 	}
 }
 
-// The artifacts' item (#387, openspec/changes/pr-artifacts design-write.md 8 章): version 3
+// The artifacts' item (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章): version 3
 // (the default) lists one a change with the key a; versions 1 and 2 leave it out and count
 // it.
 func TestApprovalListArtifacts(t *testing.T) {

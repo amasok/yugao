@@ -12,7 +12,7 @@ import (
 )
 
 // The artifacts' screen of approval show and their item of approval list (#387,
-// openspec/changes/pr-artifacts design-write.md 8 章): version 3 only.
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章): version 3 only.
 
 func artifactsIn() ApprovalScreenIn {
 	pv := func(name, body, by, kind string, replaces int) ArtifactPreview {

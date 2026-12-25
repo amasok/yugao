@@ -325,7 +325,7 @@ func WithSendMode(mode string) Option {
 	return func(o *options) { o.sendMode = mode }
 }
 
-// WithArtifacts is the settings' [github] artifacts (openspec/changes/pr-artifacts design.md
+// WithArtifacts is the settings' [github] artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md
 // 2 章): false makes the syncs read no artifacts and the queries show none. Without the
 // option they are read, as when the settings say nothing.
 func WithArtifacts(on bool) Option {

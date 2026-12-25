@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Who may hand another person's artifact to the agents (#387, openspec/changes/pr-artifacts
+// Who may hand another person's artifact to the agents (#387, openspec/changes/archive/2026-12-25-pr-artifacts
 // design.md 5 章): the user in the TUI alone. An agent that could would show itself what
 // the user has not chosen to show it.
 // Who may put and withdraw the proposal of an artifact (design-write.md 3 章): the user in

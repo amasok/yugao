@@ -10,8 +10,8 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// The artifacts a change proposes to put on its own pull request (openspec/changes/
-// pr-artifacts design-write.md 3 章): one row for a name. Only the use case writes them
+// The artifacts a change proposes to put on its own pull request (openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 3 章): one row for a name. Only the use case writes them
 // (app.Review.ProposeArtifact), after the domain's checks; a row not of its form (written
 // from outside) is left out when read, so that nothing the checks would refuse is shown
 // or, later, sent.

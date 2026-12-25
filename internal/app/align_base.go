@@ -127,7 +127,7 @@ func (s *Sync) alignSigner(c review.Change) error {
 // were never tried. Any other not finished (being sent, held, failed, or one that may have
 // reached GitHub) is ErrAlignUnfinished: what may be on GitHub is looked for, not thrown
 // away (design-base.md 3 章). One of artifact_pr held or failed neither stops it nor is
-// thrown away: it holds no base (openspec/changes/pr-artifacts design-write.md 4 章).
+// thrown away: it holds no base (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章).
 func alignDrops(tx ReadTx, id review.ChangeID) ([]outbox.Op, error) {
 	ops, err := tx.OpsOfChange(id)
 	if err != nil {

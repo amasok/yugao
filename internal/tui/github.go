@@ -178,8 +178,8 @@ func (m *Model) syncWith(id string, manual bool, opt app.SyncOptions) tea.Cmd {
 	}
 	m.gh.syncing[id] = true
 	m.gh.synced[id] = m.opt.Now()
-	// The artifacts are read only with the sync of the change open (openspec/changes/
-	// pr-artifacts design.md 2 章): the list's syncs of every published change read none.
+	// The artifacts are read only with the sync of the change open (openspec/changes/archive/
+	// 2026-12-25-pr-artifacts design.md 2 章): the list's syncs of every published change read none.
 	opt.NoArtifacts = id != m.changeID
 	m.gh.noArt[id] = opt.NoArtifacts
 	s := m.opt.Sync
@@ -233,7 +233,7 @@ func (m *Model) syncOnOpen(id string) tea.Cmd {
 		if it.ID != id || !syncable(it) {
 			continue
 		}
-		// The list's sync of it read no artifacts (openspec/changes/pr-artifacts design.md
+		// The list's sync of it read no artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design.md
 		// 2 章): it is synced again now, whenever that was, or as soon as that sync ends.
 		if m.gh.noArt[id] && id == m.changeID {
 			switch {

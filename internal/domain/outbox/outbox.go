@@ -85,7 +85,7 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 5.1.
 		return k == KindUpdatePR
 	case ApprovalArtifact:
-		// openspec/changes/pr-artifacts design-write.md 1 章.
+		// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 1 章.
 		return k == KindPutArtifact
 	case ApprovalPublishStack:
 		// openspec/changes/stacked-prs design-github.md 4.2.

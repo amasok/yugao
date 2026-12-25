@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Hostile answers to the list of a pull request's artifacts (openspec/changes/pr-artifacts
+// Hostile answers to the list of a pull request's artifacts (openspec/changes/archive/2026-12-25-pr-artifacts
 // design.md 3.2・7 章).
 
 const attackElement = `{"id":1,"number":1,"name":"a","type":"generic","body":"b",` +

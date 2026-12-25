@@ -557,7 +557,7 @@ func newOpHandlers() map[opKey]opHandler {
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 6 章.
 		{outbox.ApprovalEdit, outbox.KindUpdatePR}: {send: (*sender).sendEdit, first: true, write: editWrite, finish: finishEdit},
 
-		// openspec/changes/pr-artifacts design-write.md 6 章.
+		// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 6 章.
 		{outbox.ApprovalArtifact, outbox.KindPutArtifact}: {send: (*sender).sendArtifact, first: true, write: artifactWrite, finish: finishArtifact},
 
 		{outbox.ApprovalReview, outbox.KindSubmitReview}: review(opHandler{collate: collateSubmit, first: true,

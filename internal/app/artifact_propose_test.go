@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The proposals of artifacts (openspec/changes/pr-artifacts design-write.md 3 章, tasks.md
+// The proposals of artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3 章, tasks.md
 // 3.2・3.6): put, replaced and withdrawn in the store alone.
 
 func draftNames(ds []readmodel.ArtifactDraft) string {

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The proposals of artifacts end to end (openspec/changes/pr-artifacts design-write.md
+// The proposals of artifacts end to end (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md
 // 3 章, tasks.md 3.6): put by the agent through the MCP server's services and by the user,
 // with a fake GitHub that is never asked nor written.
 

@@ -759,7 +759,7 @@ WHERE e.change_id = ? AND c.state = 'published'`, c.ID).Scan(&edits); err != nil
 		return err
 	}
 	c.Edit = edits > 0
-	// The artifacts to put (openspec/changes/pr-artifacts design-write.md 4・7 章), of a pull
+	// The artifacts to put (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・7 章), of a pull
 	// request that is still open, as last synced.
 	if err := tx.QueryRowContext(ctx, `SELECT
   (SELECT count(*) FROM artifact_drafts d WHERE d.change_id = c.id),

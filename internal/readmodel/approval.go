@@ -26,7 +26,7 @@ import (
 // Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) adds the screen edit_pr, the
 // operation update_pr and left_to_tui pr_text; version 1 is still written on request,
 // without the edit_pr screens (counted in HiddenScreens). Version 3 (#387,
-// openspec/changes/pr-artifacts design-write.md 8 章) adds the screen artifact_pr, the
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章) adds the screen artifact_pr, the
 // operation put_artifact and left_to_tui artifact_on_github; versions 1 and 2 are written
 // without them (the screen counted in HiddenScreens, the operations in the record's
 // HiddenOps).
@@ -51,7 +51,7 @@ type Approval struct {
 const ApprovalSchemaVersion = 3
 
 // WebSchemaVersion is the version the browser's list is read at: `yugao web` approves no
-// artifact_pr (openspec/changes/pr-artifacts design-write.md 5 章), so its items are not
+// artifact_pr (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 5 章), so its items are not
 // listed there.
 const WebSchemaVersion = 2
 
@@ -87,7 +87,7 @@ const (
 	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章, version 2).
 	ScreenLink = "link_pr"
 	// ScreenArtifact puts an artifact on one's own pull request (#387,
-	// openspec/changes/pr-artifacts design-write.md 4 章, version 3). It waits in no group and
+	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章, version 3). It waits in no group and
 	// the browser does not approve it. In approval show and approval list it is one screen a
 	// change (its key opens the artifacts, where each proposal has its own confirmation).
 	ScreenArtifact = "artifact_pr"
@@ -303,7 +303,7 @@ type ApprovalEdit struct {
 // type, and the number of the viewer's artifact of the same name it would replace as the
 // store's copies have it (left out: none, a new one is made). GitHub is not read: the
 // commit it is tied to and what it replaces there are the TUI's to read
-// (openspec/changes/pr-artifacts design-write.md 8 章).
+// (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章).
 type ApprovalArtifact struct {
 	Name     termsafe.Text `json:"name"`
 	Type     string        `json:"type"`
@@ -696,7 +696,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Sends = append(s.Sends, x)
 		warnings = append(append(textStrings(pv.Warnings), BodyNotes(pv.BodyThreads)...), tEditInTUI.In(i18n.Default()))
 	case in.Artifacts != nil:
-		// The proposals of artifacts (openspec/changes/pr-artifacts design-write.md 8 章): one
+		// The proposals of artifacts (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章): one
 		// send a proposal, the body the proposal's (its writer the store's column). What it
 		// replaces on GitHub and the commit it is tied to are read by the TUI.
 		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftArtifactOnGitHub}

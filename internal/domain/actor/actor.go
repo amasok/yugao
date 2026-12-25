@@ -198,7 +198,7 @@ const (
 	// browser). An agent only puts the proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"
 	// OpApproveArtifact approves putting an artifact on one's own pull request (#387,
-	// openspec/changes/pr-artifacts design-write.md 5 章): the TUI's user only, neither the
+	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 5 章): the TUI's user only, neither the
 	// browser nor a group. An agent only puts the proposal (OpProposeArtifact).
 	OpApproveArtifact Op = "approve_artifact"
 	// OpProposeLink puts an agent's proposal to link a change to the user's own pull request
@@ -282,11 +282,11 @@ const (
 	// OpWithdrawDraft's.
 	OpDecideWithdraw Op = "decide_withdraw"
 	// OpHandArtifact hands an artifact of a pull request that another person wrote to the
-	// agents, or takes the handing away (#387, openspec/changes/pr-artifacts design.md 5 章):
+	// agents, or takes the handing away (#387, openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章):
 	// the user's only, the TUI's. An agent reads no other person's artifact before it.
 	OpHandArtifact Op = "hand_artifact"
 	// OpProposeArtifact puts, replaces or withdraws the proposal of an artifact on one's own
-	// pull request (#387, openspec/changes/pr-artifacts design-write.md 3 章): the user's in
+	// pull request (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3 章): the user's in
 	// the TUI and an agent's. Nothing of it is sent before the user approves it.
 	OpProposeArtifact Op = "propose_artifact"
 )
