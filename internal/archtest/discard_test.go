@@ -48,7 +48,7 @@ func TestOnlyTheApprovalCorePutsAndDiscardsOps(t *testing.T) {
 	report(t, bad, "an operation is put or discarded outside app's approval core (approve with approvalCore.queue, throw away with discardOp)")
 	for _, what := range []string{"InsertOp", "Op.Discard"} {
 		if core[what] != 1 {
-			t.Errorf("the approval core uses %s %d times, want once (queueIn, discardOp)", what, core[what])
+			t.Errorf("the approval core uses %s %d times, want once (queueAll, discardOp)", what, core[what])
 		}
 	}
 }

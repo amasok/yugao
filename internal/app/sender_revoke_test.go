@@ -288,7 +288,8 @@ type revokedIDsErr struct{ *fakeSigner }
 func (revokedIDsErr) RevokedIDs() (map[string]bool, error) { return nil, errRevokeDisk }
 
 // owedRevokes: an approval all done, itself; one to publish with a request, the push and the
-// create once the create is done; one with an operation not done, nothing.
+// create once the create is done; one to respond with a resolve left, the request done; one
+// with an operation not done, nothing else.
 func TestOwedRevokes(t *testing.T) {
 	t.Parallel()
 	op := func(ap string, ak outbox.ApprovalKind, seq int, k outbox.Kind, s outbox.State) outbox.Op {
@@ -310,7 +311,9 @@ func TestOwedRevokes(t *testing.T) {
 		op("apv_resp", R, 1, outbox.KindReply, d), op("apv_resp", R, 2, outbox.KindResolve, outbox.Sending),
 		op("apv_gone", R, 1, outbox.KindReply, d), op("apv_gone", R, 2, outbox.KindResolve, outbox.Discarded),
 	}
-	want := []string{"apv_all", "apv_legacy", "apv_merge", "apv_mergedel", "apv_mergefail#1", "apv_ask#1", "apv_ask#2"}
+	ops = append(ops, op("apv_reqdone", R, 1, outbox.KindReply, d), op("apv_reqdone", R, 2, outbox.KindResolve, outbox.Failed),
+		op("apv_reqdone", R, 3, outbox.KindRequest, d))
+	want := []string{"apv_all", "apv_legacy", "apv_merge", "apv_mergedel", "apv_mergefail#1", "apv_ask#1", "apv_ask#2", "apv_reqdone#3"}
 	if got := owedRevokes(ops); !reflect.DeepEqual(got, want) {
 		t.Errorf("owedRevokes = %v, want %v", got, want)
 	}

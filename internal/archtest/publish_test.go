@@ -98,6 +98,11 @@ var selectorRules = []selectorRule{
 	// TUI's user, or by the browser's with the passkey's check.
 	{pkg: "", names: []string{"ApproveGroup"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a group of approvals (the user)"},
+	// openspec/changes/send-all design-approve.md 2 章: everything at once is the TUI's only.
+	{pkg: "", names: []string{"ApproveAll", "PrepareTogether"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves everything at once (the user)"},
+	{pkg: "", names: []string{"WithSeenVerifier"}, allowed: []string{"internal/wire", "internal/app"},
+		why: "only the wiring gives the approvals what checks the records of what was seen"},
 	{pkg: "", names: []string{"ApproveVerifiedGroup"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves a group with the passkey's check (user:web)"},
 	// openspec/changes/archive/2026-12-15-web-anywhere design.md 8 章: the cross-repo `yugao web` (its lock, the

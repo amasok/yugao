@@ -13,7 +13,7 @@ import (
 // 1 章). A record is written when the user (user:tui) puts a thing in what to send as it was
 // shown, or saves a text of one's own; it is signed, so that no other process that writes
 // the store makes one. Who a text says wrote it decides nothing: a record of the very
-// content does. No approval asks for the records yet.
+// content does. ApproveAll asks for the records (approve_all.go).
 
 var (
 	tNoSeenSigner   = i18n.New("見た記録を残す仕組みがありません", "there is nothing to record what was seen with")
@@ -260,15 +260,23 @@ func sendItemNow(ctx context.Context, tx ReadTx, runs PushRunsReader, id review.
 		if !mine {
 			return none(nil)
 		}
-		github := "" // before the pull request nothing says what GitHub has
+		github, oid := "", c.HeadOID // before the pull request nothing says what GitHub has
 		if published {
 			snap, ok, err := tx.PRSnapshot(id)
 			if err != nil || !ok {
 				return none(err)
 			}
 			github = snap.HeadOID
+			rs, err := tx.Requests(id)
+			if err != nil {
+				return none(err)
+			}
+			// An accepted fix (@f) is what is pushed, over the head it was asked on.
+			if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == github {
+				oid = fix.AcceptedOID
+			}
 		}
-		return review.SeenPushItem(m.Repo(), c.HeadBranch, github, c.HeadOID), true, nil
+		return review.SeenPushItem(m.Repo(), c.HeadBranch, github, oid), true, nil
 	case review.SendPushRuns:
 		if !mine || runs == nil {
 			return none(nil)

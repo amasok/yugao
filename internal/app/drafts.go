@@ -47,11 +47,11 @@ func settleDrafts(tx Tx, change review.ChangeID, picked map[string]bool, now tim
 }
 
 // respondPicks are the drafts of screen pv the user could put in or out, and whether each
-// is in.
-func respondPicks(pv readmodel.RespondPreview) map[string]bool {
+// is in. together (ApproveAll) also leaves out those the list set aside, not the user.
+func respondPicks(pv readmodel.RespondPreview, together bool) map[string]bool {
 	out := map[string]bool{}
 	for _, r := range pv.Replies {
-		if r.ReplyID == "" || !r.CanSend || pv.BlockedBody(r) {
+		if r.ReplyID == "" || !r.CanSend || pv.BlockedBody(r) || together && setAside(r.SendItem) {
 			continue
 		}
 		out[r.ReplyID] = r.Selected
@@ -59,11 +59,14 @@ func respondPicks(pv readmodel.RespondPreview) map[string]bool {
 	return out
 }
 
+// setAside reports whether it is out because the list of what to send left it out.
+func setAside(it readmodel.SendItem) bool { return it.Aside && !it.Selected }
+
 // reviewPicks are respondPicks for the screen to send a review.
-func reviewPicks(pv readmodel.ReviewPreview) map[string]bool {
+func reviewPicks(pv readmodel.ReviewPreview, together bool) map[string]bool {
 	out := map[string]bool{}
 	add := func(it readmodel.ReviewItem, blocked bool) {
-		if it.ReplyID == "" || !it.CanSend || blocked || (it.Capped && !it.Selected) {
+		if it.ReplyID == "" || !it.CanSend || blocked || (it.Capped && !it.Selected) || together && setAside(it.SendItem) {
 			return // a line over the review's limit, not left out by the user, stays as it is
 		}
 		out[it.ReplyID] = it.Selected
@@ -75,7 +78,7 @@ func reviewPicks(pv readmodel.ReviewPreview) map[string]bool {
 		add(it, pv.LinesBlocked())
 	}
 	for _, r := range pv.Replies {
-		if r.ReplyID != "" && r.CanSend {
+		if r.ReplyID != "" && r.CanSend && !(together && setAside(r.SendItem)) {
 			out[r.ReplyID] = r.Selected
 		}
 	}
@@ -83,9 +86,9 @@ func reviewPicks(pv readmodel.ReviewPreview) map[string]bool {
 }
 
 func (pl *respondPlan) settle(tx Tx) error {
-	return settleDrafts(tx, pl.id, respondPicks(pl.pv), pl.now)
+	return settleDrafts(tx, pl.id, respondPicks(pl.pv, pl.together), pl.now)
 }
 
 func (pl *reviewPlan) settle(tx Tx) error {
-	return settleDrafts(tx, pl.id, reviewPicks(pl.pv), pl.now)
+	return settleDrafts(tx, pl.id, reviewPicks(pl.pv, pl.together), pl.now)
 }

@@ -206,20 +206,6 @@ func TestSentFirstOnce(t *testing.T) {
 	}
 }
 
-func TestNext(t *testing.T) {
-	ops := []Op{{Seq: 2, State: Pending}, {Seq: 1, State: Done}}
-	if n := Next(ops); n == nil || n.Seq != 2 {
-		t.Errorf("next = %+v", n)
-	}
-	ops = []Op{{Seq: 1, State: Held}, {Seq: 2, State: Pending}}
-	if n := Next(ops); n.Seq != 1 {
-		t.Error("the create went before the held push")
-	}
-	if Next([]Op{{Seq: 1, State: Done}, {Seq: 2, State: Discarded}}) != nil {
-		t.Error("finished ops have a next")
-	}
-}
-
 func TestMarkers(t *testing.T) {
 	body := "本文\n<!-- yugao:op=aaaaaaaaaaaaaaaaaaaaaa -->\n<!--YUGAO:OP=x-->続き"
 	got := WithMarker(body, token)

@@ -493,7 +493,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// One ghsync.Sender: the screens get its reading side, the app's sender the sending one.
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo).
-		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home))
+		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home)).
+		WithSeenVerifier(key)
 	if o.noArtifacts {
 		s.Publish.WithoutArtifacts()
 	}

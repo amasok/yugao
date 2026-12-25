@@ -19,20 +19,20 @@
 
 ## 2. まとめての承認 (design-approve.md 2・3 章。大)
 
-- [ ] 2.1 `internal/app/approval_core.go`: `queueAll` (全部 build → 照合 → 捨てる → settle → 署名)。`queue`・`queueGroup` をその上に載せる
-- [ ] 2.2 `internal/app/approve_all.go`: `SendSelection`・`ApproveAll`・`ErrStillSending`・`ErrNotSeen`・`ErrLabelSplit`。`internal/domain/actor` の表
-- [ ] 2.3 `internal/app/approval_kinds.go`: 種類ごとに見た記録の item を返す欄。`SeenProof` を求めるのは `ApproveAll` だけ (今の TUI の確認の画面は、段 4〜6 で置き換わるまでそのまま)。push の指紋の「GitHub の今の oid」は、PR を出す前は空にする (`SeenPushItem`。記録の側と同じ決まり)
-- [ ] 2.4 `internal/app/approval_gate.go`・`respond.go` (`canRespond`・`planRespond`)・`edit.go` (`planEdit`)・`artifact_send.go` (`planArtifact`): 互いの止め合いを design-approve.md 3 章に直す。artifact は push のあとの head で組み立てる。push を外せるようにする (GitHub に無い修正コミットが付く返信があれば断る)。全部の plan に 1 つの時刻を渡す
-- [ ] 2.5 `internal/archtest`: 承認の種類は見た記録の item を持つ
-- [ ] 2.6 テスト: design-approve.md 6 章の「承認」
+- [x] 2.1 `internal/app/approval_core.go`: `queueAll` (全部 build → 照合 → 捨てる → settle → 署名)。`queue`・`queueGroup` をその上に載せる
+- [x] 2.2 `internal/app/approve_all.go`: `SendSelection`・`ApproveAll`・`ErrStillSending`・`ErrNotSeen`・`ErrLabelSplit`。`internal/domain/actor` の表
+- [x] 2.3 `internal/app/approval_kinds.go`: 種類ごとに見た記録の item を返す欄。`SeenProof` を求めるのは `ApproveAll` だけ (今の TUI の確認の画面は、段 4〜6 で置き換わるまでそのまま)。push の指紋の「GitHub の今の oid」は、PR を出す前は空にする (`SeenPushItem`。記録の側と同じ決まり)
+- [x] 2.4 `internal/app/approval_gate.go`・`respond.go` (`canRespond`・`planRespond`)・`edit.go` (`planEdit`)・`artifact_send.go` (`planArtifact`): 互いの止め合いを design-approve.md 3 章に直す。artifact は push のあとの head で組み立てる。push を外せるようにする (GitHub に無い修正コミットが付く返信があれば断る)。全部の plan に 1 つの時刻を渡す
+- [x] 2.5 `internal/archtest`: 承認の種類は見た記録の item を持つ
+- [x] 2.6 テスト: design-approve.md 6 章の「承認」
 
 終わり: 1 回の呼び出しで 3 種類の承認が入り、1 つでも断られれば何も入らない。
 
 ## 3. 送る順と独立した保留 (design-approve.md 4.1・4.2。中)
 
-- [ ] 3.1 `internal/domain/outbox/order.go`: 順・待つ相手・`NextOf` (今回は飛ばす集合を取る)。`outbox.Next` を使う所を置き換えて消す
-- [ ] 3.2 `internal/app/sender.go`: `drain` を変更ごとに選ぶ形へ。待つものを保留にする。API の不通・認証・回数の制限は全部を、git の不通は push を待つものだけを止める。上限を件数に合わせる
-- [ ] 3.3 テスト: design-approve.md 6 章の「送り出し」
+- [x] 3.1 `internal/domain/outbox/order.go`: 順・待つ相手・`NextOf` (今回は飛ばす集合を取る)。`outbox.Next` を使う所を置き換えて消す
+- [x] 3.2 `internal/app/sender.go`: `drain` を変更ごとに選ぶ形へ。待つものを保留にする。API の不通・認証・回数の制限は全部を、git の不通は push を待つものだけを止める。上限を件数に合わせる
+- [x] 3.3 テスト: design-approve.md 6 章の「送り出し」
 
 終わり: 返信の 1 つが断られても、ほかの返信と題と本文は届く。落ちて起動し直しても 1 つずつ。
 

@@ -52,7 +52,7 @@ var previewFields = map[string]map[string]string{
 	"RespondPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Remote": fieldOut, "PushURL": fieldOut,
 		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,
-		"Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
+		"PushOff": fieldScreen, "Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
 		"PushRunsOf": fieldSecret, "Replies": fieldOut, "Resolves": fieldOut, "Reviewers": fieldOut, "Warnings": fieldOut,
 		"Reapprove": fieldOut, "Unshown": fieldWeb, "LineMemos": fieldScreen, "SendMode": fieldScreen, "PendingReview": fieldWeb,
 		// The fix's (@f) commits are printed as the push's (Commits) and its marks among the
@@ -72,6 +72,7 @@ var previewFields = map[string]map[string]string{
 		// Whether the kind is the proposal's (the kind itself is printed), and why the user's
 		// setting is not used: the user's own setting is not told to the agents (#303).
 		"FromProposal": fieldScreen, "ApproveProposalRefused": fieldSecret, "WithdrawnTold": fieldSecret,
+		"EventPicked": fieldScreen,
 		// Said in Warnings, printed.
 		"OldBody": fieldScreen},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,
@@ -79,11 +80,11 @@ var previewFields = map[string]map[string]string{
 	"RespondItem": {"ThreadID": fieldScreen, "NodeID": fieldGitHub, "Kind": fieldOut, "Label": fieldOut, "ReplyID": fieldScreen,
 		"WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut, "Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut,
 		"Selected": fieldOut, "CanResolve": fieldScreen, "Resolve": fieldOut, "Mine": fieldScreen,
-		"Memo": fieldScreen, "Proposal": fieldScreen},
+		"Memo": fieldScreen, "Proposal": fieldScreen, "Aside": fieldScreen},
 	"ReviewItem": {"ThreadID": fieldScreen, "ReplyID": fieldScreen, "Label": fieldOut, "Path": fieldOut, "Side": fieldOut,
 		"StartLine": fieldOut, "Line": fieldOut, "WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut,
 		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen,
-		"Memo": fieldScreen, "Proposal": fieldScreen, "Capped": fieldScreen,
+		"Memo": fieldScreen, "Proposal": fieldScreen, "Aside": fieldScreen, "Capped": fieldScreen,
 		// Whether there is one is printed (withdraw_suggested); its reason is not told to the
 		// agents.
 		"Suggested": fieldSecret},

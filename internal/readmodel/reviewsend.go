@@ -56,6 +56,10 @@ type ReviewPreview struct {
 	// clears it, also when the pick is ReviewApprove. While it is set, the approval goes
 	// through only if Proposal is still what the store has (3 章).
 	FromProposal bool `json:"-"`
+	// EventPicked is set when the user picked Event (#419): ApproveAll asks that the agent's
+	// proposal was seen while it is not, and Event is the proposal's. A screen approved alone
+	// does not look at it.
+	EventPicked bool `json:"-"`
 	// ApproveProposalRefused says why approve_proposal is not used though an agent's
 	// ReviewApprove is there to use ("" when it is used, or just not set). Only for the
 	// user's screens (the TUI and the browser): never in what an agent reads.

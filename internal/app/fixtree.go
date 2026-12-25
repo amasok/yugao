@@ -409,17 +409,24 @@ func fixToPushTx(ctx context.Context, g FixGit, tx ReadTx, c review.Change, m re
 	return fixToPushOf(ctx, g, rs, c, m)
 }
 
-// fixToPushOf is fixToPush among change c's requests rs.
-func fixToPushOf(ctx context.Context, g FixGit, rs []review.Request, c review.Change, m review.RepoMeta) (*fixPush, error) {
-	// The latest fix only: one asked again since (e) puts the earlier aside.
-	var req *review.Request
+// acceptedFixOf is the fix of requests rs accepted and not pushed yet (nil: none). The
+// latest fix only: one asked again since (e) puts the earlier aside.
+func acceptedFixOf(rs []review.Request) *review.Request {
 	for i := len(rs) - 1; i >= 0; i-- {
-		if rs[i].Kind == review.RequestFix {
-			req = &rs[i]
-			break
+		if r := &rs[i]; r.Kind == review.RequestFix {
+			if r.AcceptedOID == "" || r.State != review.RequestDone || r.PushedOID != "" {
+				return nil
+			}
+			return r
 		}
 	}
-	if req == nil || req.AcceptedOID == "" || req.State != review.RequestDone || req.PushedOID != "" {
+	return nil
+}
+
+// fixToPushOf is fixToPush among change c's requests rs.
+func fixToPushOf(ctx context.Context, g FixGit, rs []review.Request, c review.Change, m review.RepoMeta) (*fixPush, error) {
+	req := acceptedFixOf(rs)
+	if req == nil {
 		// None accepted, or pushed already: nothing to push (nor to check again).
 		return nil, nil
 	}

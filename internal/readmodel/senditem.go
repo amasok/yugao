@@ -27,6 +27,10 @@ type SendItem struct {
 	// Proposal: an agent's draft not taken yet. Neither is selected at first.
 	Memo     bool `json:"memo"`
 	Proposal bool `json:"proposal"`
+	// Aside: not Selected because the list of what to send left it out (not seen, say), and
+	// not because the user took it out: ApproveAll leaves the draft as it is, where one the
+	// user took out becomes a local memo (#419). A screen approved alone does not look at it.
+	Aside bool `json:"-"`
 }
 
 // The two items' JSON is written from the forms below and not from the types: the fields in

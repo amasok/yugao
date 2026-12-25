@@ -307,7 +307,7 @@ func TestPublishNonFastForward(t *testing.T) {
 	if !strings.Contains(r.Stopped, "リモートのブランチに手元にないコミットがあります") {
 		t.Errorf("send = %+v", r)
 	}
-	if got := f.states(t); got != "failed,pending" {
+	if got := f.states(t); got != "failed,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if after, _ := f.remoteOID("feat/x"); after != before {

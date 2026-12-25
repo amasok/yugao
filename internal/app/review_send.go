@@ -484,7 +484,7 @@ func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmode
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planReview(ctx, pv)
+	pl, err := p.planReview(ctx, pv, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +506,7 @@ type reviewPlan struct {
 	opIDs, tokens, threadIDs []string
 	replyTokens              []string
 	approvalID               string
-	now                      time.Time
+	planIn
 }
 
 func (pl *reviewPlan) at() time.Time { return pl.now }
@@ -515,7 +515,7 @@ func (pl *reviewPlan) screen() (review.ChangeID, string) { return pl.id, readmod
 
 // planReview checks pv before the transaction, reads the diff its lines are placed on and
 // makes the new operations' ids.
-func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview) (*reviewPlan, error) {
+func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview, in planIn) (*reviewPlan, error) {
 	id, err := p.changeID(ctx, pv.ChangeID)
 	if err != nil {
 		return nil, err
@@ -660,7 +660,7 @@ func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview) (*
 	}
 	return &reviewPlan{p: p, pv: pv, id: id, pending: pending, event: event, lines: lines, body: body, replies: replies,
 		resolves: resolves, c0: c0, files: files, opIDs: opIDs, tokens: tokens, threadIDs: threadIDs, replyTokens: replyTokens,
-		approvalID: approvalID, now: p.now()}, nil
+		approvalID: approvalID, planIn: in}, nil
 }
 
 // build compares the screen's values with the change, its threads and drafts as they are

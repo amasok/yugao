@@ -14,10 +14,10 @@ import (
 func TestSendItemJSON(t *testing.T) {
 	line := ReviewItem{ThreadID: "th", ReplyID: "rp", Label: "a.go:1", Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 2,
 		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []termsafe.Text{"h"}, CanSend: true, Why: "w", Selected: true,
-		Memo: true, Proposal: true, Capped: true, Suggested: &WithdrawSuggestion{Reason: "r", At: time.Unix(1, 0)}, Unpicked: true}
+		Memo: true, Proposal: true, Aside: true, Capped: true, Suggested: &WithdrawSuggestion{Reason: "r", At: time.Unix(1, 0)}, Unpicked: true}
 	reply := RespondItem{ThreadID: "th", NodeID: "N", Kind: "reply_thread", Label: "a.go:1", ReplyID: "rp",
 		WrittenBy: "agent:cli", AuthorKind: "agent", Body: "<b>", Hidden: []termsafe.Text{"h"}, CanSend: true, Why: "w", Selected: true,
-		CanResolve: true, Resolve: true, Mine: true, Memo: true, Proposal: true}
+		CanResolve: true, Resolve: true, Mine: true, Memo: true, Proposal: true, Aside: true}
 	for name, tc := range map[string]struct {
 		v    any
 		want string
@@ -60,7 +60,7 @@ func TestSendItemJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	line.Capped, line.Suggested, line.Unpicked = false, nil, false
+	line.Capped, line.Suggested, line.Unpicked, line.Aside, reply.Aside = false, nil, false, false, false
 	if !reflect.DeepEqual(l, line) || !reflect.DeepEqual(r, reply) {
 		t.Errorf("read back: %+v\n%+v", l, r)
 	}

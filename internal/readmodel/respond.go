@@ -26,9 +26,13 @@ type RespondPreview struct {
 	Head      termsafe.Text `json:"head"`       // the head branch
 	LocalOID  string        `json:"local_oid"`  // refs/heads/<head>
 	GitHubOID string        `json:"github_oid"` // GitHub's branch (ls-remote)
-	// Push: the local head is ahead of GitHub's, and is pushed first (it cannot be left
-	// out: the replies link to its commits).
-	Push         bool              `json:"push"`
+	// Push: the local head is ahead of GitHub's, and is pushed first (it cannot be left out
+	// but by PushOff: the replies link to its commits).
+	Push bool `json:"push"`
+	// PushOff is the user's taking the push out of the list of what to send (#419,
+	// openspec/changes/send-all design-approve.md 4.1): the rest goes without it. Refused on
+	// the screen approved alone.
+	PushOff      bool              `json:"-"`
 	Commits      []PublishCommit   `json:"commits"`
 	Unreviewed   int               `json:"unreviewed"`
 	UnreviewedOf string            `json:"unreviewed_of"`
