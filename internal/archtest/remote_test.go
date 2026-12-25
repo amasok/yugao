@@ -44,6 +44,7 @@ var sendHolders = map[string]string{
 	"layersSend.read":       "a step of it: the change's row",
 	"layersSend.make":       "a step of it: the push and the pull request of a layer",
 	"layersSend.base":       "a step of it: the branch under a layer is as approved",
+	"layersSend.belowOpen":  "a step of it: the pull request under a layer is open (a look)",
 	"layersSend.asApproved": "a step of it: a layer is as approved",
 	"layersSend.write":      "a step of it: how far it went",
 	"layersSend.link":       "a step of it: a layer's link",

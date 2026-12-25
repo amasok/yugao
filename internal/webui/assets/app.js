@@ -1230,7 +1230,7 @@
   // stackWords are how the layers published at once are joined when they are made a stack.
   function stackWords(ps) {
     const has = ps.with || [];
-    if (ps.add_to) return t("pub_stack_on", has.length ? has[has.length - 1] : "?", ps.size);
+    if (ps.add_to) return t("pub_stack_on", has.length ? has[0] : "?", ps.size);
     if (has.length) return t("pub_stack_with", has.map((n) => "#" + n).join(", "), ps.size);
     return t("pub_stack", ps.size || ps.layers.length);
   }

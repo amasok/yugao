@@ -67,7 +67,7 @@ func TestPublishLayersAttackAddedLayer(t *testing.T) {
 	t.Parallel()
 	rec := &layersRec{}
 	m := layersModel(t, 120, 45, rec)
-	press(m, "k") // both seen
+	see(m, "k") // both seen
 	rec.edit = func(pv *readmodel.PublishPreview) {
 		added := pv.Stack.Layers[0]
 		added.ChangeID, added.Head = "chg_new", "feat/new"

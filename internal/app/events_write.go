@@ -156,8 +156,33 @@ func sendEvent(tx Tx, now time.Time, cur outbox.Op) error {
 		if cur.State == outbox.Held {
 			e.Reason = review.EventHeld
 		}
+		if err := layersFailed(tx, cur, e); err != nil {
+			return err
+		}
 	}
 	return tx.AddEvent(e)
+}
+
+// layersFailed writes e, that cur failed, for the layers of a publish_stack under its own
+// change that have no pull request yet: each is waited for by itself.
+func layersFailed(tx Tx, cur outbox.Op, e review.Event) error {
+	if cur.PublishStack == nil || !outbox.LayersMatch(cur) {
+		return nil
+	}
+	for i, l := range cur.PublishStack.Layers {
+		if i < cur.Result.Made || l.ChangeID == cur.ChangeID {
+			continue
+		}
+		id, err := storedChange(l.ChangeID)
+		if err != nil {
+			return err
+		}
+		e.ChangeID = id
+		if err := tx.AddEvent(e); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // eventApproval is the event's name of approval kind k.

@@ -110,14 +110,17 @@ func (s *Sender) MakeStack(ctx context.Context, v outbox.Verified, made []int) (
 		return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}, false
 	}
 	var date time.Time
-	if p.AddTo > 0 {
-		date, err = gh.AddToStack(ctx, p.Owner, p.Name, p.AddTo, made)
-	} else {
-		var all []int
-		for _, w := range p.With {
+	var all []int
+	for i, w := range p.With {
+		if i > 0 || p.AddTo == 0 { // (the first is the top of the stack added to)
 			all = append(all, w.Number)
 		}
-		date, err = gh.MakeStack(ctx, p.Owner, p.Name, append(all, made...))
+	}
+	all = append(all, made...)
+	if p.AddTo > 0 {
+		date, err = gh.AddToStack(ctx, p.Owner, p.Name, p.AddTo, all)
+	} else {
+		date, err = gh.MakeStack(ctx, p.Owner, p.Name, all)
 	}
 	s.wroteNow()
 	if err != nil {

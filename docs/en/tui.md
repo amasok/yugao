@@ -758,7 +758,7 @@ In the request for reviews, `◆ agent's` is proposed by the agent, `team` a tea
 When there are changes of your own under the one you press `P` on (the changes of the local branches it is based on) with no PR yet, the screen opens them together, from the bottom (10 at most; the layers above are not opened).
 
 ```
- Open the PR ─ octo/hello · 2 from the bottom   feat/x below is not on GitHub yet, and goes first
+ Open the PR ─ octo/hello · 2 from the bottom   feat/x below has no PR yet, and goes first
  ─ in this order ─ j/k to look at one ─       │ ① feat/x                                1/2
    ② feat/y  goes now  not seen yet           │ GitHub   made as @you
  ▌ ① feat/x  goes now  ✓ seen                 │ base     feat/w @ 1a2b3c4 (#364)
@@ -769,10 +769,10 @@ When there are changes of your own under the one you press `P` on (the changes o
 ```
 
 - `j`/`k` picks a layer, and the right side shows what it sends. `D`, `t`, `r`, `a`, `e`, `d` and `m` work on that layer only. `ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b` scroll the right side. Narrower than 100 cells, it goes below.
-- **Nothing is approved until every layer was looked at.** With one not seen, `y` goes to it and shows it. When a layer changed and is shown again, it is no longer seen.
+- **Nothing is approved until every layer was looked at.** A layer counts as seen once what it sends is on the screen (in a small terminal not even the lowest is when the screen opens). With one not seen, `y` goes to it and shows it. When a layer changed and is shown again, it is no longer seen.
 - `s` chooses whether they become a GitHub stack (on at first). On the top of a GitHub stack they are added to it; on a PR of your own that is in none, a new one is made with that PR. On another person's PR, in the middle of a stack, or on a PR that cannot be checked, there is no stack, and the screen says why. Without it, the PRs are only joined by their bases.
 - When a layer has to be stacked again because the lower one changed, nothing is opened, and [stacking again](#stacking-again-b) is suggested.
-- If one fails, it stops there. The PRs already opened stay, and `r` (or approving again with `P`) goes on from there. When only making the stack is refused, the PRs stay too: `r` asks again, and `x` drops it and leaves them joined by their bases.
+- If one fails, it stops there. The PRs already opened stay, and `r` (or approving again with `P`) goes on from there. When only making the stack is refused, the PRs stay too: `r` asks again, and `x` drops it and leaves them joined by their bases. When a PR already opened was closed or merged meanwhile, nothing is put on it and the rest is held. When only one layer is left, it keeps the choice of the stack (`s` takes it off).
 - `c` (the title and body's screen) is only for the change that is open (the top layer).
 - They cannot be in a group's approval: approve them on this screen or in `yugao web`.
 

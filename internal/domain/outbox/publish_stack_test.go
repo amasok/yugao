@@ -46,9 +46,20 @@ func TestNewPublishStackApproval(t *testing.T) {
 	if _, err := approveLayers(layersPayload(), "agent:cli"); err == nil {
 		t.Error("an agent approved")
 	}
+	// The last one of an approval that stopped halfway, with those made: into a new stack, or
+	// on the top of one with one over it.
+	for _, addTo := range []int{0, 40} {
+		p := layersPayload()
+		p.Layers, p.AddTo = p.Layers[1:], addTo
+		p.With = append(p.With, StackPR{Number: 2, NodeID: "PR_2", Branch: "feat/a"})
+		if _, err := approveLayers(p, actor.UserTUI); err != nil {
+			t.Errorf("one left (%d): %v", addTo, err)
+		}
+	}
 	for name, change := range map[string]func(p *PublishStackPayload){
 		"no layers":                  func(p *PublishStackPayload) { p.Layers = nil },
-		"one layer":                  func(p *PublishStackPayload) { p.Layers = p.Layers[:1] },
+		"one layer":                  func(p *PublishStackPayload) { p.Layers, p.With = p.Layers[1:], nil },
+		"one layer, not stacked":     func(p *PublishStackPayload) { p.Layers, p.With, p.Stack = p.Layers[1:], nil, false },
 		"another base":               func(p *PublishStackPayload) { p.Layers[1].Base = "main" },
 		"another base's commit":      func(p *PublishStackPayload) { p.Layers[1].BaseOID = stackHead3 },
 		"a change twice":             func(p *PublishStackPayload) { p.Layers[0].ChangeID = "chg_2" },
@@ -118,14 +129,15 @@ func TestPublishLayerIsAsOneAlone(t *testing.T) {
 func TestLayerProgress(t *testing.T) {
 	t.Parallel()
 	o := Op{State: Sending, Verify: true, Attempts: 3, FirstSentAt: stackAt}
-	o.LayerMade(stackAt)
+	o.LayerMade(2, stackAt)
+	o.LayerMade(1, stackAt)
 	o.LayerThrough(2, stackAt)
 	o.LayerThrough(1, stackAt)
-	if o.Verify || o.Attempts != 0 || !o.FirstSentAt.IsZero() || o.State != Sending || o.Result.Through != 2 {
+	if o.Verify || o.Attempts != 0 || !o.FirstSentAt.IsZero() || o.State != Sending || o.Result.Through != 2 || o.Result.Made != 2 {
 		t.Errorf("%+v", o)
 	}
 	o.TryAgain("later", stackAt)
-	if o.Result.Through != 2 {
+	if o.Result.Through != 2 || o.Result.Made != 2 {
 		t.Error("a failure forgets how far it went")
 	}
 }
