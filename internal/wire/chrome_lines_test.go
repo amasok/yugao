@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 )
 
-// The panel's way to a line on real stores and git (openspec/changes/chrome-ask-panel-lines
+// The panel's way to a line on real stores and git (openspec/changes/archive/2026-12-25-chrome-ask-panel-lines
 // design.md 6 章): files, lines, and an ask that holds the diff's version and no lines.
 func TestChromePanelLines(t *testing.T) {
 	t.Parallel()

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
-// files, lines and the panel's ask (openspec/changes/chrome-ask-panel-lines design.md 6 章,
+// files, lines and the panel's ask (openspec/changes/archive/2026-12-25-chrome-ask-panel-lines design.md 6 章,
 // the host).
 
 const fakeBase = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"

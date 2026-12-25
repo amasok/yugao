@@ -59,6 +59,20 @@ Turn off "Show on GitHub's pages" at the top of the panel, and the flower and th
 - The panel goes with the pull request of the tab you are looking at.
 - When an answer comes, the panel changes at once, and the icon gets **the number of talks with a new answer**. A talk leaves the number when you open it.
 
+#### Choosing a line in the panel
+
+A new question on a line can be begun in the panel too. It works on a page of the pull request that is not the diff (the conversation tab, for one), and when GitHub changed its screen and no flower shows.
+
+1. Press `Choose a line to ask about` under the list: the files of **the diff on this computer** are listed (not GitHub's screen, but the diff yugao brought in here)
+2. Choose a file to see its lines. Move with `↑` `↓`, and choose a line with `⏎` or by pressing it. `esc` goes back
+3. The line and the ones before and after it are shown. Write your question in the field below and send it. Once sent, the same screen is that talk
+
+- An added or unchanged line is asked about as a line after the change, a removed one as a line before it (as with the flower).
+- A line with the flower's mark has a talk that is not resolved. Choosing it opens that talk, and begins no other.
+- What you are writing is the same as in the frame under the line. With the diff's screen open, the text shows under that line too.
+- A file with no lines, such as a binary one, cannot be chosen. Up to 2,000 lines are shown at a time, and `Read on` reads the next. Of a line over 4 KiB, the start is shown.
+- If the diff here changes while you are choosing (brought in again in the TUI, for one), it says "The diff on this computer has changed". Press `Read again` and choose the line anew. What you wrote comes back when you choose the same line.
+
 ### Sending and waiting
 
 - What you are writing is kept for each line and talk until Chrome is closed, and is the same under the line and in the panel. Reloading the extension deletes it.
@@ -72,7 +86,7 @@ Turn off "Show on GitHub's pages" at the top of the panel, and the flower and th
 When GitHub changes how its screens are made, the extension may no longer be able to read the lines. The icon then gets a `!`, and the panel says "The lines cannot be read".
 
 - The flower and the frames do not show, but GitHub's page works as it is.
-- You can read the talks so far and go on with them in the panel. A new question on a line cannot be sent until the lines can be read.
+- You can read the talks so far and go on with them in the panel. A new question on a line can be begun there too, with `Choose a line to ask about` ([Choosing a line in the panel](#choosing-a-line-in-the-panel)).
 - It shows, too, when the diff is empty or every file is folded. It goes away when you open a file.
 - If it stays, see whether there is a newer version of yugao.
 
@@ -98,7 +112,8 @@ This deletes the three things put in place (the extension's folder, the small sc
 - The extension's Chrome permissions are three (talking to a program on this computer, storage of its own, where drafts are until Chrome is closed and only the setting to show or hide stays, the side panel), and the pages of `github.com`. Of the page, it reads only the pull request's number in the URL and the lines of the diff (the file's mark, the line's number and its text). The lines are used only to compare them with the diff here. It sends nothing outside.
 - The scripts of GitHub's page cannot read what is in the frames (questions, answers, drafts). All the page can tell is under which lines there are frames, and their size.
 - **Beware of a false frame.** A page's script can draw a frame that looks the same and have you type in it. No page can be kept from this. It is very unlikely within GitHub, but if something looks different from usual, do not type, and look in the side panel. A page cannot draw the panel.
-- yugao takes only eight fixed commands, from this one extension. They read, check, and keep a person's question; they cannot approve anything or send to GitHub.
+- yugao takes only ten fixed commands, from this one extension. They read, check, and keep a person's question; they cannot approve anything or send to GitHub.
+- Pressing `Choose a line to ask about` shows what is in the diff on this computer (the names of the files and the text of the lines) in the panel, including commits not pushed yet. It goes to the panel only: not to GitHub's page, not to the frames under the lines, and it is not kept (closing the panel or choosing another file lets it go). The lines are shown as plain text, and are not put in the question. Until you press, the diff is not read for this.
 - Answers are shown as plain text, not drawn as Markdown or HTML, and without links. The writer's name is the one in the local records.
 - It does not protect against another program run by the same user of the OS.
 
