@@ -155,6 +155,11 @@ const cases = {
     assert.deepEqual(await at(), ['lines', '}', true]);
     await panel.press('Enter');
     assert.ok(await panel.when(`open?.at.spot === 'R15:${F}'`), await panel.text());
+    // The keys go on in the field, once the line was checked and it is there.
+    assert.ok(await panel.when(`document.activeElement === document.querySelector('textarea') && !document.activeElement.hidden`), await panel.text());
+    await panel.send('Input.insertText', { text: 'そのまま打つ' });
+    assert.ok(await panel.valued('そのまま打つ'));
+    await panel.setValue('');
     await panel.click('.head button', '行');
     assert.deepEqual(await at(), ['lines', '}', true]); // as it was left
     await panel.press('Escape');
@@ -254,6 +259,28 @@ const cases = {
     await on();
     assert.ok(await panel.has('TestMatch', '.lines'), await panel.text());
     assert.ok(!(await panel.text('.lines')).includes('strings.'), await panel.text('.lines'));
+  },
+
+  async 'a talk opened from the lines, when the diff is let go meanwhile: back leads to the talks'({ panel, host }) {
+    const pr = host.prs['acme/tasknote#42'];
+    pr.places.th_x = { path: 'filter.go', line: 13, side: 'R', hash: F, local: true };
+    pr.items.th_x = [word('user:chrome', '前に聞いたこと', 5), word('agent:cli', '前の答え', 4)];
+    host.changed('acme/tasknote', 42);
+    assert.ok(await panel.has('前に聞いたこと'));
+    for (const gone of [() => { pr.read_only = true; }, () => { host.prs['acme/tasknote#42'] = 'failed'; }]) {
+      await toLines(panel);
+      await panel.click('.line[data-i]', 'n := strings.ToLower');
+      assert.ok(await panel.has('前の答え', '.talk'), await panel.text());
+      gone();
+      host.changed('acme/tasknote', 42);
+      assert.ok(await panel.when('!pick'), await panel.text());
+      await panel.click('.head button', '行');
+      assert.ok(await panel.when(`!open && !!document.querySelector('.card')`), await panel.text());
+      pr.read_only = false;
+      host.prs['acme/tasknote#42'] = pr;
+      host.changed('acme/tasknote', 42);
+      assert.ok(await panel.when(`!!document.querySelector('#foot .under button')`), await panel.text());
+    }
   },
 
   async 'what cannot be chosen says why'({ panel, host }) {

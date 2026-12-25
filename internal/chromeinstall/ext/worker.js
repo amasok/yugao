@@ -394,7 +394,7 @@ async function send(m, chosen) {
   const key = talkKey(m), was = kept.drafts[key];
   if (was?.state || typeof m.text !== 'string') return;
   const d = kept.drafts[key] = { ...whereOf(m), text: m.text,
-    mark: was?.mark && was.markText === m.text ? was.mark : newMark(), markText: m.text, state: 'sending' };
+    mark: was?.mark && was.markText === m.text ? was.mark : newMark(), markText: m.text, state: 'sending', ...(chosen && { at: chosen }) };
   if (kept.link.state !== 'ok') {
     d.state = '';
     d.error = 'lost';
@@ -404,7 +404,7 @@ async function send(m, chosen) {
   try {
     const r = await (!d.spot ? call('say', { repo: d.repo, pr: d.pr, thread: d.thread, body: d.text, mark: d.mark })
       : chosen ? beginChosen(chosen, d) : begin(m, d));
-    sent(key, r?.thread, r?.head);
+    sent(key, r?.thread);
   } catch (e) {
     if (e === LOST) d.state = 'checking';
     else refused(d, e);
@@ -420,8 +420,8 @@ async function begin(m, d) {
   const place = await readPlace(m.tab, d);
   if (!place) throw { kind: 'text' };
   d.rows = place.rows;
-  const r = await call('ask', { repo: d.repo, pr: d.pr, place, head_oid: m.head, body: d.text, mark: d.mark });
-  return { thread: r?.thread, head: m.head };
+  d.at = { head: m.head };
+  return call('ask', { repo: d.repo, pr: d.pr, place, head_oid: m.head, body: d.text, mark: d.mark });
 }
 
 // beginChosen asks on a line chosen in the panel: no line of the page is read, and the host
@@ -448,24 +448,27 @@ function refused(d, e) {
   if (e.kind === 'mark_used') d.mark = '';
 }
 
-function sent(key, thread, head) {
+function sent(key, thread) {
   const d = kept.drafts[key], p = prs.get(prKey(d.repo, d.pr));
   delete kept.drafts[key];
   save('drafts');
   // Of a question on a line: the thread it began, and the version of the diff it was asked in.
-  const v = d.spot && thread ? { thread, ...versionOf(p), ...(head && { head }) } : {};
+  // It is the version it was sent with (d.at), not that of the talks now, which may be read
+  // again already.
+  const v = d.spot && thread ? { thread, ...versionOf(p), ...d.at } : {};
   tell({ type: 'sent', key, text: d.text, ...v });
-  if (d.spot && thread) became(d, thread, d.rows, head);
+  if (d.spot && thread) became(d, thread, d.rows, d.at);
   if (p) fetchTalks(p);
 }
 
 // became has the frames of a spot go on as those of the thread begun (or found) there. rows are
 // the lines it was compared with: a page with others there has it compared again. The panel is
-// told too, with the version of the diff the spot was of (head: the one a frame's line was
-// compared with): one that shows the spot of another version does not take the thread for its.
-function became({ repo, pr, spot }, thread, rows, head) {
-  const at = prKey(repo, pr), key = talkKey({ repo, pr, spot }), v = versionOf(prs.get(at));
-  tell({ type: 'became', key, thread, base: v?.base, head: head ?? v?.head });
+// told too, with the version of the diff the spot was of (of: what is known of it from the
+// asking, else it is that of the talks read last): one that shows the spot of another version
+// does not take the thread for its.
+function became({ repo, pr, spot }, thread, rows, of) {
+  const at = prKey(repo, pr), key = talkKey({ repo, pr, spot }), v = { ...versionOf(prs.get(at)), ...of };
+  tell({ type: 'became', key, thread, base: v.base, head: v.head });
   for (const f of Object.values(kept.frames)) {
     if (f.spot !== spot || prKey(f.repo, f.pr) !== at) continue;
     f.id = f.thread = thread;
@@ -842,7 +845,7 @@ const fromFrame = {
         delete kept.drafts[key];
         save('drafts');
       }
-      became({ repo: f.repo, pr: f.pr, spot }, there, place.rows, f.head);
+      became({ repo: f.repo, pr: f.pr, spot }, there, place.rows, { head: f.head });
     }
     return { ok: true };
   }),

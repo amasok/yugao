@@ -19,5 +19,5 @@
 - [x] 2.3 `internal/chromeinstall/ext/talk.js`: パネルの `spot` で、選んだ行と前後 1 行を欄の上に出せるようにする (要る分だけ)。`words.js`: 新しい文と、`foot`・`footUnread`・`unreadDo`・`part` の書き換え (日本語と英語)。`talk.css`: 行の一覧の見た目 (足した行・消した行の地、折り返し、選んでいる行)
 - [x] 2.4 テスト (`internal/chromeinstall/testdata/browser/cases.mjs`・`cases_attack.mjs`、偽の受け口 `host.mjs` に 2 つの命令): design.md 6 章の拡張。`manifest.json` の権限が増えていないことの今のテストが通る
 - [x] 2.5 文書: `docs/chrome.md` (サイドパネル・GitHub の画面が変わったとき・守り) と `docs/en/chrome.md`
-- [ ] 2.6 確かめ: `npm run -s chrome:test && npm run -s chrome:attack && npm run -s chrome:page`、`YUGAO_CHROME_TEST=1 go test ./internal/wire -run '^TestChromeBrowser$'`
+- [x] 2.6 確かめ: `npm run -s chrome:test && npm run -s chrome:attack && npm run -s chrome:page`、`YUGAO_CHROME_TEST=1 go test ./internal/wire -run '^TestChromeBrowser$'`
 - [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`

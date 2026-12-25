@@ -102,8 +102,15 @@ function put(talk, t, path, line, [words, press], over, under = []) {
   $('foot').replaceChildren(open.field);
   $('foot').hidden = false;
   drawWhere();
+  // The field has the focus once it is there: that of a question on a line comes when the line
+  // was checked.
+  let want = true;
+  talk.drawn = () => {
+    if (!want || talk !== open || talk.text.hidden || talk.text.readOnly) return;
+    want = false;
+    talk.text.focus();
+  };
   seeOpen(t);
-  if (!open.text.hidden && !open.text.readOnly) open.text.focus();
 }
 
 function back(thread) {
@@ -132,6 +139,10 @@ function whyNoDiff({ error, retry }) {
   if (words) return say(words);
   return troubleOf(error) === 'unavailable' ? say('diffFailed') : whyNoTalks(error, view.repo);
 }
+
+// again is the button to try what failed once more: while the host does not answer, it is
+// connected again first.
+const again = f => button('', say('again'), () => off() ? ask({ type: 'again' }) : f());
 
 // choose is the button under the list, and the one to read the diff again: its files. Only the
 // user's press here has the host read the diff.
@@ -162,13 +173,14 @@ function leave() {
 function toFiles() {
   const hash = pick.file?.hash;
   picking++;
-  Object.assign(pick, { file: null, lines: null, next: 0, at: -1, busy: false, error: '' });
+  Object.assign(pick, { file: null, lines: null, box: null, tail: null, note: null, next: 0, at: -1, busy: false, error: '' });
   drawPick();
   [...$('main').querySelectorAll('.row')].find(b => b.dataset.hash === hash)?.focus();
 }
 
 // toLines goes back from a talk to the lines it was chosen in.
 function toLines() {
+  if (!pick) return back(open?.at.thread); // the diff was let go meanwhile: the list of the talks
   open?.close();
   open = null;
   drawPick(true);
@@ -309,7 +321,7 @@ function drawPick(focus) {
   const head = el('div', 'head f', button('q', say('backBack'), leave), el('b', 'grow', say('pick')));
   const at = document.activeElement?.dataset?.hash;
   if (p.busy) $('main').replaceChildren(head, el('p', 'note mu', say('readingDiff')));
-  else if (p.error) $('main').replaceChildren(head, card('warn', 'am', whyNoDiff(p), '', button('', say('again'), choose)));
+  else if (p.error) $('main').replaceChildren(head, card('warn', 'am', whyNoDiff(p), '', again(choose)));
   else {
     $('main').replaceChildren(head, ...(stale() ? [movedNote()] : []),
       p.files.length ? el('section', 'card', ...p.files.filter(f => f && typeof f.hash === 'string').map(fileRow)) : card('talk', '', say('noFiles')),
@@ -352,7 +364,7 @@ function drawTail() {
   const p = pick;
   if (!p?.tail) return;
   if (p.busy) p.tail.replaceChildren(el('span', 'note mu', say('readingDiff')));
-  else if (p.error) p.tail.replaceChildren(el('span', 'status s bad grow', whyNoDiff(p)), button('', say('again'), readOn));
+  else if (p.error) p.tail.replaceChildren(el('span', 'status s bad grow', whyNoDiff(p)), again(readOn));
   else p.tail.replaceChildren(...(p.next && !stale() ? [button('', say('readOn'), readOn)] : []));
 }
 
