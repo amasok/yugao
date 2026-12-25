@@ -585,8 +585,10 @@ func TestAskHintWords(t *testing.T) {
 		}
 		help := strings.Join(m.dview.help(m), "\n")
 		for _, s := range map[i18n.Lang][]string{
-			i18n.Ja: {"c コメント (ほかの人の PR では GitHub に送る行の下書き)", "i ほかの人の PR の行で: 質問だけのスレッドを作って agent に聞く (GitHub に送らない)"},
-			i18n.En: {"c comment (on another's PR: a line draft to send to GitHub)", "i on a line of another's PR: start a question only thread"},
+			i18n.Ja: {"c コメント (ほかの人の PR では GitHub に送る行の下書き)", "i ほかの人の PR の行で: 質問だけ (GitHub に送らない) のスレッドを作って agent に聞く",
+				"i 自分の変更で: 会話の欄 A を出しているときに、今の行について書く"},
+			i18n.En: {"c comment (another's PR: line draft to send to GitHub)", "i on a line of another's PR: ask the agent in a question only thread (never sent)",
+				"i on your own change: write on this line (pane A shown)"},
 		}[l] {
 			if !strings.Contains(help, s) {
 				t.Errorf("%v: the key list has no %q", l, s)

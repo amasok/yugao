@@ -17,28 +17,34 @@ var (
 		" List       enter open  / filter (↑/↓ move while typing)  r take in a PR  N start from an existing PR  O others' PRs\n"+
 			"            W web approval keys (passkeys for yugao web)")
 
-	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント (ほかの人の PR では GitHub に送る行の下書き)  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
+	// (The list is cut at the screen's width, not wrapped: what the keys' line leaves to it,
+	// C and p, and what tells c from i come first on their lines.)
+	tDiffHelp = i18n.New(" 差分       V 範囲  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
+		"            c コメント (ほかの人の PR では GitHub に送る行の下書き)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
-		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  p Markdown のプレビュー (.md のとき)\n"+
+		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
 		"            z カーソルのスレッド (差分の行ではその行のスレッド) を畳む / 開く  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
 		"            R 範囲 (全体 / 前回から / 前回の送信から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
 		"            r スレッドに書く (ローカルは agent との会話、GitHub は返事の下書き)  i スレッドの agent に質問 (送らない。ローカルは r と同じ)\n"+
 		"            a・e・x スレッドの案を受け入れる・直す・捨てる (案がなければ e は下書きを直す)  tab 案を替える  X 解決 / 開き直す\n"+
-		"            i ほかの人の PR の行で: 質問だけのスレッドを作って agent に聞く (GitHub に送らない)。自分の変更では、会話の欄 A を出しているときに今の行について書く\n"+
+		"            i ほかの人の PR の行で: 質問だけ (GitHub に送らない) のスレッドを作って agent に聞く\n"+
+		"            i 自分の変更で: 会話の欄 A を出しているときに、今の行について書く\n"+
 		"            a・e・x 会話の欄の提案を受け入れる・直す・捨てる  m 整形 / 生\n"+
 		"            H・esc 送る前の確認に戻る (そこから来たとき)\n"+
 		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
-		" Diff       V range  c comment (on another's PR: a line draft to send to GitHub)  C whole comment  enter thread / open folded file  esc drop range\n"+
+		" Diff       V range  C whole comment  enter thread / open folded file  esc drop range\n"+
+			"            c comment (another's PR: line draft to send to GitHub)\n"+
 			"            / search every file's lines (a capital minds case; not threads or names)  esc end search\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
-			"            f file list (with no tree shown)  t file tree (narrower than 100)  p Markdown preview (on .md)\n"+
+			"            p Markdown preview (on .md)  f file list (with no tree shown)  t file tree (narrower than 100)\n"+
 			"            z fold/open the thread at the cursor (on a diff line: its thread)  Z fold/open all (folds if any is open)\n"+
 			"            R range (all / since last / since last sent)  F a thread's fix diff (esc back)\n"+
 			"            r write on a thread (local: talk with the agent; GitHub: reply draft)  i ask the agent on it (not sent; local: as r)\n"+
 			"            a, e, x accept, edit, drop its proposal (none: e edits the draft)  tab switch proposal  X resolve / reopen\n"+
-			"            i on a line of another's PR: start a question only thread to ask the agent (never sent to GitHub); on your own: write on this line (pane A shown)\n"+
+			"            i on a line of another's PR: ask the agent in a question only thread (never sent)\n"+
+			"            i on your own change: write on this line (pane A shown)\n"+
 			"            a, e, x accept, edit, drop the pane's proposal  m drawn / raw\n"+
 			"            H, esc back to sending (from there)\n"+
 			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+

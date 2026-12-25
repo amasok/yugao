@@ -1114,7 +1114,8 @@ func (d *diffView) placeMade(m *Model) {
 	}
 	id := d.made
 	d.made = ""
-	if m.shown() == nil {
+	// What the user began meanwhile stays where it is: an input open, a range being picked.
+	if m.shown() == nil || m.input != nil || d.anchor >= 0 {
 		return
 	}
 	d.build(m)

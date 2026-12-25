@@ -221,7 +221,7 @@ var clearer = [2]map[string]string{
 		"r/f/a what to ask":                          "pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line",
 		"v/a what to ask":                            "on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line",
 
-		"c comment (on another's PR: a line draft to send to GitHub)": "comment on the line (on another's PR: a line draft to send to GitHub)",
+		"c comment (another's PR: line draft to send to GitHub)": "comment on the line (on another's PR: a line draft to send to GitHub)",
 	},
 }
 
