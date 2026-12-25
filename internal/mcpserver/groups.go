@@ -24,7 +24,7 @@ type toolGroup struct {
 var toolGroups = []toolGroup{
 	{"core", []string{"start_review", "get_review", "get_diff", "list_threads", "add_comment", "reply",
 		"mark_addressed", "request_review", "wait_for_review", "update_description", "sync_reviews",
-		"set_change_refs", "list_repos"}},
+		"set_change_refs", "set_base", "list_repos"}},
 	{"review", []string{"propose_review", "propose_reviewers", "list_drafts", "draft_reply"}},
 	{"approval", []string{"list_approvals", "get_approval", "group_approvals", "open_in_tui"}},
 	{"request", []string{"wait_for_request", "take_request", "finish_request"}},

@@ -7,6 +7,8 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -22,22 +24,16 @@ import (
 // registered repository key) again and opens the repository's services to start its
 // review in. Nothing is made or written when a check fails.
 func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string, create bool, opts ...Option) (*Services, error) {
-	if err := c.Cross.CheckPlanned(ctx, key, dir, branch); err != nil {
-		return nil, err
-	}
-	// A bare repository's planned branch is started in its worktree dir (design-tui.md 3 章).
-	rdir, common, err := c.repoDir(key, dir)
+	return c.OpenPlannedOn(ctx, key, dir, branch, "", create, opts...)
+}
+
+// OpenPlannedOn is OpenPlanned for a review to be started on base ("" the default branch).
+func (c *CrossServices) OpenPlannedOn(ctx context.Context, key, dir, branch, base string, create bool, opts ...Option) (*Services, error) {
+	repo, rdir, common, err := c.plannedRepo(ctx, key, dir, branch)
 	if err != nil {
 		return nil, err
 	}
-	repo, err := gitrepo.Open(ctx, c.env, rdir)
-	if err != nil {
-		return nil, err
-	}
-	if repo.CommonDir().String() != common.String() {
-		return nil, ErrOtherCommonDir
-	}
-	if err := app.CheckStart(ctx, repo, branch, ""); err != nil {
+	if err := app.CheckStart(ctx, repo, branch, base); err != nil {
 		return nil, err
 	}
 	mode := WithoutMigrate()
@@ -45,6 +41,39 @@ func (c *CrossServices) OpenPlanned(ctx context.Context, key, dir, branch string
 		mode = WithCreateNew()
 	}
 	return Open(ctx, rdir, append([]Option{WithEnv(c.env), WithCommonDir(common), mode}, opts...)...)
+}
+
+// PlannedBases are what the planned branch may be stacked on (openspec/changes/stacked-prs
+// design-local.md 2 章), the worktree looked at again first: git is asked only, and no
+// store is opened or made. entries are the repository's layers as the view has them.
+func (c *CrossServices) PlannedBases(ctx context.Context, key, dir, branch string, entries []readmodel.StackEntry) (readmodel.BaseChoices, error) {
+	repo, _, _, err := c.plannedRepo(ctx, key, dir, branch)
+	if err != nil {
+		return readmodel.BaseChoices{}, err
+	}
+	return app.PlannedBases(ctx, repo, branch, entries)
+}
+
+// plannedRepo is the git of the registered repository key, its directory and its common
+// directory, once the planned branch of its worktree dir was looked at again.
+func (c *CrossServices) plannedRepo(ctx context.Context, key, dir, branch string) (*gitrepo.Repo, string, repopath.Common, error) {
+	var none repopath.Common
+	if err := c.Cross.CheckPlanned(ctx, key, dir, branch); err != nil {
+		return nil, "", none, err
+	}
+	// A bare repository's planned branch is started in its worktree dir (design-tui.md 3 章).
+	rdir, common, err := c.repoDir(key, dir)
+	if err != nil {
+		return nil, "", none, err
+	}
+	repo, err := gitrepo.Open(ctx, c.env, rdir)
+	if err != nil {
+		return nil, "", none, err
+	}
+	if repo.CommonDir().String() != common.String() {
+		return nil, "", none, ErrOtherCommonDir
+	}
+	return repo, rdir, common, nil
 }
 
 // PlannedError is why the planned branch of the registered repository key was not

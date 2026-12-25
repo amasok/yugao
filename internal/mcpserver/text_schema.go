@@ -20,6 +20,7 @@ var (
 	sHead = i18n.New("レビューするブランチ (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチ)",
 		"The branch to review (default: the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form))")
 	sBase       = i18n.New("base のブランチ (既定はリポジトリの既定のブランチ)", "The base branch (default: the repository's default branch)")
+	sBaseSet    = i18n.New("新しい base のブランチ (手元か remote の写しにあるもの)", "The new base branch (one that is here, or the remote's as last fetched)")
 	sTitleStart = i18n.New("題 (1 行・256 字まで。pr のときは渡さない)",
 		"The title (one line, up to 256 characters; not with pr)")
 	sBodyStart = i18n.New("説明 (Markdown)", "The description (Markdown)")
@@ -212,6 +213,7 @@ var schemaTexts = map[string]i18n.Text{
 	"lane":                    sLane,
 	"head":                    sHead,
 	"base":                    sBase,
+	"base_set":                sBaseSet,
 	"title_start":             sTitleStart,
 	"body_start":              sBodyStart,
 	"pr":                      sPr,

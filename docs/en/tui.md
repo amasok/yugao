@@ -224,6 +224,7 @@ Branches you are working on in worktrees but have not started a yugao review of 
 - **How they are found**: worktrees are found by reading a few small files only; no git runs and nothing is created. Used are only those whose `.git` file points to the repository's `.git/worktrees/<id>`, whose `commondir` there leads back to the repository's `.git` and `gitdir` to the worktree, and whose `HEAD` is `refs/heads/<branch>`. Symbolic links, other people's files and files too large are not used; only their counts are shown as excluded and no branch (such as detached). Up to 50 entries and 1 second per repository.
 - **Reading again**: on opening, `ctrl+r`, after `p` or `P`, on coming back from a repository's screen, when that repository's store changed, and every 30 seconds. GitHub is not asked (while your own PRs are read, a branch that also has a row under "My PRs" appears only there).
 - **Starting (`enter`)**: `enter` on a line shows "start the review of add-cache in api?" with the head, the base (the repository's default branch) and the title (the branch name; it can be changed on the confirmation screen for opening the PR). For a repository without a store it also shows "yugao's data is made in api (.git/yugao)". Only on `y`, it checks the worktree again and that its branch is the one shown, checks with git that the review can start (the branch has commits the base does not, and so on), then enters that repository's screen (the registered repository, not the worktree; for a bare repository, that worktree) the same way as a change's line, starts a change as `user:tui` and opens its overview.
+  - **A stacked branch**: when the head of another branch (of an open change or PR, or with a worktree) is in the middle of the head's history, the screen lets you pick the base. `j`/`k` pick it (up to 5, nearest first, and the default branch; the nearest at first). "it will be stacked so" shows the layers. The layers below not in yugao yet are under "start together" (all taken in at first): each `space` leaves out one more from the bottom, and after the last all are in again. `y` starts them from the bottom up. When one fails, those started stay, and it says which. `esc` cancels. Nothing is sent to GitHub.
   - If the branch changed, it says "the branch changed"; if there are no commits, it says why. Nothing is created and it stays on the cross-repository screen.
   - If a store appeared after the confirmation, it neither creates nor migrates and says "api has data now; reading again". With an old-version store it does not start and says "… migrate it with enter first". If a change already exists, its overview is opened.
 
@@ -892,6 +893,14 @@ When the PR's base changes on GitHub (GitHub moved it after the PR under it was 
 - The browser ([web.md](web.md)) can approve it too (with the passkey check). The commands are shown in the TUI only. Agents (CLI, MCP) cannot align.
 - To start again without aligning, close the change with `X` as before.
 
+### Changing the base (`b`)
+
+On a change of your own before its PR, `b` on the overview or the diff (on the dashboard, on its row) opens the screen to change the base (when a layer is to be stacked again, that screen opens first). You can pick the branches whose head is in the middle of the head's history (up to 5, nearest first), the base now and the default branch. `j`/`k` pick, `y` changes it, `esc` cancels.
+
+- Nothing is sent to GitHub, nor written to git. Where the diff begins and the threads' places are read again on the new base. A thread on a line not in the new diff becomes outdated.
+- It is refused while an approved operation (opening the PR) is not finished. A confirmation screen opened on the base before does not approve: open it again.
+- An agent can change it too, with `set_base` (`yugao review base --set` in the CLI).
+
 ### Stacking again (`b`)
 
 In a stack of PRs (the upper one's base is the lower one's head branch), when the lower layer changes (commits added, rewritten, or gone into the trunk squashed), the upper layer says `⚠ #n below changed` and what to do next says `b stacks it again`. `b` on the overview or the diff of a layer of your own (on the dashboard, on its row) opens the screen of stacking again. **It only reads: yugao runs no rebase and no push.**
@@ -901,7 +910,7 @@ In a stack of PRs (the upper one's base is the lower one's head branch), when th
 - When GitHub's head of a layer is not in the history of the branch here (someone pushed to the PR and it was not brought in here; stacking again would lose those commits), no command is shown and the screen says which layer. Bring the commits in first, then press `b` again. The same is said after you stacked again yourself and before the push: then run the push you copied before.
 - `c` copies the commands (the push's line is commented out with `#`: check the rebase, then run it yourself. The lines of explanation that begin with `#` hold no branch name and none of the shell's characters, so that nothing of a name runs when pasted into a shell that does not take `#` as a comment). `@` asks an agent after a confirmation (the agent runs the rebase only; you push). `o` is there only for a GitHub stack, and opens the PR in the browser (GitHub can rebase the stack there). `esc` closes it.
 - Once stacked again, `ctrl+r` (or the next sync) takes the warning away.
-- `b` is one key, in this order: when GitHub changed the base, [aligning the base](#aligning-the-base-b); when the layer below is merged, one line saying to change the base on GitHub; when a layer is to be stacked again, this screen; otherwise "nothing to do".
+- `b` is one key, in this order: when GitHub changed the base, [aligning the base](#aligning-the-base-b); when the layer below is merged, one line saying to change the base on GitHub; when a layer is to be stacked again, this screen; on a change of your own before its PR, [changing the base](#changing-the-base-b); otherwise "nothing to do".
 - For agents, a change's `stack.restack` and `yugao review restack` tell the same ([cli.md](cli.md)).
 
 ### PR artifacts (`a`)

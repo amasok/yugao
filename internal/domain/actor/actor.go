@@ -238,6 +238,10 @@ const (
 	// openspec/changes/archive/2026-12-18-change-refs design.md 2 章): the user and the agents, but an agent
 	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
 	OpSetRefs Op = "set_refs"
+	// OpSetBase changes the base branch of one's own change before its pull request (#368,
+	// openspec/changes/stacked-prs design.md 12 章 A): the user's in the TUI and an agent's.
+	// Neither GitHub nor anything signed is touched.
+	OpSetBase Op = "set_base"
 	// OpGroupApprovals puts an agent's group of approvals with the reason it asks for them
 	// (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md 3 章): the agents only.
 	OpGroupApprovals Op = "group_approvals"
@@ -291,7 +295,7 @@ var Ops = []Op{
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 	OpProposeLink, OpApproveLink, OpApproveAlignBase, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
-	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
+	OpSetBase, OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
@@ -349,6 +353,7 @@ var table = map[Op][]Kind{
 	OpTakeRequest:       {KindAgent},
 	OpFinishRequest:     {KindAgent},
 	OpSetRefs:           {KindUser, KindAgent},
+	OpSetBase:           {KindUser, KindAgent},
 	OpGroupApprovals:    {KindAgent},
 	OpExcludeGroupItem:  {KindUser},
 	OpDiscardGroup:      {KindUser},
@@ -423,6 +428,7 @@ var mineOnly = map[Op]bool{
 	OpApprove:           true, // publishing a pull request
 	OpApproveMerge:      true,
 	OpFastForward:       true,
+	OpSetBase:           true,
 	OpLinkPR:            true,
 	OpApproveRespond:    true,
 	OpApproveEdit:       true,

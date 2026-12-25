@@ -68,8 +68,8 @@ func toolsOfGroups(groups []string, repos bool) []string {
 	return out
 }
 
-// With neither --tools nor [mcp] tools, the server lists the default groups: 26 tools with
-// [mcp] repos, 25 without.
+// With neither --tools nor [mcp] tools, the server lists the default groups: 27 tools with
+// [mcp] repos, 26 without.
 func TestDefaultTools(t *testing.T) {
 	dir := mcpToolsRepo(t, "")
 	root := newRoot(&strings.Builder{}, &strings.Builder{})
@@ -93,7 +93,7 @@ func TestDefaultTools(t *testing.T) {
 		t.Errorf("stderr %q: the default says nothing", stderr.String())
 	}
 	got := listedTools(t, srv)
-	if want := toolsOfGroups(mcpserver.DefaultGroups, false); !slices.Equal(got, want) || len(got) != 25 {
+	if want := toolsOfGroups(mcpserver.DefaultGroups, false); !slices.Equal(got, want) || len(got) != 26 {
 		t.Errorf("tools %v (%d), want %v", got, len(got), want)
 	}
 	for _, n := range []string{"get_status", "list_events", "get_openspec"} {
@@ -103,7 +103,7 @@ func TestDefaultTools(t *testing.T) {
 	}
 	srv.Repos = reposOn{}
 	got = listedTools(t, srv)
-	if want := toolsOfGroups(mcpserver.DefaultGroups, true); !slices.Equal(got, want) || len(got) != 26 {
+	if want := toolsOfGroups(mcpserver.DefaultGroups, true); !slices.Equal(got, want) || len(got) != 27 {
 		t.Errorf("with repos: tools %v (%d), want %v", got, len(got), want)
 	}
 }
@@ -116,11 +116,11 @@ func TestMCPToolsFlagAndSettings(t *testing.T) {
 		args         []string
 		want         string
 	}{
-		{"flag wins", "[mcp]\ntools = [\"all\"]\n", []string{"--tools", "core"}, "yugao mcp: tools: core (12)\n"},
-		{"flag wins over a bad setting", "[mcp]\ntools = [\"wach\"]\n", []string{"--tools", "core,watch"}, "yugao mcp: tools: core, watch (14)\n"},
-		{"setting", "[mcp]\ntools = [\"default\", \"watch\"]\n", nil, "yugao mcp: tools: core, review, approval, request, conversation, watch (27)\n"},
-		{"setting with a tool", "[mcp]\ntools = [\"default\", \"get_openspec\"]\n", nil, "yugao mcp: tools: core, review, approval, request, conversation, openspec (26)\n"},
-		{"flag repeated", "", []string{"--tools", "core", "--tools", " get_status "}, "yugao mcp: tools: core, get_status (13)\n"},
+		{"flag wins", "[mcp]\ntools = [\"all\"]\n", []string{"--tools", "core"}, "yugao mcp: tools: core (13)\n"},
+		{"flag wins over a bad setting", "[mcp]\ntools = [\"wach\"]\n", []string{"--tools", "core,watch"}, "yugao mcp: tools: core, watch (15)\n"},
+		{"setting", "[mcp]\ntools = [\"default\", \"watch\"]\n", nil, "yugao mcp: tools: core, review, approval, request, conversation, watch (28)\n"},
+		{"setting with a tool", "[mcp]\ntools = [\"default\", \"get_openspec\"]\n", nil, "yugao mcp: tools: core, review, approval, request, conversation, openspec (27)\n"},
+		{"flag repeated", "", []string{"--tools", "core", "--tools", " get_status "}, "yugao mcp: tools: core, get_status (14)\n"},
 		{"flag default", "[mcp]\ntools = [\"core\"]\n", []string{"--tools", "default"}, ""},
 		{"neither", "", nil, ""},
 		{"no tools key", "[mcp]\nrepos = []\n", nil, ""},

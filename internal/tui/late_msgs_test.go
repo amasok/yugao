@@ -51,13 +51,16 @@ var lateMsgs344 = map[string]struct {
 	"touchedMsg":      {byReply, "the response screens waiting for its key"},
 	// By hand: put under its own key (the change and the thread), so shown for no other, and
 	// taken when it is of an earlier overview too, as long as none later was.
-	"codeMsg":       {byHand, "the thread's code, unless one of a later overview was read"},
-	"convMsg":       {byReply, "the key of the conversation shown, else read again"},
-	"watchMsg":      {byReply, "the change open, else what was shown is taken away"},
-	"revLookupMsg":  {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
-	"askIgnoredMsg": {byAny, "put on the screen it was read for (v), on show or not"},
-	"restackMsg":    {byAny, "put on the screen it was read for (v), on show or not"},
-	"dvMsg":         {byAny, "the store's version: every reading"},
+	"codeMsg":        {byHand, "the thread's code, unless one of a later overview was read"},
+	"convMsg":        {byReply, "the key of the conversation shown, else read again"},
+	"watchMsg":       {byReply, "the change open, else what was shown is taken away"},
+	"revLookupMsg":   {byReply, "the input of a name it was typed on, still on its change's confirmation screen"},
+	"askIgnoredMsg":  {byAny, "put on the screen it was read for (v), on show or not"},
+	"restackMsg":     {byAny, "put on the screen it was read for (v), on show or not"},
+	"baseChoicesMsg": {byAny, "put on the screen it was read for (v), on show or not"},
+	"baseSetMsg":     {byAny, "the end of a write: the screen it was made on (v) closed, the change read again"},
+	"planBasesMsg":   {byReply, "the confirmation of the planned branch it was read for, still on show"},
+	"dvMsg":          {byAny, "the store's version: every reading"},
 
 	// The repository's screen: what opens a screen or a question.
 	// A confirmation screen's reading is taken for its change (a failure is said wherever the

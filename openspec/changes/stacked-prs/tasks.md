@@ -88,11 +88,11 @@
 
 ## 7. 始める・base を変える (design-local.md 2 章、design-tui.md 11 章)
 
-- [ ] 7.1 `internal/app/planned.go`・`startmine.go`: base の候補 (`BaseCandidates`。多くて 5 つ、近い順)。`StartMine` に base と「一緒に始める」
-- [ ] 7.2 `internal/tui/cross_planned.go` (`startPlanned`)・`start.go`、`internal/wire/planned_start.go` (`OpenPlanned`): 始める画面。候補が既定のブランチだけなら今までどおり
-- [ ] 7.3 `internal/app/set_base.go`: `SetBase` (PR の前の変更だけ。`actor` に `OpSetBase`)。TUI の `b`、CLI `yugao review base --set`、MCP `set_base`
-- [ ] 7.4 CLI `review start`・MCP `start_review` の結果に `base_candidates`。`base` を渡さないときの動きは変えない
-- [ ] 7.5 テスト: 候補の順、下が rebase されていて見つからないとき、一緒に始めて途中で失敗したとき、PR を出したあとの `SetBase` を断る、base を変えたあとスレッドの位置が読み直される
+- [x] 7.1 `internal/app/planned.go`・`startmine.go`: base の候補 (`BaseCandidates`。多くて 5 つ、近い順)。`StartMine` に base と「一緒に始める」
+- [x] 7.2 `internal/tui/cross_planned.go` (`startPlanned`)・`start.go`、`internal/wire/planned_start.go` (`OpenPlanned`): 始める画面。候補が既定のブランチだけなら今までどおり
+- [x] 7.3 `internal/app/set_base.go`: `SetBase` (PR の前の変更だけ。`actor` に `OpSetBase`)。TUI の `b`、CLI `yugao review base --set`、MCP `set_base`
+- [x] 7.4 CLI `review start`・MCP `start_review` の結果に `base_candidates`。`base` を渡さないときの動きは変えない
+- [x] 7.5 テスト: 候補の順、下が rebase されていて見つからないとき、一緒に始めて途中で失敗したとき、PR を出したあとの `SetBase` を断る、base を変えたあとスレッドの位置が読み直される
 
 終わり: カンプ (start) と照合済み。agent も base を変えられる (design.md 12 章 A)。
 

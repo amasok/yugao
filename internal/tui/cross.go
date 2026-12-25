@@ -87,8 +87,12 @@ type CrossOptions struct {
 	// review of the planned branch branch of its worktree dir in, checking the worktree
 	// and git again first, its store made only when create (the user was shown there was
 	// none), else opened without migrating it (openspec/changes/cross-planned design.md
-	// 4.2). The error's text is shown as it is.
-	StartPlanned func(ctx context.Context, name, dir, branch string, create bool) (opt Options, close func() error, err error)
+	// 4.2), on base ("" the repository's default branch). The error's text is shown as it is.
+	StartPlanned func(ctx context.Context, name, dir, branch, base string, create bool) (opt Options, close func() error, err error)
+	// PlannedBases reads what that branch may be stacked on (openspec/changes/stacked-prs
+	// design-local.md 2 章), entries the repository's layers as last read: no store is
+	// opened. nil: the review starts on the default branch.
+	PlannedBases func(ctx context.Context, name, dir, branch string, entries []readmodel.StackEntry) (readmodel.BaseChoices, error)
 	// StartMine builds the screen of the registered repository name, which has no store, to
 	// start the review of the user's own pull request number (head into base) in, checking
 	// git on that base first and making the store only after the user was shown there was
@@ -399,8 +403,12 @@ type enterReq struct {
 	label  string
 	expect string // the registration's owner/name the pull request was read of
 	// plan is the planned branch to start once in (create: the store is made).
-	plan   *readmodel.PlannedRow
-	create bool
+	// It is put on planBase ("" the default branch), the layers planLower under it (the
+	// bottom one first) started before it.
+	plan      *readmodel.PlannedRow
+	planBase  termsafe.Text
+	planLower []readmodel.BaseCandidate
+	create    bool
 	// mine is the number of the viewer's own pull request (head into base) to start once
 	// in; expect is the registration's owner/name it was read of.
 	mine       int
@@ -945,6 +953,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(plan, c.next())
 	case plannedMsg:
 		return c, c.gotPlanned(msg)
+	case planBasesMsg:
+		c.gotPlanBases(msg)
+		return c, nil
 	case placeCheckedMsg:
 		return c, c.gotPlaceChecked(msg)
 	case plannedTickMsg:
@@ -1187,7 +1198,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		row, create := *req.plan, req.create
 		return func() tea.Msg {
-			opt, closeFn, err := start(ctx, req.name, row.OpenDir().String(), row.Head.String(), create)
+			opt, closeFn, err := start(ctx, req.name, row.OpenDir().String(), row.Head.String(), req.planBase.String(), create)
 			return late.Of(at, enteredRepo{req: req, opt: opt, close: closeFn, err: err})
 		}
 	}
@@ -1315,7 +1326,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	case msg.req.pr > 0:
 		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	case msg.req.plan != nil:
-		cmds = append(cmds, in.startPlanned(msg.req.plan.Head))
+		cmds = append(cmds, in.startPlannedOn(msg.req.plan.Head, msg.req.planBase, msg.req.planLower))
 	case msg.req.mine > 0:
 		cmds = append(cmds, in.startMine(msg.req.mine, msg.req.head, msg.req.base, msg.req.expect))
 	}

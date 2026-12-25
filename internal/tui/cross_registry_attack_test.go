@@ -85,7 +85,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 		}
 		return Options{Review: s.Review, Query: s.Query, DataVersion: s.DataVersion, Sync: s.Sync, Poll: -1, SyncPoll: -1}, s.Close, nil
 	}
-	plannedFn := func(context.Context, string, string, string, bool) (Options, func() error, error) {
+	plannedFn := func(context.Context, string, string, string, string, bool) (Options, func() error, error) {
 		plannedCalls.Add(1)
 		return Options{}, nil, errors.New("should not be called")
 	}

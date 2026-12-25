@@ -139,8 +139,8 @@ type restackAskedMsg struct {
 // it opens is yugao's to decide (design-tui.md 1 章), the first of these that holds:
 // GitHub changed the base (the screen align_base); the base is a merged layer's branch (a
 // line: the base is changed on GitHub); the layer or one of one's own under it is to be
-// stacked again (this screen); else nothing to do. (Changing the base of a change before
-// its pull request comes with stacked-prs 段 7.)
+// stacked again (this screen); the change has no pull request yet (the screen that changes
+// its base, set_base.go); else nothing to do.
 func (m *Model) baseKey() tea.Cmd {
 	ov := m.ov
 	if ov == nil {
@@ -156,6 +156,8 @@ func (m *Model) baseKey() tea.Cmd {
 		return nil
 	case s != nil && s.Restack != nil:
 		return m.openRestack()
+	case canSetBase(ov):
+		return m.openSetBase()
 	}
 	m.setStatus(tBaseNothing.In(m.lang))
 	return nil

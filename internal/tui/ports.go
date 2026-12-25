@@ -70,6 +70,11 @@ type ThreadOps interface {
 // description, a planned branch's start).
 type ChangeOps interface {
 	StartReview(ctx context.Context, by actor.Actor, in app.StartInput) (review.Change, error)
+	// StartStack is StartReview with the layers under it that are not in yugao yet, from
+	// the bottom up (started: those started, the change itself left out).
+	StartStack(ctx context.Context, by actor.Actor, in app.StartStackInput) (c review.Change, started []string, err error)
+	// SetBase changes the base of one's own change before its pull request (set_base.go).
+	SetBase(ctx context.Context, by actor.Actor, changeRef, base string) (review.Change, error)
 	Close(ctx context.Context, by actor.Actor, changeRef string) error
 	TakeBack(ctx context.Context, by actor.Actor, changeRef string) error
 	HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error)
@@ -128,6 +133,9 @@ type Reads interface {
 	// Restack is what is to be stacked again seen from the change, and the commands
 	// (restack.go; it only reads).
 	Restack(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Restack, error)
+	// BaseChoices are what one's own change before its pull request may be stacked on
+	// (set_base.go; it only reads).
+	BaseChoices(ctx context.Context, viewer actor.Actor, changeRef string, sizes bool) (readmodel.BaseChoices, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)

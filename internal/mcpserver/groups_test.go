@@ -114,11 +114,11 @@ func TestParseToolSet(t *testing.T) {
 			t.Errorf("%q: %v, want %v", c.in, g, want)
 		}
 	}
-	if got := len(of(DefaultGroups...)); got != 26 { // with list_repos; 25 without [mcp] repos
+	if got := len(of(DefaultGroups...)); got != 27 { // with list_repos; 26 without [mcp] repos
 		t.Errorf("the default has %d tools", got)
 	}
 	d, _ := ParseToolSet([]string{"default"}, ToolPrefix{})
-	if got, gotOn := len(d.Listed(false)), len(d.Listed(true)); got != 25 || gotOn != 26 {
+	if got, gotOn := len(d.Listed(false)), len(d.Listed(true)); got != 26 || gotOn != 27 {
 		t.Errorf("default listed %d without repos, %d with", got, gotOn)
 	}
 }
@@ -194,9 +194,9 @@ func TestToolSetNames(t *testing.T) {
 		names string
 		n     int
 	}{
-		{"default,watch,get_openspec", "core, review, approval, request, conversation, watch, openspec", 29},
-		{"default,get_status", "core, review, approval, request, conversation, get_status", 27},
-		{"core", "core", 13},
+		{"default,watch,get_openspec", "core, review, approval, request, conversation, watch, openspec", 30},
+		{"default,get_status", "core, review, approval, request, conversation, get_status", 28},
+		{"core", "core", 14},
 		{"get_diff,watch", "watch, get_diff", 4},
 		{"list_repos", "list_repos", 1},
 	} {

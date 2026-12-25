@@ -311,6 +311,14 @@ func (SetRefsInput) fixInputSchema(s *jsonschema.Schema) {
 	}
 }
 
+// SetBaseInput is set_base's input (#368, openspec/changes/stacked-prs design-local.md 2
+// 章): the change and its new base. It takes no writer: the server is.
+type SetBaseInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"change"`
+	Base   string `json:"base" jsonschema:"base_set"`
+}
+
 // ToolNames are the tools, in the order they are added, when [mcp] repos is empty.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
@@ -318,7 +326,7 @@ var ToolNames = []string{
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 	"list_events", "set_change_refs", "open_in_tui", "group_approvals", "list_artifacts", "get_artifact",
-	"propose_artifact",
+	"propose_artifact", "set_base",
 }
 
 // GroupItemInput is one item of group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
@@ -470,6 +478,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addRepoTool(s, srv, &mcp.Tool{Name: "finish_request", Description: dFinishRequest.F(l)}, writes, s.finishRequest)
 	s.addEvents(srv)
 	addRepoTool(s, srv, &mcp.Tool{Name: "set_change_refs", Description: dSetChangeRefs.F(l)}, writes, s.setChangeRefs)
+	addRepoTool(s, srv, &mcp.Tool{Name: "set_base", Description: dSetBase.F(l)}, writes, s.setBase)
 	addRepoTool(s, srv, &mcp.Tool{Name: "list_artifacts", Description: dListArtifacts.F(l)}, reads, s.listArtifacts)
 	addRepoTool(s, srv, &mcp.Tool{Name: "get_artifact", Description: dGetArtifact.F(l)}, reads, s.getArtifact)
 	addRepoTool(s, srv, &mcp.Tool{Name: "propose_artifact", Description: dProposeArtifact.F(l)}, writes, s.proposeArtifact)
@@ -552,6 +561,19 @@ func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsIn
 		}
 		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
 		return readmodel.RefsResult{Change: sum}, err
+	})
+}
+
+// setBase changes the base of the change, before its pull request only (app.Review.SetBase
+// refuses the rest). The writer is the server's (by), never the input's.
+func (s *Server) setBase(ctx context.Context, by actor.Actor, in SetBaseInput) (repoCall[readmodel.SetBaseResult], error) {
+	return inRepo(Target{Change: in.Change}, func(f Face) (readmodel.SetBaseResult, error) {
+		c, err := f.Agent.Review.SetBase(ctx, by, in.Change, in.Base)
+		if err != nil {
+			return readmodel.SetBaseResult{}, err
+		}
+		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
+		return readmodel.SetBaseResult{Change: sum}, err
 	})
 }
 
@@ -859,7 +881,16 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 			return readmodel.ChangeResult{}, err
 		}
 		sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
-		return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
+		if err != nil {
+			return readmodel.ChangeResult{}, err
+		}
+		out := readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}
+		if in.PR == 0 {
+			// (The review is started: what git cannot tell of the bases is no failure.)
+			bases, _ := f.Agent.Query.BaseChoices(ctx, by, string(c.ID), false)
+			out.BaseCandidates = bases.Near()
+		}
+		return out, nil
 	})
 }
 

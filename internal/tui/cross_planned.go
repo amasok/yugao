@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -31,9 +32,22 @@ type (
 	// plannedStartedMsg is the review of a planned branch started (or not) in the screen
 	// gone into.
 	plannedStartedMsg struct {
-		head                           termsafe.Text
+		head termsafe.Text
+		// lower are the branches of the layers under it started before it.
+		lower                          []string
 		err                            error
 		late.Reply[startPlace, string] // the change, the one there already when err says so
+	}
+	// planBasesMsg is what the branch of a planAsk may be stacked on.
+	planBasesMsg = late.Reply[planTicket, planBases]
+	// planTicket is the confirmation asked for.
+	planTicket struct {
+		view crossTicket
+		ask  *planAsk
+	}
+	planBases struct {
+		b   readmodel.BaseChoices
+		err error
 	}
 )
 
@@ -42,6 +56,11 @@ type planAsk struct {
 	repo   string // the registered name
 	row    readmodel.PlannedRow
 	create bool // the repository has no store: it is made
+	// reading: what it may be stacked on is being read. pick is the choice of it (stacked-prs
+	// design-tui.md 11 章): nil while it is read, and for a branch with the default branch
+	// only, asked as before.
+	reading bool
+	pick    *basePick
 }
 
 // placeForm is the form of the repository whose places p sets (openspec/changes/
@@ -314,32 +333,125 @@ func (c *CrossModel) askPlanned(it crossItem) tea.Cmd {
 		c.status, c.isErr = name+": "+cr.Reason.String(), true
 		return nil
 	}
-	c.planAsk = &planAsk{repo: it.repo, row: *it.plan, create: cr.Status == readmodel.CrossNoData}
-	return nil
+	a := &planAsk{repo: it.repo, row: *it.plan, create: cr.Status == readmodel.CrossNoData}
+	c.planAsk = a
+	read := c.opt.PlannedBases
+	if read == nil {
+		return nil
+	}
+	a.reading = true
+	entries := readmodel.StackEntriesWithLists(cr.StackEntries, it.repo, c.others)
+	at, ctx, dir, branch := planTicket{view: c.ticket(), ask: a}, c.ctx, a.row.OpenDir().String(), a.row.Head.String()
+	return func() tea.Msg {
+		b, err := read(ctx, at.ask.repo, dir, branch, entries)
+		return late.Of(at, planBases{b: b, err: err})
+	}
 }
 
-// planAskKey is a key on the confirmation: y starts, anything else does not.
+// gotPlanBases puts what the planned branch may be stacked on on its confirmation. With
+// the default branch only, or when git cannot tell, it asks as before (the start checks
+// the branch again, and says what is wrong with it).
+func (c *CrossModel) gotPlanBases(got planBasesMsg) {
+	a := c.planAsk
+	msg, ok := got.Take(late.At(planTicket{view: c.ticket(), ask: a}))
+	if !ok || a == nil {
+		return
+	}
+	a.reading = false
+	if msg.err == nil && len(msg.b.Near()) > 0 {
+		a.pick = newBasePick(msg.b, 0)
+	}
+}
+
+// planAskKey is a key on the confirmation: y starts, anything else does not (with the
+// choice of the base, j, k and space make it, and only esc, q and n give up).
 func (c *CrossModel) planAskKey(s string) tea.Cmd {
 	a := c.planAsk
+	yes := s == "y" || s == "Y"
+	if a.reading && yes {
+		return nil // (what it would be stacked on is not shown yet)
+	}
+	if a.pick != nil && !yes {
+		switch s {
+		case "j", "down":
+			a.pick.move(1)
+			return nil
+		case "k", "up":
+			a.pick.move(-1)
+			return nil
+		case "space", " ":
+			a.pick.toggle()
+			return nil
+		case "esc", "q", "n", "N":
+		default:
+			return nil
+		}
+	}
 	c.planAsk = nil
-	if s != "y" && s != "Y" {
+	if !yes {
 		c.setStatus(tCancelled.In(c.lang))
 		return nil
 	}
 	row := a.row
-	return c.enter(enterReq{name: a.repo, plan: &row, create: a.create})
+	req := enterReq{name: a.repo, plan: &row, create: a.create}
+	if a.pick != nil {
+		req.planBase, req.planLower = a.pick.at().Branch, a.pick.together()
+	}
+	return c.enter(req)
+}
+
+var (
+	tPlanPickTitle = i18n.New("始める %s %s の %s   PR 予定", "Start %s %[3]s of %[2]s   planned PR")
+	tPlanPickKeys  = i18n.New("y 始める  j/k base を選ぶ  space 一緒に始める段  esc やめる", "y start  j/k pick the base  space layers started together  esc cancel")
+	tPlanReading   = i18n.New("積む先の候補を読んでいます…", "reading what it may be stacked on…")
+	tPlanLowerDone = i18n.New("%s のレビューを始めました (下の %s も)", "the review of %s started (and of %s under it)")
+	tPlanLowerPart = i18n.New("%s は始めました。%s は始められませんでした: %s", "%s started, but %s could not be: %s")
+)
+
+// renderPlanPick draws the confirmation with the choice of the base (stacked-prs
+// design-tui.md 11 章). Where the lines have no room, how the layers stand is left out:
+// what y starts is always shown.
+func (c *CrossModel) renderPlanPick() string {
+	a, l, w := c.planAsk, c.lang, max(c.width, 20)
+	branch := oneLine(a.row.Branch)
+	top := []string{
+		"   head  " + branch + " @ " + shortOID(a.pick.b.HeadOID) + " (" + oneLine(a.row.Worktree) + ")",
+		tPlanTitleLabel.In(l) + branch + tPlanTitleNote.In(l),
+	}
+	if a.create {
+		top = append(top, stWarn.Render(tPlanCreate.F(l, c.repoLabel(a.repo, ""))))
+	}
+	top = append(top, a.pick.rows(l, w)...)
+	bottom := a.pick.lowerRows(l, w)
+	for _, s := range wrap(tBaseTitles.In(l), " ", w) {
+		bottom = append(bottom, stDim.Render(s))
+	}
+	body := append(append(top, a.pick.figure(l, w, tBaseStarting.In(l))...), bottom...)
+	keys := tPlanPickKeys.In(l)
+	header := " " + tPlanPickTitle.F(l, gl().Rule, c.repoLabel(a.repo, ""), branch)
+	if room := max(c.height, 6) - 5 - len(c.keyLines(keys)); len(body) > room {
+		body = append(top[:len(top):len(top)], bottom...)
+	}
+	return c.frame(header, body, keys)
 }
 
 // renderPlanAsk draws the confirmation (design.md 4.2).
 func (c *CrossModel) renderPlanAsk() string {
 	a := c.planAsk
+	if a.pick != nil {
+		return c.renderPlanPick()
+	}
 	name := c.repoLabel(a.repo, "")
 	branch := oneLine(a.row.Branch)
+	base := fit(tPlanBaseDefault.In(c.lang), 30) + tPlanBaseNote.In(c.lang)
+	if a.reading {
+		base = stDim.Render(tPlanReading.In(c.lang))
+	}
 	body := []string{
 		tPlanAsk.F(c.lang, name, branch),
 		"",
 		"   head  " + fit(branch, 30) + " (" + oneLine(a.row.Worktree) + ")",
-		"   base  " + fit(tPlanBaseDefault.In(c.lang), 30) + tPlanBaseNote.In(c.lang),
+		"   base  " + base,
 		tPlanTitleLabel.In(c.lang) + fit(branch, 30) + tPlanTitleNote.In(c.lang),
 	}
 	if a.create {
@@ -453,7 +565,11 @@ func (c *CrossModel) renderPlace() string {
 // startPlanned starts the review of the planned branch head in the screen gone into
 // (design.md 4.2 の 4, user:tui), titled head, and opens its overview: a live change of
 // head already is opened instead.
-func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
+func (m *Model) startPlanned(head termsafe.Text) tea.Cmd { return m.startPlannedOn(head, "", nil) }
+
+// startPlannedOn is startPlanned on base ("" the repository's default branch), the layers
+// lower under it (the bottom one first, each titled by its branch too) started before it.
+func (m *Model) startPlannedOn(head, base termsafe.Text, lower []readmodel.BaseCandidate) tea.Cmd {
 	rv := m.opt.Review
 	if rv == nil {
 		return nil
@@ -461,24 +577,42 @@ func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
 	m.setStatus(tPlanStarting.F(m.lang, oneLine(head)))
 	at := m.startPlace()
 	return m.track(func() tea.Msg {
-		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head.String(), Title: head.String()})
+		in := app.StartStackInput{StartInput: app.StartInput{Head: head.String(), Base: base.String(), Title: head.String()}}
+		for _, x := range lower {
+			in.Lower = append(in.Lower, app.StartInput{Head: x.Branch.String(), Base: x.Under.String(), Title: x.Branch.String()})
+		}
+		var c review.Change
+		var started []string
+		var err error
+		if len(in.Lower) == 0 {
+			c, err = rv.StartReview(m.ctx, me, in.StartInput)
+		} else {
+			c, started, err = rv.StartStack(m.ctx, me, in)
+		}
 		id := string(c.ID)
 		var ex *app.ExistsError
 		if errors.As(err, &ex) {
 			id = ex.ID
 		}
-		return plannedStartedMsg{head: head, err: err, Reply: late.Of(at, id)}
+		return plannedStartedMsg{head: head, lower: started, err: err, Reply: late.Of(at, id)}
 	})
 }
 
 func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	var ex *app.ExistsError
+	lower := termsafe.Visible(strings.Join(msg.lower, ", "))
 	switch {
 	case errors.As(msg.err, &ex):
 		m.setStatus(tPlanExists.F(m.lang, oneLine(msg.head)))
+	case msg.err != nil && lower != "":
+		// The layers started before it stay.
+		m.setErr(i18n.Errorf(tPlanLowerPart, lower, oneLine(msg.head), i18n.Message(m.lang, msg.err)))
+		return m.reload()
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
+	case lower != "":
+		m.setStatus(tPlanLowerDone.F(m.lang, oneLine(msg.head), lower))
 	default:
 		m.setStatus(tPlanStarted.F(m.lang, oneLine(msg.head)))
 	}

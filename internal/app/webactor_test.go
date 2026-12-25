@@ -124,6 +124,8 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			return err
 		},
 		"WithdrawArtifact": func() error { _, err := rv.WithdrawArtifact(ctx, by, "c", "n"); return err },
+		"SetBase":          func() error { _, err := rv.SetBase(ctx, by, "c", "main"); return err },
+		"StartStack":       func() error { _, _, err := rv.StartStack(ctx, by, StartStackInput{}); return err },
 		"SetRefs":          func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },

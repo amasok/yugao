@@ -12,13 +12,14 @@ The CLI has no command to run the command of the user's setting `[open] command`
 
 | Command | What it does |
 |---|---|
-| `yugao review start` | Start a review of a branch (head defaults to the current branch; `--title`, `--body`). `--pr` (someone else's PR) is refused with "fetching from GitHub is done in the TUI or with MCP" (the CLI runs in the sandbox and cannot reach GitHub) |
+| `yugao review start` | Start a review of a branch (head defaults to the current branch; `--title`, `--body`). `base_candidates` of `--json` are the near branches it may be based on ("review base" below). `--pr` (someone else's PR) is refused with "fetching from GitHub is done in the TUI or with MCP" (the CLI runs in the sandbox and cannot reach GitHub) |
 | `yugao review list` | List this repository's changes |
 | `yugao review show [<change>]` | The change's overview, and what to do next |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below). Refused while the title or body has an unresolved thread (put a rewrite on it) |
 | `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` only when the user allowed it in their own settings ([`approve_proposal`](tui.md#taking-an-agents-approve-proposal-approve_proposal)). Either way the user approves. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
 | `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on a confirmation screen in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review restack [<change>]` | When a layer of a stack of pull requests is to be stacked again, print why, the layers and the commands to run (`git fetch`, `git rebase`; `git push` is held back by a `#` at the start of its line). It only reads: yugao runs no rebase and no push (see `restack` under "stack" below) |
+| `yugao review base [<change>] --set <branch>` | Change the base (the branch to merge into) of a change of your own before its pull request. Nothing is sent to GitHub (see "review base (changing the base)" below) |
 | `yugao review refs [<change>] [--set <key>=<value>]... [--unset <key>]...` | Put or take away a change's references outside (keys and values other tools match it by). Nothing is sent to GitHub (see "review refs (references outside)" below) |
 | `yugao review request [<change>]` | Done fixing; ask the user to review (on the agent's turn; also once after the turn came back by itself with every thread answered, as that round's summary. When new feedback was handed over meanwhile, it is taken as the summary of the round before and it stays the agent's turn) |
 | `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments. When the user asks the agents something while it waits, it ends with `status: "request"` (exit code 0; `--json`'s `requests` counts the requests waiting) |
@@ -53,6 +54,20 @@ yugao review describe feat/retry --body-file body.md
 
 - yugao's markers (`<!-- yugao:op=… -->`) are not in `pr.body` and are carried over from GitHub's body on approval. Do not write them in the proposal.
 - The CLI cannot pull GitHub in. When the proposal is made on an old `pr.read_at` and GitHub's body changed since, the TUI says "the body changed on GitHub after the proposal was made" when the user opens it. The user then writes it again on the current body with `e` on `E`'s screen.
+
+### review base (changing the base)
+
+Change the base of a change of your own before its pull request. The writer is `agent:cli`, and nothing is written to GitHub nor to git. It is the same as the MCP tool `set_base` and `b` in the TUI.
+
+```sh
+yugao review start --title "Show the due dates in the list" --json   # see base_candidates
+yugao review base --set feat/due-sort
+```
+
+- The candidates are `base_candidates` of `review start --json` (`[{"branch": "feat/due-sort", "commits": 2}, …]`; up to 5, nearest first; absent when there are none): the branches whose head is in the middle of the head's history and that are the head of an open change or PR, or have a worktree. `commits` is how many commits the change would have on it. `review start` without a base still takes the default branch.
+- When the base changes, where the diff begins (the merge base) and the threads' places are read again. A thread on a line not in the new diff becomes `outdated`.
+- It is refused, and nothing is written: after the PR is opened, on another person's PR, on a closed change, while an approved operation is not finished, for a branch stacked on this change, and for a base that leaves the head no commit. The base it has already changes nothing.
+- `--json` is `{"change": {...}}`.
 
 ### review refs (references outside)
 

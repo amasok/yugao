@@ -66,6 +66,9 @@ type Git interface {
 	// only.
 	Blame(ctx context.Context, base, head, path string) ([]string, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
+	// Tips are the heads of the branches headOID's history has, the local ones and
+	// remote's as last fetched (base_candidates.go). A name is not checked yet.
+	Tips(ctx context.Context, remote, headOID string) ([]review.BranchTip, error)
 	HasCommit(ctx context.Context, oid string) (bool, error)
 	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.
 	ResolveCommit(ctx context.Context, rev string) (string, error)

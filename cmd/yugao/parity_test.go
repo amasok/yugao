@@ -73,6 +73,8 @@ var parity = []parityRow{
 	{useCase: "what is to be stacked again and the commands (read only, #368)", cli: "review restack",
 		tui: "b (overview, diff, dashboard: the screen of stacking again)",
 		why: "MCP: get_review's stack.restack has why, the layers, what each goes on and the lower head before (the show a change row); the commands' text is the CLI's (openspec/changes/stacked-prs design-tui.md 7 章)"},
+	{useCase: "change the base of a change before its pull request (#368)", cli: "review base", mcp: "set_base",
+		tui: "b (overview, dashboard: a change of your own before its PR)"},
 	{useCase: "set or clear a change's references (key=value, #216)", cli: "review refs", mcp: "set_change_refs",
 		tui: "R (overview: the references' band)"},
 	{useCase: "open an approval's screen in the browser", cli: "web open",

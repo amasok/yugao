@@ -51,6 +51,11 @@ type fakeQuery struct {
 	restackEdit  func(*readmodel.Restack)
 	restackErr   error
 	restackReads int
+	// bases and basesErr are what BaseChoices gives, setBases what SetBase was asked,
+	// setBaseErr its error (set_base_test.go).
+	bases                readmodel.BaseChoices
+	basesErr, setBaseErr error
+	setBases             []string
 	// codes are what OriginCode and HeadCode give, codeErr their error, codeReads their
 	// reads counted (fakeQuery.code).
 	codes     map[string]readmodel.OriginCode

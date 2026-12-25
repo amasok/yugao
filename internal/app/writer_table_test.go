@@ -66,7 +66,7 @@ var writerTable = []struct{ answers, rows string }{
 	// The user's and the agents'.
 	{"ok tui-only not-chrome unknown ok ok unknown unknown", `
 		Review.AddComment Review.DiscardEdit Review.DraftReply Review.DraftReplyAt Review.DraftReplyFor Review.Refresh
-		Review.Reply Review.SetRefs Review.StartReview Review.UpdateDescription
+		Review.Reply Review.SetBase Review.SetRefs Review.StartReview Review.StartStack Review.UpdateDescription
 		Review.ProposeArtifact Review.WithdrawArtifact`},
 	{"ok tui-only ok unknown ok ok unknown unknown", `Review.Say`},
 	// The reading of GitHub: not the CLI's.
