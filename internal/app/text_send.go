@@ -95,7 +95,7 @@ var (
 	tOldBodyUnused  = i18n.New("前の head (%s) への agent の案は使っていません。レビュー全体のコメントは 5 agent で (a / x)", "the agent's proposal for an earlier head (%s) is not used; its review comment is in 5 agent (a / x)")
 	tOldBodyKept    = i18n.New("レビュー全体のコメントは前の head (%s) のときの文です。今の版に合うか確かめてください", "the review comment was written at an earlier head (%s); check that it still fits the current version")
 	tReplyEmpty     = i18n.New("返信が空です", "the reply is empty")
-	tBodyUnshown    = i18n.New("本文に画面で取り除かれる字 (行の初めの U+FE0F など) があり、見せた文のままでは送れません。本文を書き直してください", "the body has characters the screen drops (such as U+FE0F at the start of a line), so it cannot be sent as shown: rewrite the body")
+	tBodyUnshown    = i18n.New("本文を書き直してください (画面で消える字 U+FE0F などがあります)", "rewrite the body: it has characters the screen drops (such as U+FE0F)")
 	tResolvedOnGH   = i18n.New("GitHub で解決済みです", "resolved on GitHub")
 	tReviewUnshown  = i18n.NewN("GitHub のこの PR に見つからないスレッドの返信・解決 %d 件は出していません", "%d reply or resolve of a thread not found on this pull request on GitHub is not shown", "%d replies and resolves of threads not found on this pull request on GitHub are not shown")
 

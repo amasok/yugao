@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -119,19 +120,33 @@ func TestReviewBodyAndReplyNotShownAsSent(t *testing.T) {
 		t.Fatalf("body = %+v", pv.Body)
 	}
 	wantUnshownWhy(t, pv.Body.Why)
-	var shown bool
-	for _, r := range pv.Replies {
+	at := -1
+	for i, r := range pv.Replies {
 		if r.ReplyID == "" {
 			continue
 		}
-		shown = true
+		at = i
 		if r.CanSend || r.Selected {
 			t.Fatalf("a reply shown other than it is sent can go: %+v", r)
 		}
 		wantUnshownWhy(t, r.Why)
 	}
-	if !shown {
+	if at < 0 {
 		t.Fatalf("the reply is not on the screen: %+v", pv.Replies)
+	}
+	// Handed back as selected, each is still refused by the comparison with the store.
+	withBody := pv
+	b := *pv.Body
+	b.CanSend, b.Selected = true, true
+	withBody.Body = &b
+	if _, err := w.publish.ApproveReview(ctx, pubUser, withBody); !errors.Is(err, ErrChanged) {
+		t.Fatalf("approve with the body = %v", err)
+	}
+	withReply := pv
+	withReply.Replies = append([]readmodel.RespondItem(nil), pv.Replies...)
+	withReply.Replies[at].CanSend, withReply.Replies[at].Selected = true, true
+	if _, err := w.publish.ApproveReview(ctx, pubUser, withReply); !errors.Is(err, ErrChanged) {
+		t.Fatalf("approve with the reply = %v", err)
 	}
 }
 
