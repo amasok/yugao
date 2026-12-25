@@ -38,7 +38,7 @@ type prRef struct {
 }
 
 // fieldsOf are the commands (design-bridge.md 2 章; files and lines:
-// openspec/changes/chrome-ask-panel-lines design.md 3 章) and the fields each takes besides
+// openspec/changes/archive/2026-12-25-chrome-ask-panel-lines design.md 3 章) and the fields each takes besides
 // id and cmd.
 var fieldsOf = map[string][]string{
 	"hello": {"version"},

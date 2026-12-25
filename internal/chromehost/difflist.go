@@ -10,7 +10,7 @@ import (
 )
 
 // The local diff as the panel shows it, to choose a line in
-// (openspec/changes/chrome-ask-panel-lines design.md 3 章, design-safety.md): files and
+// (openspec/changes/archive/2026-12-25-chrome-ask-panel-lines design.md 3 章, design-safety.md): files and
 // lines. Both only read, and what they give is kept nowhere and never written to the log.
 // The paths and the texts are another person's on their pull request: they pass termsafe,
 // with what it would drop shown as a mark.
