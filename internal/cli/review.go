@@ -406,6 +406,12 @@ func (c *commands) reviewShow() *cobra.Command {
 				if bm := d.BaseMoved; bm != nil {
 					fmt.Fprintln(w, tChangeBaseMoved.F(l, oneLine(bm.From), oneLine(bm.To)))
 				}
+				if st := d.Stack; st != nil {
+					fmt.Fprintln(w, stackPosition(l, st))
+					if next := stackNext(l, st); next != "" {
+						fmt.Fprintln(w, next)
+					}
+				}
 				fmt.Fprintf(w, "head %s  merge-base %s\n", short(d.HeadOID), short(d.BaseOID))
 				fmt.Fprintln(w, tChangeThreads.F(l, d.Threads.Open, d.Threads.Addressed, d.Threads.Resolved))
 				if d.Body != "" {

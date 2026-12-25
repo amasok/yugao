@@ -111,9 +111,9 @@ func TestAttackMigrateStoreFailsOnce(t *testing.T) {
 	t.Parallel()
 	m := oldStores(t, 1)[0]
 	old := StoreVersion() - 1
-	// The newest migration makes this table: it is there already. (A migration added after
+	// The newest migration adds this column: it is there already. (A migration added after
 	// it has to name what that one makes here.)
-	m.sql(t, "CREATE TABLE web_approvals_v2 (x TEXT)")
+	m.sql(t, "ALTER TABLE changes ADD COLUMN under_oid TEXT")
 	cs := crossOf(t, tenv(t))
 	got := cs.MigrateStore(ctx, m.dir, old)
 	names := m.backupsOf(t)

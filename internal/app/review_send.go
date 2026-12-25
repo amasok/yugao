@@ -221,8 +221,11 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Body: termsafe.TextOf(body), Hidden: termsafe.TextsOf(review.HiddenParts(body)),
 				CanSend: true, Memo: r.Memo, Proposal: r.IsProposal()}
-			if outbox.CheckSent(body) != nil {
+			switch {
+			case outbox.CheckSent(body) != nil:
 				item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
+			case !shownAsSent(body):
+				item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
@@ -427,6 +430,8 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 					item.CanSend, item.Why = false, termsafe.TextOf(tReplyEmpty.In(i18n.Default()))
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
+				case !shownAsSent(body):
+					item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked

@@ -102,6 +102,9 @@ type ReadTx interface {
 	LiveTheirs(number int) (review.Change, bool, error)
 	OpenTheirsCount() (int, error)
 	Changes() ([]review.Change, error)
+	// ChangesByHead are the changes of the head branch, in any state and of either role:
+	// the layers a change of that base may sit on (openspec/changes/stacked-prs design.md 2.1).
+	ChangesByHead(branch string) ([]review.Change, error)
 	FindIDs(prefix, suffix string) ([]string, error)
 
 	Thread(id review.ThreadID) (review.Thread, error)
@@ -253,6 +256,14 @@ type Tx interface {
 	// (review.ErrRefsChanged when not).
 	SetRefs(id review.ChangeID, cur, next review.Refs) error
 	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
+	// SetChangeUnder writes the lower layer's head last seen in the change's history, only
+	// while the change's head is still head; SetChangeStack GitHub's stack as a sync read it
+	// (openspec/changes/stacked-prs design.md 3.1).
+	SetChangeUnder(id review.ChangeID, head, under string) (bool, error)
+	// SetUnderRewritten writes whether the lower layer's history has the recorded lower
+	// head under no more, only while the change still records under.
+	SetUnderRewritten(id review.ChangeID, under string, rewritten bool) error
+	SetChangeStack(id review.ChangeID, s review.StackRef) error
 
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
