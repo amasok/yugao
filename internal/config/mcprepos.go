@@ -77,6 +77,29 @@ func checkApproveProposal(cfg *settings.Config, path string, fi fs.FileInfo) {
 	cfg.ReadChain = chain
 }
 
+// checkStoreMigrate keeps [store] migrate = "auto" of cfg, read from path (the open file
+// fi), on checkApproveProposal's conditions; otherwise it is "ask" and StoreMigrateRefused
+// says why. "" is made "ask". Called after checkMCPRepos (whose refusal empties the way).
+func checkStoreMigrate(cfg *settings.Config, path string, fi fs.FileInfo) {
+	if !cfg.Store.Auto() {
+		cfg.Store.Migrate = settings.StoreMigrateAsk
+		return
+	}
+	refuse := func(t i18n.Text) {
+		cfg.Store.Migrate, cfg.StoreMigrateRefused = settings.StoreMigrateAsk, t.In(i18n.Default())
+	}
+	if writableByOthers(fi) {
+		refuse(tConfigWritable)
+		return
+	}
+	chain, ok := checkedChain(path, fi)
+	if !ok {
+		refuse(tConfigChain)
+		return
+	}
+	cfg.ReadChain = chain
+}
+
 // checkedChain is the way to path (ReadChain), and whether it is known and ends at the
 // file that was read (fi): a link changed between the read and the walk is refused.
 func checkedChain(path string, fi fs.FileInfo) ([]string, bool) {

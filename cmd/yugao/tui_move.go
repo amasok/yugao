@@ -140,7 +140,11 @@ func (r *tuiRun) show(ctx context.Context, at *tuiPlace, notes []string, moved *
 		o, _ := treeOptions(at.s, r.theme)
 		at.here = &tui.HereRepo{Key: at.cs.HereKey(), Options: o, Registered: at.cs.HereRegistered}
 	}
-	return runCross(ctx, at.cs, at.place, r.theme, at.here, notes, moved, r.settings...)
+	// The stores are migrated on opening by the first view only (store-auto-migrate
+	// design.md 3 章): not again by the one opened after leaving a work tree.
+	theme := r.theme
+	r.theme.autoMigrate = false
+	return runCross(ctx, at.cs, at.place, theme, at.here, notes, moved, r.settings...)
 }
 
 // move opens the TUI elsewhere than in from's work tree, and leaves that. When it cannot,

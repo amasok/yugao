@@ -190,7 +190,7 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	}
 	// 6 章 の 1・3: the way to config.toml is inside no registered repository, nor the
 	// server's own.
-	switch inside, ok := chainInRepos(cfg.ReadChain, es, m.homeDirs(), m.o.home); {
+	switch inside, _, ok := chainInRepos(cfg.ReadChain, es, m.homeDirs(), m.o.home); {
 	case !ok:
 		return none, []string{tMCPLogNoHome.In(l)}
 	case inside:
@@ -284,17 +284,17 @@ func entryDirs(e workspace.Entry, planned, home string) (dirs []string, ok bool)
 // chainInRepos reports whether the way to config.toml (chain, config.Load's ReadChain)
 // passes a place a sandbox may write: one of a registered repository of es (entryDirs), or
 // of here, the places of the repository yugao runs in. ok is false when a place cannot be
-// checked (entryDirs).
-func chainInRepos(chain []string, es workspace.Entries, here []string, home string) (inside, ok bool) {
+// checked (entryDirs), and bad names the entry it is of (entryShown).
+func chainInRepos(chain []string, es workspace.Entries, here []string, home string) (inside bool, bad string, ok bool) {
 	dirs := slices.Clone(here)
 	for _, e := range es.Repos {
 		d, ok := entryDirs(e, es.Planned, home)
 		if !ok {
-			return false, false
+			return false, entryShown(e), false
 		}
 		dirs = append(dirs, d...)
 	}
-	return slices.ContainsFunc(chain, func(p string) bool { return pathInside(p, dirs) }), true
+	return slices.ContainsFunc(chain, func(p string) bool { return pathInside(p, dirs) }), "", true
 }
 
 // pathInside reports whether p (a link's own place, or a file or folder) is one of dirs

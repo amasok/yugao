@@ -121,7 +121,7 @@ func TestApprovalCandidatesReviewRowsNotTrusted(t *testing.T) {
 			t.Errorf("%s: number %d, want %d", id, by[id].PRNumber, want)
 		}
 	}
-	if d := by[apC1].Drafts; d != (review.ReviewDrafts{Accepted: 1, AcceptedSeen: 1}) {
+	if d := by[apC1].Drafts; d != (review.ReviewDrafts{Accepted: 1, AcceptedSeen: 1, UpdatedAt: parseTime(apAt), UpdatedAtSeen: parseTime(apAt)}) {
 		t.Errorf("two drafts on a thread: %+v, want the last", d)
 	}
 	if d := by[apC2].Drafts; d != (review.ReviewDrafts{}) {

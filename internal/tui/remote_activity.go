@@ -87,6 +87,17 @@ func (c *CrossModel) noteActivity() {
 		return
 	}
 	r.setActivity(c.activity())
+	r.mu.Lock()
+	r.autoMig = c.autoRunning()
+	r.mu.Unlock()
+}
+
+// activityNow is Activity, and whether the view migrates the stores on opening.
+func (r *Remote) activityNow() (a string, autoMig bool) {
+	a = r.Activity()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return a, r.autoMig
 }
 
 // Activity is what the TUI was doing after the last message its view handled (tuiopen's

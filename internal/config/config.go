@@ -75,6 +75,14 @@ func LoadFile(path string) (Config, error) {
 		if cfg.Review.ApproveProposal {
 			cfg.Review.ApproveProposal, cfg.ApproveProposalRefused = false, tConfigInvalid.In(i18n.Default())
 		}
+		if cfg.Store.Migrate != settings.StoreMigrateAsk {
+			// No store is migrated unasked from settings that were refused. Why is said only
+			// when it was asked for (a wrong value of it is the error itself).
+			if cfg.Store.Auto() {
+				cfg.StoreMigrateRefused = tConfigInvalid.In(i18n.Default())
+			}
+			cfg.Store.Migrate = settings.StoreMigrateAsk
+		}
 		return cfg, err
 	}
 	if hasGoneAgentKeys(b) {
@@ -106,6 +114,9 @@ func LoadFile(path string) (Config, error) {
 	// (openspec/changes/archive/2026-12-23-approve-proposal design.md 1 章): the same guards, whatever became of
 	// [mcp] repos.
 	checkApproveProposal(&cfg, path, fi)
+	// [store] migrate = "auto" migrates every registered repository's store without asking
+	// (#377, openspec/changes/store-auto-migrate design.md 5.1): the same guards again.
+	checkStoreMigrate(&cfg, path, fi)
 	return cfg, nil
 }
 
@@ -169,6 +180,9 @@ func validate(c Config) error {
 	// listed; the screens offer those of the repository's owner.
 	if _, err := review.ParseReviewers(c.Review.Reviewers, "", review.MaxReviewerSettings); err != nil {
 		return fmt.Errorf("review.reviewers: %s", termsafe.ErrorText(err))
+	}
+	if !slices.Contains(settings.StoreMigrateModes, c.Store.Migrate) {
+		return fmt.Errorf("store.migrate: unknown value %q (want ask or auto)", termsafe.String(c.Store.Migrate))
 	}
 	if !slices.Contains(settings.AutoRequestModes, c.Agent.AutoRequest) {
 		return fmt.Errorf("agent.auto_request: unknown value %q (want off or reply)", termsafe.String(c.Agent.AutoRequest))

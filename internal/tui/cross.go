@@ -143,6 +143,13 @@ type CrossOptions struct {
 	// narrowed to it (approval-lane design-ui.md 1.2), the heading says it, and the
 	// screens gone into get it (Options.Lane).
 	Lane review.Lane
+	// AutoMigrate migrates the store of the registered repository name from version from
+	// (the one read) and closes it, with the checks and the copy of Enter's migration but
+	// no git run, the user not asked ([store] migrate = "auto", #377,
+	// openspec/changes/store-auto-migrate design.md 3 章; nil: no store is migrated unasked).
+	// The view calls it once for every store of an older yugao after its first reading
+	// (cross_automig.go).
+	AutoMigrate func(ctx context.Context, name string, from int) AutoMigrated
 }
 
 // HereRepo is the repository the TUI started in (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -278,10 +285,17 @@ type CrossModel struct {
 	opening   string    // "api を開いています…" while going in
 	migrating bool      // going in migrates: no key is taken, not even q
 	waitIn    *enterReq // going in once the view's work stopped
-	planAsk   *planAsk  // the confirmation to start a planned branch
-	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
-	place     *placeInput
-	unsaid    unsaid // what the next screen says (cross_tell.go)
+	// The migration on opening (cross_automig.go): auto till it ended or was given up (nil
+	// then, and with no CrossOptions.AutoMigrate); autoWhy why a store was left, by
+	// repository, till the TUI ends; othRedo: GitHub is read once more when the reading
+	// stopped for the migration comes back.
+	auto    *autoMig
+	autoWhy map[string]string
+	othRedo bool
+	planAsk *planAsk // the confirmation to start a planned branch
+	mineAsk *mineAsk // the confirmation to start one of the viewer's pull requests
+	place   *placeInput
+	unsaid  unsaid // what the next screen says (cross_tell.go)
 	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
 	// worktree last gone into of each bare repository in this process.
 	wtPick *wtPick
@@ -457,6 +471,10 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		s := opt.Start
 		c.start = &s
 		c.notesIn = len(opt.StartNotes) > 0
+	}
+	if opt.AutoMigrate != nil {
+		// Pointed at something: not in this run (design.md 3 章).
+		c.auto = &autoMig{skip: opt.Start.pointed()}
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -773,7 +791,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := tea.Batch(seen, c.update(msg))
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.lateDue(), c.moveDue(), c.cardDue())
+	// (autoDue before startDue: it says so when the place pointed at keeps it from running)
+	cmd = tea.Batch(cmd, c.autoDue(), c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.lateDue(), c.moveDue(), c.cardDue())
 	// (after startDue and lateDue: a y/N they bring up is guarded at once)
 	c.guardAsk(msg, q0)
 	c.remoteAfter()
@@ -928,8 +947,18 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		c.othBusy = false
 		read, ok := msg.Take(c.slot())
 		if !ok {
+			if c.othRedo && c.inner == nil {
+				// Stopped for the migration on opening: read now (cross_automig.go).
+				c.othRedo = false
+				var again tea.Cmd
+				if c.others == nil {
+					again = c.readOthers(false)
+				}
+				return c, tea.Batch(again, c.next())
+			}
 			return c, c.next()
 		}
+		c.othRedo = false
 		if c.othAgain {
 			// The registration changed while this reading ran: what it read shows (it may have
 			// read the new registration already, and then the next is refused), and read once
@@ -1042,6 +1071,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(c.askLate(msg.name, msg.at, func() tea.Cmd { return c.gotMigPeek(msg) }), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
+	case autoMigMsg:
+		return c, c.gotAutoMig(msg)
 	case wtListMsg:
 		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotWorktrees(msg) })
 	case wkMsg:
@@ -1082,6 +1113,9 @@ func (c *CrossModel) next() tea.Cmd {
 			c.sayUnsaid()
 		}
 		return cmd
+	}
+	if a := c.auto; a != nil && a.running && a.waiting && c.idle() {
+		return c.autoNext()
 	}
 	return c.startPeeks()
 }
