@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 待っているエージェントを記録する
-待つ呼び出し (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と同じ CLI) は、書き手・リポジトリ・絞りのレーンと変更・待ち始めと期限・待ち終えた時刻を state のフォルダの `agent-watch.json` に残さなければならない (MUST)。store には書かない。同じ書き手と絞りは 10 秒に 1 回まで、64 件まで。書けなくても待つ呼び出しの答えは変えず、記録は表示と、端末に貼る・worktree を消すのを控える判断だけに使う。`get_status` の `watchers: true` と `yugao status --watchers` は、その記録を状態 (`watching`・`replying`) つきで読むだけで返す。
+待つ呼び出し (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と同じ CLI) は、書き手・リポジトリ・絞りのレーンと変更・待ち始めと期限・待ち終えた時刻を state のフォルダの `agent-watch.json` に残さなければならない (MUST)。store には書かない。同じ書き手・待ち方・絞りは 10 秒に 1 回まで、64 件まで。書けなくても待つ呼び出しの答えは変えず、記録は表示と、端末に貼る・worktree を消すのを控える判断だけに使う。`get_status` の `watchers: true` と `yugao status --watchers` は、その記録を状態 (`watching`・`replying`) つきで読むだけで返す。
 根拠: Issue #244 (agent-watch の design-status.md 10 章、決めること Q6・Q8)、#433
 
 #### Scenario: 待っている間の記録
