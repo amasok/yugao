@@ -82,19 +82,21 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 			return ls
 		}
 	}
+	// Whether it is raw for want of its drawing is what the layout itself asked for: a
+	// drawing may end behind it, so that asking after it would keep the raw lines (#422).
+	var asked []mdJob
+	record := m.md.record
+	m.md.record = &asked
 	body := b.body("", inner)
+	if m.md.record = record; record != nil {
+		*record = append(*record, asked...)
+	}
 	out := make([]string, len(body))
 	for i, l := range body {
 		out[i] = panelRow(l, w, true)
 	}
-	if !b.keep {
+	if !b.keep || len(asked) > 0 {
 		return out
-	}
-	if !m.raw {
-		head, _ := b.src.CutBytes(maxCommentDraw)
-		if _, drawn := mdDrawn(m, head, max(inner, 10), whole); !drawn {
-			return out
-		}
 	}
 	if m.boxes.lines == nil || m.boxes.size+len(out) > boxCacheLines {
 		m.boxes = boxCache{lines: map[boxKey][]string{}}

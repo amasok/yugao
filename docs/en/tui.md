@@ -642,6 +642,7 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
 | Accent (frame the keys are on, tab on show) | `#A48FFF` | `#6A4FD6` |
 | Bar `▌` of the selected item, something new | `#F48FC9` | `#AA3475` |
 | Ground of the selected item | `#2B2741` | `#E4DEF7` |
+| Ground of every second item of a list (not the selected one; none with `NO_COLOR`) | `#282535` | `#EAE6F2` |
 | Added lines, what you wrote (drafts too) | `#7BD8A5` | `#1A7142` |
 | Deleted lines, errors | `#FF8C98` | `#B23343` |
 | Warnings, your turn | `#F5C26B` | `#8A5800` |

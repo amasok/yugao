@@ -472,6 +472,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		}
 	}
 	out = append(out, rule(tSendSection.F(m.lang, picked, in), w))
+	stripe := false // every second row is on the other ground (rowlist.go)
 	line := func(i int, r sendRow) {
 		box := check(r.selected())
 		if ss.blocked(m.lang, r) != "" {
@@ -498,7 +499,8 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		if r.resolvesToo() {
 			also = tSep.In(m.lang) + tGhResolveToo.In(m.lang)
 		}
-		var item itemLines
+		item := itemLines{next: stripe}
+		stripe = !stripe
 		if tall {
 			head := cut(cut(left, max(w-cellWidth(also), 1))+also, w)
 			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.common().Proposal && !r.selected()) {
@@ -539,7 +541,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			out = append(out, item.view(&off, 0, len(item.lines), w)...)
 			return
 		}
-		out = append(out, item.lines...)
+		out = append(out, item.draw(0, len(item.lines), w, 0, 0)...)
 	}
 	memo := 0
 	for i, r := range rows {

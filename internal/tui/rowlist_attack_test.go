@@ -97,7 +97,7 @@ func TestAttackItemLinesViewKeepsCursorWhole(t *testing.T) {
 					}
 					plain := plainLines(view)
 					// The top is the first line of an item.
-					if !strings.HasSuffix(plain[0], ".0") && !strings.HasPrefix(plain[0], "▌") {
+					if !strings.HasSuffix(strings.TrimRight(plain[0], " "), ".0") && !strings.HasPrefix(plain[0], "▌") {
 						t.Fatalf("%s: cur %d, the view starts inside an item: %q", how, cur, plain)
 					}
 					if h := e - s; h <= room {
