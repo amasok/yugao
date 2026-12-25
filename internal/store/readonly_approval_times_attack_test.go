@@ -11,7 +11,7 @@ import (
 
 // Values of updated_at that pass the SQL's check of a time's form but are no time Go reads:
 // they sort after every real time, so max() would take one and hide the other drafts'
-// (openspec/changes/approval-times design.md 3 章: a value not of the form is as none).
+// (openspec/changes/archive/2026-12-25-approval-times design.md 3 章: a value not of the form is as none).
 func TestApprovalDraftTimesUnreadableDoesNotHide(t *testing.T) {
 	t.Parallel()
 	for name, value := range map[string]string{

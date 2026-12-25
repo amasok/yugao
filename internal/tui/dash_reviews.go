@@ -86,7 +86,7 @@ func proposedMark(l i18n.Lang, m *readmodel.ReviewMark, plain lipgloss.Style) st
 // indent (design.md 2.4): with no room, how many are ready goes first, then how many wait;
 // the kind and an old proposal's mark stay. How long ago the kind was proposed goes right
 // after it and how long ago a draft was last changed after the counts, both dim, as of now
-// (openspec/changes/approval-times design.md 4.2); they go before the counts do, the
+// (openspec/changes/archive/2026-12-25-approval-times design.md 4.2); they go before the counts do, the
 // drafts' first.
 func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w int, now time.Time) string {
 	l := c.lang

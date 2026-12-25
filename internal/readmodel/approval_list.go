@@ -105,7 +105,7 @@ type ApprovalItem struct {
 // (of one with no kind too; left out with none), and DraftsUpdatedAt when one of the drafts
 // counted as waiting or accepted was last put, edited, picked or taken (left out with
 // none): never of a draft on a thread not handed to the agent, and a draft discarded leaves
-// no time, so it can go back (openspec/changes/approval-times design.md 2 章).
+// no time, so it can go back (openspec/changes/archive/2026-12-25-approval-times design.md 2 章).
 type ReviewMarks struct {
 	ProposedEvent   string       `json:"proposed_event"`
 	ProposalOld     bool         `json:"proposal_old"`

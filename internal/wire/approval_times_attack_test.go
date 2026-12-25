@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the times of a review_pr item (openspec/changes/approval-times design.md
+// Attacks on the times of a review_pr item (openspec/changes/archive/2026-12-25-approval-times design.md
 // 2・3・6 章).
 
 // Over random stores holding every kind of draft, each with its own time: an agent is told

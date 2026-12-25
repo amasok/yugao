@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The times of a review_pr item (openspec/changes/approval-times design.md 2・7 章), through
+// The times of a review_pr item (openspec/changes/archive/2026-12-25-approval-times design.md 2・7 章), through
 // the use cases an agent calls and list_approvals: the three checks of #374.
 
 // dashMark is the dashboard's mark of change id, read as the TUI reads it.

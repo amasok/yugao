@@ -168,7 +168,7 @@ func numberTag(n int) string {
 // reviewMarksLine is the second line of a review_pr item
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2), with when the kind was
 // proposed and when a draft counted was last changed, in the form and zone of the item's
-// own time (openspec/changes/approval-times design.md 4.1). No proposal takes no time: a
+// own time (openspec/changes/archive/2026-12-25-approval-times design.md 4.1). No proposal takes no time: a
 // proposal with no kind reads as none here.
 func reviewMarksLine(l i18n.Lang, m readmodel.ReviewMarks) string {
 	proposed := readmodel.ProposedText(l, m.ProposedEvent)

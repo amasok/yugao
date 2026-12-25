@@ -50,7 +50,7 @@ func marksRepos() map[string]readmodel.CrossRepo {
 	gw := okRepo("api-gw")
 	gw.TheirsOpen = []readmodel.TheirsRow{th(90, mark90, "ログインの失敗を数える", 2*time.Hour)}
 	gw.TheirsOpen[0].ThreadStates.Unreplied = 1
-	// (#90 and #17 have their times: openspec/changes/approval-times design.md 4.2.)
+	// (#90 and #17 have their times: openspec/changes/archive/2026-12-25-approval-times design.md 4.2.)
 	m90 := mk(review.EventRequestChanges, 3, 1, true)
 	m90.ProposedAt, m90.DraftsAt = reposNow.Add(-5*time.Minute), reposNow.Add(-2*time.Minute)
 	gw.Reviews = map[string]readmodel.ReviewMark{mark90: m90}

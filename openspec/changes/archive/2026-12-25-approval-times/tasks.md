@@ -11,6 +11,6 @@
 - [x] 1.5 `internal/tui/dash_reviews.go` の `reviewMarksLine` (4.2。落とす順、組の件)
 - [x] 1.6 テスト: design.md 7 章
 - [x] 1.7 文書: `docs/cli.md` (`created_at` の説明と `review` の表)・`docs/mcp.md` (`list_approvals`)・`docs/tui.md` (4 承認待ちの 2 行目) と英語版
-- [ ] 1.8 仕上げ: archive と `npm run -s spec:validate`
+- [x] 1.8 仕上げ: archive と `npm run -s spec:validate`
 
 取り込んだあとに、リーダーがデザインカンプ (リポジトリの外) の 4 承認待ちを直す。

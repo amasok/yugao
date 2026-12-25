@@ -275,7 +275,7 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 // a draft an agent wrote first: the user's edit of a proposal names the user as its writer
 // but takes it (accepted_at), which no draft of the user's own has. The last two columns are
 // when a draft counted was last changed, and one counted as seen (openspec/changes/
-// approval-times design.md 3 章): the greatest updated_at of the rows counted, a value not
+// archive/2026-12-25-approval-times design.md 3 章): the greatest updated_at of the rows counted, a value not
 // that parseTime would not read (sqlReadTime) left out, NULL for none.
 func reviewDraftsSQL(in string) string {
 	return `WITH d AS (

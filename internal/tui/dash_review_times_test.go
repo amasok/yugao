@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The times on the second line of section 4's reviews (openspec/changes/approval-times
+// The times on the second line of section 4's reviews (openspec/changes/archive/2026-12-25-approval-times
 // design.md 4.2): how long ago the kind was proposed right after it, how long ago a draft
 // was last changed after the counts, as the screen's other times are said.
 

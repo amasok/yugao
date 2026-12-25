@@ -364,7 +364,7 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
 // was approved after it, whether it is of another head than the pull request's as last
 // synced, and the drafts counted. When the proposal was put goes with it, of one with no
-// kind too (openspec/changes/approval-times design.md 2 章).
+// kind too (openspec/changes/archive/2026-12-25-approval-times design.md 2 章).
 func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {
 	in := readmodel.ReviewMarksIn{Drafts: cd.Drafts}
 	if p := cd.Proposal; cd.HasProposal && !sentAfter(p, cd.ReviewApprovedAt) {

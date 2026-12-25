@@ -9,7 +9,7 @@ import (
 
 // ReadOnly.ApprovalCandidates of another person's pull request: when a draft counted was
 // last changed, of all of them and of those an agent reaches
-// (openspec/changes/approval-times design.md 2・3 章).
+// (openspec/changes/archive/2026-12-25-approval-times design.md 2・3 章).
 
 const (
 	atThread2  = "th_01J0000000000000000000AT02" // a line with no comment: an agent reaches it

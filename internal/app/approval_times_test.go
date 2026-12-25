@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// When a proposal was put goes with its kind (openspec/changes/approval-times design.md
+// When a proposal was put goes with its kind (openspec/changes/archive/2026-12-25-approval-times design.md
 // 2・3 章): of one with no kind too, and of none once a review was approved after it. The
 // dashboard's marks take the same; the item's own time is not of these.
 func TestReviewMarksProposedAt(t *testing.T) {

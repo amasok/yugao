@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The times of a review's marks (openspec/changes/approval-times design.md 2 章): when the
+// The times of a review's marks (openspec/changes/archive/2026-12-25-approval-times design.md 2 章): when the
 // proposal was put and when a draft counted was last changed, left out when there is none,
 // and an agent's never of a draft on a thread not handed to it.
 func TestReviewMarksTimes(t *testing.T) {

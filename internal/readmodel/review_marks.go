@@ -44,7 +44,7 @@ type ReviewMark struct {
 	// ProposedAt is when the kind was proposed (zero with no kind: the line says no
 	// proposal then), and DraftsAt when one of the drafts counted was last changed, those
 	// on threads not handed to an agent too (zero for none;
-	// openspec/changes/approval-times design.md 4.2).
+	// openspec/changes/archive/2026-12-25-approval-times design.md 4.2).
 	ProposedAt, DraftsAt time.Time
 }
 

@@ -225,7 +225,7 @@ func TestApprovalMarksProposal(t *testing.T) {
 		if v == nil || v.SentAfter != (tc.want == "") {
 			t.Fatalf("the screen's = %+v", v)
 		}
-		// (Its time goes with it: openspec/changes/approval-times design.md 2 章.)
+		// (Its time goes with it: openspec/changes/archive/2026-12-25-approval-times design.md 2 章.)
 		if m := w.reviewItem(t, id).Review; m.ProposedEvent != tc.want || m.ProposalOld || m.ProposedAt.IsZero() != (tc.want == "") {
 			t.Errorf("approved at %s: %+v", tc.at, m)
 		}
@@ -303,7 +303,7 @@ func TestApprovalMarksHideWhatIsNotHanded(t *testing.T) {
 		}
 		b, _ := json.Marshal(res)
 		s := string(b)
-		// (Nor when it was last changed: openspec/changes/approval-times design.md 2 章.)
+		// (Nor when it was last changed: openspec/changes/archive/2026-12-25-approval-times design.md 2 章.)
 		for _, no := range []string{"見せない", th.ID, "PRRT_mine", "b.go", "hidden-writer", "user:web", "drafts_updated_at"} {
 			if strings.Contains(s, no) {
 				t.Errorf("v%d shows %q: %s", version, no, s)

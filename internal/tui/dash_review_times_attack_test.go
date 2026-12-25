@@ -13,7 +13,7 @@ import (
 )
 
 // Every width and odd times of the second line of section 4's reviews
-// (openspec/changes/approval-times design.md 4.2), in both languages.
+// (openspec/changes/archive/2026-12-25-approval-times design.md 4.2), in both languages.
 func TestDashReviewTimesEveryWidth(t *testing.T) {
 	t.Parallel()
 	c := marksModel(t, 120, 30, marksRepos())

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The times of a review's second line (openspec/changes/approval-times design.md 4.1), in
+// The times of a review's second line (openspec/changes/archive/2026-12-25-approval-times design.md 4.1), in
 // the form and zone of the item's own: no proposal takes none, a proposal with no kind
 // neither, and no draft no time.
 func TestReviewMarksLineTimes(t *testing.T) {
