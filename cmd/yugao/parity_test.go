@@ -78,6 +78,10 @@ var parity = []parityRow{
 		why: "MCP: get_openspec without name is the list (the row below)"},
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
 		tui: "4 → enter (review screen: openspec tab)"},
+	{useCase: "list the pull request's artifacts as last synced (#387; an agent: its user's own and those handed to it)", cli: "artifact list", mcp: "list_artifacts",
+		why: "TUI: the overview's a comes with the next stage (openspec/changes/pr-artifacts tasks.md 2 章)"},
+	{useCase: "read one artifact of the pull request with its body (#387)", cli: "artifact show", mcp: "get_artifact",
+		why: "TUI: the list's enter comes with the next stage (openspec/changes/pr-artifacts tasks.md 2 章)"},
 	// A thread's talk alone: CLI --thread, MCP thread (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 5 章); the TUI shows it in the thread's flow.
 	{useCase: "read the conversation with the agent, or one thread's (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",

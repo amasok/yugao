@@ -153,6 +153,8 @@ var (
 	sGroup = i18n.New("任意の印 (英数字と . _ - の 64 字まで)。同じ印の件は、人が外すときに一緒に外れる",
 		"An optional mark (letters, digits and . _ - up to 64 characters). Items with the same mark are taken out together when a person takes one out")
 
+	sArtifactNumber = i18n.New("artifact の番号 (list_artifacts の number)", "The artifact's number (list_artifacts' number)")
+
 	sOpenspecName = i18n.New("openspec の変更の名前 (changes の name)。省くと見つけた変更の一覧",
 		"The openspec change's name (changes' name). Left out, the list of the changes found")
 	sOpenspecFile = i18n.New("読むファイル (変更のフォルダの下のパス。files の path。例: tasks.md)。name が要る",
@@ -276,6 +278,7 @@ var schemaTexts = map[string]i18n.Text{
 	"group_reason":            sGroupReason,
 	"kind":                    sKind,
 	"group":                   sGroup,
+	"artifact_number":         sArtifactNumber,
 	"openspec_name":           sOpenspecName,
 	"openspec_file":           sOpenspecFile,
 	"schema_version_list":     sSchemaVersionList,

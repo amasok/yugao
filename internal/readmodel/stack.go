@@ -1,6 +1,8 @@
 package readmodel
 
 import (
+	"strconv"
+
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
@@ -194,7 +196,31 @@ func (e StackEntry) gone() bool {
 // the trunk squashed, design-base.md 5 章) has a stack of itself, which says so. Why a
 // layer is to be stacked again is told from the entries' values only: nothing is asked
 // of git here.
-func StacksOf(entries []StackEntry) map[string]*Stack {
+func StacksOf(entries []StackEntry) map[string]*Stack { return stacksOf(entries, false) }
+
+// StackNumberKey is the key StacksWithLists gives the stack of pull request n by, when
+// no change here is of it (no change's id begins with #).
+func StackNumberKey(n int) string { return "#" + strconv.Itoa(n) }
+
+// StacksWithLists is StacksOf with, by StackNumberKey, the stacks seen from the layers
+// that are pull requests not taken in: a list's rows of them are layers too.
+func StacksWithLists(entries []StackEntry) map[string]*Stack { return stacksOf(entries, true) }
+
+// Chain names the stack among those of its repository: the same for every layer it is
+// seen from ("" for nil).
+func (s *Stack) Chain() string {
+	if s == nil || len(s.Layers) == 0 {
+		return ""
+	}
+	if top := s.Layers[0]; top.ChangeID != "" {
+		return top.ChangeID
+	} else if top.Number > 0 {
+		return StackNumberKey(top.Number)
+	}
+	return ""
+}
+
+func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 	nodes := make([]review.StackNode, len(entries))
 	for i, e := range entries {
 		nodes[i] = e.Node
@@ -255,10 +281,14 @@ func StacksOf(entries []StackEntry) map[string]*Stack {
 			st.GitHub = github
 		}
 		for i := range ch.Layers {
-			if (ch.Faint && i == 0) || layers[i].ChangeID == "" {
+			key := layers[i].ChangeID
+			if key == "" && numbers && layers[i].Number > 0 {
+				key = StackNumberKey(layers[i].Number)
+			}
+			if (ch.Faint && i == 0) || key == "" {
 				continue
 			}
-			if _, dup := out[layers[i].ChangeID]; dup {
+			if _, dup := out[key]; dup {
 				continue
 			}
 			s := st
@@ -271,7 +301,7 @@ func StacksOf(entries []StackEntry) map[string]*Stack {
 				s.Layers = append(s.Layers, l)
 			}
 			s.Next = stackNext(entries, ch, layers, i, st.GitHub != 0)
-			out[layers[i].ChangeID] = &s
+			out[key] = &s
 		}
 	}
 	for _, ch := range review.LinkStacks(nodes) {
@@ -393,17 +423,7 @@ func StackRepos(repos []CrossRepo, others *Others) {
 		if r.Status != CrossOK || len(r.StackEntries) == 0 {
 			continue
 		}
-		entries := r.StackEntries
-		if others != nil {
-			numbers := map[int]bool{}
-			for _, e := range entries {
-				if e.Node.Number > 0 {
-					numbers[e.Node.Number] = true
-				}
-			}
-			entries = append(append([]StackEntry(nil), entries...), StackEntriesOfLists(r.RepoKey(), *others, numbers)...)
-		}
-		stacks := StacksOf(entries)
+		stacks := StacksOf(stackEntriesWith(r.StackEntries, r.RepoKey(), others))
 		for j := range r.Rows {
 			r.Rows[j].Stack = stacks[r.Rows[j].ChangeID]
 		}

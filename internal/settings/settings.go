@@ -65,6 +65,8 @@ type Config struct {
 	// checked. Where the file is (not inside a repository) is internal/wire's to check, with
 	// ReadChain.
 	OpenCommandRefused string `toml:"-"`
+	// GitHub is [github]: what is read from GitHub besides the pull request itself (#387).
+	GitHub GitHubConfig `toml:"github"`
 	// Keys is [keys]: the keys of the TUI's inputs, by action (a key or a list of keys;
 	// openspec/changes/archive/2026-12-18-input-keys design.md 1 章). Only the TUI reads it, through
 	// KeyBindings, and refuses to start on a mistake: internal/config does not check it.
@@ -205,6 +207,17 @@ type MergeConfig struct {
 	// of them. [] chooses none. The screen's space changes it for that merge only.
 	Cleanup []string `toml:"cleanup"`
 }
+
+// GitHubConfig is [github].
+type GitHubConfig struct {
+	// Artifacts is whether a sync reads the pull request's artifacts (GitHub's REST API, in
+	// public preview; openspec/changes/pr-artifacts design.md 2 章). nil (not set) is true;
+	// false asks nothing and shows no artifacts anywhere.
+	Artifacts *bool `toml:"artifacts"`
+}
+
+// ReadsArtifacts reports whether [github] artifacts lets the sync read artifacts.
+func (g GitHubConfig) ReadsArtifacts() bool { return g.Artifacts == nil || *g.Artifacts }
 
 // UIConfig is [ui]: how the TUI looks and what it starts.
 type UIConfig struct {

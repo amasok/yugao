@@ -48,10 +48,10 @@
 
 ## 4a. 重なりを見せる: 一覧 (design-tui.md 1・2・10 章)
 
-- [ ] 4a.1 `internal/readmodel/dash.go`: `DashRow.Stack`、薄い行の種類 `DashStackRef`、`DashRows` で重なりを続けて並べる、`SortDash` の「重なりはまとめて並べる」
-- [ ] 4a.2 `internal/tui/dash.go` (`tallLines`・`dashColumns`・`line`)・新しい `dash_stack.go`: 線 (実線・点線)・位置・`⚠`・薄い行・凡例。`dash_merged.go` (`dashCounted`): 薄い行を数えない
-- [ ] 4a.3 `internal/tui/dash_preview.go` (`dashPreview`・`previewLocal`): 段の一覧と「次」
-- [ ] 4a.4 テスト (偽 `fake_test.go`): カンプの 4 枚 (Main・dash-local・dash-theirs・narrow の一覧) と同じ並びの描画、色なしでも線の形が違う、薄い行の `enter`、絞り込みで一部だけ残る
+- [x] 4a.1 `internal/readmodel/dash.go`: `DashRow.Stack`、薄い行の種類 `DashStackRef`、`DashRows` で重なりを続けて並べる、`SortDash` の「重なりはまとめて並べる」
+- [x] 4a.2 `internal/tui/dash.go` (`tallLines`・`dashColumns`・`line`)・新しい `dash_stack.go`: 線 (実線・点線)・位置・`⚠`・薄い行・凡例。`dash_merged.go` (`dashCounted`): 薄い行を数えない
+- [x] 4a.3 `internal/tui/dash_preview.go` (`dashPreview`・`previewLocal`): 段の一覧と「次」
+- [x] 4a.4 テスト (偽 `fake_test.go`): カンプの 4 枚 (Main・dash-local・dash-theirs・narrow の一覧) と同じ並びの描画、色なしでも線の形が違う、薄い行の `enter`、絞り込みで一部だけ残る
 
 終わり: カンプと照合済み。
 
@@ -61,6 +61,7 @@
 - [ ] 4b.2 `internal/tui/overview.go` (`overviewLines`)・`overview_local.go`・`overview_split.go`: 段の一覧と「次」、スレッドの見出しの「この段の分」
 - [ ] 4b.3 `J`/`K`: `internal/tui/nav.go`・`history.go` (履歴に残す)・`key_table.go`・`help_text.go`・`hints.go`。移る先が無いときの 1 行
 - [ ] 4b.4 テスト: カンプの 2 枚 (overview・narrow の概要)、`J`/`K` と `H`/`L`、取り込んでいない段へ移らない
+- [ ] 4b.5 ほかの人の段の「✓ 承認した」: `readmodel.StackLayer` にあなた自身のレビューの状態を持たせ、一覧のプレビューと概要の段の一覧に出す (4a は GitHub 全体の承認を出さず「まだ見ていない」「レビュー中」だけ)
 
 終わり: カンプと照合済み。キーの早見表 (`go run -C scripts/helpkeys . -check`) が合う。
 

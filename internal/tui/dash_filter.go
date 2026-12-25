@@ -289,6 +289,8 @@ func dashMine(r readmodel.DashRow) bool {
 	switch r.Kind {
 	case readmodel.DashChange, readmodel.DashMinePR, readmodel.DashPlanned, readmodel.DashLeft:
 		return true
+	case readmodel.DashStackRef:
+		return r.Ref != nil && dashMine(*r.Ref)
 	}
 	return false
 }

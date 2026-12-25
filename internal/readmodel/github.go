@@ -102,6 +102,9 @@ type PRState struct {
 	// (CanonBody), Markers counting them; BodyTruncated when the copy was cut.
 	Markers       int  `json:"markers,omitempty"`
 	BodyTruncated bool `json:"body_truncated,omitempty"`
+	// Artifacts counts the pull request's artifacts (#387; nil when it has none): a change's
+	// detail only.
+	Artifacts *PRArtifacts `json:"artifacts,omitempty"`
 	// The TUI's only (the agents get the fields of design.md 7.2).
 	IsDraft     bool          `json:"-"`
 	Mergeable   string        `json:"-"`

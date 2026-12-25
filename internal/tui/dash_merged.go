@@ -379,7 +379,9 @@ func dashCount(rows []readmodel.DashRow, f dashFilter) int {
 }
 
 func dashCounted(f dashFilter, r readmodel.DashRow) bool {
-	return r.Kind != readmodel.DashResult && r.Kind != readmodel.DashLeft && r.Closed == f.has("closed")
+	// (nor a faint row of a stack: its layer is counted in its own section)
+	return r.Kind != readmodel.DashResult && r.Kind != readmodel.DashLeft && r.Kind != readmodel.DashStackRef &&
+		r.Closed == f.has("closed")
 }
 
 // leftKeys are the items of the keys' line on a row of what is left; without the preview X
@@ -413,10 +415,10 @@ func (k dashCols) mergedLine(c *CrossModel, r readmodel.DashRow, now time.Time, 
 	if tall {
 		ls := k.tallLines(c, r, now, w)
 		tw := max(w-cellWidth(word)-2, 8)
-		head := "  " + fit("#"+itoa(r.Number), max(k.num+1, cellWidth(itoa(r.Number))+1)) + " "
+		head := "  " + c.stackMark(r).first + fit("#"+itoa(r.Number), max(k.num+1, cellWidth(itoa(r.Number))+1)) + " "
 		return []string{stDim.Render(fit(head+oneLine(r.Title), tw)) + "  " + stAdd.Render(word), ls[1]}
 	}
-	s := "  "
+	s := "  " + c.stackMark(r).first
 	if k.repo > 0 {
 		s += fit(c.repoLabel(r.Key, r.Repo), k.repo) + " "
 	}
@@ -480,13 +482,14 @@ func (c *CrossModel) leftLines(r readmodel.DashRow, now time.Time, w int, tall b
 	if why == "" && first.step == review.CleanupGHBranch {
 		why = tLeftGHKeys.In(c.lang)
 	}
+	in := "  " + strings.Repeat(" ", c.stackGutter()) // under the stacks' lines, as the other rows
 	if tall {
-		return []string{stWarn.Render(cut("  "+strings.Join(parts, tSep.In(c.lang)), w)), stDim.Render(cut("    "+why, w))}
+		return []string{stWarn.Render(cut(in+strings.Join(parts, tSep.In(c.lang)), w)), stDim.Render(cut(in+"  "+why, w))}
 	}
 	if why != "" {
 		parts = append(parts, why)
 	}
-	return []string{stWarn.Render(cut("  "+strings.Join(parts, tSep.In(c.lang)), w))}
+	return []string{stWarn.Render(cut(in+strings.Join(parts, tSep.In(c.lang)), w))}
 }
 
 // leftPreview is the preview of a row of what is left. A worktree's path is not known to be

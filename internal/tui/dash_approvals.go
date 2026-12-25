@@ -101,6 +101,10 @@ func (c *CrossModel) dashKeys() string {
 	if r.Kind == readmodel.DashLeft {
 		return hintJoin(c.lang, c.leftKeys(r, filter)...)
 	}
+	if r.Kind == readmodel.DashStackRef {
+		// A faint row of a stack has no tabs: enter opens the layer it stands for.
+		return hintJoin(c.lang, tKeyOpenLarge, filter, tDashKeyRepos)
+	}
 	ask := func(items []i18n.Text) []i18n.Text {
 		if _, _, ok := c.dashAskRow(r); ok {
 			return append(items, tDashKeyAsk)
