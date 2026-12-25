@@ -57,6 +57,12 @@ func init() {
 		}, func(l i18n.Lang, pv readmodel.LinkPreview) string {
 			return tGroupSumLink.F(l, pv.Number, oneLine(pv.Title))
 		}).through(linkFlow()),
+		// In no group (#367): its word and gist are its own screen's only.
+		readmodel.ScreenAlignBase: kindOf(tAlignKind, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.AlignBasePreview, error) {
+			return m.opt.Publish.PrepareAlignBase(ctx, me, change)
+		}, func(l i18n.Lang, pv readmodel.AlignBasePreview) string {
+			return tAlignGist.F(l, pv.Number, oneLine(pv.From), oneLine(pv.To))
+		}).through(alignFlow()),
 	}
 }
 

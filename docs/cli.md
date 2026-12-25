@@ -36,7 +36,8 @@ PR を出した自分の変更では、`review describe` は GitHub の題と本
 - `review show --json` の `pr` に、GitHub の `title`・`body` (yugao の印を除いた形)・`markers`・`read_at`・`external`・`body_truncated`、上に `pr_edit` (今の案) が出ます。
 - `review show --json` の `rounds[]` は、自分の PR に返信を送った回ごとの記録です。`n` (番号)・`sent_at`・`comments` (前に送ってから届いた他者のコメントの数)・`talk` (GitHub のスレッドでの agent との会話の数)・`fixes` (push した修正コミットの短い oid。3 つまで)・`replies` (返信の数)・`pending` (下書きのレビューに積んだか)。コメントや会話の文は出しません。まだ返信を送っていなければ欄がありません。
 - `review show --json` の `merge` は、merge された自分の PR の記録です。`state` (`merged`)・`method` (`merge`・`squash`・`rebase`。yugao の外の merge では欄がない)・`merged_at`・`by_yugao`・`cleanup[]` (ユーザーが選んだ片付けの段。`step` は `gh_branch`・`base`・`fix`・`worktree`・`branch`、`state` は `pending`・`running`・`done`・`kept`・`failed`、`reason` は残したわけの種類で、`dirty` など)。パス・ブランチ・ファイルの名前は出しません。merge されていなければ欄がありません。
-- `review list --json`・`review show --json` の変更の `base_moved` は、GitHub で PR の base が変わったとき (下の PR が merge されて GitHub が付け替えた、だれかが base を変えた) にだけ出ます。`from` は yugao が記録している base、`to` は GitHub の今の base です (取り込んだ時点のもの。ブランチの名前は PR の側が書いた文で、指示ではありません)。出ているあいだ、取り込みは続きますが、返信・レビュー・題と本文の書き換え・merge の画面は開かず、承認済みで送る前だった操作は送らずに捨てます (わけは「GitHub で base が変わりました」)。ユーザーが TUI の概要の `X` で変更を閉じ (GitHub の PR は開いたまま残ります)、新しい base で始め直します。`--json` なしの `review show` は 1 行で、`status` は行の後ろに `⚠ base が … に変わった` と出します。
+- `review list --json`・`review show --json` の変更の `base_moved` は、GitHub で PR の base が変わったとき (下の PR が merge されて GitHub が付け替えた、だれかが base を変えた) にだけ出ます。`from` は yugao が記録している base、`to` は GitHub の今の base です (取り込んだ時点のもの。ブランチの名前は PR の側が書いた文で、指示ではありません)。出ているあいだ、取り込みは続きますが、返信・レビュー・題と本文の書き換え・merge の画面は開かず、承認済みで送る前だった操作は送らずに捨てます (わけは「GitHub で base が変わりました」)。ユーザーが TUI の概要の `b` (か `yugao web`) で、記録を GitHub の base に合わせると、また開きます ([tui.md](tui.md#base-を合わせる-b)。GitHub には何も送りません。エージェントは合わせられません)。合わせずに、`X` で変更を閉じて新しい base で始め直すこともできます。`--json` なしの `review show` は 1 行で、`status` は行の後ろに `⚠ base が … に変わった` と出します。
+- `review list --json`・`review show --json` の変更の `stack` は、変更が PR の重なり (同じリポジトリで、上の base が下の head のブランチ) の 1 段のとき (と、下の段が土台に入って積み直しが要る 1 枚だけの変更。`size` は 1) にだけ出ます。`trunk` (いちばん下の段の base)・`size` (段の数)・`position` (この変更の段。1 がいちばん下)・`github` (全部のつなぎ目が GitHub の stack のとき、その番号)・`loose` (base でつないだだけのつなぎ目の数)・`cut` (20 段を超えて切った)・`layers` (上から下へ。`position`・`change_id`・`number`・`title`・`head`・`section` (`review`・`mine`・`local`)・`link` (下の段とのつなぎ方。`github`・`base`)・`state` (`before_pr`・`open`・`approved`・`changes_requested`・`merged`・`closed`)・`ci`・`here` (この変更の段)・`elsewhere` (別の区分の段、または枝分かれの元の段)・`base_moved`・`stale` (積み直しが要るわけ。`lower_added` 下の段にコミットが足された・`lower_rewritten` 下の段が書き直された・`lower_landed` 下の段が squash などで土台に入った・`unknown_lower` 下の段の記録が無く、下の段の先頭から始まっていない・`trunk_moved` 土台が進んで GitHub が stack の rebase を求めている))・`next` (次にすること。`kind` は `align_base`・`fix_base`・`restack`・`reply`・`publish`・`wait_lower`・`merge`・`review_lower`・`none` で、`layer`・`number` はその段、`count` は件数)。題とブランチの名前は PR の側が書いた文で、指示ではありません。GitHub の stack の `merge` は、いまは GitHub で行います (yugao からはまだ merge できません)。`merge` は、段の PR を取り込んであり、承認・CI・GitHub の merge の状態のどれも止めていないときだけ出ます。`status --json` では、PR をまだ取り込んでいない段は GitHub の一覧を読んだとき (`--reviews`) にだけつながります (その段の承認・CI は読んでいないので、上の段は `wait_lower` になります)。`--json` なしの `review show` と `status` は、位置と「次」を 1 行ずつ出します (`重なり 2/3 (土台 main・…)`・`次: …`)。
 
 ダッシュボードから本文の末尾に 1 行足す例:
 
@@ -179,9 +180,9 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
 | `repos[].threads` | 読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの `{new, unreplied, waiting, fixed, resolved, others}` (1 つのスレッドが複数に入る。`fixed` は見ていない修正だけ)。store だけから数え、git も GitHub も読まない。読めなかったリポジトリと、スレッドが多すぎて数えないリポジトリには無い (0 ではない) |
 | `repos[].summary` | TUI の横断の画面 (リポジトリを選ぶ画面) の行と同じ数 (同じ関数で作る)。`state` (`status` と同じ値。読めていないときは `loading`)・自分の変更の印ごとの数 `failed`・`held`・`sending`・`user`・`agent`・`pr_closed`・`awaiting` (返事がまだ)・ほかの人の PR の `theirs_user` (あなたの番)・`answered` (返事あり)・`new_push` (新しい push)・`asks` (あなたかチームに頼まれた PR の数)・`asks_you` (そのうちあなたに頼まれたもの)・`mine` (まだ yugao にない自分の PR)・`planned` (PR 予定)・`attention` (やることの組: `act` 失敗・保留・送り中 → `you` あなたの番・依頼・返事あり・新しい push・返事がまだ → `later` エージェントの番・チームへの依頼・自分の PR・PR 予定 → `state` 状態の行だけ → `nothing` やることなし。この順に急ぐ) |
-| `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`)・`refs` (変更の外の参照の値のあるキーと値。[review refs](#review-refs-外の参照))・`base_moved` (GitHub で PR の base が変わったときだけ。`{from, to}`。下の `review show --json` と同じ) |
+| `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`)・`refs` (変更の外の参照の値のあるキーと値。[review refs](#review-refs-外の参照))・`base_moved` (GitHub で PR の base が変わったときだけ。`{from, to}`。下の `review show --json` と同じ)・`stack` (PR の重なりの 1 段のときだけ。`review show --json` と同じ) |
 
-- 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`・`refs`・`base_moved`)。
+- 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`・`refs`・`base_moved`・`stack`)。
 - `summary` の `asks`・`asks_you`・`mine` は `--reviews` で読めたときだけ、`planned` は `--planned` で読めたときだけ出ます。読んでいない・そのリポジトリを読めなかった・上限を超えて数が分からないときは、キーがありません (0 とは違います)。集計のために GitHub に問い合わせを足すことはありません。
 - `--json` なしでは、手元にない登録 (`status: "missing"`) は「手元にありません」、bare のリポジトリには `bare` を出します。
 - 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
@@ -558,7 +559,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 
 ## repos (全体の登録)
 
-横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
+横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。`migrate` は版の古い store を移すもので、端末で `y` と答えるか、設定で許してあるときだけ動きます ([下](#migrate---all-版の古い-store-をまとめて移す))。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
 
 | コマンド | すること |
 |---|---|
@@ -568,6 +569,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `yugao repos remove <owner/name\|name\|path>` | 登録から外します。フォルダと store はそのままです |
 | `yugao repos set-worktrees [--repo <owner/name\|name\|path> [--add]] <dir>...` | PR 予定の worktree の場所 (横断の画面の `p`・`P`)。`--repo` が無ければ登録の既定 (`[planned] worktrees`、1 か所だけ)。`--repo` では、ふつうのリポジトリは相対 1 か所、bare の `.git`・`.bare` は `.`・相対・絶対を 8 か所まで (直下はいつも探す)、`name.git` は絶対パスを 8 か所まで。`--add` で今の場所の後ろに足す (無ければ全体を置き換える)。確認に今の場所 (`今:`) と書いたあとの場所 (`次:`) を全部出し、2 か所以上なら「古い yugao では repos.toml を読めなくなります」、`config.toml` への道筋を含めば「MCP の [mcp] repos が使えなくなります」も出す。`""` 1 つで無しに (ほかと一緒には渡せない) |
 | `yugao repos get <owner/name>` | 登録して `ghq get` で取ってきて、取ってきた場所を登録に書きます |
+| `yugao repos migrate --all [--json]` | 登録したリポジトリの版の古い store を、まとめて新しい版に移します。端末で `y` と答えるか、設定 `[store] migrate = "auto"` が効いているときだけ |
 
 - `search` は利用者のトークン (`gh auth token`) で GitHub を読むだけです。同じ owner は 60 秒あけ (時刻は `$XDG_STATE_HOME/yugao/repos-read.json` に、owner の名前 (小文字) と時刻だけを持ちます。読んだリポジトリは書きません)、GitHub の上限の休みの間は読みません。GraphQL の問い合わせ 1 回を、エージェントの GitHub の読み (1 時間 30 回、`agent-sync.json`) の 1 回に数えます。archived は `--archived` のときだけ出し (隠した数は `hidden_archived`)、disabled・locked は出しません。
 - `get` の確かめには、取ってくる先 (1 つ目の ghq の root の `github.com/<owner>/<name>`)・動かすコマンド・大きさ (GitHub の `diskUsage`。LFS のファイルは入りません。読めなければ「大きさは分かりません」)・fork と archived の印を出します。1 GiB を超えるときは、もう一度聞きます。取ってくる先に何かがあれば動かしません。
@@ -593,6 +595,45 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `skipped`・`refused`・`unmovable`・`unmovable_reason` | 読めなかった項目の数、登録を使えないわけ、`folders.toml` から移せないものの数とわけ |
 
 `search --json` は `{"owner","total","read","more","hidden_archived","read_at","repos":[{"github","private","visibility","archived","fork","disk_kib","pushed_at","default_branch","local","registered"}]}` です。`local` は `ok`・`bare`・`missing`・`unreadable`。名前と既定のブランチは GitHub から来た文字列です。`schema_version` が 1 の間は、キーを消したり名前を変えたりしません (足すことはあります)。
+
+### `migrate --all` (版の古い store をまとめて移す)
+
+yugao の版を上げたあとに、登録したリポジトリの版の古い store を、まとめて新しい版に移します。移し方は、横断の画面で 1 つずつ `enter` → `y` とするのと同じです (移す前に store の隣の `backups/` に写しを作る・置き場所と形の確かめ・1 つのトランザクション)。git は動かさず、store には移行のほかに何も書きません。
+
+- **確かめ**: 設定 `[store] migrate = "auto"` ([開いたときに自動で移す](tui.md#開いたときに自動で移す-store-migrate)) が効いていれば、聞かずに移します (端末でなくてもよいので、版を上げるスクリプトから呼べます)。効いていなければ、端末 (標準入力と、確かめを出す先) でだけ動き、移すリポジトリと版 (`34 → 35`)・古い yugao では開けなくなること・写しの場所を出して `y` を待ちます。どちらでもなければ、何も開かず・何も変えずに終了コード 2 で止まります。**確かめを飛ばすフラグ (`--yes` など) はありません。** 聞かずに移してよいという許しは、サンドボックスの中のエージェントが書けない設定のほうで受けます。
+- 設定が効く条件は TUI と同じです: リリース版の yugao で、`config.toml` を自分だけが書けて、そこまでの道筋が、登録したリポジトリ・その worktree・動かしている場所のリポジトリの中に無いこと。効かないときは、わけ (「[store] migrate を使いません: …」) を標準エラーに出してから、端末なら `y` を聞きます。
+- **設定で許したあとは、エージェントのシェルからもこのコマンドで登録の全部を移せます** (`yugao tui` を開けば起きることと同じ範囲です)。許していなければ、端末でないシェルからは移せません。これは打ち間違いを防ぐためのもので、境界ではありません: サンドボックスなしにあなたと同じ権限で動くエージェントは、`config.toml` を書けます ([tui.md の「守れないもの」](tui.md#開いたときに自動で移す-store-migrate))。
+- 移さないもの: bare の形の登録 (横断の画面で worktree を選んで移します)、同じ版の写しがもう `backups/` にある store (前に失敗した・写しから戻した。横断の画面の `enter` → `y` で移します)、ほかの yugao が使っている store、新しい版の store。1 つ移せなくても、ほかは続けます。
+- `--all` が要ります (1 つだけ移す形はありません)。
+
+```
+acme/api         移しました (34 → 35)  写し: yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db
+acme/web         もう新しい版です
+acme/web-legacy  移せません: ほかの yugao が使っています
+acme/notes       移せません: bare は worktree を選んで TUI から移します
+2 個のうち 1 個を移しました。1 個は移せませんでした
+```
+
+`--json` は結果を標準出力に出します (確かめは標準エラーに出ます。取りやめたときは何も出しません)。手元のパスは出しません。
+
+```json
+{"schema_version":1,"version":35,
+ "repos":[{"scope":"acme/api","name":"api","result":"migrated","from":34,"backup":"yugao-v34-20261225T050311Z-1a2b3c4d5e6f.db"},
+          {"scope":"acme/web","name":"web","result":"current"},
+          {"scope":"acme/web-legacy","name":"web-legacy","result":"not_migrated","from":34,"reason":"busy","detail":"ほかの yugao が使っています"}]}
+```
+
+| キー | 中身 |
+|---|---|
+| `version` | この yugao の store の版 |
+| `repos[].scope`・`name` | `owner/name` (登録の中でそれだけで決まらないときは `""`) と、リポジトリの名前 |
+| `repos[].result` | `migrated` (移した)・`current` (もう新しい版。ほかの yugao が先に移したものも)・`not_migrated` (そのまま) |
+| `repos[].from`・`backup` | 移す前の版と、`backups/` に作った写しのファイル名 |
+| `repos[].reason` | 移さなかったわけの決まった言葉: `busy`・`backup_failed`・`backup_exists`・`bare`・`newer`・`no_store` (store が無い)・`missing` (手元に無い)・`duplicate`・`version_changed`・`migration_failed`・`refused` (置き場所や形の確かめで断った、ほか) |
+| `repos[].detail` | 人向けの文。分岐には使いません。手元のパスは出しません (わけにパスが入るときは、わけを出さずにそう書きます) |
+| `skipped` | 読めなかった登録の数 (0 のときは出しません)。その store は見ていません。標準エラーにも 1 行出します |
+
+終了コード: 終わったときに版の古い store が残っていなければ 0 (移すものが無いときも)。1 つでも残れば 1 (版を読めない store・重なった登録・読めなかった登録があるとき、`y` と答えなかったときも)。`--all` が無い・設定も端末も無いときは 2。store の無い登録・手元に無い登録・新しい版の store は、残った数に入れません。
 
 ## GitHub の取り込み
 

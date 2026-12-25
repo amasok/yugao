@@ -1032,6 +1032,8 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		}
 		m.setStatus(tGhCopied.In(m.lang))
 		return tea.SetClipboard(line), true
+	case "b":
+		return m.alignKey(), true
 	case "B":
 		if m.opt.Sync == nil {
 			return nil, true

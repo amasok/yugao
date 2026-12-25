@@ -63,6 +63,7 @@ var (
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
+		"            b base を合わせる (GitHub で base が変わったとき。ほかの人の PR も)\n"+
 		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる\n"+
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
@@ -76,6 +77,7 @@ var (
 			"            o open the PR  X close the change (PR closed)\n"+
 			"            E rewrite title and body (check, approve; held/failed: again)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
+			"            b align the base (when GitHub changed it; others' PRs too)\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close\n"+
 			"            enter open the selected thread  n do not hand (both once its row shows)")
 
@@ -100,6 +102,9 @@ var (
 
 	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  esc 戻る",
 		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  esc back")
+
+	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  @ agent に頼む  d 差分  esc やめる",
+		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  @ ask an agent  d diff  esc cancel")
 
 	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3・1-3 方法 (merge commit・squash・rebase)  esc やめる\n"+
 		"            ↑/↓ 片付けの行を選ぶ  space 片付けを入れる / 外す (初めの選びは設定 [merge] cleanup)\n"+

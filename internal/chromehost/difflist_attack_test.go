@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
-// Breaking files, lines and the panel's ask (openspec/changes/chrome-ask-panel-lines).
+// Breaking files, lines and the panel's ask (openspec/changes/archive/2026-12-25-chrome-ask-panel-lines).
 
 // hunks is a file of hunks of the sizes, each line's text of text(its number), and every
 // item as listLines is to give it.

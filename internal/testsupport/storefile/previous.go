@@ -8,8 +8,8 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 36: a pull request's artifacts and their readings (pr-artifacts).
-	lastMigration     = 36
+	// 38: a pull request's artifacts and their readings (pr-artifacts).
+	lastMigration     = 38
 	undoLastMigration = `DROP TABLE pr_artifact_reads; DROP TABLE pr_artifacts;`
 )
 

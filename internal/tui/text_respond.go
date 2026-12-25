@@ -65,11 +65,11 @@ var (
 	tGhSyncing       = i18n.New(" %s 取り込み中%s", " %s pulling in%s")
 	tGhPaste         = i18n.New("   エージェントに貼る 1 行 (c で写す):", "   a line to paste to the agent (c copies it):")
 	tGhUnverified    = i18n.New("   PR の結び付きが確かめられません。B で結び直してください", "   the pull request's link cannot be checked; link it again with B")
-	// The base GitHub changed (#367, openspec/changes/stacked-prs design-tui.md 3 章; the way
-	// to follow it, b, comes with the next stage).
+	// The base GitHub changed (#367, openspec/changes/stacked-prs design-tui.md 3 章・8 章):
+	// b aligns it.
 	tGhBaseMoved     = i18n.New("   ⚠ base が %s に変わった (記録は %s)", "   ⚠ base changed to %s (recorded: %s)")
-	tGhBaseMovedHow  = i18n.New("base が変わったので送れません。閉じて (X)、新しい base で始め直します", "the base changed, so nothing can be sent; close it (X) and start again on the new base")
-	tGhSyncBaseMoved = i18n.New("取り込みました。GitHub で base が %s に変わっています: 送れません。閉じて (X)、新しい base で始め直します", "pulled in. The base changed to %s on GitHub: nothing can be sent; close it (X) and start again on the new base")
+	tGhBaseMovedHow  = i18n.New("base が変わったので送れません。b で合わせます (閉じて始め直すなら X)", "the base changed, so nothing can be sent; align it with b (or close it with X and start again)")
+	tGhSyncBaseMoved = i18n.New("取り込みました。GitHub で base が %s に変わっています: b で合わせるまで送れません", "pulled in. The base changed to %s on GitHub: nothing can be sent until it is aligned with b")
 	tGhListBaseMoved = i18n.New("⚠ base が変わった", "⚠ base changed")
 	tGhSyncFail      = i18n.New("   取り込めませんでした: %s", "   could not pull in: %s")
 	tGhSyncFailLast  = i18n.New("   取り込めませんでした (前回 %s): %s", "   could not pull in (last %s): %s")

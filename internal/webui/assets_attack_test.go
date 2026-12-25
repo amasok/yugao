@@ -165,7 +165,7 @@ func TestAttackPageWordsOfServerValues(t *testing.T) {
 	tab := readTable(t, "app.js")
 	var want []string
 	for _, k := range []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge,
-		readmodel.ScreenReview, readmodel.ScreenEdit, readmodel.ScreenLink} {
+		readmodel.ScreenReview, readmodel.ScreenEdit, readmodel.ScreenLink, readmodel.ScreenAlignBase} {
 		want = append(want, "kind_"+k)
 	}
 	for _, s := range []review.GroupItemState{review.GroupWaiting, review.GroupExcluded, review.GroupChanged,

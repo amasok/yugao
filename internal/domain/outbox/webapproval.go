@@ -10,6 +10,10 @@ const (
 	// agent proposed (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 5.4): it has no
 	// operation in the outbox; Fingerprint is the confirmation screen's.
 	WebKindLinkPR = "link_pr"
+	// WebKindAlignBase is an approval of taking the base GitHub changed a pull request to as
+	// the change's (#367, openspec/changes/stacked-prs design-base.md 4 章, migration 36): no
+	// operation in the outbox either; Fingerprint is the confirmation screen's.
+	WebKindAlignBase = "align_base"
 )
 
 // WebApproval is the passkey's result an approval in the browser was made with
@@ -19,10 +23,10 @@ const (
 // ChallengeInput is the JSON whose SHA-256 was the challenge, as base64url too.
 type WebApproval struct {
 	ApprovalID string
-	// Kind is WebKindOutbox ("" is taken as it) or WebKindLinkPR.
+	// Kind is WebKindOutbox ("" is taken as it), WebKindLinkPR or WebKindAlignBase.
 	Kind string
-	// Fingerprint is the link_pr screen's fingerprint (64 hex) for WebKindLinkPR, "" for
-	// WebKindOutbox.
+	// Fingerprint is the screen's fingerprint (64 hex) for WebKindLinkPR and
+	// WebKindAlignBase, "" for WebKindOutbox.
 	Fingerprint       string
 	CredentialID      string
 	ChallengeInput    string

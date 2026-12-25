@@ -123,10 +123,14 @@ const ME = crypto.randomUUID(); // this page, among those that write the same dr
 // Talk is one talk of the pull request pr ({repo, pr}), thread "" for the whole change, or the
 // question to begin one on the line spot: list and field are its two parts, to be put in the
 // page. inFrame: the page is a frame in GitHub's, whose scripts may move it under the pointer.
+// chosen: the spot was chosen in the panel's list of the diff here, of this version ({base,
+// head}), which goes with what is asked of it; moved is called to read the list again.
 class Talk {
-  constructor(pr, thread, { spot, inFrame } = {}) {
+  constructor(pr, thread, { spot, inFrame, chosen, moved } = {}) {
     this.name(pr, thread, spot);
     this.inFrame = inFrame;
+    this.chosen = chosen;
+    this.moved = moved;
     this.items = [];
     this.view = {};
     this.draft = { text: '', state: '', error: '', retry: 0 };
@@ -181,6 +185,13 @@ class Talk {
 
   close() { this.closed = true; }
 
+  // stale: the diff the line was chosen in is not the one here any more.
+  stale() {
+    if (!this.at.spot || this.checked?.error === 'moved') return;
+    this.checked = { error: 'moved' };
+    this.drawField();
+  }
+
   // see is what the worker knows of the pull request now: view, and this talk in its list.
   see(view, talk) {
     const news = talk && (talk.last !== this.talk?.last || talk.items !== this.talk?.items) || view.link === 'ok' && this.failed;
@@ -198,7 +209,7 @@ class Talk {
     this.checking = true;
     this.checked = null;
     this.drawField();
-    const r = await ask({ type: 'check', ...this.at });
+    const r = await ask({ type: 'check', ...this.at, ...this.chosen });
     this.checking = false;
     if (!this.at.spot || this.closed) return;
     this.checked = r?.ok ? { ok: true } : { error: r?.error ?? 'lost', retry: r?.retry };
@@ -340,6 +351,8 @@ class Talk {
     if (!this.view.talks) return [say(this.view.link === 'ok' ? 'reading' : 'connecting')];
     if (this.shut()) return [this.shut()];
     if (this.at.spot && !this.checked) return [say('checkingLine')];
+    // The list the line was chosen in is of a diff that is no more: it is read again.
+    if (this.at.spot && this.chosen && (this.checked.error === 'moved' || d.error === 'moved')) return [say('diffMoved'), true, button('', say('readAgain'), () => this.moved())];
     if (this.at.spot && !this.checked.ok) return [whyNoCheck(this.checked, this.at.repo), true, button('', say('again'), () => this.check())];
     if (d.error) return [whyNot(d), true];
     if (new TextEncoder().encode(this.text.value).length > MAX_BODY) return [say('tooLong'), true];
@@ -377,7 +390,7 @@ class Talk {
     if (!this.canSend()) return;
     this.draft = { ...this.draft, state: 'sending', error: '' };
     this.drawField();
-    if (await ask({ type: 'say', ...this.at, text: this.text.value })) return;
+    if (await ask({ type: 'say', ...this.at, ...(this.at.spot && this.chosen), text: this.text.value })) return;
     // The worker was stopped on the way: asking wakes it, and it finds out what became of it.
     const d = await ask({ type: 'draft', ...this.at });
     if (d) this.take(d, false);

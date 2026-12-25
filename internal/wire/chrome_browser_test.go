@@ -126,6 +126,15 @@ func TestChromeBrowser(t *testing.T) {
 			if _, err := f.s.Review.Resolve(ctx, user, string(begun.ID)); err != nil {
 				t.Error(err)
 			}
+		case "resolve the last":
+			ms, err := f.s.Query.Messages(ctx, user, string(f.change.ID), "")
+			if err != nil || len(ms.Messages) == 0 {
+				t.Errorf("the talks = %+v %v", ms.Messages, err)
+				break
+			}
+			if _, err := f.s.Review.Resolve(ctx, user, ms.Messages[len(ms.Messages)-1].Thread); err != nil {
+				t.Error(err)
+			}
 		default:
 			t.Log(do)
 			continue
@@ -138,11 +147,11 @@ func TestChromeBrowser(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("real.mjs: %v", err)
 	}
-	if len(done) != 4 {
+	if len(done) != 5 {
 		t.Errorf("done: %v", done)
 	}
 	ms, err := f.s.Query.Messages(ctx, user, string(f.change.ID), "")
-	if err != nil || len(ms.Messages) != 4 {
+	if err != nil || len(ms.Messages) != 6 {
 		b, _ := json.Marshal(ms.Messages)
 		t.Fatalf("the talks = %s %v", b, err)
 	}
@@ -150,6 +159,15 @@ func TestChromeBrowser(t *testing.T) {
 	last := ms.Messages[3]
 	if last.Body != "花からの質問" || last.Author != "user:chrome" || last.Thread == "" || last.Thread == string(begun.ID) {
 		t.Errorf("the question = %+v", last)
+	}
+	// The line chosen in the panel had that talk: gone on with. Once it was resolved, the same
+	// line chosen again began a third thread, with no line of the page read.
+	on, fresh := ms.Messages[4], ms.Messages[5]
+	if on.Body != "パネルで続ける" || on.Author != "user:chrome" || on.Thread != last.Thread {
+		t.Errorf("the word in the panel = %+v", on)
+	}
+	if fresh.Body != "パネルからの質問" || fresh.Author != "user:chrome" || fresh.Thread == "" || fresh.Thread == last.Thread || fresh.Thread == string(begun.ID) {
+		t.Errorf("the question in the panel = %+v", fresh)
 	}
 	if n := len(f.fake.Queries()); n != asked {
 		t.Errorf("GitHub was asked %d times", n-asked)

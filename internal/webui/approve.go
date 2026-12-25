@@ -137,6 +137,9 @@ func (it beginItem) withPoints(lang i18n.Lang, sc readmodel.WebScreen) beginItem
 	if l := sc.Link; l != nil {
 		add(tPointPRTitle.F(lang, l.Title.String()))
 	}
+	if a := sc.Align; a != nil {
+		add(tPointAlign.F(lang, a.From.String(), a.To.String()))
+	}
 	for _, sd := range sc.Sends {
 		if sd.Selected != nil && !*sd.Selected {
 			continue
@@ -741,6 +744,9 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 		} else if it.kind == readmodel.ScreenLink {
 			rs.Approved = true
 			linked[len(results)] = it
+		} else if it.kind == readmodel.ScreenAlignBase {
+			// Nothing was queued (#367): the base was taken, and the TUI syncs.
+			rs.Approved, rs.Message = true, tAligned.In(l)
 		} else {
 			rs.Approved = true
 			if approved[it.repo] == nil {

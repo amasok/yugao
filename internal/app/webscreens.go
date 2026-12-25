@@ -66,6 +66,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 	var cs []review.Change
 	edits := map[review.ChangeID]bool{} // the changes a rewrite's screen is made for
 	links := map[review.ChangeID]bool{} // the changes with a live link proposal
+	moved := map[review.ChangeID]bool{} // the changes whose base GitHub changed (#367)
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		all, err := tx.Changes()
 		if err != nil {
@@ -82,6 +83,11 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			if links[c.ID], err = linkAwaiting(tx, c.ID); err != nil {
 				return err
 			}
+			snap, ok, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			_, moved[c.ID] = review.RemoteBase(c, snap, ok)
 		}
 		return nil
 	})
@@ -92,7 +98,8 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 		// The agent's turn opens no screen but the merge of a published change, and
 		// link_pr whoever's turn it is (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章:
 		// nothing is sent, no code is touched).
-		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) && !links[c.ID] {
+		// Nor does the turn keep align_base closed: nothing is sent by it either.
+		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) && !links[c.ID] && !moved[c.ID] {
 			out.NotYourTurn = append(out.NotYourTurn, headOf(c))
 			continue
 		}
@@ -100,7 +107,13 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			out.More++
 			continue
 		}
-		for _, kind := range kindsOf(c, edits[c.ID], links[c.ID]) {
+		kinds := kindsOf(c, edits[c.ID], links[c.ID])
+		if moved[c.ID] {
+			// The base GitHub changed: no other screen opens until it is aligned (prOpen), so
+			// align_base is the one shown.
+			kinds = []string{readmodel.ScreenAlignBase}
+		}
+		for _, kind := range kinds {
 			s, err := p.webScreen(ctx, by, c.ID, kind)
 			if err != nil {
 				return out, err

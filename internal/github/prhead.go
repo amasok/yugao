@@ -27,6 +27,9 @@ type PullRequestHead struct {
 	HeadOID    string
 	Commits    []HeadCommit
 	Total      int // the pull request's commits in all
+	// Stack is GitHub's stack it is in, as GitHub gave it (the zero value: none; not
+	// checked here).
+	Stack PullStack
 }
 
 // HeadCommit is one of a pull request's commits: its oid, headline (terminal-safe, at
@@ -43,6 +46,7 @@ const pullRequestHeadQuery = `query FastForwardHead($o: String!, $n: String!, $n
   repository(owner: $o, name: $n) {
     pullRequest(number: $num) {
       state headRefName headRefOid
+      ` + stackFields + `
       headRepository { nameWithOwner }
       commits(last: 100) { totalCount nodes { commit { oid messageHeadline author { user { login } } } } }
     }
@@ -67,9 +71,10 @@ func (c *Client) PullRequestHead(ctx context.Context, owner, name string, number
 	var d struct {
 		Repo *struct {
 			PR *struct {
-				State    string `json:"state"`
-				HeadRef  string `json:"headRefName"`
-				HeadOID  string `json:"headRefOid"`
+				State   string `json:"state"`
+				HeadRef string `json:"headRefName"`
+				HeadOID string `json:"headRefOid"`
+				stackJSON
 				HeadRepo *struct {
 					NameWithOwner string `json:"nameWithOwner"`
 				} `json:"headRepository"`
@@ -118,7 +123,7 @@ func (c *Client) PullRequestHead(ctx context.Context, owner, name string, number
 	if len(pr.Commits.Nodes) > MaxHeadCommits || pr.Commits.Total < len(pr.Commits.Nodes) {
 		return out, bad("commits")
 	}
-	out = PullRequestHead{State: pr.State, HeadBranch: pr.HeadRef, HeadOID: pr.HeadOID, Total: pr.Commits.Total,
+	out = PullRequestHead{State: pr.State, HeadBranch: pr.HeadRef, HeadOID: pr.HeadOID, Total: pr.Commits.Total, Stack: pr.pullStack(),
 		Commits: make([]HeadCommit, 0, len(pr.Commits.Nodes))}
 	for _, n := range pr.Commits.Nodes {
 		if !validOID(n.Commit.OID) {

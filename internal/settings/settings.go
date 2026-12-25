@@ -50,7 +50,7 @@ type Config struct {
 	// config.toml can be written by someone else, or when the way to it cannot be checked.
 	MCPReposRefused string `toml:"-"`
 	// Store is [store]: how the stores of an older yugao are migrated (#377,
-	// openspec/changes/store-auto-migrate design.md 2 章).
+	// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2 章).
 	Store StoreConfig `toml:"store"`
 	// StoreMigrateRefused says why [store] migrate = "auto" is not taken ("" when it is, or
 	// is not set): internal/config sets it, and makes Store.Migrate "ask", when config.toml

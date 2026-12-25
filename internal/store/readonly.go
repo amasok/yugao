@@ -171,7 +171,8 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes":     {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane"},
+	"changes": {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane",
+		"base_oid", "under_oid", "under_rewritten", "stack_number", "stack_position", "stack_size", "created_at", "head_repo"},
 	"change_refs": {"change_id", "key", "value", "written_by"},
 	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by",
 		"path", "line", "cur_path", "cur_line", "proposed_at", "question"},
@@ -181,10 +182,11 @@ var crossColumns = map[string][]string{
 	"outbox":       {"id", "change_id", "approval_id", "approval_kind", "kind", "payload", "state", "created_at", "updated_at"},
 	// How the cleanup after a merge went (crossMerged).
 	"merge_cleanups": {"change_id", "approval_id", "step", "state", "reason", "owner", "lease_until", "updated_at"},
-	"pr_snapshots":   {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author", "reviewers"},
-	"rounds":         {"change_id", "number", "handed_off_at", "closed_by"},
-	"pr_edits":       {"change_id"},
-	"gh_replies":     {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
+	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author", "reviewers",
+		"base_branch", "merge_state"},
+	"rounds":     {"change_id", "number", "handed_off_at", "closed_by"},
+	"pr_edits":   {"change_id"},
+	"gh_replies": {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
 	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
 		"updated_at", "created_by"},
 	// The conversation's marks (conversationMarks): no body is read.
@@ -264,7 +266,7 @@ func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.Cro
 
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
   `+txt("title", "?1")+`, `+txt("turn", "16")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END, `+txt("state", "16")+`,
-  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`, `+txt("lane", "128")+`
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`, `+txt("lane", "128")+`, `+layerCols("")+`
 FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
 	if err != nil {
 		return out, err
@@ -272,10 +274,12 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	for rows.Next() {
 		var c review.CrossChange
 		var updated, lane string
-		if err := rows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated, &lane); err != nil {
+		var l layerScan
+		if err := rows.Scan(append([]any{&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated, &lane}, l.dest()...)...); err != nil {
 			rows.Close()
 			return out, err
 		}
+		c.Layer = l.layer()
 		c.UpdatedAt, c.Lane = parseTime(updated), review.LaneOf(lane)
 		c.Head, c.Base, c.Title = cutRunes(c.Head, maxCrossText), cutRunes(c.Base, maxCrossText), cutRunes(c.Title, maxCrossText)
 		out.Changes = append(out.Changes, c)
@@ -335,7 +339,11 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
   (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold'),
   `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`,
-  `+txt("c.updated_at", "64")+`, `+txt("c.lane", "128")+`
+  `+txt("c.updated_at", "64")+`, `+txt("c.lane", "128")+`,
+  `+txt("c.head_branch", "?2")+`, `+txt("c.base_branch", "?2")+`, `+txt("s.base_branch", "?2")+`, ifnull(c.head_repo, '') <> '',
+  `+txt("s.review_decision", "32")+`,
+  CASE WHEN json_valid(s.checks) THEN `+txt("json_extract(s.checks, '$.state')", "32")+` ELSE '' END,
+  `+txt("s.merge_state", "32")+`, `+layerCols("c.")+`
 FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
 WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
 	if err != nil {
@@ -346,11 +354,16 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		var id string
 		var awaiting int64
 		var t review.CrossTheirs
-		var updated, lane string
-		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated, &lane); err != nil {
+		var updated, lane, mergeState string
+		var l layerScan
+		if err := trows.Scan(append([]any{&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated, &lane,
+			&t.HeadBranch, &t.Base, &t.PRBase, &t.Fork, &t.ReviewDecision, &t.Checks, &mergeState}, l.dest()...)...); err != nil {
 			trows.Close()
 			return out, err
 		}
+		t.Layer, t.Awaiting = l.layer(), awaiting
+		t.Layer.MergeState = mergeState
+		t.HeadBranch, t.Base, t.PRBase = cutRunes(t.HeadBranch, maxCrossText), cutRunes(t.Base, maxCrossText), cutRunes(t.PRBase, maxCrossText)
 		t.UpdatedAt, t.Lane = parseTime(updated), review.LaneOf(lane)
 		t.Title = cutRunes(t.Title, maxCrossText)
 		// A number twice (a store whose unique index was dropped) keeps its first, the
@@ -582,6 +595,41 @@ func crossRefsFill(ctx context.Context, q querier, lists ...[]review.CrossChange
 	return nil
 }
 
+// layerCols are the columns of changes (with prefix p) a review.CrossLayer is read of,
+// cut and of their types in the SQL; layerScan takes them.
+func layerCols(p string) string {
+	num := func(col string) string {
+		return "CASE WHEN typeof(" + p + col + ") = 'integer' THEN " + p + col + " ELSE 0 END"
+	}
+	return txt(p+"head_oid", "64") + ", " + txt(p+"base_oid", "64") + ", " + txt(p+"under_oid", "64") + ", " +
+		num("stack_number") + ", " + num("stack_position") + ", " + num("stack_size") + ", " + txt(p+"created_at", "64") +
+		", CASE WHEN typeof(" + p + "under_rewritten) = 'integer' AND " + p + "under_rewritten = 1 THEN 1 ELSE 0 END"
+}
+
+type layerScan struct {
+	head, base, under      string
+	number, position, size int64
+	created                string
+	rewritten              bool
+}
+
+func (l *layerScan) dest() []any {
+	return []any{&l.head, &l.base, &l.under, &l.number, &l.position, &l.size, &l.created, &l.rewritten}
+}
+
+// layer is what was read: an oid or a stack not of its form is none.
+func (l *layerScan) layer() review.CrossLayer {
+	oid := func(s string) string {
+		if review.ValidOID(s) {
+			return s
+		}
+		return ""
+	}
+	return review.CrossLayer{HeadOID: oid(l.head), BaseOID: oid(l.base), UnderOID: oid(l.under),
+		UnderRewritten: l.rewritten && oid(l.under) != "",
+		Stack:          stackRef(l.number, l.position, l.size), CreatedAt: parseTime(l.created)}
+}
+
 // hasColumns is ErrShape unless table is a plain table with cols.
 func hasColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) error {
 	var n int
@@ -670,8 +718,9 @@ FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DE
 	err = tx.QueryRowContext(ctx, `SELECT `+txt("state", "16")+`, substr(CAST(review_decision AS TEXT), 1, 32),
   CASE WHEN json_valid(checks) THEN substr(CAST(json_extract(checks, '$.state') AS TEXT), 1, 32) END,
   substr(CAST(synced_at AS TEXT), 1, 64), `+txt("head_oid", "64")+`,
-  (SELECT `+txt("c.head_oid", "64")+` FROM changes c WHERE c.id = pr_snapshots.change_id), `+txt("base_branch", "256")+`
-FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced, &c.PRHeadOID, &c.HeadOID, &c.PRBase)
+  (SELECT `+txt("c.head_oid", "64")+` FROM changes c WHERE c.id = pr_snapshots.change_id), `+txt("base_branch", "256")+`,
+  `+txt("merge_state", "32")+`
+FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced, &c.PRHeadOID, &c.HeadOID, &c.PRBase, &c.Layer.MergeState)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

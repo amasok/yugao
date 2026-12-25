@@ -182,7 +182,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// design.md 3.1).
 	theme.inputKeys = inputKeys
 	notes := startNotes(lang, cfg, inputKeys)
-	// [store] migrate = "auto" (#377, openspec/changes/store-auto-migrate design.md 2 章):
+	// [store] migrate = "auto" (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2 章):
 	// the first view migrates the stores of an older yugao, only when the setting may be
 	// used and this is a release's build. Why it is not is one of the notes.
 	auto, refused := wire.StoreAutoMigrate(ctx, dir, cfg, releaseBuild(), wire.WithEnv(e))

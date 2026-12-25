@@ -9,7 +9,7 @@
 // and never kept, put in a message, a path or git's arguments, nor written to the log. What
 // goes out are the read models (through termsafe), the local diff's files and lines for the
 // extension's panel to choose a line in (files and lines: through termsafe, within bounds,
-// kept nowhere; openspec/changes/chrome-ask-panel-lines design-safety.md) and fixed kinds of
+// kept nowhere; openspec/changes/archive/2026-12-25-chrome-ask-panel-lines design-safety.md) and fixed kinds of
 // refusal: no error's own words, no place on this computer but the paths inside a repository.
 package chromehost
 

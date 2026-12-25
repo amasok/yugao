@@ -189,6 +189,36 @@ func stdioTerminal() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }
 
+// storeMigrateGate is what lets `yugao repos migrate` go ahead (#377,
+// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章): the settings' [store] migrate =
+// "auto" when it may be used (wire.StoreAutoMigrate, as `yugao tui` asks it: a release's
+// build, a config.toml of the user's alone, outside every registered repository and the
+// one yugao runs in), else a terminal to ask on. Settings that cannot be read allow
+// nothing, and why is said.
+func storeMigrateGate(e env.Env) cli.StoreMigrateGate {
+	return cli.StoreMigrateGate{
+		Auto: func(ctx context.Context) (bool, string) {
+			cfg, err := config.Load(e)
+			if err != nil {
+				return false, noticeText(i18n.Default(), err)
+			}
+			dir, err := os.Getwd()
+			if err != nil {
+				return false, noticeText(i18n.Default(), err)
+			}
+			return wire.StoreAutoMigrate(ctx, dir, cfg, releaseBuild(), wire.WithEnv(e))
+		},
+		// The question is written to the standard error beside --json's output.
+		Terminal: func(asJSON bool) bool {
+			asked := os.Stdout
+			if asJSON {
+				asked = os.Stderr
+			}
+			return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(asked.Fd())
+		},
+	}
+}
+
 // openApprovalList is the list of approvals of the current directory: the registered
 // repositories outside a repository, the one repository inside; their stores only read
 // (openspec/changes/archive/2026-12-14-approval-list design.md 1・3 章).
@@ -290,7 +320,7 @@ func newRootEnv(out, errOut io.Writer, e env.Env) *cobra.Command {
 	root.AddCommand(cli.Commands(openServices(e))...)
 	root.AddCommand(cli.StatusCommand(openStatus(e)))
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
-	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
+	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal, storeMigrateGate(e)))
 	cli.AddApprovalList(root, openApprovalList(e))
 	cli.AddApprovalGroup(root, openServices(e))
 	root.AddCommand(cli.EventsCommandWithReviews(openEvents(e), openEventsReviews(e)))

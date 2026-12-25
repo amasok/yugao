@@ -405,6 +405,9 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 		// The author pushed: the new head is fetched and the threads moved to it first
 		// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2.1).
 		c = s.followTheirs(ctx, by, c, m, read, run.fetched, &pre)
+		// The lower layer's head is recorded though the head did not move (stacked-prs
+		// design.md 3.1): a pull request taken in is not refreshed until its author pushes.
+		s.recordUnder(ctx, c.ID)
 	}
 	res, err := s.write(ctx, by, c, link, read, run)
 	res.Warnings = append(pre.Warnings, res.Warnings...)
@@ -642,6 +645,13 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	}
 	if err := s.writeOps(tx, plan.after); err != nil {
 		return res, err
+	}
+	// GitHub's stack as this reading gave it (openspec/changes/stacked-prs design.md 3.1).
+	if read.Stack != c.Stack {
+		if err := tx.SetChangeStack(c.ID, read.Stack); err != nil {
+			return res, err
+		}
+		plan.change.Stack = read.Stack
 	}
 	v, err := loadView(tx, plan.change)
 	if err != nil {

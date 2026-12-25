@@ -201,6 +201,7 @@ type PullRequest struct {
 	AuthorID    string // "" when the author's account is gone
 	AuthorLogin string
 	CreatedAt   time.Time
+	Stack       PullStack // GitHub's stack it is in (the zero value: none; not checked here)
 }
 
 // FoundPullRequests is what a look found, with the viewer of the token (to compare the
@@ -227,6 +228,7 @@ const findPullRequestsQuery = `query FindPullRequests($o: String!, $n: String!, 
       pageInfo { hasPreviousPage }
       nodes {
         id number url state title body createdAt baseRefName headRefName isCrossRepository
+        ` + stackFields + `
         author { login ... on User { id } ... on Bot { id } }
       }
     }
@@ -268,7 +270,8 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 					Base      string    `json:"baseRefName"`
 					Head      string    `json:"headRefName"`
 					Cross     bool      `json:"isCrossRepository"`
-					Author    *struct {
+					stackJSON
+					Author *struct {
 						ID    string `json:"id"`
 						Login string `json:"login"`
 					} `json:"author"`
@@ -302,7 +305,8 @@ func (c *Client) FindPullRequests(ctx context.Context, owner, name, head, base s
 			return FoundPullRequests{}, &APIError{Status: http.StatusOK, Message: "a pull request found is not of its form"}
 		}
 		pr := PullRequest{ID: n.ID, Number: n.Number, URL: n.URL, State: n.State, Base: n.Base, Head: n.Head,
-			Title: termsafe.String(n.Title), Body: termsafe.String(n.Body), CreatedAt: n.CreatedAt}
+			Title: termsafe.String(n.Title), Body: termsafe.String(n.Body), CreatedAt: n.CreatedAt,
+			Stack: n.pullStack()}
 		if n.Author != nil {
 			if ValidNodeID(n.Author.ID) {
 				pr.AuthorID = n.Author.ID

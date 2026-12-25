@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on [store] migrate = "auto" (#377, openspec/changes/store-auto-migrate design.md
+// Attacks on [store] migrate = "auto" (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md
 // 3・5 章): what a registered repository can be turned into after it was registered, a
 // migration that fails, and the places the setting must not be taken from.
 
@@ -111,7 +111,8 @@ func TestAttackMigrateStoreFailsOnce(t *testing.T) {
 	t.Parallel()
 	m := oldStores(t, 1)[0]
 	old := StoreVersion() - 1
-	// The newest migration makes this table: it is there already.
+	// The newest migration makes this table: it is there already. (A migration added after
+	// it has to name what that one makes here.)
 	m.sql(t, "CREATE TABLE pr_artifacts (x)")
 	cs := crossOf(t, tenv(t))
 	got := cs.MigrateStore(ctx, m.dir, old)

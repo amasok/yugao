@@ -117,6 +117,8 @@ var parity = []parityRow{
 		why: "MCP: only the user changes the registration (design-cli.md 1.1); the places of the worktrees (several for a bare repository) are written by the TUI and the CLI only, never by MCP, whose guard trusts them (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章)"},
 	{useCase: "fetch a repository with ghq get", cli: "repos get", tui: "enter on a row not on this computer (cross screen)",
 		why: "MCP: only the user fetches (design-cli.md 1.1)"},
+	{useCase: "migrate the stores of an older yugao", cli: "repos migrate", tui: "enter → y on a row of an older store, or on opening with [store] migrate = \"auto\" (cross screen)",
+		why: "MCP: only the user migrates a store, on a terminal or by the settings an agent cannot write (openspec/changes/archive/2026-12-25-store-auto-migrate design.md 5.2)"},
 	{useCase: "ask an agent about a change", cli: "review ask", tui: "A (overview, diff, thread)",
 		why: "MCP: the MCP client is the agent itself; the CLI only prints the text to pass to one"},
 	// Not a row: the unread words and the wait for the agent's answer (#246, ✉N ⏳ and the

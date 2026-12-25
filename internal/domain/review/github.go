@@ -455,6 +455,8 @@ type OpenPR struct {
 	Head, Base  string
 	AuthorLogin string // "" when not of a login's form
 	ByViewer    bool   // made by the token's account
+	// Stack is GitHub's stack it is in (zero: none; stack.go).
+	Stack StackRef
 }
 
 // PRRead is what one sync read of a pull request, every value checked (2.3). The
@@ -463,7 +465,10 @@ type PRRead struct {
 	ReadAt time.Time
 	// LocalStart is this computer's time when the reading began (memory only, set by the
 	// sync): what was written here after it may not be in the reading.
-	LocalStart   time.Time
+	LocalStart time.Time
+	// Stack is GitHub's stack the pull request is in (zero: none): the sync writes it on
+	// the change (openspec/changes/stacked-prs design.md 3.1).
+	Stack        StackRef
 	Snapshot     PRSnapshot // without ChangeID and SyncedAt
 	Threads      []GHThreadRead
 	Conversation []GHCommentRead // the PR's comments and the reviews with a body, oldest first

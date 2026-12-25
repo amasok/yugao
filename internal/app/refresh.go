@@ -73,6 +73,11 @@ func (d *deps) refreshTo(ctx context.Context, by actor.Actor, id review.ChangeID
 			return nil, err
 		}
 		if !p.write {
+			if p.under.dirty() {
+				// Only the lower layer's head moved. A value read off the store and git:
+				// when it cannot be written now, the next refresh writes it.
+				_ = d.store.Update(ctx, func(tx Tx) error { return p.under.write(tx, id, p.from.HeadOID) })
+			}
 			if !p.read {
 				return nil, nil
 			}
@@ -115,15 +120,177 @@ type headPlan struct {
 	// write): the TUI writes it again in its write transaction, a screen that writes
 	// nothing lays it over the links it reads (linkPlan.overlay).
 	links *linkPlan
+	// under is what the refresh would leave of the lower layer's head (underPlan).
+	under underPlanned
 }
 
 // on is change c with the head and merge-base p would write (c itself when p writes
 // nothing): what a screen that does not write reads the change as.
 func (p *headPlan) on(c review.Change) review.Change {
-	if p != nil && p.write && p.id == c.ID {
-		c.HeadOID, c.BaseOID = p.head, p.base
+	if p != nil && p.id == c.ID {
+		if p.write {
+			c.HeadOID, c.BaseOID = p.head, p.base
+		}
+		if p.under.set {
+			c.UnderOID, c.UnderRewritten = p.under.under, p.under.rewritten
+		}
 	}
 	return c
+}
+
+// underPlanned is what a refresh leaves of the lower layer's head a change records
+// (openspec/changes/stacked-prs design.md 3.1): under and whether the lower layer was
+// rewritten away from it, set when either is another than the change has; and uppers,
+// the changes stacked on this one whose mark of rewritten the change's new head changes.
+type underPlanned struct {
+	under     string
+	rewritten bool
+	set       bool
+	uppers    []upperMark
+}
+
+type upperMark struct {
+	id        review.ChangeID
+	under     string
+	rewritten bool
+}
+
+func (u underPlanned) dirty() bool { return u.set || len(u.uppers) > 0 }
+
+// write writes u for change id, whose head is head, in tx.
+func (u underPlanned) write(tx Tx, id review.ChangeID, head string) error {
+	if u.set {
+		ok, err := tx.SetChangeUnder(id, head, u.under)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := tx.SetUnderRewritten(id, u.under, u.rewritten); err != nil {
+				return err
+			}
+		}
+	}
+	for _, up := range u.uppers {
+		if err := tx.SetUnderRewritten(up.id, up.under, up.rewritten); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// underPlan is what a refresh of change c that read head and the merge-base base leaves
+// of the lower layer's head (design.md 3.1). With a lower layer (a live change of this
+// store whose head branch is c's base) whose head is in c's history, it is that head;
+// else what c has stays, marked rewritten when the lower layer's history has it no more.
+// With none, what c has is emptied when c's history no longer has it (c was stacked
+// again) or the base has it (it went into the trunk as it was); a base that is also the
+// branch of a change closed here may be a lower layer merged and not yet changed for the
+// trunk, so there only the first empties it. The changes stacked on c are marked by c's
+// new head the same way. What git cannot tell (a commit not here) changes nothing.
+func underPlan(ctx context.Context, st ReadStore, git Git, c review.Change, head, base string) underPlanned {
+	keep := underPlanned{under: c.UnderOID, rewritten: c.UnderRewritten}
+	var lower review.Change
+	var live, was bool
+	var uppers []review.Change
+	err := st.View(ctx, func(tx ReadTx) error {
+		cs, err := tx.ChangesByHead(c.BaseBranch)
+		if err != nil {
+			return err
+		}
+		for _, x := range cs {
+			if x.ID == c.ID || x.HeadRepo != "" {
+				continue
+			}
+			if x.State == review.StateClosed {
+				was = true
+				continue
+			}
+			// One's own before another person's of the same branch name.
+			if !live || (lower.IsTheirs() && !x.IsTheirs()) {
+				lower, live = x, true
+			}
+		}
+		if c.HeadRepo != "" {
+			return nil
+		}
+		all, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, x := range all {
+			if x.ID != c.ID && x.State != review.StateClosed && x.BaseBranch == c.HeadBranch && x.UnderOID != "" {
+				uppers = append(uppers, x)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return keep
+	}
+	// gone reports whether tip's history has oid no more (was: what is known when git
+	// cannot tell).
+	gone := func(oid, tip string, was bool) bool {
+		if oid == tip {
+			return false
+		}
+		in, err := git.IsAncestor(ctx, oid, tip)
+		if err != nil {
+			return was
+		}
+		return !in
+	}
+	out := keep
+	switch {
+	case live:
+		if !review.ValidOID(lower.HeadOID) {
+			break
+		}
+		if in, err := git.IsAncestor(ctx, lower.HeadOID, head); err == nil && in {
+			out.under = lower.HeadOID
+		}
+		out.rewritten = out.under != "" && gone(out.under, lower.HeadOID, out.under == c.UnderOID && c.UnderRewritten)
+	case out.under != "":
+		out.rewritten = false
+		in, err := git.IsAncestor(ctx, out.under, head)
+		if err != nil {
+			break
+		}
+		if !in {
+			out.under = ""
+			break
+		}
+		if was {
+			break
+		}
+		if landed, err := git.IsAncestor(ctx, out.under, base); err == nil && landed {
+			out.under = ""
+		}
+	}
+	out.set = out.under != c.UnderOID || out.rewritten != c.UnderRewritten
+	for _, x := range uppers {
+		if r := gone(x.UnderOID, head, x.UnderRewritten); r != x.UnderRewritten {
+			out.uppers = append(out.uppers, upperMark{id: x.ID, under: x.UnderOID, rewritten: r})
+		}
+	}
+	return out
+}
+
+// recordUnder writes what underPlan leaves for change id as the store has it, its head
+// not read again: for a change just made, and for another person's pull request whose
+// head did not move. A value read off the store and git: a failure is left to the next
+// refresh.
+func (d *deps) recordUnder(ctx context.Context, id review.ChangeID) {
+	var c review.Change
+	if err := d.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		c, err = tx.Change(id)
+		return err
+	}); err != nil || c.State == review.StateClosed {
+		return
+	}
+	if u := underPlan(ctx, d.store, d.git, c, c.HeadOID, c.BaseOID); u.dirty() {
+		_ = d.store.Update(ctx, func(tx Tx) error { return u.write(tx, id, c.HeadOID) })
+	}
 }
 
 // linksOf is the fix links of thread threadID as p would leave them.
@@ -139,6 +306,14 @@ func (p *headPlan) linksOf(threadID review.ThreadID, links []review.FixLink) []r
 // (openspec/changes/archive/2026-12-07-approval-show design.md 3.1). It reads the store and git only: it
 // writes nothing.
 func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id review.ChangeID, to *headTo) (*headPlan, error) {
+	return refreshPlanOn(ctx, st, git, remote, id, to, "")
+}
+
+// refreshPlanOn is refreshPlan with the merge-base of one's own change read against the
+// branch onBase in place of the base the change records ("": the change's): what aligning
+// the base to GitHub's would write (#367, align_base.go). onBase must have passed
+// CheckBranch.
+func refreshPlanOn(ctx context.Context, st ReadStore, git Git, remote string, id review.ChangeID, to *headTo, onBase string) (*headPlan, error) {
 	p := &headPlan{id: id, complete: true}
 	var ths []review.Thread
 	if err := st.View(ctx, func(tx ReadTx) error {
@@ -169,13 +344,21 @@ func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id r
 		if p.head, err = git.BranchOID(ctx, c.HeadBranch); err != nil {
 			return nil, err
 		}
-		if p.base, err = git.MergeBase(ctx, remote, c.BaseBranch, p.head); err != nil {
+		base := c.BaseBranch
+		if onBase != "" {
+			base = onBase
+		}
+		if p.base, err = git.MergeBase(ctx, remote, base, p.head); err != nil {
 			return nil, err
 		}
 		if p.commits, err = git.Log(ctx, p.base, p.head); err != nil {
 			return nil, err
 		}
 		p.refs, p.complete = review.TrailerRefs(p.commits, &p.w)
+	}
+	if onBase == "" {
+		// Aligning the base leaves the lower layer's head as it is (design-base.md 5 章).
+		p.under = underPlan(ctx, st, git, c, p.head, p.base)
 	}
 	if p.theirs && p.head == c.HeadOID && p.base == c.BaseOID {
 		return p, nil
@@ -219,55 +402,60 @@ func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id r
 // writeRefresh writes p (p.write): only over the head and merge-base p began from, else
 // errRetry (another writer moved them, or made a line thread, meanwhile).
 func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) error {
+	return d.store.Update(ctx, func(tx Tx) error { return p.apply(tx, by, d.now()) })
+}
+
+// apply is writeRefresh's work in tx at now (also a part of aligning the base, #367).
+func (p *headPlan) apply(tx Tx, by actor.Actor, now time.Time) error {
 	id, c := p.id, p.from
-	return d.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Change(id)
-		if err != nil {
-			return err
+	cur, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
+		return errRetry
+	}
+	if cur.State == review.StateClosed {
+		return nil
+	}
+	if ok, err := tx.SetChangeHead(review.HeadMove{ID: id, FromHead: c.HeadOID, Head: p.head, Base: p.base}, now); err != nil {
+		return err
+	} else if !ok {
+		return errRetry
+	}
+	if err := p.under.write(tx, id, p.head); err != nil {
+		return err
+	}
+	ths, err := tx.Threads(id)
+	if err != nil {
+		return err
+	}
+	for _, th := range ths {
+		// A GitHub thread's position and outdated are GitHub's: only the sync
+		// writes them (design.md 2.4 の 4).
+		if th.Anchor == nil || th.Outdated || th.IsGitHub() {
+			continue
 		}
-		if cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID {
-			return errRetry
+		pl, ok := p.moved[th.ID]
+		if !ok {
+			return errRetry // made while git was read
 		}
-		if cur.State == review.StateClosed {
-			return nil
-		}
-		now := d.now()
-		if ok, err := tx.SetChangeHead(review.HeadMove{ID: id, FromHead: c.HeadOID, Head: p.head, Base: p.base}, now); err != nil {
-			return err
-		} else if !ok {
-			return errRetry
-		}
-		ths, err := tx.Threads(id)
-		if err != nil {
-			return err
-		}
-		for _, th := range ths {
-			// A GitHub thread's position and outdated are GitHub's: only the sync
-			// writes them (design.md 2.4 の 4).
-			if th.Anchor == nil || th.Outdated || th.IsGitHub() {
-				continue
-			}
-			pl, ok := p.moved[th.ID]
-			if !ok {
-				return errRetry // made while git was read
-			}
-			if r, ok := p.touch[th.ID]; ok && r.checked != "" {
-				if err := tx.PutTouched(th.ID, r.touched, r.checked); err != nil {
-					return err
-				}
-			}
-			if !pl.place(&th) {
-				continue
-			}
-			if err := tx.UpdateThread(th); err != nil {
+		if r, ok := p.touch[th.ID]; ok && r.checked != "" {
+			if err := tx.PutTouched(th.ID, r.touched, r.checked); err != nil {
 				return err
 			}
 		}
-		if p.theirs {
-			return nil
+		if !pl.place(&th) {
+			continue
 		}
-		return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
-	})
+		if err := tx.UpdateThread(th); err != nil {
+			return err
+		}
+	}
+	if p.theirs {
+		return nil
+	}
+	return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
 }
 
 // touchLocal checks the commits of change id's local line threads (ths) that are not

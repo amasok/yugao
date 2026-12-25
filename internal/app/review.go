@@ -32,8 +32,13 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 	if err != nil {
 		return review.Change{}, err
 	}
-	err = r.store.Update(ctx, func(tx Tx) error { return insertStart(tx, c, meta) })
-	return c, err
+	if err = r.store.Update(ctx, func(tx Tx) error { return insertStart(tx, c, meta) }); err != nil {
+		return c, err
+	}
+	// A change started on another's branch records that layer's head from the start
+	// (openspec/changes/stacked-prs design.md 3.1).
+	r.recordUnder(ctx, c.ID)
+	return c, nil
 }
 
 // prepareStart checks in and reads git for a new change by by (outside any transaction):

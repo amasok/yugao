@@ -12,7 +12,7 @@ import (
 )
 
 // Breaking the panel's way to a line on real stores and git
-// (openspec/changes/chrome-ask-panel-lines).
+// (openspec/changes/archive/2026-12-25-chrome-ask-panel-lines).
 
 // panelOf asks files, and gives the pull request's fields with the diff's version, and the
 // files by their paths.

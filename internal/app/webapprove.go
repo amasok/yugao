@@ -122,6 +122,16 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 		}
 		return ChallengeItem{Change: pv.ChangeID, Kind: readmodel.ScreenLink, Fingerprint: pv.Fingerprint}, nil
 	}
+	// align_base has none either (#367): the same.
+	if pv, ok := preview.(readmodel.AlignBasePreview); ok {
+		if p.sync == nil {
+			return ChallengeItem{}, ErrLinkNoReader
+		}
+		if err := p.sync.alignStillOpens(ctx, by, pv); err != nil {
+			return ChallengeItem{}, err
+		}
+		return ChallengeItem{Change: pv.ChangeID, Kind: readmodel.ScreenAlignBase, Fingerprint: pv.Fingerprint}, nil
+	}
 	plan, err := p.planOf(ctx, preview)
 	if err != nil {
 		return ChallengeItem{}, err
@@ -353,6 +363,9 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview r
 	}
 	if pv, ok := preview.(readmodel.LinkPreview); ok {
 		return nil, p.approveLinkVerified(ctx, by, pv, proof, whole, scope)
+	}
+	if pv, ok := preview.(readmodel.AlignBasePreview); ok {
+		return nil, p.approveAlignVerified(ctx, by, pv, proof, whole, scope)
 	}
 	plan, err := p.planOf(ctx, preview)
 	if err != nil {

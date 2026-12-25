@@ -25,24 +25,24 @@
 
 ## 2. #367: `b` で base を合わせる (design-base.md 4・5 章、design-tui.md 8 章)
 
-- [ ] 2.1 `internal/domain/actor`: `OpApproveAlignBase` (ユーザーだけ)。`internal/domain/outbox` (か `review`): 指紋 (design-base.md 4 章の 3)
-- [ ] 2.2 `internal/app/align_base.go`: `PrepareAlignBase`・`ApproveAlignBase`。前の署名の確かめは `link_approve.go` の `linkVerified` と同じ確かめ、署名し直しは `linkApproval.apply` と同じ書き方。`under_oid` (段 3 のあとは) を書き換えない。ほかの人の PR の起点の作り直し (`theirs.go` の `followTheirs` の道)
-- [ ] 2.3 `internal/app/approval_kinds.go` の `screenKinds` に種類 (組: 不可、ブラウザ: 可)。`readmodel` に `AlignBasePreview` (`Screen` を満たす)
-- [ ] 2.4 TUI: `internal/tui/align_base.go` (`confirm_kinds.go` の表に足す)、`b` のキー (`dash.go` の `dashKey`・`overview.go`)、`key_table.go`・`help_text.go`。段 1 の文を「`b` で合わせる」に変える
-- [ ] 2.5 ブラウザ: マイグレーション (`web_approvals.kind` の CHECK に `align_base`。表の作り直し)、`internal/app/webscreens.go` (`webScreenOf`)・`webapprove.go`・`internal/webui/approve.go`
-- [ ] 2.6 テスト: design-base.md 6 章の残り (`lower_landed` の項は段 3 で足す)
+- [x] 2.1 `internal/domain/actor`: `OpApproveAlignBase` (ユーザーだけ)。`internal/domain/outbox` (か `review`): 指紋 (design-base.md 4 章の 3)
+- [x] 2.2 `internal/app/align_base.go`: `PrepareAlignBase`・`ApproveAlignBase`。前の署名の確かめは `link_approve.go` の `linkVerified` と同じ確かめ、署名し直しは `linkApproval.apply` と同じ書き方。`under_oid` (段 3 のあとは) を書き換えない。ほかの人の PR の起点の作り直し (`theirs.go` の `followTheirs` の道)
+- [x] 2.3 `internal/app/approval_kinds.go` の `screenKinds` に種類 (組: 不可、ブラウザ: 可)。`readmodel` に `AlignBasePreview` (`Screen` を満たす)
+- [x] 2.4 TUI: `internal/tui/align_base.go` (`confirm_kinds.go` の表に足す)、`b` のキー (`dash.go` の `dashKey`・`overview.go`)、`key_table.go`・`help_text.go`。段 1 の文を「`b` で合わせる」に変える
+- [x] 2.5 ブラウザ: マイグレーション (`web_approvals.kind` の CHECK に `align_base`。表の作り直し)、`internal/app/webscreens.go` (`webScreenOf`)・`webapprove.go`・`internal/webui/approve.go`
+- [x] 2.6 テスト: design-base.md 6 章の残り (`lower_landed` の項は段 3 で足す)
 
 終わり: カンプ (base) と照合済み。`ApproveAlignBase` の照合 (GitHub の base・head、前の署名、登録済みのリポジトリ、書き手) を 1 つずつ外すとテストが落ちる。
 
 ## 3. 重なりを読む (design.md 2・3 章、design-github.md 1.1)
 
-- [ ] 3.1 マイグレーション: `changes.under_oid`・`stack_number`・`stack_position`・`stack_size`
-- [ ] 3.2 一覧と取り込みの欄: `internal/github/others.go` の `pullFields` に `headRefOid`・`stack {number size baseRefName}`・`stackEntry {position}`、`prhead.go`・`pulls.go` の PR の読み込みにも。`domain/review` の `OtherPR` に head・base・fork かどうか・head の oid、`MinePR` に fork かどうか・head の oid、`PRRead`・`OpenPR` と合わせて `StackRef {Number, Position, Size}`。`readmodel/cross.go` の対応する型。値の検査 (枚数 20 まで・位置 ≦ 枚数)。偽の GitHub (`fakegithub/stacks.go`) に stack の表と欄
-- [ ] 3.3 `under_oid` と `Stale`: `internal/app/refresh.go` (`refreshPlan`)・`sync.go` の読み直しで design.md 3.1 の決まり (祖先の確かめは `gitrepo`)。わけ 5 つ。`trunk_moved` は、取り込みで読む PR の merge の状態から
-- [ ] 3.4 `internal/domain/review/stack.go`: つなぐ決まり (同じリポジトリ・fork でない・枝分かれの選び方・輪と 20 枚の上限)。ファイルにもプロセスにも触れない純粋な関数
-- [ ] 3.5 `internal/readmodel/stack.go`: `Stack`・`StackLayer`・`StackNext`・`StackPos` と「次」の順 (`fix_base` を含む)。`internal/app/stack.go`: 変更と一覧から組み立てる
-- [ ] 3.6 CLI: `internal/cli/status.go`・`review.go` の `--json` に `stack`、人向けに位置と「次」の 1 行ずつ。MCP: `get_review`・`get_status {reviews: true}`。`docs/cli.md`・`docs/mcp.md` (日英)
-- [ ] 3.7 テスト: 決まりの表 (3 枚・混ざったつなぎ目・セクションまたぎ・枝分かれ・fork・輪・merge 済みの段・絞り込み)。「次」の順 (GitHub の stack の `merge` は、段 8a まで「GitHub で」)。`under_oid` と `Stale` (下にコミットが入る・下が rebase される・下が squash で入る・前からある変更・土台が進む)。重なりの無い変更の JSON が変わらない。一覧の問い合わせの回数が増えない
+- [x] 3.1 マイグレーション: `changes.under_oid`・`stack_number`・`stack_position`・`stack_size`
+- [x] 3.2 一覧と取り込みの欄: `internal/github/others.go` の `pullFields` に `headRefOid`・`stack {number size baseRefName}`・`stackEntry {position}`、`prhead.go`・`pulls.go` の PR の読み込みにも。`domain/review` の `OtherPR` に head・base・fork かどうか・head の oid、`MinePR` に fork かどうか・head の oid、`PRRead`・`OpenPR` と合わせて `StackRef {Number, Position, Size}`。`readmodel/cross.go` の対応する型。値の検査 (枚数 20 まで・位置 ≦ 枚数)。偽の GitHub (`fakegithub/stacks.go`) に stack の表と欄
+- [x] 3.3 `under_oid` と `Stale`: `internal/app/refresh.go` (`refreshPlan`)・`sync.go` の読み直しで design.md 3.1 の決まり (祖先の確かめは `gitrepo`)。わけ 5 つ。`trunk_moved` は、取り込みで読む PR の merge の状態から
+- [x] 3.4 `internal/domain/review/stack.go`: つなぐ決まり (同じリポジトリ・fork でない・枝分かれの選び方・輪と 20 枚の上限)。ファイルにもプロセスにも触れない純粋な関数
+- [x] 3.5 `internal/readmodel/stack.go`: `Stack`・`StackLayer`・`StackNext`・`StackPos` と「次」の順 (`fix_base` を含む)。`internal/app/stack.go`: 変更と一覧から組み立てる
+- [x] 3.6 CLI: `internal/cli/status.go`・`review.go` の `--json` に `stack`、人向けに位置と「次」の 1 行ずつ。MCP: `get_review`・`get_status {reviews: true}`。`docs/cli.md`・`docs/mcp.md` (日英)
+- [x] 3.7 テスト: 決まりの表 (3 枚・混ざったつなぎ目・セクションまたぎ・枝分かれ・fork・輪・merge 済みの段・絞り込み)。「次」の順 (GitHub の stack の `merge` は、段 8a まで「GitHub で」)。`under_oid` と `Stale` (下にコミットが入る・下が rebase される・下が squash で入る・前からある変更・土台が進む)。重なりの無い変更の JSON が変わらない。一覧の問い合わせの回数が増えない
 
 終わり: CLI と MCP が、位置・段の一覧・「次」を同じ形で返す。画面は変わらない。
 

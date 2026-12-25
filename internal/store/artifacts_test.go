@@ -11,7 +11,7 @@ import (
 
 // artifactsMigration is the migration that makes pr_artifacts and pr_artifact_reads (its
 // number, from 1): the one place to change when the migrations are put in another order.
-const artifactsMigration = 36
+const artifactsMigration = 38
 
 func TestArtifactsMigrationMakesTheTables(t *testing.T) {
 	t.Parallel()

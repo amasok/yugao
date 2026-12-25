@@ -203,7 +203,7 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 	// The title and body as GitHub gave them (#166): the sync copies them, the rewrite's
 	// screen compares them; nothing shows them (archtest).
 	out := review.PRRead{Complete: got.Complete, RawTitle: pr.Title, RawBody: pr.Body, MergeCommit: pr.MergeCommit,
-		ViewerDBID: got.Viewer.DatabaseID}
+		ViewerDBID: got.Viewer.DatabaseID, Stack: stackOf(pr.Stack)}
 	s := &out.Snapshot
 	s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch = pr.Number, pr.ID, pr.State, pr.IsDraft, pr.HeadRefOID, pr.BaseRefName
 	s.ReviewDecision = enum(pr.ReviewDecision, "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED")
@@ -632,7 +632,7 @@ func (i *Importer) FindOpenPRs(ctx context.Context, owner, name, head, base stri
 			continue
 		}
 		o := review.OpenPR{NodeID: p.ID, Number: p.Number, URL: review.PullURL(owner, name, p.Number), Title: termsafe.String(p.Title),
-			Head: p.Head, Base: p.Base, ByViewer: p.AuthorID != "" && p.AuthorID == got.Viewer.ID}
+			Head: p.Head, Base: p.Base, ByViewer: p.AuthorID != "" && p.AuthorID == got.Viewer.ID, Stack: stackOf(p.Stack)}
 		if review.ValidLogin(p.AuthorLogin) {
 			o.AuthorLogin = p.AuthorLogin
 		}
@@ -660,7 +660,7 @@ func (i *Importer) OpenPRs(ctx context.Context, owner, name string) ([]review.Op
 		}
 		o := review.OpenPR{NodeID: p.ID, Number: p.Number, URL: review.PullURL(owner, name, p.Number),
 			Title: textfit.Clip(termsafe.String(p.Title), 256), Head: p.Head, Base: p.Base,
-			ByViewer: p.AuthorID != "" && p.AuthorID == got.Viewer.ID}
+			ByViewer: p.AuthorID != "" && p.AuthorID == got.Viewer.ID, Stack: stackOf(p.Stack)}
 		if review.ValidLogin(p.AuthorLogin) {
 			o.AuthorLogin = p.AuthorLogin
 		}

@@ -9,7 +9,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check, CSP, diffPage, FILES } from './github.mjs';
+import { check, CSP, diffPage, FILES, hashOf } from './github.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const EXT = path.join(here, '..', '..', 'ext');
@@ -446,6 +446,11 @@ class Panel {
     await this.send('Input.insertText', { text });
   }
   value() { return this.eval(`document.querySelector('textarea')?.value`); }
+  // press is a key of the keyboard, to what has the focus.
+  async press(key) {
+    const code = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Escape: 27, Tab: 9 }[key];
+    for (const type of ['rawKeyDown', 'keyUp']) await this.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
+  }
   setValue(text) {
     return this.eval(`{ const t = document.querySelector('textarea'); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); }`);
   }
@@ -552,12 +557,22 @@ export class FakeHost {
     if (!pr) return { error: 'no_change' };
     if (typeof pr === 'string') return { error: pr };
     if (q.cmd === 'talks') return { result: talksOf(pr) };
-    if (q.cmd === 'check') return { result: { places: q.places.map(p => check(this.files, p)) } };
+    const v = versionOf(pr);
+    if (q.cmd === 'check') return { result: { places: q.places.map(p => check(this.files, p)).map(c => c.refused ? c : { ...c, head_oid: v.head_oid }) } };
+    if (q.cmd === 'files') return { result: { ...v, files: this.files.map(([path, rows, more]) => listed(path, rows, more)), ...pr.listed } };
+    if (q.cmd === 'lines') {
+      if (q.base_oid !== v.base_oid || q.head_oid !== v.head_oid) return { error: 'moved' };
+      const file = this.files.find(([path]) => hashOf(path) === q.hash);
+      if (!file) return { error: 'path' };
+      const all = file[1].filter(([k]) => '@ -+'.includes(k)), to = q.from + (this.page ?? 2000);
+      return { result: { ...v, hash: q.hash, from: q.from, ...(to < all.length && { next: to }), lines: all.slice(q.from, to).map(lineOf) } };
+    }
     const sent = Object.entries(pr.items).find(([, items]) => items.some(x => x.mark && x.mark === q.mark));
     if (q.cmd === 'ask') {
-      const at = check(this.files, q.place);
+      // The panel's form: no lines of a page, and the version of the diff the line was chosen in.
+      const at = q.base_oid === undefined ? check(this.files, q.place) : chosen(this.files, q, v);
       if (at.refused) return { error: at.refused };
-      if (at.head_oid !== q.head_oid) return { error: 'moved' };
+      if (v.head_oid !== q.head_oid) return { error: 'moved' };
       const thread = sent?.[0] ?? `th_new${++words}`;
       pr.places[thread] ??= { path: at.path, line: q.place.line, side: q.place.side, hash: q.place.hash, local: true };
       return { result: { thread, message: this.say(q.repo, q.pr, thread, 'user:chrome', q.body, q.mark) } };
@@ -598,6 +613,26 @@ export function word(author, body, minutesAgo = 0, more = {}) {
   return { id: `msg_${++words}`, kind: 'say', author, author_kind: author.split(':')[0], body, at: new Date(Date.now() - minutesAgo * 60000).toISOString(), ...more };
 }
 
+// versionOf is the version of pr's diff here (base, head: set by a test that moves it on).
+const versionOf = pr => ({ base_oid: pr.base ?? 'b'.repeat(40), head_oid: pr.head ?? 'c'.repeat(40) });
+
+// listed is a file of the diff as the host's files gives it (more: what a test says of it).
+const listed = (path, rows, more) => ({ hash: hashOf(path), path, status: 'modified', additions: rows.filter(([k]) => k === '+').length,
+  deletions: rows.filter(([k]) => k === '-').length, lines: rows.some(([k]) => k === '@'), ...more });
+
+// lineOf is a row of the diff as the host's lines gives it. A text over 4 KiB is cut.
+const lineOf = ([k, old, now, text]) => k === '@' ? { hunk: text }
+  : { ...(k !== '+' && { old }), ...(k !== '-' && { new: now }), text: text.slice(0, 4096), ...(text.length > 4096 && { cut: true }) };
+
+// chosen is the host's comparison of a line chosen in the panel: by the version, not by lines.
+function chosen(files, q, v) {
+  if (q.place.rows !== undefined) return { refused: 'bad_request' };
+  if (q.base_oid !== v.base_oid || q.head_oid !== v.head_oid) return { refused: 'moved' };
+  const file = files.find(([path]) => hashOf(path) === q.place.hash), left = q.place.side === 'L';
+  if (!file) return { refused: 'path' };
+  return file[1].some(([k, old, now]) => (k === ' ' || k === (left ? '-' : '+')) && (left ? old : now) === q.place.line) ? { path: file[0] } : { refused: 'outside' };
+}
+
 // talksOf is the list of pr ({theirs, read_only, watch, places: {thread: where it is}, items}),
 // as the host makes it.
 function talksOf(pr) {
@@ -608,6 +643,6 @@ function talksOf(pr) {
   };
   const all = Object.entries(pr.items).filter(([, items]) => items.length);
   const whole = all.find(([t]) => t === '');
-  return { theirs: !!pr.theirs, read_only: !!pr.read_only, watch: pr.watch ?? { state: 'watching', names: ['agent:mcp:claude-code'] },
+  return { theirs: !!pr.theirs, read_only: !!pr.read_only, ...versionOf(pr), watch: pr.watch ?? { state: 'watching', names: ['agent:mcp:claude-code'] },
     talks: all.filter(([t]) => t).map(([t, items]) => talk(t, items)), ...(whole && { whole: talk('', whole[1]) }) };
 }

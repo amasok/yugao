@@ -987,7 +987,42 @@ CREATE INDEX withdrawn_drafts_change ON withdrawn_drafts(change_id, withdrawn_at
 );
 CREATE INDEX withdraw_suggestions_change ON withdraw_suggestions(change_id);`,
 
-	// 36: the artifacts of a change's pull request as the sync copies them, and how the last
+	// 36: the browser's approval of taking the base GitHub changed as the change's (#367,
+	// openspec/changes/stacked-prs design-base.md 4 章). web_approvals is made again with
+	// align_base in its kind's CHECK: every row and column copied as it is (the passkey's
+	// results, the kinds and the fingerprints do not change). No table refers to it, and it
+	// has no index: no fkOff.
+	`CREATE TABLE web_approvals_v2 (
+  approval_id        TEXT PRIMARY KEY,
+  credential_id      TEXT NOT NULL,
+  challenge_input    TEXT NOT NULL,
+  client_data_json   TEXT NOT NULL,
+  authenticator_data TEXT NOT NULL,
+  signature          TEXT NOT NULL,
+  created_at         TEXT NOT NULL,
+  kind               TEXT NOT NULL DEFAULT 'outbox' CHECK (kind IN ('outbox','link_pr','align_base')),
+  fingerprint        TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64)
+);
+INSERT INTO web_approvals_v2 (approval_id, credential_id, challenge_input, client_data_json, authenticator_data, signature,
+  created_at, kind, fingerprint)
+SELECT approval_id, credential_id, challenge_input, client_data_json, authenticator_data, signature, created_at, kind, fingerprint
+FROM web_approvals;
+DROP TABLE web_approvals;
+ALTER TABLE web_approvals_v2 RENAME TO web_approvals;`,
+
+	// 37: what a change stacked on another keeps (openspec/changes/stacked-prs design.md
+	// 3.1): the lower layer's head last seen in its history ('' for none), whether the
+	// lower layer's history had that head no more when a refresh last looked (rewritten:
+	// what tells a rebase from commits added without asking git on reading), and GitHub's
+	// stack its pull request was in when last synced (0 for none). Only columns with a
+	// default: every row there stays as it is.
+	`ALTER TABLE changes ADD COLUMN under_oid TEXT NOT NULL DEFAULT '';
+ALTER TABLE changes ADD COLUMN under_rewritten INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_number INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE changes ADD COLUMN stack_size INTEGER NOT NULL DEFAULT 0;`,
+
+	// 38: the artifacts of a change's pull request as the sync copies them, and how the last
 	// reading of them ended (#387, openspec/changes/pr-artifacts design.md 3.1). body is cut
 	// at 65,536 bytes; body_sha is of the whole body as GitHub gave it. handed_mark is what
 	// the user handed to the agent (the name, type and body_sha then). viewer_id is the

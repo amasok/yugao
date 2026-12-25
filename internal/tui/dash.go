@@ -107,8 +107,8 @@ var (
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
 	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
-	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く",
-		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review")
+	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く  b base を合わせる (⚠ base が変わった行)",
+		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review  b align the base (a row with ⚠ base changed)")
 	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す  ctrl+r 読み直して並べ直す",
 		"             y copy the row's PR (acme/api#52)  Y copy its URL  ctrl+r read and sort again")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
@@ -383,6 +383,22 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			return c.dashOpenGroup(rows[cur])
 		}
 		return c.dashEnter(rows[cur])
+	case "b":
+		// The base GitHub changed (#367): the row's change opened with the screen to align
+		// it on top, as the overview's b opens it.
+		if len(rows) == 0 || rows[cur].IsGroup() {
+			return nil
+		}
+		if dashBaseMoved(c.lang, rows[cur]) == "" {
+			c.setStatus(tAlignNothing.In(c.lang))
+			return nil
+		}
+		c.enterThen = func(m *Model) tea.Cmd { return m.alignKey() }
+		cmd := c.dashEnterOn(rows[cur], tabOverview)
+		if cmd == nil {
+			c.enterThen = nil
+		}
+		return cmd
 	}
 	return nil
 }

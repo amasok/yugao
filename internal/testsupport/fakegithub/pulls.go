@@ -73,6 +73,8 @@ type PR struct {
 	CreatedAt   time.Time
 	// Cross: from a fork's branch of the same name.
 	Cross bool
+	// Stack is GitHub's stack it is in (stacks.go; nil: none).
+	Stack *Stack
 }
 
 // ServePulls answers Viewer, RepositoryID, CreatePullRequest and FindPullRequests for
@@ -285,9 +287,11 @@ func (p *Pulls) find(q Query) answer {
 		if pr.AuthorID != "" || pr.AuthorLogin != "" {
 			author = map[string]any{"id": pr.AuthorID, "login": pr.AuthorLogin}
 		}
-		match = append(match, map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL, "state": pr.State,
+		node := map[string]any{"id": pr.ID, "number": pr.Number, "url": pr.URL, "state": pr.State,
 			"title": pr.Title, "body": pr.Body, "createdAt": pr.CreatedAt.Format(time.RFC3339),
-			"baseRefName": pr.Base, "headRefName": pr.Head, "isCrossRepository": pr.Cross, "author": author})
+			"baseRefName": pr.Base, "headRefName": pr.Head, "isCrossRepository": pr.Cross, "author": author}
+		stackInto(node, pr.Stack)
+		match = append(match, node)
 	}
 	more := len(match) > 20
 	if more {
