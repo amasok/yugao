@@ -25,6 +25,33 @@ type MergeLayer struct {
 	Branch   string `json:"branch"`   // the head branch
 	HeadOID  string `json:"head_oid"` // the head approved
 	ChangeID string `json:"change_id"`
+	// Cleanup is what is removed of the layer's once every layer is merged (nil: nothing).
+	// The fast-forward of the base, once for all, goes with the last layer.
+	Cleanup *MergeCleanup `json:"cleanup,omitempty"`
+}
+
+// MergeOf is the merge o as the merge of change id's pull request alone, for what is done
+// for each once it is made (the cleanup): o's payload, or of a stack's the layer's part,
+// with the base its pull request had (the branch of the layer below) and nothing of the
+// stack. false: o does not merge that change.
+func MergeOf(o Op, id string) (MergePayload, bool) {
+	if o.Merge == nil {
+		return MergePayload{}, false
+	}
+	p := *o.Merge
+	if !p.IsStack() {
+		return p, o.ChangeID == id
+	}
+	base := p.BaseBranch
+	for _, l := range p.Layers {
+		if l.ChangeID == id {
+			p.Number, p.PRNodeID, p.Branch, p.HeadOID, p.BaseBranch, p.Cleanup = l.Number, l.PRNodeID, l.Branch, l.HeadOID, base, l.Cleanup
+			p.Stack, p.Layers = 0, nil
+			return p, true
+		}
+		base = l.Branch
+	}
+	return MergePayload{}, false
 }
 
 // IsStack reports whether p merges as a part of GitHub's stack.
@@ -35,7 +62,8 @@ var ErrBadLayers = i18n.Errorf(tBadLayers)
 
 // checkLayers is ErrBadLayers for a stack's merge that is not of its form: 1 to
 // MaxMergeLayers layers, no pull request, branch or change twice, the last the pull request
-// asked for and the change the operation is of. Nothing is cleaned up by one (段 8b).
+// asked for and the change the operation is of. What is cleaned up is each layer's, never
+// the whole's (ErrBadCleanup for one not of its form: CleanupsValid).
 func (p MergePayload) checkLayers(changeID string) error {
 	if !p.IsStack() {
 		return nil
@@ -56,10 +84,43 @@ func (p MergePayload) checkLayers(changeID string) error {
 			seen[k] = true
 		}
 	}
-	if p.Layers[n-1] != (MergeLayer{Number: p.Number, PRNodeID: p.PRNodeID, Branch: p.Branch, HeadOID: p.HeadOID, ChangeID: changeID}) {
+	top := p.Layers[n-1]
+	if top.Cleanup = nil; top != (MergeLayer{Number: p.Number, PRNodeID: p.PRNodeID, Branch: p.Branch, HeadOID: p.HeadOID, ChangeID: changeID}) {
 		return ErrBadLayers
 	}
 	return nil
+}
+
+// CleanupsValid reports whether what p cleans up is of its form (MergeCleanup.Valid): of a
+// stack's merge each layer's of its own branch, no worktree or local branch named by two,
+// and the base moved by the last layer's only.
+func (p MergePayload) CleanupsValid() bool {
+	if !p.IsStack() {
+		return p.Cleanup.Valid(p.Branch, p.BaseBranch)
+	}
+	if p.Cleanup != nil {
+		return false
+	}
+	paths := map[string]bool{}
+	for i, l := range p.Layers {
+		c := l.Cleanup
+		if c == nil {
+			continue
+		}
+		if !c.Valid(l.Branch, p.BaseBranch) || c.Base != nil && i != len(p.Layers)-1 {
+			return false
+		}
+		for _, t := range []*CleanupTree{c.Fix, c.Worktree} {
+			if t == nil {
+				continue
+			}
+			if paths[t.Path] {
+				return false
+			}
+			paths[t.Path] = true
+		}
+	}
+	return true
 }
 
 // ChangesOf are the changes o is of as its payload says: its own, or those of the layers it

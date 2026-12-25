@@ -1,6 +1,10 @@
 package readmodel
 
-import "github.com/amasok/yugao/internal/termsafe"
+import (
+	"slices"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 // MergePreview is what the confirmation screen to merge shows (openspec/changes/archive/
 // 2026-12-04-review-response design.md 5.5): GitHub's values as the sync made when it opened read
@@ -37,8 +41,26 @@ type MergePreview struct {
 	// nothing is). Never in JSON: it has local paths.
 	Cleanup *CleanupPlan `json:"-"`
 	// Stack is the merge of the layers of a GitHub stack (nil: of this pull request alone).
-	// The TUI's: approved there only.
+	// The TUI's and the page's of yugao web (WebChoices.Stack), never approval show's.
 	Stack *MergeStack `json:"-"`
+}
+
+// SetMerging has the n layers at the bottom go in, and what is cleaned up after them be
+// theirs. The stack and the plan are copied: those another preview has stay as they are.
+// false: n may not go in.
+func (p *MergePreview) SetMerging(n int) bool {
+	if p.Stack == nil || n < 1 || n > min(p.Stack.Max, len(p.Stack.Layers)) {
+		return false
+	}
+	s := *p.Stack
+	s.Merging = n
+	p.Stack = &s
+	if p.Cleanup != nil {
+		c := *p.Cleanup
+		c.Items, c.In = slices.Clone(c.Items), n
+		p.Cleanup = &c
+	}
+	return true
 }
 
 // MergeStack is the merge of a GitHub stack's layers from the bottom up

@@ -360,6 +360,9 @@ type Result struct {
 	// Pending: a reply sent at once went to the viewer's pending review all the same (GitHub
 	// adds a reply without a review's id to it): stacked, not seen by others until the Submit.
 	Pending bool `json:"pending,omitempty"`
+	// UnreadSince is since when GitHub, reached, gives no reading of what a waiting operation
+	// waits for (zero: it was read at the last look).
+	UnreadSince time.Time `json:"unread_since,omitzero"`
 }
 
 // Op is one operation of an approval.
@@ -577,15 +580,18 @@ func (o *Op) FoundSent(r Result, now time.Time) {
 }
 
 // Next is the operation of one approval to send now: the first, by seq, that is not
-// finished. nil when all are finished. The caller sends it only when it is pending.
+// finished. nil when all are finished. The caller sends it only when it is pending. The
+// deletion of a layer's branch held or failed does not keep the other layers' from being
+// sent: nothing of them waits for it (openspec/changes/stacked-prs design-github.md 3.5).
 func Next(ops []Op) *Op {
+	stuck := func(o *Op) bool { return o.Kind == KindDeleteBranch && (o.State == Held || o.State == Failed) }
 	var next *Op
 	for i := range ops {
 		o := &ops[i]
 		if o.State.Finished() {
 			continue
 		}
-		if next == nil || o.Seq < next.Seq {
+		if next == nil || stuck(next) && !stuck(o) || stuck(next) == stuck(o) && o.Seq < next.Seq {
 			next = o
 		}
 	}

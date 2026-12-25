@@ -269,14 +269,21 @@ func (t *ReadTx) readLayers(o *outbox.Op) error {
 
 // OpsOfChange are every operation of a change, in the order they were approved: its own,
 // and those of other changes it is a layer of (openspec/changes/stacked-prs design-github.md
-// 3.2). A row of outbox_layers the operation's payload does not say is none: rows written
-// from elsewhere bind no change to another's operation.
+// 3.2), with the deletions of the other layers' branches after it: an approval is seen, sent
+// and thrown away whole from each of its changes. A row of outbox_layers the operation's
+// payload does not say is none: rows written from elsewhere bind no change to another's
+// operation.
 func (t *ReadTx) OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error) {
 	ops, err := t.ops(`WHERE change_id = ?1 OR id IN (SELECT op_id FROM outbox_layers WHERE change_id = ?1)
+  OR kind = 'delete_branch' AND approval_id IN (SELECT o.approval_id FROM outbox_layers l JOIN outbox o ON o.id = l.op_id WHERE l.change_id = ?1)
   ORDER BY created_at, approval_id, seq`, string(changeID))
-	return slices.DeleteFunc(ops, func(o outbox.Op) bool {
-		return o.ChangeID != string(changeID) && !(outbox.LayersMatch(o) && slices.Contains(outbox.ChangesOf(o), string(changeID)))
-	}), err
+	of := map[string]bool{} // the approvals of the merges it is a layer of
+	for _, o := range ops {
+		if o.Kind == outbox.KindMerge && o.Merge != nil && o.Merge.IsStack() && outbox.LayersMatch(o) && slices.Contains(outbox.ChangesOf(o), string(changeID)) {
+			of[o.ApprovalID] = true
+		}
+	}
+	return slices.DeleteFunc(ops, func(o outbox.Op) bool { return o.ChangeID != string(changeID) && !of[o.ApprovalID] }), err
 }
 
 // OpsOfApproval are the operations of one approval, by seq.

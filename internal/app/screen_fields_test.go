@@ -332,7 +332,8 @@ func mergeRows() handlings {
 func cleanupRows() handlings {
 	const item = "Cleanup.Items[]"
 	return rowsOf(
-		rows(sent, "Cleanup- "+item+"- "+under(item, "Step Can On")),
+		rows(sent, "Cleanup- "+item+"- "+under(item, "Step Can On Layer")), // (of a layer, there being none: not chosen)
+		rows(told("of a stack's merge"), "Cleanup.In "+item+".Number"),
 		rows(told("the last step twice is one"), item+"+"),
 		rows(told("shown only"), "Cleanup.Unread "+under(item, "Shown None Why Names[]+ Names[]- Names[] URL MoreRuns Runs[]+ Runs[]- Ignored.Names[]+ Ignored.Names[]- Ignored.Names[] Ignored.TooMany")+" "+
 			under(item+".Runs[]", "Kind Name Value Hidden Scope Origin InRepo Usual Command Use")),

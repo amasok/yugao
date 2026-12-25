@@ -339,8 +339,10 @@ func approvedOps(t *testing.T) (out []Op, approvals []any) {
 
 	stack := merge
 	stack.Merge.Cleanup, stack.Merge.Number, stack.Merge.PRNodeID, stack.Merge.Stack = nil, 2, "PR_2", 40
-	stack.Merge.Layers = []MergeLayer{{Number: 1, PRNodeID: "PR_1", Branch: "feat/w", HeadOID: "aaa", ChangeID: "c_0"},
-		{Number: 2, PRNodeID: "PR_2", Branch: "feat/x", HeadOID: "bbb", ChangeID: "c_1"}}
+	stack.Merge.Layers = []MergeLayer{{Number: 1, PRNodeID: "PR_1", Branch: "feat/w", HeadOID: "aaa", ChangeID: "c_0",
+		Cleanup: &MergeCleanup{GHBranch: true, Branch: "feat/w"}},
+		{Number: 2, PRNodeID: "PR_2", Branch: "feat/x", HeadOID: "bbb", ChangeID: "c_1", Cleanup: merge.Merge.Cleanup}}
+	stack.DeleteIDs = []string{"op_2", "op_3"}
 	ops, err = NewMergeApproval(stack)
 	add(stack, ops, err)
 

@@ -474,7 +474,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	key := keyAdapter{ak}
 	home := o.home
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
-	s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, key), o.beforeApply).WithSigner(key).WithTheirs(repo, reader, key, sa).
+	lock := app.LookTolerant(sa, sa)
+	s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, key), o.beforeApply).WithSigner(key).WithTheirs(repo, reader, key, lock).
 		WithOthers(othersReader{reader}).
 		// link_pr reads only of the repository the user registered (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 4.2): repo_meta and the proposal can be written from a sandbox.
@@ -496,7 +497,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	if o.links != nil {
 		links = o.links
 	}
-	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
+	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, lock, home)
 	if o.cleanup != nil {
 		s.Cleanup, err = newCleanup(o, s, repo, sa, key, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, reader)
 		if err != nil {

@@ -32,6 +32,7 @@ var (
 	tStackWhyNotHere   = i18n.New("yugao に取り込んでいません", "not taken into yugao")
 	tStackWhyBelow     = i18n.New("下の段がそろっていません", "a layer below is not ready")
 	tStackWhyTooMany   = i18n.New("一度に merge するのは %d 枚までです", "at most %d are merged at once")
+	tStackUnread       = i18n.New("24 時間、merge の結果を GitHub で読めませんでした。GitHub で確かめて、捨ててください (%s)", "GitHub has not said for 24 hours what became of the merge; look on GitHub, then discard it (%s)")
 	tStackQueued       = i18n.New("GitHub の merge queue に入っています", "in GitHub's merge queue")
 )
 
@@ -239,7 +240,10 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 	var all []outbox.Op // of every layer, each once: what the approval throws away
 	seen := map[string]bool{}
 	base := pv.Base.String()
-	for _, l := range pv.Stack.Layers[:pv.Stack.Merging] {
+	if pv.Cleanup != nil && len(pv.Cleanup.Items) > 0 && pv.Cleanup.In != pv.Stack.Merging {
+		return nil, opsState{}, ErrChanged // what is cleaned up would not be of the layers that go in
+	}
+	for i, l := range pv.Stack.Layers[:pv.Stack.Merging] {
 		id, err := review.ParseChangeID(l.ChangeID)
 		if err != nil {
 			return nil, opsState{}, ErrChanged
@@ -284,11 +288,12 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 			return nil, opsState{}, ErrChanged
 		}
 		link := review.LinkOf(c, m)
-		pay.Layers = append(pay.Layers, outbox.MergeLayer{Number: link.Number, PRNodeID: link.NodeID, Branch: c.HeadBranch, HeadOID: local, ChangeID: string(id)})
+		pay.Layers = append(pay.Layers, outbox.MergeLayer{Number: link.Number, PRNodeID: link.NodeID, Branch: c.HeadBranch, HeadOID: local, ChangeID: string(id),
+			Cleanup: cleanupOfLayer(pv, i+1)})
 		pay.Number, pay.PRNodeID, pay.Branch, pay.HeadOID = link.Number, link.NodeID, c.HeadBranch, local
 		base = c.HeadBranch
 	}
-	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(pl.id), ApprovalID: pl.apID, ID: pl.opID, DeleteID: pl.delID, By: by, At: pl.now,
+	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(pl.id), ApprovalID: pl.apID, ID: pl.opID, DeleteIDs: pl.delIDs, By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()}, Merge: pay})
 	return ops, opsState{all: all}, err
 }
@@ -385,7 +390,8 @@ func (p *sender) stackNow(ctx context.Context, o outbox.Op) (cur outbox.MergePay
 			return cur, changedAfterErr(err), nil
 		}
 		link := review.LinkOf(c, m)
-		cur.Layers = append(cur.Layers, outbox.MergeLayer{Number: link.Number, PRNodeID: link.NodeID, Branch: c.HeadBranch, HeadOID: local, ChangeID: string(c.ID)})
+		cur.Layers = append(cur.Layers, outbox.MergeLayer{Number: link.Number, PRNodeID: link.NodeID, Branch: c.HeadBranch, HeadOID: local, ChangeID: string(c.ID),
+			Cleanup: o.Merge.Layers[i].Cleanup}) // chosen at the approval; looked at again when it is done
 		cur.Number, cur.PRNodeID, cur.Branch, cur.HeadOID = link.Number, link.NodeID, c.HeadBranch, local
 	}
 	return cur, "", nil
@@ -425,6 +431,40 @@ const (
 	unknownGrace = 10 * time.Minute
 )
 
+// unreadGrace is how long GitHub, reached, may give no reading of a merge it was asked for
+// before the operation is held, for the user to throw away: as long as GitHub keeps such a
+// request. It is never asked for again without a reading: approving it anew reads first.
+const unreadGrace = 24 * time.Hour
+
+// look is what one look at a merge GitHub was asked for found.
+type look struct {
+	r     outbox.Report
+	ended bool // with r
+	// msg is why it is not known yet, in words ("" while GitHub is at it).
+	msg string
+	// GitHub was reached and gave no reading (unread), or was not reached (away): what was
+	// noted of the readings stays as it is.
+	unread, away bool
+}
+
+// notRead is the look that failed with r.
+func notRead(r outbox.Report) look {
+	return look{msg: r.Message, unread: r.Outcome != outbox.NotSent, away: r.Outcome == outbox.NotSent}
+}
+
+// unreadSince is since when o cannot be read, after look l.
+func (l look) unreadSince(o outbox.Op, now time.Time) time.Time {
+	switch {
+	case l.away:
+		return o.Result.UnreadSince
+	case !l.unread:
+		return time.Time{}
+	case o.Result.UnreadSince.IsZero():
+		return now
+	}
+	return o.Result.UnreadSince
+}
+
 // lookAsked looks once at each operation that waits for GitHub, and ends those of which the
 // pull requests say what became (design-github.md 3.3 の 4・5, 3.4). What cannot be read
 // leaves it waiting, to be looked at again. The send lock is held by the caller.
@@ -452,35 +492,36 @@ func (p *sender) lookAsked(ctx context.Context, res *readmodel.SendResult) error
 				err = outbox.ErrBadSignature
 			}
 		}
-		var r outbox.Report
-		var ended bool
-		msg := ""
+		var l look
 		switch {
 		case errors.Is(err, outbox.ErrBadSignature), errors.Is(err, outbox.ErrRevoked):
-			r, ended = outbox.Report{Outcome: outbox.Moved, Message: verifyMessage(err)}, true
+			l = look{r: outbox.Report{Outcome: outbox.Moved, Message: verifyMessage(err)}, ended: true}
 		case err != nil:
-			msg = verifyMessage(err)
+			l = look{msg: verifyMessage(err), away: true}
 		default:
-			r, msg, ended = p.whatCame(ctx, v)
+			l = p.whatCame(ctx, v)
 		}
-		if ended {
-			if _, why, err := p.finish(ctx, o, r, res); err != nil {
+		since := l.unreadSince(o, p.now())
+		if !l.ended && l.unread && p.now().Sub(since) >= unreadGrace {
+			l = look{r: outbox.Report{Outcome: outbox.Moved, Message: tStackUnread.F(i18n.Default(), l.msg)}, ended: true}
+		}
+		if l.ended {
+			if _, why, err := p.finish(ctx, o, l.r, res); err != nil {
 				return err
 			} else if why != "" {
 				res.Stopped = why
 			}
 			continue
 		}
-		if err := p.noteWaiting(ctx, o, msg); err != nil {
+		if err := p.noteWaiting(ctx, o, l.msg, since); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// whatCame is what became of the merge GitHub was asked for as v. ended false: it is not
-// known yet, with why in words ("" while GitHub is at it).
-func (p *sender) whatCame(ctx context.Context, v outbox.Verified) (r outbox.Report, msg string, ended bool) {
+// whatCame is what became of the merge GitHub was asked for as v.
+func (p *sender) whatCame(ctx context.Context, v outbox.Verified) look {
 	var gh StackRemote = p.remote
 	o := v.Op()
 	ap := *o.Merge
@@ -496,36 +537,36 @@ func (p *sender) whatCame(ctx context.Context, v outbox.Verified) (r outbox.Repo
 	if a.Failed == nil {
 		switch a.Status {
 		case outbox.AskPending:
-			return r, "", false
+			return look{}
 		case outbox.AskQueued:
-			return r, queued, false
+			return look{msg: queued}
 		}
 	}
 	st := gh.StackState(ctx, v)
 	if st.Failed != nil {
-		return r, st.Failed.Message, false
+		return notRead(*st.Failed)
 	}
 	if r, ok := outbox.StackMerged(ap, st); ok {
-		return r, "", true
+		return look{r: r, ended: true}
 	}
 	switch {
 	case a.Failed != nil:
-		return r, a.Failed.Message, false
+		return notRead(*a.Failed)
 	case a.Status == outbox.AskFailed:
-		return outbox.StackEnd(ap, st, a.Message), "", true
+		return look{r: outbox.StackEnd(ap, st, a.Message), ended: true}
 	case a.Status == outbox.AskMerged:
-		return r, "", false // the pull requests do not say so yet
+		return look{} // the pull requests do not say so yet
 	case outbox.StackQueued(ap, st):
-		return r, queued, false
+		return look{msg: queued}
 	case p.now().Sub(o.UpdatedAt) < grace: // (a look does not move it)
-		return r, o.Result.Message, false
+		return look{msg: o.Result.Message}
 	}
-	return outbox.StackEnd(ap, st, ""), "", true
+	return look{r: outbox.StackEnd(ap, st, ""), ended: true}
 }
 
-// noteWaiting keeps msg with o, which waits still.
-func (p *sender) noteWaiting(ctx context.Context, o outbox.Op, msg string) error {
-	if o.Result.Message == msg {
+// noteWaiting keeps msg, and since when o cannot be read, with o, which waits still.
+func (p *sender) noteWaiting(ctx context.Context, o outbox.Op, msg string, since time.Time) error {
+	if o.Result.Message == msg && o.Result.UnreadSince.Equal(since) {
 		return nil
 	}
 	return p.store.Update(ctx, func(tx Tx) error {
@@ -534,6 +575,7 @@ func (p *sender) noteWaiting(ctx context.Context, o outbox.Op, msg string) error
 			return err
 		}
 		cur.Note(msg)
+		cur.Result.UnreadSince = since
 		return tx.UpdateOp(cur)
 	})
 }

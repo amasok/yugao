@@ -94,7 +94,7 @@ func MergeChangesIn(l i18n.Lang, a, b MergePayload) []string {
 	if !reflect.DeepEqual(a.Cleanup, b.Cleanup) {
 		out = append(out, tChCleanup.In(l))
 	}
-	if a.Stack != b.Stack || !slices.Equal(a.Layers, b.Layers) {
+	if a.Stack != b.Stack || !reflect.DeepEqual(a.Layers, b.Layers) && len(a.Layers)+len(b.Layers) > 0 {
 		out = append(out, tChLayers.In(l))
 	}
 	return out
@@ -106,10 +106,12 @@ type MergeApproval struct {
 	ApprovalID string
 	ID         string // the operation's id
 	DeleteID   string // the id of the operation that deletes GitHub's branch (used when it is chosen)
-	By         actor.Actor
-	At         time.Time
-	Viewer     Viewer
-	Merge      MergePayload
+	// DeleteIDs are the same of a stack's layers, one each (DeleteID is not used then).
+	DeleteIDs []string
+	By        actor.Actor
+	At        time.Time
+	Viewer    Viewer
+	Merge     MergePayload
 }
 
 // ErrBadMethod is a merge method GitHub does not take.
@@ -127,29 +129,40 @@ func NewMergeApproval(a MergeApproval) ([]Op, error) {
 	if !ValidMethod(a.Merge.Method) {
 		return nil, ErrBadMethod
 	}
-	if !a.Merge.Cleanup.Valid(a.Merge.Branch, a.Merge.BaseBranch) {
-		return nil, ErrBadCleanup
-	}
 	if err := a.Merge.checkLayers(a.ChangeID); err != nil {
 		return nil, err
+	}
+	if !a.Merge.CleanupsValid() {
+		return nil, ErrBadCleanup
 	}
 	p := a.Merge
 	p.Layers = slices.Clone(p.Layers)
 	o := Op{ID: a.ID, ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalMerge, Seq: 1, Kind: KindMerge,
 		Merge: &p, ApprovedBy: a.By, ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
 	o.Digest = MergeDigest(p, a.Viewer.ID)
-	if p.Cleanup == nil || !p.Cleanup.GHBranch {
-		return []Op{o}, nil
+	// GitHub's branch goes by an operation of its own, sent once the merge is done: one a
+	// layer of a stack, each of its own change.
+	ops, ids := []Op{o}, a.DeleteIDs
+	if !p.IsStack() {
+		ids = []string{a.DeleteID}
 	}
-	if a.DeleteID == "" || a.DeleteID == a.ID {
-		return nil, ErrBadCleanup
+	used := map[string]bool{"": true, a.ID: true}
+	for i, id := range ChangesOf(o) {
+		dp, ok := MergeOf(o, id)
+		if !ok || dp.Cleanup == nil || !dp.Cleanup.GHBranch {
+			continue
+		}
+		if i >= len(ids) || used[ids[i]] {
+			return nil, ErrBadCleanup
+		}
+		used[ids[i]] = true
+		d := o
+		dp.Cleanup = nil // no local path in it
+		d.ID, d.ChangeID, d.Seq, d.Kind, d.Merge = ids[i], id, len(ops)+1, KindDeleteBranch, &dp
+		d.Digest = DeleteBranchDigest(dp, a.Viewer.ID)
+		ops = append(ops, d)
 	}
-	// GitHub's branch goes by an operation of its own, sent once the merge is done.
-	d, dp := o, p
-	dp.Cleanup = nil // no local path in it
-	d.ID, d.Seq, d.Kind, d.Merge = a.DeleteID, 2, KindDeleteBranch, &dp
-	d.Digest = DeleteBranchDigest(dp, a.Viewer.ID)
-	return []Op{o, d}, nil
+	return ops, nil
 }
 
 // DeleteBranchDigest is the fingerprint of the deletion of GitHub's branch after merge p

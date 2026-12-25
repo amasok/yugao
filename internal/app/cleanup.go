@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -48,13 +49,15 @@ type CleanupGit interface {
 	FastForward(ctx context.Context, req outbox.FFRequest) error
 }
 
-// MergeProofs are the merges this process made, by approval: the head merged and the commit
-// the merge made on the base ("" when GitHub did not say), as GitHub answered. In memory
-// only: what the store says of a merge is not a proof.
+// MergeProofs are the merges this process made, by approval and head merged (a stack's merge
+// has one a layer): the commit the merge made on the base ("" when GitHub did not say), as
+// GitHub answered. In memory only: what the store says of a merge is not a proof.
 type MergeProofs struct {
 	mu   sync.Mutex
-	made map[string]mergeMade
+	made map[mergeKey]string
 }
+
+type mergeKey struct{ approval, head string }
 
 type mergeMade struct{ head, commit string }
 
@@ -65,9 +68,9 @@ func (m *MergeProofs) add(approvalID, head, commit string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.made == nil {
-		m.made = map[string]mergeMade{}
+		m.made = map[mergeKey]string{}
 	}
-	m.made[approvalID] = mergeMade{head: head, commit: commit}
+	m.made[mergeKey{approvalID, head}] = commit
 }
 
 func (m *MergeProofs) has(approvalID, head string) bool {
@@ -82,8 +85,8 @@ func (m *MergeProofs) of(approvalID, head string) (commit string, ok bool) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	x := m.made[approvalID]
-	return x.commit, head != "" && x.head == head
+	commit, ok = m.made[mergeKey{approvalID, head}]
+	return commit, ok && head != ""
 }
 
 // WithMergeProofs makes the merges p sends known to the cleanup of the same process.
@@ -183,6 +186,9 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 	if err := checkCleanup(by); err != nil {
 		return nil, err
 	}
+	if pv.Stack != nil {
+		return u.prepareStack(ctx, pv)
+	}
 	id, err := u.changeID(ctx, pv.ChangeID)
 	if err != nil {
 		return nil, err
@@ -191,15 +197,70 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 	if err != nil {
 		return nil, err
 	}
+	tree, branch, fix := u.localItems(ctx, at, pv.HeadOID)
+	return &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{tree, branch, u.ghBranchItem(ctx, pv, false), u.shownPath(u.baseItem(ctx, at)), fix}}, nil
+}
+
+// prepareStack is Prepare of a stack's merge: the items of each layer that may go in
+// (openspec/changes/stacked-prs design-github.md 3.5), the same steps together, and the base
+// once. What a layer above is based on may be chosen all the same: those that go in with it
+// are based on nothing then, and the one that stays is waited for (waitsForUpper, holdBranch).
+func (u *Cleanup) prepareStack(ctx context.Context, pv readmodel.MergePreview) (*readmodel.CleanupPlan, error) {
+	s := pv.Stack
+	if s.Max > len(s.Layers) || s.Merging > s.Max {
+		return nil, ErrChanged
+	}
+	var ours []string
+	for _, l := range s.Layers {
+		ours = append(ours, l.Head.String())
+	}
+	var trees, branches, ghs, bases, fixes []readmodel.CleanupItem
+	below := pv.Base
+	for i, l := range s.Layers[:s.Max] {
+		id, err := storedChange(l.ChangeID)
+		if err != nil {
+			return nil, ErrChanged
+		}
+		at, err := u.around(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		at.based = slices.DeleteFunc(at.based, func(o basedOn) bool { return !o.theirs && slices.Contains(ours, o.head) })
+		one := pv
+		one.Head, one.HeadOID, one.PRNodeID, one.Base = l.Head, l.HeadOID, l.PRNodeID, below
+		tree, branch, fix := u.localItems(ctx, at, l.HeadOID)
+		gh := u.ghBranchItem(ctx, one, i+1 < len(s.Layers))
+		if i == 0 {
+			bases = append(bases, u.shownPath(u.baseItem(ctx, at)))
+		}
+		for _, it := range []*readmodel.CleanupItem{&tree, &branch, &gh, &fix} {
+			it.Layer, it.Number = i+1, l.Number
+		}
+		trees, branches, ghs, fixes = append(trees, tree), append(branches, branch), append(ghs, gh), append(fixes, fix)
+		below = l.Head
+	}
+	return &readmodel.CleanupPlan{Items: slices.Concat(trees, branches, ghs, bases, fixes), In: s.Merging}, nil
+}
+
+func (u *Cleanup) shownPath(it readmodel.CleanupItem) readmodel.CleanupItem {
+	if it.Path != "" {
+		it.Shown = termsafe.PathText(tildePath(it.Path, u.opt.Home))
+	}
+	return it
+}
+
+// localItems are the rows of the change's worktree, its local branch and @f's worktree;
+// head is the head merged.
+func (u *Cleanup) localItems(ctx context.Context, at cleanupAround, head string) (tree, branch, fix readmodel.CleanupItem) {
 	c := at.change
-	fix := readmodel.CleanupItem{Step: review.CleanupFix, Branch: review.FixBranch(c.PRNumber), None: true}
+	fix = readmodel.CleanupItem{Step: review.CleanupFix, Branch: review.FixBranch(c.PRNumber), None: true}
 	if path, branch, err := fixPlace(u.git, c, at.meta); err == nil {
 		if wt, err := u.git.BranchWorktree(ctx, branch); err == nil && wt.CheckedOut && wt.Path == path {
 			fix.None, fix.Path = false, path
 			u.look(ctx, &fix, at, "")
 		}
 	}
-	tree := readmodel.CleanupItem{Step: review.CleanupWorktree, Branch: c.HeadBranch, None: true}
+	tree = readmodel.CleanupItem{Step: review.CleanupWorktree, Branch: c.HeadBranch, None: true}
 	if wt, err := u.git.BranchWorktree(ctx, c.HeadBranch); err != nil || wt.CheckedOut {
 		tree.None, tree.Path = false, wt.Path
 		switch {
@@ -208,22 +269,16 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 		case wt.Main:
 			tree.Why = termsafe.TextOf(tCleanupMain.In(i18n.Default()))
 		default:
-			u.look(ctx, &tree, at, pv.HeadOID)
+			u.look(ctx, &tree, at, head)
 		}
 	}
-	branch := readmodel.CleanupItem{Step: review.CleanupBranch, Branch: c.HeadBranch, Shown: termsafe.VisibleText(c.HeadBranch)}
+	branch = readmodel.CleanupItem{Step: review.CleanupBranch, Branch: c.HeadBranch, Shown: termsafe.VisibleText(c.HeadBranch)}
 	if r := at.branchKept(c.HeadBranch); r != "" {
 		branch.Why = why(r, review.WorktreeCheck{})
 	} else {
 		branch.Can, branch.On = true, u.chosen(review.CleanupBranch)
 	}
-	plan := &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{tree, branch, u.ghBranchItem(ctx, pv), u.baseItem(ctx, at), fix}}
-	for i := range plan.Items {
-		if it := &plan.Items[i]; it.Path != "" {
-			it.Shown = termsafe.PathText(tildePath(it.Path, u.opt.Home))
-		}
-	}
-	return plan, nil
+	return u.shownPath(tree), branch, u.shownPath(fix)
 }
 
 var tCleanupMain = i18n.New("メインの作業ツリーで開いています", "it is open in the main work tree")
@@ -270,13 +325,21 @@ func (u *Cleanup) look(ctx context.Context, it *readmodel.CleanupItem, at cleanu
 }
 
 // cleanupOf is what the user chose on the screen, for the merge's payload (nil: nothing).
-func cleanupOf(pv readmodel.MergePreview) *outbox.MergeCleanup {
+func cleanupOf(pv readmodel.MergePreview) *outbox.MergeCleanup { return cleanupOfLayer(pv, 0) }
+
+// cleanupOfLayer is the same of a stack's layer (its place from the bottom, 1 the lowest);
+// the base's goes with the last that goes in.
+func cleanupOfLayer(pv readmodel.MergePreview, layer int) *outbox.MergeCleanup {
 	if pv.Cleanup == nil {
 		return nil
 	}
 	var out outbox.MergeCleanup
 	for i, it := range pv.Cleanup.Items {
-		if !pv.Cleanup.Chosen(i) {
+		of := it.Layer
+		if layer > 0 && it.Step == review.CleanupBase {
+			of = pv.Cleanup.In
+		}
+		if of != layer || !pv.Cleanup.Chosen(i) {
 			continue
 		}
 		t := &outbox.CleanupTree{Path: it.Path, Branch: it.Branch}
@@ -302,18 +365,19 @@ func cleanupOf(pv readmodel.MergePreview) *outbox.MergeCleanup {
 	return &out
 }
 
-// recordCleanup writes the steps of the merge sent as to be done, in the transaction that
-// records it. otherHead: the pull request was merged at another head than the one approved,
-// so nothing is removed.
-func recordCleanup(tx Tx, sent outbox.Op, otherHead bool, now time.Time) error {
-	if sent.Merge == nil {
+// recordCleanup writes the steps of the merge sent, as the merge of change, as to be done,
+// in the transaction that records it. otherHead: the pull request was merged at another head
+// than the one approved, so nothing is removed.
+func recordCleanup(tx Tx, sent outbox.Op, change string, otherHead bool, now time.Time) error {
+	p, ok := outbox.MergeOf(sent, change)
+	if !ok {
 		return nil
 	}
-	id, err := storedChange(sent.ChangeID)
+	id, err := storedChange(change)
 	if err != nil {
 		return nil
 	}
-	for _, s := range sent.Merge.Cleanup.Steps() {
+	for _, s := range p.Cleanup.Steps() {
 		r := review.CleanupRow{ChangeID: id, ApprovalID: sent.ApprovalID, Step: s, State: review.CleanupPending, UpdatedAt: now}
 		if otherHead {
 			r.State, r.Reason = review.CleanupKept, review.KeptMoved
@@ -332,9 +396,15 @@ type cleanupAround struct {
 	// keep are the branches never removed, nor a worktree on them: the base and the
 	// repository's default branch.
 	keep []string
-	// bases and heads are the branches of the repository's other open changes.
-	bases, heads []string
-	taken        bool // an agent works on a request of the change
+	// based are the repository's other open changes.
+	based []basedOn
+	taken bool // an agent works on a request of the change
+}
+
+// basedOn is an open change: its base, its branch, and whether it is another person's.
+type basedOn struct {
+	base, head string
+	theirs     bool
 }
 
 func (u *Cleanup) around(ctx context.Context, id review.ChangeID) (cleanupAround, error) {
@@ -353,10 +423,7 @@ func (u *Cleanup) around(ctx context.Context, id review.ChangeID) (cleanupAround
 		}
 		for _, o := range all {
 			if o.ID != id && o.State != review.StateClosed {
-				at.bases = append(at.bases, o.BaseBranch)
-				if !o.IsTheirs() {
-					at.heads = append(at.heads, o.HeadBranch)
-				}
+				at.based = append(at.based, basedOn{o.BaseBranch, o.HeadBranch, o.IsTheirs()})
 			}
 		}
 		rs, err := tx.Requests(id)
@@ -376,12 +443,17 @@ func (u *Cleanup) around(ctx context.Context, id review.ChangeID) (cleanupAround
 // branchKept is why local branch is not removed, whatever commit it is at.
 func (at cleanupAround) branchKept(branch string) review.CleanupReason {
 	switch {
-	case slices.Contains(at.keep, branch), slices.Contains(at.bases, branch):
+	case slices.Contains(at.keep, branch), at.isBase(branch):
 		return review.KeptBaseBranch
-	case slices.Contains(at.heads, branch):
+	case slices.ContainsFunc(at.based, func(o basedOn) bool { return !o.theirs && o.head == branch }):
 		return review.KeptBusy
 	}
 	return ""
+}
+
+// isBase reports whether another open change is based on branch.
+func (at cleanupAround) isBase(branch string) bool {
+	return slices.ContainsFunc(at.based, func(o basedOn) bool { return o.base == branch })
 }
 
 // usable is why the worktree at path is not removed, apart from what gitrepo looks at: it
@@ -439,25 +511,104 @@ func (u *Cleanup) Run(ctx context.Context, by actor.Actor) (readmodel.CleanupRes
 	}
 	u.run.Lock()
 	defer u.run.Unlock()
-	var rows []review.CleanupRow
-	if err := u.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		rows, err = tx.CleanupsToDo()
-		return err
-	}); err != nil {
+	jobs, err := u.jobs(ctx)
+	if err != nil {
 		return res, err
 	}
-	for len(rows) > 0 {
-		n := 1
-		for n < len(rows) && rows[n].ChangeID == rows[0].ChangeID && rows[n].ApprovalID == rows[0].ApprovalID {
-			n++
-		}
-		if err := u.change(ctx, rows[:n], &res); err != nil {
+	whole := map[string]bool{} // the approvals every layer of which is merged
+	for _, j := range jobs {
+		if err := u.change(ctx, j, whole, &res); err != nil {
 			return res, err
 		}
-		rows = rows[n:]
 	}
 	return res, u.settle(ctx)
+}
+
+// cleanJob is what waits of the cleanup of one change by one approval.
+type cleanJob struct {
+	rows  []review.CleanupRow
+	ops   []outbox.Op // the approval's
+	layer int         // the change's place in the merge, from the bottom
+}
+
+// jobs are what there is to do, the changes of one stack's merge from the bottom.
+func (u *Cleanup) jobs(ctx context.Context) ([]cleanJob, error) {
+	var out []cleanJob
+	err := u.store.View(ctx, func(tx ReadTx) error {
+		out = nil
+		rows, err := tx.CleanupsToDo()
+		if err != nil {
+			return err
+		}
+		first := map[string]int{} // the approvals, in the order they are met
+		for len(rows) > 0 {
+			n := 1
+			for n < len(rows) && rows[n].ChangeID == rows[0].ChangeID && rows[n].ApprovalID == rows[0].ApprovalID {
+				n++
+			}
+			j := cleanJob{rows: rows[:n]}
+			rows = rows[n:]
+			ap := j.rows[0].ApprovalID
+			if j.ops, err = tx.OpsOfApproval(ap); err != nil {
+				return err
+			}
+			if i := mergeAmong(j.ops); i >= 0 {
+				j.layer = slices.Index(outbox.ChangesOf(j.ops[i]), string(j.rows[0].ChangeID))
+			}
+			if _, ok := first[ap]; !ok {
+				first[ap] = len(out)
+			}
+			out = append(out, j)
+		}
+		slices.SortStableFunc(out, func(a, b cleanJob) int {
+			return cmp.Or(cmp.Compare(first[a.rows[0].ApprovalID], first[b.rows[0].ApprovalID]), cmp.Compare(a.layer, b.layer))
+		})
+		return nil
+	})
+	return out, err
+}
+
+// mergeAmong is the place of the merge in ops, an approval's (-1: none).
+func mergeAmong(ops []outbox.Op) int {
+	return slices.IndexFunc(ops, func(o outbox.Op) bool { return o.Kind == outbox.KindMerge })
+}
+
+// mergedIn is what is known of the merge p of change id, approved by apID: this process made
+// it, or GitHub says so now (asked too when commit, the merge's on the base, is needed). ok
+// false: it is not known to be merged, with err when GitHub could not be asked.
+func (u *Cleanup) mergedIn(ctx context.Context, id review.ChangeID, apID string, p outbox.MergePayload, commit bool) (made mergeMade, ok bool, err error) {
+	c, proven := u.proofs.of(apID, p.HeadOID)
+	if proven && (c != "" || !commit) {
+		return mergeMade{head: p.HeadOID, commit: c}, true, nil
+	}
+	read, merged, err := u.sync.mergedHead(ctx, id, p)
+	switch {
+	case err == nil && merged:
+		return read, true, nil
+	case proven:
+		return mergeMade{head: p.HeadOID}, true, nil
+	}
+	return mergeMade{}, false, err
+}
+
+// allIn reports whether every pull request of merge o is merged, but change id's, which the
+// caller asks of: until all are, nothing is cleaned up of any (openspec/changes/stacked-prs
+// design-github.md 3.5). The store's word that the merge is done is not enough (mergedIn).
+func (u *Cleanup) allIn(ctx context.Context, o outbox.Op, id review.ChangeID) (bool, error) {
+	for _, x := range outbox.ChangesOf(o) {
+		if x == string(id) {
+			continue
+		}
+		p, ok := outbox.MergeOf(o, x)
+		of, err := storedChange(x)
+		if !ok || err != nil {
+			return false, nil
+		}
+		if _, in, err := u.mergedIn(ctx, of, o.ApprovalID, p, false); err != nil || !in {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // Wait waits for a Run under way to end: before the store is closed and the process ends,
@@ -467,8 +618,9 @@ func (u *Cleanup) Wait() {
 	defer u.run.Unlock()
 }
 
-// change does the waiting steps rows of one approval.
-func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *readmodel.CleanupResult) error {
+// change does the waiting steps of j. whole has the approvals already found merged whole.
+func (u *Cleanup) change(ctx context.Context, j cleanJob, whole map[string]bool, res *readmodel.CleanupResult) error {
+	rows, ops := j.rows, j.ops
 	id, apID := rows[0].ChangeID, rows[0].ApprovalID
 	todo := func(step review.CleanupStep) bool {
 		return slices.ContainsFunc(rows, func(r review.CleanupRow) bool { return r.Step == step })
@@ -476,19 +628,11 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 	if len(rows) == 1 && todo(review.CleanupGHBranch) {
 		return nil // GitHub's branch goes by the outbox (sendDeleteBranch)
 	}
-	var ops []outbox.Op
-	if err := u.store.View(ctx, func(tx ReadTx) error {
-		var err error
-		ops, err = tx.OpsOfApproval(apID)
-		return err
-	}); err != nil {
-		return err
+	i := mergeAmong(ops)
+	if i < 0 || ops[i].State != outbox.Done || u.now().Sub(ops[i].UpdatedAt) > review.CleanupAuto {
+		return nil // no merge made, or one too long ago to act on by itself
 	}
-	i := slices.IndexFunc(ops, func(o outbox.Op) bool { return o.Kind == outbox.KindMerge })
-	if i < 0 || ops[i].State != outbox.Done || ops[i].ChangeID != string(id) || u.now().Sub(ops[i].UpdatedAt) > review.CleanupAuto {
-		return nil // no merge made of this change, or one too long ago to act on by itself
-	}
-	p, err := (approvalCore{store: u.store, signer: u.signer}).cleanupPayload(ops)
+	p, err := (approvalCore{store: u.store, signer: u.signer}).cleanupPayload(ops, string(id))
 	if errors.Is(err, outbox.ErrBadSignature) || errors.Is(err, outbox.ErrRevoked) {
 		return nil // not the user's word: nothing is removed, and nothing said of it
 	}
@@ -502,22 +646,29 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 	if !sameChange(at, p) {
 		return nil
 	}
-	otherHead := false
-	commit, proven := u.proofs.of(apID, p.HeadOID)
-	if !proven || commit == "" && todo(review.CleanupBase) {
-		made, merged, err := u.sync.mergedHead(ctx, id, p)
-		if !proven && (err != nil || !merged) {
+	if !whole[apID] {
+		if in, err := u.allIn(ctx, ops[i], id); err != nil || !in {
 			res.Left = true
 			return ctx.Err()
 		}
-		if err == nil && merged {
-			otherHead, commit = made.head != p.HeadOID, made.commit
-		}
 	}
+	made, in, err := u.mergedIn(ctx, id, apID, p, todo(review.CleanupBase))
+	if err != nil || !in {
+		res.Left = true
+		return ctx.Err()
+	}
+	whole[apID] = true
+	otherHead, commit := made.head != p.HeadOID, made.commit
 	out := readmodel.CleanupChange{ChangeID: id, Number: p.Number}
 	for _, step := range p.Cleanup.Steps() {
 		if step == review.CleanupGHBranch || !todo(step) {
 			continue // the outbox's; or done, or another process's
+		}
+		if step == review.CleanupBranch && !otherHead && ops[i].Merge.IsStack() && at.isBase(p.Cleanup.Branch) {
+			// The layer that stayed is based on it here till the user aligns it (b): tried again
+			// till then, and left for the user (X) after review.CleanupAuto.
+			res.Left = true
+			continue
 		}
 		if step == review.CleanupBase && !otherHead && commit == "" {
 			res.Left = true // GitHub has not said yet where to
@@ -665,7 +816,7 @@ func (u *Cleanup) shown(step review.CleanupStep, p outbox.MergePayload) termsafe
 	case review.CleanupWorktree:
 		return termsafe.PathText(tildePath(p.Cleanup.Worktree.Path, u.opt.Home))
 	case review.CleanupBase:
-		return termsafe.VisibleText(p.BaseBranch)
+		return termsafe.VisibleText(p.Cleanup.Base.Branch)
 	}
 	return termsafe.VisibleText(p.Branch)
 }
