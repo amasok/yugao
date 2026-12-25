@@ -11,27 +11,27 @@ import (
 // read again when the screen opened (never the proposal's row), and the fingerprint the
 // approval is made on (4.3).
 type LinkPreview struct {
-	ChangeID string `json:"change_id"`
-	Repo     string `json:"repo"` // owner/name, GitHub's nameWithOwner
-	Number   int    `json:"number"`
-	PRNodeID string `json:"pr_node_id"`
+	ChangeID string        `json:"change_id"`
+	Repo     termsafe.Text `json:"repo"` // owner/name, GitHub's nameWithOwner
+	Number   int           `json:"number"`
+	PRNodeID string        `json:"pr_node_id"`
 	// Title is the pull request's title (GitHub's, cut and made safe: shown only).
 	Title termsafe.Text `json:"title"`
-	Head  string        `json:"head"` // branches of review.ValidRef's form
-	Base  string        `json:"base"`
+	Head  termsafe.Text `json:"head"` // branches of review.ValidRef's form
+	Base  termsafe.Text `json:"base"`
 	// HeadOID is the head's oid GitHub has now; ProposedOID the one when it was proposed.
 	// Pushed is set when they differ (the screen says the head was pushed since).
 	HeadOID     string `json:"head_oid"`
 	ProposedOID string `json:"proposed_oid"`
 	Pushed      bool   `json:"pushed"`
 	// Author is the pull request's author's login ("" when not of a login's form).
-	Author   string `json:"author"`
-	Viewer   string `json:"viewer"`
-	ViewerID string `json:"viewer_id"`
+	Author   termsafe.Text `json:"author"`
+	Viewer   termsafe.Text `json:"viewer"`
+	ViewerID string        `json:"viewer_id"`
 	// ProposedBy and ProposedAt are the proposal's writer and time (the store's, shown
 	// only, never trusted).
-	ProposedBy string    `json:"proposed_by"`
-	ProposedAt time.Time `json:"proposed_at"`
+	ProposedBy termsafe.Text `json:"proposed_by"`
+	ProposedAt time.Time     `json:"proposed_at"`
 	// Fingerprint is review.LinkFingerprint of what was read (64 lower hex).
 	Fingerprint string `json:"fingerprint"`
 }

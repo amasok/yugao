@@ -186,7 +186,7 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 		}
 		g.ReviewDecision, g.ChecksState, g.MergeState, g.Mergeable = code(pv.ReviewDecision), code(pv.ChecksState),
 			code(pv.MergeState), code(pv.Mergeable)
-		g.FailedChecks = notes(pv.FailedChecks)
+		g.FailedChecks = notes(textStrings(pv.FailedChecks))
 	case in.Review != nil:
 		pv := in.Review
 		g.HeadOID, g.PendingReview = code(pv.HeadOID), webPending(pv.PendingReview)

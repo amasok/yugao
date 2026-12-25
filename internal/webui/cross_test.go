@@ -76,14 +76,14 @@ func (p *fakePub) screen() app.WebScreenIn {
 
 func (p *fakePub) made() app.WebScreenIn {
 	if p.link {
-		pv := readmodel.LinkPreview{ChangeID: crossChange, Repo: p.scope, Number: 3, Fingerprint: p.fp()}
+		pv := readmodel.LinkPreview{ChangeID: crossChange, Repo: termsafe.TextOf(p.scope), Number: 3, Fingerprint: p.fp()}
 		return app.WebScreenIn{Change: crossChange, Head: "feat/x", Kind: readmodel.ScreenLink, Preview: pv,
 			Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenLink, Opens: true,
 				Repo: termsafe.TextOf(p.scope)}}}
 	}
 	if p.edit {
 		return app.WebScreenIn{Change: crossChange, Head: "feat/x", Kind: readmodel.ScreenEdit,
-			Preview: readmodel.EditPreview{ChangeID: crossChange, Repo: p.scope, Number: 3},
+			Preview: readmodel.EditPreview{ChangeID: crossChange, Repo: termsafe.TextOf(p.scope), Number: 3},
 			Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenEdit, Opens: true,
 				Repo: termsafe.TextOf(p.scope)}}}
 	}

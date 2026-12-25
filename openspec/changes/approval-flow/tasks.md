@@ -47,8 +47,8 @@
 
 ## 5. `termsafe.Text`: マージ・リンク・題と本文・PR を出す・早送り
 
-- [ ] 5.1 `readmodel/screen_text_test.go`: `string` の欄の一覧。返信とレビューは「段 6 で直す」と書く
-- [ ] 5.2 `merge.go`・`link.go`・`edit.go`・`publish.go` の残りと、作る側 (app)・描く側 (tui・webui) の型合わせ
+- [x] 5.1 `readmodel/screen_text_test.go`: `string` の欄の一覧。返信とレビューは「段 6 で直す」と書く
+- [x] 5.2 `merge.go`・`link.go`・`edit.go`・`publish.go` の残りと、作る側 (app)・描く側 (tui・webui) の型合わせ
 
 終わり: JSON と指紋の値が同じ。
 

@@ -289,7 +289,7 @@ func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	if err != nil {
 		return readmodel.EditPreview{}, err
 	}
-	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
 	return out, nil
 }
 
@@ -342,14 +342,14 @@ func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PR
 		return out, editBlocked(why)
 	}
 	link := review.LinkOf(c, m)
-	out = readmodel.EditPreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
+	out = readmodel.EditPreview{ChangeID: string(c.ID), Repo: termsafe.TextOf(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID, ReadAt: readAt.UTC(),
 		BeforeTitle: termsafe.TextOf(beforeTitle), AfterTitle: termsafe.TextOf(afterTitle),
 		BeforeBody: termsafe.TextOf(beforeBody), AfterBody: termsafe.TextOf(afterBody),
 		BodyDiff: []readmodel.EditLine{}, Warnings: []termsafe.Text{}, Reapprove: again,
 		BodyThreads: unresolvedBody(ths)}
 	if edit != nil {
-		out.HasProposal, out.ProposedBy, out.ProposedAt = true, termsafe.String(string(edit.CreatedBy)), edit.UpdatedAt.UTC()
+		out.HasProposal, out.ProposedBy, out.ProposedAt = true, termsafe.TextOf(string(edit.CreatedBy)), edit.UpdatedAt.UTC()
 		out.ProposerKind = string(edit.CreatedBy.Kind())
 	}
 	out.SetTitle = afterTitle != beforeTitle
@@ -468,7 +468,7 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 	if (e.Title != nil && review.TextDigest(beforeTitle) != e.SeenTitle) || (e.Body != nil && review.TextDigest(beforeBody) != e.SeenBody) ||
 		afterTitle != pv.AfterTitle.String() || afterBody != pv.AfterBody.String() ||
 		(afterTitle != beforeTitle) != pv.SetTitle || (afterBody != beforeBody) != pv.SetBody ||
-		string(e.CreatedBy) != pv.ProposedBy {
+		string(e.CreatedBy) != pv.ProposedBy.String() {
 		return nil, opsState{}, ErrChanged
 	}
 	pay := outbox.EditPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID, ProposedBy: string(e.CreatedBy)}
@@ -479,7 +479,7 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 		pay.SetBody, pay.BeforeBody, pay.AfterBody = true, beforeBody, afterBody
 	}
 	ops, err := outbox.NewEditApproval(outbox.EditApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
-		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Edit: pay})
+		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()}, Edit: pay})
 	return ops, editOnly(s), err
 }
 

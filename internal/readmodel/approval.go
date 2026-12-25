@@ -546,7 +546,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	case in.Publish != nil:
 		pv := in.Publish
 		s.Reapprove = new(pv.Reapprove)
-		s.Changed = notes(pv.Changed)
+		s.Changed = notes(textStrings(pv.Changed))
 		s.LeftToTUI = []string{LeftViewer, LeftRemoteBranch, LeftReviewerIDs}
 		s.Repo = vis(pv.Repo)
 		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: visURL(pv.PushURL.String()), Head: vis(pv.Head), HeadOID: code(pv.HeadOID),
@@ -603,7 +603,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindMerge), Label: termsafe.TextOf("merge"),
 			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
-		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
+		warnings = append(textStrings(pv.Warnings), textStrings(pv.Notes)...)
 	case in.Edit != nil:
 		// The rewrite of the title and body (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 2・3 章):
 		// what is sent is the after; the writer is the store's, never the text's.
@@ -619,7 +619,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 				InheritedMarkers: max(pv.Markers, 0)}}
 		// The fields set are the proposal's writer's (the store's columns); the rest is
 		// GitHub's, marked in before and after.
-		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
+		trust(&x, pv.ProposedBy.String(), pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
 		warnings = append(append(textStrings(pv.Warnings), BodyNotes(pv.BodyThreads)...), tEditInTUI.In(i18n.Default()))
 	case in.Link != nil:

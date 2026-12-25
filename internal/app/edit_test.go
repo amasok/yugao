@@ -117,7 +117,7 @@ func TestEditRoundTrip(t *testing.T) {
 		t.Fatalf("the change's body was changed: %q", got)
 	}
 	pv := f.prepareEdit(t)
-	if !pv.SetBody || pv.SetTitle || pv.Added != 1 || pv.Removed != 0 || pv.Markers != 1 || pv.ProposedBy != string(pubAgent) ||
+	if !pv.SetBody || pv.SetTitle || pv.Added != 1 || pv.Removed != 0 || pv.Markers != 1 || pv.ProposedBy.String() != string(pubAgent) ||
 		pv.ProposerKind != "agent" || pv.Unchanged || !strings.HasSuffix(pv.AfterBody.String(), marker[0]) {
 		t.Fatalf("preview = %+v", pv)
 	}

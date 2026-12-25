@@ -12,21 +12,21 @@ import (
 // proposal's writer. The befores were checked to be shown as they are (termsafe.Safe):
 // what is approved is what is shown.
 type EditPreview struct {
-	ChangeID string `json:"change_id"`
-	Repo     string `json:"repo"` // owner/name
-	Owner    string `json:"owner"`
-	Name     string `json:"name"`
-	Number   int    `json:"number"`
-	PRNodeID string `json:"pr_node_id"`
-	Viewer   string `json:"viewer"`
-	ViewerID string `json:"viewer_id"`
+	ChangeID string        `json:"change_id"`
+	Repo     termsafe.Text `json:"repo"` // owner/name (shown only: Owner and Name are what is compared)
+	Owner    string        `json:"owner"`
+	Name     string        `json:"name"`
+	Number   int           `json:"number"`
+	PRNodeID string        `json:"pr_node_id"`
+	Viewer   termsafe.Text `json:"viewer"`
+	ViewerID string        `json:"viewer_id"`
 	// ReadAt is when GitHub's title and body were read (GitHub's clock).
 	ReadAt time.Time `json:"read_at"`
 	// The proposal (none: HasProposal false, the after is the before).
-	HasProposal  bool      `json:"has_proposal"`
-	ProposedBy   string    `json:"proposed_by,omitempty"` // the store's writer (shown only, never trusted)
-	ProposerKind string    `json:"proposer_kind,omitempty"`
-	ProposedAt   time.Time `json:"proposed_at,omitzero"`
+	HasProposal  bool          `json:"has_proposal"`
+	ProposedBy   termsafe.Text `json:"proposed_by,omitempty"` // the store's writer (shown only, never trusted)
+	ProposerKind string        `json:"proposer_kind,omitempty"`
+	ProposedAt   time.Time     `json:"proposed_at,omitzero"`
 	// The title and the body: Set* when the field changes (only those are sent).
 	SetTitle    bool          `json:"set_title"`
 	BeforeTitle termsafe.Text `json:"before_title"`

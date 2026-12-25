@@ -81,7 +81,8 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		Commits: []readmodel.PublishCommit{}, Warnings: []termsafe.Text{}, Reapprove: again, PushRunsOf: cur.PushRuns,
 	}
 	link, note, where := p.taskLink(ctx, c)
-	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, where
+	// where went through Visible in taskLink: again changes nothing, and makes it a Text.
+	out.TaskLink, out.TaskNote, out.TaskFrom = link, note, termsafe.VisibleText(where)
 	if link != "" {
 		out.BodyWithTask = termsafe.TextOf(outbox.WithTaskLink(i18n.Default(), c.Body, link))
 	}

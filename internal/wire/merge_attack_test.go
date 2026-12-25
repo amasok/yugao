@@ -65,7 +65,7 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 		if len(pv.FailedChecks) == 0 {
 			t.Errorf("no failed check: %+v", pv)
 		}
-		for _, s := range append(append([]string{pv.MergeState, pv.Mergeable}, pv.Warnings...), append(pv.FailedChecks, pv.Approvers...)...) {
+		for _, s := range append(append([]string{pv.MergeState, pv.Mergeable}, strs(pv.Warnings)...), strs(append(pv.FailedChecks, pv.Approvers...))...) {
 			if bad(s) {
 				t.Errorf("control character in %q", s)
 			}
@@ -101,7 +101,7 @@ func TestAttackMergeControlCharacters(t *testing.T) {
 			t.Errorf("not the mergeable pull request: %+v", pv)
 		}
 		for _, a := range pv.Approvers {
-			if bad(a) {
+			if bad(a.String()) {
 				t.Errorf("control character in %q", a)
 			}
 		}

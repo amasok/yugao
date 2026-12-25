@@ -63,7 +63,7 @@ type PublishPreview struct {
 	UnreviewedOf string          `json:"unreviewed_of"` // the head last asked to review (or the start)
 	Warnings     []termsafe.Text `json:"warnings"`      // the base's, and what else to know
 	Reapprove    bool            `json:"reapprove"`
-	Changed      []string        `json:"changed,omitempty"` // what changed since the approval approved again
+	Changed      []termsafe.Text `json:"changed,omitempty"` // what changed since the approval approved again
 	PushRuns     []PushRun       `json:"push_runs"`         // what runs on push (design.md 7.5)
 	MorePushRuns int             `json:"more_push_runs,omitempty"`
 	PushRunsOf   string          `json:"push_runs_digest"` // the digest of all of them (raw), for the approval
@@ -73,9 +73,9 @@ type PublishPreview struct {
 	// body with it, and TaskOff when it is left out to begin with (approving again an
 	// approval that had none). TaskNote says why there is no link ("" with no TaskLink: no
 	// line is shown).
-	TaskLink     string        `json:"task_link,omitempty"`
-	TaskFrom     string        `json:"task_from,omitempty"`
-	TaskNote     string        `json:"task_note,omitempty"`
+	TaskLink     string        `json:"task_link,omitempty"` // outbox.TaskURL of a gid's digits: what the approval compares
+	TaskFrom     termsafe.Text `json:"task_from,omitempty"`
+	TaskNote     string        `json:"task_note,omitempty"` // yugao's own words only
 	TaskOff      bool          `json:"task_off,omitempty"`
 	BodyWithTask termsafe.Text `json:"body_with_task,omitempty"`
 

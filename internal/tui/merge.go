@@ -12,7 +12,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screen to merge the pull request (openspec/changes/archive/2026-12-04-review-response design.md 5.5):
@@ -85,8 +84,8 @@ func (ms *mergeView) title(m *Model) string {
 	if pv.Reapprove {
 		head = tMergeTitleAgain.In(m.lang)
 	}
-	head += pv.Repo + " PR #" + itoa(pv.Number)
-	what := "  " + pv.Head + own(" → ") + pv.Base
+	head += pv.Repo.String() + " PR #" + itoa(pv.Number)
+	what := "  " + pv.Head.String() + own(" → ") + pv.Base.String()
 	// Where what it shows comes from, when the line has the room (the lane goes after it).
 	if whole := what + tMergeTitleRead.In(m.lang); cellWidth(m.laneTitle(ms, head+whole))+2 <= m.width {
 		what = whole
@@ -119,7 +118,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	out := []string{
 		label("GitHub", tMergeAs.F(l, pv.Viewer)),
 		label("head", shortOID(pv.HeadOID)+" "+stDim.Render(tMergeHead.In(l))),
-		label("base", pv.Base+" ("+pv.BaseRepo+")"),
+		label("base", pv.Base.String()+" ("+pv.BaseRepo.String()+")"),
 	}
 	review := decisionWord(l, pv.ReviewDecision)
 	if review == "" {
@@ -128,7 +127,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
-			who = append(who, "✓ github:"+a)
+			who = append(who, "✓ github:"+a.String())
 		}
 		review += " (" + strings.Join(who, tMergeWhoSep.In(l)) + ")"
 	}
@@ -143,7 +142,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	if pv.MergeState != "" {
 		judge += " (" + pv.MergeState + ")"
 	}
-	ci := ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})
+	ci := ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: pv.FailedChecks})
 	out = append(out, label(tMergeReview.In(l), good(pv.ReviewDecision == "APPROVED", review)+stDim.Render("    CI ")+
 		good(pv.ChecksState == "SUCCESS", ci)+"    "+good(pv.MergeState == "" || pv.MergeState == "CLEAN" || pv.MergeState == "HAS_HOOKS", judge)))
 	var methods []string
@@ -163,11 +162,14 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 		at += len(out)
 	}
 	out = append(out, clean...)
-	notes := append(ms.cleanNotes(l), pv.Notes...)
+	notes := ms.cleanNotes(l)
+	for _, n := range pv.Notes {
+		notes = append(notes, n.String())
+	}
 	if len(pv.Warnings)+len(notes) > 0 {
 		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range pv.Warnings {
-			out = append(out, wrap(stWarn.Render("⚠ "+n), "   ", w)...)
+			out = append(out, wrap(stWarn.Render("⚠ "+n.String()), "   ", w)...)
 		}
 		for _, n := range notes {
 			out = append(out, wrap(stDim.Render(n), "   ", w)...)

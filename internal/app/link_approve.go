@@ -213,11 +213,11 @@ func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID)
 	}
 	seen := read.Seen(c.ID)
 	pv := readmodel.LinkPreview{
-		ChangeID: string(c.ID), Repo: termsafe.Visible(read.Repo), Number: read.Number, PRNodeID: termsafe.Visible(read.NodeID),
-		Title: termsafe.TextOf(review.CutLinkTitle(read.Title)), Head: termsafe.Visible(read.HeadBranch),
-		Base: termsafe.Visible(read.BaseBranch), HeadOID: termsafe.Visible(read.HeadOID), ProposedOID: termsafe.Visible(p.HeadOID),
-		Pushed: read.HeadOID != p.HeadOID, Author: termsafe.Visible(read.AuthorLogin), Viewer: termsafe.Visible(read.ViewerLogin),
-		ViewerID: termsafe.Visible(read.ViewerID), ProposedBy: termsafe.Visible(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(),
+		ChangeID: string(c.ID), Repo: termsafe.VisibleText(read.Repo), Number: read.Number, PRNodeID: termsafe.Visible(read.NodeID),
+		Title: termsafe.TextOf(review.CutLinkTitle(read.Title)), Head: termsafe.VisibleText(read.HeadBranch),
+		Base: termsafe.VisibleText(read.BaseBranch), HeadOID: termsafe.Visible(read.HeadOID), ProposedOID: termsafe.Visible(p.HeadOID),
+		Pushed: read.HeadOID != p.HeadOID, Author: termsafe.VisibleText(read.AuthorLogin), Viewer: termsafe.VisibleText(read.ViewerLogin),
+		ViewerID: termsafe.Visible(read.ViewerID), ProposedBy: termsafe.VisibleText(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(),
 		Fingerprint: review.LinkFingerprint(seen),
 	}
 	return linkOpened{pv: pv, read: read, target: target}, nil
