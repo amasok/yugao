@@ -133,6 +133,25 @@ While an agent waits with the waiting tools (`wait_for_request`, `wait_for_revie
 - The record is for display only: nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
 - A hub reads who watches which lane with `get_status`'s `watchers: true` (on the command line, `yugao status --watchers --json`).
 
+## Putting a line in an agent's input box in the rex terminal
+
+When no agent waits for what you handed over or asked, yugao can put one line, "take this from yugao", in the input box of an agent running in the terminal [rex](https://www.superlogical.com/rex/docs). It is off by default. The line is put only when you press `y` in the `gn` window, never by itself.
+
+```toml
+[agent]
+notify = "paste"     # only puts the line; you press Enter. "submit" presses Enter too, "wait" (the default) puts nothing
+# terminal = "rex"   # left out: the terminal yugao runs in
+```
+
+- The agent is one working in a folder of the same repository (its worktrees included). yugao looks in its own tab, then in the other tabs of the same session: one agent there is taken, and among two or more you choose. When yugao runs outside rex, you always choose.
+- An agent is known by the name of the program in front of the screen (`claude`, `codex`). One wrapped under another name is a screen not known to be an agent's: `a` in the choosing window shows those.
+- Whether an agent waits for an answer is known from the state its program tells rex. Claude Code tells it. An agent that does not is shown as "state not known": press `y` only after seeing its input box. Enter is not pressed then, even with `submit`.
+- Nothing is put in a screen that waits for a permission or an answer, nor in one with a shell in front. An agent that begins to wait in the short time between the check and the line cannot be ruled out.
+- `submit` needs a rex that can put text and press Enter in one step. rex 1.0.1 cannot: nothing is put, and yugao says so. Use `paste`.
+- yugao talks only to the rex on this computer: when `REX_SERVER` names another machine, nothing is put. It never starts a rex server.
+- After the rex server or the agent is started again, the one you chose has to be chosen again.
+- Codex, and what text does in a screen that asks for a permission, have not been checked with the real programs.
+
 ## Asking about new GitHub comments by itself (`auto_request`)
 
 With this setting, when new comments come to your PR, yugao asks the watching agents for draft replies and plans without your asking with `@` (#257). It is off by default. Turn it on in `config.toml`:

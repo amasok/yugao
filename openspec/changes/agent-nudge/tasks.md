@@ -28,16 +28,16 @@
 - [ ] 2.4 `cmd/yugao`・`internal/wire`: TUI に口と設定を渡す。断ったわけを起動のときの 1 行に
 - [ ] 2.5 テスト: design.md 9 章の「画面」
 - [ ] 2.6 文書: 「記録は表示のためだけ」を直す (`docs/agents.md`・`docs/mcp.md`、`watch.go`・`agentwatch.go` のコメント)。`docs/agents.md` (設定・`HERDR_AGENT`・`/usr/bin/script`・`sbx`・相手の決め方・端末の外・Codex の `env_vars`・残る危なさ・限界)・`docs/tui.md`・`go run -C scripts/helpkeys .` と英語版
-- [ ] 2.7 使い捨ての herdr のセッションで、貼る・送る・確認待ち・画面が変わったときを通しで確かめる。カンプと照合する
+- [ ] 2.7 使い捨ての herdr のセッションで、貼る・送る・確認待ち・画面が変わったときを通しで確かめる。カンプと照合する。**rex でも、使い捨ての session で `gn` からの通しを確かめる** (段 3 は画面より先に作ったので、口だけを確かめた)
 
 終わり: 待っているエージェントがいないとき、`s` → `y` のあと、近くのエージェントの入力欄に一言が入る。設定を書かない人の画面は変わらない。
 
 ## 3. rex (design-rex.md。中)
 
-- [ ] 3.1 design-rex.md の「まだのこと」を、使い捨ての session で確かめ、結果を書く。Claude Code・Codex が状態を申告しないなら、自動では貼れないことを利用者に伝えてから進む
-- [ ] 3.2 `internal/rex` (新): design-rex.md のコマンドと 3 つの表。`TestMain`、`internal/testguard` (`REX_`)、CLAUDE.md の表、`internal/archtest/rules_test.go`
-- [ ] 3.3 `internal/wire/agent_notify.go`: `"rex"` を通す。`agent_watch.go`: `REX_BLOCK` の印
-- [ ] 3.4 テスト: design-rex.md の「テスト」
-- [ ] 3.5 `docs/agents.md` と英語版に rex を足し、使い捨ての session で通しで確かめる
+- [x] 3.1 design-rex.md の「まだのこと」を、使い捨ての session で確かめ、結果を書く。Claude Code・Codex が状態を申告しないなら、自動では貼れないことを利用者に伝えてから進む
+- [x] 3.2 `internal/rex` (新): design-rex.md のコマンドと 3 つの表。`TestMain`、`internal/testguard` (`REX_`)、CLAUDE.md の表、`internal/archtest/rules_test.go`
+- [x] 3.3 `internal/wire/agent_notify.go`: `"rex"` を通す。`agent_watch.go`: `REX_BLOCK` の印
+- [x] 3.4 テスト: design-rex.md の「テスト」
+- [x] 3.5 `docs/agents.md` と英語版に rex を足す
 
 終わり: `terminal = "rex"` か rex の中で、herdr と同じ決め方で一言が入る。
