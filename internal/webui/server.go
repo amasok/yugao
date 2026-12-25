@@ -162,6 +162,8 @@ type Publisher interface {
 	SyncLinked(ctx context.Context, by actor.Actor, change string) (readmodel.SyncResult, error)
 	// SyncAbove syncs the pull requests on the branches of those a stack's merge merged.
 	SyncAbove(ctx context.Context, by actor.Actor) error
+	// MergesLeft reports whether a stack's merge approved earlier is to be gone on with.
+	MergesLeft(ctx context.Context) (bool, error)
 }
 
 var _ Publisher = (*app.Publish)(nil)

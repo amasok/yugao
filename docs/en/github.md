@@ -179,7 +179,7 @@ The layers of a GitHub stack are merged together from the bottom with one reques
 - Once asked, the operation is `waiting` (GitHub is merging) and the result is looked at. When the answer is lost or the TUI is closed, the look goes on or the PRs are read again: it is never asked for twice.
 - When another merge request is under way, it is taken over only if its head and method are the same and it does not bypass the protection rules. Otherwise the operation fails.
 - Once merged, the changes of the layers that went in are closed. When GitHub refuses, none is closed, and the operation fails with why.
-- The cleanup is each layer's own, and all of it is in the approval's fingerprint. It starts once GitHub confirms that every layer is merged, and a failure does not undo the merge. GitHub's branch of the topmost layer that went in is deleted once a sync saw the base of the layer that stays change (after 24 hours without that it is tried once, and kept when still in use).
+- The cleanup is each layer's own, and all of it is in the approval's fingerprint. It starts once GitHub confirms that every layer is merged, and a failure does not undo the merge. GitHub's branch of the topmost layer that went in is deleted once a sync, or GitHub's own answer right before, says that the base of the layer that stays changed (after 24 hours without that it is tried once, and kept when still in use).
 - If another head than the approved one went in for a lower layer, the change is closed, a ⚠ says so, and that layer is not cleaned up (GitHub checks only the head of the top layer that goes in).
 
 ## States

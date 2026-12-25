@@ -235,6 +235,48 @@ func TestStackMergeRefusedInThePage(t *testing.T) {
 	}
 }
 
+// Only a part went in: the result says which, and why.
+func TestStackMergeOfAHalfInThePage(t *testing.T) {
+	t.Parallel()
+	f := stackedWeb(t)
+	b := f.beginAt(f.mergeScreen(2))
+	if code, fo := f.finish(b); code != http.StatusOK || !fo.Results[0].Waiting {
+		t.Fatalf("finish = %d %+v", code, fo)
+	}
+	f.pulls.EditPull(1, func(p *fakegithub.PR) { p.State = "MERGED" })
+	f.hub.FailMerge("boom")
+	if f.look(<-f.looks) != nil {
+		t.Fatal("looked at again")
+	}
+	r := f.results(b)[0]
+	if r.Waiting || !strings.Contains(r.Message, "#1 だけが merge されました") || !strings.Contains(r.Message, "#2 は入っていません") || len(deletedOf(f.fixture)) != 0 {
+		t.Errorf("result = %+v, deleted %v", r, deletedOf(f.fixture))
+	}
+}
+
+// A server started again goes on with the merge the one before asked for.
+func TestStackMergeFollowedAfterRestart(t *testing.T) {
+	t.Parallel()
+	f := stackedWeb(t)
+	if code, fo := f.finish(f.beginAt(f.mergeScreen(2))); code != http.StatusOK || !fo.Results[0].Waiting {
+		t.Fatalf("finish = %d %+v", code, fo)
+	}
+	<-f.looks
+	f.srv.Close()
+	<-f.ended
+	f.hub.Finish()
+	srv := f.start(Options{Publish: f.s.Publish, Groups: f.s.Groups, Credentials: f.creds, Now: f.now.Now, Cleanup: f.s.Cleanup})
+	srv.lookAgain()
+	srv.lookAgain() // (the branch under #3, once it was read to be on main)
+	if got := deletedOf(f.fixture); !slices.Equal(got, []string{"feat/x", "feat/y"}) || len(f.hub.Asks()) != 1 {
+		t.Errorf("deleted %v, asked %+v", got, f.hub.Asks())
+	}
+	gets := f.hub.Gets()
+	if srv.lookAgain(); f.hub.Gets() != gets {
+		t.Error("looked at still, with nothing left")
+	}
+}
+
 // Two screens of one stack chosen together ask GitHub for one merge.
 func TestStackTwoScreensOneMerge(t *testing.T) {
 	t.Parallel()

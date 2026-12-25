@@ -166,6 +166,12 @@ func TestMergeStackScreen(t *testing.T) {
 			"[✓] ローカルのブランチを消す (2)", "feat/due-type ・ feat/due-sort", "[✓] GitHub のブランチを消す (2)", "同じ 2 つ", "[✓] main を早送りする")
 		hasNoneOf(t, s, "▌ #368", "feat-due-list", "残します")
 		one := unbroken(s)
+		hasAllOf(t, s, "~/src/tasknote (きれい)")
+		for _, line := range strings.Split(s, "\n") {
+			if strings.HasSuffix(strings.TrimRight(line, " │"), "・") {
+				t.Errorf("a mark without its words: %q", line)
+			}
+		}
 		if w == 80 {
 			hasAllOf(t, one, "片付けは、2 枚とも merge できてから行います", "片付けに失敗しても merge は戻しません", "feat/due-sort は #368 の base なので")
 		}

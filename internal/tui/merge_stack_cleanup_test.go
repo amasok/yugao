@@ -129,6 +129,24 @@ func stackCard(now time.Time) *mergeCard {
 	return &mergeCard{from: "chg_x", made: []readmodel.MergeMade{made(0, 364), made(1, 366)}, left: s.left, steps: s.steps, repo: "tasknote", at: now}
 }
 
+// Only a part of the layers went in: nothing is cleaned up, and the card waits for nothing.
+func TestMergeCardOfAHalf(t *testing.T) {
+	t.Parallel()
+	m := stackMergeModel(t, 120, &stackRec{})
+	pv := stackPV("chg_x")
+	pv.Cleanup = stackPlan()
+	for n, steps := range map[int]bool{1: false, 2: true} {
+		m.merged = sentOf(pv)
+		var res readmodel.SendResult
+		for _, id := range m.merged.goes[:n] {
+			res.Made = append(res.Made, readmodel.MergeMade{ChangeID: id, Number: 364, Base: "main"})
+		}
+		if m.cardOf(res); m.card == nil || len(m.card.steps) > 0 != steps {
+			t.Errorf("%d went in: %+v", n, m.card)
+		}
+	}
+}
+
 // The card of a stack's merge: both numbers, the steps of the layers as one, what is left,
 // and that GitHub moved it once that was read.
 func TestMergeCardOfAStack(t *testing.T) {

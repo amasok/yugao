@@ -159,7 +159,7 @@ func (s *Server) lookAgain() bool {
 		if !s.cleanMu.TryLock() {
 			break // an approval's merge is being sent and cleaned up: the next time
 		}
-		if looks[repo] {
+		if looks[repo] || s.mergesLeft(repo) {
 			s.tidyStack(s.ctx, repo)
 		}
 		_, err := s.clean(s.ctx, repo)

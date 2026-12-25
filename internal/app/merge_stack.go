@@ -656,6 +656,38 @@ func (p *Publish) FollowMerges(ctx context.Context) (readmodel.SendResult, error
 	return res, nil
 }
 
+// MergesLeft reports whether a send has to go on with the merge of a stack approved earlier
+// (by a process that ended, too): GitHub is at it, or the branch of its topmost layer waits.
+// The browser's server asks, so that it sends again; nothing is written.
+func (p *Publish) MergesLeft(ctx context.Context) (left bool, err error) {
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		left = false
+		ops, err := tx.OpsInState(outbox.Waiting)
+		if err != nil || len(ops) > 0 {
+			left = len(ops) > 0
+			return err
+		}
+		if ops, err = tx.OpsInState(outbox.Pending); err != nil {
+			return err
+		}
+		for _, o := range ops {
+			if o.Kind != outbox.KindDeleteBranch {
+				continue
+			}
+			all, err := tx.OpsOfApproval(o.ApprovalID)
+			if err != nil {
+				return err
+			}
+			if i := mergeAmong(all); i >= 0 && all[i].State == outbox.Done && all[i].Merge != nil && all[i].Merge.IsStack() {
+				left = true
+				return nil
+			}
+		}
+		return nil
+	})
+	return left, err
+}
+
 // SyncAbove reads again each pull request of the user's own that was last read to be on the
 // branch of one merged: GitHub puts it on the stack's base in its own time, and only then
 // is that branch deleted (waitsForUpper). It is the browser's (user:web only), after the

@@ -339,6 +339,57 @@ func TestStackCleanupAsksOfEveryLayer(t *testing.T) {
 	}
 }
 
+// The pull request above is not in yugao: GitHub's own word that the branch is in use keeps
+// its deletion waiting, till GitHub moved that one.
+func TestStackCleanupUpperNotInYugao(t *testing.T) {
+	t.Parallel()
+	f := stackedTrees(t)
+	f.approve(t, 2)
+	f.rewrite(t, `UPDATE changes SET state = 'closed' WHERE id = ?`, f.ids[2])
+	f.send(t)
+	f.hub.Finish()
+	f.pulls.EditPull(3, func(p *fakegithub.PR) { p.Base = "feat/y" })
+	left := func(want bool) {
+		t.Helper()
+		if got, err := f.s.Publish.MergesLeft(ctx); err != nil || got != want {
+			t.Errorf("left %v, %v", got, err)
+		}
+	}
+	left(true)
+	for range 2 {
+		if r := f.send(t); !r.BranchWaits || r.Stopped != "" || !slices.Equal(f.deleted(), []string{"feat/x"}) {
+			t.Fatalf("%+v, deleted %v", r, f.deleted())
+		}
+		left(true)
+	}
+	f.pulls.EditPull(3, func(p *fakegithub.PR) { p.Base = "main" })
+	if r := f.send(t); r.BranchWaits || len(r.Branches) != 1 || !slices.Equal(f.deleted(), []string{"feat/x", "feat/y"}) {
+		t.Errorf("%+v, deleted %v", r, f.deleted())
+	}
+	left(false)
+}
+
+// Aligned (b) more than 10 minutes after the merge: nothing goes by itself any more, and X
+// removes the topmost branch.
+func TestStackCleanupAlignedLate(t *testing.T) {
+	t.Parallel()
+	f := stackedTrees(t)
+	f.in(t, 2)
+	run(t, f.s)
+	f.rewrite(t, `UPDATE outbox SET updated_at = ? WHERE kind = 'merge_pr'`, time.Now().Add(-11*time.Minute).UTC().Format("2006-01-02T15:04:05.000000000Z"))
+	f.rewrite(t, `UPDATE changes SET base_branch = 'main' WHERE id = ?`, f.ids[2]) // (as b does)
+	if run(t, f.s); f.here(t) != "- -b tb" {
+		t.Fatalf("%q", f.here(t))
+	}
+	plan, err := f.s.Cleanup.PrepareRetry(ctx, user, f.ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := f.s.Cleanup.RetryCleanup(ctx, user, plan); err != nil || f.here(t) != "- - tb" {
+		t.Errorf("%+v, %v, %q", r, err, f.here(t))
+	}
+}
+
 // GitHub never put the pull request above on main: after a day the branch is asked for once,
 // found in use, and kept.
 func TestStackCleanupUpperNeverMoved(t *testing.T) {

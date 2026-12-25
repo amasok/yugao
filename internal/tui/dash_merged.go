@@ -32,7 +32,7 @@ var (
 	tCardClosedN = i18n.New("変更を %d つ閉じました", "%d changes are closed")
 	tCardLeft    = i18n.New("残り %d 枚: %s", "%d left: %s")
 	tCardMovedOn = i18n.New("GitHub が %s の上に積み直しました", "GitHub stacked it again on %s")
-	tCardUpper   = i18n.New("いちばん上のブランチは、#%d の base でなくなってから消します (手元は b のあと)", "the topmost branch goes once it is no longer the base of #%d (the one here after b)")
+	tCardUpper   = i18n.New("いちばん上のブランチは、#%d の base でなくなってから消します (手元は b のあと。10 分を過ぎたら X で)", "the topmost branch goes once it is no longer the base of #%d (the one here after b; past 10 minutes, by X)")
 
 	tMergedAgo = i18n.New("✓ merge 済み (%s)", "✓ merged (%s)")
 	tLeftRowOf = i18n.New("⚠ %s", "⚠ %s")
@@ -145,6 +145,9 @@ func (m *Model) cardOf(res readmodel.SendResult) []layerLeft {
 	}
 	if len(k.made) == 0 {
 		return nil
+	}
+	if len(k.made) < len(m.merged.goes) {
+		k.steps = nil // only a part went in: nothing is cleaned up
 	}
 	m.card, m.merged = k, nil
 	return k.left

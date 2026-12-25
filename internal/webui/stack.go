@@ -35,6 +35,7 @@ var (
 	tMergedLayers     = i18n.New("承認しました → %s を merge しました", "approved → merged %s")
 	tMergedLayersLeft = i18n.New("承認しました → %s を merge しました ・ 残り %d 枚: %s (GitHub が base を変えたら、TUI の b で合わせます)",
 		"approved → merged %s · %d left: %s (once GitHub changed the base, align it with b in the TUI)")
+	tMergedSome = i18n.New("承認しました → %s だけが merge されました (片付けはしません): %s", "approved → only %s merged (nothing is cleaned up): %s")
 	tMergeEnded = i18n.New("承認しました → GitHub の答えが出ました。一覧を読み直して確かめてください", "approved → GitHub answered; read the list again to see what came of it")
 	tLogLayers  = i18n.New("yugao web: 残った段を取り込めません: %v", "yugao web: cannot sync the layers left: %v")
 )
@@ -76,12 +77,20 @@ func stackWords(l i18n.Lang, it sessionItem, res readmodel.SendResult) (msg stri
 	if s == nil {
 		return "", false
 	}
-	first := s.Layers[0].ChangeID // (it goes in, however many do)
+	var in []readmodel.MergeStackLayer
+	for _, x := range s.Layers[:s.Merging] {
+		if slices.Contains(res.Waiting, x.ChangeID) {
+			return tMerging.In(l), true
+		}
+		if slices.Contains(res.Merged, x.ChangeID) {
+			in = append(in, x)
+		}
+	}
 	switch left := s.Layers[s.Merging:]; {
-	case slices.Contains(res.Waiting, first):
-		return tMerging.In(l), true
-	case !slices.Contains(res.Merged, first):
+	case len(in) == 0:
 		return "", false
+	case len(in) < s.Merging:
+		return tMergedSome.F(l, layerNumbers(in), res.Stopped), false // (it says which did not go in)
 	case len(left) > 0:
 		return tMergedLayersLeft.F(l, layerNumbers(s.Layers[:s.Merging]), len(left), layerNumbers(left)), false
 	}
@@ -104,6 +113,21 @@ func (s *Server) tidyStack(ctx context.Context, repo Repo) []readmodel.CleanupCh
 	res, state, _ := s.send(ctx, repo)
 	s.lookLater(repo, state == "queued" || res.BranchWaits || len(res.Waiting) > 0)
 	return res.Branches
+}
+
+// mergesLeft reports whether repo has a stack's merge to go on with that this server did not
+// see begin: approved before it was started, or in the TUI.
+func (s *Server) mergesLeft(repo Repo) bool {
+	release, ok := repo.Use()
+	if !ok {
+		return false
+	}
+	defer release()
+	left, err := repo.Publisher().MergesLeft(s.ctx)
+	if err != nil && s.ctx.Err() == nil {
+		s.logT(tLogLayers, err)
+	}
+	return left
 }
 
 // lookLater has the look of each minute send in repo, or no longer.

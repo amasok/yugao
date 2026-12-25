@@ -46,8 +46,8 @@ var (
 	tCleanWhenAll    = i18n.New("・ 片付けは、%d 枚とも merge できてから行います", "· the cleanup runs once all %d are merged")
 	tCleanWhenOne    = i18n.New("・ 片付けは、merge できてから行います", "· the cleanup runs once it is merged")
 	tCleanNoUndo     = i18n.New("・ 片付けに失敗しても merge は戻しません", "· if the cleanup fails, the merge is not undone")
-	tCleanUpper      = i18n.New("・ %s は #%d の base なので、GitHub のブランチは base が %s に変わってから、手元のブランチは b のあとに消します",
-		"· %s is the base of #%d: GitHub's branch goes once that base is %s, and the one here after b")
+	tCleanUpper      = i18n.New("・ %s は #%d の base なので、GitHub のブランチは base が %s に変わってから、手元のブランチは b のあとに消します (merge から 10 分を過ぎたら、一覧の ⚠ の行の X で)",
+		"· %s is the base of #%d: GitHub's branch goes once that base is %s, and the one here after b (past 10 minutes from the merge, by X on the list's ⚠ row)")
 	tCleanNote = i18n.New("・ %s", "· %s")
 
 	tCleanGH      = i18n.New("GitHub のブランチを消す", "delete GitHub's branch")
@@ -55,6 +55,7 @@ var (
 	tCleanBase    = i18n.New("%s を早送りする", "fast-forward %s")
 	tCleanBaseAny = i18n.New("base を早送りする", "fast-forward the base")
 	tCleanBaseAt  = i18n.New("%s (%s を開いている所、きれい)", "%s (where %s is open, clean)")
+	tCleanBaseIn  = i18n.New("%s (きれい)", "%s (clean)")
 	tCleanBaseNo  = i18n.New("(開いている作業ツリーなし。ブランチだけ進めます)", "(not checked out: only the branch moves)")
 	tCleanFrom    = i18n.New("取り先 %s ・ merge のコミットまで ・ フックは動かしません", "from %s · up to the merge's commit · no hooks run")
 
@@ -302,8 +303,13 @@ func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 		if word = tCleanBase.F(l, base); cellWidth(word) > 25 {
 			word = tCleanBaseAny.In(l) // (the screen has its name above)
 		}
-		if what = tCleanBaseAt.F(l, what, base); it.Path == "" {
+		switch {
+		case it.Path == "":
 			what = tCleanBaseNo.In(l)
+		case ms.pv.Stack != nil: // (its words are wider: what is clean would be cut)
+			what = tCleanBaseIn.F(l, what)
+		default:
+			what = tCleanBaseAt.F(l, what, base)
 		}
 	case review.CleanupFix:
 		word, ok = tCleanFix.In(l), tCleanFixOK
