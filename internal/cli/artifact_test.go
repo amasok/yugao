@@ -33,6 +33,8 @@ func TestWriteArtifacts(t *testing.T) {
 	failed := sampleArtifacts()
 	failed.Items, failed.Stale, failed.NotHanded = failed.Items[:1], nil, 1
 	failed.Outcome, failed.HTTP, failed.More, failed.Skipped = "refused", 404, true, 2
+	failed.ReadAt, failed.OKAt = "2031-05-07T12:00:00Z", "2031-05-05T12:00:00Z"
+	never := readmodel.Artifacts{Items: []readmodel.Artifact{}, ReadAt: "2031-05-07T12:00:00Z", Outcome: "failed"}
 	for _, c := range []struct {
 		l    i18n.Lang
 		as   readmodel.Artifacts
@@ -49,7 +51,9 @@ func TestWriteArtifacts(t *testing.T) {
 			"# there are more (see them on GitHub)\n" +
 			"# 2 were not copied for not being of their form\n" +
 			"# the last reading did not succeed (refused 404); these are the copies read before\n" +
-			"# read at 2031-05-05T12:00:00Z\n"},
+			"# tried at 2031-05-07T12:00:00Z; last read at 2031-05-05T12:00:00Z\n"},
+		{i18n.Ja, never, "読める artifact はありません\n# artifacts を読めていません (failed)\n" +
+			"# 読もうとした時刻: 2031-05-07T12:00:00Z (読めたことはありません)\n"},
 		{i18n.Ja, readmodel.Artifacts{}, "この PR の artifacts はまだ読んでいません (TUI か MCP の sync_reviews の取り込みで読みます)\n"},
 		{i18n.En, readmodel.Artifacts{ReadAt: "2031-05-05T12:00:00Z", Outcome: "ok"}, "no artifact to read\n# read at 2031-05-05T12:00:00Z\n"},
 	} {

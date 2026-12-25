@@ -35,10 +35,10 @@ At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML d
 
 - GraphQL does not have them, so this alone uses REST (`GET /repos/{owner}/{repo}/pulls/{number}/artifacts`). Where the token is sent, not following redirects and the limit on a response are the same as for every other query. The `repo` scope you already have is enough.
 - Limits of one reading: 50 artifacts, 65,536 bytes of body each (cut beyond that), 8 requests, 10 seconds. A page that is too large is read again from the start with half as many per page.
-- Failing to read them does not fail the pull-in (GitHub refused, the form changed, no connection). The result is kept beside the copies, and the copies read before stay as they were. Only a 401 and GitHub's rate limit are handled as for every other query.
+- Failing to read them does not fail the pull-in (GitHub refused, the form changed, no connection). The result is kept beside the copies, and the copies read before stay as they were. Only a 401 and GitHub's rate limit are handled as for every other query (that pull-in reports the error, though the PR itself was pulled in).
 - The TUI's own pull-ins read them at most once every 5 minutes; manual pull-ins and `sync_reviews` read them every time. Pull-ins from the cross-repository screen do not read them.
 - An agent sees only those you (the gh account) attached and nobody else changed, and those the user handed over.
-- To stop reading them, write this in `config.toml`.
+- To stop reading them, write this in `config.toml`. The CLI and MCP do not read them either when `config.toml` cannot be read (a mistake in it, for example).
 
 ```toml
 [github]

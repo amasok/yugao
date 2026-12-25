@@ -79,25 +79,38 @@ type ArtifactsRead struct {
 	Items   []Artifact
 	Skipped int  // those not copied for not being of their form
 	More    bool // there are more on GitHub than were read
+	// Kept are the ids of those on GitHub that were not copied (not of their form): the
+	// copies made of them before stay. Unknown counts those not copied whose id could not
+	// be read: with any, the reading cannot tell which copy is gone.
+	Kept    []int64
+	Unknown int
+	// Paged: the reading took more than one page. One deleted on GitHub between two pages
+	// moves the rest, so one may have been passed over: a copy is gone only when two
+	// readings in a row did not have it.
+	Paged bool
 }
 
 // ArtifactReadState is the last reading of a change's artifacts, as kept.
 type ArtifactReadState struct {
 	ChangeID ChangeID
 	ReadAt   time.Time
-	Outcome  ArtifactOutcome
-	HTTP     int
-	Reason   string
-	Skipped  int
-	More     bool
+	// OKAt is when a reading last succeeded: the time of the copies (zero: never).
+	OKAt    time.Time
+	Outcome ArtifactOutcome
+	HTTP    int
+	Reason  string
+	Skipped int
+	More    bool
 	// ViewerID is the database id of the account the reading was made with (0: not known,
 	// and nothing is then the viewer's own).
 	ViewerID int64
 }
 
 // Complete reports whether the reading saw every artifact of the pull request: only then
-// is one that was not in it gone from GitHub.
-func (r ArtifactsRead) Complete() bool { return r.Outcome == ArtifactsOK && !r.More }
+// is one that was in neither Items nor Kept gone from GitHub.
+func (r ArtifactsRead) Complete() bool {
+	return r.Outcome == ArtifactsOK && !r.More && r.Unknown == 0
+}
 
 // ValidArtifactName reports whether s is an artifact's name of GitHub's form: 1 to
 // MaxArtifactName characters, each a letter, a digit, a combining mark, a space, '.', '-'

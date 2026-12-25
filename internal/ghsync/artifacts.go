@@ -56,6 +56,9 @@ restart:
 			}
 			count += got.Count
 			out.Skipped += got.Skipped
+			out.Unknown += got.Unknown
+			out.Kept = append(out.Kept, got.SkippedIDs...)
+			out.Paged = page > 1
 			for _, a := range got.Items {
 				if seen[a.ID] {
 					continue // the same one on two pages (one was added meanwhile)
@@ -65,15 +68,28 @@ restart:
 					out.More = true
 					continue
 				}
+				// A name the terminal's filter changes (invisible characters) would not
+				// be read back from the store: left out here, and counted.
+				if termsafe.String(a.Name) != a.Name {
+					out.Skipped++
+					out.Kept = append(out.Kept, a.ID)
+					continue
+				}
 				out.Items = append(out.Items, artifactOf(a))
 			}
-			switch {
-			case !got.Next || got.Count == 0:
-				return out, nil
-			case count >= review.MaxArtifacts:
-				out.More = true
-				return out, nil
+			done := !got.Next || got.Count == 0
+			if !done && count >= review.MaxArtifacts {
+				out.More, done = true, true
 			}
+			if !done {
+				continue
+			}
+			// There are artifacts and none is of the form yugao knows: the form changed
+			// (design.md 6 章), and the copies made before stay.
+			if count > 0 && len(out.Items) == 0 && out.Skipped > 0 {
+				return review.ArtifactsRead{Outcome: review.ArtifactsChanged}, nil
+			}
+			return out, nil
 		}
 	}
 }
@@ -108,7 +124,9 @@ func artifactOf(a github.Artifact) review.Artifact {
 		Body: body, BodyBytes: len(a.Body), BodySHA: review.ArtifactBodySHA(a.Body),
 		// What the store hands back went through termsafe: a body that changes there is not
 		// one to write back to GitHub.
-		BodyExact: !cut && whole == a.Body && termsafe.String(body) == body,
+		// Nor is one with U+FFFD: reading the JSON puts it in place of bytes that are not
+		// UTF-8 and of half a surrogate pair, and what was there is not known.
+		BodyExact: !cut && whole == a.Body && termsafe.String(body) == body && !strings.ContainsRune(body, '\uFFFD'),
 		Creator:   a.Creator, CreatorID: a.CreatorID, Updater: a.Updater, UpdaterID: a.UpdaterID,
 		CommitOID: a.CommitOID, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 	}

@@ -8,8 +8,9 @@ import "github.com/amasok/yugao/internal/i18n"
 // (openspec/changes/archive/2026-12-20-i18n/design.md 4.3, 4.4).
 var (
 	// artifacts.go
-	tArtifactsOff = i18n.New("artifacts は設定で切ってあります ([github] artifacts = false)", "artifacts are turned off in the settings ([github] artifacts = false)")
-	tNoArtifact   = i18n.New("その番号の artifact はありません (ほかの人のものは、ユーザーが TUI で渡したものだけ読めます)", "no artifact of that number (another person's can be read only after the user hands it over in the TUI)")
+	tArtifactsOff  = i18n.New("artifacts は設定で切ってあります ([github] artifacts = false)", "artifacts are turned off in the settings ([github] artifacts = false)")
+	tArtifactStale = i18n.New("その artifact は、渡した後に変わりました (ユーザーが TUI でもう一度渡すまで読めません)", "that artifact changed since it was handed over (not readable until the user hands it over again in the TUI)")
+	tNoArtifact    = i18n.New("その番号の artifact はありません (ほかの人のものは、ユーザーが TUI で渡したものだけ読めます)", "no artifact of that number (another person's can be read only after the user hands it over in the TUI)")
 
 	// openspec.go
 	tSpecBadName   = i18n.New("openspec の変更の名前の形が違います (a-z・0-9・. _ - の 100 字まで)", "not the form of an openspec change's name (a-z, 0-9, . _ -, up to 100 characters)")

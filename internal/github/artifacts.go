@@ -46,9 +46,13 @@ type Artifact struct {
 // ArtifactList is one page of a pull request's artifacts.
 type ArtifactList struct {
 	Items   []Artifact
-	Count   int  // the elements of the page, those left out too
-	Skipped int  // those left out for not being of their form
-	Next    bool // GitHub says there is a next page
+	Count   int // the elements of the page, those left out too
+	Skipped int // those left out for not being of their form
+	// SkippedIDs are the ids of those left out whose id could be read: they are on GitHub,
+	// though not copied. Unknown counts those left out whose id could not be read.
+	SkippedIDs []int64
+	Unknown    int
+	Next       bool // GitHub says there is a next page
 }
 
 // ListArtifacts reads page (from 1) of the artifacts of pull request number of owner/name,
@@ -86,9 +90,23 @@ func parseArtifacts(raw []byte) (ArtifactList, error) {
 			out.Items = append(out.Items, a)
 		} else {
 			out.Skipped++
+			if id, ok := idOf(e); ok {
+				out.SkippedIDs = append(out.SkippedIDs, id)
+			} else {
+				out.Unknown++
+			}
 		}
 	}
 	return out, nil
+}
+
+// idOf reads the id alone of an element that is not of its form.
+func idOf(raw json.RawMessage) (int64, bool) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return 0, false
+	}
+	return positive(m["id"])
 }
 
 // artifactOf reads one element, by the keys exactly as GitHub spells them (a struct would

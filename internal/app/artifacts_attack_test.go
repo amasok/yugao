@@ -51,7 +51,7 @@ func TestAgentGetsNothingOfAHandedArtifactThatChanged(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, errOne := q.Artifact(context.Background(), syncMCP, f.change, 2)
-			if !errors.Is(errOne, ErrNoArtifact) {
+			if !errors.Is(errOne, ErrArtifactStale) {
 				t.Errorf("get: %v", errOne)
 			}
 			b, err := json.Marshal([]any{list, d.PR.Artifacts, errOne.Error()})

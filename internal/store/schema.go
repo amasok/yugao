@@ -1011,11 +1011,13 @@ CREATE INDEX withdraw_suggestions_change ON withdraw_suggestions(change_id);`,
   updated_at   TEXT,
   handed_mark  TEXT CHECK (handed_mark IS NULL OR length(handed_mark) = 64),
   handed_at    TEXT,
+  missing      INTEGER NOT NULL DEFAULT 0 CHECK (missing IN (0,1)),
   PRIMARY KEY (change_id, gh_id)
 );
 CREATE TABLE pr_artifact_reads (
   change_id TEXT PRIMARY KEY REFERENCES changes(id) ON DELETE CASCADE,
   read_at   TEXT NOT NULL,
+  ok_at     TEXT,
   outcome   TEXT NOT NULL CHECK (outcome IN ('ok','refused','changed','failed')),
   http      INTEGER,
   reason    TEXT CHECK (reason IS NULL OR length(CAST(reason AS BLOB)) <= 1024),

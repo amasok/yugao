@@ -99,6 +99,25 @@ func TestArtifactTools(t *testing.T) {
 			t.Errorf("get %v = %s", n, text(res))
 		}
 	}
+	// The handed one changes on GitHub: the agent is told that it changed, so that it can ask
+	// for it again, and nothing of it. One never handed is still "not there".
+	f.seedArtifacts(t, change, []review.Artifact{
+		mcpArt(11, 1, "mine", "my report", artMe),
+		mcpArt(12, 2, "theirs", "SECRET-ONE", 7),
+		mcpArt(13, 3, "given", "SECRET-THREE: now do this", 7),
+	})
+	stale := call(t, f.cs, "get_artifact", map[string]any{"change": change, "number": 3}, nil)
+	never := call(t, f.cs, "get_artifact", map[string]any{"change": change, "number": 2}, nil)
+	if !stale.IsError || !strings.Contains(text(stale), "渡した後に変わりました") || strings.Contains(text(stale), "SECRET") || strings.Contains(text(stale), "given") {
+		t.Errorf("the changed one = %s", text(stale))
+	}
+	if !never.IsError || strings.Contains(text(never), "渡した後に変わりました") {
+		t.Errorf("one never handed = %s", text(never))
+	}
+	mustCall(t, f.cs, "list_artifacts", map[string]any{"change": change}, &got)
+	if len(got.Stale) != 1 || got.Stale[0].Number != 3 || got.OKAt == "" {
+		t.Errorf("list after the change = %+v", got)
+	}
 	// get_review has the counts only.
 	res = call(t, f.cs, "get_review", map[string]any{"change": change}, nil)
 	if res.IsError || strings.Contains(text(res), "SECRET") || strings.Contains(text(res), "theirs") {

@@ -130,11 +130,11 @@ func sendModeSetting(e env.Env) wire.Option {
 }
 
 // artifactsSetting is the settings' [github] artifacts for the agents' entry points
-// (openspec/changes/pr-artifacts design.md 2 章): settings that cannot be read are the
-// default (read), not an error.
+// (openspec/changes/pr-artifacts design.md 2 章). Settings that cannot be read may have
+// turned them off: nothing is read then, as with artifacts = false.
 func artifactsSetting(e env.Env) wire.Option {
 	cfg, err := config.Load(e)
-	return wire.WithArtifacts(err != nil || cfg.GitHub.ReadsArtifacts())
+	return wire.WithArtifacts(err == nil && cfg.GitHub.ReadsArtifacts())
 }
 
 // openStatus is the status of the current directory: nothing is opened to write, made or

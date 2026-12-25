@@ -53,19 +53,26 @@ CREATE TABLE pr_artifacts (
   created_at   TEXT, updated_at TEXT,
   handed_mark  TEXT,                        -- ユーザーが agent に渡したときの印 (名前・種類・body_sha の SHA-256)
   handed_at    TEXT,
+  missing      INTEGER NOT NULL DEFAULT 0,  -- 何ページかに分けた読みで 1 回見えなかった (2 回続けて見えなければ消す)
   PRIMARY KEY (change_id, gh_id)
 );
 CREATE TABLE pr_artifact_reads (              -- 変更ごとに、最後の読みの結果
   change_id TEXT PRIMARY KEY REFERENCES changes(id) ON DELETE CASCADE,
-  read_at   TEXT NOT NULL,
+  read_at   TEXT NOT NULL,                   -- 最後に読もうとした時刻
+  ok_at     TEXT,                            -- 最後に読めた時刻 (写しの時刻。null: 読めたことがない)
   outcome   TEXT NOT NULL CHECK (outcome IN ('ok','refused','changed','failed')),
   http      INTEGER,                         -- 断られたときの status
+  reason    TEXT,                            -- failed のわけ (termsafe を通して切った文。agent には出さない)
   skipped   INTEGER NOT NULL DEFAULT 0,      -- 形が違って写さなかった数
-  more      INTEGER NOT NULL DEFAULT 0
+  more      INTEGER NOT NULL DEFAULT 0,
+  viewer_id INTEGER NOT NULL DEFAULT 0       -- 読んだアカウントの databaseId (0: 分からない。自分のものの判定に使う)
 );
 ```
 
-- `outcome = 'ok'` で `more = 0` の読みのときだけ、一覧に無くなった行を消す (GitHub で消されたもの)。読めなかった回は、前の写しを残して `read_at` の古さを見せる。
+- `outcome = 'ok'` で `more = 0` の読みのときだけ、一覧に無くなった行を消す (GitHub で消されたもの)。読めなかった回は、前の写しを残して `ok_at` (前に読めた時刻) を見せる。
+- 一覧にあるのに形が違って写さなかった件は、消えたものとみなさない: id が読めた件の行は残し、id も読めない件があった回は何も消さない。要素があるのに全件が形違いなら `changed`。
+- `more = 1` の読みでは、読めた最大の番号より小さく、一覧に無かった行だけを消す (一覧は番号順)。
+- 何ページかに分けた読み (応答が 8 MiB を超えた PR) では、ページの間に GitHub で件が消えると後ろがずれて読み落とすことがあるので、2 回続けて見えなかった行だけを消す (`missing`)。
 - 文字列の列は、今の store の driver で termsafe を通る。
 
 ### 3.2 写す前に確かめる (pr-sync の「GitHub から来た値を写す前に確かめる」と同じ考え)

@@ -52,7 +52,9 @@ type Artifacts struct {
 	Stale []StaleArtifact `json:"stale,omitempty"`
 	// ReadAt is when they were last read ("" when never), Outcome how that ended: ok,
 	// refused (HTTP says with what), changed (not the form yugao knows) or failed.
-	ReadAt  string        `json:"read_at,omitempty"`
+	ReadAt string `json:"read_at,omitempty"`
+	// OKAt is when a reading last succeeded: the time of the copies ("" when never).
+	OKAt    string        `json:"ok_at,omitempty"`
 	Outcome string        `json:"outcome,omitempty"`
 	HTTP    int           `json:"http,omitempty"`
 	Reason  termsafe.Text `json:"-"` // why it failed (the user's side only)
@@ -67,6 +69,7 @@ type PRArtifacts struct {
 	Count     int    `json:"count"`
 	NotHanded int    `json:"not_handed"`
 	ReadAt    string `json:"read_at,omitempty"`
+	OKAt      string `json:"ok_at,omitempty"` // when a reading last succeeded: the counts' time
 }
 
 // FromArtifact shows a: head is the pull request's head as last read, viewer the database
@@ -93,7 +96,7 @@ func FromArtifact(a review.Artifact, head string, viewer int64, withBody bool) A
 
 // FromArtifactRead fills how the last reading ended.
 func (as *Artifacts) FromArtifactRead(r review.ArtifactReadState) {
-	as.ReadAt, as.Outcome, as.HTTP = artifactTime(r.ReadAt), string(r.Outcome), r.HTTP
+	as.ReadAt, as.OKAt, as.Outcome, as.HTTP = artifactTime(r.ReadAt), artifactTime(r.OKAt), string(r.Outcome), r.HTTP
 	as.Reason, as.Skipped, as.More = termsafe.TextOf(r.Reason), r.Skipped, r.More
 }
 

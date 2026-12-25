@@ -74,9 +74,9 @@ func (t *ReadTx) ArtifactRead(id review.ChangeID) (review.ArtifactReadState, boo
 	var r review.ArtifactReadState
 	var chg, readAt, outcome string
 	var http sql.NullInt64
-	var reason sql.NullString
-	err := t.tx.QueryRowContext(t.ctx, `SELECT change_id, read_at, outcome, http, reason, skipped, more, viewer_id
-  FROM pr_artifact_reads WHERE change_id = ?`, id).Scan(&chg, &readAt, &outcome, &http, &reason, &r.Skipped, &r.More, &r.ViewerID)
+	var reason, okAt sql.NullString
+	err := t.tx.QueryRowContext(t.ctx, `SELECT change_id, read_at, ok_at, outcome, http, reason, skipped, more, viewer_id
+  FROM pr_artifact_reads WHERE change_id = ?`, id).Scan(&chg, &readAt, &okAt, &outcome, &http, &reason, &r.Skipped, &r.More, &r.ViewerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, false, nil
 	}
@@ -90,6 +90,9 @@ func (t *ReadTx) ArtifactRead(id review.ChangeID) (review.ArtifactReadState, boo
 	if !review.ValidArtifactOutcome(r.Outcome) || r.ReadAt.IsZero() {
 		return review.ArtifactReadState{}, false, nil
 	}
+	if okAt.Valid {
+		r.OKAt = parseTime(okAt.String)
+	}
 	r.Skipped = max(r.Skipped, 0)
 	r.ViewerID = max(r.ViewerID, 0)
 	return r, true, nil
@@ -98,8 +101,11 @@ func (t *ReadTx) ArtifactRead(id review.ChangeID) (review.ArtifactReadState, boo
 // PutArtifacts writes a reading of change id's artifacts, made at at with the account
 // viewer (0: not known). The result is always written. The copies are written only when
 // the reading succeeded: each item is put in place of the row of its id, keeping that
-// row's handing; and only when the reading saw every artifact (read.Complete) are the rows
-// not in it deleted. A reading that failed leaves every copy as it was.
+// row's handing. The rows the reading would have had, were they still on GitHub, are
+// deleted: all the others when it saw every artifact (read.Complete), those below the
+// largest number read when it stopped at the bound; never one the reading names as left
+// out (read.Kept), and, when it took pages, only one the reading before had not either.
+// A reading that failed leaves every copy, and the time of the last that succeeded.
 func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer int64, at time.Time) error {
 	if !review.ValidArtifactOutcome(read.Outcome) {
 		return errors.New("store: an artifacts' reading without its outcome")
@@ -111,11 +117,17 @@ func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer 
 	if read.Reason != "" {
 		reason = read.Reason
 	}
-	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO pr_artifact_reads (change_id, read_at, outcome, http, reason, skipped, more, viewer_id)
-  VALUES (?,?,?,?,?,?,?,?)
-  ON CONFLICT (change_id) DO UPDATE SET read_at = excluded.read_at, outcome = excluded.outcome, http = excluded.http,
+	// The time of the copies moves only with a reading that succeeded.
+	var okAt any
+	if read.Outcome == review.ArtifactsOK {
+		okAt = fmtTime(at)
+	}
+	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO pr_artifact_reads (change_id, read_at, ok_at, outcome, http, reason, skipped, more, viewer_id)
+  VALUES (?,?,?,?,?,?,?,?,?)
+  ON CONFLICT (change_id) DO UPDATE SET read_at = excluded.read_at, ok_at = coalesce(excluded.ok_at, ok_at),
+    outcome = excluded.outcome, http = excluded.http,
     reason = excluded.reason, skipped = excluded.skipped, more = excluded.more, viewer_id = excluded.viewer_id`,
-		id, fmtTime(at), string(read.Outcome), http, reason, read.Skipped, read.More, max(viewer, 0)); err != nil {
+		id, fmtTime(at), okAt, string(read.Outcome), http, reason, read.Skipped, read.More, max(viewer, 0)); err != nil {
 		return err
 	}
 	if read.Outcome != review.ArtifactsOK {
@@ -124,38 +136,56 @@ func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer 
 	if len(read.Items) > review.MaxArtifacts {
 		return errors.New("store: more artifacts than are kept")
 	}
+	kept := map[int64]bool{}
+	top := 0 // the largest number read: the list is in the order of the numbers
 	for _, a := range read.Items {
 		if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO pr_artifacts (`+artifactCols+`)
   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)
   ON CONFLICT (change_id, gh_id) DO UPDATE SET number = excluded.number, name = excluded.name, type = excluded.type,
     body = excluded.body, body_bytes = excluded.body_bytes, body_sha = excluded.body_sha, body_exact = excluded.body_exact,
     creator = excluded.creator, creator_id = excluded.creator_id, updater = excluded.updater, updater_id = excluded.updater_id,
-    commit_oid = excluded.commit_oid, created_at = excluded.created_at, updated_at = excluded.updated_at`,
+    commit_oid = excluded.commit_oid, created_at = excluded.created_at, updated_at = excluded.updated_at, missing = 0`,
 			id, a.GHID, a.Number, a.Name, a.Type, a.Body, a.BodyBytes, a.BodySHA, a.BodyExact, a.Creator, a.CreatorID,
 			nullStr(a.Updater), nullInt64(a.UpdaterID), nullStr(a.CommitOID), nullTime(a.CreatedAt), nullTime(a.UpdatedAt)); err != nil {
 			return err
 		}
+		kept[a.GHID] = true
+		top = max(top, a.Number)
 	}
-	if !read.Complete() {
+	for _, gh := range read.Kept {
+		kept[gh] = true
+	}
+	// Which rows the reading would have had, were they still on GitHub: all of them when it
+	// saw every artifact; those below the largest number read when it stopped at the bound
+	// (the list is in the order of the numbers); none when it could not tell which of
+	// GitHub's it left out.
+	switch {
+	case read.Complete():
+		top = 0
+	case read.More && read.Unknown == 0 && top > 0:
+	default:
 		return nil
 	}
-	// Gone from GitHub: every row whose id the reading did not have.
-	kept := map[int64]bool{}
-	for _, a := range read.Items {
-		kept[a.GHID] = true
-	}
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT gh_id FROM pr_artifacts WHERE change_id = ?`, id)
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT gh_id, number, missing FROM pr_artifacts WHERE change_id = ?`, id)
 	if err != nil {
 		return err
 	}
-	var gone []int64
+	var gone, once []int64
 	for rows.Next() {
 		var gh int64
-		if err := rows.Scan(&gh); err != nil {
+		var number int
+		var missing bool
+		if err := rows.Scan(&gh, &number, &missing); err != nil {
 			rows.Close()
 			return err
 		}
-		if !kept[gh] {
+		switch {
+		case kept[gh] || (top > 0 && number >= top):
+		case read.Paged && !missing:
+			// One deleted between two pages may have hidden this one: gone only when
+			// the next reading has it not either.
+			once = append(once, gh)
+		default:
 			gone = append(gone, gh)
 		}
 	}
@@ -167,6 +197,11 @@ func (t *Tx) PutArtifacts(id review.ChangeID, read review.ArtifactsRead, viewer 
 	}
 	for _, gh := range gone {
 		if _, err := t.tx.ExecContext(t.ctx, `DELETE FROM pr_artifacts WHERE change_id = ? AND gh_id = ?`, id, gh); err != nil {
+			return err
+		}
+	}
+	for _, gh := range once {
+		if _, err := t.tx.ExecContext(t.ctx, `UPDATE pr_artifacts SET missing = 1 WHERE change_id = ? AND gh_id = ?`, id, gh); err != nil {
 			return err
 		}
 	}

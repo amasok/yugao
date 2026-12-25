@@ -25,6 +25,9 @@ var (
 	tArtMore      = i18n.New("ほかにもあります (GitHub で見てください)", "there are more (see them on GitHub)")
 	tArtSkipped   = i18n.NewN("形が違って写さなかったものが %d 件あります", "%d was not copied for not being of its form", "%d were not copied for not being of their form")
 	tArtReadAt    = i18n.New("読んだ時刻: %s", "read at %s")
+	tArtNeverOK   = i18n.New("artifacts を読めていません (%s)", "the artifacts could not be read (%s)")
+	tArtTriedAt   = i18n.New("読もうとした時刻: %s (読めたことはありません)", "tried at %s (never read)")
+	tArtTriedOKAt = i18n.New("読もうとした時刻: %s、前に読めた時刻: %s", "tried at %s; last read at %s")
 	tArtOutcome   = i18n.New("最後の読みは成功していません (%s)。前に読めた写しを出しています", "the last reading did not succeed (%s); these are the copies read before")
 	tArtMine      = i18n.New("自分", "mine")
 	tArtHanded    = i18n.New("渡した", "handed")
@@ -132,7 +135,15 @@ func writeArtifacts(w io.Writer, l i18n.Lang, as readmodel.Artifacts) {
 		if as.HTTP != 0 {
 			what += " " + strconv.Itoa(as.HTTP)
 		}
-		fmt.Fprintln(w, "# "+tArtOutcome.F(l, what))
+		// The copies are of the last reading that succeeded, not of this one.
+		if as.OKAt == "" {
+			fmt.Fprintln(w, "# "+tArtNeverOK.F(l, what))
+			fmt.Fprintln(w, "# "+tArtTriedAt.F(l, as.ReadAt))
+		} else {
+			fmt.Fprintln(w, "# "+tArtOutcome.F(l, what))
+			fmt.Fprintln(w, "# "+tArtTriedOKAt.F(l, as.ReadAt, as.OKAt))
+		}
+		return
 	}
 	fmt.Fprintln(w, "# "+tArtReadAt.F(l, as.ReadAt))
 }

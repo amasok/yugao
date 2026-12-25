@@ -29,6 +29,9 @@ var (
 	ErrArtifactsOff = i18n.Errorf(tArtifactsOff)
 	// ErrNoArtifact is an artifact that is not there, or not the agent's to read.
 	ErrNoArtifact = i18n.Errorf(tNoArtifact)
+	// ErrArtifactStale is an artifact the user handed to the agent that changed since: the
+	// agent is told so, and nothing of it, until the user hands it over again.
+	ErrArtifactStale = i18n.Errorf(tArtifactStale)
 )
 
 // WithArtifacts makes the sync read the pull request's artifacts with r (nil: it reads
@@ -184,7 +187,12 @@ func (q *Query) Artifact(ctx context.Context, viewer actor.Actor, changeRef stri
 		for _, a := range all.Items {
 			if a.Number == number {
 				out, found = a, true
-				break
+				return nil
+			}
+		}
+		for _, a := range all.Stale {
+			if a.Number == number {
+				return ErrArtifactStale
 			}
 		}
 		return nil
@@ -205,9 +213,13 @@ func (q *Query) prArtifacts(tx ReadTx, id review.ChangeID, viewer actor.Actor) (
 	if err != nil {
 		return nil, err
 	}
-	as, err := tx.Artifacts(id)
-	if err != nil || len(as) == 0 {
-		return nil, err
+	// Every copy is one of the three: shown, changed since it was handed, or not handed.
+	count := len(all.Items) + len(all.Stale)
+	if viewer.IsAgent() {
+		count += all.NotHanded
 	}
-	return &readmodel.PRArtifacts{Count: len(as), NotHanded: all.NotHanded, ReadAt: all.ReadAt}, nil
+	if count == 0 {
+		return nil, nil
+	}
+	return &readmodel.PRArtifacts{Count: count, NotHanded: all.NotHanded, ReadAt: all.ReadAt, OKAt: all.OKAt}, nil
 }

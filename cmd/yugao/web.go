@@ -70,6 +70,7 @@ func refuseWeb(err error) error { return &cli.ExitError{Code: 2, Err: err} }
 func webOptions(e env.Env, cfg config.Config) []wire.Option {
 	dir, home := tuiopen.Dir(xdg.StateDir(e)), localsock.HomeMark(e)
 	return []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
+		wire.WithArtifacts(cfg.GitHub.ReadsArtifacts()),
 		wire.WithCleanup(wire.CleanupSetup{Steps: cfg.Merge.Cleanup, Stay: true, OpenAt: func(ctx context.Context, path string) bool {
 			return tuiopen.OpenAt(ctx, dir, home, tuiopen.WorktreeMark(home, path))
 		}})}

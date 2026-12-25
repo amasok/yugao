@@ -228,8 +228,15 @@ func TestAgentSeesOnlyItsOwnAndHandedArtifacts(t *testing.T) {
 	if s := agentJSON(); strings.Contains(s, "NEW-BODY") || strings.Contains(s, "SECRET") || strings.Contains(s, `"passed-doc"`) {
 		t.Errorf("the agent's list after the change: %s", s)
 	}
-	if _, err := q.Artifact(context.Background(), syncMCP, f.change, 4); !errors.Is(err, ErrNoArtifact) {
-		t.Errorf("the changed one: %v", err)
+	// Asked for alone, it is told that it changed, and nothing of it; one never handed is
+	// still "not there".
+	one, err := q.Artifact(context.Background(), syncMCP, f.change, 4)
+	if !errors.Is(err, ErrArtifactStale) || errors.Is(err, ErrNoArtifact) || one.Number != 0 || one.Body != "" || one.Name != "" ||
+		strings.Contains(err.Error(), "NEW-BODY") || strings.Contains(err.Error(), "passed-doc") {
+		t.Errorf("the changed one: %+v, %v", one, err)
+	}
+	if _, err := q.Artifact(context.Background(), syncMCP, f.change, 2); !errors.Is(err, ErrNoArtifact) {
+		t.Errorf("one never handed: %v", err)
 	}
 	// The user sees it all, marked.
 	user := f.list(t, pubUser)
