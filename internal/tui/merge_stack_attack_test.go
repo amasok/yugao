@@ -32,6 +32,8 @@ func TestMergeStackAttackWidths(t *testing.T) {
 		for _, w := range []int{40, 41, 59, 60, 79, 80, 99, 100, 119, 120, 160, 200} {
 			m.width = w
 			noLinePast(t, screenOf(m), w)
+			// The screen cuts what is past its edge: the lines themselves fit too.
+			noLinePast(t, strings.Join(viewOf[*mergeView](m).stackLines(lang, w), "\n"), w)
 		}
 	}
 }
