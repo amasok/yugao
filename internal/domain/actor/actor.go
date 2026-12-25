@@ -293,6 +293,10 @@ const (
 	// openspec/changes/send-all design-approve.md 1 章): the user's only, the TUI's (not
 	// OpMarkSeen, a thread opened). An agent that could would put its own text in.
 	OpMarkSendSeen Op = "mark_send_seen"
+	// OpApproveAll approves several screens at once, all or none, each thing sent seen (#419,
+	// openspec/changes/send-all design-approve.md 2 章), and opens the screens for it: the
+	// TUI's user only. The approval of each screen's kind is checked besides.
+	OpApproveAll Op = "approve_all"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -307,7 +311,7 @@ var Ops = []Op{
 	OpAcceptPlan, OpDiscardPlan, OpAutoRequest, OpWithdrawDraft, OpRestoreDraft,
 	OpDecideWithdraw, OpPrepare, OpApproveInTUI, OpApproveLinkInTUI, OpLookupReviewer, OpRetry,
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
-	OpApproveArtifact, OpMarkSendSeen,
+	OpApproveArtifact, OpMarkSendSeen, OpApproveAll,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -378,6 +382,7 @@ var table = map[Op][]Kind{
 	OpProposeArtifact:   {KindUser, KindAgent},
 	OpApproveArtifact:   {KindUser}, // the TUI's only: not in webOps
 	OpMarkSendSeen:      {KindUser}, // the TUI's only: neither in webOps nor in chromeOps
+	OpApproveAll:        {KindUser}, // the TUI's only: the same
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

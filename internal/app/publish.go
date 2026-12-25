@@ -200,6 +200,8 @@ type Publish struct {
 	approveProposal func() (on bool, refused string)
 	// noArtifacts: no artifact is put (WithoutArtifacts).
 	noArtifacts bool
+	// seen checks the records of what the user saw (WithSeenVerifier; nil: no ApproveAll).
+	seen SeenVerifier
 }
 
 // keepMine remembers the threads read started by the viewer, for change id: GitHub's first
@@ -404,7 +406,7 @@ func artifactSetAside(o outbox.Op) bool {
 }
 
 // artifactOnly is s with only the operations that put the artifact named name: what
-// approving that name again throws away (queueIn) are its earlier approvals only, never
+// approving that name again throws away (queueAll) are its earlier approvals only, never
 // another name's and never another kind's.
 func artifactOnly(s opsState, name string) opsState {
 	out := opsState{blocking: s.blocking, byApprov: s.byApprov, linkAwaiting: s.linkAwaiting}
@@ -801,7 +803,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planPublishing(ctx, in)
+	pl, err := p.planPublishing(ctx, in, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -809,11 +811,11 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 }
 
 // planPublishing is planPublish, or of several layers planLayers.
-func (p *Publish) planPublishing(ctx context.Context, in ApproveInput) (approvalPlan, error) {
+func (p *Publish) planPublishing(ctx context.Context, in ApproveInput, how planIn) (approvalPlan, error) {
 	if len(in.Layers) > 0 {
-		return p.planLayers(ctx, in)
+		return p.planLayers(ctx, in, how.now)
 	}
-	pl, err := p.planPublish(ctx, in)
+	pl, err := p.planPublish(ctx, in, how.now)
 	if err != nil {
 		return nil, err // (not a nil *publishPlan in an interface)
 	}
@@ -834,7 +836,7 @@ type publishPlan struct {
 
 // planPublish checks in, the values an approval to publish was given, before the
 // transaction, and makes the new operations' ids.
-func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPlan, error) {
+func (p *Publish) planPublish(ctx context.Context, in ApproveInput, now time.Time) (*publishPlan, error) {
 	id, err := p.changeID(ctx, in.Change)
 	if err != nil {
 		return nil, err
@@ -846,7 +848,6 @@ func (p *Publish) planPublish(ctx context.Context, in ApproveInput) (*publishPla
 	if err != nil {
 		return nil, err
 	}
-	now := p.now()
 	token, err := p.token()
 	if err != nil {
 		return nil, err

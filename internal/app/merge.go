@@ -487,7 +487,7 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planMerge(ctx, pv)
+	pl, err := p.planMerge(ctx, pv, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -509,7 +509,7 @@ func (pl *mergePlan) at() time.Time { return pl.now }
 func (pl *mergePlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenMerge }
 
 // planMerge checks pv before the transaction and makes the new operation's ids.
-func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*mergePlan, error) {
+func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview, in planIn) (*mergePlan, error) {
 	if !outbox.ValidMethod(pv.Method) || !pv.Allows(pv.Method) {
 		return nil, outbox.ErrBadMethod
 	}
@@ -542,7 +542,7 @@ func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*me
 			return nil, err
 		}
 	}
-	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, delIDs: delIDs, now: p.now()}, nil
+	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, delIDs: delIDs, now: in.now}, nil
 }
 
 // build compares the screen's values with the change and git as they are now and makes

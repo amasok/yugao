@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -39,6 +40,9 @@ type screenKind struct {
 	// discard throws away the agent's proposal when its group is discarded; nil: this kind
 	// has none. The TUI's question (discardText) says the same kinds.
 	discard func(Tx, actor.Actor, time.Time, review.ChangeID) error
+	// seen are the things the user must have seen of what approving a screen of this kind
+	// queued (toSee), for ApproveAll; nil: ApproveAll does not take the kind.
+	seen func(context.Context, seeing, readmodel.Screen, []outbox.Op) ([]review.SendItem, error)
 }
 
 // screenRow is a screenKind as written in the table, on its own type of screen T.
@@ -49,6 +53,8 @@ type screenRow[T readmodel.Screen] struct {
 	picks      func(T, WebPicks) (readmodel.Screen, error)
 	materials  func(ReadTx, review.Change) ([]any, error)
 	discard    func(Tx, actor.Actor, time.Time, review.ChangeID) error
+	// seen is written in every row, nil too (archtest).
+	seen func(context.Context, seeing, T, []outbox.Op) ([]review.SendItem, error)
 }
 
 // kindOf is row as a screenKind, of T's kind.
@@ -76,6 +82,15 @@ func kindOf[T readmodel.Screen](row screenRow[T]) screenKind {
 			return row.picks(pv, w)
 		}
 	}
+	if row.seen != nil {
+		k.seen = func(ctx context.Context, in seeing, s readmodel.Screen, ops []outbox.Op) ([]review.SendItem, error) {
+			pv, err := screenAs[T](s)
+			if err != nil {
+				return nil, err
+			}
+			return row.seen(ctx, in, pv, ops)
+		}
+	}
 	return k
 }
 
@@ -96,24 +111,28 @@ var screenKinds = []screenKind{
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.PublishPreview) { in.Publish = pv },
 		picks:     applyPublish,
 		materials: publishMaterials,
+		seen:      seeOps[readmodel.PublishPreview],
 	}),
 	kindOf(screenRow[readmodel.RespondPreview]{
 		op: actor.OpApproveRespond, group: true, web: true,
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.RespondPreview) { in.Respond = pv },
 		picks:     applyRespond,
 		materials: respondMaterials,
+		seen:      seeOps[readmodel.RespondPreview],
 	}),
 	kindOf(screenRow[readmodel.MergePreview]{
 		op: actor.OpApproveMerge, group: true, web: true,
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.MergePreview) { in.Merge = pv },
 		picks:     applyMerge,
 		materials: mergeMaterials,
+		seen:      nil, // merged from its own screen (openspec/changes/send-all design-approve.md 3 章)
 	}),
 	kindOf(screenRow[readmodel.ReviewPreview]{
 		op: actor.OpApproveReview, group: true, web: true,
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.ReviewPreview) { in.Review = pv },
 		picks:     applyReview,
 		materials: reviewMaterials,
+		seen:      seeReview,
 		discard: func(tx Tx, _ actor.Actor, _ time.Time, id review.ChangeID) error {
 			return discardReviewProposalTx(tx, id)
 		},
@@ -122,19 +141,22 @@ var screenKinds = []screenKind{
 		op: actor.OpApproveEdit, group: true, web: true,
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.EditPreview) { in.Edit = pv },
 		materials: editMaterials,
+		seen:      seeOps[readmodel.EditPreview],
 		discard:   discardEditTx,
 	}),
 	kindOf(screenRow[readmodel.LinkPreview]{
 		op: actor.OpApproveLink, group: true, web: true,
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.LinkPreview) { in.LinkRead = pv },
 		materials: linkMaterials,
+		seen:      seeOps[readmodel.LinkPreview], // nothing is sent: it queues no operation
 		discard:   discardLinkProposalTx,
 	}),
 	// The base GitHub changed taken as the change's (#367): in no group (an agent proposes
 	// nothing of it), in the browser as in the TUI.
 	kindOf(screenRow[readmodel.AlignBasePreview]{
 		op: actor.OpApproveAlignBase, web: true,
-		put: func(in *readmodel.ApprovalScreenIn, pv *readmodel.AlignBasePreview) { in.Align = pv },
+		put:  func(in *readmodel.ApprovalScreenIn, pv *readmodel.AlignBasePreview) { in.Align = pv },
+		seen: nil, // aligned from its own screen
 	}),
 	// An artifact put on one's own pull request (#387, openspec/changes/pr-artifacts
 	// design-write.md 5 章): in no group and not in the browser, so approved alone in the
@@ -144,6 +166,7 @@ var screenKinds = []screenKind{
 		put: func(in *readmodel.ApprovalScreenIn, pv *readmodel.ArtifactPreview) {
 			in.Artifacts = append(in.Artifacts, *pv)
 		},
+		seen: seeOps[readmodel.ArtifactPreview],
 	}),
 }
 
@@ -180,19 +203,20 @@ func kindOfScreen(preview readmodel.Screen) (screenKind, error) {
 	return screenKind{}, i18n.Errorf(tBadScreen, preview)
 }
 
-// approvedIn is where a screen is approved besides alone in the TUI.
-type approvedIn struct{ group, web bool }
+// approvedIn is where a screen is approved besides alone in the TUI: in a group, in the
+// browser, or with others by ApproveAll.
+type approvedIn struct{ group, web, together bool }
 
 // opIn is what the writer needs to approve preview, a screen of k, in: refused where k's
 // row does not say it may be.
 func (k screenKind) opIn(preview readmodel.Screen, in approvedIn) (actor.Op, error) {
-	if in.group && !k.group || in.web && !k.web {
+	if in.group && !k.group || in.web && !k.web || in.together && k.seen == nil {
 		return "", i18n.Errorf(tBadScreen, preview)
 	}
 	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil && in.group {
 		return "", ErrStackAlone
 	}
-	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && in.group {
+	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && (in.group || in.together) {
 		return "", ErrLayersAlone
 	}
 	return k.op, nil
@@ -216,7 +240,7 @@ type screenFlow struct {
 	// plan checks a screen (its values, with the user's picks) before the approval's
 	// transaction. nil for link_pr, which has no outbox plan (design.md 5.4 of
 	// openspec/changes/archive/2026-12-15-link-own-pr): it is approved by Sync.planLink only.
-	plan func(ctx context.Context, preview readmodel.Screen) (approvalPlan, error)
+	plan func(ctx context.Context, preview readmodel.Screen, in planIn) (approvalPlan, error)
 }
 
 // screenFlow is the flow of kind (false for a kind that is none).
@@ -224,8 +248,8 @@ func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 	switch kind {
 	case readmodel.ScreenPublish:
 		return screenFlow{prepareWith(p.Prepare),
-			planWith(func(ctx context.Context, pv readmodel.PublishPreview) (approvalPlan, error) {
-				return p.planPublishing(ctx, ApproveInputOf(pv))
+			planWith(func(ctx context.Context, pv readmodel.PublishPreview, in planIn) (approvalPlan, error) {
+				return p.planPublishing(ctx, ApproveInputOf(pv), in)
 			})}, true
 	case readmodel.ScreenRespond:
 		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, again bool) (readmodel.RespondPreview, error) {
@@ -289,13 +313,13 @@ func prepareWith[T readmodel.Screen](f func(context.Context, actor.Actor, string
 }
 
 // planWith is a screenFlow's plan by f.
-func planWith[T readmodel.Screen, P approvalPlan](f func(context.Context, T) (P, error)) func(context.Context, readmodel.Screen) (approvalPlan, error) {
-	return func(ctx context.Context, preview readmodel.Screen) (approvalPlan, error) {
+func planWith[T readmodel.Screen, P approvalPlan](f func(context.Context, T, planIn) (P, error)) func(context.Context, readmodel.Screen, planIn) (approvalPlan, error) {
+	return func(ctx context.Context, preview readmodel.Screen, in planIn) (approvalPlan, error) {
 		pv, err := screenAs[T](preview)
 		if err != nil {
 			return nil, err
 		}
-		pl, err := f(ctx, pv)
+		pl, err := f(ctx, pv, in)
 		if err != nil {
 			return nil, err
 		}

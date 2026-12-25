@@ -59,6 +59,53 @@ func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	return false
 }
 
+// planIn is how an approval is planned: the one time of everything approved at once, and
+// whether it is approved with others by ApproveAll (together) or on a screen of its own.
+type planIn struct {
+	now      time.Time
+	together bool
+}
+
+// together is s as a screen of kind approved by ApproveAll looks at it (#419,
+// openspec/changes/send-all design-approve.md 3 章): anything on its way to GitHub still
+// stops every screen (ErrStillSending), but what is held or failed stops, and is thrown away
+// by, an approval that takes its place only. A rewrite, an artifact (of its name) and a
+// merge are each on their own; the replies take the place of what is left of the others.
+//
+// The screens approved alone, the browser's and the groups' keep the rules of againOf,
+// editOps and canRespond on the whole of s.
+func (s opsState) together(kind outbox.ApprovalKind) (opsState, error) {
+	if s.blocking || s.counted {
+		return s, ErrStillSending
+	}
+	if kind == outbox.ApprovalArtifact {
+		return s, nil // artifactOnly's, which asks its name
+	}
+	var ops []outbox.Op
+	for _, o := range s.all {
+		edit, merge := o.ApprovalKind == outbox.ApprovalEdit, o.ApprovalKind == outbox.ApprovalMerge
+		if edit == (kind == outbox.ApprovalEdit) && !merge {
+			ops = append(ops, o)
+		}
+	}
+	out := opsStateOf(ops)
+	out.linkAwaiting = s.linkAwaiting
+	return out, nil
+}
+
+// opening is how a screen is opened: again, to approve again what is held or failed, or
+// together with others (which looks for itself whether anything is).
+type opening struct{ again, together bool }
+
+// on is s as the screen of kind opened so looks at it, and whether it approves again.
+func (o opening) on(s opsState, kind outbox.ApprovalKind) (opsState, bool, error) {
+	if !o.together {
+		return s, o.again, nil
+	}
+	s, err := s.together(kind)
+	return s, s.unfinished(), err
+}
+
 // prOpen is nil when change c's pull request was synced, is open, and still goes into the
 // base c records: one whose base GitHub changed opens no screen (#367,
 // openspec/changes/stacked-prs design-base.md 3 章; on the store's copy, to say it early: the

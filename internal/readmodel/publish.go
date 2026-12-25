@@ -216,6 +216,12 @@ func FromPushRuns(runs []outbox.PushRun, home, remote, pushURL string) ([]PushRu
 	return out, 0
 }
 
+// OnlyUsualRuns reports whether every one of runs is usual (PushRun.Usual): what a push to
+// remote at pushURL runs need not be looked at.
+func OnlyUsualRuns(runs []outbox.PushRun, remote, pushURL string) bool {
+	return !slices.ContainsFunc(runs, func(r outbox.PushRun) bool { return !usualRun(r, remote, pushURL) })
+}
+
 // fromPushRun is r as a screen shows it: terminal-safe, cut, the home folder as ~, the
 // value of a setting that may hold a secret hidden.
 func fromPushRun(r outbox.PushRun, home string) PushRun {

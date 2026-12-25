@@ -195,6 +195,10 @@ func leftWord(s anchor.Side) string {
 // and keeps what GitHub gave in the screen. again: approving again after a held or failed
 // operation. It refuses, saying why, when the screen may not open.
 func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.RespondPreview, error) {
+	return p.prepareRespond(ctx, by, changeRef, opening{again: again})
+}
+
+func (p *Publish) prepareRespond(ctx context.Context, by actor.Actor, changeRef string, how opening) (readmodel.RespondPreview, error) {
 	var out readmodel.RespondPreview
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
@@ -207,6 +211,10 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		return out, err
 	}
 	c, m, s, err := p.local().load(ctx, id)
+	if err != nil {
+		return out, err
+	}
+	s, again, err := how.on(s, outbox.ApprovalRespond)
 	if err != nil {
 		return out, err
 	}
@@ -227,6 +235,9 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 		return out, err
 	}
 	if c, m, s, err = p.local().load(ctx, id); err != nil {
+		return out, err
+	}
+	if s, again, err = how.on(s, outbox.ApprovalRespond); err != nil {
 		return out, err
 	}
 	if err := canRespond(c, s, again); err != nil {
@@ -479,7 +490,7 @@ func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmod
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
-	pl, err := p.planRespond(ctx, pv)
+	pl, err := p.planRespond(ctx, pv, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -503,17 +514,28 @@ type respondPlan struct {
 	picked            []readmodel.RespondReviewer
 	ids, tokens       []string
 	pushID, pendingID string
-	now               time.Time
+	planIn
 }
 
 func (pl *respondPlan) at() time.Time { return pl.now }
 
 func (pl *respondPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenRespond }
 
+// pushes reports whether the approval pushes: the screen has a push the user left in.
+func (pl *respondPlan) pushes() bool { return pl.pv.Push && !pl.pv.PushOff }
+
+// ErrNeedsPush is a reply that links to a commit GitHub has only after the push the user
+// took out: it goes with the push.
+var ErrNeedsPush = i18n.Errorf(tNeedsPush)
+
 // planRespond checks pv before the transaction and makes the new operations' ids.
-func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) (*respondPlan, error) {
+func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview, in planIn) (*respondPlan, error) {
 	if n := pv.Ops(); n > outbox.MaxRespondOps {
 		return nil, outbox.ErrTooManyOps
+	}
+	// The push is taken out only where each thing is approved by itself (ApproveAll's list).
+	if pv.PushOff && (!in.together || !pv.Push) {
+		return nil, ErrChanged
 	}
 	id, err := p.changeID(ctx, pv.ChangeID)
 	if err != nil {
@@ -602,7 +624,6 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 			return nil, err
 		}
 	}
-	now := p.now()
 	pushID, err := p.newID(outbox.PrefixOp)
 	if err != nil {
 		return nil, err
@@ -612,7 +633,7 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 		return nil, err
 	}
 	return &respondPlan{p: p, pv: pv, id: id, pending: pending, wants: wants, picked: picked, ids: ids, tokens: tokens,
-		pushID: pushID, pendingID: pendingID, now: now}, nil
+		pushID: pushID, pendingID: pendingID, planIn: in}, nil
 }
 
 // build compares the screen's values with the change, its threads and replies and git as
@@ -633,6 +654,11 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		s, err = readOps(tx, id)
 		if err != nil {
 			return err
+		}
+		if pl.together {
+			if s, err = s.together(outbox.ApprovalRespond); err != nil {
+				return err
+			}
 		}
 		if err := canRespond(c, s, pv.Reapprove); err != nil {
 			return err
@@ -671,16 +697,23 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			fx.req.HeadOID != pv.GitHubOID)) {
 			return ErrChanged
 		}
+		branch := local
 		if fx != nil {
 			local = fx.info.OID
 		}
 		if local != pv.LocalOID || pv.Push != (pv.GitHubOID != local) {
 			return ErrChanged
 		}
+		push := pl.pushes()
 		whole := outbox.RespondPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
-			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push,
+			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: push,
 			Lang: outbox.BodyLang(i18n.Default())}
-		if fx != nil {
+		switch {
+		case pv.PushOff:
+			// The push taken out, the head approved is the branch's as it is here, which the
+			// send compares; the fix waits for its push.
+			whole.HeadOID = branch
+		case fx != nil:
 			whole.FixRequest, whole.FixCommits = fx.req.ID, fx.info.CommitOIDs()
 		}
 		if pending {
@@ -689,7 +722,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				whole.PendingCommit = pv.PendingReview.CommitOID
 			}
 		}
-		if pv.Push {
+		if push {
 			runs, err := p.git.PushRuns(ctx, m.Remote)
 			if err != nil {
 				// The screen read them: git's settings changed since (#43).
@@ -732,6 +765,11 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				if !same {
 					return ErrChanged
 				}
+				if pv.PushOff && !conv {
+					if err := p.linksOnGitHub(ctx, tx, th.ID, local, pv.GitHubOID); err != nil {
+						return err
+					}
+				}
 				op.ReplyID, op.Body, op.Token = r.ID, sent, tokens[i]
 			case outbox.KindResolve:
 				if conv {
@@ -769,6 +807,23 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		return err
 	}()
 	return ops, s, err
+}
+
+// linksOnGitHub is ErrNeedsPush when the reply to thread th links, on head, to a commit that
+// is not in gh, GitHub's head: nobody could open the link.
+func (p *Publish) linksOnGitHub(ctx context.Context, tx ReadTx, th review.ThreadID, head, gh string) error {
+	fixes, err := p.local().fixesOf(ctx, tx, th, head)
+	if err != nil {
+		return err
+	}
+	for _, oid := range fixes {
+		if there, err := fixPushed(ctx, p.git, oid, gh); err != nil {
+			return err
+		} else if !there {
+			return ErrNeedsPush
+		}
+	}
+	return nil
 }
 
 // maxReviewers is how many people one approval asks to review (GitHub's request takes

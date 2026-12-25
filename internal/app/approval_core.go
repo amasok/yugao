@@ -63,67 +63,140 @@ func (p *Publish) core() approvalCore {
 // operations are discarded (their approvals revoked), the new ones go in signed, and an
 // item of a group approved before of the same screen is pointed at the new approval.
 func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
-	var ops []outbox.Op
+	id, kind := pl.screen()
+	return a.queueAll(ctx, by, approveOnce{now: pl.at(),
+		plans: func(tx Tx) ([]groupPlan, error) {
+			return []groupPlan{{change: id, kind: kind, plan: pl, check: check}}, inGroup(ctx, tx, a.git, id, kind)
+		},
+		queued: func(tx Tx, ops [][]outbox.Op) error {
+			return tx.ReapproveGroupItem(id, kind, approvalOf(ops[0]))
+		}})
+}
+
+// approveOnce is what is approved at once, at one time (queueAll). ops[i] is what plans' i
+// makes: none for link_pr.
+type approveOnce struct {
+	now time.Time
+	// plans gives the screens approved, in their order, what is asked of the store before any
+	// is built checked in tx.
+	plans func(tx Tx) ([]groupPlan, error)
+	// built sees the operations of all of them before anything of the outbox is written (nil:
+	// nothing more is asked).
+	built func(tx Tx, ops [][]outbox.Op) error
+	// queued is called with what was queued, to write it in the groups.
+	queued func(tx Tx, ops [][]outbox.Op) error
+}
+
+// queueAll is the one way approvals go into the store (openspec/changes/send-all
+// design-approve.md 2.1): in one transaction, every plan is built and checked first; then
+// what they take the place of (held, failed, pending) is discarded, each operation once,
+// the screens' choices of the drafts written, and the new operations signed and put.
+// Anything refused rolls all back: nothing is approved. What was discarded is revoked last,
+// once all of it passed: the key's revocations are not rolled back with the transaction,
+// and should the commit itself fail, the approvals discarded are held, not sent. The
+// operations queued are given, in the plans' order.
+func (a approvalCore) queueAll(ctx context.Context, by actor.Actor, all approveOnce) ([]outbox.Op, error) {
+	var out []outbox.Op
 	err := a.store.Update(ctx, func(tx Tx) error {
-		id, kind := pl.screen()
-		if err := inGroup(ctx, tx, a.git, id, kind); err != nil {
+		out = nil
+		plans, err := all.plans(tx)
+		if err != nil {
 			return err
 		}
-		var err error
-		if ops, err = a.queueIn(ctx, tx, by, pl, check, a.signer.Revoke); err != nil {
-			return err
+		ops, old := make([][]outbox.Op, len(plans)), make([][]outbox.Op, len(plans))
+		for i, gp := range plans {
+			if ops[i], old[i], err = gp.build(ctx, tx, by, all.now); err != nil {
+				return gp.fail(err)
+			}
 		}
-		if len(ops) == 0 {
+		if all.built != nil {
+			if err := all.built(tx, ops); err != nil {
+				return err
+			}
+		}
+		var revoked []string
+		later := func(id string) error {
+			revoked = append(revoked, id)
 			return nil
 		}
-		return tx.ReapproveGroupItem(id, kind, ops[0].ApprovalID)
+		gone := map[string]bool{}
+		for i, gp := range plans {
+			for _, o := range old[i] {
+				if gone[o.ID] {
+					continue
+				}
+				gone[o.ID] = true
+				if _, err := discardOp(tx, o, false, later, all.now); err != nil {
+					return gp.fail(err)
+				}
+			}
+		}
+		for _, gp := range plans {
+			if d, ok := gp.plan.(drafter); ok {
+				// The screen's choices of the drafts reach the store with the approval (drafts.go).
+				if err := d.settle(tx); err != nil {
+					return gp.fail(err)
+				}
+			}
+		}
+		for i, gp := range plans {
+			for k, o := range ops[i] {
+				if o.Signature, err = a.signer.Sign(outbox.SignedMessage(o)); err != nil {
+					return gp.fail(err)
+				}
+				if err := tx.InsertOp(o); err != nil {
+					return gp.fail(err)
+				}
+				ops[i][k] = o
+			}
+			out = append(out, ops[i]...)
+		}
+		if err := all.queued(tx, ops); err != nil {
+			return err
+		}
+		for _, id := range revoked {
+			if err := a.signer.Revoke(id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return ops, nil
+	return out, nil
 }
 
-// queueIn is the approval of pl in tx (queue's and queueGroup's): its operations built,
-// seen by check, the change's unfinished ones discarded (their approvals given to revoke),
-// and the new ones signed and put.
-func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error,
-	revoke func(approvalID string) error) ([]outbox.Op, error) {
-	now := pl.at()
-	built, s, err := pl.build(ctx, tx, by)
-	if err != nil {
-		return nil, err
+// build makes gp's operations in tx, seen by its check, and gives the unfinished ones they
+// take the place of. link_pr has none: its approval is written here (linkApproval.apply).
+func (gp groupPlan) build(ctx context.Context, tx Tx, by actor.Actor, now time.Time) (ops, old []outbox.Op, err error) {
+	if l := gp.linkAp; l != nil {
+		if err := l.apply(tx, by, now); err != nil {
+			return nil, nil, err
+		}
+		if gp.record != nil {
+			return nil, nil, gp.record(tx, l.approvalID, now)
+		}
+		return nil, nil, nil
 	}
-	if check != nil {
-		if err := check(tx, built); err != nil {
-			return nil, err
+	ops, s, err := gp.plan.build(ctx, tx, by)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(ops) == 0 {
+		return nil, nil, ErrChanged // an approval of nothing is none
+	}
+	if gp.check != nil {
+		if err := gp.check(tx, ops); err != nil {
+			return nil, nil, err
 		}
 	}
 	for _, o := range s.all {
 		if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-			if _, err := discardOp(tx, o, false, revoke, now); err != nil {
-				return nil, err
-			}
+			old = append(old, o)
 		}
 	}
-	if d, ok := pl.(drafter); ok {
-		// The screen's choices of the drafts reach the store with the approval (drafts.go).
-		if err := d.settle(tx); err != nil {
-			return nil, err
-		}
-	}
-	ops := built
-	for i := range ops {
-		if ops[i].Signature, err = a.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-			return nil, err
-		}
-	}
-	for _, o := range ops {
-		if err := tx.InsertOp(o); err != nil {
-			return nil, err
-		}
-	}
-	return ops, nil
+	return ops, old, nil
 }
 
 // inGroup is ErrInGroup naming the group in which change id's screen of kind waits
@@ -154,10 +227,11 @@ func inGroup(ctx context.Context, tx ReadTx, git GroupGit, id review.ChangeID, k
 	return nil
 }
 
-// groupPlan is an item of a group's approval checked before its transaction: the screen's
-// change and kind, and either its plan (with check, the browser's) or link_pr's approval
-// (with record, the browser's).
+// groupPlan is one screen of what is approved at once (alone, in a group, or by ApproveAll)
+// checked before its transaction: the screen's change and kind, and either its plan (with
+// check, the browser's) or link_pr's approval (with record, the browser's).
 type groupPlan struct {
+	n      int // the group's item it is (0: approved by its screen alone, or by ApproveAll)
 	change review.ChangeID
 	kind   string
 	plan   approvalPlan
@@ -167,106 +241,85 @@ type groupPlan struct {
 	web    bool // approved with a passkey's proof: a change found is one since the proof
 }
 
-// fail is err of item n: ErrChanged is ErrChangedSinceProof in the browser.
-func (gp groupPlan) fail(err error, n int) error {
+// fail is err of gp, naming the group's item: ErrChanged is ErrChangedSinceProof in the
+// browser.
+func (gp groupPlan) fail(err error) error {
 	if gp.web {
 		err = sinceProof(err)
 	}
-	return i18n.Errorf(tGroupItemAt, err, n)
+	if gp.n == 0 {
+		return err
+	}
+	return i18n.Errorf(tGroupItemAt, err, gp.n)
+}
+
+// approvalOf is the approval ops, those of one screen, are of: "" for none (link_pr's).
+func approvalOf(ops []outbox.Op) string {
+	if len(ops) == 0 {
+		return ""
+	}
+	return ops[0].ApprovalID
 }
 
 // queueGroup approves the items of group groupID at rev in one transaction
 // (design-approve.md 2.2): the group read again at rev (ErrGroupChanged when it moved or
 // was discarded); plans must be exactly the items the group's approval takes now (none
 // more, none less: ErrGroupChanged, naming the item when one is no longer taken); each
-// approved as alone (queueIn, or link_pr's store part), the items written approved with
-// their approvals, and the group's rev raised. Anything refused rolls all back: nothing is
-// approved. The approvals the items' approvals discard are revoked last, once every item
-// passed (the key's revocations are not rolled back with the transaction). The operations
-// queued are given, in the items' order.
+// approved as alone (queueAll), the items written approved with their approvals, and the
+// group's rev raised. The operations queued are given, in the items' order.
 func (a approvalCore) queueGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan,
 	now time.Time) ([]outbox.Op, error) {
-	var all []outbox.Op
-	err := a.store.Update(ctx, func(tx Tx) error {
-		all = nil
+	var gid review.GroupID
+	var approvable []int
+	inOrder := func(tx Tx) ([]groupPlan, error) {
 		gr, items, err := groupFor(tx, groupID, rev)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		gid = gr.ID
 		states, err := groupItemStates(ctx, tx, a.git, items)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		approvable, _ := groupApprovable(items, states)
+		approvable, _ = groupApprovable(items, states)
 		planOf := map[int]int{} // item n → index in plans
 		for i, gp := range plans {
 			j := slices.IndexFunc(items, func(it review.GroupItem) bool { return it.Change == gp.change && it.Kind == gp.kind })
 			if j < 0 {
-				return review.ErrGroupChanged
+				return nil, review.ErrGroupChanged
 			}
 			n := items[j].N
 			if !slices.Contains(approvable, n) {
-				return i18n.Errorf(tGroupItemAt, review.ErrGroupChanged, n)
+				return nil, i18n.Errorf(tGroupItemAt, review.ErrGroupChanged, n)
 			}
 			if _, dup := planOf[n]; dup {
-				return review.ErrGroupChanged
+				return nil, review.ErrGroupChanged
 			}
 			planOf[n] = i
 		}
 		if len(approvable) == 0 {
-			return review.ErrGroupNothing
+			return nil, review.ErrGroupNothing
 		}
 		if len(planOf) != len(approvable) {
-			return review.ErrGroupChanged
+			return nil, review.ErrGroupChanged
 		}
-		ids := make([]string, len(approvable))
-		var revoked []string
-		later := func(id string) error {
-			revoked = append(revoked, id)
-			return nil
-		}
+		out := make([]groupPlan, len(approvable))
 		for k, n := range approvable {
-			gp := plans[planOf[n]]
-			if gp.linkAp != nil {
-				if err := gp.linkAp.apply(tx, by, now); err != nil {
-					return gp.fail(err, n)
-				}
-				if gp.record != nil {
-					if err := gp.record(tx, gp.linkAp.approvalID, now); err != nil {
-						return gp.fail(err, n)
-					}
-				}
-				continue // link_pr's item has no operations ("")
-			}
-			ops, err := a.queueIn(ctx, tx, by, gp.plan, gp.check, later)
-			if err != nil {
-				return gp.fail(err, n)
-			}
-			if len(ops) == 0 {
-				return i18n.Errorf(tGroupItemAt, ErrChanged, n)
-			}
-			ids[k] = ops[0].ApprovalID
-			all = append(all, ops...)
+			out[k] = plans[planOf[n]]
+			out[k].n = n
 		}
-		if err := tx.MarkGroupItemsApproved(gr.ID, approvable, ids, now); err != nil {
-			return err
-		}
-		if err := tx.BumpGroupRev(gr.ID); err != nil {
-			return err
-		}
-		// Revoked before the commit: should it fail, the approvals discarded are held, not
-		// sent (as queue's).
-		for _, id := range revoked {
-			if err := a.signer.Revoke(id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		return out, nil
 	}
-	return all, nil
+	return a.queueAll(ctx, by, approveOnce{now: now, plans: inOrder, queued: func(tx Tx, ops [][]outbox.Op) error {
+		ids := make([]string, len(ops))
+		for k := range approvable {
+			ids[k] = approvalOf(ops[k])
+		}
+		if err := tx.MarkGroupItemsApproved(gid, approvable, ids, now); err != nil {
+			return err
+		}
+		return tx.BumpGroupRev(gid)
+	}})
 }
 
 // errNotInApproval is an operation that is no longer among its approval's rows (moved out

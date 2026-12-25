@@ -144,7 +144,13 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			_, err := pb.ApproveGroup(ctx, by, "g", 0, []readmodel.Screen{readmodel.EditPreview{}})
 			return err
 		},
-		"Create": func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
+		// Everything approved at once (#419): the TUI's only.
+		"ApproveAll": func() error {
+			_, err := pb.ApproveAll(ctx, by, SendSelection{Screens: []readmodel.Screen{readmodel.EditPreview{}}})
+			return err
+		},
+		"PrepareTogether": func() error { _, err := pb.PrepareTogether(ctx, by, "c", readmodel.ScreenEdit); return err },
+		"Create":          func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {
 		err := call()

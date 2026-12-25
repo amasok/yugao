@@ -282,7 +282,7 @@ func (p *Publish) ApproveArtifact(ctx context.Context, by actor.Actor, pv readmo
 	if err := actor.Check(by, actor.OpApproveArtifact); err != nil {
 		return nil, err
 	}
-	pl, err := p.planArtifact(ctx, pv)
+	pl, err := p.planArtifact(ctx, pv, planIn{now: p.now()})
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,10 @@ type artifactPlan struct {
 	pv         readmodel.ArtifactPreview
 	id         review.ChangeID
 	apID, opID string
-	now        time.Time
+	// pushed is the head a push approved with it sends ("": none is): the artifact is bound
+	// to it, not to GitHub's head now (#419, openspec/changes/send-all design-approve.md 4.1).
+	pushed string
+	planIn
 }
 
 func (pl *artifactPlan) at() time.Time { return pl.now }
@@ -304,7 +307,7 @@ func (pl *artifactPlan) screen() (review.ChangeID, string) { return pl.id, readm
 
 // planArtifact checks pv before the transaction and makes the new operation's ids. A
 // screen that did not read GitHub (approval show's) is not approved.
-func (p *Publish) planArtifact(ctx context.Context, pv readmodel.ArtifactPreview) (*artifactPlan, error) {
+func (p *Publish) planArtifact(ctx context.Context, pv readmodel.ArtifactPreview, in planIn) (*artifactPlan, error) {
 	if p.noArtifacts {
 		return nil, ErrArtifactsOff
 	}
@@ -323,7 +326,7 @@ func (p *Publish) planArtifact(ctx context.Context, pv readmodel.ArtifactPreview
 	if err != nil {
 		return nil, err
 	}
-	return &artifactPlan{p: p, pv: pv, id: id, apID: apID, opID: opID, now: p.now()}, nil
+	return &artifactPlan{p: p, pv: pv, id: id, apID: apID, opID: opID, planIn: in}, nil
 }
 
 // build compares the screen's values with the change and its proposal as they are now and
@@ -350,6 +353,9 @@ func (pl *artifactPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]o
 	if s.blocking {
 		return none(whyArtSending)
 	}
+	if pl.together && !cf.Reapprove && len(artifactOnly(s, pv.Name.String()).stuck) > 0 {
+		return none(ErrChanged)
+	}
 	snap, ok, err := tx.PRSnapshot(pl.id)
 	if err != nil {
 		return none(err)
@@ -375,6 +381,9 @@ func (pl *artifactPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]o
 	link := review.LinkOf(c, m)
 	pay := outbox.ArtifactPayload{Owner: link.Owner, Name: link.Name, Number: link.Number, PRNodeID: link.NodeID, ViewerDBID: cf.ViewerDBID,
 		ArtifactName: d.Name, Type: review.ArtifactMarkdown, AfterBody: d.Body, CommitOID: cf.CommitOID, ProposedBy: string(d.ProposedBy)}
+	if pl.pushed != "" {
+		pay.CommitOID = pl.pushed
+	}
 	if b := cf.Before; b != nil {
 		pay.HasBefore, pay.BeforeNumber, pay.BeforeSHA, pay.BeforeCommit = true, b.Number, b.SHA, b.CommitOID
 	}

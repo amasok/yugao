@@ -29,7 +29,7 @@ var writerTable = []struct{ answers, rows string }{
 	{"ok tui-only not-chrome user-only user-only user-only user-only user-only", `
 		Cross.CheckRepoWorktrees Cross.Register Cross.SetRepoWorktrees Cross.SetWorktrees Cross.Unregister
 		FastForward.PrepareFastForward FastForward.RunFastForward
-		Publish.Discard Publish.LookupReviewer Publish.Retry
+		Publish.ApproveAll Publish.Discard Publish.LookupReviewer Publish.PrepareTogether Publish.Retry
 		Publish.ApproveArtifact Publish.DiscardArtifact Publish.PrepareArtifact Publish.RetryArtifact
 		Review.AcceptFix Review.AcceptPlan Review.AcceptRewrite Review.AcceptSeen Review.Cancel Review.Close
 		Review.DeleteDraft Review.DeleteReply Review.Discard Review.DiscardAcceptedPlan Review.DiscardFix
