@@ -85,7 +85,7 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendAllView](m) || reviewSendOf(m) == nil {
+		if cmd := m.gotConfirmDone(confirmDoneMsg{id: "c1", kind: readmodel.ScreenReview, err: err}); cmd == nil || !onTop[*sendAllView](m) || reviewSendOf(m) == nil {
 			t.Errorf("%v: the review screen closed", err)
 		}
 		pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
@@ -93,7 +93,7 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendAllView](m) || sendOf(m) == nil {
+		if cmd := m.gotConfirmDone(confirmDoneMsg{id: "c1", kind: readmodel.ScreenRespond, err: err}); cmd == nil || !onTop[*sendAllView](m) || sendOf(m) == nil {
 			t.Errorf("%v: the reply screen closed", err)
 		}
 		if !strings.Contains(m.status, "GitHub から取り込んでいます") {

@@ -39,9 +39,9 @@
 
 ## 4. 照合の部品
 
-- [ ] 4.1 `app/approval_match.go` の `samePR` (4 つの `build`)
-- [ ] 4.2 `sameDraft` (レビュー 3・返信 1) と `liveDrafts` (画面を作る 2 か所)
-- [ ] 4.3 材料を足すときの決まりを `approvalPlan` のコメントに書く
+- [x] 4.1 `app/approval_match.go` の `samePR` (4 つの `build`)
+- [x] 4.2 `sameDraft` (レビュー 3・返信 1) と `liveDrafts` (画面を作る 2 か所)
+- [x] 4.3 材料を足すときの決まりを `approvalPlan` のコメントに書く
 
 終わり: 触るのは app の `approval_match.go`・`respond.go`・`review_send.go`・`merge.go`・`edit.go` と、コメントだけの `approval_core.go`。`/mutation` で各条件を外すと落ちる。
 
@@ -82,8 +82,8 @@
 
 ## 10. 送る画面 (`sendAllView`) を骨組みに
 
-- [ ] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
-- [ ] 10.2 返信とレビュー (`gotSendPrep`・`gotSendApproved`) を骨組みに乗せる
-- [ ] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する
+- [x] 10.1 design-tui.md 4 章の状態 1 つずつに、外すと落ちるテストがあることを確かめ、足りなければ足す
+- [x] 10.2 返信とレビューの承認と結果 (`approveAll`・`gotSendApproved`) を骨組みに乗せる。読む側 (`gotSendPrep`) は乗せない (design-tui.md 4.1、2026-12-25 ユーザー)
+- [ ] 10.3 文書 (`CLAUDE.md` のパッケージの表・`docs/design/tui-views.md`) を直し、archive する (文書は直した。archive は段 5・6 のあと)
 
 終わり: 送る画面のテストが、期待を変えずに通る。骨組みの中に種類の分岐が無い。

@@ -503,6 +503,19 @@ func applyThreads(replies, resolves []readmodel.RespondItem, w WebPicks, ours ma
 			return badPick(key)
 		}
 	}
+	// A thread is resolved once: a reply picked to resolve it too carries the resolve, and
+	// the thread's own row of a resolve is left out (the approval refuses a thread named
+	// twice, #365).
+	for _, r := range replies {
+		if !r.Selected || !r.Resolve || r.ThreadID == "" {
+			continue
+		}
+		for i := range resolves {
+			if resolves[i].ThreadID == r.ThreadID {
+				resolves[i].Selected = false
+			}
+		}
+	}
 	return nil
 }
 

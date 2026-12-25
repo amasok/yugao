@@ -325,12 +325,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 		if err != nil {
 			return err
 		}
-		live := map[review.ThreadID]review.GHReply{}
-		for _, r := range replies {
-			if r.State == review.ReplyDraft && r.ChangeID == c.ID {
-				live[r.ThreadID] = r
-			}
-		}
+		live := liveDrafts(replies, c.ID)
 		answered := map[review.ThreadID]bool{} // the threads this approval answers
 		for _, th := range v.threads {
 			if _, ok := live[th.ID]; ok && !th.IsGitHub() && th.IsOwnLineThread(c) {
@@ -532,13 +527,17 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 	}
 	type want = respondWant
 	var wants []want
+	// A thread's reply goes once, and it is resolved once (as a review's, planReview): the
+	// screen's values are not trusted to hold each once.
+	seenReply, seenResolve := map[string]bool{}, map[string]bool{}
 	for _, r := range pv.Replies {
 		if !r.Selected {
 			continue
 		}
-		if !r.CanSend {
+		if !r.CanSend || seenReply[r.ThreadID] {
 			return nil, ErrChanged
 		}
+		seenReply[r.ThreadID] = true
 		k := outbox.Kind(r.Kind)
 		if k == outbox.KindComment && pending {
 			// The conversation's reply is the pending review's body (design-pending.md 3 章).
@@ -552,14 +551,16 @@ func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) 
 			if !r.CanResolve {
 				return nil, ErrChanged
 			}
+			seenResolve[r.ThreadID] = true // (the first of the thread: its reply goes once)
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}
 	for _, r := range pv.Resolves {
 		if r.Selected {
-			if !r.CanSend {
+			if !r.CanSend || seenResolve[r.ThreadID] {
 				return nil, ErrChanged
 			}
+			seenResolve[r.ThreadID] = true
 			wants = append(wants, want{r, outbox.KindResolve})
 		}
 	}
@@ -631,8 +632,8 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			return err
 		}
 		link := review.LinkOf(c, m)
-		if !linkVerified(p.linker, c, m) || !strings.EqualFold(link.Owner, pv.Owner) || !strings.EqualFold(link.Name, pv.Name) ||
-			link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadBranch != pv.Head {
+		if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||
+			c.HeadBranch != pv.Head {
 			return ErrChanged
 		}
 		// git is read inside the transaction: nothing else writes the store meanwhile, and
@@ -715,17 +716,17 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				if err != nil {
 					return err
 				}
-				if !ok || r.State != review.ReplyDraft || r.ThreadID != th.ID || r.ChangeID != c.ID {
-					return ErrChanged
-				}
-				body, err := p.local().replyBody(ctx, tx, link, th, r, local, i18n.Default())
+				// The body is made after the draft is seen to be the one shown: it reads git.
+				same, err := sameDraft(r, ok, th.ID, c.ID, w.item.Body, func() (string, error) {
+					return p.local().replyBody(ctx, tx, link, th, r, local, i18n.Default())
+				})
 				if err != nil {
 					return err
 				}
-				if body != w.item.Body {
+				if !same {
 					return ErrChanged
 				}
-				op.ReplyID, op.Body, op.Token = r.ID, body, tokens[i]
+				op.ReplyID, op.Body, op.Token = r.ID, w.item.Body, tokens[i]
 			case outbox.KindResolve:
 				if conv {
 					return ErrChanged

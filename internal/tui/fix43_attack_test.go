@@ -78,7 +78,7 @@ func TestFix43AttackYWaitsForTheLastOfTwoReads(t *testing.T) {
 func TestFix43AttackLoadingAfterRefusedApproval(t *testing.T) {
 	t.Parallel()
 	m := sendModel()
-	m.gotRespApproved(respApprovedMsg{id: "c1", err: app.ErrChanged})
+	m.gotConfirmDone(confirmDoneMsg{id: "c1", kind: readmodel.ScreenRespond, err: app.ErrChanged})
 	if sendOf(m) == nil || !sendOf(m).loading {
 		t.Fatal("not loading after the screen was asked again")
 	}

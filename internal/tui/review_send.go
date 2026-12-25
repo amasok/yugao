@@ -13,16 +13,10 @@ import (
 // runs when it opens) into the screen to send (sendall.go, openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 2.1); only the user picks the kind of the review (v) and approves it (y).
 
-type (
-	reviewPrepMsg struct {
-		prepAsk
-		late.Reply[changeTicket, prepRead[readmodel.ReviewPreview]]
-	}
-	reviewApprovedMsg struct {
-		id  string
-		err error
-	}
-)
+type reviewPrepMsg struct {
+	prepAsk
+	late.Reply[changeTicket, prepRead[readmodel.ReviewPreview]]
+}
 
 // prepareReview opens (or reads again) the screen of the open change.
 func (m *Model) prepareReview(again bool, note string) tea.Cmd {
@@ -86,8 +80,4 @@ func eventText(l i18n.Lang, e string) string {
 		return tEventRequest.In(l)
 	}
 	return tEventComment.In(l)
-}
-
-func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd {
-	return m.gotSendApproved(msg.id, msg.err)
 }
