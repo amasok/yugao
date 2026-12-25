@@ -83,7 +83,8 @@ type ChangeOps interface {
 	TakeBackRound(ctx context.Context, by actor.Actor, changeRef string, round int) (took bool, err error)
 	HandOffAgain(ctx context.Context, by actor.Actor, changeRef string, round int) (review.Round, error)
 	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
-	UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error)
+	// SaveDescription writes the title and body of the input opened on shown.
+	SaveDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string, shown app.TextsShown) (review.Change, error)
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
 	// SetRefs writes the change's references outside (prj, asagao; refs.go, #216).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)

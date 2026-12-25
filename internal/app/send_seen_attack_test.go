@@ -183,7 +183,9 @@ func TestAttackSendSeenPushRuns(t *testing.T) {
 		t.Error("marked what cannot be read")
 	}
 	title, body := "t", "b"
-	f.propose(t, pubUser, &title, &body)
+	if _, err := f.review.SaveDescription(ctx, pubUser, "", f.change, &title, &body, f.textsShown(t)); err != nil {
+		t.Fatal(err)
+	}
 	f.wantSaw(t, "texts", review.SendPublish, true)
 }
 
@@ -219,7 +221,7 @@ func TestAttackSendSeenSameTx(t *testing.T) {
 	}
 	title, body := "次の題", "次の本文"
 	edits := f.countRows(t, `SELECT count(*) FROM pr_edits`)
-	if _, err := f.review.UpdateDescription(ctx, pubUser, "", f.change, &title, &body); !errors.Is(err, errSeenWrite) {
+	if _, err := f.review.SaveDescription(ctx, pubUser, "", f.change, &title, &body, f.textsShown(t)); !errors.Is(err, errSeenWrite) {
 		t.Errorf("texts: %v", err)
 	}
 	if n := f.countRows(t, `SELECT count(*) FROM pr_edits`); n != edits {

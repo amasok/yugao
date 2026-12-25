@@ -106,16 +106,65 @@ func (r *Review) keepSeen(ctx context.Context, tx Tx, by actor.Actor, id review.
 	return tx.PutSendSeen(s)
 }
 
-// keepSeenThread is keepSeen of the draft on thread th of change c.
+// sawNow reports whether the user has seen item name of change id as it is in tx: what the
+// writes ask before they change it. A signature that cannot be checked is none.
+func (r *Review) sawNow(ctx context.Context, tx Tx, id review.ChangeID, name review.SendItemName) (bool, error) {
+	if r.seen == nil {
+		return false, nil
+	}
+	now, ok, err := sendItemNow(ctx, tx, r.pushRuns, id, name)
+	if err != nil || !ok {
+		return false, err
+	}
+	seen, err := sendSeenOf(tx, r.seen, id, now)
+	return err == nil && seen[name], nil
+}
+
+// keepSeenThread is keepSeen of the draft on thread th of change c. The screens hand the
+// draft's text over, not its line: a draft whose line moved since it was made may have been
+// shown at another, and is left to be seen again.
 func (r *Review) keepSeenThread(ctx context.Context, tx Tx, by actor.Actor, c review.Change, th review.Thread) error {
+	if !th.IsGitHub() && !atItsLine(th) {
+		return nil
+	}
 	return r.keepSeen(ctx, tx, by, c.ID, threadItem(c, th))
 }
 
+// atItsLine reports whether local thread th points at the line it was made on.
+func atItsLine(th review.Thread) bool {
+	a, now := th.Anchor, th.Current
+	if a == nil || now == nil {
+		return false
+	}
+	start := func(start, line int) int {
+		if start == 0 {
+			return line
+		}
+		return start
+	}
+	return a.Path == now.Path && a.Line == now.Line && start(a.StartLine, a.Line) == start(now.StartLine, now.Line)
+}
+
+// TextsShown is what the input of a title and body was opened on, besides the texts written:
+// the branches of a pull request not made yet, or GitHub's title and body (CanonBody) that a
+// rewrite changes.
+type TextsShown struct{ Base, Head, Title, Body string }
+
+// now reports whether change c still has what was shown.
+func (s TextsShown) now(tx ReadTx, c review.Change) (bool, error) {
+	if c.State != review.StatePublished {
+		return s.Base == c.BaseBranch && s.Head == c.HeadBranch, nil
+	}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	return ok && s.Title == snap.Title && s.Body == review.CanonBody(snap.Body), err
+}
+
 // keepSeenTexts runs write, the user's writing of change c's title and body (each nil when
-// it is not written), and records them as seen. They are one thing to send: when write
-// leaves a text in it that the user did not write here, it is recorded only if the whole was
-// seen before write.
-func (r *Review) keepSeenTexts(ctx context.Context, tx Tx, by actor.Actor, c review.Change, title, body *string, write func() error) error {
+// it is not written), and records them as seen when the whole was seen before write. Else
+// they are recorded only if shown (the user was shown the texts written whole, and what they
+// are put on as it is now) and write leaves no text in what is sent that was not written
+// here: the title and the body are one thing to send.
+func (r *Review) keepSeenTexts(ctx context.Context, tx Tx, by actor.Actor, c review.Change, title, body *string, shown bool, write func() error) error {
 	if r.seen == nil || !by.Can(actor.OpMarkSendSeen) {
 		return write()
 	}
@@ -123,18 +172,15 @@ func (r *Review) keepSeenTexts(ctx context.Context, tx Tx, by actor.Actor, c rev
 	if c.State == review.StatePublished {
 		name = review.SendEdit
 	}
-	before, ok, err := sendItemNow(ctx, tx, r.pushRuns, c.ID, name)
+	whole, err := r.sawNow(ctx, tx, c.ID, name)
 	if err != nil {
 		return err
 	}
-	whole := false
-	if ok {
-		seen, err := sendSeenOf(tx, r.seen, c.ID, before)
-		// (a signature that cannot be checked is none)
-		whole = err == nil && seen[name]
-	}
 	if err := write(); err != nil {
 		return err
+	}
+	if !whole && !shown {
+		return nil
 	}
 	if !whole {
 		needTitle, needBody := true, true

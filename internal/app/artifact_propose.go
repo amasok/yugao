@@ -109,11 +109,20 @@ func (r *Review) ProposeArtifact(ctx context.Context, by actor.Actor, in Artifac
 		if err != nil {
 			return err
 		}
+		item := review.ArtifactItemName(d.Name)
+		saw, err := r.sawNow(ctx, tx, id, item)
+		if err != nil {
+			return err
+		}
 		if err := tx.PutArtifactDraft(d); err != nil {
 			return err
 		}
-		if err := r.keepSeen(ctx, tx, by, id, review.ArtifactItemName(d.Name)); err != nil {
-			return err
+		// The input shows the body only: what it replaces on GitHub was seen before, or the
+		// artifact is left to be seen again.
+		if saw || d.SeenNumber == 0 {
+			if err := r.keepSeen(ctx, tx, by, id, item); err != nil {
+				return err
+			}
 		}
 		shown := readmodel.FromArtifactDraft(d, d.SeenNumber, false)
 		shown.Mark = "" // the store may write the time shorter: a mark is of a row read

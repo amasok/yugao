@@ -222,7 +222,13 @@ func TestSendSeenTexts(t *testing.T) {
 	title, title2, body, theirs := "題", "題 2", "本文", "agent の本文"
 	put := func(f *sendFix, by actor.Actor, title, body *string) {
 		t.Helper()
-		if _, err := f.review.UpdateDescription(context.Background(), by, "", f.change, title, body); err != nil {
+		var err error
+		if by == pubUser {
+			_, err = f.review.SaveDescription(context.Background(), by, "", f.change, title, body, f.textsShown(t))
+		} else {
+			_, err = f.review.UpdateDescription(context.Background(), by, "", f.change, title, body)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -247,6 +253,87 @@ func TestSendSeenTexts(t *testing.T) {
 	f.setGH("GitHub の題", f.ghBody())
 	f.syncPR(t)
 	f.wantSaw(t, "GitHub's title moved", review.SendEdit, false)
+}
+
+// textsShown is what the input of the change's title and body opens on now.
+func (f *sendFix) textsShown(t *testing.T) (s TextsShown) {
+	t.Helper()
+	if err := (testStore{f.st}).View(context.Background(), func(tx ReadTx) error {
+		c, err := tx.Change(review.ChangeID(f.change))
+		if err != nil {
+			return err
+		}
+		snap, _, err := tx.PRSnapshot(c.ID)
+		s = TextsShown{Base: c.BaseBranch, Head: c.HeadBranch, Title: snap.Title, Body: review.CanonBody(snap.Body)}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// What changed under the input while it was open was not shown: the texts are written, and
+// not recorded as seen.
+func TestSendSeenMovedUnderTheInput(t *testing.T) {
+	t.Parallel()
+	title, body := "題", "本文"
+	for name, c := range map[review.SendItemName]struct {
+		f    *sendFix
+		move func(f *sendFix)
+	}{
+		review.SendPublish: {newSendFix(t), func(f *sendFix) { f.sql(t, `UPDATE changes SET base_branch = 'release'`) }},
+		review.SendEdit: {editable(t), func(f *sendFix) {
+			f.setGH(f.ghTitle(), "ほかの人が直した本文")
+			f.syncPR(t)
+		}},
+	} {
+		shown := c.f.textsShown(t)
+		c.move(c.f)
+		if _, err := c.f.review.SaveDescription(context.Background(), pubUser, "", c.f.change, &title, &body, shown); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c.f.wantSaw(t, "moved under the input", name, false)
+		if _, err := c.f.review.SaveDescription(context.Background(), pubUser, "", c.f.change, &title, &body, c.f.textsShown(t)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		c.f.wantSaw(t, "saved on what is there", name, true)
+	}
+}
+
+// A draft accepted while its line had moved is left to be seen again.
+func TestSendSeenLineMoved(t *testing.T) {
+	t.Parallel()
+	w, id, th := drafted(t)
+	w.sql(t, `UPDATE threads SET cur_line = 2, cur_start_line = 2 WHERE id = ?`, th)
+	if _, err := w.review.AcceptSeen(context.Background(), pubUser, th, "名前が分かりにくい", 1); err != nil {
+		t.Fatal(err)
+	}
+	if w.saw(t, id, review.ThreadItemName(review.ThreadID(th))) {
+		t.Error("a line that moved is seen")
+	}
+}
+
+// A rewrite accepted from its difference says nothing of an agent's proposal under it; over
+// GitHub's own texts, the difference is all that is sent.
+func TestSendSeenRewriteOfPR(t *testing.T) {
+	t.Parallel()
+	for _, under := range []bool{true, false} {
+		f := editable(t)
+		text := strings.Repeat("行\n", 40)
+		f.setGH(f.ghTitle(), text)
+		f.syncPR(t)
+		if under {
+			b := strings.Repeat("行\n", 20) + "agent の文\n" + strings.Repeat("行\n", 19)
+			f.propose(t, pubAgent, nil, &b)
+		}
+		id := f.aboutBody(t, 0, 1)
+		_, now, _ := f.texts(t)
+		f.draftBody(t, id, "1 行目だけ", "一"+strings.TrimPrefix(now, "行"))
+		if _, err := f.review.AcceptRewrite(context.Background(), pubUser, "", id, f.seenRewrite(t, id)); err != nil {
+			t.Fatal(err)
+		}
+		f.wantSaw(t, "a proposal under it", review.SendEdit, !under)
+	}
 }
 
 // Accepting the agent's rewrite as shown is seeing it.
@@ -285,7 +372,10 @@ func TestSendSeenArtifact(t *testing.T) {
 		t.Errorf("%d records after it was put", n)
 	}
 	f.proposeArt(t, pubUser, "report", artBody+"more\n")
-	f.wantSaw(t, "the next", name, true)
+	f.wantSaw(t, "the next, over one the input does not show", name, false)
+	f.markSeen(t, name)
+	f.proposeArt(t, pubUser, "report", artBody+"more and more\n")
+	f.wantSaw(t, "over the one seen", name, true)
 	f.sql(t, `UPDATE pr_artifacts SET body_sha = ?`, strings.Repeat("0", 64))
 	f.wantSaw(t, "over another", name, false)
 }

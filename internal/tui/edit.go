@@ -394,7 +394,7 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 	id, rv, lane, written := m.input.change, m.opt.Review, m.opt.Lane, tEditWritten.In(m.lang)
 	at := m.askedHere()
 	return func() tea.Msg {
-		_, err := rv.UpdateDescription(m.ctx, me, lane, id, tp, bp)
+		_, err := rv.SaveDescription(m.ctx, me, lane, id, tp, bp, app.TextsShown{Title: base.title, Body: base.body})
 		return doneMsg{status: written, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {

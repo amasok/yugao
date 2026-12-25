@@ -63,7 +63,9 @@ type inputState struct {
 	artName string   // inArtifact: the proposal's name
 	artSeen string   // inArtifact: the version of the proposal opened ("": a new one)
 	edit    editBase // inPREdit: what saving compares with
-	header  string   // where it is written ("" for a comment)
+	base    string   // inDescription: the branches it was opened on
+	head    string
+	header  string // where it is written ("" for a comment)
 	// under: the input is drawn under its line of the diff, this its head line (the name of
 	// what is written, design-send.md 1.3); "" draws it at the bottom.
 	under   string

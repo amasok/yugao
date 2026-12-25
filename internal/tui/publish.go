@@ -1001,7 +1001,7 @@ func againNote(l i18n.Lang, err error) string {
 func (ps *pubView) openDescription(m *Model) tea.Cmd {
 	pv := ps.pv
 	return m.openInput(inputState{kind: inDescription, title: tPubEditTitle.In(m.lang),
-		initial: pv.Title.String() + "\n\n" + pv.Body.String(), change: pv.ChangeID})
+		initial: pv.Title.String() + "\n\n" + pv.Body.String(), change: pv.ChangeID, base: pv.Base.String(), head: pv.Head.String()})
 }
 
 // splitDescription reads "題\n\n本文" back.
@@ -1025,12 +1025,13 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	}
 	m.input.saving = true
 	id, rv, lane := m.input.change, m.opt.Review, m.opt.Lane
+	shown := app.TextsShown{Base: m.input.base, Head: m.input.head}
 	keep := m.keepPub()
 	ps := viewOf[*pubView](m)
 	again := ps != nil && ps.pv.Reapprove
 	done, at := tPubEdited.In(m.lang), m.askedHere()
 	return func() tea.Msg {
-		_, err := rv.UpdateDescription(m.ctx, me, lane, id, &title, &body)
+		_, err := rv.SaveDescription(m.ctx, me, lane, id, &title, &body, shown)
 		return doneMsg{status: done, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {

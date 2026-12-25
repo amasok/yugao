@@ -21,7 +21,7 @@
 
 - [ ] 2.1 `internal/app/approval_core.go`: `queueAll` (全部 build → 照合 → 捨てる → settle → 署名)。`queue`・`queueGroup` をその上に載せる
 - [ ] 2.2 `internal/app/approve_all.go`: `SendSelection`・`ApproveAll`・`ErrStillSending`・`ErrNotSeen`・`ErrLabelSplit`。`internal/domain/actor` の表
-- [ ] 2.3 `internal/app/approval_kinds.go`: 種類ごとに見た記録の item を返す欄。`SeenProof` を求めるのは `ApproveAll` だけ (今の TUI の確認の画面は、段 4〜6 で置き換わるまでそのまま)
+- [ ] 2.3 `internal/app/approval_kinds.go`: 種類ごとに見た記録の item を返す欄。`SeenProof` を求めるのは `ApproveAll` だけ (今の TUI の確認の画面は、段 4〜6 で置き換わるまでそのまま)。push の指紋の「GitHub の今の oid」は、PR を出す前は空にする (`SeenPushItem`。記録の側と同じ決まり)
 - [ ] 2.4 `internal/app/approval_gate.go`・`respond.go` (`canRespond`・`planRespond`)・`edit.go` (`planEdit`)・`artifact_send.go` (`planArtifact`): 互いの止め合いを design-approve.md 3 章に直す。artifact は push のあとの head で組み立てる。push を外せるようにする (GitHub に無い修正コミットが付く返信があれば断る)。全部の plan に 1 つの時刻を渡す
 - [ ] 2.5 `internal/archtest`: 承認の種類は見た記録の item を持つ
 - [ ] 2.6 テスト: design-approve.md 6 章の「承認」
