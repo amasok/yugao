@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -49,6 +50,18 @@ func sameDraft(r review.GHReply, found bool, th review.ThreadID, c review.Change
 	}
 	return now, true, nil
 }
+
+// errBodyUnshown is why a draft cannot go whose body the screen cannot show as it is sent
+// (Issue #380).
+var errBodyUnshown = i18n.Errorf(tBodyUnshown)
+
+// shownAsSent reports whether the screen's text of body, what a draft sends, is body
+// itself: sameDraft compares the two, so a draft of which it is false could never be
+// approved, and its row says so (errBodyUnshown) instead of going. The store's text is
+// safe, but what is sent is made of it (the markers are taken out), which can leave a
+// character the screen drops: a U+FE0F that came right after a marker, now at the start
+// of a line. What is sent is not changed to fit the screen.
+func shownAsSent(body string) bool { return termsafe.Safe(body) }
 
 // draftBodyOf is sameDraft's body of a draft sent as it is written (draftBody).
 func draftBodyOf(r review.GHReply) func() (string, error) {
