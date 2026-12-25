@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -44,7 +45,7 @@ func (q *fakeQuery) Restack(_ context.Context, viewer actor.Actor, ref string) (
 		r.Steps = append(r.Steps, readmodel.RestackStep{RestackLayer: l, GitHubOID: gh, Command: cmd})
 		r.Commands = append(r.Commands, cmd)
 		leases += " '--force-with-lease=refs/heads/" + l.Head.String() + ":" + gh + "'"
-		names += " '" + l.Head.String() + "'"
+		names += " 'refs/heads/" + l.Head.String() + ":refs/heads/" + l.Head.String() + "'"
 	}
 	r.Push = "git push" + leases + " 'origin'" + names
 	r.Commands = append(r.Commands, r.Push)
@@ -91,12 +92,21 @@ func TestRestackScreenWide(t *testing.T) {
 		"⚠ 積み直す (1 番目)", "⚠ 積み直す (2 番目)", "9999999 → aaaaaaa",
 		"#364 に入ったコミット (2)", "eeeeeee  期限の型を日付だけにする", "ぶつかりそうなファイル", "internal/task/due.go (#364 と #366 の両方が変えている)",
 		"やり方を選ぶ", "@ agent に頼む  おすすめ", "手元の 2 つの worktree で、下から順に rebase します。",
-		"c 自分で打つ  コマンドを写す", "# 1. feat/due-sort の worktree で", "# 2. feat/due-list の worktree で", "# 3. 確かめてから、GitHub に送る",
+		"c 自分で打つ  コマンドを写す", "# 1. 2 段目 #366 のブランチの worktree で", "# 2. 3 段目 #368 のブランチの worktree で", "# 3. 確かめてから、GitHub に送る",
 		"o GitHub で積み直す", "yugao は rebase も force push もしません",
 		"@ agent に頼む  c コマンドを写す  o GitHub で開く  d 差分  esc 戻る",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q on the screen", want)
+		}
+	}
+	// The line of the position is there without J and K: they do not move here.
+	if l := stackLineWith(s, "重なり 2/3"); l == "" || strings.Contains(l, "J") || strings.Contains(l, "K 上の段") {
+		t.Errorf("the position's line: %q", l)
+	}
+	for _, k := range []string{"J", "K"} {
+		if cmd := v.key(m, k); cmd != nil || m.top() != v {
+			t.Errorf("%s did something", k)
 		}
 	}
 	// What happened is on the left of the ways.
@@ -175,7 +185,7 @@ func TestRestackReasonsOnScreen(t *testing.T) {
 			r.Commits, r.Conflicts, r.Lower.From = nil, nil, ""
 			r.Steps[0].UnderOID, r.Steps[0].Command = "", "git rebase 'feat/due-type' 'feat/due-sort'"
 			r.Commands[0] = r.Steps[0].Command
-		}, []string{"下の #364 の先頭から始まっていません", "(前の下の段のコミットも載せ直すことがあります)", "git rebase 'feat/due-type' 'feat/due-sort'"}, []string{"9999999 →"}},
+		}, []string{"下の #364 の先頭から始まっていません", "#    前の下の段のコミットも載せ直すことがあります", "git rebase 'feat/due-type' 'feat/due-sort'"}, []string{"9999999 →"}},
 		review.StaleLowerLanded: {func(r *readmodel.Restack) { r.Lower, r.Commits, r.Conflicts = nil, nil, nil },
 			[]string{"下の段が main に入りました。差分に下の段の分が混ざっています。"}, []string{"載ったままです"}},
 		review.StaleTrunkMoved: {func(r *readmodel.Restack) { r.Lower, r.Commits, r.Conflicts = nil, nil, nil },
@@ -223,6 +233,68 @@ func TestRestackNoCommands(t *testing.T) {
 	navPump(m, v.key(m, "@"))
 	if m.confirm != nil || len(w.asked) != 0 {
 		t.Errorf("@ asked: confirm %v, %d requests", m.confirm != nil, len(w.asked))
+	}
+}
+
+// GitHub's head of a layer is not in the branch here: no command is shown, the screen
+// says which layer and what to do first, and c and @ give nothing.
+func TestRestackGitHubAhead(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{120, 80} {
+		m, v := restackModel(t, w, ovStackOpt{}, func(r *readmodel.Restack) {
+			r.Commands, r.Push, r.GitHubAhead = nil, "", []int{2, 3}
+			for i := range r.Steps {
+				r.Steps[i].Command = ""
+			}
+		})
+		rw := &askWrites{}
+		m.opt.Review = rw
+		s := screenOf(m)
+		noLinePast(t, s, w)
+		col := 1
+		if w >= restackTwoCols {
+			col = 2
+		}
+		if flat := flatColumn(s, col); !strings.Contains(flat, "コマンドを出しません:2,3段目のGitHubのheadが、手元のブランチの履歴に入っていません") ||
+			!strings.Contains(flat, "先に手元へ取り込みます") || strings.Contains(s, "git rebase") || strings.Contains(s, "git push") || strings.Contains(s, "コマンドを作れません") {
+			t.Errorf("width %d, the screen:\n%s", w, s)
+		}
+		if cmd := v.key(m, "c"); cmd != nil {
+			t.Errorf("width %d: c copied", w)
+		}
+		navPump(m, v.key(m, "@"))
+		if m.confirm != nil || len(rw.asked) != 0 {
+			t.Errorf("width %d: @ asked", w)
+		}
+	}
+}
+
+// What c copies is pasted into a shell that may not take # as a comment (zsh, typed at):
+// in both languages the lines that begin with # hold no name of a branch and none of the
+// shell's characters, and the push held back is the command as app quoted it.
+func TestRestackCopiedCommentsHoldNoShellCharacters(t *testing.T) {
+	t.Parallel()
+	const odd = "y;$(id)`id`'&|z"
+	_, v := restackModel(t, 120, ovStackOpt{}, func(r *readmodel.Restack) {
+		r.Fetch = true
+		r.Commands = append([]string{"git fetch 'origin'"}, r.Commands...)
+		r.Head, r.Base = termsafe.PathText(odd), termsafe.PathText(odd)
+		r.Steps[0].Head, r.Steps[0].Onto = termsafe.PathText(odd), termsafe.PathText(odd)
+		r.Steps[1].Head, r.Steps[1].Number, r.Steps[1].UnderOID = termsafe.PathText(odd), 0, ""
+	})
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		script := v.script(l, true)
+		if len(script) < 8 {
+			t.Fatalf("%v: the script: %q", l, script)
+		}
+		for _, line := range script {
+			if !strings.HasPrefix(line, "#") || line == "# "+v.r.Push {
+				continue
+			}
+			if strings.ContainsAny(line, "'\"`$;&|()<>*?[]{}~!\\=") {
+				t.Errorf("%v: the shell's characters in %q", l, line)
+			}
+		}
 	}
 }
 
@@ -351,7 +423,7 @@ func TestBaseKeyOrder(t *testing.T) {
 	m.ov.Stack.Next = readmodel.StackNext{Kind: readmodel.NextFixBase, Layer: 2, Number: 366}
 	top := m.top()
 	navPump(m, m.oview.key(m, "b"))
-	if m.top() != top || m.status != "下の段は merge 済みです ・ GitHub で base を main に変えます ・ o で開く" {
+	if m.top() != top || m.status != "下の段は merge 済みです ・ GitHub で base を main に変えます ・ 概要の o で開く" {
 		t.Errorf("a merged lower layer: top %T, status %q", m.top(), m.status)
 	}
 	// (3) To be stacked again: the screen, read once, as the user.

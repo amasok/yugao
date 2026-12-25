@@ -23,9 +23,10 @@ import (
 // change's id and this file's own words only: no title, no comment.
 
 var (
-	tBaseNothing   = i18n.New("b: することはありません (base は GitHub と合っていて、積み直すものもありません)", "b: nothing to do (the base is GitHub's, and nothing is to be stacked again)")
-	tBaseFix       = i18n.New("下の段は merge 済みです ・ GitHub で base を %s に変えます ・ o で開く", "the layer below is merged · change the base to %s on GitHub · o opens it")
-	tBaseFixAny    = i18n.New("下の段は merge 済みです ・ GitHub で base を変えます ・ o で開く", "the layer below is merged · change the base on GitHub · o opens it")
+	tBaseNothing = i18n.New("b: することはありません (base は GitHub と合っていて、積み直すものもありません)", "b: nothing to do (the base is GitHub's, and nothing is to be stacked again)")
+	// (b is on the dashboard and the diff too, where o does not open the pull request.)
+	tBaseFix       = i18n.New("下の段は merge 済みです ・ GitHub で base を %s に変えます ・ 概要の o で開く", "the layer below is merged · change the base to %s on GitHub · o on the overview opens it")
+	tBaseFixAny    = i18n.New("下の段は merge 済みです ・ GitHub で base を変えます ・ 概要の o で開く", "the layer below is merged · change the base on GitHub · o on the overview opens it")
 	tRestackTitle  = i18n.New("積み直し %s %s PR #%d   %s", "Stack again %s %s PR #%d   %s")
 	tRestackTitle0 = i18n.New("積み直し %s %s   %s", "Stack again %s %s   %s")
 	tRestackName   = i18n.New("積み直し", "Stack again")
@@ -47,15 +48,21 @@ var (
 	tRestackFiles     = i18n.New("ぶつかりそうなファイル", "files that may conflict")
 	tRestackFile      = i18n.New("  %s (%s の両方が変えている)", "  %s (changed by both: %s)")
 
-	tRestackWays     = i18n.New("やり方を選ぶ", "pick a way")
-	tRestackAsk      = i18n.New("@ agent に頼む  おすすめ", "@ ask an agent  recommended")
-	tRestackAskHow   = i18n.NewN("手元の %d つの worktree で、下から順に rebase します。", "It rebases in the %d worktree here, from the bottom up.", "It rebases in the %d worktrees here, from the bottom up.")
-	tRestackAskPush  = i18n.New("push はしません。終わったら、差分と打つコマンドを出します", "It does not push. When done it shows the diff and the command to run")
-	tRestackCopy     = i18n.New("c 自分で打つ  コマンドを写す", "c run them yourself  copy the commands")
-	tRestackFetch    = i18n.New("# %d. 載せる先を取ってくる", "# %d. fetch what the layers go on")
-	tRestackIn       = i18n.New("# %d. %s の worktree で", "# %d. in the worktree of %s")
-	tRestackNoUnder  = i18n.New("#    (前の下の段のコミットも載せ直すことがあります)", "#    (commits of the earlier lower layer may be put again too)")
+	tRestackWays    = i18n.New("やり方を選ぶ", "pick a way")
+	tRestackAsk     = i18n.New("@ agent に頼む  おすすめ", "@ ask an agent  recommended")
+	tRestackAskHow  = i18n.NewN("手元の %d つの worktree で、下から順に rebase します。", "It rebases in the %d worktree here, from the bottom up.", "It rebases in the %d worktrees here, from the bottom up.")
+	tRestackAskPush = i18n.New("push はしません。終わったら、差分と打つコマンドを出します", "It does not push. When done it shows the diff and the command to run")
+	tRestackCopy    = i18n.New("c 自分で打つ  コマンドを写す", "c run them yourself  copy the commands")
+	tRestackFetch   = i18n.New("# %d. 載せる先を取ってくる", "# %d. fetch what the layers go on")
+	// The lines that begin with # are copied by c and pasted into a shell that may not take
+	// # as a comment (zsh, typed at): they hold no name of a branch (the layer's position
+	// and number; the name is in the command, quoted) and none of the shell's characters.
+	tRestackIn       = i18n.New("# %d. %d 段目のブランチの worktree で", "# %d. in the worktree of the branch of layer %d")
+	tRestackInNum    = i18n.New("# %d. %d 段目 #%d のブランチの worktree で", "# %d. in the worktree of the branch of layer %d #%d")
+	tRestackNoUnder  = i18n.New("#    前の下の段のコミットも載せ直すことがあります", "#    commits of the earlier lower layer may be put again too")
 	tRestackPushStep = i18n.New("# %d. 確かめてから、GitHub に送る", "# %d. after checking, send them to GitHub")
+	tRestackAhead    = i18n.New("コマンドを出しません: %s 段目の GitHub の head が、手元のブランチの履歴に入っていません。ほかの人が push したのなら、先に手元へ取り込みます (積み直すと、そのコミットが消えます)。もう積み直したあとなら、残りは push だけです",
+		"No commands are given: the head on GitHub of layer %s is not in the history of the branch here. If someone else pushed, bring their commits in first (stacking again would lose them). If you have stacked again already, only the push is left")
 	tRestackNoCmds   = i18n.New("コマンドを作れません: ブランチか remote の名前が検査を通らないか、下の段のブランチが手元にも remote にもありません", "No commands can be made: a branch's or the remote's name did not pass its check, or the lower layer's branch is neither here nor on the remote")
 	tRestackOpen     = i18n.New("o GitHub で積み直す  ブラウザで Rebase stack を押す", "o rebase on GitHub  press Rebase stack in the browser")
 	tRestackOpenThen = i18n.New("そのあと手元が古くなります (b でもう一度案内します)", "The branches here are old after that (b shows the way again)")
@@ -77,7 +84,7 @@ var (
 	tRestackAsked    = i18n.New("agent に積み直しを頼みました (rebase まで。push はしません)", "asked an agent to stack them again (the rebases only, no push)")
 
 	// What @ sends: these words, the commands and the change's id only.
-	tRestackNote = i18n.New("下の段が変わったので、積み直しを頼みます。次の rebase を、上から順に 1 つずつ、それぞれのブランチの worktree で実行してください。"+
+	tRestackNote = i18n.New("下の段が変わったので、積み直しを頼みます。次の rebase を、書いてある順 (下の段から) に 1 つずつ、それぞれのブランチの worktree で実行してください。"+
 		"push はしないでください (ユーザーが確かめてから打ちます)。ぶつかったら、そこで止めて知らせてください。終わったら、差分と、ユーザーが打つ push のコマンドを知らせてください。",
 		"The lower layer changed: please stack the layers again. Run the rebases below one by one, in this order, each in its branch's worktree. "+
 			"Do not push (the user pushes after checking). On a conflict, stop there and say so. When done, show the diff and the push command for the user to run.")
@@ -224,7 +231,7 @@ func (v *restackView) all(m *Model, w int) []string {
 		return []string{" " + tRestackGone.In(l)}
 	}
 	var out []string
-	if pos := m.stackPosLine(w); pos != "" && m.ov != nil && m.ov.ID == v.change {
+	if pos := m.stackPos(w, false); pos != "" && m.ov != nil && m.ov.ID == v.change {
 		out = append(out, pos)
 	}
 	if w < restackTwoCols {
@@ -359,7 +366,11 @@ func (v *restackView) script(l i18n.Lang, held bool) []string {
 	}
 	for _, s := range r.Steps {
 		n++
-		out = append(out, tRestackIn.F(l, n, oneLine(s.Head)))
+		if s.Number > 0 {
+			out = append(out, tRestackInNum.F(l, n, s.Position, s.Number))
+		} else {
+			out = append(out, tRestackIn.F(l, n, s.Position))
+		}
 		if s.UnderOID == "" {
 			out = append(out, tRestackNoUnder.In(l))
 		}
@@ -397,7 +408,14 @@ func (v *restackView) right(m *Model, w int) []string {
 	out = append(out, wrap(tRestackAskPush.In(l), "   ", w)...)
 	out = append(out, stHeader.Render(cut(" "+tRestackCopy.In(l), w)))
 	script := v.script(l, false)
-	if len(script) == 0 {
+	switch {
+	case len(r.GitHubAhead) > 0:
+		ps := make([]string, len(r.GitHubAhead))
+		for i, p := range r.GitHubAhead {
+			ps[i] = itoa(p)
+		}
+		out = append(out, warnLines(wrap(tRestackAhead.F(l, strings.Join(ps, ", ")), "   ", w))...)
+	case len(script) == 0:
 		out = append(out, warnLines(wrap(tRestackNoCmds.In(l), "   ", w))...)
 	}
 	for _, s := range script {

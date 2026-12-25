@@ -197,8 +197,9 @@ func (q *Query) restackSince(ctx context.Context, out *readmodel.Restack, lo *re
 // restackCommands fills out's steps and, when every name and object id passed its check,
 // the commands: a fetch when the lowest layer goes on the remote's branch, each layer's
 // rebase from the lowest up, and the push of those with a pull request, which expects
-// GitHub's head as last synced (ADR 0102 の 4: nobody else's push is overwritten). All or
-// none: a stack rebased half way is not offered.
+// GitHub's head as last synced (ADR 0102 の 4: nobody else's push after the sync is
+// overwritten; one before it is told as GitHubAhead, with no command). All or none: a
+// stack rebased half way is not offered.
 func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, plan []readmodel.RestackLayer, layers []restackLayer, lower *review.Change) {
 	for i, l := range layers {
 		out.Steps = append(out.Steps, readmodel.RestackStep{RestackLayer: plan[i], GitHubOID: l.github})
@@ -208,6 +209,21 @@ func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, pla
 	hasRemote := err == nil && alignRemoteRE.MatchString(remote)
 	if hasRemote {
 		out.Remote = remote
+	}
+	// A layer whose head on GitHub is not in its branch's history here (someone pushed to
+	// it, and it was synced but not pulled in) would lose those commits: the rebase runs on
+	// the branch here, and the push's lease expects just that head. No command then, for
+	// any layer: the commits are pulled in first (ADR 0102 の 7).
+	for i, l := range layers {
+		if l.github == "" {
+			continue
+		}
+		if !q.hasHead(ctx, l.change.HeadBranch, l.github) {
+			out.GitHubAhead = append(out.GitHubAhead, plan[i].Position)
+		}
+	}
+	if len(out.GitHubAhead) > 0 {
+		return
 	}
 	var cmds, rebases []string
 	for i, l := range layers {
@@ -252,8 +268,11 @@ func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, pla
 			if l.github == "" {
 				continue
 			}
-			leases += " " + shQuote("--force-with-lease=refs/heads/"+l.change.HeadBranch+":"+l.github)
-			names += " " + shQuote(l.change.HeadBranch)
+			// The whole names of the refs: a branch named +x or tag is not read as a forced
+			// refspec or a tag.
+			ref := "refs/heads/" + l.change.HeadBranch
+			leases += " " + shQuote("--force-with-lease="+ref+":"+l.github)
+			names += " " + shQuote(ref+":"+ref)
 		}
 		if names != "" {
 			out.Push = "git push" + leases + " " + shQuote(remote) + names
@@ -261,6 +280,26 @@ func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, pla
 		}
 	}
 	out.Commands = cmds
+}
+
+// hasHead reports whether the branch name here has the commit oid in its history. What
+// git cannot tell is no.
+func (q *Query) hasHead(ctx context.Context, name, oid string) bool {
+	if !review.ValidRef(name) || q.git.CheckBranch(ctx, name) != nil {
+		return true // (no command is made of such a name: said as that, not as GitHub ahead)
+	}
+	at, err := q.git.BranchOID(ctx, name)
+	if err != nil {
+		return false
+	}
+	if at == oid {
+		return true
+	}
+	if has, err := q.git.HasCommit(ctx, oid); err != nil || !has {
+		return false
+	}
+	in, err := q.git.IsAncestor(ctx, oid, at)
+	return err == nil && in
 }
 
 // branchAt reports whether the branch name here points at oid.

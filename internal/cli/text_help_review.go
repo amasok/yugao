@@ -202,9 +202,13 @@ title and the thread counts (open, addressed, resolved).
 
 積み直す段は、積み直しが要るいちばん下の自分の段と、その上の自分の段です (下から順)。
 ほかの人の段は入りません。コマンドは、検査を通ったブランチ・remote の名前と oid だけで
-作り、シェルの 1 語として引用してあります。人向けの行は # で始まります。
+作り、シェルの 1 語として引用してあります。人向けの行は # で始まり、git push の行も
+# で止めてあります (そのまま流すと rebase までで止まります)。
+GitHub の head が手元のブランチの履歴に入っていない段があるとき (ほかの人が push していて、
+手元に取り込んでいない) は、積み直すとそのコミットが消えるので、コマンドを出しません。
 
 --json は {"restack": {...}} を出します: reason (わけ。積み直しが要らなければ欄なし)・
+github_ahead (GitHub の head が手元のブランチに入っていない段の位置)・
 lower (変わった下の段。from は前の head、to は今の head)・commits (下の段に入ったコミット)・
 conflicts (下の段と両方が変えているファイル)・remote・fetch・steps (position・number・head・
 onto・under_oid・github_oid・command)・push・commands (打つ順)・github (GitHub の stack の番号)。`,
@@ -219,9 +223,14 @@ run (the rebase only: the user pushes).
 The layers are the lowest of one's own that is to be stacked again and one's own layers
 over it, from the bottom up. Another person's layer is never one. The commands are made
 only of branch and remote names and object ids that passed their checks, each quoted as
-one word of a shell. The lines for people begin with #.
+one word of a shell. The lines for people begin with #, and the git push line is held
+back by a # too (run as it is, the output stops after the rebases).
+When the head on GitHub of a layer is not in the history of the branch here (someone
+pushed and it was not brought in), stacking again would lose those commits: no command
+is printed.
 
 --json prints {"restack": {...}}: reason (absent when nothing is to be stacked again),
+github_ahead (the positions of the layers whose head on GitHub is not in the branch here),
 lower (the lower layer that changed: from its head before, to its head now), commits (what
 came into it), conflicts (files both it and a layer change), remote, fetch, steps (position,
 number, head, onto, under_oid, github_oid, command), push, commands (in the order to run

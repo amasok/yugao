@@ -174,28 +174,28 @@ func TestRestackPushExpectsGitHubsHead(t *testing.T) {
 	f.refreshOf(t, f.z.ID)
 	f.git.commit("feat/x", "x 2")
 	f.refreshOf(t, f.c.ID)
-	ghY := strings.Repeat("7", 40)
+	ghY := f.yOID
 	f.pullOf(t, f.y.ID, 12, review.PROpen, ghY)
 	for _, id := range []review.ChangeID{f.y.ID, f.z.ID} {
 		r := f.restack(t, id)
 		want := []string{
 			"git rebase --onto 'feat/x' '" + x + "' 'feat/y'",
 			"git rebase --onto 'feat/y' '" + f.yOID + "' 'feat/z'",
-			"git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' 'origin' 'feat/y'",
+			"git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'",
 		}
 		if !reflect.DeepEqual(r.Commands, want) || r.Push != want[2] || len(r.Steps) != 2 || r.Steps[0].GitHubOID != ghY || r.Steps[1].GitHubOID != "" {
 			t.Errorf("seen from %s:\n got %q\nwant %q\nsteps %+v", id, r.Commands, want, r.Steps)
 		}
 	}
-	ghZ := strings.Repeat("8", 40)
+	ghZ := f.git.oid("feat/z")
 	f.pullOf(t, f.z.ID, 13, review.PROpen, ghZ)
 	r := f.restack(t, f.y.ID)
-	if want := "git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' '--force-with-lease=refs/heads/feat/z:" + ghZ + "' 'origin' 'feat/y' 'feat/z'"; r.Push != want {
-		t.Errorf("push = %q, want %q", r.Push, want)
+	if want := "git push '--force-with-lease=refs/heads/feat/y:" + ghY + "' '--force-with-lease=refs/heads/feat/z:" + ghZ + "' 'origin' 'refs/heads/feat/y:refs/heads/feat/y' 'refs/heads/feat/z:refs/heads/feat/z'"; r.Push != want || len(r.GitHubAhead) != 0 {
+		t.Errorf("push = %q (ahead %v), want %q", r.Push, r.GitHubAhead, want)
 	}
 	// A head on GitHub that is no object id is not pushed, and is in no command.
 	f.pullOf(t, f.z.ID, 13, review.PROpen, "$(reboot)")
-	if r := f.restack(t, f.y.ID); r.Push != "git push '--force-with-lease=refs/heads/feat/y:"+ghY+"' 'origin' 'feat/y'" || len(r.Commands) != 3 ||
+	if r := f.restack(t, f.y.ID); r.Push != "git push '--force-with-lease=refs/heads/feat/y:"+ghY+"' 'origin' 'refs/heads/feat/y:refs/heads/feat/y'" || len(r.Commands) != 3 ||
 		strings.Contains(strings.Join(r.Commands, "\n"), "reboot") {
 		t.Errorf("a bad head: push %q, commands %q", r.Push, r.Commands)
 	}
@@ -283,6 +283,41 @@ func TestRestackLowerLanded(t *testing.T) {
 	}
 }
 
+// GitHub's head of a layer is not in the branch's history here (someone pushed to the
+// pull request, it was synced, and the branch here was not moved): stacking again and
+// pushing with the lease on that head would lose the commits, so no command is made, for
+// any layer, and the layers are told. A head behind the branch here (commits not pushed
+// yet) loses nothing and is stacked again.
+func TestRestackGitHubAheadHasNoCommand(t *testing.T) {
+	t.Parallel()
+	f := newMarksFix(t)
+	f.refreshOf(t, f.y.ID)
+	f.refreshOf(t, f.z.ID)
+	f.git.commit("feat/x", "x 2")
+	f.refreshOf(t, f.c.ID)
+	// Behind: the branch here has one more commit than GitHub.
+	f.pullOf(t, f.z.ID, 13, review.PROpen, f.git.oid("feat/z"))
+	f.git.commit("feat/z", "z 2")
+	if r := f.restack(t, f.y.ID); len(r.GitHubAhead) != 0 || r.Push == "" {
+		t.Fatalf("behind: ahead %v, push %q", r.GitHubAhead, r.Push)
+	}
+	// A commit GitHub has and this repository does not.
+	f.pullOf(t, f.y.ID, 12, review.PROpen, strings.Repeat("7", 40))
+	for _, id := range []review.ChangeID{f.y.ID, f.z.ID} {
+		r := f.restack(t, id)
+		if !reflect.DeepEqual(r.GitHubAhead, []int{2}) || len(r.Commands) != 0 || r.Push != "" || len(r.Steps) != 2 || r.Steps[0].Command != "" || r.Steps[1].Command != "" {
+			t.Errorf("not here, seen from %s: ahead %v, commands %q, push %q, steps %+v", id, r.GitHubAhead, r.Commands, r.Push, r.Steps)
+		}
+	}
+	// A commit that is here (fetched) and not in the branch: the same.
+	f.git.setBranch("theirs", f.yOID)
+	theirs := f.git.commit("theirs", "a suggestion applied on GitHub")
+	f.pullOf(t, f.y.ID, 12, review.PROpen, theirs)
+	if r := f.restack(t, f.y.ID); !reflect.DeepEqual(r.GitHubAhead, []int{2}) || len(r.Commands) != 0 || r.Push != "" {
+		t.Errorf("fetched: ahead %v, commands %q, push %q", r.GitHubAhead, r.Commands, r.Push)
+	}
+}
+
 // A branch's name is not trusted: one git and the store keep (; $() ' & and a backquote
 // are a branch's characters) is one word of the shell in the command, and one that does
 // not pass the check (a space) leaves no command at all, not half of them.
@@ -294,7 +329,7 @@ func TestRestackQuotesBranchNames(t *testing.T) {
 	f.git.commit(odd, "y 1")
 	f.y = f.start(t, odd, "feat/x")
 	x, _ := f.lowerAdded(t)
-	gh := strings.Repeat("7", 40)
+	gh := f.git.oid(odd)
 	f.pullOf(t, f.y.ID, 12, review.PROpen, gh)
 	r := f.restack(t, f.y.ID)
 	if len(r.Commands) != 2 {
@@ -302,7 +337,7 @@ func TestRestackQuotesBranchNames(t *testing.T) {
 	}
 	for i, want := range [][]string{
 		{"git", "rebase", "--onto", "feat/x", x, odd},
-		{"git", "push", "--force-with-lease=refs/heads/" + odd + ":" + gh, "origin", odd},
+		{"git", "push", "--force-with-lease=refs/heads/" + odd + ":" + gh, "origin", "refs/heads/" + odd + ":refs/heads/" + odd},
 	} {
 		if got, ok := shWords(r.Commands[i]); !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("command %d: %q\n is read as %q (all quoted: %v)\nwant %q", i, r.Commands[i], got, ok, want)
@@ -379,7 +414,7 @@ func TestRestackOnlyReads(t *testing.T) {
 	f.refreshOf(t, f.z.ID)
 	f.git.commit("feat/x", "x 2")
 	f.refreshOf(t, f.c.ID)
-	f.pullOf(t, f.y.ID, 12, review.PROpen, strings.Repeat("7", 40))
+	f.pullOf(t, f.y.ID, 12, review.PROpen, f.yOID)
 	branches := func() map[string]string {
 		f.git.mu.Lock()
 		defer f.git.mu.Unlock()

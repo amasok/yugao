@@ -93,6 +93,10 @@ type Restack struct {
 	// the push. Made only of names and object ids that passed their checks, each quoted as
 	// one word of a POSIX shell. Empty when a name did not pass.
 	Commands []string `json:"commands,omitempty"`
+	// GitHubAhead are the positions of the layers whose pull request's head on GitHub is
+	// not in the branch's history here (commits pushed there, not pulled in yet): no
+	// command is made while there is one, since stacking again would lose them.
+	GitHubAhead []int `json:"github_ahead,omitempty"`
 	// GitHub is the number of the GitHub stack when the layers are of one (0 otherwise):
 	// GitHub can rebase it.
 	GitHub int `json:"github,omitempty"`

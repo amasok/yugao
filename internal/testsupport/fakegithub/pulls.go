@@ -327,31 +327,41 @@ func (p *Pulls) ofHead(q Query) answer {
 		return p.refuse("repository", "NOT_FOUND", "Could not resolve to a Repository.")
 	}
 	head := str(q, "head")
+	// The pull requests of the repository's own ref: a fork's branch of the same name is
+	// another ref.
 	nodes := []any{}
-	at := ""
+	at, open := "", false
 	for i := len(p.prs) - 1; i >= 0 && len(nodes) < 20; i-- {
 		pr := p.prs[i]
-		if pr.Head != head || (pr.State != "OPEN" && pr.State != "MERGED" && pr.State != "") {
+		if pr.Cross || pr.Head != head || (pr.State != "OPEN" && pr.State != "MERGED" && pr.State != "") {
 			continue
 		}
 		oid := ""
 		if r := p.reviews[pr.Number]; r != nil {
 			oid = r.HeadOID
 		}
-		if at == "" && !pr.Cross {
+		if at == "" {
 			at = oid
 		}
+		open = open || pr.State == "OPEN" || pr.State == ""
 		nodes = append(nodes, map[string]any{"number": pr.Number, "state": or(pr.State, "OPEN"), "baseRefName": pr.Base,
-			"headRefName": pr.Head, "headRefOid": oid, "isCrossRepository": pr.Cross})
+			"headRefName": pr.Head, "headRefOid": oid, "isCrossRepository": false})
 	}
-	if set, ok := p.heads[head]; ok {
+	set, wasSet := p.heads[head]
+	if wasSet {
 		at = set
 	}
+	// The branch is there when it has a commit, and while a pull request from it is open
+	// (unless the test took it away).
 	var ref any
-	if at != "" && str(q, "ref") == "refs/heads/"+head {
-		ref = map[string]any{"target": map[string]any{"oid": at}}
+	if (at != "" || (open && !wasSet)) && str(q, "ref") == "refs/heads/"+head {
+		var target any
+		if at != "" {
+			target = map[string]any{"oid": at}
+		}
+		ref = map[string]any{"target": target, "associatedPullRequests": map[string]any{"nodes": nodes}}
 	}
-	return p.data(map[string]any{"repository": map[string]any{"ref": ref, "pullRequests": map[string]any{"nodes": nodes}}})
+	return p.data(map[string]any{"repository": map[string]any{"ref": ref}})
 }
 
 func str(q Query, k string) string { s, _ := q.Variables[k].(string); return s }

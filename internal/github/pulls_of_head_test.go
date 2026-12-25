@@ -44,9 +44,9 @@ func TestPullRequestsOfHead(t *testing.T) {
 	if got, err = c.PullRequestsOfHead(ctx, "octo", "hello", "feat/x"); err != nil || got.BranchOID != a {
 		t.Errorf("moved: %+v %v", got, err)
 	}
-	// Deleted.
+	// Deleted: the pull requests are asked of the branch, and there is none.
 	p.SetBranchHead("feat/x", "")
-	if got, err = c.PullRequestsOfHead(ctx, "octo", "hello", "feat/x"); err != nil || got.BranchOID != "" || len(got.Pulls) != 2 {
+	if got, err = c.PullRequestsOfHead(ctx, "octo", "hello", "feat/x"); err != nil || got.BranchOID != "" || len(got.Pulls) != 0 {
 		t.Errorf("deleted: %+v %v", got, err)
 	}
 	// Only a query: no mutation, and the branch goes as a variable, never in the text.
@@ -80,8 +80,8 @@ func TestPullRequestsOfHeadBadAnswers(t *testing.T) {
 		}
 		return n
 	}
-	answer := func(ref any, nodes ...any) map[string]any {
-		return map[string]any{"repository": map[string]any{"ref": ref, "pullRequests": map[string]any{"nodes": nodes}}}
+	answer := func(target any, nodes ...any) map[string]any {
+		return map[string]any{"repository": map[string]any{"ref": map[string]any{"target": target, "associatedPullRequests": map[string]any{"nodes": nodes}}}}
 	}
 	many := make([]any, FindPage+1)
 	for i := range many {
@@ -91,14 +91,17 @@ func TestPullRequestsOfHeadBadAnswers(t *testing.T) {
 		data map[string]any
 		ok   func(HeadPulls) bool
 	}{
-		"no repository":    {map[string]any{"repository": nil}, nil},
+		"no repository":                   {map[string]any{"repository": nil}, nil},
+		"a ref without its pull requests": {map[string]any{"repository": map[string]any{"ref": map[string]any{"target": nil}}}, nil},
+		"the branch is not there": {map[string]any{"repository": map[string]any{"ref": nil}},
+			func(h HeadPulls) bool { return len(h.Pulls) == 0 && h.BranchOID == "" }},
 		"a number of zero": {answer(nil, node(map[string]any{"number": 0})), nil},
 		"a closed one":     {answer(nil, node(map[string]any{"state": "CLOSED"})), nil},
 		"a bad base":       {answer(nil, node(map[string]any{"baseRefName": "ma in"})), nil},
 		"too many":         {answer(nil, many...), nil},
 		"another head, a fork's and a null are left out": {answer(nil, node(map[string]any{"headRefName": "feat/y"}), node(map[string]any{"isCrossRepository": true}), nil),
 			func(h HeadPulls) bool { return len(h.Pulls) == 0 }},
-		"object ids not of their form are told as none": {answer(map[string]any{"target": map[string]any{"oid": "\x1b[2Jzz"}}, node(map[string]any{"headRefOid": "$(id)"})),
+		"object ids not of their form are told as none": {answer(map[string]any{"oid": "\x1b[2Jzz"}, node(map[string]any{"headRefOid": "$(id)"})),
 			func(h HeadPulls) bool { return h.BranchOID == "" && len(h.Pulls) == 1 && h.Pulls[0].HeadOID == "" }},
 	} {
 		f, _, c := fakePulls(t)

@@ -338,16 +338,21 @@ type HeadPulls struct {
 const pullRequestsOfHeadQuery = `query PullRequestsOfHead($o: String!, $n: String!, $head: String!, $ref: String!) {
   rateLimit { remaining resetAt cost }
   repository(owner: $o, name: $n) {
-    ref(qualifiedName: $ref) { target { oid } }
-    pullRequests(headRefName: $head, states: [OPEN, MERGED], orderBy: {field: CREATED_AT, direction: DESC}, first: 20) {
-      nodes { number state baseRefName headRefName headRefOid isCrossRepository }
+    ref(qualifiedName: $ref) {
+      target { oid }
+      associatedPullRequests(headRefName: $head, states: [OPEN, MERGED], orderBy: {field: CREATED_AT, direction: DESC}, first: 20) {
+        nodes { number state baseRefName headRefName headRefOid isCrossRepository }
+      }
     }
   }
 }`
 
 // PullRequestsOfHead reads the newest FindPage pull requests, open or merged, whose head
-// is branch head of repository owner/name itself (a fork's branch of the same name is
-// left out), the newest first, and where the branch is now: what a merge asks before it
+// is branch head of repository owner/name itself, the newest first, and where the branch
+// is now. They are asked of the repository's own ref, so pull requests from a fork's
+// branch of the same name, which anyone may open, are not among them and cannot crowd
+// the repository's own out of the page. A branch that is gone has none (an open pull
+// request always has its branch). It is what a merge asks before it
 // goes into a branch that is itself a pull request's head (openspec/changes/stacked-prs
 // design-local.md 2 章). It reads only.
 func (c *Client) PullRequestsOfHead(ctx context.Context, owner, name, head string) (HeadPulls, error) {
@@ -364,34 +369,38 @@ func (c *Client) PullRequestsOfHead(ctx context.Context, owner, name, head strin
 				Target *struct {
 					OID string `json:"oid"`
 				} `json:"target"`
+				PRs *struct {
+					Nodes []*struct {
+						Number  int    `json:"number"`
+						State   string `json:"state"`
+						Base    string `json:"baseRefName"`
+						Head    string `json:"headRefName"`
+						HeadOID string `json:"headRefOid"`
+						Cross   bool   `json:"isCrossRepository"`
+					} `json:"nodes"`
+				} `json:"associatedPullRequests"`
 			} `json:"ref"`
-			PRs *struct {
-				Nodes []*struct {
-					Number  int    `json:"number"`
-					State   string `json:"state"`
-					Base    string `json:"baseRefName"`
-					Head    string `json:"headRefName"`
-					HeadOID string `json:"headRefOid"`
-					Cross   bool   `json:"isCrossRepository"`
-				} `json:"nodes"`
-			} `json:"pullRequests"`
 		} `json:"repository"`
 	}
-	if err := json.Unmarshal(r.Data, &d); err != nil || d.Repo == nil || d.Repo.PRs == nil {
+	if err := json.Unmarshal(r.Data, &d); err != nil || d.Repo == nil || len(r.Errors) > 0 || (d.Repo.Ref != nil && d.Repo.Ref.PRs == nil) {
 		msg := "the repository's pull requests are not in the answer"
 		if len(r.Errors) > 0 {
 			msg = r.Errors[0].Message
 		}
 		return HeadPulls{}, &APIError{Status: http.StatusOK, Message: msg}
 	}
-	if len(d.Repo.PRs.Nodes) > FindPage {
+	var out HeadPulls
+	ref := d.Repo.Ref
+	if ref == nil {
+		return out, nil // (the branch is not there)
+	}
+	if len(ref.PRs.Nodes) > FindPage {
 		return HeadPulls{}, &APIError{Status: http.StatusOK, Message: "more pull requests than asked for"}
 	}
-	var out HeadPulls
-	if ref := d.Repo.Ref; ref != nil && ref.Target != nil && ValidOID(ref.Target.OID) {
+	if ref.Target != nil && ValidOID(ref.Target.OID) {
 		out.BranchOID = ref.Target.OID
 	}
-	for _, n := range d.Repo.PRs.Nodes {
+	for _, n := range ref.PRs.Nodes {
 		if n == nil || n.Cross || n.Head != head {
 			continue
 		}

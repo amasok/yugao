@@ -23,10 +23,10 @@ func TestAttackRestackPushNeverForcesByName(t *testing.T) {
 	f.git.commit(odd, "y 1")
 	f.y = f.start(t, odd, "feat/x")
 	f.lowerAdded(t)
-	f.pullOf(t, f.y.ID, 12, review.PROpen, strings.Repeat("7", 40))
+	f.pullOf(t, f.y.ID, 12, review.PROpen, f.git.oid(odd))
 	r := f.restack(t, f.y.ID)
 	if r.Push == "" {
-		return // (no push offered for such a name is fine too)
+		t.Fatalf("no push: %+v", r)
 	}
 	words, ok := shWords(r.Push)
 	if !ok {
