@@ -685,8 +685,11 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 	s.work.Add(1) // under mu: the stop waits for it once it has dropped results
 	s.mu.Unlock()
 	// The server's context: closing the browser does not stop an approval or a send.
+	// The answer (out.done) comes after release (#405): whoever has it finds the
+	// repositories let go and the server no longer busy.
 	go func() {
 		defer s.work.Done()
+		defer close(out.done)
 		defer release()
 		s.approve(s.ctx, sess, proof, out)
 	}()
@@ -719,9 +722,9 @@ func assertion(req finishRequest, ch []byte) (webauthn.AssertionInput, error) {
 
 // approve approves each screen of sess with proof in its own repository, one transaction
 // each (one refused, the others go on: design.md 8 章の 5; a screen whose repository was
-// let go meanwhile is "closed"), then sends each repository approved.
+// let go meanwhile is "closed"), then sends each repository approved. The results go to
+// out; the caller closes out.done.
 func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof, out *outcome) {
-	defer close(out.done)
 	if sess.group != "" {
 		out.results = s.approveGroup(ctx, sess, proof)
 		return

@@ -165,6 +165,26 @@ type fakeRepo struct {
 	pins     int
 	changed  string
 	released []string
+
+	// When set (before the pin is taken), letting a pin go says so on unpinning, then
+	// waits for unpinGate.
+	unpinGate chan struct{}
+	unpinning chan struct{}
+}
+
+// holdUnpins makes the pins taken from now on wait, when let go, until the func returned
+// is called (the test's end calls it too). The channel returned gets one value each time
+// a pin starts to be let go.
+func (r *fakeRepo) holdUnpins(t *testing.T) (unpinning <-chan struct{}, letGo func()) {
+	t.Helper()
+	gate, ch := make(chan struct{}), make(chan struct{}, 8)
+	r.mu.Lock()
+	r.unpinGate, r.unpinning = gate, ch
+	r.mu.Unlock()
+	var once sync.Once
+	letGo = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(letGo)
+	return ch, letGo
 }
 
 func (r *fakeRepo) Publisher() Publisher { return r.pub }
@@ -183,10 +203,15 @@ func (r *fakeRepo) Use() (func(), bool) {
 func (r *fakeRepo) Pin() func() {
 	r.mu.Lock()
 	r.pins++
+	gate, unpinning := r.unpinGate, r.unpinning
 	r.mu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			if gate != nil {
+				unpinning <- struct{}{}
+				<-gate
+			}
 			r.mu.Lock()
 			r.pins--
 			r.mu.Unlock()
@@ -391,6 +416,60 @@ func resultOf(t *testing.T, out finishOut, scope string) result {
 	}
 	t.Fatalf("no result of %s in %+v", scope, out)
 	return result{}
+}
+
+// The answer of an approval comes only after its repositories were let go and the server is
+// no longer busy (#405): while a pin is still being let go, the finish has not answered and
+// the results are not done; once it is let go, whoever has the answer finds no pin.
+func TestCrossAnswerComesAfterPinsAreLetGo(t *testing.T) {
+	t.Parallel()
+	c := newCross(t)
+	unpinning, letGo := c.api.holdUnpins(t)
+	idAPI, idWeb := c.openBoth()
+	code, b := c.begin(idAPI, idWeb)
+	if code != http.StatusOK {
+		t.Fatalf("begin = %d %+v", code, b)
+	}
+	req := c.newReq(c.srv, http.MethodPost, "/api/approve/finish", marshal(t, c.key.answer(c.srv.Origin(), b)))
+	answered := make(chan int, 1)
+	go func() {
+		resp, err := c.hc.Do(req)
+		if err != nil {
+			answered <- 0
+			return
+		}
+		resp.Body.Close()
+		answered <- resp.StatusCode
+	}()
+	await.Recv(t, "the approval letting its pin go", unpinning)
+	// The approval itself is over (the pin is let go after it), and the answer still waits.
+	code, raw := c.req(c.hc, c.srv, http.MethodGet, "/api/results/"+b.Session, nil)
+	var res finishOut
+	if err := json.Unmarshal(raw, &res); err != nil || code != http.StatusOK {
+		t.Fatalf("results = %d %s (%v)", code, raw, err)
+	}
+	if res.Done {
+		t.Error("the results are done while a repository is still pinned")
+	}
+	select {
+	case code := <-answered:
+		t.Errorf("finish answered %d while a repository is still pinned", code)
+	default:
+	}
+	if c.api.pinned() != 1 {
+		t.Errorf("api's pins = %d", c.api.pinned())
+	}
+	letGo()
+	if code := await.Recv(t, "the finish's answer", answered); code != http.StatusOK {
+		t.Fatalf("finish = %d", code)
+	}
+	if c.api.pinned() != 0 || c.web.pinned() != 0 {
+		t.Errorf("pins after the answer: %d %d", c.api.pinned(), c.web.pinned())
+	}
+	// Not busy any more: a pick or a begin right after the answer is not refused as busy.
+	if code, out := c.begin(idAPI); code == http.StatusConflict && out.Error == ja(msgBusy) {
+		t.Errorf("begin right after the answer = %d %s", code, out.Error)
+	}
 }
 
 // One assertion approves the screens of two repositories whose changes have the same id:
