@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The overview's O (#395, openspec/changes/open-command design.md 3 章, 8 章): the user's
+// The overview's O (#395, openspec/changes/archive/2026-12-25-open-command design.md 3 章, 8 章): the user's
 // command is a fake here. Nothing waits on a clock: the fake ends when the test says.
 
 // fakeOpen is a command that ends with what the test sends to end.

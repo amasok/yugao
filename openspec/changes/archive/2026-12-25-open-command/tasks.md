@@ -15,4 +15,4 @@
   - `docs/install.md` (設定の例)・`docs/troubleshooting.md` (設定の表に `[open] command`、「`O` が効かない」)
   - `docs/mcp.md`・`docs/cli.md`: 動かす口が無いことを 1 行
   - `docs/guide/keys.md` と英語版: `go run -C scripts/helpkeys .` で書き直す (設定があるときだけ出る行の載せ方を、今の条件付きの行に合わせる)
-- [ ] 1.8 仕上げ: archive と `npm run -s spec:validate`
+- [x] 1.8 仕上げ: archive と `npm run -s spec:validate`

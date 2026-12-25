@@ -123,7 +123,7 @@ func LoadFile(path string) (Config, error) {
 	// (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 5.1): the same guards again.
 	checkStoreMigrate(&cfg, path, fi)
 	// [open] command is a program the TUI's O runs as the user, outside any sandbox (#395,
-	// openspec/changes/open-command design.md 2 章・5.1): its form, then the same guards. A
+	// openspec/changes/archive/2026-12-25-open-command design.md 2 章・5.1): its form, then the same guards. A
 	// mistake in its form is not an error of the settings (the TUI opens, and says why).
 	checkOpenCommand(&cfg, path, fi)
 	return cfg, nil

@@ -15,7 +15,7 @@ import (
 )
 
 // [open] command through the real config.toml and registration (#395,
-// openspec/changes/open-command design.md 5.1, 8 章): used only from a file of the user's
+// openspec/changes/archive/2026-12-25-open-command design.md 5.1, 8 章): used only from a file of the user's
 // that is in no repository, whatever the build.
 
 const openOK = "[open]\ncommand = [\"my-explain\", \"open\", \"{target}\"]\n"

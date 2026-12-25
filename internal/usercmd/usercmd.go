@@ -1,5 +1,5 @@
 // Package usercmd runs the user's own command of [open] command with a pull request's name
-// (#395, openspec/changes/open-command design.md 4・5 章): the name's form, its place in
+// (#395, openspec/changes/archive/2026-12-25-open-command design.md 4・5 章): the name's form, its place in
 // the arguments, and the run itself.
 //
 // The command is run without a shell and without a terminal, in a session of its own, in

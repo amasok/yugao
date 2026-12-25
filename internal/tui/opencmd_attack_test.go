@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the overview's O (#395, openspec/changes/open-command design.md 3・4・7 章).
+// Attacks on the overview's O (#395, openspec/changes/archive/2026-12-25-open-command design.md 3・4・7 章).
 
 func openBusy(o *OpenCommand) bool {
 	o.mu.Lock()

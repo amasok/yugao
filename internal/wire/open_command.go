@@ -10,7 +10,7 @@ import (
 )
 
 // OpenCommand is cfg's [open] command as a yugao started in dir may run it (#395,
-// openspec/changes/open-command design.md 5.1): argv (nil when it is not used, or not set),
+// openspec/changes/archive/2026-12-25-open-command design.md 5.1): argv (nil when it is not used, or not set),
 // and why it is not used (refused: a whole line to show, "" when it is used or just not
 // set). It is used only when internal/config took it (of the form, from a config.toml that
 // is the user's, no one else can write, and whose links can be followed), and the way to

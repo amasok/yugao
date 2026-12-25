@@ -25,7 +25,7 @@ var (
 	tConfigChain    = i18n.New("config.toml までのリンクをたどれません", "the links to config.toml cannot be followed")
 	tConfigInvalid  = i18n.New("config.toml に誤りがあります", "config.toml has a mistake")
 
-	// [open] command (#395, openspec/changes/open-command design.md 2 章・3.3): what is wrong
+	// [open] command (#395, openspec/changes/archive/2026-12-25-open-command design.md 2 章・3.3): what is wrong
 	// with its form, after the words that name the setting. Of the settings' own letters,
 	// only a mark that is not known is in them (made safe and cut).
 	tOpenProgram     = i18n.New("1 つ目は PATH で探す名前か絶対パスにしてください", "the first must be a name looked up in PATH or an absolute path")

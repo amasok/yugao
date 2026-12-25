@@ -10,7 +10,7 @@ import (
 )
 
 // openCommand is the TUI's one runner of the user's command (#395,
-// openspec/changes/open-command design.md 7 章): of [open] command as wire.OpenCommand gave
+// openspec/changes/archive/2026-12-25-open-command design.md 7 章): of [open] command as wire.OpenCommand gave
 // it (argv, or why it is not used: refused), nil when it is not set. Every screen of the
 // process is given the same one (screenOptions.open), those made again after tui.ErrMove
 // too.

@@ -8,7 +8,7 @@ import (
 )
 
 // OpenConfig is [open]: the user's own command the overview's O hands a pull request to
-// (#395, openspec/changes/open-command design.md 2 章). Not set by default.
+// (#395, openspec/changes/archive/2026-12-25-open-command design.md 2 章). Not set by default.
 type OpenConfig struct {
 	// Command is the program and its arguments, run without a shell: the first is a name
 	// looked up in PATH or an absolute path, and OpenTarget in a later one is replaced by

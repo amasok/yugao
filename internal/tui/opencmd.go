@@ -14,7 +14,7 @@ import (
 )
 
 // The overview's O: the user's own command of [open] command is handed the pull request
-// (#395, openspec/changes/open-command design.md 3・4・7 章). It is run behind the screen,
+// (#395, openspec/changes/archive/2026-12-25-open-command design.md 3・4・7 章). It is run behind the screen,
 // with no terminal, and never stopped: the result is said on the line below whatever
 // screen is then on show. Nothing is written to the store or to GitHub.
 

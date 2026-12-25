@@ -23,7 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// [open] command at the entry points (#395, openspec/changes/open-command design.md 4・5・8 章).
+// [open] command at the entry points (#395, openspec/changes/archive/2026-12-25-open-command design.md 4・5・8 章).
 
 // openScript makes a tool that writes its arguments, environment and folder under dir.
 func openScript(t *testing.T) (e env.Env, argv []string, home, dir string) {

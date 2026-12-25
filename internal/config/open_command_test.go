@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// [open] command (#395, openspec/changes/open-command design.md 2 章・5.1): kept only when
+// [open] command (#395, openspec/changes/archive/2026-12-25-open-command design.md 2 章・5.1): kept only when
 // it is of the form, from a file no one else can write whose way is known. A mistake in its
 // form is no error of the settings: the command is emptied and why is said.
 
