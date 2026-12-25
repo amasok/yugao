@@ -363,11 +363,12 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 // reviewMarks are the marks of the review of c (candidate cd), another person's pull request
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
 // was approved after it, whether it is of another head than the pull request's as last
-// synced, and the drafts counted.
+// synced, and the drafts counted. When the proposal was put goes with it, of one with no
+// kind too (openspec/changes/approval-times design.md 2 章).
 func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {
 	in := readmodel.ReviewMarksIn{Drafts: cd.Drafts}
 	if p := cd.Proposal; cd.HasProposal && !sentAfter(p, cd.ReviewApprovedAt) {
-		in.Event = p.Event
+		in.Event, in.ProposedAt = p.Event, p.ProposedAt
 		in.Old = !p.Current(c) || review.FetchNeeded(cd.PRState, cd.PRHeadOID, c.HeadOID)
 	}
 	return in

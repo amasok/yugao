@@ -45,11 +45,15 @@ func marksRepos() map[string]readmodel.CrossRepo {
 		th(17, mark17, "README の手順を直す", 5*time.Hour), th(5, mark5, "読むだけ", 8*time.Hour)}
 	old, ok42 := mk(review.EventComment, 1, 0, true), mk(review.EventApprove, 0, 2, false)
 	old.Old, ok42.Head = true, "filter-ignore-case"
+	old.ProposedAt, old.DraftsAt = reposNow.Add(-3*time.Hour), reposNow.Add(-26*time.Hour)
 	note.Reviews = map[string]readmodel.ReviewMark{mark42: ok42, mark17: old, mark5: mk("", 0, 0, false)}
 	gw := okRepo("api-gw")
 	gw.TheirsOpen = []readmodel.TheirsRow{th(90, mark90, "ログインの失敗を数える", 2*time.Hour)}
 	gw.TheirsOpen[0].ThreadStates.Unreplied = 1
-	gw.Reviews = map[string]readmodel.ReviewMark{mark90: mk(review.EventRequestChanges, 3, 1, true)}
+	// (#90 and #17 have their times: openspec/changes/approval-times design.md 4.2.)
+	m90 := mk(review.EventRequestChanges, 3, 1, true)
+	m90.ProposedAt, m90.DraftsAt = reposNow.Add(-5*time.Minute), reposNow.Add(-2*time.Minute)
+	gw.Reviews = map[string]readmodel.ReviewMark{mark90: m90}
 	bill := okRepo("billing")
 	bill.TheirsOpen = []readmodel.TheirsRow{th(8, mark8, "請求書の日付をそろえる", 6*time.Hour)}
 	bill.Reviews = map[string]readmodel.ReviewMark{mark8: mk("", 0, 4, false)}
@@ -104,8 +108,8 @@ func TestDashReviewsSection4(t *testing.T) {
 		rpress(c, "4")
 		wantPRs(t, "section 4", c, 42, 90, 17, 8, 0)
 		s := crossScreen(c)
-		hasLines(t, s, "4 承認待ち 5", "▌   案: 承認 ・ 受け入れ待ち 0 ・ 済み 2", "    案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1",
-			"    案: コメント ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い", "    案なし ・ 受け入れ待ち 0 ・ 済み 4",
+		hasLines(t, s, "4 承認待ち 5", "▌   案: 承認 ・ 受け入れ待ち 0 ・ 済み 2", "    案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1",
+			"    案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ", "⚠ 案が古い", "    案なし ・ 受け入れ待ち 0 ・ 済み 4",
 			"送り出し api-gw #90 ログインの失敗を数える ・ ● あなたの番", "agent に頼んだことの結果。まだ GitHub には何も送っていません。",
 			" 案: agent が置いた種類の案。送る種類は S の確認で確かめます", "enter その場所へ  S 送る前の確認  ? すべて")
 		if strings.Contains(s, "読むだけ") || strings.Contains(s, "●新しい返事") {
@@ -181,7 +185,7 @@ func TestDashReviewMarksLineNarrow(t *testing.T) {
 		47: "    案: コメント ・ ⚠ 案が古い",
 		20: "    案: コメント ・…",
 	} {
-		got := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "    ", w)), " ")
+		got := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "    ", w, reposNow)), " ")
 		if got != want || cellWidth(got) > w {
 			t.Errorf("%d: %q, want %q", w, got, want)
 		}
@@ -189,12 +193,12 @@ func TestDashReviewMarksLineNarrow(t *testing.T) {
 	// The kinds and the counts have their colors.
 	for ev, st := range map[string]lipgloss.Style{review.EventApprove: stAdd, review.EventRequestChanges: stDel, review.EventComment: stHunk} {
 		kind := strings.TrimPrefix(readmodel.ProposedText(i18n.Ja, ev), "案: ")
-		if s := c.reviewMarksLine(&readmodel.ReviewMark{Event: ev, Waiting: 2}, "", 80); !strings.Contains(s, st.Render(kind)) ||
+		if s := c.reviewMarksLine(&readmodel.ReviewMark{Event: ev, Waiting: 2}, "", 80, reposNow); !strings.Contains(s, st.Render(kind)) ||
 			!strings.Contains(s, stThread.Render("受け入れ待ち 2")) {
 			t.Errorf("%s: %q", ev, s)
 		}
 	}
-	if s := c.reviewMarksLine(&readmodel.ReviewMark{}, "", 80); !strings.Contains(s, stDim.Render("案なし")) || strings.Contains(s, stThread.Render("受け入れ待ち 0")) {
+	if s := c.reviewMarksLine(&readmodel.ReviewMark{}, "", 80, reposNow); !strings.Contains(s, stDim.Render("案なし")) || strings.Contains(s, stThread.Render("受け入れ待ち 0")) {
 		t.Errorf("none: %q", s)
 	}
 }
@@ -331,7 +335,7 @@ func TestDashReviewsGroupItems(t *testing.T) {
 	rows := c.dashRows()
 	lines := c.dashApprovalBody(rows, -1, 71, 40, true, nil, reposNow)
 	s := ansi.Strip(strings.Join(lines, "\n"))
-	hasLines(t, s, "\n     案なし ・ 受け入れ待ち 0 ・ 済み 0", "\n     案: コメント ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い")
+	hasLines(t, s, "\n     案なし ・ 受け入れ待ち 0 ・ 済み 0", "\n     案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い")
 	if n := strings.Count(s, "\n     案"); n != 2 {
 		t.Errorf("%d items with marks:\n%s", n, s)
 	}

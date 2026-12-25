@@ -225,7 +225,8 @@ func TestApprovalMarksProposal(t *testing.T) {
 		if v == nil || v.SentAfter != (tc.want == "") {
 			t.Fatalf("the screen's = %+v", v)
 		}
-		if m := w.reviewItem(t, id).Review; m.ProposedEvent != tc.want || m.ProposalOld {
+		// (Its time goes with it: openspec/changes/approval-times design.md 2 章.)
+		if m := w.reviewItem(t, id).Review; m.ProposedEvent != tc.want || m.ProposalOld || m.ProposedAt.IsZero() != (tc.want == "") {
 			t.Errorf("approved at %s: %+v", tc.at, m)
 		}
 	}
@@ -302,7 +303,8 @@ func TestApprovalMarksHideWhatIsNotHanded(t *testing.T) {
 		}
 		b, _ := json.Marshal(res)
 		s := string(b)
-		for _, no := range []string{"見せない", th.ID, "PRRT_mine", "b.go", "hidden-writer", "user:web"} {
+		// (Nor when it was last changed: openspec/changes/approval-times design.md 2 章.)
+		for _, no := range []string{"見せない", th.ID, "PRRT_mine", "b.go", "hidden-writer", "user:web", "drafts_updated_at"} {
 			if strings.Contains(s, no) {
 				t.Errorf("v%d shows %q: %s", version, no, s)
 			}
@@ -324,9 +326,14 @@ func TestApprovalMarksHideWhatIsNotHanded(t *testing.T) {
 			t.Errorf("v%d: MCP %s, CLI %s", version, mcp, cli)
 		}
 	}
-	// Handed, it is counted as the user's.
+	// The user's own screen has the time of the draft not handed.
+	dm := w.dashMark(t, w.id)
+	if dm.Accepted != 1 || dm.DraftsAt.IsZero() {
+		t.Errorf("the dashboard's: %+v", dm)
+	}
+	// Handed, it is counted as the user's, and its time is told.
 	mustExec(t, db, `UPDATE comments SET agent_visible = 1 WHERE origin = 'github'`)
-	if d := w.reviewItem(t, w.id).Review.Drafts; d != (readmodel.ReviewDrafts{Accepted: 1}) {
-		t.Errorf("handed: %+v", d)
+	if m := w.reviewItem(t, w.id).Review; m.Drafts != (readmodel.ReviewDrafts{Accepted: 1}) || !m.DraftsUpdatedAt.Equal(dm.DraftsAt) {
+		t.Errorf("handed: %+v", m)
 	}
 }

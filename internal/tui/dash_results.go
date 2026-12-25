@@ -595,7 +595,7 @@ func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int
 			if r.Kind == readmodel.DashGroupItem {
 				indent += " "
 			}
-			lines = append(lines, c.reviewMarksLine(r.Review, indent, w))
+			lines = append(lines, c.reviewMarksLine(r.Review, indent, w, now))
 		}
 		items.add(lines...)
 	}

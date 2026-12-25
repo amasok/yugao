@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 
@@ -83,24 +84,53 @@ func proposedMark(l i18n.Lang, m *readmodel.ReviewMark, plain lipgloss.Style) st
 
 // reviewMarksLine is the second line of a review waiting for approval, on w cells after
 // indent (design.md 2.4): with no room, how many are ready goes first, then how many wait;
-// the kind and an old proposal's mark stay.
-func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w int) string {
+// the kind and an old proposal's mark stay. How long ago the kind was proposed goes right
+// after it and how long ago a draft was last changed after the counts, both dim, as of now
+// (openspec/changes/approval-times design.md 4.2); they go before the counts do, the
+// drafts' first.
+func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w int, now time.Time) string {
 	l := c.lang
 	waiting := readmodel.TextToAccept.F(l, m.Waiting)
 	if m.Waiting > 0 {
 		waiting = stThread.Render(waiting)
 	}
-	counts := []string{waiting, readmodel.TextReady.F(l, m.Accepted)}
-	for {
-		parts := append([]string{proposedMark(l, m, lipgloss.NewStyle())}, counts...)
+	kind := proposedMark(l, m, lipgloss.NewStyle())
+	// The last try each part is on: tried is how many of them went for want of room.
+	const (
+		lastDraftsAt = iota
+		lastProposedAt
+		lastReady
+		lastWaiting
+		lastTry
+	)
+	var proposedAt, draftsAt string
+	if a := ago(l, now, m.ProposedAt); a != "" && m.Event != "" {
+		proposedAt = stDim.Render(readmodel.TextProposedAt.F(l, a))
+	}
+	if a := ago(l, now, m.DraftsAt); a != "" {
+		draftsAt = stDim.Render(readmodel.TextDraftsAt.F(l, a))
+	}
+	for tried := 0; ; tried++ {
+		parts := []string{kind}
+		if tried <= lastProposedAt {
+			parts[0] += proposedAt
+		}
+		if tried <= lastWaiting {
+			parts = append(parts, waiting)
+		}
+		if tried <= lastReady {
+			parts = append(parts, readmodel.TextReady.F(l, m.Accepted))
+		}
+		if tried <= lastDraftsAt && draftsAt != "" {
+			parts = append(parts, draftsAt)
+		}
 		if m.Old {
 			parts = append(parts, stWarn.Render(readmodel.TextProposalOld.In(l)))
 		}
 		s := indent + strings.Join(parts, stDim.Render(readmodel.TextMarkSep.In(l)))
-		if cellWidth(s) <= w || len(counts) == 0 {
+		if cellWidth(s) <= w || tried == lastTry {
 			return fitStyled(s, w)
 		}
-		counts = counts[:len(counts)-1]
 	}
 }
 
