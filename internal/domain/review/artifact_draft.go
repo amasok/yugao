@@ -1,6 +1,8 @@
 package review
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +44,9 @@ var (
 	ErrArtifactDraftByUser = i18n.Errorf(tArtDraftByUser)
 	// ErrNoArtifactDraft is a proposal that is not there.
 	ErrNoArtifactDraft = i18n.Errorf(tNoArtDraft)
+	// ErrArtifactDraftMoved is a proposal that is no longer the one the user's screen
+	// showed: nothing is written, and the user looks again.
+	ErrArtifactDraftMoved = i18n.Errorf(tArtDraftMoved)
 	// ErrArtifactRedraftInexact is a proposal started from a copy that is not GitHub's body
 	// byte for byte: writing it back would lose what the copy has not.
 	ErrArtifactRedraftInexact = i18n.Errorf(tArtRedraftInexact)
@@ -64,6 +69,16 @@ type ArtifactDraft struct {
 	SeenSHA    string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+// Mark names this very version of the proposal: when it was last written, by whom, and its
+// body's SHA-256. The user's screens hand back the one they showed, so that a proposal put
+// in its place meanwhile (an agent's) is neither approved, written over nor thrown away
+// unseen.
+func (d ArtifactDraft) Mark() string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{"yugao artifact draft v1", d.Name, d.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		string(d.ProposedBy), ArtifactBodySHA(d.Body)}, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 // ValidArtifactDraftName is nil when s may be a proposal's name (design-write.md 3.2),

@@ -237,7 +237,7 @@ func (v *artifactView) key(m *Model, s string) tea.Cmd {
 		}
 	case "x":
 		if v.dr != nil {
-			m.withdrawArtifactDraft(v.draft)
+			m.dropArtifactDraft(v.draft, v.dr.Mark, v.dr.Op != nil)
 		}
 	case "o":
 		return m.openArtifactPage()

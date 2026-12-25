@@ -78,6 +78,29 @@ var (
 	// artifacts.go
 	tArtifactsPages   = i18n.New("本文が大きく、決めた回数では読み切れませんでした", "the bodies are too long to read in the requests allowed")
 	tArtifactsTimeout = i18n.New("時間内に読めませんでした", "not read in time")
+
+	// artifact_put.go
+	tNoArtifactOp   = i18n.New("付ける artifact の中身がありません", "the artifact to put has no contents")
+	tArtUnreadAll   = i18n.New("PR の artifacts を読み切れませんでした (多すぎるか、本文が大きすぎます)", "could not read all the PR's artifacts (too many, or their bodies are too long)")
+	tArtUnreadForm  = i18n.New("PR の artifacts に、yugao の知らない形のものがあります", "some of the PR's artifacts are of a form yugao does not know")
+	tArtUnreadTime  = i18n.New("PR の artifacts を時間内に読めませんでした", "the PR's artifacts were not read in time")
+	tArtReadRefused = i18n.New("PR の artifacts を読めませんでした (GitHub の答え: %d)。Feature preview の Pull Request Artifacts を有効にしているか、PR に書き込めるかを確かめてください",
+		"could not read the PR's artifacts (GitHub answered %d). Check that the feature preview Pull Request Artifacts is on, and that you can write to the PR")
+	tArtPutRefused = i18n.New("この PR に artifact を付けられませんでした (GitHub の答え: %d)。Feature preview の Pull Request Artifacts を有効にしているか、PR に書き込めるかを確かめてください",
+		"could not put the artifact on this PR (GitHub answered %d). Check that the feature preview Pull Request Artifacts is on, and that you can write to the PR")
+	tArtConflict = i18n.New("同じ名前の artifact が GitHub に複数あります", "GitHub has more than one artifact of this name")
+	tArtPutBad   = i18n.New("名前か本文が断られたか、短い間に書きすぎた扱いです (%s)", "the name or the body was refused, or it counts as writing too much in a short time (%s)")
+	tGHWait      = i18n.New("GitHub が待つよう言っています (〜 %s)", "GitHub asks to wait (until %s)")
+	// tArtAnswerOther is an answer to a put that is not what was sent (the tArtWhat…).
+	tArtAnswerOther = i18n.New("送ったものと GitHub の答えが違います (%s)。違う artifact を置き換えたかもしれないので、GitHub で確かめてください",
+		"GitHub's answer is not what was sent (%s). Another artifact may have been replaced: check it on GitHub")
+	tArtWhatName   = i18n.New("名前", "name")
+	tArtWhatMaker  = i18n.New("作った人", "author")
+	tArtWhatType   = i18n.New("種類", "type")
+	tArtWhatBody   = i18n.New("本文", "body")
+	tArtWhatCommit = i18n.New("コミット", "commit")
+	tArtWhatNumber = i18n.New("番号", "number")
+	tListJoin      = i18n.New("・", ", ")
 )
 
 // say is t in the language of now, to keep.

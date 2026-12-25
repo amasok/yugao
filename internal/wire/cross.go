@@ -94,7 +94,7 @@ func openCross(folder string, o options, here *Services) (*CrossServices, error)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	clock := app.SystemClock{}
 	reg := registryAdapter{book: book, places: &placeChecker{o: o}, here: h}
-	peeker := registryPeeker{book: book, clock: clock, here: h, reviews: true}
+	peeker := registryPeeker{book: book, clock: clock, here: h, reviews: true, noArtifacts: o.noArtifacts}
 	syncers := registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply, o: o}
 	cross := app.NewCross(reg, peeker, othersReader{reader}, syncers, clock)
 	// The search of an owner's repositories (the registration screen) shares the view's
@@ -322,10 +322,18 @@ type registryPeeker struct {
 	here *hereEntry
 	// reviews has Peek read the marks of the reviews too (peekOpt): the dashboard's only.
 	reviews bool
+	// noArtifacts leaves the artifacts to put out of the rows ([github] artifacts = false):
+	// they are the dashboard's only (readmodel.CrossRow.Artifacts is in no output).
+	noArtifacts bool
 }
 
 func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
 	r, _, err := a.peek(ctx, key, peekOpt{reviews: a.reviews})
+	if a.noArtifacts {
+		for i := range r.Rows {
+			r.Rows[i].Artifacts = readmodel.CrossArtifacts{}
+		}
+	}
 	return r, err
 }
 

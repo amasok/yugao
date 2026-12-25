@@ -259,17 +259,13 @@ func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 			return p.PrepareAlignBase(ctx, by, change)
 		})}, true
 	case readmodel.ScreenArtifact:
-		// Neither is made here. The screen is of one proposal, which a change's id does not
-		// name: prepare refuses for good (the artifacts' screen opens it by the name). plan
-		// refuses until the confirmation screen and its approval are there (tasks.md の段 5):
-		// until then nothing makes a put_artifact.
+		// The screen is of one proposal, which a change's id does not name: prepare refuses
+		// for good (the artifacts' screen opens it by the name, PrepareArtifact).
 		return screenFlow{
 			prepare: prepareWith(func(context.Context, actor.Actor, string, bool) (readmodel.ArtifactPreview, error) {
 				return readmodel.ArtifactPreview{}, ErrArtifactByName
 			}),
-			plan: planWith(func(context.Context, readmodel.ArtifactPreview) (approvalPlan, error) {
-				return nil, ErrArtifactByName
-			}),
+			plan: planWith(p.planArtifact),
 		}, true
 	}
 	return screenFlow{}, false

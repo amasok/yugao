@@ -49,7 +49,7 @@ yugao は、artifact を付ける承認 (`artifact_pr`、操作 `put_artifact`) 
 - **THEN** 断られ、組はできない
 
 ### Requirement: artifact を送る直前に照合する
-yugao は、`put_artifact` を送る直前に PR・viewer・artifacts を読み直し、指紋か署名が合わない・承認の後に案が変わった・PR が開いていない・viewer が違う・よく似た名前の自分の artifact が 2 つ以上あるか文字列が違うときは、送らずに保留にする。次に、同じ名前の自分の artifact が送る本文と結ぶコミットになっていれば、送らずに済みにする。そのあと、head が結ぶコミットと違う・同じ名前の自分の artifact が before と違うときは、送らずに保留にする。送るのは api.github.com への `PUT` 1 回 (MUST) で、結ぶコミットを必ず渡し、応答の名前・番号・作った人・本文・コミットが合わなければ保留にする。
+yugao は、`put_artifact` を送る直前に PR・viewer・artifacts を読み直し、指紋か署名が合わない・承認の後に案が変わった・PR が開いていない・変更を yugao で閉じた・viewer が違う・よく似た名前の自分の artifact が 2 つ以上あるか文字列が違うときは、送らずに保留にする。次に、同じ名前の自分の artifact が送る本文と結ぶコミットになっていれば、送らずに済みにする。そのあと、head が結ぶコミットと違う・同じ名前の自分の artifact が before と違うときは、送らずに保留にする。送るのは api.github.com への `PUT` 1 回 (MUST) で、結ぶコミットを必ず渡し、応答の名前・番号・作った人・本文・コミットが合わなければ保留にする。
 根拠: Issue #387 (pr-artifacts の design-write.md 6 章)
 
 #### Scenario: 承認の後に head が進む

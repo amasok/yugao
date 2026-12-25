@@ -102,6 +102,9 @@ type hubPR struct {
 	headRepo string
 	title    string
 	body     string
+
+	artifacts []review.Artifact // fakes_artifact_test.go
+	notMine   bool              // the author is not the viewer, to who puts an artifact
 }
 
 // hubLine is a line comment of a submitted review or one added to the pending review.
@@ -156,6 +159,10 @@ type fakeHub struct {
 	// incomplete makes the readings not complete, as ghsync's Importer's are when the
 	// reading met its bound of queries (internal/github MaxReviewQueries).
 	incomplete bool
+	// viewerDB is the account's database id (0: artViewer), and artErr the error of reading
+	// a pull request for the screen that puts an artifact.
+	viewerDB int64
+	artErr   error
 }
 
 // hubPerson is a user as GitHub answers it.

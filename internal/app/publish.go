@@ -34,6 +34,9 @@ type RemoteReader interface {
 	// HeadPulls are the pull requests, open or merged, of repository owner/name whose head
 	// is branch, and where the branch is now (the merge's guard, merge.go).
 	HeadPulls(ctx context.Context, owner, name, branch string) (review.HeadPulls, error)
+	// ArtifactTarget is the pull request of link and every artifact the viewer made on it,
+	// for the screen that puts one (artifact_send.go).
+	ArtifactTarget(ctx context.Context, link review.PRLink) (review.ArtifactTarget, error)
 	ReviewerRemote
 }
 
@@ -52,6 +55,7 @@ type RemoteSender interface {
 	ReviewRemote
 	MergeRemote
 	EditRemote
+	ArtifactRemote
 	// RequestPublished asks the reviewers of o, the review request of an approval to
 	// publish, to review pull request prID (the change's signed link).
 	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
@@ -189,6 +193,8 @@ type Publish struct {
 	// approveProposal is the user's setting [review] approve_proposal (WithApproveProposal;
 	// nil: off).
 	approveProposal func() (on bool, refused string)
+	// noArtifacts: no artifact is put (WithoutArtifacts).
+	noArtifacts bool
 }
 
 // keepMine remembers the threads read started by the viewer, for change id: GitHub's first
@@ -926,8 +932,9 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 			return err
 		}
 		n := 0
-		// The artifacts' too: the overview's r is for every failed operation of the change.
-		for _, o := range slices.Concat(s.stuck, s.artifactStuck()) {
+		// Not the artifacts': the overview does not show them one by one, and each is sent
+		// again from the artifacts' screen (RetryArtifact).
+		for _, o := range s.stuck {
 			if o.State != outbox.Failed {
 				continue
 			}
@@ -962,8 +969,9 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 		if err != nil {
 			return err
 		}
-		// The artifacts' too: the overview's x is for every held or failed one of the change.
-		stuck := slices.Concat(s.stuck, s.artifactStuck())
+		// Not the artifacts': what the overview does not show is not thrown away from it
+		// (DiscardArtifact, one name at a time).
+		stuck := s.stuck
 		if len(stuck) == 0 {
 			return ErrNothingToDiscard
 		}

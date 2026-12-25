@@ -90,10 +90,10 @@ type ChangeOps interface {
 	// HandArtifact hands another person's artifact of the pull request to the agents as the
 	// screen showed it (seen: its mark), or takes the handing away (artifacts.go).
 	HandArtifact(ctx context.Context, by actor.Actor, changeRef string, ghID int64, seen string, on bool) error
-	// ProposeArtifact and WithdrawArtifact put and take away the proposal of an artifact on
-	// one's own pull request (artifacts.go): the store alone is written.
+	// ProposeArtifact writes the proposal of an artifact on one's own pull request
+	// (artifacts.go): the store alone is written. x throws one away with its approvals
+	// (ArtifactPutter.DiscardArtifact).
 	ProposeArtifact(ctx context.Context, by actor.Actor, in app.ArtifactInput) (readmodel.ArtifactProposed, error)
-	WithdrawArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactProposed, error)
 }
 
 // Threads is Options.Review (*app.Review).
@@ -225,6 +225,16 @@ type Publisher interface {
 	Merger
 	Rewriter
 	GroupApprover
+	ArtifactPutter
+}
+
+// ArtifactPutter puts the proposals of artifacts on GitHub (artifact_confirm.go, #387,
+// openspec/changes/pr-artifacts design-write.md 4〜7 章), one at a time by its name.
+type ArtifactPutter interface {
+	PrepareArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactPreview, error)
+	ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error)
+	RetryArtifact(ctx context.Context, by actor.Actor, changeRef, name string) error
+	DiscardArtifact(ctx context.Context, by actor.Actor, in app.ArtifactDrop) error
 }
 
 // Groups is Options.Groups (*app.Groups): an agent's groups of approvals as the user's

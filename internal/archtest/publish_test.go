@@ -68,6 +68,14 @@ var selectorRules = []selectorRule{
 		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
 	{pkg: "", names: []string{"ApproveEdit"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a rewrite (the user)"},
+	// openspec/changes/pr-artifacts design-write.md 4〜6 章: only the sender puts an artifact,
+	// and only the TUI opens its screen, approves it, sends it again and throws it away.
+	{pkg: "internal/github", names: []string{"PutArtifact", "ArtifactPull"},
+		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
+	{pkg: "", names: []string{"PutArtifact"}, allowed: []string{"internal/github", "internal/ghsync", "internal/app"},
+		why: "only the sending parts put an artifact"},
+	{pkg: "", names: []string{"PrepareArtifact", "ApproveArtifact", "RetryArtifact", "DiscardArtifact"},
+		allowed: []string{"internal/tui", "internal/app"}, why: "only the TUI puts an artifact (the user)"},
 	// openspec/changes/archive/2026-12-06-review-others design.md 0 章の 2, design-review.md 2・3 章.
 	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
@@ -121,7 +129,7 @@ var selectorRules = []selectorRule{
 		why: "the key that signs is built for the TUI only"},
 	// #338: the port that sends, and the operations it takes, are named by the sender's side
 	// only (where in internal/app: TestOnlyTheSenderHoldsWhatSends).
-	{pkg: "internal/app", names: []string{"RemoteSender", "RespondRemote", "ReviewRemote", "MergeRemote", "EditRemote"},
+	{pkg: "internal/app", names: []string{"RemoteSender", "RespondRemote", "ReviewRemote", "MergeRemote", "EditRemote", "ArtifactRemote"},
 		allowed: []string{"internal/wire", "internal/app"}, why: "only the wiring gives the sender its port"},
 	{pkg: "internal/domain/outbox", names: []string{"Verified"}, allowed: []string{"internal/app", "internal/ghsync", "internal/domain/outbox"},
 		why: "only the sender's side takes a verified operation"},

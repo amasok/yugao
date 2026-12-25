@@ -70,6 +70,8 @@ func treeOptions(s *wire.Services, theme screenOptions) (o tui.Options, close fu
 type tuiRun struct {
 	theme    screenOptions
 	settings []wire.Option
+	// noArtifacts: [github] artifacts = false. The dashboard has none waiting then (#387).
+	noArtifacts bool
 	// serve makes the TUI's socket, once, right before its first view.
 	serve  func() error
 	srv    *tuiopen.Server // (nil: none)
@@ -100,7 +102,7 @@ func (r *tuiRun) open(ctx context.Context, dir string, place wire.Place) (tuiPla
 	at := tuiPlace{place: place}
 	var err error
 	if place.Cross {
-		at.cs, err = wire.OpenCross(ctx, place.Folder, wire.WithEnv(r.theme.env))
+		at.cs, err = wire.OpenCross(ctx, place.Folder, wire.WithEnv(r.theme.env), wire.WithArtifacts(!r.noArtifacts))
 		return at, err
 	}
 	// Inside a repository: its screen made in dir as before, run behind its screen 2
@@ -109,7 +111,7 @@ func (r *tuiRun) open(ctx context.Context, dir string, place wire.Place) (tuiPla
 		return at, err
 	}
 	r.closes = append(r.closes, at.s.Close)
-	if at.cs, err = wire.OpenCrossHere(ctx, place.Folder, at.s, wire.WithEnv(r.theme.env)); err != nil {
+	if at.cs, err = wire.OpenCrossHere(ctx, place.Folder, at.s, wire.WithEnv(r.theme.env), wire.WithArtifacts(!r.noArtifacts)); err != nil {
 		// Its folder may not be read as an entry (a link, another user's, a form not
 		// known): its screen as before, with no socket (--lane cannot be kept).
 		at.cs = nil

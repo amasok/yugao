@@ -65,13 +65,12 @@ func init() {
 			return tAlignGist.F(l, pv.Number, oneLine(pv.From), oneLine(pv.To))
 		}).through(alignFlow()),
 		// In no group either (#387): its screen is of one proposal, opened by the proposal's
-		// name from the artifacts' screen and not by this entry, which refuses. It has no
-		// flow here until that screen is there (openspec/changes/pr-artifacts tasks.md の段 5).
+		// name from the artifacts' screen (prepareArtifact) and not by this entry, which refuses.
 		readmodel.ScreenArtifact: kindOf(tArtifactKind, func(context.Context, *Model, string, bool) (readmodel.ArtifactPreview, error) {
 			return readmodel.ArtifactPreview{}, app.ErrArtifactByName
 		}, func(l i18n.Lang, pv readmodel.ArtifactPreview) string {
 			return tArtifactGist.F(l, pv.Number, oneLine(pv.Name))
-		}),
+		}).through(artifactFlow()),
 	}
 }
 

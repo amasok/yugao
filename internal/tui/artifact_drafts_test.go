@@ -72,8 +72,11 @@ func (h *fakeHand) ProposeArtifact(_ context.Context, by actor.Actor, in app.Art
 	if h.err != nil {
 		return readmodel.ArtifactProposed{}, h.err
 	}
+	if in.Seen == nil || *in.Seen != h.q.artMark(in.Change, in.Name) {
+		return readmodel.ArtifactProposed{}, review.ErrArtifactDraftMoved
+	}
 	d := readmodel.ArtifactDraft{Name: termsafe.TextOf(in.Name), Type: review.ArtifactMarkdown, Body: termsafe.TextOf(in.Body),
-		BodyBytes: len(in.Body), ProposedBy: string(by), CreatedAt: draftAt, UpdatedAt: draftAt, ByUser: true}
+		BodyBytes: len(in.Body), ProposedBy: string(by), CreatedAt: draftAt, UpdatedAt: draftAt, ByUser: true, Mark: *in.Seen + "+"}
 	h.q.write(in.Change, func(c *fakeChange) {
 		c.arts.Drafts = slices.DeleteFunc(c.arts.Drafts, func(o readmodel.ArtifactDraft) bool { return o.Name == d.Name })
 		c.arts.Drafts = append(c.arts.Drafts, d)
@@ -83,17 +86,16 @@ func (h *fakeHand) ProposeArtifact(_ context.Context, by actor.Actor, in app.Art
 	return readmodel.ArtifactProposed{Draft: &d}, nil
 }
 
-// WithdrawArtifact records the withdrawal and takes the proposal out of the fake.
-func (h *fakeHand) WithdrawArtifact(_ context.Context, by actor.Actor, id, name string) (readmodel.ArtifactProposed, error) {
-	h.calls = append(h.calls, fmt.Sprintf("withdraw %s %s", by, name))
-	if h.err != nil {
-		return readmodel.ArtifactProposed{}, h.err
-	}
-	h.q.write(id, func(c *fakeChange) {
-		c.arts.Drafts = slices.DeleteFunc(c.arts.Drafts, func(o readmodel.ArtifactDraft) bool { return o.Name.String() == name })
-		c.countArts()
+// artMark is the version of the proposal named name of change id ("": none).
+func (q *fakeQuery) artMark(id, name string) (mark string) {
+	q.write(id, func(c *fakeChange) {
+		for _, d := range c.arts.Drafts {
+			if d.Name.String() == name {
+				mark = d.Mark
+			}
+		}
 	})
-	return readmodel.ArtifactProposed{Withdrawn: termsafe.TextOf(name)}, nil
+	return mark
 }
 
 const draftAt = "2026-12-25T10:31:00Z"
@@ -109,9 +111,10 @@ func draftFixture(t *testing.T, w, h int, lang i18n.Lang) (*Model, *fakeChange, 
 		c.ov.Role = "mine"
 		c.arts.CanPropose = true
 		c.arts.Drafts = []readmodel.ArtifactDraft{{Name: "test-report", Type: review.ArtifactMarkdown, Body: "# Report\n\nall green\n",
-			BodyBytes: 1229, ProposedBy: "agent:mcp:claude-code", CreatedAt: draftAt, UpdatedAt: draftAt}}
+			BodyBytes: 1229, ProposedBy: "agent:mcp:claude-code", CreatedAt: draftAt, UpdatedAt: draftAt, Mark: "m1"}}
 		c.countArts()
 	})
+	m.opt.Publish = &fakePutter{hand: hand}
 	return m, c, hand
 }
 
@@ -273,7 +276,7 @@ func TestArtifactDraftBodyRefused(t *testing.T) {
 // e edits the proposal from its body; enter shows it; x discards it after one question.
 func TestArtifactDraftEditedShownDiscarded(t *testing.T) {
 	t.Parallel()
-	m, _, hand := draftFixture(t, 120, 24, i18n.Ja)
+	m, c, hand := draftFixture(t, 120, 24, i18n.Ja)
 	artKeys(m, "a", "e")
 	if m.input == nil || m.input.artName != "test-report" || m.input.ta.Value() != "# Report\n\nall green\n" {
 		t.Fatalf("e: input %+v", m.input)
@@ -283,7 +286,15 @@ func TestArtifactDraftEditedShownDiscarded(t *testing.T) {
 	if want := []string{`propose user:tui test-report "# Report\n\nall green, twice\n"`}; !slices.Equal(hand.calls, want) {
 		t.Fatalf("calls = %q, want %q", hand.calls, want)
 	}
-	// Its body, drawn; n says it needs no handing.
+	// n on it in the list says it needs no handing (#413).
+	artKeys(m, "n")
+	if len(hand.calls) != 1 || m.status != "付ける案は手元の文で、渡さなくても agent に見えます" {
+		t.Errorf("n on a proposal of the list: calls %q, status %q", hand.calls, m.status)
+	}
+	m.status = ""
+	// Its body, drawn, where nothing can be put from (the pull request closed); n says the
+	// same.
+	settleWrite(m, c, func(c *fakeChange) { c.arts.CanPropose = false })
 	artKeys(m, "enter")
 	wantOnScreen(t, screenOf(m), "artifact の案 test-report ─ acme/api #42", "案: user:tui", "付ける案 (GitHub にはまだありません。送るのは承認の後です)",
 		"all green, twice", " m 整形/原文  e 直す  x 捨てる  o ブラウザ")
@@ -299,7 +310,7 @@ func TestArtifactDraftEditedShownDiscarded(t *testing.T) {
 		t.Fatalf("x then n discarded: %q", hand.calls)
 	}
 	artKeys(m, "x", "y")
-	if len(hand.calls) != 2 || hand.calls[1] != "withdraw user:tui test-report" {
+	if len(hand.calls) != 2 || hand.calls[1] != "discard user:tui test-report m1+" {
 		t.Fatalf("calls = %q", hand.calls)
 	}
 	// Its screen closes, and the list has no section any more.

@@ -741,6 +741,9 @@ type Report struct {
 	// answered (memory only, never in the operation's result: the sender copies them as the
 	// sync does, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2). nil: no answer read.
 	Edited *EditedText
+	// Artifact: Sent by putting an artifact, the artifact as GitHub has it now, in the form
+	// the sync copies it in (memory only, as Edited). nil: not read.
+	Artifact *review.Artifact
 	// OtherHead: Sent because the pull request was found merged at another head than the
 	// one approved (memory only): nothing is removed after it (#258).
 	OtherHead bool

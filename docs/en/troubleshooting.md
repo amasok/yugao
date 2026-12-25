@@ -134,9 +134,20 @@ To send with the current content, press `P` on the overview (`S` for replies, `M
 
 `✗ failed` is an operation that GitHub or git refused (non-fast-forward, protection rules, permissions, a PR without the mark already exists, and so on), or that could not be sent in 5 tries. Read the reason and fix it, then choose `r` (try again, starting from reconciling), `P` (approve again), or `x` (discard). When the PR was created and only the review request failed, approving again with `P` sends only the request again.
 
+### An artifact cannot be attached to the PR
+
+Open the artifacts screen with `a` on the overview: the proposal's row says why. Sending a failed one again (`r`), discarding (`x`) and approving again are done on this screen, not on the overview.
+
+- **"could not put the artifact on this PR (GitHub answered 404)"**: the feature preview Pull Request Artifacts is not on in your GitHub settings, or you cannot write to the PR. Turn it on from your icon at the top right of GitHub → Feature preview, then send again with `r`. The repository or its organization may also not have it.
+- **`⏸ held`**: after you approved, the head moved, or GitHub's artifact or the proposal changed, for example. `enter` shows what is there now; approve again.
+- **GitHub asks to wait**: nothing was sent. Send with `r` after the time it says.
+- **The confirmation "cannot open"**: settle the reasons shown. When the artifact of that name changed on GitHub after the proposal, `e` takes in GitHub's version and then edits.
+
+To not send it, discard it with `x`. One left on a closed change is not sent; discard it with `x` on that change's artifacts screen.
+
 ### A change with unfinished sending operations cannot be closed
 
-A change with sending operations left (including held and failed ones) cannot be closed. Discard them with `x`, then close it with `X`. Changes whose PR was closed or merged, or whose link cannot be confirmed, can be closed with `X`, discarding the unsent operations.
+A change with sending operations left (including held and failed ones) cannot be closed. Discard them with `x`, then close it with `X`. Attaching an artifact is the exception: held or failed, it does not stop the closing (it does only while it waits to be sent). Changes whose PR was closed or merged, or whose link cannot be confirmed, can be closed with `X`, discarding the unsent operations.
 
 ## Cross-repository screen
 

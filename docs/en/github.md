@@ -11,7 +11,7 @@ What to look at when something is held or failed is also in [Troubleshooting](tr
 ## Token
 
 - yugao borrows the token from `gh auth token`. It never stores a token itself. If you are not logged in, it says "not logged in to GitHub; run `gh auth login`".
-- The token is sent only to `https://api.github.com` (GraphQL's `/graphql`, and REST's `/repos/…/pulls/…/artifacts` for reading a PR's artifacts). Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
+- The token is sent only to `https://api.github.com` (GraphQL's `/graphql`, and REST's `/repos/…/pulls/…/artifacts` for reading and attaching a PR's artifacts). Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
 - Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git. So which account pushes is decided by git's authentication, not by the gh login. If you use more than one account, keep both on the same one (what yugao checks at the approval and before sending is only the gh account).
 - The token is borrowed by the host's TUI and by the host's MCP server (`yugao mcp`) when pulling in with `sync_reviews`. The MCP server uses it only for read queries, and never shows the token in tool output or errors. The CLI does not borrow the token. The token never enters an sbx sandbox.
 - Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews, merging and deleting a branch. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
@@ -31,7 +31,7 @@ For a change with an opened PR, yugao reads the PR's state, reviews, threads, co
 
 ### PR artifacts
 
-At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. It only reads them. `a` on the TUI's overview ([tui.md](tui.md#pr-artifacts-a)), `yugao artifact list` and MCP's `list_artifacts` show them ([cli.md](cli.md#artifact)).
+At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML documents GitHub keeps beside a PR; in public preview) and copies them into the store. A pull-in only reads them (attaching is below, "Attaching an artifact"). `a` on the TUI's overview ([tui.md](tui.md#pr-artifacts-a)), `yugao artifact list` and MCP's `list_artifacts` show them ([cli.md](cli.md#artifact)).
 
 - GraphQL does not have them, so this alone uses REST (`GET /repos/{owner}/{repo}/pulls/{number}/artifacts`). Where the token is sent, not following redirects and the limit on a response are the same as for every other query. The `repo` scope you already have is enough.
 - Limits of one reading: 50 artifacts, 65,536 bytes of body each (cut beyond that), 8 requests, 10 seconds. A page that is too large is read again from the start with half as many per page.
@@ -44,6 +44,17 @@ At the end of a pull-in, yugao reads the PR's artifacts (the Markdown and HTML d
 [github]
 artifacts = false
 ```
+
+While they are off, no artifact is attached either, and `artifact_pr` is not in `yugao approval show`, `approval list`, or MCP's `get_approval` and `list_approvals`. The dashboard's "4 approvals" does not list them either. One approved before and not sent yet is not sent: it becomes `⏸ held`.
+
+#### Attaching an artifact
+
+Only a proposal approved on the TUI's artifacts screen ([tui.md](tui.md#pr-artifacts-a)) is sent, with `PUT /repos/{owner}/{repo}/pulls/{number}/artifacts/{name}`, and only to your own PR (not one from a fork).
+
+- The PR and its artifacts are read again just before sending. If, after the approval, the head moved, your artifact of that name changed (appeared, disappeared), or the account changed, or if the change was closed in yugao, nothing is sent and it is `⏸ held`.
+- Only an artifact you (the gh account) made, of the very same name, is replaced. When you have one with a very similar name (upper and lower case, for example), nothing is sent.
+- When a response is cut off and it is unclear whether it arrived, the next sending reads GitHub. If the same body is there on this commit it counts as done; if GitHub is as it was when you approved, it is sent again.
+- If someone else changes your artifact between that last reading and the write, their version may be replaced (GitHub has no conditional write for this). The version before stays in GitHub's list of versions.
 
 ## Queries from the cross-repository screen
 
@@ -168,7 +179,7 @@ A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](t
 | `⏸ held` | After approval, the content, what runs on push or the GitHub account changed; the approval signature does not match; the branch moved after the push; the PR's head or base changed before the merge | Approve the current content again with `P` (`S` for replies, `M` for merge), or discard with `x` |
 | `✗ failed` | GitHub or git refused (a PR without the mark already exists, non-fast-forward, and so on); it could not be sent in 5 tries, or could not finish reconciling | Fix it, then `r` (starts from reconciling) or `P`, or `x` |
 
-Only one process sends at a time (`.git/yugao/send.lock`). A change with unfinished sending operations cannot be closed.
+Only one process sends at a time (`.git/yugao/send.lock`). A change with unfinished sending operations cannot be closed (except that attaching an artifact, held or failed, does not stop it). `r`, `x` and approving again are on the TUI's artifacts screen for attaching an artifact.
 
 ## Protecting against an agent inside a sandbox
 

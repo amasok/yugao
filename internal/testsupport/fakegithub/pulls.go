@@ -104,6 +104,7 @@ func (s *Server) servePulls(p *Pulls) {
 	s.funcs["OpenPullRequests"] = p.openPullRequests
 	s.funcs["ReviewerUsers"] = p.reviewerUsers
 	s.funcs["ReviewerTeams"] = p.reviewerTeams
+	s.funcs["ArtifactPull"] = p.artifactPull
 	p.serveRespond(s)
 	p.serveMerge(s)
 	p.serveEdit(s)

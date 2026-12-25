@@ -220,6 +220,9 @@ type ArtifactSeen struct {
 	Commit  string
 	IsAfter bool
 	At      time.Time
+	// Item is that artifact as the sync copies it (nil without one): kept as the copy when
+	// it is the after already. Memory only, never in the operation's result.
+	Item *review.Artifact
 }
 
 // ArtifactCheck is what the read again says of putting an artifact (design-write.md 6 章
@@ -250,7 +253,7 @@ func ArtifactCheck(p ArtifactPayload, viewer Viewer, s ArtifactSeen) (r Report, 
 	case s.Alike > 1 || s.OtherSpelling || (s.Alike > 0 && !s.Has):
 		return held(tArtAlike)
 	case s.Has && s.IsAfter && s.Commit == p.CommitOID:
-		return Report{Outcome: Sent, Result: Result{Number: s.Number, At: s.At}}, true
+		return Report{Outcome: Sent, Result: Result{Number: s.Number, At: s.At}, Artifact: s.Item}, true
 	case s.HeadOID != p.CommitOID:
 		return held(tArtHeadMoved)
 	case s.Has != p.HasBefore, s.Has && (s.Number != p.BeforeNumber || s.SHA != p.BeforeSHA || s.Commit != p.BeforeCommit):

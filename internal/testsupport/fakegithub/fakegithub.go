@@ -65,7 +65,7 @@ func New(t testing.TB) *Server {
 	t.Helper()
 	s := &Server{Server: fakehttp.New(t), t: t, answers: map[string]answer{}, funcs: map[string]func(Query) answer{}, cuts: map[string]int{}}
 	s.Handle("POST /graphql", s.graphql)
-	s.Handle(artifactsRoute, s.listArtifacts)
+	s.handleArtifacts()
 	return s
 }
 

@@ -63,6 +63,9 @@ type artifacts struct {
 	byPR       map[int][]Artifact
 	faults     map[int]*ArtifactsFault
 	seq        int64
+	puts       []ArtifactPut     // those that arrived (artifact_put.go)
+	putFault   *ArtifactPutFault // what the next puts do
+	foldNames  bool              // names that differ in case only are the same one
 }
 
 func newArtifacts() *artifacts {
@@ -70,7 +73,8 @@ func newArtifacts() *artifacts {
 }
 
 func (a *artifacts) clone() *artifacts {
-	c := &artifacts{viewerDBID: a.viewerDBID, seq: a.seq, byPR: map[int][]Artifact{}, faults: map[int]*ArtifactsFault{}}
+	c := &artifacts{viewerDBID: a.viewerDBID, seq: a.seq, byPR: map[int][]Artifact{}, faults: map[int]*ArtifactsFault{},
+		puts: slices.Clone(a.puts), putFault: a.putFault.clone(), foldNames: a.foldNames}
 	for n, as := range a.byPR {
 		for _, x := range as {
 			x.Extra, x.Omit = maps.Clone(x.Extra), slices.Clone(x.Omit)

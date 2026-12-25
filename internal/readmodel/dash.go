@@ -323,7 +323,9 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			// design.md 4 章): your turn, held, failed. A change waiting in a group is shown
 			// under the group's band only (design-ui.md 1.1); but a row is the change's, not
 			// a screen's, so one held or failed (another screen of it, maybe) stays.
-			if !NeedsYou(c.Mark) || (grouped[c.ChangeID] && c.Mark != MarkHeld && c.Mark != MarkFailed) {
+			// An artifact to put is a wait of its own, in no group (#387): its change is here for
+			// it too, once.
+			if (!NeedsYou(c.Mark) || (grouped[c.ChangeID] && c.Mark != MarkHeld && c.Mark != MarkFailed)) && !c.Artifacts.NeedYou() {
 				continue
 			}
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,

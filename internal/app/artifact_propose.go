@@ -22,6 +22,10 @@ type ArtifactInput struct {
 	Change string
 	Name   string
 	Body   string
+	// Seen is, from the user's screens, the version of the proposal of that name they
+	// showed (readmodel.ArtifactDraft.Mark; "": none was there): one that is another now is
+	// not written over (review.ErrArtifactDraftMoved). nil compares nothing (an agent's).
+	Seen *string
 }
 
 // WithoutArtifacts makes the use cases refuse the proposals of artifacts ([github]
@@ -88,6 +92,15 @@ func (r *Review) ProposeArtifact(ctx context.Context, by actor.Actor, in Artifac
 		if err != nil {
 			return err
 		}
+		if in.Seen != nil {
+			now := ""
+			if i := slices.IndexFunc(cur, func(d review.ArtifactDraft) bool { return d.Name == in.Name }); i >= 0 {
+				now = cur[i].Mark()
+			}
+			if now != *in.Seen {
+				return review.ErrArtifactDraftMoved
+			}
+		}
 		copies, viewer, err := artifactCopies(tx, id)
 		if err != nil {
 			return err
@@ -100,6 +113,7 @@ func (r *Review) ProposeArtifact(ctx context.Context, by actor.Actor, in Artifac
 			return err
 		}
 		shown := readmodel.FromArtifactDraft(d, d.SeenNumber, false)
+		shown.Mark = "" // the store may write the time shorter: a mark is of a row read
 		out = readmodel.ArtifactProposed{Change: string(id), Draft: &shown, NextAction: readmodel.ArtifactNext(false)}
 		return nil
 	})
