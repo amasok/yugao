@@ -72,9 +72,7 @@ var lateMsgs344 = map[string]struct {
 
 	// The repository's screen: the end of a write, a sending or a sync.
 	"doneMsg":           {byAny, "a write's end is said anywhere"},
-	"respApprovedMsg":   {byAny, "an approval's end is said anywhere; its screen closed when there"},
-	"reviewApprovedMsg": {byAny, "an approval's end is said anywhere; its screen closed when there"},
-	"confirmDoneMsg":    {byAny, "an approval's end is said anywhere; its screen closed when there"},
+	"confirmDoneMsg":    {byAny, "an approval's end is said anywhere; its screen closed when there (the screen to send's too)"},
 	"sendMsg":           {byAny, "what was sent is said anywhere"},
 	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},
 	"startedMsg":        {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
