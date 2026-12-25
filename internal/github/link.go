@@ -34,6 +34,9 @@ type LinkPull struct {
 	ViewerDidAuthor bool
 	AuthorLogin     string // "" when the author is gone (a deleted account)
 	Commits         int
+	// BaseOID is the base branch's head now ("" when the branch is gone, or its commit is
+	// not of an oid's form).
+	BaseOID string
 	// Rate is the answer's rate limit; Date is its time (GitHub's clock; zero when none).
 	Rate RateLimit
 	Date time.Time
@@ -47,7 +50,7 @@ const linkPRQuery = `query LinkPR($o: String!, $n: String!, $num: Int!) {
     pullRequest(number: $num) {
       id number state title headRefName baseRefName headRefOid
       isCrossRepository viewerDidAuthor author { login }
-      commits { totalCount }
+      commits { totalCount } baseRef { target { oid } }
     }
   }
 }`
@@ -92,6 +95,11 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 				Commits struct {
 					Total int `json:"totalCount"`
 				} `json:"commits"`
+				BaseHead *struct {
+					Target *struct {
+						OID string `json:"oid"`
+					} `json:"target"`
+				} `json:"baseRef"`
 			} `json:"pullRequest"`
 		} `json:"repository"`
 	}
@@ -129,8 +137,12 @@ func (c *Client) PullRequestForLink(ctx context.Context, owner, name string, num
 		}
 		author = pr.Author.Login
 	}
+	base := ""
+	if b := pr.BaseHead; b != nil && b.Target != nil && validOID(b.Target.OID) {
+		base = b.Target.OID
+	}
 	return LinkPull{
-		ViewerID: v.ID, ViewerLogin: v.Login, Repo: d.Repo.NameWithOwner, Number: pr.Number, NodeID: pr.ID,
+		BaseOID: base, ViewerID: v.ID, ViewerLogin: v.Login, Repo: d.Repo.NameWithOwner, Number: pr.Number, NodeID: pr.ID,
 		State: pr.State, Title: linkTitle(pr.Title), HeadBranch: pr.HeadRef, BaseBranch: pr.BaseRef, HeadOID: pr.HeadOID,
 		CrossRepository: pr.Cross, ViewerDidAuthor: pr.ViewerDidAuthor, AuthorLogin: author,
 		Commits: min(pr.Commits.Total, 1_000_000_000), Rate: r.Rate, Date: r.Date,

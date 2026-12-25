@@ -5,7 +5,8 @@ package fakegithub
 // (SetAuthor; viewerDidAuthor is whether it is the viewer's login, SetViewer changes the
 // viewer), its state PR.State (SetState), a fork PR.Cross (SetCross), and its head's oid,
 // head and base branches, head repository and number of commits the ReviewData's
-// (EditReview: HeadOID, HeadRef, BaseRef, HeadRepo, Commits).
+// (EditReview: HeadOID, HeadRef, BaseRef, HeadRepo, Commits), its base branch's head
+// BaseOID ("": the branch is gone).
 
 func (p *Pulls) serveLink(s *Server) {
 	s.funcs["LinkPR"] = p.linkPR
@@ -74,8 +75,13 @@ func (p *Pulls) linkPR(q Query) answer {
 		author = map[string]any{"login": pr.AuthorLogin}
 	}
 	cross := pr.Cross || (r.HeadRepo != "" && r.HeadRepo != p.owner+"/"+p.name)
+	var baseRef any
+	if r.BaseOID != "" {
+		baseRef = map[string]any{"target": map[string]any{"oid": r.BaseOID}}
+	}
 	repo["pullRequest"] = map[string]any{
-		"id": pr.ID, "number": pr.Number, "state": pr.State, "title": pr.Title,
+		"baseRef": baseRef,
+		"id":      pr.ID, "number": pr.Number, "state": pr.State, "title": pr.Title,
 		"headRefName": or(r.HeadRef, pr.Head), "baseRefName": or(r.BaseRef, pr.Base), "headRefOid": r.HeadOID,
 		"isCrossRepository": cross, "viewerDidAuthor": pr.AuthorLogin != "" && pr.AuthorLogin == p.viewerLogin,
 		"author": author, "commits": map[string]any{"totalCount": r.Commits},
