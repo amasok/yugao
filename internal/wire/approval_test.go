@@ -64,7 +64,7 @@ func TestApprovalShowPublish(t *testing.T) {
 	if ops, _ := queriesOf(f, from); len(ops) != 0 {
 		t.Errorf("GitHub was asked: %v", ops)
 	}
-	if a.Status != readmodel.ApprovalOK || a.SchemaVersion != 2 || a.Change == nil || a.Change.Role != "mine" ||
+	if a.Status != readmodel.ApprovalOK || a.SchemaVersion != 3 || a.Change == nil || a.Change.Role != "mine" ||
 		a.Change.Head != "feat/x" || a.Recorded != nil || len(a.Screens) != 1 {
 		t.Fatalf("approval = %+v", a)
 	}

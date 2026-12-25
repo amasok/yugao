@@ -313,16 +313,25 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
 	// The link's item shows whatever the turn (openspec/changes/archive/2026-12-15-link-own-pr design.md 10 章
 	// の 2): nothing is sent, no code is touched.
-	if !needs && !edited && !ls.live {
+	// The artifacts' item shows whatever the turn too, one a change: with a proposal, or
+	// with an operation of artifact_pr held or failed (openspec/changes/pr-artifacts
+	// design-write.md 8 章).
+	ag, artifact := artifactGate(c, s, pr, artifactSeen{drafts: int(min(cd.ArtifactDrafts, review.MaxArtifactDrafts)),
+		stuck: cd.ArtifactStuck > 0})
+	if !needs && !edited && !ls.live && !artifact {
 		return nil, nil
 	}
 	since := cd.HandedOffAt
 	if since.IsZero() {
 		since = cd.CreatedAt
 	}
+	gates := gatesOf(c, s, pr, es, ls)
+	if artifact {
+		gates = append(gates, ag)
+	}
 	var out []readmodel.ApprovalItem
-	for _, g := range gatesOf(c, s, pr, es, ls) {
-		if !needs && g.kind != readmodel.ScreenEdit && g.kind != readmodel.ScreenLink {
+	for _, g := range gates {
+		if !needs && g.kind != readmodel.ScreenEdit && g.kind != readmodel.ScreenLink && g.kind != readmodel.ScreenArtifact {
 			continue
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
@@ -344,6 +353,13 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			in.Summary = tLinkItem.F(i18n.Default(), ls.number)
 			in.CreatedBy, in.CreatedAt = ls.by, ls.at
 			in.PRNumber = ls.number
+		case g.kind == readmodel.ScreenArtifact:
+			// How many proposals wait, by the writer of the one last written.
+			n := int(min(max(cd.ArtifactDrafts, 0), review.MaxArtifactDrafts))
+			in.Summary = tArtifactItem.N(i18n.Default(), n, n)
+			if n > 0 {
+				in.CreatedBy, in.CreatedAt = cd.ArtifactBy, cd.ArtifactAt
+			}
 		}
 		if g.err != nil {
 			why, err := whyNot(g.err)

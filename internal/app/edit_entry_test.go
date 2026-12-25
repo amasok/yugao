@@ -142,7 +142,7 @@ func TestApprovalListShowsTheRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SchemaVersion != 2 || len(got.Approvals) != 1 {
+	if got.SchemaVersion != 3 || len(got.Approvals) != 1 {
 		t.Fatalf("approvals = %+v", got.Approvals)
 	}
 	it := got.Approvals[0]
@@ -153,8 +153,8 @@ func TestApprovalListShowsTheRewrite(t *testing.T) {
 	if err != nil || v1.SchemaVersion != 1 || len(v1.Approvals) != 0 || v1.Hidden != 1 {
 		t.Errorf("v1 = %+v, %v", v1, err)
 	}
-	if _, err := l.ListAt(context.Background(), "", 3, ""); err == nil {
-		t.Error("version 3 is read")
+	if _, err := l.ListAt(context.Background(), "", 4, ""); err == nil {
+		t.Error("version 4 is read")
 	}
 	cd.EditStaleBody = true
 	l = NewApprovalList(readmodel.StatusRepo, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{

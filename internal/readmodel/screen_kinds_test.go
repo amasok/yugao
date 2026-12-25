@@ -33,6 +33,17 @@ func TestScreenKindsAreEveryKind(t *testing.T) {
 	if !slices.Equal(kinds, screenKinds) {
 		t.Errorf("the screens are of %v, the list is %v", kinds, screenKinds)
 	}
+	// artifact_pr waits in no group either (#387): a screen of version 3 only, which a
+	// version before it never gets.
+	kinds, types = append(kinds, ArtifactPreview{}.ScreenKind()), append(types, "ArtifactPreview")
+	if !slices.Equal(kinds, listedKinds) || slices.Contains(review.GroupKinds, ScreenArtifact) {
+		t.Errorf("version 3's kinds are %v, the list is %v", kinds, listedKinds)
+	}
+	if !slices.Equal(kindsAt(3), listedKinds) || !slices.Equal(kindsAt(2), screenKinds) || !slices.Equal(kindsAt(1), approvalKinds) ||
+		slices.Contains(kindsAt(2), ScreenArtifact) || slices.Contains(opsAt(2), "put_artifact") || slices.Contains(opsAt(1), "put_artifact") ||
+		!slices.Contains(opsAt(3), "put_artifact") {
+		t.Errorf("the versions' kinds are %v, %v, %v", kindsAt(1), kindsAt(2), kindsAt(3))
+	}
 	// align_base waits in no group (#367): a screen, of no version of approval show.
 	kinds, types = append(kinds, AlignBasePreview{}.ScreenKind()), append(types, "AlignBasePreview")
 	if !slices.Equal(kinds, everyScreenKind) || slices.Contains(review.GroupKinds, ScreenAlignBase) {

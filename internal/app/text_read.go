@@ -107,6 +107,8 @@ var (
 	tLinkedElsewhere  = i18n.New("この PR はほかの変更に結ばれています", "this pull request is linked to another change")
 	tLinkBlocked      = i18n.New("取り込みの確認を開けません: %s", "cannot open the link's confirmation: %s")
 	tLinkItem         = i18n.New("PR #%d を取り込む", "Link PR #%d")
+	tArtifactByName   = i18n.New("artifact を付ける確かめは、artifacts の画面で案ごとに開きます", "an artifact is confirmed a proposal at a time, from the artifacts screen")
+	tArtifactItem     = i18n.NewN("artifact の案 %d 件", "%d artifact proposed", "%d artifacts proposed")
 	tLinkRepoDiffers  = i18n.New("このリポジトリは案の PR のリポジトリと違います", "this repository is not the proposed pull request's")
 	tLinkUnregistered = i18n.New("このリポジトリの GitHub の名前を確かめられないので、取り込みの案の PR を読めません。横断の画面でこのリポジトリを GitHub の名前とともに登録してください",
 		"the GitHub name of this repository cannot be confirmed, so the proposed pull request is not read; register this repository with its GitHub name in the cross-repo view")

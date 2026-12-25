@@ -962,7 +962,8 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		if err != nil {
 			return err
 		}
-		if s.unfinished() {
+		// (an artifact's operation held or failed too: it may be sent again)
+		if s.mayStillSend() {
 			return ErrUnfinished
 		}
 		// A published change only when its pull request is not open on GitHub, or its link

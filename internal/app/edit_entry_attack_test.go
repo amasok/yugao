@@ -314,7 +314,7 @@ func TestAttackListEditWhateverTurnButNotClosed(t *testing.T) {
 // The schema version is refused before anything is read, in both.
 func TestAttackSchemaVersionRefusedBeforeReading(t *testing.T) {
 	t.Parallel()
-	for _, v := range []int{-1, 0, 3, 99} {
+	for _, v := range []int{-1, 0, 4, 99} {
 		show := NewApprovalShow(approvalOpenerFix{nil}, nil, SystemClock{}, "", nil)
 		if _, err := show.ShowAt(context.Background(), "", v); err == nil || !strings.Contains(err.Error(), "schema") && !strings.Contains(err.Error(), "1") {
 			t.Errorf("show version %d: %v", v, err)

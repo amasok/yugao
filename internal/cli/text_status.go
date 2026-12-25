@@ -60,7 +60,9 @@ var (
 	tSendPR        = i18n.New("PR", "PR")
 	tSendMerge     = i18n.New("merge", "merge")
 	tSendDelete    = i18n.New("GitHub のブランチの削除", "deletion of GitHub's branch")
+	tSendArtifact  = i18n.New("artifact", "artifact")
 	sendNames      = map[string]i18n.Text{
+		"put_artifact":    tSendArtifact,
 		"push_branch":     tSendPush,
 		"create_pr":       tSendPR,
 		"reply_thread":    tSendReply,

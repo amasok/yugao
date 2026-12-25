@@ -168,3 +168,37 @@ func TestGoldenEdit(t *testing.T) {
 				`"set_body":true,"before_body":"a\r\nb","after_body":"a\nc","proposed_by":"agent:cli"}`},
 	})
 }
+
+// The artifact put on a pull request (#387): the values the code gave on 2026-12-25, when
+// the kind was added.
+func TestGoldenArtifact(t *testing.T) {
+	t.Parallel()
+	sha := strings.Repeat("c", 64)
+	ops, err := NewArtifactApproval(ArtifactApproval{ChangeID: "chg_1", ApprovalID: "apv_1", ID: "op_1", By: actor.UserTUI, At: goldenAt, Viewer: goldenViewer,
+		Artifact: ArtifactPayload{Owner: "Octo", Name: "Hello", Number: 1, PRNodeID: "PR_1", ViewerDBID: 583231, ArtifactName: "Test report.v2",
+			Type: "generic", HasBefore: true, BeforeNumber: 2, BeforeSHA: sha, BeforeCommit: goldenBase, AfterBody: "# 結果 <b>\n\n- ok & done",
+			CommitOID: goldenHead, ProposedBy: "agent:mcp:claude-code"}})
+	checkGolden(t, ops, err, []goldenOp{
+		{KindPutArtifact, "1dbc3b1dd854a477e2d337a071be1691ad939b5f1b6ae9981087afed8aace2b6",
+			`"artifact_pr","op_1","apv_1","chg_1",1,"put_artifact","",""`,
+			`{"owner":"Octo","name":"Hello","number":1,"pr_node_id":"PR_1","viewer_db_id":583231,"artifact_name":"Test report.v2","type":"generic",` +
+				`"has_before":true,"before_number":2,"before_sha":"` + sha + `","before_commit":"` + goldenBase + `",` +
+				`"after_body":"# 結果 \u003cb\u003e\n\n- ok \u0026 done","commit_oid":"` + goldenHead + `","proposed_by":"agent:mcp:claude-code"}`},
+	})
+}
+
+// A new artifact (nothing of the name on GitHub) has the before's fields written all the
+// same: false, 0 and "".
+func TestGoldenArtifactNew(t *testing.T) {
+	t.Parallel()
+	ops, err := NewArtifactApproval(ArtifactApproval{ChangeID: "chg_1", ApprovalID: "apv_1", ID: "op_1", By: actor.UserTUI, At: goldenAt, Viewer: goldenViewer,
+		Artifact: ArtifactPayload{Owner: "Octo", Name: "Hello", Number: 1, PRNodeID: "PR_1", ViewerDBID: 583231, ArtifactName: "report",
+			Type: "generic", AfterBody: "ok", CommitOID: goldenHead, ProposedBy: "user:tui"}})
+	checkGolden(t, ops, err, []goldenOp{
+		{KindPutArtifact, "e3985c60400e418bd12f2c986208aa163daf56bbf5890d33e364022e195586ae",
+			`"artifact_pr","op_1","apv_1","chg_1",1,"put_artifact","",""`,
+			`{"owner":"Octo","name":"Hello","number":1,"pr_node_id":"PR_1","viewer_db_id":583231,"artifact_name":"report","type":"generic",` +
+				`"has_before":false,"before_number":0,"before_sha":"","before_commit":"",` +
+				`"after_body":"ok","commit_oid":"` + goldenHead + `","proposed_by":"user:tui"}`},
+	})
+}

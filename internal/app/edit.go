@@ -76,8 +76,16 @@ var (
 
 // editOps tells how a change's operations stand for a rewrite (design.md 4.5): others, an
 // operation of another approval is not finished; sending, a rewrite is pending or being
-// sent; again, a rewrite is held or failed (the approval discards it).
+// sent; again, a rewrite is held or failed (the approval discards it). An operation that
+// puts an artifact (not in s.all) is another approval's only while it is pending or being
+// sent: held or failed, it stops no rewrite (openspec/changes/pr-artifacts design-write.md
+// 4 章).
 func editOps(s opsState) (again, others, sending bool) {
+	for _, o := range s.artifacts {
+		if o.State == outbox.Pending || o.State == outbox.Sending {
+			others = true
+		}
+	}
 	for _, o := range s.all {
 		switch {
 		case !o.State.Unfinished():

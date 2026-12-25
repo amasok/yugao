@@ -74,7 +74,7 @@ func TestUpdateDescriptionThroughTheMCPAfterThePR(t *testing.T) {
 	call("get_approval", map[string]any{"change": f.change}, &a2)
 	s := screenOf(t, a2, readmodel.ScreenEdit)
 	x := sendOf(s, "update_pr")
-	if a2.SchemaVersion != 2 || x == nil || x.Author != "agent:mcp:claude-code" || x.Edit == nil || !x.Edit.Before.BodyExternal {
+	if a2.SchemaVersion != 3 || x == nil || x.Author != "agent:mcp:claude-code" || x.Edit == nil || !x.Edit.Before.BodyExternal {
 		t.Errorf("v2 = %+v", s)
 	}
 	call("get_approval", map[string]any{"change": f.change, "schema_version": 1}, &a1)

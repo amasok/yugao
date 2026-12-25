@@ -43,7 +43,7 @@ func TestListApprovals(t *testing.T) {
 
 	var l readmodel.ApprovalList
 	mustCall(t, cs, "list_approvals", map[string]any{}, &l)
-	if l.SchemaVersion != 2 || l.Mode != readmodel.StatusRepo || len(l.Repos) != 1 || l.Repos[0].Scope != "acme/api" ||
+	if l.SchemaVersion != 3 || l.Mode != readmodel.StatusRepo || len(l.Repos) != 1 || l.Repos[0].Scope != "acme/api" ||
 		l.Repos[0].Status != readmodel.CrossOK || l.Note != "" || len(l.Approvals) == 0 {
 		t.Fatalf("list = %+v", l)
 	}
