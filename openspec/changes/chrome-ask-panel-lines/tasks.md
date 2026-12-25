@@ -14,8 +14,8 @@
 
 ## 2. 拡張と文書 (design.md 2 章・design-ext.md。中)
 
-- [ ] 2.1 `internal/chromeinstall/ext/worker.js`: `fromPanel` に `files`・`lines` (開いているタブの PR だけ。版はパネルが付けたものを形だけ確かめて渡し、働き手は持たない。`storage` に書かない)。パネルの `spot` の `check` (付いてきた版と `talks` の版を比べる・`openTalkAt` で今の会話に乗り換える) と `say` (`begin` を、ページの行を読む道と、`rows` なしで `base_oid` を付ける道に分ける。`ask` の直前にも `openTalkAt`)。`sent` の知らせにスレッドの id、`became` から拡張の画面への知らせ (design-ext.md の「できたスレッドに移る」)。`fromPage`・`fromFrame` には足さない
-- [ ] 2.2 `internal/chromeinstall/ext/panel.js`: 一覧の下のボタン (`foot`)、ファイルの一覧・行の一覧・選んだ行の画面 (`Talk` を `spot` で作る)、戻る、`↑`/`↓`・`⏎`・`esc`、花の印 (`view.talks` の `local` で解決していない会話)、「手元の差分が変わりました」と読み直し、`続きを読む`。差分の版を一覧と一緒に持って `lines`・`check`・`say` に付ける。遅れた答えを描かない。`sent`・乗り換えの知らせで `Talk.begun`。行の文は `textContent` だけで描く
+- [ ] 2.1 `internal/chromeinstall/ext/worker.js`: `fromPanel` に `files`・`lines` (開いているタブの PR だけ。版はパネルが付けたものを形だけ確かめて渡し、働き手は持たない。`storage` に書かない)。パネルの `spot` の `check` (付いてきた版と `talks` の版を比べる・`openTalkAt` で今の会話に乗り換える) と `say` (`begin` を、ページの行を読む道と、`rows` なしで `base_oid` を付ける道に分ける。版を比べてから、同じときだけ `ask` の直前に `openTalkAt`)。`sent` の知らせにスレッドの id、`became` から拡張の画面への知らせ (design-ext.md の「できたスレッドに移る」)。`fromPage`・`fromFrame` には足さない
+- [ ] 2.2 `internal/chromeinstall/ext/panel.js`: 一覧の下のボタン (`foot`)、ファイルの一覧・行の一覧・選んだ行の画面 (`Talk` を `spot` で作る)、戻る、`↑`/`↓`・`⏎`・`esc`、花の印 (`view.talks` の `local` で解決していない会話)、「手元の差分が変わりました」と読み直し、`続きを読む`。差分の版を一覧と一緒に持って `lines`・`check`・`say` に付ける。遅れた答えを描かない。`sent`・乗り換えの知らせで `Talk.begun` (版が今と同じときだけ)。行の文は `textContent` だけで描く
 - [ ] 2.3 `internal/chromeinstall/ext/talk.js`: パネルの `spot` で、選んだ行と前後 1 行を欄の上に出せるようにする (要る分だけ)。`words.js`: 新しい文と、`foot`・`footUnread`・`unreadDo`・`part` の書き換え (日本語と英語)。`talk.css`: 行の一覧の見た目 (足した行・消した行の地、折り返し、選んでいる行)
 - [ ] 2.4 テスト (`internal/chromeinstall/testdata/browser/cases.mjs`・`cases_attack.mjs`、偽の受け口 `host.mjs` に 2 つの命令): design.md 6 章の拡張。`manifest.json` の権限が増えていないことの今のテストが通る
 - [ ] 2.5 文書: `docs/chrome.md` (サイドパネル・GitHub の画面が変わったとき・守り) と `docs/en/chrome.md`
