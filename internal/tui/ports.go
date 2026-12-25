@@ -257,6 +257,8 @@ type PRSyncer interface {
 	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkCandidate, error)
 	LinkPR(ctx context.Context, by actor.Actor, cand app.LinkCandidate) (readmodel.SyncResult, error)
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
+	// AutoFollow aligns the bases of the changes with no one asked (auto_follow.go).
+	AutoFollow(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.AutoFollowed, error)
 }
 
 // PRStarter starts a review from a pull request on GitHub (github.go).

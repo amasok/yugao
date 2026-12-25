@@ -336,7 +336,7 @@ func readAutoFollows(tx ReadTx, id review.ChangeID) ([]readmodel.AutoFollow, err
 	if err != nil {
 		return nil, err
 	}
-	out := make([]readmodel.AutoFollow, 0, len(fs))
+	var out []readmodel.AutoFollow
 	for _, f := range fs {
 		out = append(out, readmodel.AutoFollow{ID: f.ID, Kind: string(f.Kind), From: termsafe.VisibleText(f.From).Clip(256),
 			To: termsafe.VisibleText(f.To).Clip(256), Commits: min(max(f.Commits, 0), readmodel.MaxCount), At: f.At})
