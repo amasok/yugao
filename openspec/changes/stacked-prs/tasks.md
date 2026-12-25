@@ -14,14 +14,14 @@
 
 - [ ] 1.1 `internal/ghsync/importer.go` の `checkRead`: base の名前の違いを断らず、`review.PRRead` に GitHub の base を入れる (自分の PR・ほかの人の PR)。`internal/app/theirs.go` の同じ照合も。ほかの違いは今のまま
 - [ ] 1.2 `internal/app/sync.go` (`syncRead`・`apply`): 取り込みを進め、`pr_snapshots.base_branch` に書く。`internal/domain/review` に、snapshot と変更から「base が変わった」を引く関数 (`RemoteBase`)。列は足さない
-- [ ] 1.3 送る直前: `internal/domain/outbox/respond.go` の `Seen` に base の名前、その問い合わせ (`internal/github/respond.go`・`review.go`・`text.go`・`reviewers.go` の look)、照合 (`internal/app/respond_send.go`・`review_send.go`・`edit.go`・`sender.go`。push も)。違えば送らずに取り消し、わけを残す
+- [ ] 1.3 送る直前: `internal/domain/outbox/respond.go` の `Seen` に base の名前、その問い合わせ (`internal/github/respond.go`・`review.go`・`text.go`・`reviewers.go` の look)、照合 (`internal/app/respond_send.go`・`review_send.go`・`edit.go`・`sender.go`。push も)。違えば送らず、同じ承認の残りの操作と一緒に `discarded` にして、わけを残す (merge の `MergeCheck` の「変わった」も、base の違いなら同じ)
 - [ ] 1.4 準備で断る: `PrepareRespond`・`PrepareReview`・`PrepareEdit`・`PrepareMerge` と依頼の準備の初め
-- [ ] 1.5 抜け出す: `internal/domain/review` の `CheckClosable`・`CheckLinkable` に「base が変わった」、`internal/tui/github.go` の `X`・`B` の条件と確かめの文
+- [ ] 1.5 抜け出す: `internal/domain/review` の `CheckClosable` に「base が変わった」、`internal/tui/github.go` の `X` の条件と確かめの文。結び直す (`B`) は変えない
 - [ ] 1.6 読む型: `readmodel` の変更の型に `BaseMoved {From, To}`。`internal/cli/status.go`・`review.go`、`internal/mcpserver/tools.go` (`get_status`・`get_review`)。`docs/cli.md`・`docs/mcp.md` (日英)
 - [ ] 1.7 TUI: 概要の GitHub の欄 (`overview.go` の `overviewLines`)、一覧の行 (`dash.go` の `tallLines`・`dashColumns`)、取り込みの結果の 1 行
 - [ ] 1.8 テスト: design-base.md 6 章の初めの 2 項目。偽の GitHub に「PR の base を変える」操作と、look が base を返すこと
 
-終わり: #367 の 3 つ (取り込み・閉じる・結び直し) が、GitHub で base を戻さずにできる。取り込みのあとに base が変わっても、承認済みの操作が送られない。1.3 の照合を種類ごとに外すとテストが落ちる (`/mutation`)。
+終わり: 取り込み・閉じる・閉じたあと新しい base で始め直す、が GitHub で base を戻さずにできる (結び直しは段 2 の `b`)。取り込みのあとに base が変わっても、承認済みの操作が送られない。1.3 の照合を種類ごとに外すとテストが落ちる (`/mutation`)。
 
 ## 2. #367: `b` で base を合わせる (design-base.md 4・5 章、design-tui.md 8 章)
 
@@ -30,7 +30,7 @@
 - [ ] 2.3 `internal/app/approval_kinds.go` の `screenKinds` に種類 (組: 不可、ブラウザ: 可)。`readmodel` に `AlignBasePreview` (`Screen` を満たす)
 - [ ] 2.4 TUI: `internal/tui/align_base.go` (`confirm_kinds.go` の表に足す)、`b` のキー (`dash.go` の `dashKey`・`overview.go`)、`key_table.go`・`help_text.go`。段 1 の文を「`b` で合わせる」に変える
 - [ ] 2.5 ブラウザ: マイグレーション (`web_approvals.kind` の CHECK に `align_base`。表の作り直し)、`internal/app/webscreens.go` (`webScreenOf`)・`webapprove.go`・`internal/webui/approve.go`
-- [ ] 2.6 テスト: design-base.md 6 章の残り
+- [ ] 2.6 テスト: design-base.md 6 章の残り (`lower_landed` の項は段 3 で足す)
 
 終わり: カンプ (base) と照合済み。`ApproveAlignBase` の照合 (GitHub の base・head、前の署名、登録済みのリポジトリ、書き手) を 1 つずつ外すとテストが落ちる。
 
@@ -100,7 +100,7 @@
 - [ ] 8a.1 `docs/design/adr/0103-github-api.md` を書き直す。`internal/github/rest.go` (決まったパス・ヘッダー・上限・エラーの分け方・`strictjson` の `BytesNewer`)・`merge_async.go` (頼む・結果)、stack の段の読み込み (`stack {entries}`)
 - [ ] 8a.2 偽の GitHub: `fakegithub/stacks.go` に、合図で結果を出す非同期の merge (202・200 の 2 通り・409・`failed`)、stack の PR への `mergePullRequest` を断ること、余分な欄
 - [ ] 8a.3 マイグレーション: `outbox` の `state` に `waiting`・`request_ref` (表の作り直し)、新しい表 `outbox_layers`。`internal/domain/outbox/outbox.go` の状態と、`waiting` を取り戻さない・捨てない決まり
-- [ ] 8a.4 段をまたぐ操作: `internal/store` の `readOps` が `outbox_layers` を通すこと、段と payload が同じことの確かめ、段の変更での「進んでいる操作」の扱い (承認を作れない・閉じられない)
+- [ ] 8a.4 段をまたぐ操作: `internal/app/publish.go` の `readOps` (と store の読み口) が `outbox_layers` を通すこと、段と payload が同じことの確かめ、段の変更での「進んでいる操作」の扱い (承認を作れない・閉じられない)
 - [ ] 8a.5 `internal/domain/outbox/merge.go`: `MergePayload.Stack`・`Layers`、`MergeDigest` (今の指紋は変えない)。`internal/app/merge.go`: `PrepareMerge` (入れる段・自分の取り込んだ変更だけ・そろわない段)・`build`・`sendMerge` (design-github.md 3.3 の 1〜5)・段ごとの記録 (`recordMerged`)。`internal/ghsync/merge.go` にポートの実装。送信のロックを待つ間は放す
 - [ ] 8a.6 TUI: `internal/tui/merge.go` (`mergeFlow`。入れる段・`J`/`K`・残る段・待つ表示)。片付けの段は、この段では出さない (「片付けは次の版で」ではなく、今の 1 枚ずつの片付けを merge のあとに案内する)
 - [ ] 8a.7 テスト: design-github.md 3.4 の表を 1 行ずつ。応答が切れたあとに merge が済んでいても成功になる。200 の `enqueued`。409 で `bypass_rules`・`merge_action` が違う依頼を引き継がない。承認のあとに下の段へ push されたら送らない。`failed` のとき 1 枚も閉じない。待つ間、段の変更で返信・merge の承認を作れない・ほかの変更の送信は進む。ほかの人の段・取り込んでいない段が入ると断る。段を変えると指紋が変わる。REST の宛先が偽のサーバーだけ (ほかのホスト・リダイレクトを拒む)
@@ -120,7 +120,7 @@
 
 - [ ] 9.1 マイグレーション: `outbox` の承認と操作の種類の CHECK に `publish_stack` (表の作り直し)。`internal/domain/outbox`: payload・指紋。`internal/app/approval_kinds.go` に種類
 - [ ] 9.2 準備: `internal/app/approval_local.go` (`approvalLocal.current`) と `publish.go` (`Prepare`・`githubBase`) に「下の段が同じ承認で先に出る」段の読み方 (base は下の段の手元の head、`base_oid` は下の承認する `head_oid`)。`PrepareStack`
-- [ ] 9.3 送る: `internal/app/publish.go` (`sendPublish` に当たる所)・`internal/ghsync/sender.go`: design-github.md 4.3 の 1〜4。段ごとの記録 (`completePublish`)。stack の REST (`internal/github/stacks.go`)
+- [ ] 9.3 送る: `internal/app/publish.go` (`sendPublish` に当たる所)・`internal/ghsync/sender.go`: design-github.md 4.3 の 1〜4。段ごとの記録 (`finishCreate`)。stack の REST (`internal/github/stacks.go`)
 - [ ] 9.4 TUI: `internal/tui/publish.go` (`pubFlow`。出す順・見た印・`s`・全部見るまで `y` を通さない)
 - [ ] 9.5 ブラウザ: `webscreens.go`・`internal/webui` に、出す順と段ごとの中身と stack にするか
 - [ ] 9.6 テスト: 2 枚目の push が失敗 → 1 枚目の PR は残り、上の段へ進まず、続きから送れる。応答が切れても PR を 2 つ作らない。下のブランチが承認した oid でなければ上を出さない。stack が 422・404 → PR はつないだだけで見える。見ていない段があると `y` が通らない。段の中身が変わると承認が外れる。`s` で外すと stack の呼び出しが無い。下がほかの人の PR のとき
