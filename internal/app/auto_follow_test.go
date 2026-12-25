@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -148,7 +149,7 @@ func TestAutoFollowApprovedInTheTransaction(t *testing.T) {
 	st := &trialStore{Store: testStore{f.st}, change: review.ChangeID(f.id), late: true}
 	st.moved = movedRows{op: &outbox.Op{ID: "op_other", ApprovalID: "ap_other", ApprovalKind: outbox.ApprovalRespond, State: outbox.Pending}}
 	f.sync.store = st
-	_, err := f.sync.alignWithNoOne(context.Background(), pubUser, review.ChangeID(f.id))
+	_, err := f.sync.alignWithNoOne(context.Background(), pubUser, review.ChangeID(f.id), "release")
 	var drops *alignApprovalsError
 	if !errors.As(err, &drops) || drops.n != 1 {
 		t.Errorf("err = %v", err)
@@ -313,6 +314,69 @@ func TestAutoFollowBaseNotFetched(t *testing.T) {
 		}
 		f.unmoved(t, was)
 	})
+}
+
+// A base that could not be fetched is not asked of GitHub again as it is, at every sync:
+// only once the user fetched it (the remote-tracking ref is another), or asks for a sync.
+func TestAutoFollowStopIsHeld(t *testing.T) {
+	t.Parallel()
+	for _, r := range []outbox.FFReason{outbox.FFDiverged, outbox.FFTooMany, outbox.FFNeedsConfirm, outbox.FFSettings} {
+		t.Run(string(r), func(t *testing.T) {
+			f := followable(t)
+			reads := 0
+			f.hooked(t, nil, func() { reads++ })
+			tip := f.git.commit("release", "more")
+			f.remote.setBranch("release", tip)
+			f.hgit.baseStop = &outbox.FFStop{Reason: r}
+			if got := f.follow(t); len(got) != 1 || !errors.Is(got[0].Err, ErrFollowNoBase) {
+				t.Fatalf("followed = %+v", got)
+			}
+			asked := reads
+			f.clock.add(24 * time.Hour)
+			if got := f.follow(t); len(got) != 0 || len(f.hgit.bases) != 1 || reads != asked {
+				t.Errorf("again = %+v: fetched %d times, read %d more", got, len(f.hgit.bases), reads-asked)
+			}
+			// A sync of its own does not have it tried, the user's does.
+			for _, tc := range []struct {
+				opt  SyncOptions
+				want int
+			}{{SyncOptions{Auto: true, Force: true}, 1}, {SyncOptions{Force: true}, 2}} {
+				if _, err := f.sync.SyncPR(context.Background(), pubUser, f.id, tc.opt); err != nil {
+					t.Fatal(err)
+				}
+				if got := f.follow(t); len(got) != 0 || len(f.hgit.bases) != tc.want {
+					t.Errorf("after a sync %+v: %+v, fetched %d times", tc.opt, got, len(f.hgit.bases))
+				}
+			}
+			f.git.setTracking("origin/release", tip) // git fetch
+			if got := f.follow(t); len(got) != 1 || !got[0].Aligned || len(f.hgit.bases) != 2 {
+				t.Errorf("after git fetch = %+v, fetched %d times", got, len(f.hgit.bases))
+			}
+		})
+	}
+}
+
+// A fetch that fails waits longer each time, and is told when it goes on failing.
+func TestAutoFollowFailuresWait(t *testing.T) {
+	t.Parallel()
+	f := followable(t)
+	tip := f.git.commit("release", "more")
+	f.remote.setBranch("release", tip)
+	f.hgit.baseStop = &outbox.FFStop{Reason: outbox.FFFailed}
+	for i, wait := range []time.Duration{4 * time.Minute, 8 * time.Minute, 16 * time.Minute, 32 * time.Minute, time.Hour, time.Hour} {
+		if got := f.follow(t); len(f.hgit.bases) != i+1 || (len(got) == 1) != (i == 2) {
+			t.Fatalf("try %d: %+v, fetched %d times", i+1, got, len(f.hgit.bases))
+		}
+		f.clock.add(wait - time.Minute)
+		if got := f.follow(t); len(got) != 0 || len(f.hgit.bases) != i+1 {
+			t.Fatalf("too soon after try %d: %+v, fetched %d times", i+1, got, len(f.hgit.bases))
+		}
+		f.clock.add(2 * time.Minute)
+	}
+	f.hgit.baseStop = nil
+	if got := f.follow(t); len(got) != 1 || !got[0].Aligned {
+		t.Errorf("mended = %+v", got)
+	}
 }
 
 // linked publishes a change of head on base as pull request n, whose base GitHub changed to

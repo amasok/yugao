@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
@@ -46,6 +48,7 @@ type followState struct {
 	due     map[string]bool   // the changes to align, by id
 	asked   map[string]string // the base each was last put in due for
 	busy    bool
+	send    bool           // a send waits for its end (Model.send)
 	bases   map[int64]bool // the records a screen to merge warned of
 	showAll bool           // the overview lists all of them
 }
@@ -78,7 +81,7 @@ func (m *Model) followDueFor(id string, moved *readmodel.BaseMoved, synced bool)
 func (m *Model) followCmd() tea.Cmd {
 	f := &m.gh.follow
 	if len(f.due) == 0 || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
-		m.opt.Now().Before(m.gh.paused) || m.stopped(stopsOutside) || m.approvalOpen(true) || m.lateScr != nil {
+		m.opt.Now().Before(m.gh.paused) || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
 		return nil
 	}
 	var ids []string
@@ -95,17 +98,26 @@ func (m *Model) followCmd() tea.Cmd {
 
 // gotFollowed says what was aligned and what was not, in one line; an error on show stays.
 func (m *Model) gotFollowed(msg followedMsg) tea.Cmd {
-	m.gh.follow.busy = false
-	if msg.err != nil && len(msg.got) == 0 {
-		return nil // (the next sync tries again)
+	f := &m.gh.follow
+	f.busy = false
+	var send tea.Cmd
+	if f.send {
+		f.send = false
+		send = m.startSend()
 	}
 	if len(msg.got) == 0 {
-		return nil
+		return send // (failed, the next sync tries again)
 	}
 	if !m.isErr {
 		m.setStatus(followWords(m.lang, msg.got))
 	}
-	return m.reload()
+	return tea.Batch(m.reload(), send)
+}
+
+// restackOpen reports whether the screen to stack again is open: its commands are of the
+// base as it was read.
+func (m *Model) restackOpen() bool {
+	return slices.ContainsFunc(m.stack, func(v view) bool { _, ok := v.(*restackView); return ok })
 }
 
 // followWords are what AutoFollow did, on one line.

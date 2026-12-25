@@ -113,6 +113,9 @@ type Sync struct {
 	rate    review.GitHubRate             // GitHub's points as last seen
 	// followSaid is why each change was last not aligned by itself, as told (auto_follow.go).
 	followSaid map[review.ChangeID]string
+	// followStops are the new bases that could not be fetched, not to be asked for again as
+	// they are (auto_follow.go).
+	followStops map[review.ChangeID]followStop
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with
@@ -219,6 +222,9 @@ func (s *Sync) SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt
 	id, err := s.changeID(ctx, changeRef)
 	if err != nil {
 		return readmodel.SyncResult{}, err
+	}
+	if by == actor.UserTUI && !opt.Auto {
+		s.retryFollow(id)
 	}
 	// Any: "" is a caller that has opened the repository and gives no name to compare: the
 	// TUI's own screens, and the MCP server (also for a repository it opened by its `repo`

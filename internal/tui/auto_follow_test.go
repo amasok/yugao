@@ -116,6 +116,7 @@ func TestFollowWaits(t *testing.T) {
 		"a screen to confirm": {func(m *Model) { m.pushView(&mergeView{pv: mergePreview("chg_1")}) }, func(m *Model) { m.pop() }},
 		"under the diff": {func(m *Model) { m.pushView(&mergeView{pv: mergePreview("chg_1")}); m.pushView(m.dview) },
 			func(m *Model) { m.pop(); m.pop() }},
+		"stacking again":    {func(m *Model) { m.pushView(&restackView{change: "chg_1"}) }, func(m *Model) { m.pop() }},
 		"a group":           {func(m *Model) { m.pushView(&groupView{}) }, func(m *Model) { m.pop() }},
 		"a question":        {func(m *Model) { m.confirm = &confirmState{} }, func(m *Model) { m.confirm = nil }},
 		"an input":          {func(m *Model) { m.input = &inputState{} }, func(m *Model) { m.input = nil }},
@@ -235,6 +236,37 @@ func TestFollowedOnTheOverview(t *testing.T) {
 				t.Errorf("width %d: %q", w, ansi.Strip(l))
 			}
 		}
+	}
+}
+
+// What is approved while a base is fetched (which holds the send lock) is sent at its end,
+// whatever that is; the send counts as under way till then.
+func TestSendWaitsForAFollow(t *testing.T) {
+	t.Parallel()
+	for name, msg := range map[string]followedMsg{
+		"aligned": {got: []app.AutoFollowed{{ChangeID: "chg_1", Number: 1, From: "a", To: "b", Aligned: true}}},
+		"nothing": {},
+		"failed":  {err: errors.New("no store")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, h := followModel(t)
+			m.opt.Publish = &fakePublish{h: h}
+			m.followDueFor("chg_1", toMain, true)
+			if m.followCmd() == nil {
+				t.Fatal("not started")
+			}
+			if cmd := m.send(); cmd != nil || !m.sending {
+				t.Fatalf("sent with the lock held (sending %v)", m.sending)
+			}
+			m.inflight--
+			if m.gotFollowed(msg) == nil || !m.sending || m.gh.follow.send {
+				t.Fatalf("not sent after it (sending %v)", m.sending)
+			}
+			m.gotSend(sendMsg{})
+			if m.sending || m.send() == nil {
+				t.Error("the next send does not go")
+			}
+		})
 	}
 }
 

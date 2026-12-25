@@ -162,10 +162,11 @@ func (s *Sync) autoAlign(ctx context.Context, by actor.Actor, id review.ChangeID
 	}
 	out = AutoFollowed{ChangeID: string(id), Number: c.PRNumber,
 		From: termsafe.VisibleText(c.BaseBranch).Clip(256), To: termsafe.VisibleText(to).Clip(256)}
-	o, err := s.alignWithNoOne(ctx, by, id)
+	o, err := s.alignWithNoOne(ctx, by, id, to)
 	if err == nil {
 		s.mu.Lock()
 		delete(s.followSaid, id)
+		delete(s.followStops, id)
 		s.mu.Unlock()
 		out.Aligned, out.Mixed, out.To = true, o.pv.Mixed, o.pv.To
 		if o.c.IsTheirs() && o.seen.GitHubOID != o.c.HeadOID {
@@ -209,9 +210,127 @@ func followTells(err error) bool {
 // fetchPasses reports whether a fetch stopped by r may work the next time as it is.
 func fetchPasses(r outbox.FFReason) bool { return r == outbox.FFRemoteMoved || r == outbox.FFFailed }
 
+// A fetch that failed is tried again after followRetry, twice as long each time up to
+// followRetryMax, and is told once it failed followFails times in a row.
+const (
+	followRetry    = 4 * time.Minute
+	followRetryMax = time.Hour
+	followFails    = 3
+)
+
+// followStop is why the new base `to` could not be had for a change: a fetch takes the
+// connection and the send lock, so it is not tried again at every sync. It holds till the
+// base is another, the remote-tracking ref moves (the user ran git fetch), until passes
+// (zero: it does not pass by itself), or the user asks for a sync (retryFollow).
+type followStop struct {
+	to, here string // the base, and its remote-tracking ref then ("": none)
+	err      error
+	fails    int // the fetches that failed in a row
+	until    time.Time
+}
+
+// trackingHere is where the remote-tracking ref of the base to is ("": none, or not read:
+// openAlign says why).
+func (s *Sync) trackingHere(ctx context.Context, to string) string {
+	remote, err := s.remote(ctx)
+	if err != nil || remote == "" {
+		return ""
+	}
+	oid, _, err := s.git.TrackingOID(ctx, remote, to)
+	if err != nil {
+		return ""
+	}
+	return oid
+}
+
+// heldFollow is why the base to of change id is not to be tried yet (nil: it is).
+func (s *Sync) heldFollow(id review.ChangeID, to, here string) error {
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.followStops[id]
+	switch {
+	case !ok:
+		return nil
+	case st.to != to || st.here != here:
+		delete(s.followStops, id)
+		return nil
+	case st.until.IsZero() || now.Before(st.until):
+		return st.err
+	}
+	return nil
+}
+
+// holdFollow keeps err, why the base to of change id was not had, when it is one a next try
+// would only run into again, and gives back what is to be told of it.
+func (s *Sync) holdFollow(id review.ChangeID, to, here string, err error) error {
+	reason, stopped := fetchStopped(err)
+	failed := stopped && reason == outbox.FFFailed
+	if !failed && !errors.Is(err, ErrFollowNoBase) && (!stopped || fetchPasses(reason)) {
+		return err
+	}
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := followStop{to: to, here: here, err: err}
+	if failed {
+		if was, ok := s.followStops[id]; ok {
+			st.fails = was.fails
+		}
+		st.fails++
+		wait := followRetryMax
+		if n := st.fails - 1; n < 4 {
+			wait = followRetry << n
+		}
+		st.until = now.Add(wait)
+		if st.fails >= followFails {
+			st.err = followNoBase(to)
+		}
+	}
+	if s.followStops == nil {
+		s.followStops = map[review.ChangeID]followStop{}
+	}
+	s.followStops[id] = st
+	return st.err
+}
+
+// retryFollow has the base of change id tried again at once: the user asked for a sync.
+func (s *Sync) retryFollow(id review.ChangeID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.followStops[id]
+	switch {
+	case !ok:
+	case st.fails == 0:
+		delete(s.followStops, id)
+	default: // (how often it failed is still counted; until is past, not zero)
+		st.until = time.Unix(0, 0)
+		s.followStops[id] = st
+	}
+}
+
+// fetchStopped is why a fetch stopped, when err is that.
+func fetchStopped(err error) (outbox.FFReason, bool) {
+	var ff *outbox.FFStop
+	if errors.As(err, &ff) {
+		return ff.Reason, true
+	}
+	var theirs *FetchStopError
+	if errors.As(err, &theirs) {
+		return theirs.Reason, true
+	}
+	return "", false
+}
+
+// followNoBase is ErrFollowNoBase of base, which says what to do.
+func followNoBase(base string) error {
+	return &keyedError{ErrFollowNoBase, i18n.Errorf(tFollowNoBase, termsafe.VisibleText(base).Clip(256))}
+}
+
 // alignWithNoOne is approveAlign without the user's y: openAlign's checks, no approval
 // thrown away, and the record of it (auto_follows) in the same transaction.
-func (s *Sync) alignWithNoOne(ctx context.Context, by actor.Actor, id review.ChangeID) (alignOpened, error) {
+// to is the base the last sync read: what stopped it before is looked up by it.
+func (s *Sync) alignWithNoOne(ctx context.Context, by actor.Actor, id review.ChangeID, to string) (alignOpened, error) {
 	none := func(ids []string) error {
 		if len(ids) > 0 {
 			return &alignApprovalsError{n: len(ids)}
@@ -226,13 +345,17 @@ func (s *Sync) alignWithNoOne(ctx context.Context, by actor.Actor, id review.Cha
 	if _, ids := droppedApprovals(drop); len(ids) > 0 {
 		return alignOpened{}, none(ids)
 	}
+	here := s.trackingHere(ctx, to)
+	if err := s.heldFollow(id, to, here); err != nil {
+		return alignOpened{}, err
+	}
 	o, err := s.openAlign(ctx, by, id, alignAuto)
 	if errors.Is(err, errAlignFetched) {
 		// (Moved again meanwhile, it is the next sync's.)
 		o, err = s.openAlign(ctx, by, id, alignAuto)
 	}
 	if err != nil {
-		return alignOpened{}, err
+		return alignOpened{}, s.holdFollow(id, to, here, err)
 	}
 	defer o.release()
 	if o.plan == nil {
@@ -254,9 +377,7 @@ func (s *Sync) alignWithNoOne(ctx context.Context, by actor.Actor, id review.Cha
 // setting of the repository's: errAlignFetched once it did. It is ErrFollowNoBase when it
 // cannot be: the diff would be read from an old base.
 func (s *Sync) bringBase(ctx context.Context, m review.RepoMeta, remote string, read alignRead) error {
-	stale := func() error {
-		return &keyedError{ErrFollowNoBase, i18n.Errorf(tFollowNoBase, termsafe.VisibleText(read.base).Clip(256))}
-	}
+	stale := func() error { return followNoBase(read.base) }
 	if !review.ValidOID(read.baseOID) {
 		return stale()
 	}
