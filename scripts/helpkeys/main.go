@@ -61,7 +61,7 @@ var screens = []screen{
 		under: map[string]pair{"tDashHelpSec4": sec4, "tDashHelpSec4Keys": sec4, "tDashHelpSec4Group": sec4},
 		subs:  []sub{{name: pair{"⚠ の行", "a ⚠ row"}}}},
 	{title: pair{"レビューの画面のタブ", "Tabs of the review screen"}, open: pair{"変更を開くと出る 5 つのタブです。", "The five tabs an open change has."},
-		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk"}, label: pair{"タブ", "tabs"}},
+		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk", "tHelpSend"}, label: pair{"タブ", "tabs"}},
 	{title: pair{"概要", "Overview"}, open: pair{"変更を `enter` で開くと出ます (タブ `1`)。", "Shown when `enter` opens a change (tab `1`)."},
 		texts: []string{"tOverviewHelp", "tOverviewOpenHelp"}, label: pair{"概要", "Overview"},
 		subs: []sub{{name: pair{"PR を出した変更", "With a PR"}, whole: true}, {name: pair{"ほかの人の PR", "Others' PRs"}, whole: true}}},
@@ -83,8 +83,6 @@ var screens = []screen{
 		texts: []string{"artifactsKeys"}},
 	{title: pair{"artifact の本文", "An artifact's body"}, open: pair{"artifacts の一覧で `enter`。", "`enter` on the list of artifacts."},
 		texts: []string{"artifactKeys"}},
-	{title: pair{"artifact を付ける確認", "Putting an artifact"}, open: pair{"artifacts の一覧の、付ける案の上で `enter`。", "`enter` on an artifact to put, on the list of artifacts."},
-		texts: []string{"artConfirmKeys"}},
 	{title: pair{"スレッド", "Thread"}, open: pair{"ローカルのスレッドの上で `enter`。", "`enter` on a local thread."},
 		texts: []string{"tThreadHelp"}, label: pair{"スレッド", "Thread"}},
 	{title: pair{"対応の画面", "Responses"}, open: pair{"PR に届いた GitHub のスレッドの上で `enter`。", "`enter` on a GitHub thread of the pull request."},
@@ -95,11 +93,15 @@ var screens = []screen{
 		subs: []sub{{name: pair{"スレッドの上", "On a thread:"}}, {name: pair{"書き換え案の上", "On a rewrite:"}}}},
 	{title: pair{"PR を出す確認の画面", "Before opening the pull request"}, open: pair{"概要の `P`。", "`P` on the overview."},
 		texts: []string{"tPubHelp"}, label: pair{"確認の画面", "Confirm"}},
-	{title: pair{"送る前の確認", "Before sending replies or a review"}, open: pair{"概要の `S`。返信とレビューを送る画面です。", "`S` on the overview: sends replies and reviews."},
+	{title: pair{"送るもの", "To send"}, open: pair{"PR を出した自分の変更の、どのタブ・画面でも `S`。push・題と本文・返信・解決・レビューの依頼・artifact を、1 つの一覧から `y` 1 回で送ります。", "`S` on any tab or screen of a change of your own with a pull request. One `y` sends the push, the title and body, replies, resolved threads, review requests and artifacts of one list."},
+		texts: []string{"toSendKeys"}},
+	{title: pair{"送るものの中身", "The contents of one to send"}, open: pair{"「送るもの」の行で `enter`。", "`enter` on a row of the list to send."},
+		texts: []string{"toSendItemKeys"}},
+	{title: pair{"送る前の確認", "Before sending a review"}, open: pair{"ほかの人の PR の概要の `S`。レビューを送る画面です。組の画面の件の `enter` でも開きます。", "`S` on the overview of another's pull request: sends the review. `enter` on an item of a group opens it too."},
 		texts: []string{"tSendAllHelp"}, label: pair{"送る前の確認", "Before sending"}},
 	{title: pair{"merge", "Merge"}, open: pair{"概要の `M`。", "`M` on the overview."},
 		texts: []string{"tMergeHelp"}, label: pair{"merge", "Merge"}},
-	{title: pair{"題と本文の書き換え", "Rewriting a pull request's title and body"}, open: pair{"PR を出したあと、概要の `E`。", "`E` on the overview, once the pull request is open."},
+	{title: pair{"題と本文の書き換え", "Rewriting a pull request's title and body"}, open: pair{"組の画面の、題と本文の件で `enter`。(1 件だけなら、概要の `E` で「送るもの」のその行が開きます。)", "`enter` on the title and body of a group. (For one alone, `E` on the overview opens its row of the list to send.)"},
 		texts: []string{"tEditHelp"}, label: pair{"書き換え", "Rewrite"},
 		subs: []sub{{name: pair{"開けないとき (案の後に GitHub で変わった):", "When it cannot open (GitHub changed after the proposal):"}}}},
 	{title: pair{"早送り", "Fast-forward"}, open: pair{"概要の `F`。", "`F` on the overview."},
@@ -157,7 +159,7 @@ var sec4 = pair{"4 承認待ち", "Section 4, approvals"}
 var intro = []string{"セクション: ", "sections: "}
 
 // heads are items that only name what follows them.
-var heads = map[string]bool{"相談": true, "Agent": true}
+var heads = map[string]bool{"相談": true, "Agent": true, "送る": true, "Sending": true}
 
 // clearer has what an item does in more words, where the key list, short of room, says it
 // in one. An item no longer in the list fails the run, so that none goes stale.
