@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -117,6 +118,84 @@ func TestSendListAll(t *testing.T) {
 	f.send(t)
 	if l = f.sendList(t); l.Sending.Active || strings.Contains(listRows(l), "push") || strings.Contains(listRows(l), "artifact") {
 		t.Errorf("after = %s", listRows(l))
+	}
+}
+
+// The diff of a push is from GitHub's head to the one here, for the user alone; when either
+// is another by then, it is not given as if it were what is sent.
+func TestPushDiff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, line, fix := fixed(t)
+	f.hgit.setDiff(fix, anchor.File{Path: "sent.go", Status: anchor.Modified})
+	pv := f.sendList(t).Respond
+	from, to := pv.GitHubOID, pv.LocalOID
+	if to != fix || from == to {
+		t.Fatalf("the push is %s → %s, the fix %s", from, to, fix)
+	}
+	d, err := f.publish.PushDiff(ctx, pubUser, f.change, from, to)
+	if err != nil || d.BaseOID != from || d.HeadOID != to || len(d.Files) != 1 || d.Files[0].Path.String() != "sent.go" {
+		t.Fatalf("diff = %+v, %v", d, err)
+	}
+	for _, by := range []actor.Actor{pubAgent, actor.UserAuto} {
+		if _, err := f.publish.PushDiff(ctx, by, f.change, from, to); !errors.Is(err, actor.ErrUserOnly) {
+			t.Errorf("%s = %v", by, err)
+		}
+	}
+	other := strings.Repeat("a", len(to))
+	for _, x := range [][2]string{{other, to}, {from, other}, {to, from}} {
+		if _, err := f.publish.PushDiff(ctx, pubUser, f.change, x[0], x[1]); !errors.Is(err, ErrChanged) {
+			t.Errorf("%v = %v", x, err)
+		}
+	}
+	f.git.commit("feat/x", "more", line.ID)
+	f.sendList(t) // (the store has the new head)
+	if _, err := f.publish.PushDiff(ctx, pubUser, f.change, from, to); !errors.Is(err, ErrChanged) {
+		t.Errorf("committed since = %v", err)
+	}
+}
+
+// The base the list says is GitHub's, where it all goes, also while the change here is on
+// another.
+func TestSendListBaseIsGitHubs(t *testing.T) {
+	t.Parallel()
+	f, _, _ := allThree(t)
+	f.hub.edit(1, func(p *hubPR) { p.base = "release" })
+	if l := f.sendList(t); l.Base != "release" || l.Head != "feat/x" {
+		t.Errorf("%s → %s", l.Head, l.Base)
+	}
+}
+
+// Stacked on the pending review, what the user chose is counted, not the review it is made
+// with.
+func TestSendProgressPending(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, _, _ := fixed(t)
+	l := f.sendList(t)
+	for _, r := range l.Rows {
+		f.sawRow(t, r)
+	}
+	l = f.sendList(t)
+	l.Respond.SendMode = readmodel.SendPending
+	if _, err := f.publish.ApproveAll(ctx, pubUser, screensOf(l)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.publish.SendProgress(ctx, pubUser, f.change)
+	if err != nil || !p.Active {
+		t.Fatalf("progress = %+v, %v", p, err)
+	}
+	for _, o := range p.Ops {
+		if o.Asks == string(outbox.KindPendingReview) {
+			t.Errorf("the review is counted: %+v", p.Ops)
+		}
+	}
+	f.send(t)
+	if p, err = f.publish.SendProgress(ctx, pubUser, f.change); err != nil || p.Active {
+		t.Fatalf("after = %+v, %v", p, err)
+	}
+	if done, all := p.Count(); done == 0 || done != all {
+		t.Errorf("%d of %d", done, all)
 	}
 }
 

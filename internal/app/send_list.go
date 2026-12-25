@@ -83,6 +83,9 @@ func (p *Publish) SendList(ctx context.Context, by actor.Actor, changeRef string
 	}
 	snap := read.Snapshot
 	out.Viewer, out.Draft, out.Title = termsafe.TextOf(viewer.Login), snap.IsDraft, termsafe.TextOf(snap.Title)
+	if snap.BaseBranch != "" {
+		out.Base = termsafe.TextOf(snap.BaseBranch) // where it goes: GitHub's, whatever the one here is
+	}
 	return p.listOn(ctx, id, read, viewer, out)
 }
 
@@ -727,6 +730,9 @@ func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgres
 		if !o.ApprovedAt.Equal(out.At) && o.State.Finished() || !outbox.InOrder(o.ApprovalKind) && o.State.Finished() {
 			continue
 		}
+		if op := sendOpOf(o, nil); o.Kind == outbox.KindPendingReview && !op.Stuck() {
+			continue // (the user chose the replies that go on it, not itself)
+		}
 		if v == nil {
 			var err error
 			if v, err = loadView(tx, c); err != nil {
@@ -762,6 +768,48 @@ func (p *Publish) SendProgress(ctx context.Context, by actor.Actor, changeRef st
 		return err
 	})
 	return out, err
+}
+
+// PushDiff is the diff of what the push of change changeRef sends: from GitHub's head to the
+// local one (or to the accepted fix), as the list's screen has them. When either is another
+// now, it is ErrChanged.
+func (p *Publish) PushDiff(ctx context.Context, by actor.Actor, changeRef, from, to string) (readmodel.Diff, error) {
+	if err := actor.Check(by, actor.OpApproveAll); err != nil {
+		return readmodel.Diff{}, err
+	}
+	id, err := p.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	if err := p.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		snap, ok, err := tx.PRSnapshot(id)
+		if err != nil {
+			return err
+		}
+		rs, err := tx.Requests(id)
+		if err != nil {
+			return err
+		}
+		oid := c.HeadOID
+		if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == snap.HeadOID {
+			oid = fix.AcceptedOID
+		}
+		if !ok || c.IsTheirs() || snap.HeadOID != from || oid != to {
+			return ErrChanged
+		}
+		return nil
+	}); err != nil {
+		return readmodel.Diff{}, err
+	}
+	files, err := p.git.Diff(ctx, from, to)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	return readmodel.Diff{BaseOID: from, HeadOID: to, Files: readmodel.FromDiff(files)}, nil
 }
 
 // StopSending gives up what operation op of change changeRef has left (design-approve.md
