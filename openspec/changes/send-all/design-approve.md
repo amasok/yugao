@@ -28,7 +28,7 @@ CREATE TABLE send_seen (
 
 | item | 中身 |
 |---|---|
-| push | リポジトリ・ブランチ・GitHub の今の oid・送る oid |
+| push | リポジトリ・ブランチ・差分の始まり (GitHub の今の oid。PR を出す前は base の oid)・送る oid |
 | push-runs | push のときに動くものの指紋 (`PushRunsDigest`)。ふつうの設定だけなら求めない |
 | publish | リポジトリ・base・head のブランチ・題・本文 |
 | edit | PR の node id・変える欄・before・after |

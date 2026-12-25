@@ -892,7 +892,7 @@ func (p *Publish) SendProgress(ctx context.Context, by actor.Actor, changeRef st
 
 // PushDiff is the diff of what the push of change changeRef sends: from GitHub's head to the
 // local one (or to the accepted fix), as the list's screen has them; before the pull request
-// is made from is "", and the diff is the pull request's. When either is another now, it is
+// is made from is the base's commit (SendList.PushFrom). When either is another now, it is
 // ErrChanged.
 func (p *Publish) PushDiff(ctx context.Context, by actor.Actor, changeRef, from, to string) (readmodel.Diff, error) {
 	if err := actor.Check(by, actor.OpApproveAll); err != nil {
@@ -908,10 +908,9 @@ func (p *Publish) PushDiff(ctx context.Context, by actor.Actor, changeRef, from,
 			return err
 		}
 		if c.State == review.StateOpen && !c.IsTheirs() {
-			if from != "" || c.HeadOID != to {
+			if from != c.BaseOID || c.HeadOID != to {
 				return ErrChanged
 			}
-			from = c.BaseOID
 			return nil
 		}
 		snap, ok, err := tx.PRSnapshot(id)

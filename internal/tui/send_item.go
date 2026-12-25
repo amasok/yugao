@@ -48,7 +48,8 @@ type rowText struct {
 	files  []int // the line each file of a push begins at
 }
 
-// pushOf is the push whose diff is read: from GitHub's head to what is sent.
+// pushOf is the push whose diff is read: from GitHub's head (before the pull request, from
+// the base) to what is sent.
 type pushOf struct{ from, to string }
 
 // pushRead is the diff a push sends, and that of its commits not reviewed.
@@ -881,10 +882,6 @@ func (iv *sendItemView) title(m *Model) string {
 	switch {
 	case r.Kind == readmodel.SendRowPush && v.pushed() != nil:
 		pv := v.pushed()
-		from := pv.from
-		if from == "" && v.push.diff != nil {
-			from = v.push.diff.BaseOID
-		}
 		what = tToSendPushHead.N(l, len(pv.commits), len(pv.commits))
 		if d := v.push.diff; d != nil {
 			add, del := 0, 0
@@ -892,7 +889,7 @@ func (iv *sendItemView) title(m *Model) string {
 				a, b := fileStats(f)
 				add, del = add+a, del+b
 			}
-			what += "   " + tToSendPushFiles.F(l, shortOID(from), shortOID(pv.to), len(d.Files), add, del)
+			what += "   " + tToSendPushFiles.F(l, shortOID(pv.from), shortOID(pv.to), len(d.Files), add, del)
 		}
 	case r.Kind != readmodel.SendRowEdit:
 		what += " " + oneLine(r.Name)

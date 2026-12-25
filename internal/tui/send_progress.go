@@ -276,6 +276,12 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 		top = []string{s}
 		h--
 	}
+	if v.list.Why != nil && v.list.Offline == nil && (v.before() || v.theirs(m)) {
+		// Only what an approval left is there: why nothing else is comes first.
+		why := warnLines(hang(" "+readmodel.MessageText(m.lang, v.list.Why).String(), w))
+		why = why[:min(len(why), max(h-2, 0))]
+		top, h = append(top, why...), h-len(why)
+	}
 	var t itemLines
 	cur := -1
 	for i, r := range rows {
@@ -379,6 +385,10 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 		rw += byCells
 	}
 	room := max(w-cellWidth(left)-rw-1, 4)
+	if pv := v.list.Publish; r.Kind == readmodel.SendRowPublish && pv != nil && pv.Draft {
+		// The title is what is cut: that it is a draft is always said.
+		what = tToSendTitleDraft.F(l, cut(what, max(room-cellWidth(tToSendTitleDraft.F(l, "")), 1)))
+	}
 	out := []string{left + paint(fit(what, room)) + " " + right}
 	pad := strings.Repeat(" ", 5)
 	line := func(s string) { out = append(out, stWarn.Render(cut(pad+s, w))) }
@@ -449,16 +459,12 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 			n := len(pv.commits)
 			commits := tToSendCommits.N(l, n, n)
 			switch {
-			case pv.from != "":
+			case v.list.Publish == nil:
 				return commits + "  " + shortOID(pv.from) + " " + gl().RightArrow + " " + shortOID(pv.to)
 			case pv.made:
 				return tToSendOldBranch.F(l, commits, oneLine(pv.head))
 			}
 			return tToSendNewBranch.F(l, commits, oneLine(pv.head))
-		}
-	case readmodel.SendRowPublish:
-		if pv := v.list.Publish; pv != nil && pv.Draft {
-			return tToSendTitleDraft.F(l, oneLine(r.Name))
 		}
 	case readmodel.SendRowReview:
 		return v.reviewWhat(m, r)

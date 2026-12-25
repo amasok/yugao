@@ -48,6 +48,8 @@ type SendList struct {
 	// another person's, the screen to review: each the only one then.
 	Publish *PublishPreview
 	Review  *ReviewPreview
+	// PushFrom is, with Publish, the base's commit the push is shown from (PushDiff).
+	PushFrom string
 	// Verdict is the record that the user saw the agent's proposal of the review ("": none
 	// is there to use). The row of the review asks for it while the kind is the proposal's
 	// (AskVerdict). VerdictSeen: there is one.
@@ -289,6 +291,25 @@ func (l *SendList) AskVerdict() {
 		r.Verdict, r.VerdictSeen = "", false
 		if pv.AsTheAgentSays() {
 			r.Verdict, r.VerdictSeen = l.Verdict, l.VerdictSeen
+		}
+	}
+}
+
+// CapLines leaves out of the line comments picked by themselves those beyond what one review
+// takes; those chosen says the user picked stay and count first (nil: none was).
+func (l *SendList) CapLines(chosen func(SendRow) bool) {
+	mine := func(r SendRow) bool { return chosen != nil && chosen(r) }
+	line := func(r SendRow) bool { return r.Kind == SendRowLine && r.Picked }
+	n := 0
+	for _, r := range l.Rows {
+		if line(r) && mine(r) {
+			n++
+		}
+	}
+	for i := range l.Rows {
+		if r := &l.Rows[i]; line(*r) && !mine(*r) {
+			n++
+			r.Picked = n <= outbox.MaxReviewLines
 		}
 	}
 }

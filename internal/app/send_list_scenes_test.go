@@ -127,6 +127,77 @@ func TestSendListPushRefused(t *testing.T) {
 	}
 }
 
+// Pushed, and the pull request refused: nothing of it changed, so all of it stays seen and
+// y approves it again.
+func TestSendListCreateRefused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSendFix(t)
+	f.git.setRuns()
+	if _, err := f.publish.ApproveAll(ctx, pubUser, screensOf(f.seeAll(t, f.change))); err != nil {
+		t.Fatal(err)
+	}
+	f.remote.on("Create", func(outbox.Op) (outbox.Report, bool) {
+		return outbox.Report{Outcome: outbox.Refused, Message: "422"}, true
+	})
+	f.send(t)
+	l := f.sendList(t)
+	for _, k := range []readmodel.SendKind{readmodel.SendRowPush, readmodel.SendRowPublish} {
+		if r := rowOf(t, l, k); !r.AllSeen() || !r.Picked {
+			t.Errorf("%s: %+v (%s)", k, r, listRows(l))
+		}
+	}
+	if _, err := f.publish.ApproveAll(ctx, pubUser, screensOf(l)); err != nil {
+		t.Errorf("approved again = %v", err)
+	}
+}
+
+// The push was seen over one base only: with another, and a commit the user was not shown,
+// it is not seen, however the base was changed back meanwhile.
+func TestPushSeenOverItsBaseOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSendFix(t)
+	f.git.setRuns()
+	f.git.setBranch("other", f.git.oid("feat/x"))
+	f.git.commit("feat/x", "harmless")
+	if _, err := f.review.Refresh(ctx, pubAgent, f.change); err != nil {
+		t.Fatal(err)
+	}
+	base := func(to string) {
+		t.Helper()
+		if _, err := f.review.SetBase(ctx, pubAgent, f.change, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base("other")
+	ov, err := f.query.Overview(ctx, pubUser, f.change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := review.SeenDigest(review.SeenPushItem(ov.Repo.String(), ov.Head.String(), ov.BaseOID, ov.HeadOID))
+	if err := f.review.MarkSendSeen(ctx, pubUser, f.change, review.SendPush, seen); err != nil {
+		t.Fatal(err)
+	}
+	base("main")
+	l := f.sendList(t)
+	if _, err := f.publish.PushDiff(ctx, pubUser, f.change, ov.BaseOID, ov.HeadOID); !errors.Is(err, ErrChanged) {
+		t.Errorf("the diff of the other base = %v", err)
+	}
+	f.sawRow(t, rowOf(t, l, readmodel.SendRowPublish))
+	l = f.sendList(t)
+	if r := rowOf(t, l, readmodel.SendRowPush); r.Seen || r.Picked {
+		t.Errorf("push = %+v", r)
+	}
+	for i := range l.Rows {
+		l.Rows[i].Picked = l.Rows[i].Kind == readmodel.SendRowPush || l.Rows[i].Kind == readmodel.SendRowPublish
+	}
+	var ns *NotSeenError
+	if _, err := f.publish.ApproveAll(ctx, pubUser, screensOf(l)); !errors.As(err, &ns) {
+		t.Errorf("approved = %v", err)
+	}
+}
+
 // Threads on the title or body are to be read: the pull request is out at first even seen.
 func TestSendListPublishThreads(t *testing.T) {
 	t.Parallel()
@@ -146,11 +217,12 @@ func TestPushDiffBeforeThePR(t *testing.T) {
 	f := newSendFix(t)
 	pv := f.sendList(t).Publish
 	f.hgit.setDiff(pv.HeadOID, anchor.File{Path: "new.go", Status: anchor.Modified})
-	d, err := f.publish.PushDiff(ctx, pubUser, f.change, "", pv.HeadOID)
+	from := f.sendList(t).PushFrom
+	d, err := f.publish.PushDiff(ctx, pubUser, f.change, from, pv.HeadOID)
 	if err != nil || d.HeadOID != pv.HeadOID || d.BaseOID != f.git.oid("main") || len(d.Files) != 1 {
 		t.Fatalf("diff = %+v, %v", d, err)
 	}
-	for _, x := range [][2]string{{"", pv.BaseOID}, {pv.BaseOID, pv.HeadOID}} {
+	for _, x := range [][2]string{{from, from}, {"", pv.HeadOID}, {pv.HeadOID, pv.HeadOID}} {
 		if _, err := f.publish.PushDiff(ctx, pubUser, f.change, x[0], x[1]); !errors.Is(err, ErrChanged) {
 			t.Errorf("%v = %v", x, err)
 		}

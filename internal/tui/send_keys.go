@@ -23,12 +23,14 @@ type toSendPlace struct {
 	before  bool // the pull request is not made yet
 	kind    bool // a review's kind can be picked
 	none    bool // nothing is picked
+	left    bool // nothing can be sent but what the last approval left
 }
 
 func (p toSendPlace) open() bool { return !p.sending && !p.away && p.rows }
 
-// yes reports whether y is on the line: before the pull request, only with something in.
-func (p toSendPlace) yes() bool { return p.open() && !(p.before && p.none) }
+// yes reports whether y is on the line: before the pull request, and with no more than what
+// an approval left, only with something in.
+func (p toSendPlace) yes() bool { return p.open() && !((p.before || p.left) && p.none) }
 
 // crowded reports whether the line has as many keys as it takes, ? among them, without esc
 // (design-entry.md 4 章).
@@ -187,7 +189,8 @@ func (v *sendView) place(m *Model) toSendPlace {
 	return toSendPlace{sending: v.list.Sending.Active, away: v.list.Offline != nil, rows: len(v.shown()) > 0, unread: v.nextUnread(-1) >= 0,
 		stop: r != nil && r.Op != nil, stack: v.stacks(), narrow: max(m.width, 20) < navWide,
 		merge:  len(v.shown()) == 0 && !v.list.Sending.Active && v.list.Offline == nil && !v.before() && !v.theirs(m),
-		before: v.list.Publish != nil, kind: v.list.Review != nil && !v.list.Review.IsPending(), none: v.picked() == 0}
+		before: v.list.Publish != nil, kind: v.list.Review != nil && !v.list.Review.IsPending(), none: v.picked() == 0,
+		left: v.list.Why != nil && v.list.Respond == nil}
 }
 
 func (v *sendView) keys(m *Model) string {

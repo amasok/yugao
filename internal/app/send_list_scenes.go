@@ -110,7 +110,8 @@ func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.Chang
 // publish are the rows of the screen that makes the pull request.
 func (l *listing) publish(ctx context.Context) {
 	pv := l.out.Publish
-	l.push(ctx, pv.Head, "", pv.HeadOID, pv.PushRunsOf, pv.PushURL)
+	l.out.PushFrom = l.c.BaseOID
+	l.push(ctx, pv.Head, l.c.BaseOID, pv.HeadOID, pv.PushRunsOf, pv.PushURL)
 	it := review.SeenPublishItem(l.m.Repo(), l.c.BaseBranch, l.c.HeadBranch, l.c.Title, l.c.Body)
 	r := readmodel.SendRow{Kind: readmodel.SendRowPublish, Key: keyPublish, At: -1, Name: pv.Title, Threads: pv.BodyThreads,
 		By: termsafe.TextOf(string(l.c.CreatedBy)), Agent: l.c.CreatedBy.Kind() == actor.KindAgent}
@@ -261,6 +262,7 @@ func (l *listing) pickScene() {
 			}
 		}
 	}
+	l.out.CapLines(nil)
 	l.out.JoinPublish()
 	l.out.JoinReview()
 }

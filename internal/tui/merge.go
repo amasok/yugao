@@ -105,6 +105,11 @@ func (ms *mergeView) title(m *Model) string {
 	}
 	head += pv.Repo.String() + " PR #" + itoa(pv.Number)
 	what := "  " + pv.Head.String() + own(" → ") + pv.Base.String()
+	if ov := m.ov; ms.blocked != nil && ov != nil && ov.ID == pv.ChangeID {
+		if room := m.width - cellWidth(m.laneTitle(ms, head+what)) - 3; room >= 8 {
+			head += " " + cut(oneLine(ov.Title), room)
+		}
+	}
 	// Where what it shows comes from, when the line has the room (the lane goes after it).
 	if whole := what + tMergeTitleRead.In(m.lang); cellWidth(m.laneTitle(ms, head+whole))+2 <= m.width {
 		what = whole

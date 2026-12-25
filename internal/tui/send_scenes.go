@@ -24,10 +24,12 @@ const (
 	sendReviewKey  = "review"
 )
 
-// sendChoices are what the user chose of the whole approval, kept while the screen is open.
+// sendChoices are what the user chose of the whole approval, kept till it is approved, as
+// the rows picked are (SendPicks).
 type sendChoices struct {
 	way     string // how the replies go, once p was pressed ("": as the settings say)
 	event   string // the review's kind, once v was pressed ("": as the list has it)
+	eventOf string // the commit reviewed then
 	draft   *bool  // D: the pull request is made a draft (nil: as the list has it)
 	taskOff *bool  // l: the task's link is left out (nil: as the list has it)
 }
@@ -126,7 +128,7 @@ func (v *sendView) pushed() *pushShown {
 			moreRuns: pv.MorePushRuns, unreviewed: pv.Unreviewed, unreviewedOf: pv.UnreviewedOf, fix: pv.Fix, made: true}
 	}
 	if pv := v.list.Publish; pv != nil {
-		return &pushShown{pushOf: pushOf{"", pv.HeadOID}, head: pv.Head, commits: pv.Commits, runs: pv.PushRuns,
+		return &pushShown{pushOf: pushOf{v.list.PushFrom, pv.HeadOID}, head: pv.Head, commits: pv.Commits, runs: pv.PushRuns,
 			moreRuns: pv.MorePushRuns, unreviewed: pv.Unreviewed, unreviewedOf: pv.UnreviewedOf, made: pv.RemoteHas}
 	}
 	return nil
@@ -485,7 +487,7 @@ func (v *sendView) nextKind(m *Model) {
 		m.setStatus(tSendKindPending.In(m.lang))
 		return
 	}
-	v.choices.event = readmodel.NextEvent(pv.Event)
+	v.choices.event, v.choices.eventOf = readmodel.NextEvent(pv.Event), pv.HeadOID
 	v.settle(m)
 	m.countToSend(v)
 	m.setStatus(tSendKindIs.F(m.lang, eventText(m.lang, v.choices.event)))

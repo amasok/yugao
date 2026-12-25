@@ -412,7 +412,11 @@ func seeOps[T readmodel.Screen](ctx context.Context, in seeing, _ T, ops []outbo
 func (in seeing) of(ctx context.Context, o outbox.Op) ([]review.SendItem, error) {
 	switch {
 	case o.Kind == outbox.KindPush && o.Push != nil:
-		return in.push(ctx, *o.Push, "")
+		c, err := in.tx.Change(in.change)
+		if err != nil {
+			return nil, err
+		}
+		return in.push(ctx, *o.Push, c.BaseOID)
 	case o.Kind == outbox.KindPush && o.Respond != nil:
 		r := o.Respond
 		return in.push(ctx, outbox.PushPayload{PushURL: r.PushURL, Remote: r.Remote, Branch: r.Branch, OID: r.HeadOID, PushRuns: r.PushRuns}, r.GitHubOID)
@@ -460,10 +464,11 @@ func (in seeing) of(ctx context.Context, o outbox.Op) ([]review.SendItem, error)
 	return nil, i18n.Errorf(tUnknownSeen, string(o.Kind))
 }
 
-// push are the commits pushed over github, and what runs on the push when it is not all
-// usual: read again, and the very ones approved.
-func (in seeing) push(ctx context.Context, o outbox.PushPayload, github string) ([]review.SendItem, error) {
-	out := []review.SendItem{review.SeenPushItem(in.repo.Repo(), o.Branch, github, o.OID)}
+// push are the commits pushed over from (GitHub's head or, before the pull request, the
+// base), and what runs on the push when it is not all usual: read again, and the very ones
+// approved.
+func (in seeing) push(ctx context.Context, o outbox.PushPayload, from string) ([]review.SendItem, error) {
+	out := []review.SendItem{review.SeenPushItem(in.repo.Repo(), o.Branch, from, o.OID)}
 	runs, err := in.runs.PushRuns(ctx, o.Remote)
 	if err != nil {
 		return nil, changedBy(pushRunsWhat, err)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -28,7 +29,7 @@ func beforeScene(f *fakeSend, c *fakeChange) {
 		ch.State = "open"
 	}
 	who := termsafe.TextOf(string(agent))
-	f.list = readmodel.SendList{Repo: "acme/api", Title: c.ov.Title, Head: "search-case", Base: "main", Viewer: "you",
+	f.list = readmodel.SendList{Repo: "acme/api", Title: c.ov.Title, Head: "search-case", Base: "main", Viewer: "you", PushFrom: sendFrom,
 		Publish: &readmodel.PublishPreview{ChangeID: c.ov.ID, Repo: "acme/api", Viewer: "you", Head: "search-case", HeadOID: sendTo,
 			BaseOID: sendFrom, Base: "main", Title: c.ov.Title, Body: "大文字と小文字を同じに扱います。\n",
 			TaskLink: "https://app.asana.com/0/0/12", BodyWithTask: "大文字と小文字を同じに扱います。\n\nAsana のタスク: https://app.asana.com/0/0/12\n",
@@ -582,7 +583,7 @@ func TestToSendPushSeenBeforeThePR(t *testing.T) {
 	t.Parallel()
 	m, _, f, _ := sceneAt(t, 120, 40, i18n.Ja, beforeScene, nil)
 	m.ov.BaseOID = sendFrom
-	f.list.Rows[0].Digest = review.SeenDigest(review.SeenPushItem(m.ov.Repo.String(), m.ov.Head.String(), "", m.ov.HeadOID))
+	f.list.Rows[0].Digest = review.SeenDigest(review.SeenPushItem(m.ov.Repo.String(), m.ov.Head.String(), sendFrom, m.ov.HeadOID))
 	typ(m, "3")
 	d := *m.shown()
 	d.BaseOID, d.HeadOID = sendTo, m.ov.HeadOID // (a part of it only)
@@ -596,6 +597,121 @@ func TestToSendPushSeenBeforeThePR(t *testing.T) {
 	navPump(m, m.markPushSeen())
 	if got := f.called("mark push"); len(got) != n+1 {
 		t.Errorf("marks %q", got)
+	}
+}
+
+// What D, l and v chose stays when the screen is left and opened again; the kind only for
+// the commit it was picked on.
+func TestToSendChoicesKept(t *testing.T) {
+	t.Parallel()
+	again := func(m *Model, clock *sendClock) *sendView {
+		typ(m, "esc", "S")
+		clock.add(2 * time.Second)
+		return sendTop(t, m)
+	}
+	m, _, clock := sceneOpened(t, 120, 34, i18n.Ja, beforeScene, func(f *fakeSend) {
+		seenAll(f)
+		f.list.Rows[1].Name = termsafe.TextOf(strings.Repeat("長い題", 30))
+	})
+	typ(m, "D", "l")
+	v := again(m, clock)
+	if pv := v.list.Publish; !pv.Draft || !pv.TaskOff || rowOn(v, "request:octocat").Picked {
+		t.Errorf("draft %v, task off %v, %v", pv.Draft, pv.TaskOff, pickedKeys(v))
+	}
+	hasAllOf(t, screenOf(m), "・ draft")
+
+	m, f, clock := sceneOpened(t, 120, 34, i18n.Ja, theirsScene, func(f *fakeSend) {
+		seenAll(f)
+		pv := f.list.Review
+		pv.EventPicked, pv.Event, pv.Proposal.Event, pv.FromProposal = false, readmodel.ReviewApprove, readmodel.ReviewApprove, true
+	})
+	typ(m, "v", "v")
+	kind := sendTop(t, m).list.Review.Event
+	if kind == readmodel.ReviewApprove {
+		t.Fatal("v did not change the kind")
+	}
+	if v := again(m, clock); v.list.Review.Event != kind {
+		t.Errorf("opened again: %s, was %s", v.list.Review.Event, kind)
+	}
+	f.edit(func(l *readmodel.SendList) {
+		pv := *l.Review
+		pv.HeadOID = sendFrom
+		l.Review = &pv
+	})
+	if v := again(m, clock); v.list.Review.Event != readmodel.ReviewApprove {
+		t.Errorf("another commit: %s", v.list.Review.Event)
+	}
+}
+
+// With what an approval left as the only row, why nothing else can go is told, and y is not
+// on the keys' line.
+func TestToSendWhyOverWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	for name, scene := range map[string]sceneOf{"before": beforeScene, "theirs": theirsScene} {
+		m, _, _ := sceneOpened(t, 120, 26, i18n.Ja, scene, func(f *fakeSend) {
+			f.list.Review, f.list.Publish, f.list.Why = nil, nil, app.ErrPRNotOpen
+			f.list.Rows = []readmodel.SendRow{{Kind: readmodel.SendRowPush, Key: "op:1", At: -1, Why: app.ErrOnlyLeft,
+				Op: &readmodel.SendOp{ID: "1", Kind: readmodel.SendRowPush, State: "held", Message: "前のわけ"}}}
+		})
+		s := screenOf(m)
+		hasAllOf(t, s, i18n.Message(i18n.Ja, app.ErrPRNotOpen), "前のわけ")
+		if foot := keysOnShow(s); strings.Contains(foot, "y 0") {
+			t.Errorf("%s: keys %q", name, foot)
+		}
+	}
+}
+
+// What an approval left does not keep the agent's turn from being asked about; n opens the
+// list to give it up.
+func TestToSendLeftOnTheAgentsTurn(t *testing.T) {
+	t.Parallel()
+	for name, scene := range map[string]sceneOf{"before": beforeScene, "theirs": theirsScene} {
+		m, _, _, _ := sceneAt(t, 120, 30, i18n.Ja, scene, nil)
+		m.ov.Turn, m.ov.Outbox = "agent", []readmodel.PublishOp{{ID: "op_1", State: "held"}}
+		typ(m, "S")
+		if m.confirm == nil {
+			t.Fatalf("%s: not asked (%q)", name, m.status)
+		}
+		typ(m, "n")
+		if !onTop[*sendView](m) {
+			t.Errorf("%s: n is on %T", name, m.top())
+		}
+	}
+}
+
+// More line comments than a review takes: those beyond start out, and the user's own choice
+// is counted first.
+func TestToSendLinesCapped(t *testing.T) {
+	t.Parallel()
+	n := outbox.MaxReviewLines + 2
+	m, _, _ := sceneOpened(t, 120, 30, i18n.Ja, theirsScene, func(f *fakeSend) {
+		row, line := f.list.Rows[2], f.list.Review.Lines[1]
+		f.list.Rows, f.list.Review.Lines = f.list.Rows[:1], nil
+		for i := range n {
+			row.At, row.Thread = i, "th_x"+itoa(i)
+			row.Key = sendThreadKey + row.Thread
+			line.ThreadID = row.Thread
+			f.list.Rows, f.list.Review.Lines = append(f.list.Rows, row), append(f.list.Review.Lines, line)
+		}
+		seenAll(f)
+	})
+	v := sendTop(t, m)
+	count := func() (c int) {
+		for _, r := range v.list.Rows {
+			if r.Kind == readmodel.SendRowLine && r.Picked {
+				c++
+			}
+		}
+		return c
+	}
+	last := sendThreadKey + "th_x" + itoa(n-1)
+	if count() != outbox.MaxReviewLines || rowOn(v, last).Picked {
+		t.Errorf("%d in", count())
+	}
+	onSendRow(t, m, last)
+	typ(m, "space")
+	if count() != outbox.MaxReviewLines || !rowOn(v, last).Picked {
+		t.Errorf("%d in, the last %v", count(), rowOn(v, last).Picked)
 	}
 }
 
@@ -653,6 +769,9 @@ func TestMergeNotYet(t *testing.T) {
 			s := screenOf(m)
 			notWider(t, s, w)
 			hasAllOf(t, s, "まだ merge できません", "レビューの承認が 0/1 です", "保護のルールで止まっています", "ctrl+r", "esc")
+			if w == 120 {
+				hasAllOf(t, strings.SplitN(s, "\n", 2)[0], m.ov.Title.String())
+			}
 			if strings.Contains(s, "y 承認") {
 				t.Errorf("offers y:\n%s", s)
 			}

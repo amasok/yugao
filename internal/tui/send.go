@@ -55,12 +55,29 @@ const keptKey = "\x00kept"
 type SendPicks struct {
 	picks map[string]map[string]sendPick
 	added map[string][]readmodel.RespondReviewer // the reviewers typed (a)
+	// choices are those of the whole approval, by change, till it is approved.
+	choices map[string]sendChoices
 }
 
 // sendPick is one: on, or out when it was the user who took it out.
 type sendPick struct {
 	on, out bool
 	token   string // sendToken
+	suggest string // sendSuggested
+}
+
+// sendSuggested tells the suggestion to withdraw r from another ("": none).
+func sendSuggested(r readmodel.SendRow) string {
+	if s := r.Suggested; s != nil {
+		return strings.Join([]string{s.ID, itoa(s.Version), s.Reason.String()}, "\x00")
+	}
+	return ""
+}
+
+// of reports whether p is still of r: one put in, only as it was, for one an agent has
+// suggested withdrawing since is to be put in again.
+func (p sendPick) of(r readmodel.SendRow) bool {
+	return p.token == sendToken(r) && (!p.on || r.Suggested == nil || p.suggest == sendSuggested(r))
 }
 
 // sendToken is the contents of r a choice is of.
@@ -82,7 +99,25 @@ func (p *SendPicks) set(change string, r readmodel.SendRow, on, out bool) {
 	if p.picks[change] == nil {
 		p.picks[change] = map[string]sendPick{}
 	}
-	p.picks[change][r.Key] = sendPick{on: on, out: out, token: sendToken(r)}
+	p.picks[change][r.Key] = sendPick{on: on, out: out, token: sendToken(r), suggest: sendSuggested(r)}
+}
+
+// keep holds the choices c of change on to the next time its list is opened.
+func (p *SendPicks) keep(change string, c sendChoices) {
+	if p.choices == nil {
+		p.choices = map[string]sendChoices{}
+	}
+	p.choices[change] = c
+}
+
+// kept are the choices held for l, opened anew: the kind of a review only for the commit it
+// was picked on.
+func (p *SendPicks) kept(change string, l readmodel.SendList) sendChoices {
+	c := p.choices[change]
+	if l.Review == nil || l.Review.HeadOID != c.eventOf {
+		c.event, c.eventOf = "", ""
+	}
+	return c
 }
 
 // sendView is the screen (a view, a busyView, a grabView, an mdView and a draftView).
@@ -245,11 +280,12 @@ func (m *Model) sendTheirs(sel string) tea.Cmd {
 }
 
 // openToSend opens the list on the row sel. On the agent's turn it asks to take the turn
-// back first; n opens it all the same when it has what does not wait for the turn, and so
-// does an approval not finished, to be followed or given up.
+// back first; n opens it all the same when it has what does not wait for the turn, or what
+// an approval left to be given up. One on its way opens at once, to be followed.
 func (m *Model) openToSend(sel, note string) tea.Cmd {
 	ov, open := m.ov, m.toSendView()
-	if ov.Turn == "agent" && !m.unfinishedOutbox() && (open == nil || open.change != ov.ID) {
+	left := ov.State == "open" && m.stuck()
+	if ov.Turn == "agent" && (left || !m.unfinishedOutbox()) && (open == nil || open.change != ov.ID) {
 		if m.prClosed() {
 			m.setErr(app.ErrPRNotOpen)
 			return nil
@@ -259,7 +295,7 @@ func (m *Model) openToSend(sel, note string) tea.Cmd {
 			timed, untimed, refuse = tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish
 		}
 		cmd := m.askTakeBack(timed, untimed, refuse, func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
-		if m.confirm != nil && m.anyTurn() {
+		if m.confirm != nil && (left || m.anyTurn()) {
 			m.confirm.no = func() tea.Cmd { return m.askToSend(sel, note) }
 		}
 		return cmd
@@ -307,7 +343,7 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 		return m.reload()
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		v := &sendView{change: msg.id}
+		v := &sendView{change: msg.id, choices: m.picks().kept(msg.id, got.list)}
 		v.from, v.hasFrom = m.here()
 		if a := viewOf[*artifactsView](m); a != nil {
 			v.over = a
@@ -466,7 +502,7 @@ func (v *sendView) shows(l readmodel.SendList) bool {
 			}
 		}
 		if pv := l.Publish; pv != nil {
-			texts = append(texts, pv.Title.String(), pv.Body.String(), pv.TaskLink, pv.HeadOID, pv.BaseOID, pv.PushRunsOf)
+			texts = append(texts, pv.Title.String(), pv.Body.String(), pv.TaskLink, pv.HeadOID, pv.BaseOID, pv.PushRunsOf, l.PushFrom)
 		}
 		if pv := l.Review; pv != nil {
 			texts = append(texts, l.Verdict, pv.HeadOID)
@@ -536,15 +572,21 @@ func (v *sendView) put(m *Model, l readmodel.SendList) {
 func (v *sendView) settle(m *Model) {
 	l := &v.list
 	v.choices.choose(l)
+	m.picks().keep(v.change, v.choices)
 	picks := m.picks().picks[v.change]
+	chosen := func(r readmodel.SendRow) (sendPick, bool) {
+		p, ok := picks[r.Key]
+		return p, ok && p.of(r)
+	}
 	for i := range l.Rows {
 		r := &l.Rows[i]
 		r.Picked, r.TakenOut = v.wish(*r), false
-		if p, ok := picks[r.Key]; ok && p.token == sendToken(*r) {
+		if p, ok := chosen(*r); ok {
 			r.Picked, r.TakenOut = p.on, p.out
 		}
 		r.Picked = r.Picked && v.cannot(m, *r) == ""
 	}
+	l.CapLines(func(r readmodel.SendRow) bool { _, ok := chosen(r); return ok })
 	l.JoinPublish()
 	l.JoinReview()
 	push := v.pushPicked()
@@ -1178,7 +1220,8 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	// What was sent is chosen anew the next time, and so is the user's draft that became a
 	// memo (out by itself, until it is taken again); what else was taken out stays out.
 	picks := m.picks().picks[v.change]
-	v.choices.event = "" // (of the review approved only)
+	v.choices.event, v.choices.eventOf = "", "" // (of the review approved only)
+	m.picks().keep(v.change, sendChoices{draft: v.choices.draft, taskOff: v.choices.taskOff})
 	for _, r := range v.list.Rows {
 		if r.Picked || r.TakenOut && (rowReply(r) || r.Kind == readmodel.SendRowLine || r.Kind == readmodel.SendRowReview) && !r.Agent {
 			delete(picks, r.Key)
@@ -1250,18 +1293,17 @@ func (m *Model) markPushSeen() tea.Cmd {
 	if !ok || t.cur != tabDiff || sn == nil || m.unlooked || m.peeking || m.statOnly || ov == nil || isTheirs(ov.BoardItem) || m.covered() {
 		return nil
 	}
-	d, from, begins := m.shown(), "", ov.BaseOID // (before the pull request: all since the base)
+	d, from := m.shown(), ov.BaseOID // (before the pull request: all since the base)
 	switch {
 	case ov.State == "published" && ov.PR != nil:
 		from = ov.PR.GitHubHeadOID
-		begins = from
 		if from == "" || from == ov.HeadOID {
 			return nil
 		}
 	case ov.State != "open":
 		return nil
 	}
-	if d == nil || begins == "" || d.BaseOID != begins || d.HeadOID != ov.HeadOID {
+	if d == nil || from == "" || d.BaseOID != from || d.HeadOID != ov.HeadOID {
 		return nil
 	}
 	seen := review.SeenDigest(review.SeenPushItem(ov.Repo.String(), ov.Head.String(), from, ov.HeadOID))
