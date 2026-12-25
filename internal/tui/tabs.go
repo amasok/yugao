@@ -85,26 +85,33 @@ func (t *tabsView) title(m *Model) string { return t.inner().title(m) }
 func (t *tabsView) keys(m *Model) string { return t.inner().keys(m) }
 
 func (t *tabsView) help(m *Model) []string {
-	return append([]string{tTabsHelp.In(m.lang), tTabsHelpCopy.In(m.lang)}, t.inner().help(m)...)
+	return append([]string{tTabsHelp.In(m.lang), tTabsHelpCopy.In(m.lang), tTabsHelpStack.In(m.lang)}, t.inner().help(m)...)
 }
 
-// tabsHead is how many lines the tabs' heading takes above the tab's view.
+// tabsHead is how many lines the tabs' heading takes above the tab's view; a layer of a
+// stack has one more, the line of where it is (stackPosLine).
 const tabsHead = 2
 
 // tabRoom is how many of a screen's room lines the tab's view has under the heading.
-func tabRoom(room int) int { return max(room-tabsHead, 1) }
+func (m *Model) tabRoom(room int) int {
+	head := tabsHead
+	if m.stackShown() != nil {
+		head++
+	}
+	return max(room-head, 1)
+}
 
 // roomInTab is room for a view that may be a tab's: inside the panel under the tabs'
 // heading when the review screen is on show (tabsView.lines, #270).
 func (m *Model) roomInTab(keys string) int {
 	if _, ok := m.top().(*tabsView); ok {
-		return panelRoom(max(m.width, 20), tabRoom(m.frameRoom(keys)))
+		return panelRoom(max(m.width, 20), m.tabRoom(m.frameRoom(keys)))
 	}
 	return m.room(keys)
 }
 
 func (t *tabsView) lines(m *Model, w, room int) []string {
-	room = tabRoom(room)
+	room = m.tabRoom(room)
 	switch t.cur {
 	case tabDiff:
 		if m.convPane {
@@ -157,6 +164,11 @@ func (t *tabsView) key(m *Model, s string) tea.Cmd {
 		return t.step(m, 1)
 	case "gT":
 		return t.step(m, -1)
+	case "J":
+		// The layer under and over in the change's stack, on this tab (overview_stack.go).
+		return t.stackStep(m, -1)
+	case "K":
+		return t.stackStep(m, 1)
 	case "y", "Y":
 		// The change's pull request copied, on every tab (copyref.go). The confirmations
 		// and the input took y before the screen's keys (Model.key).
@@ -268,5 +280,9 @@ func (t *tabsView) bar(m *Model, w int) []string {
 			hint = tSeenBefore.F(m.lang, shortOID(s.oid)) + "  " + hint
 		}
 	}
-	return []string{spread(left, stDim.Render(hint), w-1), rule("", w-1)}
+	out := []string{spread(left, stDim.Render(hint), w-1)}
+	if pos := m.stackPosLine(w); pos != "" {
+		out = append(out, pos)
+	}
+	return append(out, rule("", w-1))
 }

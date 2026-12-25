@@ -65,7 +65,14 @@ type StackLayer struct {
 	// Stale is why it is to be stacked again on the layer under it (review.StaleOf; ""
 	// when it is not).
 	Stale string `json:"stale,omitempty"`
+	// Yours is the viewer's own review of another person's layer taken in, as last
+	// synced: StackYoursApproved, or "" (none, another state, or not the viewer's to
+	// review). GitHub's decision (State) is everyone's.
+	Yours string `json:"yours,omitempty"`
 }
+
+// StackYoursApproved: the viewer's latest review of the layer's pull request approves it.
+const StackYoursApproved = "approved"
 
 // The kinds of a StackNext, in the order they are looked for (design.md 3.2).
 const (
@@ -134,6 +141,9 @@ type StackEntry struct {
 	Unread bool
 	// Awaiting is how many of GitHub's threads wait for the viewer's answer.
 	Awaiting int
+	// ViewerApproved: the viewer's latest review of the pull request, as last synced,
+	// approves it (asked of another person's pull request taken in).
+	ViewerApproved bool
 }
 
 // state is the layer's state.
@@ -244,6 +254,9 @@ func stacksOf(entries []StackEntry, numbers bool) map[string]*Stack {
 				Section: e.section(), Link: ch.Links[i], State: e.state(), CI: e.ci(), BaseMoved: e.BaseMoved}
 			if id := textfit.Clip(termsafe.Visible(e.Node.ChangeID), 64); review.ValidID(review.PrefixChange, id) {
 				l.ChangeID = id
+			}
+			if e.ViewerApproved && !e.Mine && l.ChangeID != "" && e.PRState == review.PROpen {
+				l.Yours = StackYoursApproved
 			}
 			switch ch.Links[i] {
 			case review.StackLinkBase:

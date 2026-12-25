@@ -61,7 +61,7 @@ var screens = []screen{
 		under: map[string]pair{"tDashHelpSec4": sec4, "tDashHelpSec4Keys": sec4, "tDashHelpSec4Group": sec4},
 		subs:  []sub{{name: pair{"⚠ の行", "a ⚠ row"}}}},
 	{title: pair{"レビューの画面のタブ", "Tabs of the review screen"}, open: pair{"変更を開くと出る 5 つのタブです。", "The five tabs an open change has."},
-		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tHelpAsk"}, label: pair{"タブ", "tabs"}},
+		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk"}, label: pair{"タブ", "tabs"}},
 	{title: pair{"概要", "Overview"}, open: pair{"変更を `enter` で開くと出ます (タブ `1`)。", "Shown when `enter` opens a change (tab `1`)."},
 		texts: []string{"tOverviewHelp", "tOverviewOpenHelp"}, label: pair{"概要", "Overview"},
 		subs: []sub{{name: pair{"PR を出した変更", "With a PR"}, whole: true}, {name: pair{"ほかの人の PR", "Others' PRs"}, whole: true}}},

@@ -310,12 +310,14 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		if local {
 			// How the review goes before the description, which may be long (local-canvas
 			// design-review.md 1.1).
-			body = append(m.overviewHead(w), m.reviewStatusLines(w, m.opt.Now())...)
+			body = append(append(m.overviewHead(w), m.ovStackLines(w, false)...), m.reviewStatusLines(w, m.opt.Now())...)
 			body = append(append(body, m.overviewDesc(w)...), m.overviewSent(w)...)
 			body = append(append(body, m.commitLines(w, true)...), m.askBox(w, m.opt.Now())...)
 			body = append(body, m.filesAndThreads(w)...)
 		} else {
-			body = append(m.overviewLeft(w), m.overviewRight(w)...)
+			// The stack before the description, which may be long (as the local one's).
+			body = append(append(m.overviewHead(w), m.ovStackLines(w, false)...), m.overviewDesc(w)...)
+			body = append(body, m.overviewRight(w)...)
 		}
 	case o.side != ovBoth:
 		body = m.overviewAlone(o.side, w)
@@ -404,6 +406,9 @@ func (m *Model) overviewHead(w int) []string {
 			add, del = add+s[0], del+s[1]
 		}
 		state = append(state, sep, headPart{"+" + itoa(add), stAdd}, headPart{" ", stDim}, headPart{"−" + itoa(del), stDel})
+		if m.stackShown() != nil {
+			state = append(state, sep, headPart{tStackThisLayer.In(m.lang), stDim})
+		}
 	}
 	made := styled(whoStyle(ov.BoardItem).Render, foldHead(whoMade(m.lang, ov.BoardItem), w-1))
 	out := styled(stTitle.Render, foldHead(oneLine(title), w-1))
