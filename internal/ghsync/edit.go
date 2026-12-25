@@ -54,7 +54,7 @@ func (s *Sender) PullRequestText(ctx context.Context, v outbox.Verified) outbox.
 		return outbox.EditSeen{Failed: &r}
 	}
 	s.saw(got.Date)
-	return outbox.EditSeen{Found: got.Found, NodeID: got.ID, State: got.State,
+	return outbox.EditSeen{Found: got.Found, NodeID: got.ID, State: got.State, BaseBranch: got.BaseBranch,
 		Title: fieldSeen(p.SetTitle, got.Title, p.BeforeTitle, p.AfterTitle),
 		Body:  fieldSeen(p.SetBody, got.Body, p.BeforeBody, p.AfterBody), At: got.Date.UTC()}
 }

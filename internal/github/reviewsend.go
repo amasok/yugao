@@ -142,7 +142,7 @@ const MaxLookThreads = 100
 const threadMarksQuery = `query ThreadMarks($o: String!, $n: String!, $number: Int!, $k: Int!) {
   viewer { id login }
   rateLimit { limit remaining resetAt cost }
-  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked headRefOid
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked headRefOid baseRefName
     viewerPending: reviews(first: 1, states: [PENDING]) { nodes { ` + pendingReviewFields + `
       pendingComments: comments(last: $k) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } }
     reviewThreads(last: $k) { nodes { comments(first: 1) { nodes { id url body createdAt author { __typename login ... on User { id } } } } } } } }
@@ -175,6 +175,7 @@ func (c *Client) ReadThreadMarks(ctx context.Context, owner, name string, number
 				State   string `json:"state"`
 				Locked  bool   `json:"locked"`
 				Head    string `json:"headRefOid"`
+				Base    string `json:"baseRefName"`
 				Pending *struct {
 					Nodes []*pendingWith `json:"nodes"`
 				} `json:"viewerPending"`
@@ -205,6 +206,7 @@ func (c *Client) ReadThreadMarks(ctx context.Context, owner, name string, number
 	}
 	pr := d.Repo.PR
 	out.Found, out.PullRequestID, out.State, out.Locked = true, pr.ID, pr.State, pr.Locked
+	out.BaseBranch = baseName(pr.Base)
 	if oidForm.MatchString(pr.Head) {
 		out.HeadOID = pr.Head
 	}

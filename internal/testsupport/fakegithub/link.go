@@ -20,6 +20,28 @@ func (p *Pulls) SetAuthor(number int, login string) {
 	}
 }
 
+// SetBase changes pull request number's base, as GitHub does when the branch under it is
+// merged or someone edits it (#367): every reading of the pull request gives it from then.
+func (p *Pulls) SetBase(number int, base string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if pr := p.pr(number); pr != nil {
+		pr.Base = base
+	}
+	if r := p.reviews[number]; r != nil && r.BaseRef != "" {
+		r.BaseRef = base
+	}
+}
+
+// baseOf is pull request pr's base's name now (its reviews' BaseRef when set, as the
+// readings of the reviews give it). The caller holds the lock.
+func (p *Pulls) baseOf(pr *PR) string {
+	if r := p.reviews[pr.Number]; r != nil && r.BaseRef != "" {
+		return r.BaseRef
+	}
+	return pr.Base
+}
+
 // SetCross makes pull request number from a fork's branch (or not).
 func (p *Pulls) SetCross(number int, cross bool) {
 	p.mu.Lock()

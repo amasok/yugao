@@ -253,6 +253,9 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 		}
 		for _, row := range r.Rows {
 			var notes []string
+			if row.BaseMoved != nil {
+				notes = append(notes, tRowBaseMoved.F(l, oneLine(row.BaseMoved.To)))
+			}
 			if row.Awaiting > 0 {
 				notes = append(notes, tRowAwaiting.F(l, row.Awaiting))
 			}

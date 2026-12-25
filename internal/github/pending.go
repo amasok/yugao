@@ -100,6 +100,7 @@ type PendingRead struct {
 	PullRequestID string
 	State         string
 	Locked        bool
+	BaseBranch    string // the name of the pull request's base ("" when not of a ref's form; #367)
 	ViewerID      string
 	HeadOID       string // the pull request's head ("" when not of an oid's form)
 	Pending       *PendingReview
@@ -113,7 +114,7 @@ const MaxLookReviews = 50
 const pendingQuery = `query PendingReview($o: String!, $n: String!, $number: Int!, $k: Int!) {
   viewer { id login }
   rateLimit { limit remaining resetAt cost }
-  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked headRefOid
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state locked headRefOid baseRefName
     viewerPending: reviews(first: 1, states: [PENDING]) { nodes { ` + pendingReviewFields + ` } }
     reviews(last: $k) { nodes { id url body state submittedAt author { __typename login ... on User { id } } } } } }
 }`
@@ -138,6 +139,7 @@ func (c *Client) ReadPending(ctx context.Context, owner, name string, number int
 				State   string `json:"state"`
 				Locked  bool   `json:"locked"`
 				Head    string `json:"headRefOid"`
+				Base    string `json:"baseRefName"`
 				Pending *struct {
 					Nodes []*pendingNode `json:"nodes"`
 				} `json:"viewerPending"`
@@ -170,6 +172,7 @@ func (c *Client) ReadPending(ctx context.Context, owner, name string, number int
 	}
 	pr := d.Repo.PR
 	out.Found, out.PullRequestID, out.State, out.Locked = true, pr.ID, pr.State, pr.Locked
+	out.BaseBranch = baseName(pr.Base)
 	if oidForm.MatchString(pr.Head) {
 		out.HeadOID = pr.Head
 	}

@@ -144,7 +144,7 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 	if ov.State == "published" {
 		unverified := ov.GH != nil && ov.GH.LinkUnverified
 		switch {
-		case m.prClosed() || unverified:
+		case m.prClosed() || unverified || ov.BaseMoved != nil: // base moved: nothing is sent, X closes (#367)
 			items := []i18n.Text{tKeyClose}
 			if unverified {
 				items = append(items, tKeyRelink)

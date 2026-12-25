@@ -640,6 +640,8 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 		return res, err
 	}
 	res.NotHanded = v.notHanded()
+	// The sync goes on over a base GitHub changed, and says so (#367, design-base.md 3 章).
+	res.BaseMoved = v.baseMoved()
 	res.PR = readmodel.FromSnapshot(plan.snap, review.PullURL(m.Owner, m.Name, plan.change.PRNumber), res.NotHanded)
 	return res, nil
 }

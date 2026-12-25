@@ -670,8 +670,8 @@ FROM outbox o WHERE o.change_id = ? ORDER BY o.created_at DESC, o.approval_id DE
 	err = tx.QueryRowContext(ctx, `SELECT `+txt("state", "16")+`, substr(CAST(review_decision AS TEXT), 1, 32),
   CASE WHEN json_valid(checks) THEN substr(CAST(json_extract(checks, '$.state') AS TEXT), 1, 32) END,
   substr(CAST(synced_at AS TEXT), 1, 64), `+txt("head_oid", "64")+`,
-  (SELECT `+txt("c.head_oid", "64")+` FROM changes c WHERE c.id = pr_snapshots.change_id)
-FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced, &c.PRHeadOID, &c.HeadOID)
+  (SELECT `+txt("c.head_oid", "64")+` FROM changes c WHERE c.id = pr_snapshots.change_id), `+txt("base_branch", "256")+`
+FROM pr_snapshots WHERE change_id = ?`, c.ID).Scan(&c.PRState, &decision, &checks, &synced, &c.PRHeadOID, &c.HeadOID, &c.PRBase)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

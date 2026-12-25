@@ -158,15 +158,50 @@ func TestPublishedRules(t *testing.T) {
 	if err := c.CheckDescribable(); err == nil {
 		t.Error("description of a published change")
 	}
-	if err := c.CheckClosable(PROpen, true); err == nil {
+	if err := c.CheckClosable(PROpen, true, false); err == nil {
 		t.Error("closed with the PR open")
 	}
 	for _, tc := range []struct {
 		st string
 		ok bool
 	}{{"CLOSED", true}, {"MERGED", true}, {PROpen, false}} {
-		if err := c.CheckClosable(tc.st, tc.ok); err != nil {
+		if err := c.CheckClosable(tc.st, tc.ok, false); err != nil {
 			t.Errorf("%s: %v", tc.st, err)
+		}
+	}
+	// GitHub changed the base (#367): closed with the pull request open, the link good.
+	if err := c.CheckClosable(PROpen, true, true); err != nil {
+		t.Errorf("base moved: %v", err)
+	}
+	if err := (&Change{State: StateClosed}).CheckClosable(PROpen, true, true); err == nil {
+		t.Error("a closed change closed again")
+	}
+}
+
+func TestRemoteBase(t *testing.T) {
+	c := Change{State: StatePublished, BaseBranch: "feat/lower"}
+	open := PRSnapshot{State: PROpen, BaseBranch: "main"}
+	if to, ok := RemoteBase(c, open, true); !ok || to != "main" {
+		t.Errorf("moved = %q %v", to, ok)
+	}
+	// Another person's pull request is an open change.
+	if to, ok := RemoteBase(Change{Role: RoleTheirs, State: StateOpen, BaseBranch: "feat/lower"}, open, true); !ok || to != "main" {
+		t.Errorf("theirs: moved = %q %v", to, ok)
+	}
+	for name, tc := range map[string]struct {
+		c    Change
+		snap PRSnapshot
+		ok   bool
+	}{
+		"same base":       {c, PRSnapshot{State: PROpen, BaseBranch: "feat/lower"}, true},
+		"no sync yet":     {c, open, false},
+		"no base read":    {c, PRSnapshot{State: PROpen}, true},
+		"merged":          {c, PRSnapshot{State: PRMerged, BaseBranch: "main"}, true},
+		"closed on GH":    {c, PRSnapshot{State: PRClosed, BaseBranch: "main"}, true},
+		"a closed change": {Change{State: StateClosed, BaseBranch: "feat/lower"}, open, true},
+	} {
+		if to, ok := RemoteBase(tc.c, tc.snap, tc.ok); ok || to != "" {
+			t.Errorf("%s: moved = %q %v", name, to, ok)
 		}
 	}
 }

@@ -110,10 +110,13 @@ var (
 	tChangeLine    = i18n.New("%s  [%s・%s]  %s → %s  %s  (未解決 %d・対応済み %d・解決 %d)", "%s  [%s, %s]  %s → %s  %s  (open %d, addressed %d, resolved %d)")
 	tChangeHead    = i18n.New("%s → %s  (%s・%s・ラウンド %d)", "%s → %s  (%s, %s, round %d)")
 	tChangeThreads = i18n.New("スレッド: 未解決 %d・対応済み %d・解決 %d", "Threads: open %d, addressed %d, resolved %d")
-	tAgentSummary  = i18n.New("エージェントのまとめ: %s", "Agent's summary: %s")
-	tCommitsHead   = i18n.New("コミット (%d):", "Commits (%d):")
-	tFilesHead     = i18n.New("ファイル (%d):", "Files (%d):")
-	tReviewAsked   = i18n.New("レビューを頼みました: %s (ラウンド %d)", "Asked for a review: %s (round %d)")
+	// The base GitHub changed (#367): what the TUI's overview says of it.
+	tChangeBaseMoved = i18n.New("⚠ GitHub で base が %s から %s に変わりました。送れません。閉じて、新しい base で始め直します (TUI の概要の X)",
+		"⚠ the base changed from %s to %s on GitHub. Nothing can be sent: close the change and start again on the new base (X on the TUI's overview)")
+	tAgentSummary = i18n.New("エージェントのまとめ: %s", "Agent's summary: %s")
+	tCommitsHead  = i18n.New("コミット (%d):", "Commits (%d):")
+	tFilesHead    = i18n.New("ファイル (%d):", "Files (%d):")
+	tReviewAsked  = i18n.New("レビューを頼みました: %s (ラウンド %d)", "Asked for a review: %s (round %d)")
 	// The request was taken as the summary of the round before, the agent's turn going on.
 	tReviewAskedLate = i18n.New("前のラウンドのまとめとして受け取りました。新しく渡された指摘があります (yugao review wait で読めます)",
 		"taken as the summary of the round before; there is new feedback for you (read it with yugao review wait)")

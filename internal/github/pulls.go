@@ -405,11 +405,13 @@ type PRText struct {
 	Title string
 	Body  string
 	Date  time.Time
+	// BaseBranch is the name of its base ("" when not of a ref's form; #367).
+	BaseBranch string
 }
 
 const prTextQuery = `query PullRequestText($o: String!, $n: String!, $number: Int!) {
   rateLimit { limit remaining resetAt cost }
-  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state merged title body } }
+  repository(owner: $o, name: $n) { pullRequest(number: $number) { id state merged title body baseRefName } }
 }`
 
 // PullRequestText reads pull request number of owner/name: its node id, state, title and
@@ -430,6 +432,7 @@ func (c *Client) PullRequestText(ctx context.Context, owner, name string, number
 				Merged bool    `json:"merged"`
 				Title  *string `json:"title"`
 				Body   *string `json:"body"`
+				Base   string  `json:"baseRefName"`
 			} `json:"pullRequest"`
 		} `json:"repository"`
 	}
@@ -449,6 +452,7 @@ func (c *Client) PullRequestText(ctx context.Context, owner, name string, number
 		return PRText{}, &APIError{Status: http.StatusOK, Message: "the pull request read is not of its form"}
 	}
 	out.Found, out.ID, out.Title, out.Body = true, pr.ID, *pr.Title, *pr.Body
+	out.BaseBranch = baseName(pr.Base)
 	switch {
 	case pr.Merged:
 		out.State = "MERGED"

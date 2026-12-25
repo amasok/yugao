@@ -240,9 +240,103 @@ func (p *sender) begin(ctx context.Context, o *outbox.Op, first bool, res *readm
 	return false, false, "", nil
 }
 
+// baseMoved is the report o ends with when the pull request j's look read (seen) is the
+// approved one (pr) with another base on GitHub now than the base of the change's signed
+// link (#367, openspec/changes/stacked-prs design-base.md 3 章): it is not sent. The store's
+// copy of the pull request is not asked: the base may have moved since the last sync, and
+// the store can be written. Called only after the look for o did not find it on GitHub
+// already (a reply that reached is recorded done, never thrown away and written again).
+//
+// Left to the checks that follow: a pull request not found or another (the target says
+// so: pullTarget for the operations with no target of their own), a thread resolved
+// already (done, not sent), a link that does not check out (the fingerprint holds it: its
+// base is not the user's to compare with), and what reached GitHub before its answer was
+// lost (reachedUnseen: the write finds it there and writes nothing).
+func (p *sender) baseMoved(j sendJob, seen outbox.Seen, pr string) (outbox.Report, bool) {
+	switch {
+	case !seen.Found || seen.PullRequestID != pr:
+		return outbox.Report{}, false
+	case j.h.doneIfResolved && seen.Resolved:
+		return outbox.Report{}, false
+	case reachedUnseen(j.v.Op(), seen):
+		return outbox.Report{}, false
+	case !linkVerified(p.linker, j.c, j.m):
+		return outbox.Report{}, false
+	}
+	return outbox.BaseCheck(j.c.BaseBranch, seen.BaseBranch)
+}
+
+// reachedUnseen reports whether o, an operation no collation looks for, was sent before
+// (outbox.Tried) and is on GitHub as seen read it: a push whose commit is the pull
+// request's head, the making of a pending review that is there. Such a one is not thrown
+// away for a base moved (design-base.md 3 章: only what was not found is): its write, which
+// finds it and changes nothing, records it done. (A review request has nothing to be found
+// by: asked again or not, nothing of the pull request differs.)
+func reachedUnseen(o outbox.Op, seen outbox.Seen) bool {
+	if !o.Tried() {
+		return false
+	}
+	switch o.Kind {
+	case outbox.KindPush:
+		return o.Respond != nil && review.ValidOID(o.Respond.HeadOID) && seen.HeadOID == o.Respond.HeadOID
+	case outbox.KindPendingReview:
+		return seen.Pending != nil
+	}
+	return false
+}
+
+// pullTarget: the approved pull request, read (LookPR). The target of the operations that
+// had none before the base was read (#367): one GitHub does not give, or another, has no
+// base to compare, and nothing goes to it. Open or not is left as it was.
+func pullTarget(_ *sender, _ context.Context, _ sendJob, seen outbox.Seen, pr string) (outbox.Report, bool, error) {
+	if !seen.Found || seen.PullRequestID != pr {
+		return outbox.Report{Outcome: outbox.Moved, Message: tPRNotRead.In(i18n.Default())}, true, nil
+	}
+	return outbox.Report{}, false, nil
+}
+
+// dropForBase ends o, whose pull request's base GitHub changed (r, outbox.BaseMoved): it
+// is thrown away, with why, and so is the rest of its approval that was never sent, in one
+// transaction (design-base.md 3 章). Not held nor failed: those keep the change from being
+// closed, and the approval is made again once the base is put right. An operation of the
+// rest that may have reached GitHub (outbox.Tried) stays, to be looked for; with its
+// approval revoked it is held, never sent.
+func (p *sender) dropForBase(ctx context.Context, o outbox.Op, r outbox.Report) (bool, string, error) {
+	now := p.now()
+	if err := p.store.Update(ctx, func(tx Tx) error {
+		ops, err := tx.OpsOfApproval(o.ApprovalID)
+		if err != nil {
+			return err
+		}
+		for _, x := range ops {
+			if x.State != outbox.Pending || (x.ID != o.ID && x.Tried()) {
+				continue
+			}
+			x.Note(r.Message)
+			if _, err := discardOp(tx, x, false, p.signer.Revoke, now); err != nil {
+				return err
+			}
+		}
+		// The approval did not end sent: told once, as one that failed is (event-feed), so
+		// that who waits for it learns it is over.
+		id, err := review.ParseChangeID(o.ChangeID)
+		if err != nil {
+			return nil // no change's operation: nothing to tell of
+		}
+		return tx.AddEvent(review.Event{Kind: review.EventApprovalFailed, Reason: review.EventFailed,
+			Approval: eventApproval(o.ApprovalKind), By: review.EventByUser, At: now, ChangeID: id})
+	}); err != nil {
+		return false, "", err
+	}
+	return false, termsafe.String(r.Message), nil
+}
+
 // finish records what came of o, and, when it is done, what its handler records of it
 // (finishFunc), in the same transaction; what the handler tells and revokes follows.
 func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *readmodel.SendResult) (bool, string, error) {
+	if r.Outcome == outbox.BaseMoved {
+		return p.dropForBase(ctx, o, r)
+	}
 	now := p.now()
 	// o is the verified row (or, held by verify, the one read): its handler, not the row's
 	// as it may have been written since, says what a done one records.
@@ -379,6 +473,9 @@ func newOpHandlers() map[opKey]opHandler {
 		return review(h)
 	}
 	look := lookWith(RespondRemote.Look)
+	// The operations with no target of their own still read their pull request, for its
+	// base (#367): none goes to a pull request whose base moved (baseMoved).
+	lookPR := lookWith(RespondRemote.LookPR)
 	return map[opKey]opHandler{
 		{outbox.ApprovalPublish, outbox.KindPush}: {send: (*sender).sendPublish, write: pushWrite},
 		{outbox.ApprovalPublish, outbox.KindCreatePR}: {send: (*sender).sendPublish, findMade: true, first: true, write: createWrite,
@@ -386,15 +483,15 @@ func newOpHandlers() map[opKey]opHandler {
 		{outbox.ApprovalPublish, outbox.KindRequest}: {send: (*sender).sendPublishRequest, write: publishRequestWrite,
 			finish: finishPublishRequest},
 
-		{outbox.ApprovalRespond, outbox.KindPush}: respond(opHandler{write: pushWrite}),
+		{outbox.ApprovalRespond, outbox.KindPush}: respond(opHandler{look: lookPR, target: pullTarget, write: pushWrite}),
 		{outbox.ApprovalRespond, outbox.KindReply}: respond(opHandler{look: look, collate: collateReply, target: replyTarget,
 			first: true, write: writeWith(RespondRemote.Reply)}),
 		{outbox.ApprovalRespond, outbox.KindComment}: respond(opHandler{look: look, collate: collateReply, target: prTarget,
 			first: true, write: writeWith(RespondRemote.Reply)}),
 		{outbox.ApprovalRespond, outbox.KindResolve}: respond(opHandler{look: look, target: resolveTarget, doneIfResolved: true,
 			write: writeWith(RespondRemote.Resolve)}),
-		{outbox.ApprovalRespond, outbox.KindRequest}:       respond(opHandler{write: writeWith(RespondRemote.RequestReviews)}),
-		{outbox.ApprovalRespond, outbox.KindPendingReview}: respond(opHandler{write: pendingWrite}),
+		{outbox.ApprovalRespond, outbox.KindRequest}:       respond(opHandler{look: lookPR, target: pullTarget, write: writeWith(RespondRemote.RequestReviews)}),
+		{outbox.ApprovalRespond, outbox.KindPendingReview}: respond(opHandler{look: lookPR, target: pullTarget, write: pendingWrite}),
 		{outbox.ApprovalRespond, outbox.KindReviewBody}: respond(opHandler{look: look, collate: collateBody, target: prTarget,
 			first: true, write: writeWith(RespondRemote.ReviewBody)}),
 
@@ -472,6 +569,11 @@ func createWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, erro
 // publishRequester is the Remote's review request of an approval to publish.
 type publishRequester interface {
 	RequestPublished(ctx context.Context, v outbox.Verified, prID string) outbox.Report
+}
+
+// linkedLooker is the Remote's reading of the signed link's pull request.
+type linkedLooker interface {
+	LookLinked(ctx context.Context, v outbox.Verified, prID string) outbox.Seen
 }
 
 // publishRequestWrite asks the reviewers of an approval to publish to review the pull

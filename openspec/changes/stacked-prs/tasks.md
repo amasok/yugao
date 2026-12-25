@@ -12,14 +12,14 @@
 
 ## 1. #367: 取り込める・送らない・抜け出せる (design-base.md 1〜3 章)
 
-- [ ] 1.1 `internal/ghsync/importer.go` の `checkRead`: base の名前の違いを断らず、`review.PRRead` に GitHub の base を入れる (自分の PR・ほかの人の PR)。`internal/app/theirs.go` の同じ照合も。ほかの違いは今のまま
-- [ ] 1.2 `internal/app/sync.go` (`syncRead`・`apply`): 取り込みを進め、`pr_snapshots.base_branch` に書く。`internal/domain/review` に、snapshot と変更から「base が変わった」を引く関数 (`RemoteBase`)。列は足さない
-- [ ] 1.3 送る直前: `internal/domain/outbox/respond.go` の `Seen` に base の名前、その問い合わせ (`internal/github/respond.go`・`review.go`・`text.go`・`reviewers.go` の look)、照合 (`internal/app/respond_send.go`・`review_send.go`・`edit.go`・`sender.go`。push も)。違えば送らず、同じ承認の残りの操作と一緒に `discarded` にして、わけを残す (merge の `MergeCheck` の「変わった」も、base の違いなら同じ)
-- [ ] 1.4 準備で断る: `PrepareRespond`・`PrepareReview`・`PrepareEdit`・`PrepareMerge` と依頼の準備の初め
-- [ ] 1.5 抜け出す: `internal/domain/review` の `CheckClosable` に「base が変わった」、`internal/tui/github.go` の `X` の条件と確かめの文。結び直す (`B`) は変えない
-- [ ] 1.6 読む型: `readmodel` の変更の型に `BaseMoved {From, To}`。`internal/cli/status.go`・`review.go`、`internal/mcpserver/tools.go` (`get_status`・`get_review`)。`docs/cli.md`・`docs/mcp.md` (日英)
-- [ ] 1.7 TUI: 概要の GitHub の欄 (`overview.go` の `overviewLines`)、一覧の行 (`dash.go` の `tallLines`・`dashColumns`)、取り込みの結果の 1 行
-- [ ] 1.8 テスト: design-base.md 6 章の初めの 2 項目。偽の GitHub に「PR の base を変える」操作と、look が base を返すこと
+- [x] 1.1 `internal/ghsync/importer.go` の `checkRead`: base の名前の違いを断らず、`review.PRRead` に GitHub の base を入れる (自分の PR・ほかの人の PR)。`internal/app/theirs.go` の同じ照合も。ほかの違いは今のまま
+- [x] 1.2 `internal/app/sync.go` (`syncRead`・`apply`): 取り込みを進め、`pr_snapshots.base_branch` に書く。`internal/domain/review` に、snapshot と変更から「base が変わった」を引く関数 (`RemoteBase`)。列は足さない
+- [x] 1.3 送る直前: `internal/domain/outbox/respond.go` の `Seen` に base の名前、その問い合わせ (`internal/github/respond.go`・`review.go`・`text.go`・`reviewers.go` の look)、照合 (`internal/app/respond_send.go`・`review_send.go`・`edit.go`・`sender.go`。push も)。違えば送らず、同じ承認の残りの操作と一緒に `discarded` にして、わけを残す (merge の `MergeCheck` の「変わった」も、base の違いなら同じ)
+- [x] 1.4 準備で断る: `PrepareRespond`・`PrepareReview`・`PrepareEdit`・`PrepareMerge` と依頼の準備の初め
+- [x] 1.5 抜け出す: `internal/domain/review` の `CheckClosable` に「base が変わった」、`internal/tui/github.go` の `X` の条件と確かめの文。結び直す (`B`) は変えない
+- [x] 1.6 読む型: `readmodel` の変更の型に `BaseMoved {From, To}`。`internal/cli/status.go`・`review.go`、`internal/mcpserver/tools.go` (`get_status`・`get_review`)。`docs/cli.md`・`docs/mcp.md` (日英)
+- [x] 1.7 TUI: 概要の GitHub の欄 (`overview.go` の `overviewLines`)、一覧の行 (`dash.go` の `tallLines`・`dashColumns`)、取り込みの結果の 1 行
+- [x] 1.8 テスト: design-base.md 6 章の初めの 2 項目。偽の GitHub に「PR の base を変える」操作と、look が base を返すこと
 
 終わり: 取り込み・閉じる・閉じたあと新しい base で始め直す、が GitHub で base を戻さずにできる (結び直しは段 2 の `b`)。取り込みのあとに base が変わっても、承認済みの操作が送られない。1.3 の照合を種類ごとに外すとテストが落ちる (`/mutation`)。
 
