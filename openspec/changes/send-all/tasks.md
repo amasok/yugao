@@ -30,9 +30,9 @@
 
 ## 3. 送る順と独立した保留 (design-approve.md 4.1・4.2。中)
 
-- [ ] 3.1 `internal/domain/outbox/order.go`: 順・待つ相手・`NextOf` (今回は飛ばす集合を取る)。`outbox.Next` を使う所を置き換えて消す
-- [ ] 3.2 `internal/app/sender.go`: `drain` を変更ごとに選ぶ形へ。待つものを保留にする。API の不通・認証・回数の制限は全部を、git の不通は push を待つものだけを止める。上限を件数に合わせる
-- [ ] 3.3 テスト: design-approve.md 6 章の「送り出し」
+- [x] 3.1 `internal/domain/outbox/order.go`: 順・待つ相手・`NextOf` (今回は飛ばす集合を取る)。`outbox.Next` を使う所を置き換えて消す
+- [x] 3.2 `internal/app/sender.go`: `drain` を変更ごとに選ぶ形へ。待つものを保留にする。API の不通・認証・回数の制限は全部を、git の不通は push を待つものだけを止める。上限を件数に合わせる
+- [x] 3.3 テスト: design-approve.md 6 章の「送り出し」
 
 終わり: 返信の 1 つが断られても、ほかの返信と題と本文は届く。落ちて起動し直しても 1 つずつ。
 

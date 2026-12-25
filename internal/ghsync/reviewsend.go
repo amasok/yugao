@@ -73,7 +73,7 @@ func (s *Sender) SubmitReview(ctx context.Context, v outbox.Verified) outbox.Rep
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(made.Date)
 	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{NodeID: made.ID,
@@ -109,7 +109,7 @@ func (s *Sender) AddReviewThread(ctx context.Context, v outbox.Verified) outbox.
 	s.wroteNow()
 	if err != nil {
 		s.forget(err)
-		return writeReport(err)
+		return sentReport(err)
 	}
 	s.saw(made.Date)
 	at := made.CreatedAt

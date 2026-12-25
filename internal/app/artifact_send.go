@@ -442,9 +442,16 @@ func (p *sender) sendArtifact(ctx context.Context, j sendJob) (bool, string, err
 	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
 		return done, msg, err
 	}
+	moved, stop, err := p.pushMoved(ctx, j)
+	if err != nil {
+		return false, "", err
+	}
 	var r ArtifactRemote = p.remote
 	if rep, decided := outbox.ArtifactCheck(*ap, o.Viewer, r.LookArtifact(ctx, v)); decided {
 		return p.finish(ctx, o, rep, res)
+	}
+	if stop {
+		return p.finish(ctx, o, moved, res)
 	}
 	return p.sendNow(ctx, j, o)
 }

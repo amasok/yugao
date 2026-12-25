@@ -131,7 +131,7 @@ func TestSendHoldsPushOffGitHubBase(t *testing.T) {
 	if r.Sent != 0 || !strings.Contains(r.Stopped, i18n.Message(i18n.Default(), ErrBaseNotOnGitHub)) {
 		t.Errorf("send = %+v", r)
 	}
-	if got := f.states(t); got != "held,pending" {
+	if got := f.states(t); got != "held,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if f.remote.writes() != 0 {
@@ -155,7 +155,7 @@ func TestSendTellsTheAccountBeforeTheBase(t *testing.T) {
 	if r.Sent != 0 || r.Stopped != viewerChanged("me", "other") {
 		t.Errorf("send = %+v", r)
 	}
-	if got := f.states(t); got != "held,pending" {
+	if got := f.states(t); got != "held,held" {
 		t.Errorf("ops = %s", got)
 	}
 	if n := f.remote.calls["CommitExists"]; n != asked || f.remote.writes() != 0 {

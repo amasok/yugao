@@ -3,6 +3,7 @@ package outbox
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -125,19 +126,38 @@ func TestMergeOf(t *testing.T) {
 // goes before all of them.
 func TestNextOfDeletions(t *testing.T) {
 	t.Parallel()
-	del := func(seq int, s State) Op { return Op{Seq: seq, Kind: KindDeleteBranch, State: s} }
+	op := func(seq int, k Kind, s State) Op {
+		return Op{ID: fmt.Sprint(seq), ApprovalID: "apv_1", ApprovalKind: ApprovalMerge, Seq: seq, Kind: k, State: s}
+	}
+	merge := func(s State) Op { return op(1, KindMerge, s) }
+	del := func(seq int, s State) Op { return op(seq, KindDeleteBranch, s) }
 	for name, tt := range map[string]struct {
 		ops  []Op
-		want int
+		want int // 0: none
 	}{
-		"the merge first":       {[]Op{del(3, Pending), del(2, Pending), {Seq: 1, Kind: KindMerge, State: Failed}}, 1},
-		"in order":              {[]Op{{Seq: 1, Kind: KindMerge, State: Done}, del(3, Pending), del(2, Pending)}, 2},
-		"past one failed":       {[]Op{{Seq: 1, Kind: KindMerge, State: Done}, del(2, Failed), del(3, Pending)}, 3},
+		"the merge first":       {[]Op{del(3, Pending), del(2, Pending), merge(Pending)}, 1},
+		"the merge failed":      {[]Op{del(3, Pending), del(2, Pending), merge(Failed)}, 0},
+		"GitHub is at it":       {[]Op{merge(Waiting), del(2, Pending)}, 0},
+		"in order":              {[]Op{merge(Done), del(3, Pending), del(2, Pending)}, 2},
+		"past one failed":       {[]Op{merge(Done), del(2, Failed), del(3, Pending)}, 3},
 		"past one held, before": {[]Op{del(3, Pending), del(2, Held)}, 3},
-		"all failed":            {[]Op{del(3, Failed), del(2, Failed)}, 2},
+		"all failed":            {[]Op{del(3, Failed), del(2, Failed)}, 0},
 	} {
-		if n := Next(tt.ops); n == nil || n.Seq != tt.want {
-			t.Errorf("%s: %+v", name, n)
+		n, blocked := NextOf(tt.ops, nil)
+		got := 0
+		if n != nil {
+			got = n.Seq
 		}
+		if got != tt.want {
+			t.Errorf("%s: %d, want %d", name, got, tt.want)
+		}
+		// None is held behind another: they wait as they did.
+		if len(blocked) > 0 {
+			t.Errorf("%s: blocked %+v", name, blocked)
+		}
+	}
+	// One tried already keeps the later ones of the approval back for this send.
+	if n, _ := NextOf([]Op{merge(Done), del(2, Pending), del(3, Pending)}, map[string]bool{"2": true}); n != nil {
+		t.Errorf("past one tried again later: %+v", n)
 	}
 }
