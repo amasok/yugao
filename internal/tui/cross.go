@@ -78,6 +78,9 @@ type CrossOptions struct {
 	// itself ([agent] auto_request, wire.CrossServices.AutoRequest; nil: the preview says
 	// nothing of it), with Watches.
 	AutoRequest func() bool
+	// OpenCommand is the user's command the overview's O runs ([open] command, opencmd.go;
+	// nil: none): the view waits for its end, and gives it to the screens that have none.
+	OpenCommand *OpenCommand
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// StartPlanned builds the screen of the registered repository name to start the
@@ -587,7 +590,7 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn(), c.openWait()}
 	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
@@ -830,6 +833,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editorClosedMsg:
 		c.editorOpen = false
 		return c.updateMsg(msg.msg)
+	case openDoneMsg:
+		c.gotOpenDone(msg)
+		return c, c.openWait()
 	case prevMsg:
 		return c, c.gotPeek(msg)
 	case peekTickMsg:

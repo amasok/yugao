@@ -68,6 +68,8 @@ MCP に登録・検索・取ってくる道具を持たず、ほかのリポジ�
 | `watch` | 出さない | `list_events`・`get_status` |
 | `openspec` | 出さない | `get_openspec` |
 
+利用者の設定 `[open] command` のコマンド (TUI の概要の `O`。[tui.md](tui.md#自分のコマンドに-pr-を渡す-o)) を動かす道具も、その設定を読む・変える道具もありません。`open_in_tui` で概要を開かせても動きません。
+
 動いている TUI を閉じる道具はありません (人か起動の道具が `yugao tui quit` を使います。[cli.md](cli.md#tui-quit-動いている-tui-を書きかけが無ければ閉じる))。
 
 出す組は、`yugao mcp` のフラグ `--tools` か、設定ファイルの `[mcp] tools` で選びます。

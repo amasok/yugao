@@ -201,7 +201,7 @@ No answer comes when no agent watches the talks. When the panel says "No agent i
 | store copies | `<repository>/.git/yugao/backups/yugao-v<version>-<time>-<random>.db` | Copies made before migrating the store format |
 | sending lock | `<repository>/.git/yugao/send.lock` | So that only one process sends at a time |
 | other people's PRs | refs `refs/yugao/pr/<number>/` (see them with `git for-each-ref refs/yugao/`) | The fetched head and base, and previous heads (`keep/`) |
-| settings | `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`) | `[ui] theme`, `[ui] editor`, `[review] reviewers`, `[review] send`, `[review] approve_proposal`, `[store] migrate`, `[merge] cleanup`, `[agent] auto_request` |
+| settings | `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`) | `[ui] theme`, `[ui] editor`, `[review] reviewers`, `[review] send`, `[review] approve_proposal`, `[store] migrate`, `[open] command`, `[merge] cleanup`, `[agent] auto_request` |
 | cross-repository screen registrations | `$XDG_CONFIG_HOME/yugao/folders.toml` | Folders, and the names and `owner/name` of the repositories directly under them |
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
@@ -246,6 +246,17 @@ Why `[store] migrate = "auto"` ([Migrating automatically on opening](tui.md#migr
 - "this build is not a release": it has no effect in a yugao made with `go install` or `go build`. Use a release binary (Homebrew, the release page).
 - Someone else can write `config.toml`, it is inside a repository, or it has a mistake: make it `chmod 600`, put it outside the repositories, fix the mistake. When a repository's name is shown in parentheses, the places of that registration cannot be checked (look at its row with `R`).
 - A row that is not migrated with nothing said has its reason on its row in the repositories screen (`R`): "a bare repository is not migrated by itself", "a copy made before (version n) is there, so it is not migrated by itself", "not migrated by itself: …". When started pointing at a place (`yugao tui acme/api#42` and the like), nothing is migrated in that run.
+
+### `O` does nothing, or "[open] command is not used" is shown
+
+`O` on the overview ([Handing the pull request to your own command](tui.md#handing-the-pull-request-to-your-own-command-o)) works only while the setting `[open] command` is used.
+
+- Nothing happens: there is no setting (`[open]` has no `command`, or an empty array). It does not work on screens other than the overview (tab `1`) nor on the dashboard's rows. Reopen yugao after changing the settings.
+- "[open] command is not used: …": why follows. Others can write `config.toml`, it is inside a repository (where a link leads counts too), or its links cannot be followed → `chmod 600`, keep it outside any repository. "there is no {target}", "there is an unknown mark …", "the first must be a name looked up in PATH or an absolute path" and the like are mistakes in how it is written ([how to write it](tui.md#handing-the-pull-request-to-your-own-command-o)). "config.toml has a mistake" is a mistake in another setting.
+- "no pull request yet": the change has no pull request yet. "the pull request's repository (owner/name) is not known: nothing was run": the repository is not registered (opened as one repository's screen only), or its registration has no `owner/name`. Open it from the dashboard.
+- "… was not found": the program is not in the `PATH` yugao was started with (one found through a relative element of `PATH` is not run). An absolute path can be written instead.
+- "… is still running; no longer waiting for it": it did not end in 60 seconds. The command is not stopped: stop it yourself if you do not want it.
+- "… failed (exit n, …)": the command ended with something other than 0. What follows is the first line it wrote to its standard error. No terminal is handed over, so tools that use the screen do not work.
 
 ### Recreating the approval key
 

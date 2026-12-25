@@ -126,6 +126,8 @@ func TestKeysTakenAreInHelp2(t *testing.T) {
 	t.Parallel()
 	funcs := parseTUIFuncs(t)
 	m := &Model{lang: i18n.Ja}
+	// (with [open] command used: the overview's O is listed only then, opencmd.go)
+	m.opt.OpenCommand = NewOpenCommand("tool", true, func(string, int) OpenResult { return OpenResult{} })
 	collect := func(fn string) map[string]bool {
 		fd := funcs[fn]
 		if len(fd) != 1 {

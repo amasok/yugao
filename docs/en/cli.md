@@ -626,6 +626,8 @@ Exit codes: 0 when no store of an older version is left at the end (also when th
 
 ## Pulling in from GitHub
 
+The CLI has no command to run the command of the user's setting `[open] command` (`O` on the TUI's overview; [tui.md](tui.md#handing-the-pull-request-to-your-own-command-o)), nor to read or change that setting (opening the overview with `yugao tui open` does not run it).
+
 The CLI has no command to pull in from GitHub, because in sbx the CLI runs inside the sandbox, which has no token. Pulling in is done by the TUI and MCP's `sync_reviews` ([mcp.md](mcp.md#sync_reviews)).
 
 The fields added to the `--json` output after a PR is opened (`external` and `github` on comments, `origin`, `github` and `reply_draft` on threads, `pr` on `review show`) are the same as in MCP ([mcp.md](mcp.md#fields-added-after-opening-a-pr)).

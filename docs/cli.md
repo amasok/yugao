@@ -626,6 +626,8 @@ acme/notes       移せません: bare は worktree を選んで TUI から移�
 
 ## GitHub の取り込み
 
+CLI には、利用者の設定 `[open] command` のコマンド (TUI の概要の `O`。[tui.md](tui.md#自分のコマンドに-pr-を渡す-o)) を動かすコマンドも、その設定を読む・変えるコマンドもありません (`yugao tui open` で概要を開いても動きません)。
+
 CLI には GitHub を取り込むコマンドはありません。sbx では CLI が sandbox の中で動き、トークンがないためです。取り込みは TUI と MCP の `sync_reviews` ([mcp.md](mcp.md#sync_reviews)) で行います。
 
 `--json` の出力に PR を出したあとに足した欄 (コメントの `external`・`github`、スレッドの `origin`・`github`・`reply_draft`、`review show` の `pr`) は、MCP と同じです ([mcp.md](mcp.md#pr-を出したあとに足した欄))。
