@@ -237,7 +237,7 @@ Tab `3`, or `d` on the overview.
 | Key | What it does |
 |---|---|
 | `V` | select a range of lines |
-| `c` | comment on the line |
+| `c` | comment on the line (on another's PR: a line draft to send to GitHub) |
 | `C` | comment on the whole change |
 | `enter` | thread / open folded file |
 | `esc` | drop range |
@@ -256,7 +256,7 @@ Tab `3`, or `d` on the overview.
 | `a`, `e`, `x` | accept, edit, drop its proposal (none: e edits the draft) |
 | `tab` | switch proposal |
 | `X` | resolve / reopen |
-| `i` | write on this line (pane A shown, off threads) |
+| `i` | on a line of another's PR: start a question only thread to ask the agent (never sent to GitHub); on your own: write on this line (pane A shown) |
 | `a`, `e`, `x` | accept, edit, drop the pane's proposal |
 | `m` | drawn / raw |
 | `H`, `esc` | back to sending (from there) |

@@ -21,6 +21,7 @@ var (
 	tInputNotOpen       = i18n.New("この変更は開いていないので、書けません", "this change is not open, so nothing can be written")
 	tInputDraftWhole    = i18n.New("GitHub に送る行の下書きは、PR の全体の差分で書きます", "a line draft to send to GitHub is written on the PR's whole diff")
 	tInputDraftHead     = i18n.New("GitHub に送る行のコメントの下書き (S で承認するまで送りません)", "a draft of a line comment to send to GitHub (not sent until approved on S)")
+	tInputQuestion      = i18n.New("%s ・ %s ・ あなた", "%s · %s · you") // (tQuestionOnly, the place)
 	tInputHeader        = i18n.New("コメントを書く (Markdown のまま保存します)", "write a comment (saved as Markdown)")
 	tInputWhere         = i18n.New("コメントを書く", "write a comment")
 	tInputLocal         = i18n.New("ローカルのやりとり (GitHub には送りません)", "local discussion (not sent to GitHub)")
