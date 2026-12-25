@@ -18,7 +18,7 @@ var keysBeforeHints2 = []struct {
 	keys string
 }{
 	{"list", &listView{}, "esc 横断に戻る  enter 開く  N PR から始める  O ほかの人の PR  r 取り込む  / 絞り込み  ctrl+r 読み直す  q 終わる"},
-	{"overview, published", newOverviewView(), "S 返信を送る  M merge  E 題と本文の書き換え  s 渡す  j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  c 貼る 1 行を写す  d 差分  t コメント  C 全体のコメント  F 早送り  o PR を開く  B 結び直す  X 閉じる"},
+	{"overview, published", newOverviewView(), "S 送るもの  M merge  E 題と本文を直す  s 渡す  j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  c 貼る 1 行を写す  d 差分  t コメント  C 全体のコメント  F 早送り  o PR を開く  B 結び直す  X 閉じる"},
 	{"overview, open", newOverviewView(), "P 承認し直す  r もう一度  x 捨てる  P PR を出す  T 取り戻す  s エージェントに渡す  B PR を結ぶ  F 新しい push を取ってくる  m 整形 / 生  j/k スクロール  @ agent に頼む"},
 	{"openspec", &openspecTab{}, "j/k 動く  enter 開く  tab 木・中身  m 原文  d 差分へ  esc 戻る"},
 	{"publish", &pubView{}, "y 承認して送る  e 題と本文を直す  D draft  t Asana  r レビュアー  a 足す  d 未レビューの差分  m 整形 / 生  j/k スクロール  esc やめる"},
@@ -107,6 +107,8 @@ var keyRoots2 = []struct {
 	{"sendAllView.key", &sendAllView{}, nil},
 	{"editView.key", &editView{}, nil},
 	{"linkView.key", &linkView{}, nil},
+	{"linkPickView.key", &linkPickView{}, nil},
+	{"linkedView.key", &linkedView{}, nil},
 	{"mergeView.key", &mergeView{}, nil},
 	{"ffView.key", &ffView{}, nil},
 	{"groupView.key", &groupView{}, nil},

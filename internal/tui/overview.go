@@ -340,6 +340,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
+	if a := m.autoLinkLines(w); len(a) > 0 {
+		body = append(a, body...)
+	}
 	for i := range body {
 		body[i] = strings.ReplaceAll(body[i], nbsp, " ") // (keepWords': the lines are folded)
 	}
@@ -917,21 +920,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 			}
 			return m.fetchTheirs(ov.ID)
 		case "S":
-			// The review to send (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
-			switch {
-			case m.opt.Publish == nil:
-				return nil
-			case ov.State != "open":
-				m.setStatus(tNotOpen.In(m.lang))
-				return nil
-			case m.unfinishedOutbox() && !m.stuck():
-				m.setStatus(tOvSending.In(m.lang))
-				return nil
-			case ov.Turn == "agent":
-				return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-					func(m *Model) tea.Cmd { return m.prepareReview(m.stuck(), "") })
-			}
-			return m.prepareReview(m.stuck(), "")
+			return m.sendTheirs()
 		case "r", "x", "o":
 			if cmd, ok := m.publishOverviewKey(s); ok {
 				return cmd

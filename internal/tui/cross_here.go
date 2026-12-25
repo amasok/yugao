@@ -141,7 +141,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	case req.plan != nil:
 		cmds = append(cmds, in.startPlannedOn(req.plan.Head, req.planBase, req.planLower))
 	case req.mine > 0:
-		cmds = append(cmds, in.startMine(req.mine, req.head, req.base, req.expect))
+		cmds = append(cmds, in.startMine(req.startMine()))
 	}
 	return c.wrapHere(tea.Batch(cmds...))
 }

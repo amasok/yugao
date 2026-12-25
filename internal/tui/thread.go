@@ -464,6 +464,9 @@ func myDraft(th readmodel.Thread) *readmodel.Comment {
 
 func (tv *threadView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(tv.thread)
+	if cmd, ok := m.sendKey(s, sendThreadKey+tv.thread); ok {
+		return cmd
+	}
 	switch s {
 	case "q", "esc":
 		m.pop()

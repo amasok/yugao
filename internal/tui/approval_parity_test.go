@@ -92,7 +92,7 @@ func TestApprovalShowMatchesTheRespondScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
+	r.waitFor("送るもの ─ octo/hello #1")
 	r.waitFor("[//]: # (secret)")
 
 	a := approvalOf(t, f)
@@ -102,7 +102,7 @@ func TestApprovalShowMatchesTheRespondScreen(t *testing.T) {
 		t.Fatalf("reply = %+v, screen %+v", reply, s)
 	}
 	screen := r.screen()
-	for _, w := range []string{reply.Label.String(), "3 にしました", "[//]: # (secret)", "◆ agent の提案から", "octo/hello PR #1"} {
+	for _, w := range []string{reply.Label.String(), "3 にしました", "[//]: # (secret)", "◆ agent:mcp:claude-code が書いた", "octo/hello #1"} {
 		if !strings.Contains(screen, w) {
 			t.Errorf("the TUI's screen lacks %q:\n%s", w, screen)
 		}

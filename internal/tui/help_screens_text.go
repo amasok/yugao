@@ -56,14 +56,14 @@ var (
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
-		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)  R 参照 (外のキーと値)  @ agent に頼む\n"+
+		"            B 既にある PR を選んでつなぐ・自動でつないだ PR を見て外す  R 参照 (外のキーと値)  @ agent に頼む\n"+
 		"            c 題と本文を行の番号つきで開き、その行について agent と話す (PR を出す前)\n"+
 		"            < > 左右の幅 (5％ ずつ)  = 元の幅  z 両方 / 説明だけ / 右だけ\n"+
 		"            P・s・S agent の番なら、確かめて取り戻してから進む (PR を出したあと・ほかの人の PR も)\n"+
 		" PR を出した変更  enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
-		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)\n"+
+		"            S 送るもの (push・題と本文・返信・解決・依頼・artifact を 1 画面で。P でも開く)  M merge (条件がそろったとき)\n"+
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
-		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
+		"            E 題と本文を直す (案があれば、送るもののその行へ)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
 		"            b base を合わせる (GitHub で変わったとき。ほかの人の PR も)・積み直す (下の段が変わったとき)・変える (PR の前)\n"+
 		"            a PR の artifacts (GitHub に付いた文書) を読む・agent に渡す (ほかの人の PR も)\n"+
@@ -71,14 +71,14 @@ var (
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
-			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
+			"            B choose a PR to link; see or undo an automatic link  R refs (outside keys)  @ ask the agent\n"+
 			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
 			"            < > split by 5 points  = reset  z both / description / right\n"+
 			"            P, s, S on the agent's turn: ask, take it back, go on (with a PR, others' PRs too)\n"+
 			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
-			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
+			"            S to send (push, title/body, replies, requests, artifacts on one screen; P too)  M merge (when it may)\n"+
 			"            o open the PR  X close the change (PR closed)\n"+
-			"            E rewrite title and body (check, approve; held/failed: again)\n"+
+			"            E edit the title and body (a proposal: its row)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
 			"            b align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR)\n"+
 			"            a the PR's artifacts (documents on GitHub): read, hand to the agent\n"+
@@ -104,8 +104,8 @@ var (
 
 	tFFHelp = i18n.New(" 早送り     y 取り込む  esc やめる", " Fast-forward  y take in  esc cancel")
 
-	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  esc 戻る",
-		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  esc back")
+	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  B PR を選ぶ (開けないとき)  esc 戻る",
+		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  B choose a PR (when it cannot open)  esc back")
 
 	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  @ agent に頼む  d 差分  esc やめる",
 		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  @ ask an agent  d diff  esc cancel")

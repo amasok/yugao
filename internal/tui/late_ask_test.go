@@ -21,7 +21,6 @@ import (
 // lateMsgs are the answers asked for at the place m is at.
 func lateMsgs(m *Model) map[string]tea.Msg {
 	return map[string]tea.Msg{
-		"link":     findLinkMsg{Reply: late.Of(m.spot(), app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}})},
 		"start":    candidatesMsg{Reply: late.Of(m.spot(), []review.OpenPR{{Number: 12, Title: "t"}})},
 		"settings": theirsSettingsMsg{Reply: late.Of(m.spot(), theirsSettings{number: 12, shown: []string{"core.hooksPath"}})},
 	}
@@ -31,7 +30,7 @@ func lateMsgs(m *Model) map[string]tea.Msg {
 // typed is a letter. It comes once the typing ended.
 func TestLateAskWaitsForTyping(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"link", "start", "settings"} {
+	for _, name := range []string{"start", "settings"} {
 		m, _ := keysInput(t, i18n.Ja, nil)
 		m.Update(lateMsgs(m)[name])
 		press(m, "y")
@@ -96,7 +95,7 @@ func TestLateAskDropped(t *testing.T) {
 	} {
 		m := diffModel([]readmodel.DiffFile{sampleFile()})
 		press(m, "/")
-		m.Update(lateMsgs(m)["link"])
+		m.Update(lateMsgs(m)["start"])
 		leave(m)
 		press(m, "esc")
 		m.Update(tickMsg{})
@@ -121,21 +120,21 @@ func TestLateAskLeftBeforeItCame(t *testing.T) {
 			if typed {
 				press(m, "/")
 			}
-			m.Update(findLinkMsg{Reply: late.Of(at, app.LinkCandidate{})})
+			m.Update(findLinkMsg{Reply: late.Of(at, oneChoice())})
 			m.Update(candidatesMsg{Reply: late.Of(at, []review.OpenPR{{Number: 1}})})
 			m.Update(theirsSettingsMsg{Reply: late.Of(at, theirsSettings{shown: []string{"x"}})})
 			m.Update(othersReadMsg{Reply: late.Of(at, readmodel.Others{PRs: []readmodel.OtherPR{{Number: 1}}})})
 			if typed {
 				press(m, "esc")
 			}
-			if m.confirm != nil || m.others != nil || m.late != nil {
+			if m.confirm != nil || m.others != nil || m.late != nil || onTop[*linkPickView](m) {
 				t.Errorf("typed %v, %s: asked", typed, name)
 			}
 		}
 	}
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	press(m, "/")
-	m.Update(findLinkMsg{err: errors.New("offline"), Reply: late.Of(m.spot(), app.LinkCandidate{})})
+	m.Update(findLinkMsg{err: errors.New("offline"), Reply: late.Of(m.spot(), app.LinkChoices{})})
 	if !m.isErr || m.late != nil {
 		t.Error("the error waited")
 	}
@@ -193,7 +192,7 @@ func TestLateAskWaitsForOwnQuestion(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	yes := 0
 	m.ask("own (y/N)", func() tea.Cmd { yes++; return nil })
-	m.Update(lateMsgs(m)["link"])
+	m.Update(lateMsgs(m)["start"])
 	press(m, "y")
 	if yes != 1 || m.confirm == nil || !m.confirm.late {
 		t.Errorf("yes %d, then %+v", yes, m.confirm)
@@ -236,7 +235,7 @@ func TestLateAskWaitsWithoutTheView(t *testing.T) {
 		if yes != 2 {
 			t.Errorf("typed %v: the user's own question waited", typed)
 		}
-		m.Update(lateMsgs(m)["link"])
+		m.Update(lateMsgs(m)["start"])
 		press(m, "n")
 		if m.confirm != nil {
 			t.Errorf("typed %v: n waited", typed)
@@ -340,7 +339,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 			c.Update(keyMsg("/"))
 		}
 		k.add(time.Minute)
-		giveInner(c, lateMsgs(m)["link"])
+		giveInner(c, lateMsgs(m)["start"])
 		if typed {
 			c.Update(keyMsg("y"))
 			k.add(time.Minute)
@@ -364,7 +363,7 @@ func TestLateAskTakesNoYForASecond(t *testing.T) {
 	// The user's own, right after a late one was declined.
 	c, _, _, m, _ := innerInput(t, settings.InputPreview)
 	m.input = nil
-	giveInner(c, lateMsgs(m)["link"])
+	giveInner(c, lateMsgs(m)["start"])
 	c.Update(keyMsg("n"))
 	c.Update(keyMsg("X"))
 	if m.confirm == nil {

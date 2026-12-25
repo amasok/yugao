@@ -402,17 +402,19 @@ func respondWithReviewers(t *testing.T, f *pubFixture, r *run, proposals ...stri
 		d.Requested = []string{"bob"}
 	})
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
-	r.waitFor("レビューを頼む (")
+	r.waitFor("送るもの ─ octo/hello #1")
+	r.waitFor("依頼      @")
 }
 
+// sendRowOf is the row that asks name on the list of what to send, and the line under it
+// ("": there is none).
 func sendRowOf(screen, name string) string {
-	rows, _ := section(screen)
-	for _, l := range rows {
-		t := strings.TrimLeft(l, " ▌")
-		t = strings.TrimPrefix(strings.TrimPrefix(t, "[✓]"), "[ ]")
-		if f := strings.Fields(t); len(f) > 0 && f[0] == name {
-			return l
+	lines := strings.Split(screen, "\n")
+	for i, l := range lines {
+		l, _, _ = strings.Cut(strings.TrimPrefix(l, "│"), "│")
+		if _, who, ok := strings.Cut(l, "依頼      @"); ok && strings.HasPrefix(who+" ", name+" ") {
+			under, _, _ := strings.Cut(strings.TrimPrefix(lines[min(i+1, len(lines)-1)], "│"), "│")
+			return l + "\n" + under
 		}
 	}
 	return ""
@@ -437,17 +439,11 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 		t.Errorf("carol (settings): %q\n%s", l, s)
 	}
 	// Onto bob, space: nothing changes.
-	rows, cur := section(s)
-	_ = cur
-	to := slices.IndexFunc(rows, func(l string) bool { return rowName(l) == "bob" })
-	if to < 0 {
-		t.Fatalf("no bob:\n%s", s)
-	}
 	// The cursor starts on the first row of the screen: go down to bob, a row at a time
 	// (each j once the screen shows the one before: a busy machine draws late).
 	for i := 0; ; i++ {
 		s := r.screen()
-		if rs, c := section(s); c >= 0 && rowName(rs[c]) == "bob" {
+		if strings.HasPrefix(sendRowOf(s, "bob"), "▌") {
 			break
 		}
 		if i == 40 {
@@ -467,7 +463,7 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	r.typeText("bob")
 	r.key("enter")
 	r.settle()
-	r.waitUntil("said", screenWait, func(s string) bool { return strings.Count(s, "頼み済みです: bob") >= 1 })
+	r.waitUntil("said under the input", screenWait, func(s string) bool { return strings.Contains(s, "\n   頼み済みです") })
 	r.key("esc")
 	r.settle()
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
@@ -479,10 +475,10 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	r.key("enter")
 	r.waitFor("足しました: octo/core")
 	r.waitUntil("team row", screenWait, func(s string) bool {
-		return strings.Contains(sendRowOf(s, "octo/core"), "[✓]") && strings.Contains(sendRowOf(s, "octo/core"), "チーム")
+		return strings.Contains(sendRowOf(s, "octo/core"), "[✓]")
 	})
-	r.key("y")
-	r.waitFor("返信を送りました")
+	r.yAgain()
+	r.waitFor("件を送りました")
 	ws := f.waitWrites(t, 1)
 	if len(ws) != 1 {
 		t.Fatalf("requests = %+v (writes %+v)", ws, f.pulls.Writes())
@@ -515,26 +511,12 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 	r.key("ctrl+r")
 	r.waitFor("取り込みました")
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
-	r.waitFor("レビューを頼む (")
-	// Put every row out.
-	for i := 0; i < 5; i++ {
-		s := r.screen()
-		rows, _ := section(s)
-		any := false
-		for _, l := range rows {
-			if strings.Contains(l, "[✓]") {
-				any = true
-			}
-		}
-		if !any {
-			break
-		}
-		r.key("space", "j")
-		r.settle()
-	}
-	r.key("y")
-	r.waitFor("送るものがありません")
+	r.waitFor("送るもの ─ octo/hello #1")
+	r.waitFor("y 2 件を承認して送る")
+	r.key("-") // every row out
+	r.waitFor("y 0 件を承認して送る")
+	r.yAgain()
+	r.waitFor("選んだものがありません")
 	if ws := f.pulls.Writes(); len(ws) != 0 {
 		t.Errorf("writes = %+v", ws)
 	}

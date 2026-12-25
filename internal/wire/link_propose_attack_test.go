@@ -402,11 +402,11 @@ func TestAttackLinkProposalBeforeApproval(t *testing.T) {
 	// the user's reading is left alone here.
 
 	// L links the change: the proposal goes.
-	cand, err := f.s.Sync.FindLink(ctx, user, f.change)
-	if err != nil || cand.PR.Number != 3 {
-		t.Fatalf("FindLink = %+v, %v", cand, err)
+	found, err := f.s.Sync.FindLink(ctx, user, f.change)
+	if err != nil || found.Choices[0].Candidate.PR.Number != 3 || !found.Choices[0].Proposed {
+		t.Fatalf("FindLink = %+v, %v", found, err)
 	}
-	if _, err := f.s.Sync.LinkPR(ctx, user, cand); err != nil {
+	if _, err := f.s.Sync.LinkPR(ctx, user, found.Choices[0].Candidate); err != nil {
 		t.Fatal(err)
 	}
 	d, err := f.s.Query.Detail(ctx, user, f.change)

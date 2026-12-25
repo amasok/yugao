@@ -38,13 +38,13 @@
 
 ## 4. 画面: 自分の PR (design.md 2・3 章、design-entry.md 1・2・4 章。大)
 
-- [ ] 4.1 `internal/readmodel/send.go`: `SendList`・`SendItem` (種類・何・書き手・状態・中身・注意・選べないわけ)。`internal/app/send_list.go`: 種類ごとの Prepare から 1 つの一覧を作る (GitHub の読みは 1 回にまとめる)
-- [ ] 4.2 `internal/tui/send.go` (一覧)・`send_item.go` (中身)・`send_progress.go` (進み具合と残り)・`send_keys.go`・`text_send.go`。`confirm_flow.go` の 1 秒・貼り付け・busy の守りを使う
-- [ ] 4.3 どこからでも `S`: `publish.go` の `publishOverviewKey` から `openSend` を出し、`tabs.go` の `tabsView.key`・`thread.go`・`bodyview.go`・`artifacts.go` から呼ぶ。`esc` で元の場所 (`motion.go` の履歴)。`E` と artifacts の `enter` の近道
-- [ ] 4.3b タブの右の数: `tabs.go` の `bar`・`tabCounts`、縮め方 (design-entry.md 2 章)
-- [ ] 4.4 `pr-artifacts` の仕様 (「artifact を付ける確かめの画面」「…開かないとき」) が取り込まれていれば、この変更の `specs/` に MODIFIED で足す (まだなら、取り込みを先にする)。自分の PR から `sendall.go`・`edit.go`・`artifact_confirm.go` の確認の画面を外す
-- [ ] 4.5 `p` の見せ方 (design.md 2.6)、注意 (3.4)、`moved_keys.go`・`key_table.go`・`help_text.go`
-- [ ] 4.6 テスト: design-approve.md 6 章の「画面」。5 つのタブとスレッドで `S` → `esc` で同じ行に戻る、入力欄では字になる、数が 0・見ていない・保留・幅 60/80/120 の描画。勧められたレビュアーの初めのチェック (GitHub で draft・draft でない・開いている間に変わったとき)
+- [x] 4.1 `internal/readmodel/send.go`: `SendList`・`SendItem` (実装の名前は `SendRow`。種類・何・書き手・状態・中身・注意・選べないわけ)。`internal/app/send_list.go`: 種類ごとの Prepare から 1 つの一覧を作る (GitHub の読みは 1 回にまとめる)
+- [x] 4.2 `internal/tui/send.go` (一覧)・`send_item.go` (中身)・`send_progress.go` (進み具合と残り)・`send_keys.go`・`text_send.go`。`confirm_flow.go` の 1 秒・貼り付け・busy の守りを使う
+- [x] 4.3 どこからでも `S`: `publish.go` の `publishOverviewKey` から `openSend` を出し、`tabs.go` の `tabsView.key`・`thread.go`・`bodyview.go`・`artifacts.go` から呼ぶ。`esc` で元の場所 (`motion.go` の履歴)。`E` と artifacts の `enter` の近道
+- [x] 4.3b タブの右の数: `tabs.go` の `bar`・`tabCounts`、縮め方 (design-entry.md 2 章)
+- [x] 4.4 `pr-artifacts` の仕様 (「artifact を付ける確かめの画面」「…開かないとき」) が取り込まれていれば、この変更の `specs/` に MODIFIED で足す (まだなら、取り込みを先にする)。自分の PR から `sendall.go`・`edit.go`・`artifact_confirm.go` の確認の画面を外す
+- [x] 4.5 `p` の見せ方 (design.md 2.6)、注意 (3.4)、`moved_keys.go`・`key_table.go`・`help_text.go`
+- [x] 4.6 テスト: design-approve.md 6 章の「画面」。5 つのタブとスレッドで `S` → `esc` で同じ行に戻る、入力欄では字になる、数が 0・見ていない・保留・幅 60/80/120 の描画。勧められたレビュアーの初めのチェック (GitHub で draft・draft でない・開いている間に変わったとき)
 
 終わり: 自分の PR の全部が `S` → `y` 1 回で送れる。`E` は同じ画面を開く。
 
@@ -80,14 +80,14 @@
 
 段 1〜7 のどこに入れてもよい。「送るもの」の見出しと「PR を出す」の行 (5.1・5.3) は、段 4・5 が先なら新しい画面に、後なら今の `P`・`S` の画面に付け、段 4・5 で移す。
 
-- [ ] 8.1 `internal/domain/review/link.go`: 条件の判定 (純粋な関数。足りないものを全部返す)。`internal/domain/actor`: `OpAutoLink`・`OpUnlinkPR`
-- [ ] 8.2 `internal/store/schema.go` の末尾に `auto_links`、`internal/store/github.go`: 書く・読む・外す (`SetPRLink` の逆と、写しを消す)
-- [ ] 8.3 `internal/github`: 同じ head の開いた PR を base を問わず読む。`PullRequestsOfHead` の形で fork の同名のブランチを混ぜず、読み切れたか (`Complete`) を返す。読み切れなければ自動にしない。`internal/testsupport/fakegithub`
-- [ ] 8.4 `internal/app/auto_link.go`: `AutoLink`・`UnlinkPR`。`sync_link.go` の `link` を使う。`internal/archtest/linksign_test.go` の表
-- [ ] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
-- [ ] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
-- [ ] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
-- [ ] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
+- [x] 8.1 `internal/domain/review/link.go`: 条件の判定 (純粋な関数。足りないものを全部返す)。`internal/domain/actor`: `OpAutoLink`・`OpUnlinkPR`
+- [x] 8.2 `internal/store/schema.go` の末尾に `auto_links`、`internal/store/github.go`: 書く・読む・外す (`SetPRLink` の逆と、写しを消す)
+- [x] 8.3 `internal/github`: 同じ head の開いた PR を base を問わず読む。`PullRequestsOfHead` の形で fork の同名のブランチを混ぜず、読み切れたか (`Complete`) を返す。読み切れなければ自動にしない。`internal/testsupport/fakegithub`
+- [x] 8.4 `internal/app/auto_link.go`: `AutoLink`・`UnlinkPR`。`sync_link.go` の `link` を使う。`internal/archtest/linksign_test.go` の表
+- [x] 8.5 きっかけ (TUI だけ): `internal/app/sync.go` (変更を開いた・`ctrl+r`)・横断の自分の PR の一覧・案の行を見つけたとき。間隔。MCP の配線と `internal/approvalkey` は変えない
+- [x] 8.6 `internal/tui/link.go`: 選ぶ画面・つないでいる PR の画面・`u`。`overview.go`・`dash.go` の一言。`internal/mcpserver` の案内の文
+- [x] 8.7 テスト: design-link.md 6 章。文書 (`docs/tui.md`・`docs/mcp.md`・手引き) と英語版、ADR 0101・0108 の 7・0117 の改訂
+- [x] 8.8 この段だけのセキュリティのレビュー (違う PR に送る道が無いか)
 
 終わり: ブラウザで出した PR が、変更を開くだけでつながる。GitHub には何も書かない。外したものはつながらない。
 

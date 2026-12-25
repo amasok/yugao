@@ -345,3 +345,43 @@ TUI は、「送るもの」で、返信の行の「送るときに解決も」�
 #### Scenario: 前のキーを押す
 - **WHEN** 自分が立てたスレッドへの返信の行で `x` を押し、続けて `t` を押す
 - **THEN** `x` では選びが変わらず「送るときに解決もするのは t です」と出て、`t` で「解決も」が選ばれる
+
+### Requirement: artifact を付ける確かめの画面
+yugao は、開いた・fork でない自分の PR の変更について、案を「送るもの」の「artifact」の行に出し、その中身に、GitHub から読んだ PR と、同じ名前で viewer が作った artifact (before)、送る名前・種類・本文・結ぶコミット (読んだ head)、新しく付けるか置き換えるか、案の書き手を見せる (MUST)。artifacts の画面の案の上の `enter` は、「送るもの」をその案の行で開く。本文は生の文字を既定にし、整えた表示・全文で終わりまで出しても見たことにしない。案は初めは選ばず、終わりまで見て入れたものだけを送る。
+根拠: Issue #387 (pr-artifacts の design-write.md 4 章)、Issue #419 (send-all の design.md 2.7)
+
+#### Scenario: 新しく作る案
+- **WHEN** GitHub に同じ名前の artifact が無い案を選んで `enter` を押す
+- **THEN** 「送るもの」がその案の行で開き、「新しく付ける」と、今の head に結ぶことと、本文の全文が生の文字で出る
+
+#### Scenario: 見ていない案は送らない
+- **WHEN** 案の行を開いただけで、入れずに `y` を押す
+- **THEN** 案は承認されず、偽の GitHub には何も届かない
+
+#### Scenario: ほかの人の同じ名前の artifact
+- **WHEN** ほかの人が作った同じ名前の artifact だけが GitHub にある案を選ぶ
+- **THEN** 「新しく付ける」と出て、ほかの人の artifact は置き換えの相手にならない
+
+### Requirement: artifact を付ける確かめの画面を開かないとき
+yugao は、次のときは「送るもの」の artifact の行を選べないものとして出す: 大文字と小文字・正規化・空白をそろえると同じ名前の、viewer が作った (数の id で決める) artifact が 2 つ以上あるか文字列の違うものがある・before が案の見ていた版と違う・before の種類が Markdown でない・before が 65,536 バイトを超えるか端末に出せない文字を含む・一覧を読み切れない・送るものが before と同じ・PR が開いていないか作者が viewer でない。選べないときは、わけをすべて行の下と中身に出す (MUST)。保留・失敗の `put_artifact` は、返信・merge・書き換えの画面も、変更を閉じること (GitHub で merge されたときの取り込みを含む)・base を合わせることも止めない。
+根拠: Issue #387 (pr-artifacts の design-write.md 4 章)、Issue #419 (send-all の design.md 2.7)
+
+#### Scenario: 案の後に GitHub で変わった
+- **WHEN** 自分の artifact を置き換える案を置いたあと、偽の GitHub でその artifact の本文を変え、案を選んで `enter` を押す
+- **THEN** 行は選べず「案を作った後に GitHub で変わりました」と出て、案は残る
+
+#### Scenario: 大文字だけ違う自分の artifact
+- **WHEN** GitHub に自分の `Test-Report` があり、名前 `test-report` の案を選ぶ
+- **THEN** 行は選べず、よく似た名前の自分の artifact があると出る
+
+#### Scenario: 失敗した artifact があっても返信できる
+- **WHEN** `put_artifact` が 404 で失敗したままの変更で「送るもの」を開き、artifact の行を外して返信を承認する
+- **THEN** 返信が届き、失敗した `put_artifact` と案は残る
+
+#### Scenario: 失敗した artifact があっても merge できる
+- **WHEN** `put_artifact` が失敗したままの、条件のそろった変更で、merge の画面を開いて承認する
+- **THEN** merge が届き、失敗した `put_artifact` と案は残る
+
+#### Scenario: ほかの人が直した自分の artifact を置き換える
+- **WHEN** viewer が作ってほかの人が最後に直した artifact を取り込み、同じ名前の案を置いて選ぶ
+- **THEN** 行を選べて、ほかの人が直した版を置き換えるという注意が出る

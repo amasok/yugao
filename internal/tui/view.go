@@ -150,12 +150,16 @@ func (m *Model) renderView(v view) string {
 		}
 		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
 	}
-	title := m.laneTitle(v, v.title(m))
+	title := m.withToSend(v, m.laneTitle(v, v.title(m)))
 	if band := m.confirmBandLines(v, w); len(band) > 0 && len(band) < room {
 		// The band of the agent's group the confirmation screen waits in (group_band.go).
 		return m.frame(title, append(band, m.bodyOf(v, w, room-len(band))...), keys)
 	}
-	return m.frame(title, m.bodyOf(v, w, room), keys)
+	body := m.bodyOf(v, w, room)
+	if iv, ok := v.(*sendItemView); ok {
+		keys = iv.keys(m) // (what space does goes by whether body has the end)
+	}
+	return m.frame(title, body, keys)
 }
 
 // laneTitle is title of confirmation screen v with its change's lane (#221,
@@ -164,7 +168,9 @@ func (m *Model) laneTitle(v view, title string) string {
 	if m.ov == nil || m.ov.Lane == "" {
 		return title
 	}
-	if _, ok := v.(confirmScreen); !ok {
+	switch v.(type) {
+	case confirmScreen, *sendView, *sendItemView:
+	default:
 		return title
 	}
 	return title + "   " + tLaneHead.F(m.lang, m.ov.Lane)
@@ -174,7 +180,7 @@ func (m *Model) laneTitle(v view, title string) string {
 // that frame their parts themselves and those whose comments are each in a box.
 func (m *Model) bodyOf(v view, w, room int) []string {
 	switch v.(type) {
-	case *tabsView, *diffView, *commentsTab, *threadView, *responseView, *bodyView:
+	case *tabsView, *diffView, *commentsTab, *threadView, *responseView, *bodyView, *sendView:
 		lines := v.lines(m, w, room)
 		return lines[:min(len(lines), room)]
 	}

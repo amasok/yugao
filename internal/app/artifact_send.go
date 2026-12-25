@@ -144,6 +144,14 @@ func (p *Publish) PrepareArtifact(ctx context.Context, by actor.Actor, changeRef
 	if _, _, err := p.sync.ReadForSend(ctx, by, id); err != nil {
 		return none, err
 	}
+	return p.artifactOn(ctx, id, name, p.remote.ArtifactTarget)
+}
+
+// artifactOn is PrepareArtifact of change id, just synced; target reads the pull request with
+// the viewer's artifacts (RemoteReader.ArtifactTarget, or what it gave already).
+func (p *Publish) artifactOn(ctx context.Context, id review.ChangeID, name string,
+	target func(context.Context, review.PRLink) (review.ArtifactTarget, error)) (readmodel.ArtifactPreview, error) {
+	var none readmodel.ArtifactPreview
 	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return none, err
@@ -155,7 +163,7 @@ func (p *Publish) PrepareArtifact(ctx context.Context, by actor.Actor, changeRef
 		return none, review.ErrLinkUnverified
 	}
 	link := review.LinkOf(c, m)
-	at, err := p.remote.ArtifactTarget(ctx, link)
+	at, err := target(ctx, link)
 	if err != nil {
 		return none, err
 	}

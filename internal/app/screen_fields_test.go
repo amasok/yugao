@@ -227,6 +227,7 @@ func respondRows() handlings {
 		rows(checked, "Replies[].NodeID Replies[].Kind Replies[0].CanResolve Replies[1].Resolve"),
 		rows(sent, "Replies[0].Resolve"),
 		rows(told("only a picked resolve needs it"), "Replies[].CanResolve"),
+		rows(told("the pull request's title as GitHub gave it, shown only: Number and PRNodeID are compared"), "Title"),
 		rows(told("shown only: whose thread it is was kept when the screen was made (isMine)"), "Replies[].Mine Resolves[].Mine"),
 		rows(told("the last one is put out"), "Replies[]+"),
 		rows(kept, "Replies[2]-"), // its draft is not made a memo

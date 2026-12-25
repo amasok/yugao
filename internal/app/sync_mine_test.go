@@ -153,6 +153,7 @@ func (t *toctouTx) LiveChangeByHead(string) (review.Change, bool, error) {
 }
 func (t *toctouTx) LiveChangesOfPR(int) ([]review.Change, error) { return nil, nil }
 func (t *toctouTx) DeleteLinkProposal(review.ChangeID) error     { return nil }
+func (t *toctouTx) ForgetAutoLinks(string) error                 { return nil }
 func (t *toctouTx) LinkProposal(review.ChangeID) (review.LinkProposal, bool, error) {
 	return review.LinkProposal{}, false, nil
 }

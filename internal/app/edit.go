@@ -264,6 +264,12 @@ func (p *Publish) prepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	if err != nil {
 		return out, err
 	}
+	return p.editOn(ctx, id, how, read, p.remote.Viewer)
+}
+
+// editOn is prepareEdit on read, just read on GitHub for a send of change id.
+func (p *Publish) editOn(ctx context.Context, id review.ChangeID, how opening, read review.PRRead, ask askViewer) (readmodel.EditPreview, error) {
+	var out readmodel.EditPreview
 	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
@@ -303,7 +309,7 @@ func (p *Publish) prepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	if out, err = editPreview(c, m, s, edit, ths, read.RawTitle, read.RawBody, read.ReadAt); err != nil {
 		return out, err
 	}
-	viewer, err := p.remote.Viewer(ctx)
+	viewer, err := ask(ctx)
 	if err != nil {
 		return readmodel.EditPreview{}, err
 	}
@@ -467,6 +473,15 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 			return nil, opsState{}, err
 		}
 		if !pv.Reapprove && s.unfinished() {
+			return nil, opsState{}, ErrChanged
+		}
+		// The list says how many threads on the texts are not resolved and asks nothing after y:
+		// one more by then is to be seen first.
+		ths, err := tx.Threads(pl.id)
+		if err != nil {
+			return nil, opsState{}, err
+		}
+		if unresolvedBody(ths) != pv.BodyThreads {
 			return nil, opsState{}, ErrChanged
 		}
 	}

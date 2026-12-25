@@ -30,16 +30,14 @@ func TestSendPendingOnScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
-	r.waitFor("◉ すぐ送る")
-	r.waitFor("y 承認して送る  space 入れる/外す  p 送り方")
+	r.waitFor("送るもの ─ octo/hello #1")
+	r.waitFor("y 1 件を承認して送る  space 入れる/外す")
 	r.key("p")
-	r.waitFor("◉ 下書きのレビューに積む (pending)")
-	r.waitFor("GitHub の下書きのレビュー: なし (作ります)")
-	r.waitFor("返信は GitHub で Submit するまで相手に見えません")
-	r.waitFor("y 承認して積む")
-	r.key("y")
-	r.waitFor("GitHub の下書きのレビューに積みました。Submit は GitHub で")
+	r.waitFor("返信 1 件は GitHub の下書きに積みます (相手にはまだ見えません)")
+	r.waitFor("Submit すると届きます")
+	r.waitFor("y 1 件を承認 (1 件は下書きに積む)")
+	r.yAgain()
+	r.waitFor("1 件を送りました。返信は GitHub の下書きにあります")
 	ws := f.pulls.Writes()
 	if got := writeOps(ws); got != "AddPendingReview,AddThreadReply" {
 		t.Fatalf("writes = %s", got)
@@ -47,6 +45,7 @@ func TestSendPendingOnScreen(t *testing.T) {
 	if pr := f.pulls.PendingOf(1); pr == nil || ws[1].Review != pr.ID {
 		t.Fatalf("pending = %+v, reply to %q", pr, ws[1].Review)
 	}
+	r.key("esc")
 	r.waitFor("GitHub の下書きのレビューに積んだ (未提出)")
 }
 
@@ -58,9 +57,9 @@ func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
 	r.key("S")
-	r.waitFor("◉ すぐ送る")
+	r.waitFor("y 1 件を承認して送る")
 	r.key("p")
-	r.waitFor("◉ 下書きのレビューに積む (pending)")
+	r.waitFor("y 1 件を承認 (1 件は下書きに積む)")
 	ths, err := f.other.Query.Threads(context.Background(), actor.UserTUI, "feat/x", app.ThreadFilter{State: "all", Origin: "github"})
 	if err != nil {
 		t.Fatal(err)
@@ -74,12 +73,12 @@ func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
 	if _, err := f.other.Review.DraftReply(context.Background(), actor.UserTUI, id, "4 にしました"); err != nil {
 		t.Fatal(err)
 	}
-	r.key("y")
-	r.waitFor("新しい内容で出し直しました")
-	r.waitFor("4 にしました")
-	r.waitFor("◉ 下書きのレビューに積む (pending)")
 	r.yAgain()
-	r.waitFor("GitHub の下書きのレビューに積みました")
+	r.waitFor("まだ送っていません")
+	r.waitFor("4 にしました")
+	r.waitFor("y 1 件を承認 (1 件は下書きに積む)")
+	r.yAgain()
+	r.waitFor("1 件を送りました。返信は GitHub の下書きにあります")
 	if got := writeOps(f.pulls.Writes()); got != "AddPendingReview,AddThreadReply" {
 		t.Fatalf("writes = %s", got)
 	}
@@ -118,21 +117,19 @@ func TestSendPendingFromSettings(t *testing.T) {
 	draftedOnScreen(t, f, r)
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b", Commit: "1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b"})
 	r.key("S")
-	r.waitFor("◉ 下書きのレビューに積む (pending)")
-	r.waitFor("あり (コメント 0 件、コミット 1a2b3c4 のもの) → 足します")
+	r.waitFor("y 1 件を承認 (1 件は下書きに積む)")
 	r.key("p")
-	r.waitFor("◉ すぐ送る")
-	r.waitFor("GitHub に下書きのレビューがあります")
-	r.key("y")
+	r.waitFor("y 1 件を承認して送る")
+	r.yAgain()
 	r.waitFor("p で積むに切り替えるか")
 	if ws := f.pulls.Writes(); len(ws) != 0 {
 		t.Fatalf("writes = %s", writeOps(ws))
 	}
 	// Stacking goes.
 	r.key("p")
-	r.waitFor("◉ 下書きのレビューに積む (pending)")
-	r.key("y")
-	r.waitFor("GitHub の下書きのレビューに積みました")
+	r.waitFor("y 1 件を承認 (1 件は下書きに積む)")
+	r.yAgain()
+	r.waitFor("1 件を送りました。返信は GitHub の下書きにあります")
 	if ws := f.pulls.Writes(); writeOps(ws) != "AddThreadReply" || ws[0].Review != "PRR_b" {
 		t.Fatalf("writes = %s / %+v", writeOps(ws), ws)
 	}

@@ -60,6 +60,9 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SetResolveOnSend":   func() error { _, err := rv.SetResolveOnSend(ctx, by, "t", true); return err },
 		"SetHold":            func() error { _, err := rv.SetHold(ctx, by, "t", review.Hold("")); return err },
 		"FindLink":           func() error { _, err := sy.FindLink(ctx, by, "c"); return err },
+		"AutoLink":           func() error { _, err := sy.AutoLink(ctx, by, "c", true); return err },
+		"AutoLinkedPR":       func() error { _, err := sy.AutoLinkedPR(ctx, by, "c"); return err },
+		"UnlinkPR":           func() error { return sy.UnlinkPR(ctx, by, LinkedPRScreen{}) },
 		// link_pr's approval in the TUI and the discard of a proposal (#169): the browser
 		// approves with its passkey's proof only, and does not discard.
 		"ApproveLink":         func() error { _, err := sy.ApproveLink(ctx, by, readmodel.LinkPreview{}); return err },
@@ -151,6 +154,10 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			return err
 		},
 		"PrepareTogether": func() error { _, err := pb.PrepareTogether(ctx, by, "c", readmodel.ScreenEdit); return err },
+		"SendList":        func() error { _, err := pb.SendList(ctx, by, "c"); return err },
+		"SendProgress":    func() error { _, err := pb.SendProgress(ctx, by, "c"); return err },
+		"PushDiff":        func() error { _, err := pb.PushDiff(ctx, by, "c", "a", "b"); return err },
+		"StopSending":     func() error { _, err := pb.StopSending(ctx, by, "c", "op"); return err },
 		"Create":          func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {

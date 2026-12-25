@@ -105,6 +105,7 @@ var (
 	tOutboxEdit    = i18n.New("題と本文を書き換える (#%d)", "edit title and body (#%d)")
 	tOutboxPrint   = i18n.New("  指紋 %s", "  fingerprint %s")
 	tOutboxByWeb   = i18n.New("  Web で承認", "  approved on the web")
+	tOutboxLeft    = i18n.New("   S 残りを開く (y でもう一度送る ・ x でやめる)", "   S opens what is left (y sends it again · x gives it up)")
 	tOutboxStuck   = i18n.New("   %s 承認し直す  r もう一度 (失敗したとき)  x 捨てる", "   %s approve again  r retry (when it failed)  x discard")
 	// Merged, with GitHub's branch still there: there is no screen to approve again on.
 	tOutboxStuckMerged = i18n.New("   r もう一度 (失敗したとき)  x 捨てる (merge はそのままです)", "   r retry (when it failed)  x discard (the merge stays)")

@@ -619,7 +619,11 @@ func (d *diffView) title(m *Model) string {
 		head = oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  "
 	}
 	if j := d.fromSend; j != nil {
-		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
+		back := tSendBack
+		if j.list {
+			back = tToSendBack
+		}
+		head = back.F(m.lang, j.nth, j.of) + "  " + head
 	}
 	w := max(m.width, 20) - 1
 	f, right := m.diffFile(), ""

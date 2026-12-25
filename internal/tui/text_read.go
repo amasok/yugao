@@ -31,7 +31,7 @@ var (
 
 	// The overview's keys, put together by the change's state.
 	// (openspec key-hints design-screens.md 2.4)
-	tKeySendReplies  = i18n.New("S 返信を送る", "S send replies")
+	tKeySendReplies  = i18n.New("S 送るもの", "S to send")
 	tKeyDiffOnly     = i18n.New("d 差分", "d diff")
 	tKeyCommentsOnly = i18n.New("t コメント", "t comments")
 	tKeyNewPush      = i18n.New("F 新しい push", "F new push")

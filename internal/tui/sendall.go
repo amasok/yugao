@@ -283,6 +283,9 @@ func (ss *sendAllView) title(m *Model) string {
 		pr = pv.Repo.String() + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
 	} else {
 		pr = ss.resp.Repo.String() + " PR #" + itoa(ss.resp.Number)
+		if ss.resp.Title != "" {
+			pr += " " + oneLine(ss.resp.Title)
+		}
 	}
 	if ss.reapprove() {
 		return tSendTitleAgain.F(m.lang, pr)
@@ -326,6 +329,11 @@ func (ss *sendAllView) header(m *Model, w, reason int) []string {
 	l := m.lang
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{" " + tSendLead.In(l)}
+	if pv := ss.resp; pv != nil {
+		if s := m.autoSendNote(pv.ChangeID); s != "" {
+			out = append(out, stWarn.Render(cut(" "+s, w)))
+		}
+	}
 	pendingLine := func(p *readmodel.RespondPending, tail i18n.Text) string {
 		switch {
 		case p == nil:
@@ -1276,6 +1284,7 @@ type sendJump struct {
 	threads map[string]bool
 	thread  string
 	nth, of int
+	list    bool // left from the list of what to send (send.go)
 }
 
 // sendShown is the screen to send on the stack, or the one left for the diff (R6-2) of

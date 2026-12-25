@@ -581,6 +581,9 @@ func (c *CrossModel) watchEditor(opt Options) Options {
 	if opt.OpenCommand == nil {
 		opt.OpenCommand = c.opt.OpenCommand // (one for the whole TUI, opencmd.go)
 	}
+	if opt.SendPicks == nil {
+		opt.SendPicks = &c.sendPicks // (one for the whole TUI, send.go)
+	}
 	run := opt.RunEditor
 	if run == nil {
 		return opt

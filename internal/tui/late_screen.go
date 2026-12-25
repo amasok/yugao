@@ -39,13 +39,19 @@ type asked struct {
 // asked for at at is the same screen of the same place ("" otherwise).
 func (at *asked) bandOf(a *asked) string {
 	switch {
-	case a == nil, at.kind == nil, a.kind != at.kind,
+	case a == nil, at.kind == nil, a.kind != at.kind && !(opensOnS(a.kind) && opensOnS(at.kind)),
 		a.change != at.change, a.stay != at.stay, a.top != at.top, a.tab != at.tab:
 		return ""
 	case a.band != "":
 		return a.band
 	}
 	return a.due
+}
+
+// opensOnS reports whether t is a screen S opens: which of the two is not known where the
+// change is not read yet.
+func opensOnS(t reflect.Type) bool {
+	return t == reflect.TypeFor[*sendView]() || t == reflect.TypeFor[*sendAllView]()
 }
 
 // askedFor is askedHere for a confirmation screen T.
@@ -259,7 +265,7 @@ func (m *Model) failedDue() {
 // it is on show with nothing over it.
 func (m *Model) holdY(v view) {
 	for old := range m.waits {
-		if !slices.Contains(m.stack, old) && old != viewOrNil(m.sendKept) {
+		if !slices.Contains(m.stack, old) && old != viewOrNil(m.sendKept) && old != viewOrNil(m.toSendKept) {
 			delete(m.waits, old)
 		}
 	}

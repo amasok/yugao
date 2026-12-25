@@ -48,7 +48,7 @@ A pull request stacked with others is merged from the bottom layer. A GitHub sta
 
 You can use one opened in the browser or with `gh pr create`, too.
 
-- With the change open here: link it to the pull request with `B` on the overview.
+- With a change open here: opening it links it automatically to the pull request of the same branch and commit. If it is not linked, the reason is shown; choose the pull request with `B` on the overview. If it was linked to the wrong one, take it off with `B`, then `u`.
 - With no change: `R` on the dashboard, `enter` on the repository's row, then `N` starts from the pull request.
 
 ## If it does not work
