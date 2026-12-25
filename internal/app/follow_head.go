@@ -31,9 +31,12 @@ type HeadFollower interface {
 type HeadStay string
 
 const (
-	// StayAgent: it is the agent's turn, a request is under way, or a fix waits to be
-	// accepted or pushed.
+	// StayAgent: it is the agent's turn, or a request is under way.
 	StayAgent HeadStay = "agent"
+	// StayFix: a fix of the agent's on the commit here is neither pushed nor discarded.
+	StayFix HeadStay = "fix"
+	// StaySending: an operation approved is not finished (one held or failed too).
+	StaySending HeadStay = "sending"
 	// StayDirty: the work tree has changes or new files (Files of them).
 	StayDirty HeadStay = "dirty"
 	// StayDiverged: there are commits here GitHub has not, or its history was rewritten.
@@ -84,8 +87,10 @@ func (s *Sync) WithHeadFollow(ff *FastForward, on bool) *Sync {
 	return s
 }
 
-// errHeadBusy: what the store has under way, seen again before the move.
-var errHeadBusy = errors.New("follow: the agent's work, or a send, is under way")
+// headHeld: what the store has under way, seen again before the move.
+type headHeld struct{ why HeadStay }
+
+func (e headHeld) Error() string { return "follow: under way: " + string(e.why) }
 
 // FollowHeads brings the local branch of each of the changes changeIDs to GitHub's head,
 // the lowest layer first, each on its own. It returns those moved, and those left whose
@@ -122,8 +127,9 @@ type headState struct {
 	snap  review.PRSnapshot
 	known bool // the base is another change's head, whose link checks out
 	stay  bool // not one to follow at all: nothing to tell
-	ops   bool // an operation not finished
-	agent bool // the agent's turn or work, as of the branch at local
+	// held is what is under way, as of the branch at local (StayAgent, StayFix,
+	// StaySending; "": nothing).
+	held HeadStay
 }
 
 // headLocal reads headState of change id, whose branch is at local.
@@ -150,12 +156,16 @@ func (s *Sync) headLocal(ctx context.Context, id review.ChangeID, local string) 
 		if err != nil {
 			return err
 		}
-		h.ops = st.blocking || st.unfinished()
 		rs, err := tx.Requests(id)
 		if err != nil {
 			return err
 		}
-		h.agent = h.c.Turn == review.TurnAgent || agentHolds(rs, local)
+		switch h.held = agentHolds(rs, local); {
+		case h.c.Turn == review.TurnAgent:
+			h.held = StayAgent
+		case h.held == "" && (st.blocking || st.unfinished()):
+			h.held = StaySending
+		}
 		cs, err := tx.Changes()
 		if err != nil {
 			return err
@@ -170,23 +180,24 @@ func (s *Sync) headLocal(ctx context.Context, id review.ChangeID, local string) 
 	return h, err
 }
 
-// agentHolds reports whether requests rs have work the branch must stay at local for: one
-// queued or taken, or the latest fix, made on local and not pushed yet (accepted or not).
-func agentHolds(rs []review.Request, local string) bool {
+// agentHolds is the work of requests rs the branch must stay at local for ("": none): one
+// queued or taken (StayAgent), or the latest fix, made on local, whose worktree is still
+// there (DiscardFix takes it away) and which is not pushed yet, accepted or not (StayFix).
+func agentHolds(rs []review.Request, local string) (why HeadStay) {
 	fix := false
 	for i := len(rs) - 1; i >= 0; i-- {
 		r := rs[i]
 		if r.State.Open() {
-			return true
+			return StayAgent
 		}
 		if r.Kind == review.RequestFix && !fix {
 			fix = true
-			if r.State == review.RequestDone && r.ResultOID != "" && r.PushedOID == "" && r.HeadOID == local {
-				return true
+			if r.State == review.RequestDone && r.Worktree != "" && r.ResultOID != "" && r.PushedOID == "" && r.HeadOID == local {
+				why = StayFix
 			}
 		}
 	}
-	return false
+	return why
 }
 
 // followOne is FollowHeads for change id; tell is false for nothing to say.
@@ -223,10 +234,8 @@ func (s *Sync) followOne(ctx context.Context, by actor.Actor, id review.ChangeID
 	switch {
 	case !s.followHead:
 		return stays(StayLook)
-	case h.agent:
-		return stays(StayAgent)
-	case h.ops:
-		return stays(StayLook)
+	case h.held != "":
+		return stays(h.held)
 	}
 	at := followAt{local, h.snap.HeadOID}
 	s.mu.Lock()
@@ -235,19 +244,14 @@ func (s *Sync) followOne(ctx context.Context, by actor.Actor, id review.ChangeID
 	if ok && was.at == at {
 		return was.out, true
 	}
-	n, err := s.moveHead(ctx, by, id, h, &out)
-	if err == nil {
-		if n == 0 {
-			return out, false
-		}
-		out.Moved, out.Commits = true, n
-		s.followedHead(ctx, by, id, &out)
-		return out, true
+	if err = s.moveHead(ctx, by, id, h, &out); err == nil {
+		return out, out.Moved
 	}
 	var stop *outbox.FFStop
+	var held headHeld
 	switch {
-	case errors.Is(err, errHeadBusy):
-		return stays(StayAgent)
+	case errors.As(err, &held):
+		return stays(held.why)
 	case errors.Is(err, errHeadUnknown):
 		return stays(StayLook)
 	case !errors.As(err, &stop) || headPasses(stop.Reason):
@@ -291,56 +295,57 @@ func headPasses(r outbox.FFReason) bool {
 var errHeadUnknown = errors.New("follow: not a base known")
 
 // moveHead reads GitHub again and moves the branch of h, at out.From, to its head (out.To
-// from then on), under the fast-forward's locks: how many commits it moved by.
-func (s *Sync) moveHead(ctx context.Context, by actor.Actor, id review.ChangeID, h headState, out *HeadFollowed) (int, error) {
+// from then on), under the fast-forward's locks, held till that is recorded: Stop, and the
+// store's end after it, wait for all of it. out.Moved is false when it is there already.
+func (s *Sync) moveHead(ctx context.Context, by actor.Actor, id review.ChangeID, h headState, out *HeadFollowed) error {
 	mover, ok := s.ff.git.(HeadFollower)
 	if !ok {
-		return 0, errHeadUnknown
+		return errHeadUnknown
 	}
 	ctx, release, err := s.ff.hold(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer release()
 	c, m, target, _, paused, err := s.alignLocal(ctx, by, id)
 	switch {
 	case errors.Is(err, ErrAlignUnregistered), errors.Is(err, ErrAlignUnverified):
-		return 0, errHeadUnknown
+		return errHeadUnknown
 	case err != nil:
-		return 0, err
+		return err
 	case paused > 0:
-		return 0, &BackoffError{RetryAfter: paused}
+		return &BackoffError{RetryAfter: paused}
 	}
 	read, err := s.readAlign(ctx, c, m, target)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if review.BaseDiffers(c.BaseBranch, read.base) {
-		return 0, ErrChanged // the next sync's
+		return ErrChanged // the next sync's
 	}
 	if read.headOID == out.From {
-		return 0, nil
+		return nil
 	}
 	remote, err := s.remote(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	// The base from GitHub as read now, never from the repository's or the store's word:
 	// what is taken in is written to the user's files. The remote is the pull request's
 	// repository: its tracking refs are moved to what that has.
 	if read.base != read.defaultBranch && !h.known || !review.ValidOID(read.headOID) || !review.ValidOID(read.baseOID) ||
 		!review.ValidRef(read.base) || s.git.CheckBranch(ctx, read.base) != nil || remote == "" {
-		return 0, errHeadUnknown
+		return errHeadUnknown
 	}
 	if _, err := s.ff.git.PushURL(ctx, remote, m.Owner, m.Name); err != nil {
-		return 0, errHeadUnknown
+		return errHeadUnknown
 	}
 	out.To = read.headOID
 	if err := s.ff.git.CleanFastForward(ctx); err != nil {
-		return 0, err
+		return err
 	}
 	url, allowed := fetchURL(ctx, s.ff.git, m, PRLink{Owner: m.Owner, Name: m.Name})
-	return mover.FollowPRHead(ctx, outbox.HeadFollowRequest{ChangeID: string(id), Remote: remote, Branch: c.HeadBranch, Base: read.base,
+	n, err := mover.FollowPRHead(ctx, outbox.HeadFollowRequest{ChangeID: string(id), Remote: remote, Branch: c.HeadBranch, Base: read.base,
 		URL: url, Allowed: allowed, LocalOID: out.From, HeadOID: read.headOID, BaseOID: read.baseOID}, func(ctx context.Context) error {
 		now, err := s.headLocal(ctx, id, out.From)
 		switch {
@@ -348,13 +353,19 @@ func (s *Sync) moveHead(ctx context.Context, by actor.Actor, id review.ChangeID,
 			return err
 		case now.stay || now.c.HeadBranch != c.HeadBranch || now.c.BaseBranch != c.BaseBranch:
 			return ErrChanged
-		case now.agent || now.ops:
-			return errHeadBusy
+		case now.held != "":
+			return headHeld{now.held}
 		case read.base != read.defaultBranch && !now.known:
 			return errHeadUnknown
 		}
 		return nil
 	})
+	if err != nil || n == 0 {
+		return err
+	}
+	out.Moved, out.Commits = true, n
+	s.followedHead(ctx, by, id, out)
+	return nil
 }
 
 // followedHead records the move out of change id's branch, and reads the change again. The

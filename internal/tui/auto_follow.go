@@ -91,14 +91,17 @@ func (m *Model) followDueFor(id string, moved *readmodel.BaseMoved, synced bool)
 // key of the user's too, when the change was opened from outside (unlooked).
 func (m *Model) followCmd() tea.Cmd {
 	f := &m.gh.follow
-	if len(f.due) == 0 && (len(f.heads) == 0 || m.unlooked) || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
-		m.opt.Now().Before(m.gh.paused) || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
+	paused := m.opt.Now().Before(m.gh.paused)
+	if paused {
+		clear(f.heads) // (once GitHub is read again, it is no longer the user who asked)
+	}
+	if len(f.due)+len(f.heads) == 0 || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
+		paused || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
 		return nil
 	}
-	ids, heads := slices.Collect(maps.Keys(f.due)), []string(nil)
-	if !m.unlooked {
-		heads = slices.Collect(maps.Keys(f.heads))
-		f.heads = nil
+	ids, heads := slices.Collect(maps.Keys(f.due)), m.touched()
+	if len(ids)+len(heads) == 0 {
+		return nil
 	}
 	clear(f.due)
 	f.busy = true

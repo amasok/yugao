@@ -1217,6 +1217,8 @@ It moves only when all of these hold. When one does not, your branch and files a
 | What it says | What to do |
 |---|---|
 | once the agent's work is done, ctrl+r moves the branch here too | `ctrl+r` when the work is done |
+| the agent's fix (@f) is still here, so nothing was moved | Discard it on the dashboard (`x`) if you do not need it, then `ctrl+r`. To take the commits in first, `F` |
+| something approved is not sent to the end, so nothing was moved | `ctrl+r` once it is sent, or what is held or failed is settled |
 | 3 files here are not committed, so nothing was moved | Commit or put them away, then `ctrl+r` |
 | the branch here diverged from it: it is to be stacked again | `@` opens the request with a note asking to stack it again (you read it, change it and send it). The command to type yourself is on the overview |
 | GitHub has 2 new commits of @mona | Look at them and take them in with `F` |

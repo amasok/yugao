@@ -16,6 +16,10 @@ var (
 		"GitHub took %s in, and the branch here was moved too (%d commits)")
 	tHeadStayAgent = i18n.New("GitHub に新しいコミットがあります。agent の作業が終わったあと、ctrl+r で手元も進めます",
 		"GitHub has new commits; once the agent's work is done, ctrl+r moves the branch here too")
+	tHeadStayFix = i18n.New("GitHub に新しいコミットがあります。agent の修正 (@f) の結果が残っているので、手元は動かしていません (捨ててから ctrl+r ・ F で見て取り込む)",
+		"GitHub has new commits; the agent's fix (@f) is still here, so nothing was moved (discard it and press ctrl+r, or F shows them and takes them in)")
+	tHeadStaySending = i18n.New("GitHub に新しいコミットがあります。送り終わっていないものがあるので、手元は動かしていません (片付いてから ctrl+r)",
+		"GitHub has new commits; something approved is not sent to the end, so nothing was moved (ctrl+r once it is settled)")
 	tHeadStayDirty = i18n.NewN("GitHub に新しいコミットがあります。コミットしていない変更が %d ファイルあるので、手元は動かしていません (F で見る)",
 		"GitHub has new commits; %d file here is not committed, so nothing was moved (F shows it)",
 		"GitHub has new commits; %d files here are not committed, so nothing was moved (F shows them)")
@@ -48,20 +52,34 @@ var (
 )
 
 // touch has the branch of change id brought to GitHub's head after the sync under way: the
-// user has just opened it, or asked to read it again.
+// user has just opened it, or asked to read it again. The list need not be read yet.
 func (m *Model) touch(id string) {
-	if id == "" || m.opt.Sync == nil || m.peeking || m.opt.Now().Before(m.gh.paused) {
+	if id == "" || m.opt.Sync == nil || m.peeking {
 		return
 	}
+	f := &m.gh.follow
+	if f.heads == nil {
+		f.heads = map[string]bool{}
+	}
+	f.heads[id] = true
+}
+
+// touched takes the changes to look at out of those touched, once the list says which are
+// the user's published ones; one not on the list yet stays.
+func (m *Model) touched() (ids []string) {
+	f := &m.gh.follow
+	if len(f.heads) == 0 || m.unlooked || !m.boardOK {
+		return nil
+	}
 	for _, it := range m.board {
-		if it.ID == id && syncable(it) && !isTheirs(it) {
-			f := &m.gh.follow
-			if f.heads == nil {
-				f.heads = map[string]bool{}
+		if f.heads[it.ID] {
+			delete(f.heads, it.ID)
+			if syncable(it) && !isTheirs(it) {
+				ids = append(ids, it.ID)
 			}
-			f.heads[id] = true
 		}
 	}
+	return ids
 }
 
 // gotHeads keeps what was found of the branches of the changes asked, for their overview.
@@ -119,6 +137,10 @@ func headStayWords(l i18n.Lang, x app.HeadFollowed) string {
 	switch x.Stay {
 	case app.StayAgent:
 		return tHeadStayAgent.In(l)
+	case app.StayFix:
+		return tHeadStayFix.In(l)
+	case app.StaySending:
+		return tHeadStaySending.In(l)
 	case app.StayDirty:
 		if x.Files > 0 {
 			return tHeadStayDirty.N(l, x.Files, x.Files)

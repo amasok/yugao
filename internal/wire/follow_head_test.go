@@ -173,7 +173,12 @@ func TestFollowHeadsLeavesWorkAlone(t *testing.T) {
 		"a request under way": {func(t *testing.T, f *pubFixture) { f.request(t, "ask", "taken", "") },
 			func(t *testing.T, f *pubFixture) { f.rewrite(t, `DELETE FROM agent_requests`) }, app.StayAgent},
 		"a fix to accept": {func(t *testing.T, f *pubFixture) { f.request(t, "fix", "done", strings.Repeat("a", 40)) },
-			func(t *testing.T, f *pubFixture) { f.rewrite(t, `DELETE FROM agent_requests`) }, app.StayAgent},
+			// (as Tx.DropFixWorktree leaves it once discarded)
+			func(t *testing.T, f *pubFixture) {
+				f.rewrite(t, `UPDATE agent_requests SET worktree = NULL, accepted_oid = NULL`)
+			}, app.StayFix},
+		"a send not finished": {func(t *testing.T, f *pubFixture) { f.rewrite(t, `UPDATE outbox SET state = 'held'`) },
+			func(t *testing.T, f *pubFixture) { f.rewrite(t, `UPDATE outbox SET state = 'done'`) }, app.StaySending},
 		"a setting of the repository's": {func(t *testing.T, f *pubFixture) {
 			gitRun(t, f.repo.Dir, "config", "core.sshCommand", "touch '"+filepath.Join(f.repo.Dir, "ran")+"' #")
 		}, func(t *testing.T, f *pubFixture) {
@@ -207,8 +212,8 @@ func TestFollowHeadsLeavesWorkAlone(t *testing.T) {
 // request writes a request of the user's to the agent, as the store keeps it.
 func (f *pubFixture) request(t *testing.T, kind, state, result string) {
 	t.Helper()
-	f.rewrite(t, `INSERT INTO agent_requests (id, change_id, kind, head_oid, state, result_oid, created_by, created_at, updated_at)
-		VALUES ('req_01J0000000000000000000000A', ?, ?, ?, ?, nullif(?, ''), 'user:tui', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+	f.rewrite(t, `INSERT INTO agent_requests (id, change_id, kind, head_oid, state, worktree, result_oid, created_by, created_at, updated_at)
+		VALUES ('req_01J0000000000000000000000A', ?, ?, ?, ?, '/w', nullif(?, ''), 'user:tui', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
 		f.change, kind, f.repo.OID("feat/x"), state, result)
 }
 

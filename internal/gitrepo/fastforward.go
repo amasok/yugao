@@ -844,6 +844,9 @@ func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []
 	if key := s.ffStop(); key != "" {
 		return "", "", stop(outbox.FFSettings, key)
 	}
+	if key := s.lfsPlace(); f.strict && key != "" {
+		return "", "", stop(outbox.FFNeedsConfirm, key)
+	}
 	for _, name := range inProgress {
 		if _, err := os.Lstat(filepath.Join(wt.GitDir, name)); err == nil {
 			return "", "", stop(outbox.FFInProgress, name)

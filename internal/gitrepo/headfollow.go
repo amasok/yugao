@@ -150,6 +150,12 @@ func (r *Repo) FollowPRHead(ctx context.Context, req outbox.HeadFollowRequest, a
 		return 0, failed(err)
 	}
 	if !wt.CheckedOut {
+		// Checked out since: its files would be left behind.
+		if now, err := r.BranchWorktree(ctx, req.Branch); err != nil {
+			return 0, err
+		} else if now != wt {
+			return 0, stop(outbox.FFRunsChanged, "the work tree changed")
+		}
 		if err := f.updateRef(ctx, r.common, "-m", "yugao: fast-forward", "--", "refs/heads/"+req.Branch, req.HeadOID, req.LocalOID); err != nil {
 			return 0, failed(err)
 		}
@@ -181,6 +187,17 @@ func nothingToShow(runs []outbox.PushRun) error {
 		}
 	}
 	return nil
+}
+
+// lfsPlace is the first setting of the repository's own that says where a git-lfs of the
+// user's asks for its files (repoKeys); "" when none.
+func (s *settings) lfsPlace() string {
+	for _, x := range s.list {
+		if k := strings.ToLower(x.key); x.inRepo && (k == "remote.lfsdefault" || strings.HasPrefix(k, "remote.") && strings.HasSuffix(k, ".lfsurl")) {
+			return x.key
+		}
+	}
+	return ""
 }
 
 // trackingRef is the remote-tracking ref of branch and the commit it is at ("" when there

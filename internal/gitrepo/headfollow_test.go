@@ -327,6 +327,12 @@ func TestFollowHeadStops(t *testing.T) {
 		"a connection's setting": {func(t *testing.T, f *followFixture) {
 			gitIn(t, f.work, "config", "core.sshCommand", "touch "+filepath.Join(f.root, "ran")+" #")
 		}, outbox.FFNeedsConfirm, 0},
+		"where git-lfs asks": {func(t *testing.T, f *followFixture) {
+			gitIn(t, f.work, "config", "remote.origin.lfsurl", "https://lfs.example/x")
+		}, outbox.FFNeedsConfirm, 0},
+		"which remote git-lfs asks": {func(t *testing.T, f *followFixture) {
+			gitIn(t, f.work, "config", "remote.lfsdefault", "other")
+		}, outbox.FFNeedsConfirm, 0},
 		"a filter in the repository": {func(t *testing.T, f *followFixture) {
 			gitIn(t, f.work, "config", "filter.x.smudge", "touch "+filepath.Join(f.root, "ran"))
 		}, outbox.FFSettings, 0},

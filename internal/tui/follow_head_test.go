@@ -23,7 +23,7 @@ import (
 func touchModel(t *testing.T) (*Model, *fakeHub) {
 	t.Helper()
 	m, h := followModel(t)
-	m.board = []readmodel.BoardItem{m.ov.BoardItem}
+	m.board, m.boardOK = []readmodel.BoardItem{m.ov.BoardItem}, true
 	return m, h
 }
 
@@ -73,9 +73,28 @@ func TestFollowHeadsOnlyWhenTouched(t *testing.T) {
 		t.Errorf("a sync that failed: %v", got)
 	}
 	// So does GitHub's limit; another person's, or one with no pull request, has no touch.
-	m.gh.paused = m.opt.Now().Add(time.Hour)
+	// The limit takes all away, though another change's sync met it.
 	m.touch("chg_1")
+	m.gotSync(syncMsg{id: "chg_2", err: &app.BackoffError{RetryAfter: time.Hour}})
+	if got := touchedNow(m, h); got != nil {
+		t.Errorf("GitHub's limit: %v", got)
+	}
 	m.gh.paused = time.Time{}
+	m.gotSync(syncMsg{id: "chg_1", res: readmodel.SyncResult{Fresh: true}})
+	if got := touchedNow(m, h); got != nil {
+		t.Errorf("after GitHub's limit, by itself: %v", got)
+	}
+	// Opened before the list was read (another repository's, from the dashboard).
+	items := m.board
+	m.board, m.boardOK = nil, false
+	m.open("chg_1")
+	if got := touchedNow(m, h); got != nil {
+		t.Errorf("no list yet: %v", got)
+	}
+	m.gotBoard(items)
+	if got := touchedNow(m, h); len(got) != 1 {
+		t.Errorf("the list read: %v", got)
+	}
 	for name, set := range map[string]func(it *readmodel.BoardItem){
 		"theirs": func(it *readmodel.BoardItem) { it.Role = "theirs"; it.State = "open" },
 		"no PR":  func(it *readmodel.BoardItem) { it.GH = nil },
@@ -84,10 +103,10 @@ func TestFollowHeadsOnlyWhenTouched(t *testing.T) {
 		was := m.board[0]
 		set(&m.board[0])
 		m.touch("chg_1")
-		m.board[0] = was
-		if len(m.gh.follow.heads) != 0 {
+		if got := touchedNow(m, h); got != nil {
 			t.Errorf("%s: touched", name)
 		}
+		m.board[0] = was
 	}
 	// Opened from outside, it waits for a key of the user's.
 	m.touch("chg_1")
@@ -145,6 +164,8 @@ func TestHeadFollowWords(t *testing.T) {
 		"moved":    {nil, []app.HeadFollowed{moved}, "GitHub で main を取り込んだので、手元も進めました (1 コミット)", "moved too (1 commit)"},
 		"warned":   {nil, []app.HeadFollowed{warned}, "読み直せませんでした", "読み直せませんでした"},
 		"agent":    {nil, []app.HeadFollowed{stayed(app.StayAgent)}, "agent の作業が終わったあと、ctrl+r で", "once the agent's work is done, ctrl+r"},
+		"a fix":    {nil, []app.HeadFollowed{stayed(app.StayFix)}, "(捨ててから ctrl+r ・ F で見て取り込む)", "discard it and press ctrl+r"},
+		"sending":  {nil, []app.HeadFollowed{stayed(app.StaySending)}, "送り終わっていないものがあるので", "not sent to the end"},
 		"dirty":    {nil, []app.HeadFollowed{dirty}, "変更が 3 ファイルあるので、手元は動かしていません (F で見る)", "3 files here are not committed"},
 		"dirty?":   {nil, []app.HeadFollowed{stayed(app.StayDirty)}, "コミットしていない変更があるので", "changes here not committed"},
 		"diverged": {nil, []app.HeadFollowed{stayed(app.StayDiverged)}, "積み直しが要ります (@ で agent に頼む)", "stacked again (@ asks the agent)"},
