@@ -204,12 +204,16 @@ func withPWD(environ []string, dir string) []string {
 }
 
 // firstLine is the first line of b that is not blank once it is made safe to show (no
-// escape sequences, no control characters), cut to StderrShown characters.
+// escape sequences, no control characters), cut to StderrShown characters. Of a line
+// written over with carriage returns (a progress), what was written last is taken.
 func firstLine(b []byte) termsafe.Text {
 	s := stripEscapes(strings.ToValidUTF8(string(b), "\uFFFD"))
-	for _, line := range strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' }) {
-		if t := termsafe.Clip(line, StderrShown); t != "" {
-			return termsafe.TextOf(t)
+	for _, line := range strings.Split(s, "\n") {
+		parts := strings.Split(line, "\r")
+		for i := len(parts) - 1; i >= 0; i-- {
+			if t := termsafe.Clip(parts[i], StderrShown); t != "" {
+				return termsafe.TextOf(t)
+			}
 		}
 	}
 	return ""
@@ -222,39 +226,50 @@ func stripEscapes(s string) string {
 		return s
 	}
 	var b strings.Builder
-	for i := 0; i < len(s); i++ {
+	// i is always the next byte to look at. A sequence ends at its line's end at the
+	// latest: a line break is never taken as a part of one.
+	for i := 0; i < len(s); {
 		if s[i] != 0x1b {
 			b.WriteByte(s[i])
+			i++
 			continue
 		}
-		i++
+		i++ // the escape character
 		if i >= len(s) {
 			break
 		}
-		// A sequence ends at its line's end at the latest: a line is not swallowed.
-		switch s[i] {
-		case '[': // CSI: parameters, then a final byte
-			j := i + 1
-			for j < len(s) && s[j] != '\n' && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
+		switch c := s[i]; {
+		case c == '\n' || c == '\r' || c == 0x1b:
+			// (left for the next turn)
+		case c == '[': // CSI: parameters, then a final byte
+			i++
+			for i < len(s) && s[i] != '\n' && (s[i] < 0x40 || s[i] > 0x7e) {
+				i++
 			}
-			i = j
-			if j < len(s) && s[j] == '\n' {
-				i = j - 1
+			if i < len(s) && s[i] != '\n' {
+				i++
 			}
-		case ']', 'P', 'X', '^', '_': // a string, till BEL or ESC \
-			j := i + 1
-			for j < len(s) && s[j] != 0x07 && s[j] != '\n' && s[j] != 0x1b {
-				j++
+		case c == ']' || c == 'P' || c == 'X' || c == '^' || c == '_': // a string, till BEL or ESC \
+			i++
+			for i < len(s) && s[i] != 0x07 && s[i] != '\n' && s[i] != 0x1b {
+				i++
 			}
-			i = j
 			switch {
-			case j >= len(s):
-			case s[j] == '\n':
-				i = j - 1
-			case s[j] == 0x1b:
-				i = j + 1
+			case i >= len(s):
+			case s[i] == 0x07:
+				i++
+			case s[i] == 0x1b && i+1 < len(s) && s[i+1] == '\\':
+				i += 2
 			}
+		case c >= 0x20 && c <= 0x2f: // intermediate bytes, then a final one ("ESC ( B")
+			for i < len(s) && s[i] >= 0x20 && s[i] <= 0x2f {
+				i++
+			}
+			if i < len(s) && s[i] >= 0x30 && s[i] <= 0x7e {
+				i++
+			}
+		default: // two bytes
+			i++
 		}
 	}
 	return b.String()

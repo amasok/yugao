@@ -136,7 +136,11 @@ func (o *OpenCommand) next(ctx context.Context) tea.Cmd {
 		select {
 		case m := <-o.done:
 			if ctx.Err() != nil {
-				// The view has closed (another is made, ErrMove): kept for that one.
+				// The view has closed (another is made, ErrMove): kept for that one,
+				// unless a newer result is there. (With mu, as every put: the run's own
+				// put then never waits.)
+				o.mu.Lock()
+				defer o.mu.Unlock()
 				select {
 				case o.done <- m:
 				default:
@@ -277,5 +281,10 @@ func (c *CrossModel) gotOpenDone(msg openDoneMsg) {
 		*status, *isErr = text, true
 	case *status == msg.running:
 		*status, *isErr = "", false
+	}
+	// The screen of the repository started in stays behind the view: its "running…" is not
+	// left there for when it is shown again.
+	if h := c.here; h != nil && h != c.inner && h.status == msg.running {
+		h.status, h.isErr = "", false
 	}
 }

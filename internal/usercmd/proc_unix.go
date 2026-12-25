@@ -88,13 +88,22 @@ func (t *stderrTail) readOnce(fd int) readState {
 	}
 }
 
+// full reports whether MaxStderr bytes are kept: nothing read from now on is.
+func (t *stderrTail) full() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.buf) >= MaxStderr
+}
+
 // read is what the command has written so far (the first MaxStderr bytes of it): what the
 // follower read and what the pipe holds now. It does not wait for the pipe's end.
 func (t *stderrTail) read() []byte {
 	if t.rc != nil {
 		// (an error: the follower has closed the pipe, at its end)
 		_ = t.rc.Control(func(fd uintptr) {
-			for t.readOnce(int(fd)) == readMore {
+			// Till the pipe is empty or enough is kept: whoever goes on writing to it does
+			// not keep this waiting (the follower reads the rest).
+			for !t.full() && t.readOnce(int(fd)) == readMore {
 			}
 		})
 	}

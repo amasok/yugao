@@ -6,6 +6,8 @@ These are the commands agents use. The author is always `agent:cli`. Every comma
 
 `<change>` is a change id (the last six characters are enough), a branch name, or `pr:<number>` (the open change for someone else's PR). If omitted, it is the current branch's change (an open one, or one with an opened PR; changes for other people's PRs are not chosen).
 
+The CLI has no command to run the command of the user's setting `[open] command` (`O` on the TUI's overview; [tui.md](tui.md#handing-the-pull-request-to-your-own-command-o)), nor to read or change that setting (opening the overview with `yugao tui open` does not run it).
+
 ## review
 
 | Command | What it does |
@@ -625,8 +627,6 @@ migrated 1 of 2; 1 could not be migrated
 Exit codes: 0 when no store of an older version is left at the end (also when there was none to migrate); 1 when one is left (also when a store's version could not be read, a repository is registered twice, an entry of the registration could not be read, or `y` was not answered); 2 without `--all`, or with neither the setting nor a terminal. A registration with no store, one not on this computer and a store of a newer version are not counted as left.
 
 ## Pulling in from GitHub
-
-The CLI has no command to run the command of the user's setting `[open] command` (`O` on the TUI's overview; [tui.md](tui.md#handing-the-pull-request-to-your-own-command-o)), nor to read or change that setting (opening the overview with `yugao tui open` does not run it).
 
 The CLI has no command to pull in from GitHub, because in sbx the CLI runs inside the sandbox, which has no token. Pulling in is done by the TUI and MCP's `sync_reviews` ([mcp.md](mcp.md#sync_reviews)).
 

@@ -78,6 +78,15 @@ func TestFirstLine(t *testing.T) {
 		"a\x00b\x07c":                                 "abc",
 		"\x1b[31":                                     "",
 		"bad \xff utf8":                               "bad \uFFFD utf8",
+		// tput sgr0 is ESC ( B ESC [ m: three bytes, then a CSI.
+		"\x1b[31merror: x\x1b(B\x1b[m":  "error: x",
+		"\x1b(B\x1b[m\nreal error":      "real error",
+		"abc\x1b\nnext":                 "abc",
+		"\x1b]0;title\x1b\\shown\nnext": "shown",
+		"\x1b]0;never ended\nnext":      "next",
+		// A progress written over with carriage returns: what was written last.
+		"10%\r20%\rerror: x\nnext": "error: x",
+		"kept\r\r\nnext":           "kept",
 	} {
 		if got := firstLine([]byte(in)); got.String() != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
