@@ -248,6 +248,12 @@ func TestStacksOfAloneStale(t *testing.T) {
 		!s.Layers[0].Here || s.Layers[0].Stale != review.StaleLowerLanded || s.Next != (StackNext{Kind: NextRestack, Layer: 1, Number: 1}) {
 		t.Fatalf("%+v (%d stacks)", s, len(stacks))
 	}
+	// A pull request from a fork's branch of the trunk's name is no layer under it.
+	fork := StackEntry{Unread: true, Title: "fork", PRState: review.PROpen,
+		Node: review.StackNode{Number: 9, Head: "main", Base: "main", Fork: true}}
+	if s := StacksOf(append(e[:2:2], fork))[chgID(1)]; s == nil || s.Size != 1 || s.Layers[0].Stale != review.StaleLowerLanded {
+		t.Errorf("with a fork's pull request of head main: %+v", s)
+	}
 	// Merged or closed, nothing is to be done with it.
 	e[0].PRState = review.PRMerged
 	if got := StacksOf(e); len(got) != 0 {

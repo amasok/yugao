@@ -278,11 +278,13 @@ func StacksOf(entries []StackEntry) map[string]*Stack {
 		add(ch)
 	}
 	// A change alone: it has a stack only when it is to be stacked again. One whose base
-	// is a layer's head is not alone (a fork, or the one layer left over a cut chain):
-	// nothing is told of it.
+	// is a layer's head is not alone (the one layer left over a cut chain): nothing is
+	// told of it. A fork's head is no layer to sit on, whatever its name.
 	heads := map[string]bool{}
 	for _, n := range nodes {
-		heads[n.Head] = true
+		if !n.Fork {
+			heads[n.Head] = true
+		}
 	}
 	for i := range entries {
 		if !inChain[i] && !entries[i].gone() && !nodes[i].Fork && !heads[nodes[i].Base] {
