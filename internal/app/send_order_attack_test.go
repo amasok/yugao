@@ -92,29 +92,37 @@ func TestSendRetriedWhileSending(t *testing.T) {
 	f.once(t)
 }
 
-// One failure is told once an approval, however many of it are held behind, and sending
-// again with nothing changed tells nothing more.
+// One push refused or held is told once an approval, however many of it are held behind, and
+// sending again with nothing changed tells nothing more.
 func TestSendHeldBehindToldOnce(t *testing.T) {
 	t.Parallel()
-	f := oneY(t)
-	f.remote.on("Push", func(outbox.Op) (outbox.Report, bool) { return refused("no"), true })
-	f.send(t)
-	count := func() string {
-		var out []string
-		for _, a := range []string{"respond_pr", "edit_pr", "artifact_pr"} {
-			out = append(out, fmt.Sprintf("%s=%d", a, f.countRows(t,
-				`SELECT count(*) FROM events WHERE kind = 'approval_failed' AND approval = '`+a+`'`)))
-		}
-		return strings.Join(out, " ")
-	}
-	want := "respond_pr=1 edit_pr=1 artifact_pr=1"
-	if got := count(); got != want {
-		t.Fatalf("events %s", got)
-	}
-	f.send(t)
-	f.send(t)
-	if got := count(); got != want {
-		t.Errorf("after sending again: %s", got)
+	for name, report := range map[string]outbox.Report{
+		"refused": refused("no"),
+		"held":    {Outcome: outbox.Moved, Message: "moved"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := oneY(t)
+			f.remote.on("Push", func(outbox.Op) (outbox.Report, bool) { return report, true })
+			f.send(t)
+			count := func() string {
+				var out []string
+				for _, a := range []string{"respond_pr", "edit_pr", "artifact_pr"} {
+					out = append(out, fmt.Sprintf("%s=%d", a, f.countRows(t,
+						`SELECT count(*) FROM events WHERE kind = 'approval_failed' AND approval = '`+a+`'`)))
+				}
+				return strings.Join(out, " ")
+			}
+			want := "respond_pr=1 edit_pr=1 artifact_pr=1"
+			if got := count(); got != want {
+				t.Fatalf("events %s", got)
+			}
+			f.send(t)
+			f.send(t)
+			if got := count(); got != want {
+				t.Errorf("after sending again: %s", got)
+			}
+		})
 	}
 }
 
