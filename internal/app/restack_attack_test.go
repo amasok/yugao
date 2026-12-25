@@ -39,15 +39,20 @@ func TestAttackRestackPushNeverForcesByName(t *testing.T) {
 	}
 }
 
+// noDiffGit is the fixture's git with every diff failing.
+type noDiffGit struct{ *refGit }
+
+func (noDiffGit) Diff(context.Context, string, string) ([]anchor.File, error) {
+	return nil, errors.New("git failed")
+}
+
 // git's answers that fail leave the screen with its commands, without what git could not
 // tell.
 func TestAttackRestackGitCannotDiff(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)
 	f.lowerAdded(t)
-	f.git.mu.Lock()
-	f.git.diffErr = errors.New("git failed")
-	f.git.mu.Unlock()
+	_, f.query = New(testStore{f.st}, noDiffGit{f.git}, f.clock, fakeLinks{})
 	r := f.restack(t, f.y.ID)
 	if len(r.Commands) == 0 || len(r.Commits) != 1 || len(r.Conflicts) != 0 {
 		t.Errorf("commands %q, commits %d, conflicts %+v", r.Commands, len(r.Commits), r.Conflicts)
