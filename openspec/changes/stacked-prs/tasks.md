@@ -93,7 +93,7 @@
 - [ ] 7.4 CLI `review start`・MCP `start_review` の結果に `base_candidates`。`base` を渡さないときの動きは変えない
 - [ ] 7.5 テスト: 候補の順、下が rebase されていて見つからないとき、一緒に始めて途中で失敗したとき、PR を出したあとの `SetBase` を断る、base を変えたあとスレッドの位置が読み直される
 
-終わり: カンプ (start) と照合済み。決めてほしいこと A の答えに合わせる (agent が base を変えられるか)。
+終わり: カンプ (start) と照合済み。agent も base を変えられる (design.md 12 章 A)。
 
 ## 8a. GitHub の stack の merge: 頼む・結果を見る (design-github.md 2 章・3.1〜3.4、design-tui.md 9 章)
 
@@ -111,7 +111,7 @@
 
 - [ ] 8b.1 段ごとの片付け: payload の `MergeLayer.Cleanup`、`internal/app/cleanup.go`・`cleanup_remote.go` (段ごとの `delete_branch`)・`cleanup_retry.go` (base の付け替えを見てからの 1 回)。`internal/tui/merge_cleanup.go`
 - [ ] 8b.2 merge のあとの知らせ: `internal/tui/dash_results.go` (「残り 1 枚」)、merge 済みの薄い行と重なりの位置
-- [ ] 8b.3 ブラウザ: `internal/app/webscreens.go`・`webpicks.go`・`internal/webui` の merge の画面に、入れる段・残る段・段ごとの片付け (決めてほしいこと C の答えに合わせる)
+- [ ] 8b.3 ブラウザ: `internal/app/webscreens.go`・`webpicks.go`・`internal/webui` の merge の画面に、入れる段・残る段・段ごとの片付け (design.md 12 章 C)
 - [ ] 8b.4 テスト: 片付けは全部の段が入ってから。片付けの失敗で merge を戻さない。merge された head が承認と違う段は片付けない。いちばん上に入れた段のブランチを、付け替えのあとに消す
 
 終わり: カンプ (merge・merged) と照合済み。
