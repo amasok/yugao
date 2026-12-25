@@ -96,7 +96,8 @@ func TestSelLineKeepsTheThemesColours(t *testing.T) {
 	}
 }
 
-// The text colours are read on the panel and on the cursor's ground, in both tables.
+// The text colours are read on the panel, on every second item's ground and on the cursor's,
+// in both tables.
 func TestTextColoursContrast(t *testing.T) {
 	t.Parallel()
 	lum := func(c color.Color) float64 {
@@ -112,7 +113,7 @@ func TestTextColoursContrast(t *testing.T) {
 	}
 	for name, p := range map[string]palette{"dark": darkPalette, "light": lightPalette} {
 		for ink, c := range map[string]color.Color{"mark": p.Mark, "warn": p.Warn, "add": p.Add, "agent": p.Agent, "author": p.Author, "hunk": p.Hunk, "del": p.Del} {
-			for _, ground := range []color.Color{p.Panel, p.Select} {
+			for _, ground := range []color.Color{p.Panel, p.Stripe, p.Select} {
 				a, b := lum(c), lum(ground)
 				if r := (max(a, b) + 0.05) / (min(a, b) + 0.05); r < 4.5 {
 					t.Errorf("%s %s on %v: a contrast of %.2f", name, ink, ground, r)

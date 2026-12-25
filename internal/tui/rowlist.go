@@ -12,7 +12,9 @@ import (
 // The lists whose items take 1 or 2 lines (#206): an item's first line is its title with
 // its number and marks, its second (dim) what goes with it (the author, when, CI, counts, a
 // branch). The item under the cursor is marked on all its lines by a bar on the left and a
-// ground; a list too low for a few items of 2 lines draws them on 1 line.
+// ground; a list too low for a few items of 2 lines draws them on 1 line. Of the other
+// items every second one is on a ground a little apart from the panel's (#425), so that
+// where one ends is seen without a blank line; with NO_COLOR there is none.
 
 // Styles of the lists' items (#206).
 var (
@@ -38,6 +40,11 @@ func tallRows(room int) bool { return room >= 2*minTallItems }
 type itemLines struct {
 	lines  []string
 	starts []int // starts[i] is item i's first line
+
+	// striped[i] is whether item i is drawn on the other ground (#425): every second item,
+	// counted anew after a heading. next is what the next item is.
+	striped []bool
+	next    bool
 }
 
 // add is an item of lines (at least one).
@@ -47,6 +54,16 @@ func (t *itemLines) add(lines ...string) {
 	}
 	t.starts = append(t.starts, len(t.lines))
 	t.lines = append(t.lines, lines...)
+	t.striped = append(t.striped, t.next)
+	t.next = !t.next
+}
+
+// addHead is an item that is a heading (or a note) between the others: never on the other
+// ground, and the items after it are counted anew.
+func (t *itemLines) addHead(lines ...string) {
+	t.next = false
+	t.add(lines...)
+	t.next = false
 }
 
 // span is item i's lines, [s, e).
@@ -85,12 +102,28 @@ func (t *itemLines) viewMarked(off *int, cur, room, w int, mark bool) []string {
 			break
 		}
 	}
-	end := min(*off+room, len(t.lines))
-	out := make([]string, 0, end-*off)
-	for i := *off; i < end; i++ {
+	if !mark {
+		s, e = 0, 0
+	}
+	return t.draw(*off, room, w, s, e)
+}
+
+// draw is the room lines from off, those of [s, e) marked as the cursor's and the others
+// each on its item's ground.
+func (t *itemLines) draw(off, room, w, s, e int) []string {
+	end := min(off+room, len(t.lines))
+	out := make([]string, 0, max(end-off, 0))
+	item := 0
+	for i := off; i < end; i++ {
+		for item+1 < len(t.starts) && t.starts[item+1] <= i {
+			item++
+		}
 		l := t.lines[i]
-		if mark && i >= s && i < e {
+		switch {
+		case i >= s && i < e:
 			l = selLine(l, w, i == s)
+		case t.striped[item]:
+			l = th().onStripe(l, w)
 		}
 		out = append(out, l)
 	}
@@ -117,7 +150,7 @@ func uniformView(n, h int, off *int, cur, room, w int, mark bool, draw func(i in
 		*off += h - r
 	}
 	first := *off / h
-	var t itemLines
+	t := itemLines{next: first%2 == 1} // (an item keeps its ground when the list is scrolled)
 	for i := first; i < n && len(t.lines) < *off-first*h+room; i++ {
 		t.add(draw(i)...)
 	}

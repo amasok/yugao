@@ -976,13 +976,19 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 	o.selLine, o.rowAt = -1, nil
 	theirs := isTheirs(m.ov.BoardItem)
 	gh := m.ghListed()
+	stripe := false // every second row of a list is on the other ground (rowlist.go)
 	row := func(line string) {
-		if len(o.rowAt) == o.sel {
+		sel := len(o.rowAt) == o.sel
+		if sel {
 			o.selLine = len(body)
-			if !theirs {
-				line = selLine(line, w, true)
-			}
 		}
+		switch {
+		case sel && !theirs:
+			line = selLine(line, w, true)
+		case stripe:
+			line = th().onStripe(line, w)
+		}
+		stripe = !stripe
 		o.rowAt = append(o.rowAt, len(body))
 		body = append(body, line)
 	}
@@ -1001,6 +1007,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		}
 	}
 	body = append(body, rule(tGhLocalRule.F(m.lang, unresolved), w))
+	stripe = false
 	place := 14 // (wider for the lines of the body: their numbers are at the end)
 	for _, th := range local {
 		if th.About != nil {

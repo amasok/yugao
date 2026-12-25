@@ -285,15 +285,15 @@ func (v *artifactsView) lines(m *Model, w, room int) []string {
 	// Both: one list, whose headings are rows the cursor never stands on.
 	var t itemLines
 	at := make([]int, 0, v.count()) // the row of t each row of the cursor is
-	t.add(tArtDraftsHead.In(l))
+	t.addHead(tArtDraftsHead.In(l))
 	for _, row := range drafts {
 		at = append(at, len(t.starts))
 		t.add(row...)
 	}
 	if len(v.items) > 0 {
-		t.add("", tArtHead.F(l, len(v.items)))
+		t.addHead("", tArtHead.F(l, len(v.items)))
 	} else if len(tail) > 0 {
-		t.add(append([]string{""}, tail...)...)
+		t.addHead(append([]string{""}, tail...)...)
 	}
 	for _, row := range items {
 		at = append(at, len(t.starts))

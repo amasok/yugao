@@ -404,11 +404,15 @@ func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []st
 		if has && l.item == cur {
 			at = len(t.starts)
 		}
+		if l.item < 0 {
+			t.addHead(l.text)
+			continue
+		}
 		t.add(l.text)
 	}
 	if at < 0 {
 		*off = max(min(*off, len(t.lines)-room), 0)
-		return t.lines[*off:min(*off+room, len(t.lines))]
+		return t.draw(*off, room, w, 0, 0)
 	}
 	return t.view(off, at, room, w)
 }
