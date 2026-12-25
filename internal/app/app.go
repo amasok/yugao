@@ -191,6 +191,10 @@ type ReadTx interface {
 	// AutoFollows are what yugao moved by itself to be as on GitHub, the newest first, at
 	// most review.MaxAutoFollows (#419, auto_follow.go): only to show.
 	AutoFollows(changeID review.ChangeID) ([]review.AutoFollow, error)
+	// SeenFiles are the files of the change's diff the user marked seen (#432, file_seen.go):
+	// the digest of each then (anchor.FileDigest), by anchor.PathKey. Not trusted: a bookmark,
+	// which only the readings of the diff show.
+	SeenFiles(changeID review.ChangeID) (map[[32]byte][32]byte, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -371,6 +375,10 @@ type Tx interface {
 	UnlinkPR(a review.AutoLink, now time.Time) error
 	// AddAutoFollow records f, and drops the change's oldest past review.MaxAutoFollows.
 	AddAutoFollow(f review.AutoFollow) error
+	// PutSeenFile marks a file seen, in the place of the mark it has; DeleteSeenFile takes the
+	// mark off (none: nothing).
+	PutSeenFile(changeID review.ChangeID, pathKey, digest [32]byte) error
+	DeleteSeenFile(changeID review.ChangeID, pathKey [32]byte) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 
