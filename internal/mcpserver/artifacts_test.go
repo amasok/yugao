@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// list_artifacts and get_artifact (openspec/changes/pr-artifacts design.md 5 章), with the
+// list_artifacts and get_artifact (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章), with the
 // copies written to the store's file as a sync would: the agent reads its user's own and
 // those handed to it, and nothing of the rest but a count.
 

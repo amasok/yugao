@@ -12,7 +12,7 @@ import (
 	"unicode"
 )
 
-// Putting an artifact on a pull request (openspec/changes/pr-artifacts design-write.md 6・9
+// Putting an artifact on a pull request (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 6・9
 // 章): PUT …/artifacts/{name} replaces the viewer's artifact of that name, or makes one,
 // whoever else has one of the same name; ArtifactPull (GraphQL) reads the pull request and
 // the viewer before it. ArtifactPuts are the puts that arrived; FailArtifactPut puts a

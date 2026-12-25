@@ -12,7 +12,7 @@ import (
 )
 
 // The pull requests whose head is a branch, and where the branch is now: what the merge's
-// guard asks (openspec/changes/stacked-prs design-local.md 2 章, tasks 6.4). It reads only.
+// guard asks (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章, tasks 6.4). It reads only.
 func TestPullRequestsOfHead(t *testing.T) {
 	f, p, c := fakePulls(t)
 	ctx := context.Background()

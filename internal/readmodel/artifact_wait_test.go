@@ -8,7 +8,7 @@ import (
 )
 
 // The artifacts to put on a change's pull request, among the approvals waiting of the
-// dashboard (#387, openspec/changes/pr-artifacts design-write.md 7 章).
+// dashboard (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 7 章).
 
 func TestDashApprovalsHaveArtifacts(t *testing.T) {
 	t.Parallel()

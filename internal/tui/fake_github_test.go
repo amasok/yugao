@@ -216,7 +216,7 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	c.ov.GH, c.ov.PR, c.synced = &gh, ps, &d
 	cp := *ps
 	// A base GitHub changed is read in and marked, not refused: nothing is sent to it
-	// (openspec/changes/stacked-prs design-base.md 2 章).
+	// (openspec/changes/archive/2026-12-25-stacked-prs design-base.md 2 章).
 	c.ov.BaseMoved = nil
 	if pr.merged {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub

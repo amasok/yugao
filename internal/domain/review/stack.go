@@ -2,7 +2,7 @@ package review
 
 import "time"
 
-// Pull requests stacked on one another (openspec/changes/stacked-prs design.md 2 章): the
+// Pull requests stacked on one another (openspec/changes/archive/2026-12-25-stacked-prs design.md 2 章): the
 // rules that join the layers of a repository, and that tell a layer to be stacked again.
 // Pure functions: nothing here reads a file, runs a process or asks GitHub.
 
@@ -208,7 +208,7 @@ const (
 const MergeStateBehind = "BEHIND"
 
 // HeadPull is a pull request, open or merged, whose head is a branch asked of GitHub:
-// what a merge reads of the branch it goes into (openspec/changes/stacked-prs
+// what a merge reads of the branch it goes into (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 2 章). HeadOID is its head ("" when not known).
 type HeadPull struct {
 	Number  int

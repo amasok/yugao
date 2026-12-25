@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// The merge of the pull requests of GitHub's stack (openspec/changes/stacked-prs
+// The merge of the pull requests of GitHub's stack (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3.3): one read, one asking and one asking after it, each a single call;
 // app.Publish decides what follows from them.
 

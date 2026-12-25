@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 37 (#367, openspec/changes/stacked-prs design.md 3.1): the changes there keep
+// Migration 37 (#367, openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1): the changes there keep
 // every value, and have no lower head and no GitHub stack recorded.
 func TestMigration37ChangesKept(t *testing.T) {
 	t.Parallel()

@@ -41,7 +41,7 @@ func chainsText(nodes []StackNode, chains []StackChain) string {
 	return strings.Join(out, " ")
 }
 
-// The rules that join the layers (openspec/changes/stacked-prs design.md 2.1・2.3).
+// The rules that join the layers (openspec/changes/archive/2026-12-25-stacked-prs design.md 2.1・2.3).
 func TestLinkStacks(t *testing.T) {
 	t.Parallel()
 	t0 := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)

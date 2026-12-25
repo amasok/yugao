@@ -16,8 +16,8 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cleanup after the merge of a stack, and what is said after it (openspec/changes/
-// stacked-prs design-tui.md 2.2・9 章, tasks.md 8b.1・8b.2).
+// The cleanup after the merge of a stack, and what is said after it (openspec/changes/archive/
+// 2026-12-25-stacked-prs design-tui.md 2.2・9 章, tasks.md 8b.1・8b.2).
 
 // chosen are the items of the open screen's cleanup to be done, as step:layer.
 func chosen(m *Model) string {

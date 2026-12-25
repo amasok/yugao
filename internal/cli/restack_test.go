@@ -17,7 +17,7 @@ func restackLines(l i18n.Lang, r readmodel.Restack) []string {
 	return strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
 }
 
-// `yugao review restack` for people (openspec/changes/stacked-prs design-tui.md 7 章, tasks
+// `yugao review restack` for people (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 7 章, tasks
 // 6.3): the commands on lines of their own, in their order, and every other line a
 // comment of the shell, so that the output is a script of the commands only. The push is
 // behind a # too: the script run as it is stops after the rebases.
@@ -34,7 +34,7 @@ func TestWriteRestack(t *testing.T) {
 		},
 		Push: "git push '--force-with-lease=refs/heads/feat/due-sort:" + under + "' 'origin' 'refs/heads/feat/due-sort:refs/heads/feat/due-sort'",
 	}
-	r.Commands = []string{"git fetch 'origin'", r.Steps[0].Command, r.Steps[1].Command, r.Push}
+	r.Commands = []string{"git fetch 'origin'", r.Steps[0].Command, r.Steps[1].Command}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		var cmds []string
 		held := 0
@@ -46,7 +46,7 @@ func TestWriteRestack(t *testing.T) {
 				cmds = append(cmds, line)
 			}
 		}
-		if want := strings.Join(r.Commands[:3], "\n"); strings.Join(cmds, "\n") != want || held != 1 {
+		if want := strings.Join(r.Commands, "\n"); strings.Join(cmds, "\n") != want || held != 1 {
 			t.Errorf("%v: the lines that are not comments:\n%s\nwant\n%s\nand the push held back once (%d)", l, strings.Join(cmds, "\n"), want, held)
 		}
 	}

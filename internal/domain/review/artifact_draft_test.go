@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The rules of a proposal of an artifact (openspec/changes/pr-artifacts design-write.md
+// The rules of a proposal of an artifact (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md
 // 3 章, 9 章の「案」).
 
 // noEscape stands for termsafe.Safe: a control character other than a line break or a tab

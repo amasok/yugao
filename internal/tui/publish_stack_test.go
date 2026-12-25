@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to publish several layers (openspec/changes/stacked-prs design-tui.md 6 章):
+// The screen to publish several layers (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 6 章):
 // the order, each layer looked at before y goes, and s.
 
 // layersPV is the design's example: feat/due-sort and feat/due-list, the change id, over #364.

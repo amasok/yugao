@@ -36,7 +36,7 @@ func (r *Review) StartReview(ctx context.Context, by actor.Actor, in StartInput)
 		return c, err
 	}
 	// A change started on another's branch records that layer's head from the start
-	// (openspec/changes/stacked-prs design.md 3.1).
+	// (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1).
 	r.recordUnder(ctx, c.ID)
 	return c, nil
 }

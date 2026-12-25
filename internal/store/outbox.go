@@ -271,7 +271,7 @@ func (t *ReadTx) readLayers(o *outbox.Op) error {
 }
 
 // OpsOfChange are every operation of a change, in the order they were approved: its own,
-// and those of other changes it is a layer of (openspec/changes/stacked-prs design-github.md
+// and those of other changes it is a layer of (openspec/changes/archive/2026-12-25-stacked-prs design-github.md
 // 3.2), with the deletions of the other layers' branches after it: an approval is seen, sent
 // and thrown away whole from each of its changes. A row of outbox_layers the operation's
 // payload does not say is none: rows written from elsewhere bind no change to another's

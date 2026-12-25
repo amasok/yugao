@@ -202,7 +202,7 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 }
 
 // prepareStack is Prepare of a stack's merge: the items of each layer that may go in
-// (openspec/changes/stacked-prs design-github.md 3.5), the same steps together, and the base
+// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.5), the same steps together, and the base
 // once. What a layer above is based on may be chosen all the same: those that go in with it
 // are based on nothing then, and the one that stays is waited for (waitsForUpper, holdBranch).
 func (u *Cleanup) prepareStack(ctx context.Context, pv readmodel.MergePreview) (*readmodel.CleanupPlan, error) {
@@ -592,7 +592,7 @@ func (u *Cleanup) mergedIn(ctx context.Context, id review.ChangeID, apID string,
 }
 
 // allIn reports whether every pull request of merge o is merged, but change id's, which the
-// caller asks of: until all are, nothing is cleaned up of any (openspec/changes/stacked-prs
+// caller asks of: until all are, nothing is cleaned up of any (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 3.5). The store's word that the merge is done is not enough (mergedIn).
 func (u *Cleanup) allIn(ctx context.Context, o outbox.Op, id review.ChangeID) (bool, error) {
 	for _, x := range outbox.ChangesOf(o) {

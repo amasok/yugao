@@ -12,7 +12,7 @@ import (
 )
 
 // What a reading that left artifacts out says of them, so that their copies are not taken
-// for gone (openspec/changes/pr-artifacts design.md 6 章).
+// for gone (openspec/changes/archive/2026-12-25-pr-artifacts design.md 6 章).
 
 // Every element lacks a required field (the preview changed its form): the outcome is
 // changed, and the copies are kept.

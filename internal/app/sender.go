@@ -283,7 +283,7 @@ func (p *sender) begin(ctx context.Context, o *outbox.Op, first bool, res *readm
 
 // baseMoved is the report o ends with when the pull request j's look read (seen) is the
 // approved one (pr) with another base on GitHub now than the base of the change's signed
-// link (#367, openspec/changes/stacked-prs design-base.md 3 章): it is not sent. The store's
+// link (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章): it is not sent. The store's
 // copy of the pull request is not asked: the base may have moved since the last sync, and
 // the store can be written. Called only after the look for o did not find it on GitHub
 // already (a reply that reached is recorded done, never thrown away and written again).
@@ -533,7 +533,7 @@ func newOpHandlers() map[opKey]opHandler {
 			finish: finishCreate},
 		{outbox.ApprovalPublish, outbox.KindRequest}: {send: (*sender).sendPublishRequest, write: publishRequestWrite,
 			finish: finishPublishRequest},
-		// openspec/changes/stacked-prs design-github.md 4.3 (it has several writes: sendLayers).
+		// openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4.3 (it has several writes: sendLayers).
 		{outbox.ApprovalPublishStack, outbox.KindPublishStack}: {send: (*sender).sendLayers, finish: finishLayers},
 
 		{outbox.ApprovalRespond, outbox.KindPush}: respond(opHandler{look: lookPR, target: pullTarget, write: pushWrite}),
@@ -557,7 +557,7 @@ func newOpHandlers() map[opKey]opHandler {
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 6 章.
 		{outbox.ApprovalEdit, outbox.KindUpdatePR}: {send: (*sender).sendEdit, first: true, write: editWrite, finish: finishEdit},
 
-		// openspec/changes/pr-artifacts design-write.md 6 章.
+		// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 6 章.
 		{outbox.ApprovalArtifact, outbox.KindPutArtifact}: {send: (*sender).sendArtifact, first: true, write: artifactWrite, finish: finishArtifact},
 
 		{outbox.ApprovalReview, outbox.KindSubmitReview}: review(opHandler{collate: collateSubmit, first: true,

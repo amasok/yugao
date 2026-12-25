@@ -10,7 +10,7 @@ import (
 )
 
 // Fold is s as two names are compared to tell whether a service might take them for the
-// same (#387, openspec/changes/pr-artifacts design-write.md 1 章): upper and lower case
+// same (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 1 章): upper and lower case
 // folded (Unicode's simple folding), the full width forms of ASCII made ASCII, the spaces
 // of every kind in a row made one space and those at the ends dropped. It is for doubting,
 // never for showing.

@@ -65,7 +65,7 @@ var (
 	tGhSyncing       = i18n.New(" %s 取り込み中%s", " %s pulling in%s")
 	tGhPaste         = i18n.New("   エージェントに貼る 1 行 (c で写す):", "   a line to paste to the agent (c copies it):")
 	tGhUnverified    = i18n.New("   PR の結び付きが確かめられません。B で結び直してください", "   the pull request's link cannot be checked; link it again with B")
-	// The base GitHub changed (#367, openspec/changes/stacked-prs design-tui.md 3 章・8 章):
+	// The base GitHub changed (#367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 3 章・8 章):
 	// b aligns it.
 	tGhBaseMoved     = i18n.New("   ⚠ base が %s に変わった (記録は %s)", "   ⚠ base changed to %s (recorded: %s)")
 	tGhBaseMovedHow  = i18n.New("base が変わったので送れません。b で合わせます (閉じて始め直すなら X)", "the base changed, so nothing can be sent; align it with b (or close it with X and start again)")

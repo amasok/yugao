@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Putting an artifact end to end (openspec/changes/pr-artifacts design-write.md 4〜7 章):
+// Putting an artifact end to end (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7 章):
 // proposed by the agent, approved by the user, with a fake GitHub behind the real client
 // and store.
 

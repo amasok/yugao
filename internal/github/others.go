@@ -50,7 +50,7 @@ type OtherPull struct {
 	// search of the viewer's own pull requests only (0 elsewhere).
 	Reviews, Comments int
 	// HeadRefOID is the head's commit, Stack GitHub's stack the pull request is in (the
-	// zero value: none; openspec/changes/stacked-prs design-github.md 1.1).
+	// zero value: none; openspec/changes/archive/2026-12-25-stacked-prs design-github.md 1.1).
 	HeadRefOID string
 	Stack      PullStack
 }

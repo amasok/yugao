@@ -60,7 +60,7 @@ type CrossChange struct {
 }
 
 // CrossLayer is what joining the stacks reads of a change from a store opened only to read
-// (openspec/changes/stacked-prs design.md 3.1), as the store holds it: the change's head,
+// (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1), as the store holds it: the change's head,
 // its merge-base, the lower layer's head last seen in its history, GitHub's stack and
 // mergeStateStatus as last synced, and when the change was made.
 type CrossLayer struct {

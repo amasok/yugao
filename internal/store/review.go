@@ -404,7 +404,7 @@ func stackRef(number, position, size int64) review.StackRef {
 }
 
 // SetChangeUnder writes under, the lower layer's head last seen in the change's history
-// ("" for none; openspec/changes/stacked-prs design.md 3.1), only while the change's head
+// ("" for none; openspec/changes/archive/2026-12-25-stacked-prs design.md 3.1), only while the change's head
 // is still head (what the reader of git saw). It reports whether it wrote. The change's
 // time of update stays: nothing the user did.
 func (t *Tx) SetChangeUnder(id review.ChangeID, head, under string) (bool, error) {

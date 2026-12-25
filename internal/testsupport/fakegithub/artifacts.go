@@ -12,7 +12,7 @@ import (
 )
 
 // A pull request's artifacts, which GitHub has in its REST API only
-// (openspec/changes/pr-artifacts design.md 1 章, design-check.md): the list, in the order
+// (openspec/changes/archive/2026-12-25-pr-artifacts design.md 1 章, design-check.md): the list, in the order
 // of the numbers, with commit_oid, per_page and page, and a Link header when there is a
 // next page. A pull request without any answers an empty list. FailArtifacts puts a fault
 // in.

@@ -36,7 +36,7 @@ GitHub の stacked PR の読み方、REST の client、GitHub の stack の merg
 - 宛先は client の持つホスト (既定 `api.github.com`。テストは `WithEndpoint` と同じ口で偽のサーバーへ)。パスは決まった形だけで、入れるのは検査済みの owner・name・整数・形を確かめた uuid。応答の URL (`url`・`html_url`) はたどらない。
 - リダイレクトを拒む・応答の大きさの上限・トークンは今の借り方・エラーを「届いていない / 断られた / 分からない」に分ける、は GraphQL と同じ関数を通す。
 - 応答の JSON は、使う欄だけの型に `strictjson` の `BytesNewer` (知らない欄を許す読み方) で読む。GitHub は欄を足すので、知らない欄で失敗させない。文字列 (`base.ref`・失敗の `message`) は termsafe を通し、`clip` で切る。
-- [ADR 0103](../../../docs/design/adr/0103-github-api.md) を書き直す: REST は「GraphQL に無い操作」の上の表のパスだけ。差分・一覧・ふつうの merge は GraphQL のまま。
+- [ADR 0103](../../../../docs/design/adr/0103-github-api.md) を書き直す: REST は「GraphQL に無い操作」の上の表のパスだけ。差分・一覧・ふつうの merge は GraphQL のまま。
 - 偽の GitHub (`internal/testsupport/fakegithub`) に `stacks.go` を足す: stack の表、上のパス (使わない欄も返す)、GraphQL の `stack`・`stackEntry`、stack の PR への `mergePullRequest` を断ること、merge のあと残りの段の base を土台に変える (head を変える・変えないをテストが選べる)。非同期の merge は、テストが「結果を出す」合図を送るまで `pending` のままにできる (sleep を使わない)。
 
 ## 3. GitHub の stack の merge (段 8a・8b)

@@ -8,11 +8,11 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// The stack a change is a layer of (openspec/changes/stacked-prs design.md 3.2): the TUI,
+// The stack a change is a layer of (openspec/changes/archive/2026-12-25-stacked-prs design.md 3.2): the TUI,
 // the CLI and the MCP server give the same type. Every text went through termsafe; the
 // kinds and the reasons are values that do not change with the display's language.
 
-// StackMarks are the marks of one file of a layer's diff (openspec/changes/stacked-prs
+// StackMarks are the marks of one file of a layer's diff (openspec/changes/archive/2026-12-25-stacked-prs
 // design-local.md 1 章). Lines has, by a line of the file at HeadOID: with the range all
 // (the layer's own diff), the position of the layer over it for a line that layer removes
 // or rewrites; with the range trunk, the position of the layer that put the line. A line

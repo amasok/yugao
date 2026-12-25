@@ -295,7 +295,7 @@ func (rd *othersReading) addMine(repo string, p github.OtherPull) {
 }
 
 // stackOf is GitHub's stack s checked: none when its numbers are not of their form
-// (openspec/changes/stacked-prs design.md 6.1). Only the numbers are taken.
+// (openspec/changes/archive/2026-12-25-stacked-prs design.md 6.1). Only the numbers are taken.
 func stackOf(s github.PullStack) review.StackRef {
 	return review.StackRefOf(s.Number, s.Position, s.Size)
 }

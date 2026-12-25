@@ -12,7 +12,7 @@ import (
 )
 
 // Putting an artifact: the reading its screen and its send make, and what GitHub's answers
-// become (openspec/changes/pr-artifacts design-write.md 4・6・7 章).
+// become (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4・6・7 章).
 
 func artSender(t *testing.T) (*Sender, *fakegithub.Pulls, fakegithub.PR, review.PRLink) {
 	t.Helper()

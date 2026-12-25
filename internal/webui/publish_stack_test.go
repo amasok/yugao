@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Several layers published by one approval in the browser (openspec/changes/stacked-prs
+// Several layers published by one approval in the browser (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 6 章), through the real store and git and the fake GitHub.
 
 type layersWeb struct {

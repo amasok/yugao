@@ -7,7 +7,7 @@ import (
 )
 
 // ArtifactPreview is the values of the screen that puts one artifact on one's own pull
-// request (artifact_pr, #387, openspec/changes/pr-artifacts design-write.md 4 章): one
+// request (artifact_pr, #387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章): one
 // proposal. It waits in no group and the browser does not approve it.
 //
 // approval show writes the store's stage of it (8 章); the TUI's confirmation screen, which

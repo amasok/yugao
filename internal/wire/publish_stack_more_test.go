@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// More of the publishing of several layers by one approval (openspec/changes/stacked-prs
+// More of the publishing of several layers by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 4 章): branches off a stack, an approval that stopped and what is left
 // of it, and what GitHub shows when it is sent again.
 

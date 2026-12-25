@@ -278,7 +278,7 @@ func TestMergeHeldWhenGitHubHeadMoves(t *testing.T) {
 }
 
 // After the approval the pull request's base was changed: nothing merged, and the merge is
-// thrown away with why, not held (#367, openspec/changes/stacked-prs design-base.md 3 章: a
+// thrown away with why, not held (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章: a
 // held one keeps the change from being closed); once the base is back a new approval
 // merges.
 func TestMergeDiscardedWhenBaseMoves(t *testing.T) {

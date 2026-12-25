@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The publishing of several layers of a stack by one approval (openspec/changes/stacked-prs
+// The publishing of several layers of a stack by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 4 章), through the real store and git and the fake GitHub.
 
 // layersFixture is feat/x (into main), feat/y on it and feat/z on that, one's own, each

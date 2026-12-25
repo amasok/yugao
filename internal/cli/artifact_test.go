@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// yugao artifact list and show (openspec/changes/pr-artifacts design.md 5 章): what an
+// yugao artifact list and show (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章): what an
 // agent is shown, and what it is told of the rest.
 
 func sampleArtifacts() readmodel.Artifacts {

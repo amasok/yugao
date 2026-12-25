@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on changing the base and starting layers together (openspec/changes/stacked-prs
+// Attacks on changing the base and starting layers together (openspec/changes/archive/2026-12-25-stacked-prs
 // tasks 7): each state of an approval, writers who may not, rings, and writers at once.
 
 // lowFix is a publishing fixture whose feat/x has a commit over feat/low.

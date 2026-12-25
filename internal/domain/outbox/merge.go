@@ -213,7 +213,7 @@ type PRState struct {
 // fingerprint: done when it is merged (with a warning when at another head), failed when it
 // is closed, held when its head or its base's repository moved; decided is false when the
 // merge may go on. An open pull request whose base is another branch than the one approved
-// is BaseMoved (#367, openspec/changes/stacked-prs design-base.md 3 章): thrown away with its
+// is BaseMoved (#367, openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章): thrown away with its
 // approval, not held. Its words are in i18n.Default() (kept with the operation, design.md 4.4).
 func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
 	l := i18n.Default()

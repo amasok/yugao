@@ -89,7 +89,7 @@ type CrossOptions struct {
 	// none), else opened without migrating it (openspec/changes/cross-planned design.md
 	// 4.2), on base ("" the repository's default branch). The error's text is shown as it is.
 	StartPlanned func(ctx context.Context, name, dir, branch, base string, create bool) (opt Options, close func() error, err error)
-	// PlannedBases reads what that branch may be stacked on (openspec/changes/stacked-prs
+	// PlannedBases reads what that branch may be stacked on (openspec/changes/archive/2026-12-25-stacked-prs
 	// design-local.md 2 章), entries the repository's layers as last read: no store is
 	// opened. nil: the review starts on the default branch.
 	PlannedBases func(ctx context.Context, name, dir, branch string, entries []readmodel.StackEntry) (readmodel.BaseChoices, error)

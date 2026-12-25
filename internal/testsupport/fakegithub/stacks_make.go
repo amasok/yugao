@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// StackMakes is GitHub's making of stacks by REST (openspec/changes/stacked-prs
+// StackMakes is GitHub's making of stacks by REST (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 1.2): POST …/stacks and POST …/stacks/{stack}/add.
 type StackMakes struct {
 	s *Server

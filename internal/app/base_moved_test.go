@@ -11,7 +11,7 @@ import (
 )
 
 // The tests of a pull request whose base GitHub changed (#367,
-// openspec/changes/stacked-prs design-base.md 3 章・6 章の初めの 2 項目).
+// openspec/changes/archive/2026-12-25-stacked-prs design-base.md 3 章・6 章の初めの 2 項目).
 
 // moveBase is GitHub changing pull request n's base to base.
 func (f *sendFix) moveBase(n int, base string) {

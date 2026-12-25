@@ -11,8 +11,8 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// The artifacts a change proposes to put on its own pull request (#387, openspec/changes/
-// pr-artifacts design-write.md 2・3 章). The user (in the TUI) and an agent put a proposal, a
+// The artifacts a change proposes to put on its own pull request (#387, openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-write.md 2・3 章). The user (in the TUI) and an agent put a proposal, a
 // name and a Markdown body, replace it and withdraw it; the store alone is written. Nothing
 // here reads or writes GitHub: what a proposal would replace is told from the copies the
 // sync made, and sending one is the user's approval on its confirmation screen.

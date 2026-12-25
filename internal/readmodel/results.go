@@ -13,7 +13,7 @@ type ChangeResult struct {
 	Change     ChangeSummary `json:"change"`
 	NextAction string        `json:"next_action"`
 	// BaseCandidates are the branches in the head's history the change may be stacked on,
-	// nearest first (BaseChoices.Near; openspec/changes/stacked-prs design-local.md 2 章).
+	// nearest first (BaseChoices.Near; openspec/changes/archive/2026-12-25-stacked-prs design-local.md 2 章).
 	BaseCandidates []BaseCandidate `json:"base_candidates,omitempty"`
 }
 

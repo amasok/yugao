@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-// The artifacts of a pull request (openspec/changes/pr-artifacts design.md 3 章): documents
+// The artifacts of a pull request (openspec/changes/archive/2026-12-25-pr-artifacts design.md 3 章): documents
 // GitHub keeps beside a pull request, written by anyone who may write to it. yugao copies
 // them with the sync and shows an agent only its user's own and those the user handed.
 
@@ -107,7 +107,7 @@ type ArtifactReadState struct {
 }
 
 // ArtifactTarget is a pull request as the confirmation screen of putting an artifact reads
-// it on GitHub (openspec/changes/pr-artifacts design-write.md 4 章), with every artifact the
+// it on GitHub (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章), with every artifact the
 // viewer made on it.
 type ArtifactTarget struct {
 	Found           bool // the pull request

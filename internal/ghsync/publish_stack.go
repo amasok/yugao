@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// The making of several pull requests by one approval (openspec/changes/stacked-prs
+// The making of several pull requests by one approval (openspec/changes/archive/2026-12-25-stacked-prs
 // design-github.md 4.3): each layer's push, create, look and review request, as those of an
 // approval of one pull request, and the stack of GitHub's at the end. Each is a single step;
 // app.Publish decides the order and what follows. What is sent is always a layer of the

@@ -2,8 +2,8 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of the artifacts' screens (artifacts.go, artifact_view.go; openspec/changes/
-// pr-artifacts design-tui.md 4.1〜4.4). The keys' words are in artifacts_keys.go.
+// The texts of the artifacts' screens (artifacts.go, artifact_view.go; openspec/changes/archive/
+// 2026-12-25-pr-artifacts design-tui.md 4.1〜4.4). The keys' words are in artifacts_keys.go.
 var (
 	// The overview's line and key (4.1).
 	tArtOvLine      = i18n.New("   artifacts %d ・ a で開く", "   artifacts %d · a opens them")
@@ -50,7 +50,7 @@ var (
 	tArtGone        = i18n.New(" この artifact は、もうありません (esc で一覧へ)", " this artifact is no longer there (esc for the list)")
 	tArtHandedDone  = i18n.New("agent に渡しました: #%d %s", "handed to the agent: #%d %s")
 	tArtTakenBack   = i18n.New("agent に渡すのをやめました: #%d %s", "no longer handed to the agent: #%d %s")
-	// The proposals to put (openspec/changes/pr-artifacts design-write.md 3.3, design-tui.md 4.1・4.2).
+	// The proposals to put (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3.3, design-tui.md 4.1・4.2).
 	tArtOvLineDrafts    = i18n.New("   artifacts %d ・ 案 %d ・ a で開く", "   artifacts %d · proposals %d · a opens them")
 	tArtOvLineNotDrafts = i18n.New("   artifacts %d (渡していない %d) ・ 案 %d ・ a で開く", "   artifacts %d (%d not handed to the agent) · proposals %d · a opens them")
 	tArtDraftsHead      = i18n.New(" 付ける案 (GitHub にはまだありません)", " Proposals (not on GitHub yet)")

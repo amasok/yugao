@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// The stacks on the dashboard (openspec/changes/stacked-prs design-tui.md 2 章): a stack's
+// The stacks on the dashboard (openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 2 章): a stack's
 // rows go one after another, the upper layer above, and a layer that is in another
 // section is shown faint among them (DashStackRef; design.md 2.4).
 

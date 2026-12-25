@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The publishing of several layers (openspec/changes/stacked-prs design-github.md 4 章) is
+// The publishing of several layers (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章) is
 // the latest approval of each of them, and is unfinished in each until it is through; a row
 // of outbox_layers its payload does not say is none.
 func TestApprovalCandidatesOfLayersPublished(t *testing.T) {

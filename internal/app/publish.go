@@ -271,7 +271,7 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 // (blocking), and the approval of the held or failed ones (to approve again or discard).
 //
 // The operations that put an artifact (artifact_pr) are kept apart (#387,
-// openspec/changes/pr-artifacts design-write.md 4 章): they and the other approvals hold
+// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章): they and the other approvals hold
 // each other back only while one is being sent or ready to be sent (blocking). One held or
 // failed stops no reply, merge or rewrite, and is not thrown away when another approval is
 // approved again: it is in none of stuck, latest and all.
@@ -398,7 +398,7 @@ func (s opsState) mayStillSend() bool {
 
 // artifactSetAside reports whether o is an operation of artifact_pr held or failed: it
 // holds nothing else of the change back, neither its closing nor its base's aligning
-// (openspec/changes/pr-artifacts design-write.md 4 章).
+// (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章).
 func artifactSetAside(o outbox.Op) bool {
 	return o.ApprovalKind == outbox.ApprovalArtifact && (o.State == outbox.Held || o.State == outbox.Failed)
 }
@@ -783,7 +783,7 @@ type ApproveInput struct {
 	Reviewers []readmodel.PublishReviewer
 
 	// Layers are the layers the screen publishes together, from the bottom, the last of
-	// Change (nil: Change alone; openspec/changes/stacked-prs design-github.md 4 章): what
+	// Change (nil: Change alone; openspec/changes/archive/2026-12-25-stacked-prs design-github.md 4 章): what
 	// each sends is its own, and only Change, Repo, ViewerID, Viewer, RepoID and PushURL
 	// above are read besides. Stack, AddTo and With are readmodel.PublishStack's.
 	Layers []ApproveInput

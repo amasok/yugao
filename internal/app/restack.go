@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Stacking layers again on a lower layer that changed (openspec/changes/stacked-prs
+// Stacking layers again on a lower layer that changed (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 7 章): what the screen (b) and `yugao review restack` show. Nothing is
 // written here, to the store, to git or to GitHub: yugao runs no rebase and no push
 // (ADR 0102). The commands it shows are for the user, or an agent the user asks, to run.
@@ -275,8 +275,8 @@ func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, pla
 			names += " " + shQuote(ref+":"+ref)
 		}
 		if names != "" {
+			// (Not one of Commands: the user pushes, once the rebased layers are looked at.)
 			out.Push = "git push" + leases + " " + shQuote(remote) + names
-			cmds = append(cmds, out.Push)
 		}
 	}
 	out.Commands = cmds

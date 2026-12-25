@@ -14,7 +14,7 @@ import (
 )
 
 // yugao artifact: the artifacts of the change's pull request as the last sync copied them
-// (openspec/changes/pr-artifacts design.md 5 章). The CLI is an agent: it reads its user's
+// (openspec/changes/archive/2026-12-25-pr-artifacts design.md 5 章). The CLI is an agent: it reads its user's
 // own and those the user handed over in the TUI. It asks GitHub nothing.
 var (
 	tArtNone      = i18n.New("読める artifact はありません", "no artifact to read")

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The cleanup of a stack's merge (openspec/changes/stacked-prs design-github.md 3.5): the
+// The cleanup of a stack's merge (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.5): the
 // deletions of the layers' branches are each of its layer's change, and the approval is read
 // whole from every one.
 func TestStackDeletionsAreOfEveryLayer(t *testing.T) {

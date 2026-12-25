@@ -18,7 +18,7 @@ const maxBlameLines = maxDiffLines
 // Blame is, for each line of path as head has it (the first line at 0), the commit that
 // put it there, as far back as base: a line older than that is told as a commit not of
 // base..head (git's boundary), which a caller that knows the range's commits leaves out.
-// It is to show only (openspec/changes/stacked-prs design-local.md 1 章): the objects are
+// It is to show only (openspec/changes/archive/2026-12-25-stacked-prs design-local.md 1 章): the objects are
 // read as git reads them, not hashed again, so nothing an approval rests on is taken from
 // it.
 //

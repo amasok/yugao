@@ -5,7 +5,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Stacking layers again on a lower layer that changed (openspec/changes/stacked-prs
+// Stacking layers again on a lower layer that changed (openspec/changes/archive/2026-12-25-stacked-prs
 // design-tui.md 7 章). yugao runs no rebase and no push: what is here is read only, for
 // the screen (b), `yugao review restack` and the agents (a change's stack.restack).
 
@@ -87,10 +87,11 @@ type Restack struct {
 	Fetch bool          `json:"fetch,omitempty"`
 	Steps []RestackStep `json:"steps,omitempty"`
 	// Push is the command that sends the layers stacked again ("" when none has a pull
-	// request whose head on GitHub is known).
+	// request whose head on GitHub is known). It is the user's to run, and is not one of
+	// Commands: an agent that runs those in turn stops before it.
 	Push string `json:"push,omitempty"`
-	// Commands are the commands in the order to run them: the fetch, each step's rebase,
-	// the push. Made only of names and object ids that passed their checks, each quoted as
+	// Commands are the commands in the order to run them: the fetch, then each step's
+	// rebase. Made only of names and object ids that passed their checks, each quoted as
 	// one word of a POSIX shell. Empty when a name did not pass.
 	Commands []string `json:"commands,omitempty"`
 	// GitHubAhead are the positions of the layers whose pull request's head on GitHub is
