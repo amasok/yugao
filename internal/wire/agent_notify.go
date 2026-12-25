@@ -262,8 +262,8 @@ type agentTargets struct {
 var _ app.NudgeTargets = agentTargets{}
 
 func (t agentTargets) file() (*approvalkey.AgentTargets, error) {
-	es, err := t.reg.Load()
-	if err != nil {
+	es, ok := wholeEntries(t.reg)
+	if !ok {
 		return nil, i18n.Errorf(tApproveNoRegistry)
 	}
 	inside := entriesInside(es)

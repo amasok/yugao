@@ -152,6 +152,15 @@ func TestNudgeChoiceIsKept(t *testing.T) {
 	if !next.Picked(c.ID) {
 		t.Error("the choice is forgotten")
 	}
+	// The registration that cannot be read any more: whether one is chosen is not known.
+	repos := filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile)
+	write(t, repos, "not toml [")
+	if v := next.View(ctx, ask); v.Why != app.NudgeFailed {
+		t.Errorf("view with a broken registration = %+v", v)
+	}
+	if err := os.Remove(repos); err != nil {
+		t.Fatal(err)
+	}
 	if err := next.Forget(c.ID); err != nil || desk.Picked(c.ID) {
 		t.Errorf("still chosen: %v", err)
 	}
