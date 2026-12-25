@@ -161,7 +161,7 @@ Pressing `enter` on an "another version (data of an older yugao)" line shows the
 
 #### Migrating automatically on opening (`[store] migrate`)
 
-So that you need not press `enter` → `y` in every repository after each upgrade, write the following in `$XDG_CONFIG_HOME/yugao/config.toml`; `yugao tui` then migrates the old-version stores of the registered repositories one after another when it opens (the design is `openspec/changes/store-auto-migrate/`).
+So that you need not press `enter` → `y` in every repository after each upgrade, write the following in `$XDG_CONFIG_HOME/yugao/config.toml`; `yugao tui` then migrates the old-version stores of the registered repositories one after another when it opens (the design is `openspec/changes/archive/2026-12-25-store-auto-migrate/`).
 
 ```toml
 [store]

@@ -14,7 +14,7 @@ import (
 )
 
 // Migrating a registered repository's store without the user asked for each (#377,
-// openspec/changes/store-auto-migrate design.md 3 章): the migration itself is
+// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 3 章): the migration itself is
 // OpenMigrateFrom's, and before it the copies already there are looked at (3.1).
 
 // maxBackupNames is how many names of backups/ HasBackup reads: with more there, it

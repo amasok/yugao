@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on [store] migrate = "auto" (#377, openspec/changes/store-auto-migrate design.md
+// Attacks on [store] migrate = "auto" (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md
 // 3・5 章): what a registered repository can be turned into after it was registered, a
 // migration that fails, and the places the setting must not be taken from.
 

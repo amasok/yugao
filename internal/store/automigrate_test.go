@@ -12,7 +12,7 @@ import (
 )
 
 // The copies looked at before a store is migrated unasked, and the migration that closes
-// the store (#377, openspec/changes/store-auto-migrate design.md 3.1).
+// the store (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 3.1).
 
 func entriesOf(t *testing.T, dir string) []string {
 	t.Helper()

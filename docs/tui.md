@@ -159,7 +159,7 @@ yugao tui quit --lane prj-security && yugao tui --lane prj-security   # 閉じ�
 
 #### 開いたときに自動で移す (`[store] migrate`)
 
-版を上げるたびにリポジトリごとに `enter` → `y` を押さなくて済むように、`$XDG_CONFIG_HOME/yugao/config.toml` に次のように書くと、`yugao tui` を開いたときに、登録したリポジトリの版の古い store を続けて移す (設計は `openspec/changes/store-auto-migrate/`)。
+版を上げるたびにリポジトリごとに `enter` → `y` を押さなくて済むように、`$XDG_CONFIG_HOME/yugao/config.toml` に次のように書くと、`yugao tui` を開いたときに、登録したリポジトリの版の古い store を続けて移す (設計は `openspec/changes/archive/2026-12-25-store-auto-migrate/`)。
 
 ```toml
 [store]
