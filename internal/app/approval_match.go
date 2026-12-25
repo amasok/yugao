@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // What an approval compares the same way whatever the kind of its screen
@@ -31,16 +32,22 @@ func samePR(v LinkVerifier, c review.Change, m review.RepoMeta, shown shownPR) b
 // sameDraft reports whether r (found is whether the store has it) is still the draft the
 // screen showed: a draft, of thread th of change c, sending the body shown. body makes
 // what r sends now, and is asked only of a draft of that thread and change: it may read
-// git and fail, and its error is the approval's.
-func sameDraft(r review.GHReply, found bool, th review.ThreadID, c review.ChangeID, shown string, body func() (string, error)) (bool, error) {
+// git and fail, and its error is the approval's. sent is that body, made of the store's
+// draft now: what the approval sends ("" when it is not the same). The screen's text is
+// only compared with it, never sent.
+func sameDraft(r review.GHReply, found bool, th review.ThreadID, c review.ChangeID, shown termsafe.Text,
+	body func() (string, error)) (sent string, same bool, err error) {
 	if !found || r.State != review.ReplyDraft || r.ThreadID != th || r.ChangeID != c {
-		return false, nil
+		return "", false, nil
 	}
 	now, err := body()
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	return now == shown, nil
+	if now != shown.String() {
+		return "", false, nil
+	}
+	return now, true, nil
 }
 
 // draftBodyOf is sameDraft's body of a draft sent as it is written (draftBody).

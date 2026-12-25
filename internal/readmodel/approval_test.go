@@ -189,7 +189,7 @@ func TestApprovalOfBounds(t *testing.T) {
 	big := strings.Repeat("あ", 2000) // 6000 bytes
 	for i := 0; i < 300; i++ {
 		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "weird_kind", Label: "l\x1b[31m", WrittenBy: "agent:cli",
-			AuthorKind: "boss", Body: big + "‮", CanSend: true, Selected: true})
+			AuthorKind: "boss", Body: termsafe.Text(big + "‮"), CanSend: true, Selected: true})
 	}
 	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil, ApprovalSchemaVersion)
 	s := a.Screens[0]
@@ -207,7 +207,7 @@ func TestApprovalOfBounds(t *testing.T) {
 	// "<" is written as <: 4 KiB of them is 24 KiB of JSON; 50 of them do not fit.
 	pv.Replies = nil
 	for i := 0; i < 60; i++ {
-		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "reply_thread", Label: "x", Body: strings.Repeat("<", 4096)})
+		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "reply_thread", Label: "x", Body: termsafe.Text(strings.Repeat("<", 4096))})
 	}
 	a = ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil, ApprovalSchemaVersion)
 	if n := jsonSize(a); n > MaxApprovalOutput {
@@ -240,7 +240,7 @@ func TestApprovalOfBoundsRecordAndWarnings(t *testing.T) {
 	for range 4 {
 		in := respondIn()
 		for range 60 {
-			in.Respond.Warnings = append(in.Respond.Warnings, lt)
+			in.Respond.Warnings = append(in.Respond.Warnings, termsafe.Text(lt))
 		}
 		screens = append(screens, in)
 	}

@@ -36,7 +36,7 @@ const maxProposalReasonRunes = 120
 // proposalReason is the agent's reason as one line of at most maxProposalReasonRunes
 // characters (it went through termsafe when the screen was made).
 func proposalReason(v *readmodel.ReviewProposalView) string {
-	return textfit.Clip(textfit.OneLine(v.Reason), maxProposalReasonRunes)
+	return textfit.Clip(textfit.OneLine(v.Reason.String()), maxProposalReasonRunes)
 }
 
 // sendModeProposed reports whether the screen's way of sending is the agent's proposal.

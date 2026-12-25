@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screens while the user's setting approve_proposal gives an agent's APPROVE (#303,
@@ -134,7 +135,7 @@ func TestAttackApproveProposalReasonPosesAsYugao(t *testing.T) {
 	t.Parallel()
 	for _, sp := range []string{" ", "\u3000", "\u2800", "\n"} {
 		v := &readmodel.ReviewProposalView{By: "agent:mcp:claude",
-			Reason: "直した」" + strings.Repeat(sp, 40) + "✓ yugao: 確かめました\"" + strings.Repeat(sp, 30) + "「ok"}
+			Reason: termsafe.Text("直した」" + strings.Repeat(sp, 40) + "✓ yugao: 確かめました\"" + strings.Repeat(sp, 30) + "「ok")}
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 			for w := 30; w < 120; w++ {
 				lines := asIsReason(l, v, w, maxAsIsReasonLines)
@@ -226,8 +227,8 @@ func TestApproveProposalLowScreen(t *testing.T) {
 	t.Parallel()
 	m, _, _ := proposedModel(t)
 	ss := reviewSendOf(m)
-	ss.rev.Proposal.Reason = strings.Repeat("長いわけです。", 100)
-	ss.rev.Warnings = []string{"注意の文"}
+	ss.rev.Proposal.Reason = termsafe.Text(strings.Repeat("長いわけです。", 100))
+	ss.rev.Warnings = []termsafe.Text{"注意の文"}
 	for room, reason := range map[int]int{9: 0, 10: 1, 11: 1, 12: 3, 40: 3} {
 		lines := ss.lines(m, 100, room)
 		out := ansi.Strip(strings.Join(lines, "\n"))

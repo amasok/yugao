@@ -13,19 +13,19 @@ import (
 // and the replies, resolves and review requests to send. The screen changes only the
 // Selected and Resolve marks; the rest is what the approval is checked against.
 type RespondPreview struct {
-	ChangeID  string `json:"change_id"`
-	Repo      string `json:"repo"` // owner/name
-	Owner     string `json:"owner"`
-	Name      string `json:"name"`
-	Number    int    `json:"number"`
-	PRNodeID  string `json:"pr_node_id"`
-	Viewer    string `json:"viewer"`
-	ViewerID  string `json:"viewer_id"`
-	Remote    string `json:"remote"`
-	PushURL   string `json:"push_url"`
-	Head      string `json:"head"`       // the head branch
-	LocalOID  string `json:"local_oid"`  // refs/heads/<head>
-	GitHubOID string `json:"github_oid"` // GitHub's branch (ls-remote)
+	ChangeID  string        `json:"change_id"`
+	Repo      termsafe.Text `json:"repo"` // owner/name (shown only: Owner and Name are what is compared)
+	Owner     string        `json:"owner"`
+	Name      string        `json:"name"`
+	Number    int           `json:"number"`
+	PRNodeID  string        `json:"pr_node_id"`
+	Viewer    termsafe.Text `json:"viewer"`
+	ViewerID  string        `json:"viewer_id"`
+	Remote    termsafe.Text `json:"remote"`
+	PushURL   termsafe.Text `json:"push_url"`
+	Head      termsafe.Text `json:"head"`       // the head branch
+	LocalOID  string        `json:"local_oid"`  // refs/heads/<head>
+	GitHubOID string        `json:"github_oid"` // GitHub's branch (ls-remote)
 	// Push: the local head is ahead of GitHub's, and is pushed first (it cannot be left
 	// out: the replies link to its commits).
 	Push         bool              `json:"push"`
@@ -38,7 +38,7 @@ type RespondPreview struct {
 	Replies      []RespondItem     `json:"replies"`  // replies and the conversation's comment
 	Resolves     []RespondItem     `json:"resolves"` // resolves without a reply
 	Reviewers    []RespondReviewer `json:"reviewers"`
-	Warnings     []string          `json:"warnings"`
+	Warnings     []termsafe.Text   `json:"warnings"`
 	Reapprove    bool              `json:"reapprove"`
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
@@ -62,7 +62,7 @@ type RespondPreview struct {
 type RespondFix struct {
 	Request  string        `json:"request"`
 	Worktree termsafe.Text `json:"worktree"`
-	Branch   string        `json:"branch"`
+	Branch   termsafe.Text `json:"branch"`
 	HeadOID  string        `json:"head_oid"` // the head it was asked on (GitHub's head now)
 	OID      string        `json:"oid"`      // its commit
 	Files    []FixFile     `json:"files"`
@@ -200,17 +200,17 @@ type RespondItem struct {
 // request's reviewers, and the agent's proposals, the settings' names and those typed on
 // the screen (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 type RespondReviewer struct {
-	ID       string `json:"id"`
-	Login    string `json:"login"` // a team's "<org>/<slug>"
-	Team     bool   `json:"team,omitempty"`
-	Source   string `json:"source,omitempty"` // "" for one who reviewed, else Source*
-	State    string `json:"state"`            // their latest review's
-	Selected bool   `json:"selected"`
-	Left     int    `json:"left"` // their threads not answered by this approval
+	ID       string        `json:"id"`
+	Login    termsafe.Text `json:"login"` // a team's "<org>/<slug>"
+	Team     bool          `json:"team,omitempty"`
+	Source   string        `json:"source,omitempty"` // "" for one who reviewed, else Source*
+	State    string        `json:"state"`            // their latest review's
+	Selected bool          `json:"selected"`
+	Left     int           `json:"left"` // their threads not answered by this approval
 	// Requested: GitHub asks them already (shown, not picked).
 	Requested bool `json:"requested,omitempty"`
 	// Why it cannot be picked ("" when it can).
-	Why string `json:"why,omitempty"`
+	Why termsafe.Text `json:"why,omitempty"`
 }
 
 // CanPick reports whether r may be picked.

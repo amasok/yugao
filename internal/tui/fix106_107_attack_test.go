@@ -153,7 +153,7 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	m.Update(winSize(100, 20))
 	pv := readmodel.RespondPreview{Repo: "o/r", Number: 1, Viewer: "me", Head: "feat/x", LocalOID: "aaaaaaaaaaaa", GitHubOID: "aaaaaaaaaaaa"}
 	for i := range 60 {
-		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: fmt.Sprintf("rev%02d", i), Selected: false})
+		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: termsafe.Text(fmt.Sprintf("rev%02d", i)), Selected: false})
 	}
 	ss := respSend(pv)
 	m.pushView(ss)
@@ -174,7 +174,7 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	// list keeps the cursor's row.
 	ss.sel = 0
 	ss.resp.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:1", Kind: "reply", CanSend: true,
-		Body: strings.Repeat("line\n", 200)}}
+		Body: termsafe.Text(strings.Repeat("line\n", 200))}}
 	_ = m.render()
 	press(m, "ctrl+f")
 	_ = m.render()

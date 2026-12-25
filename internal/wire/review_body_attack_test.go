@@ -101,7 +101,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, string(c.ID))
-	if pv.Body == nil || !pv.Body.CanSend || !strings.Contains(pv.Body.Body, "CLI の本文") {
+	if pv.Body == nil || !pv.Body.CanSend || !strings.Contains(pv.Body.Body.String(), "CLI の本文") {
 		t.Fatalf("body = %+v", pv.Body)
 	}
 	pv.Body.Selected = true

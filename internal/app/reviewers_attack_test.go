@@ -524,7 +524,7 @@ func TestAttackRespondNotShown(t *testing.T) {
 	pv := f.prepareRespond(t)
 	idx := func(login string) int {
 		for i, r := range pv.Reviewers {
-			if strings.EqualFold(r.Login, login) {
+			if strings.EqualFold(r.Login.String(), login) {
 				return i
 			}
 		}
@@ -572,7 +572,7 @@ func TestAttackRespondRequestedRowPicked(t *testing.T) {
 	pv := f.prepareRespond(t)
 	found := false
 	for i := range pv.Reviewers {
-		if strings.EqualFold(pv.Reviewers[i].Login, "hubot") {
+		if strings.EqualFold(pv.Reviewers[i].Login.String(), "hubot") {
 			found = true
 			if !pv.Reviewers[i].Requested || pv.Reviewers[i].CanPick() || pv.Reviewers[i].Selected {
 				t.Fatalf("row = %+v", pv.Reviewers[i])
@@ -622,7 +622,7 @@ func TestAttackRespondAgainAfterPublishRequestFailed(t *testing.T) {
 	}
 	var row *readmodel.RespondReviewer
 	for i := range pv.Reviewers {
-		if strings.EqualFold(pv.Reviewers[i].Login, "octocat") {
+		if strings.EqualFold(pv.Reviewers[i].Login.String(), "octocat") {
 			row = &pv.Reviewers[i]
 		}
 	}

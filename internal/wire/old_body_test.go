@@ -37,7 +37,7 @@ func TestOldBodySameOnEveryScreen(t *testing.T) {
 	same := func(name string, body bool, warn string) {
 		t.Helper()
 		pv := w.prepareReview(t, id)
-		if (pv.Body != nil) != body || !slices.Equal(pv.Warnings, []string{warn}) {
+		if (pv.Body != nil) != body || !slices.Equal(strs(pv.Warnings), []string{warn}) {
 			t.Errorf("%s: the TUI's: body %+v, warnings %q", name, pv.Body, pv.Warnings)
 		}
 		web, err := w.s.Publish.WebScreenAgain(ctx, web, id, readmodel.ScreenReview, app.WebPicks{})

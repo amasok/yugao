@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screen to send (sendall.go, openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章).
@@ -66,7 +67,7 @@ func TestSendAllRawFirstAndHidden(t *testing.T) {
 	t.Parallel()
 	pv := sendAllPV("c1")
 	pv.Lines[0].Body = "見えます\n\n[//]: # (secret)"
-	pv.Lines[0].Hidden = []string{"リンクの参照の定義 1"}
+	pv.Lines[0].Hidden = []termsafe.Text{"リンクの参照の定義 1"}
 	m, _ := viewModel(t, nil) // with a Markdown renderer
 	ss := reviewSend(pv)
 	m.pushView(ss)

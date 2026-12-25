@@ -68,6 +68,16 @@ func shown[S ~string](s S) string {
 	return termsafe.String(string(s))
 }
 
+// textStrings is ts as strings (never nil), for the lines made of them and of the app's own
+// words.
+func textStrings(ts []termsafe.Text) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.String()
+	}
+	return out
+}
+
 // shownVisible is shown for a name or a branch: a string other than a termsafe.Text
 // through termsafe.Visible.
 func shownVisible[S ~string](s S) string {

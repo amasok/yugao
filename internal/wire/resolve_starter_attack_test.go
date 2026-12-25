@@ -170,7 +170,7 @@ func TestAttackResolveStoreCopyRewritten(t *testing.T) {
 	if len(pv.Resolves) != 1 || pv.Resolves[0].Selected || pv.Resolves[0].Mine {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
-	if pv.Resolves[0].Why != review.ErrNotStarter.Error() {
+	if pv.Resolves[0].Why.String() != review.ErrNotStarter.Error() {
 		t.Errorf("why = %q", pv.Resolves[0].Why)
 	}
 	if n := countWrites(f, "ResolveThread"); n != 0 {

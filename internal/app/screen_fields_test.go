@@ -283,9 +283,9 @@ func fillRespond(pv *readmodel.RespondPreview) {
 	pv.Commits = slices.Clone(pv.Commits)
 	pv.Commits[0].Plans = []readmodel.CommitPlan{{Thread: "th_1", Version: 1}}
 	pv.Resolves = slices.Clone(pv.Resolves)
-	pv.Resolves[0].Hidden = []string{"shown"}
+	pv.Resolves[0].Hidden = shownText()
 	for i := range pv.Replies {
-		pv.Replies[i].Hidden = []string{"shown"}
+		pv.Replies[i].Hidden = shownText()
 	}
 }
 
@@ -506,8 +506,8 @@ func reviewScreen(t *testing.T) (*threadsFix, readmodel.ReviewPreview) {
 // fillReview puts the last ones out, and what is told only where the screen has none.
 func fillReview(pv *readmodel.ReviewPreview) {
 	pv.Lines[2].Selected, pv.Replies[1].Selected = false, false
-	pv.Warnings, pv.Body.Hidden, pv.Lines[0].Hidden = []string{"shown"}, []string{"shown"}, []string{"shown"}
-	pv.Replies[0].Hidden, pv.Resolves[0].Hidden = []string{"shown"}, []string{"shown"}
+	pv.Warnings, pv.Body.Hidden, pv.Lines[0].Hidden = shownText(), shownText(), shownText()
+	pv.Replies[0].Hidden, pv.Resolves[0].Hidden = shownText(), shownText()
 	pv.Body.Suggested, pv.WithdrawnTold = &readmodel.WithdrawSuggestion{Version: 1}, []string{"rp_shown"}
 }
 

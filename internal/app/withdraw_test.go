@@ -525,7 +525,7 @@ func TestWithdrawnNotSent(t *testing.T) {
 			t.Errorf("the overview tells %d (%v)", ov.Withdrawn, err)
 		}
 		pv = w.prepareReview(t, id)
-		if !slices.Contains(pv.Warnings, WithdrawnNote(i18n.Ja, 1)) {
+		if !slices.Contains(strs(pv.Warnings), WithdrawnNote(i18n.Ja, 1)) {
 			t.Errorf("warnings = %q", pv.Warnings)
 		}
 		if _, err := w.publish.ApproveReview(ctx, pubUser, pv); err != nil {
@@ -611,7 +611,7 @@ func TestWithdrawnCounts(t *testing.T) {
 			t.Errorf("%s: the overview tells %d, want %d", step, ov.Withdrawn, want)
 		}
 		note := WithdrawnNote(i18n.Ja, want)
-		if got := slices.Contains(w.prepareReview(t, id).Warnings, note); got != (want > 0) {
+		if got := slices.Contains(strs(w.prepareReview(t, id).Warnings), note); got != (want > 0) {
 			t.Errorf("%s: the screen's warnings = %q", step, w.prepareReview(t, id).Warnings)
 		}
 	}

@@ -54,8 +54,8 @@
 
 ## 6. `termsafe.Text`: 返信・レビュー
 
-- [ ] 6.1 `respond.go`・`reviewsend.go`・`suggestion.go` と、作る側・描く側。送る本文は照合を通った store のもの
-- [ ] 6.2 一覧から「段 6 で直す」を消し、`docs/design/termsafe-text.md` の末尾を直す
+- [x] 6.1 `respond.go`・`reviewsend.go`・`suggestion.go` と、作る側・描く側。送る本文は照合を通った store のもの
+- [x] 6.2 一覧から「段 6 で直す」を消し、`docs/design/termsafe-text.md` の末尾を直す
 
 終わり: 一覧に残る `string` は、id・oid・決まった語・照合だけの値だけ。
 

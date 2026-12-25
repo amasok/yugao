@@ -253,7 +253,7 @@ func (p *Publish) PrepareRespond(ctx context.Context, by actor.Actor, changeRef 
 func (p *Publish) completeRespond(ctx context.Context, l respondLocal, c review.Change, m review.RepoMeta,
 	read review.PRRead, viewer outbox.Viewer) (readmodel.RespondPreview, error) {
 	out := l.out
-	out.Viewer, out.ViewerID = termsafe.String(viewer.Login), viewer.ID
+	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
 	cands := notViewer(l.cands, viewer.Login)
 	cands = notViewer(cands, read.Snapshot.ViewerLogin)
 	looked := p.lookup(ctx, m.Owner, cands)
@@ -263,7 +263,7 @@ func (p *Publish) completeRespond(ctx context.Context, l respondLocal, c review.
 		return out, outbox.ErrNothingToSend
 	}
 	if w := ciWarning(read.Snapshot); w != "" {
-		out.Warnings = append(out.Warnings, w)
+		out.Warnings = append(out.Warnings, termsafe.TextOf(w))
 	}
 	return out, nil
 }
@@ -365,25 +365,25 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			started := !conv && gt.StartedBy(read.Snapshot.ViewerLogin)
 			recorded := !conv && review.StarterRecorded(th, gt.FirstCommentID, v.threads, replies)
 			mine := started && recorded
-			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(th, first),
+			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: termsafe.TextOf(threadLabel(th, first)),
 				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
 			if hasReply {
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
 				if conv {
 					item.Kind = string(outbox.KindComment)
 				}
-				item.WrittenBy, item.AuthorKind = termsafe.String(string(r.WrittenBy)), string(r.WrittenBy.Kind())
+				item.WrittenBy, item.AuthorKind = termsafe.TextOf(string(r.WrittenBy)), string(r.WrittenBy.Kind())
 				body, err := p.replyBody(ctx, tx, link, th, r, head, i18n.Default())
 				if err != nil {
 					return err
 				}
-				item.Body, item.Hidden = body, review.HiddenParts(body)
+				item.Body, item.Hidden = termsafe.TextOf(body), termsafe.TextsOf(review.HiddenParts(body))
 				item.CanSend = conv || gt.CanReply
 				switch {
 				case !item.CanSend:
-					item.Why = tCannotReply.In(i18n.Default())
+					item.Why = termsafe.TextOf(tCannotReply.In(i18n.Default()))
 				case outbox.CheckSent(body) != nil:
-					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
+					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked
@@ -407,13 +407,13 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			switch {
 			case item.CanSend:
 			case conv:
-				item.Why = tCannotResolveCv.In(i18n.Default())
+				item.Why = termsafe.TextOf(tCannotResolveCv.In(i18n.Default()))
 			case !started:
-				item.Why = review.ErrNotStarter.Error()
+				item.Why = termsafe.ErrorText(review.ErrNotStarter)
 			case !recorded:
-				item.Why = review.ErrStarterUnknown.Error()
+				item.Why = termsafe.ErrorText(review.ErrStarterUnknown)
 			default:
-				item.Why = tCannotResolve.In(i18n.Default())
+				item.Why = termsafe.TextOf(tCannotResolve.In(i18n.Default()))
 			}
 			item.Selected = item.CanSend
 			out.Resolves = append(out.Resolves, item)
@@ -445,7 +445,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 					}
 				}
 			}
-			out.Reviewers = append(out.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: termsafe.String(r.Login),
+			out.Reviewers = append(out.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: termsafe.TextOf(r.Login),
 				State: r.State, Selected: n == 0, Left: n})
 		}
 		for _, th := range v.threads {
@@ -455,10 +455,10 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			}
 		}
 		if left > 0 {
-			out.Warnings = append(out.Warnings, tThreadsLeft.N(i18n.Default(), left, left))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tThreadsLeft.N(i18n.Default(), left, left)))
 		}
 		if out.Unshown > 0 {
-			out.Warnings = append(out.Warnings, tRespondUnshown.N(i18n.Default(), out.Unshown, out.Unshown))
+			out.Warnings = append(out.Warnings, termsafe.TextOf(tRespondUnshown.N(i18n.Default(), out.Unshown, out.Unshown)))
 		}
 		return nil
 	})
@@ -633,13 +633,13 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 		}
 		link := review.LinkOf(c, m)
 		if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||
-			c.HeadBranch != pv.Head {
+			c.HeadBranch != pv.Head.String() {
 			return ErrChanged
 		}
 		// git is read inside the transaction: nothing else writes the store meanwhile, and
 		// these reads are local and quick.
 		pushURL, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
-		if err != nil || pushURL != pv.PushURL {
+		if err != nil || pushURL != pv.PushURL.String() {
 			return ErrChanged
 		}
 		local, err := p.git.BranchOID(ctx, c.HeadBranch)
@@ -717,7 +717,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 					return err
 				}
 				// The body is made after the draft is seen to be the one shown: it reads git.
-				same, err := sameDraft(r, ok, th.ID, c.ID, w.item.Body, func() (string, error) {
+				sent, same, err := sameDraft(r, ok, th.ID, c.ID, w.item.Body, func() (string, error) {
 					return p.local().replyBody(ctx, tx, link, th, r, local, i18n.Default())
 				})
 				if err != nil {
@@ -726,7 +726,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				if !same {
 					return ErrChanged
 				}
-				op.ReplyID, op.Body, op.Token = r.ID, w.item.Body, tokens[i]
+				op.ReplyID, op.Body, op.Token = r.ID, sent, tokens[i]
 			case outbox.KindResolve:
 				if conv {
 					return ErrChanged
@@ -744,20 +744,22 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			if r.Requested {
 				return ErrPickedUnknown
 			}
-			if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, r.Login); err != nil {
+			// The name asked is one kept when the screen was made: checkPicked refuses any other.
+			login := r.Login.String()
+			if err := p.checkPicked(string(id), m.Owner, r.Team, r.ID, login); err != nil {
 				return err
 			}
 			if r.Team {
-				teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: r.Login})
+				teams = append(teams, outbox.TeamReviewer{ID: r.ID, Slug: login})
 			} else {
-				users = append(users, outbox.Reviewer{ID: r.ID, Login: r.Login})
+				users = append(users, outbox.Reviewer{ID: r.ID, Login: login})
 			}
 		}
 		if len(users)+len(teams) > 0 {
 			rops = append(rops, outbox.RespondOp{Kind: outbox.KindRequest, ID: ids[1], Reviewers: users, Teams: teams})
 		}
 		ops, err = outbox.NewRespondApproval(outbox.RespondApproval{ChangeID: string(c.ID), ApprovalID: ids[0], By: by, At: now,
-			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer}, Whole: whole, PushID: pl.pushID, PendingID: pl.pendingID, Ops: rops})
+			Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer.String()}, Whole: whole, PushID: pl.pushID, PendingID: pl.pendingID, Ops: rops})
 		return err
 	}()
 	return ops, s, err

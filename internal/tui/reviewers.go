@@ -183,7 +183,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		ss.add = nil
 		for i := range ss.resp.Reviewers {
 			x := &ss.resp.Reviewers[i]
-			if x.Team == r.Team && strings.EqualFold(x.Login, r.Name.String()) {
+			if x.Team == r.Team && strings.EqualFold(x.Login.String(), r.Name.String()) {
 				if x.CanPick() {
 					x.Selected = true
 				}
@@ -191,8 +191,8 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 				return
 			}
 		}
-		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
-			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
+		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name, Team: r.Team,
+			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why})
 		added(r)
 		return
 	}

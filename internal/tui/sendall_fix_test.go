@@ -38,7 +38,7 @@ func TestSendAllShowsTheFix(t *testing.T) {
 	head, fix := strings.Repeat("1", 40), strings.Repeat("2", 40)
 	pv := readmodel.RespondPreview{ChangeID: "c1", Repo: "o/r", Number: 61, Viewer: "me", Head: "feat/x", LocalOID: fix,
 		GitHubOID: head, Push: true, Commits: []readmodel.PublishCommit{{OID: fix, Subject: "Cap the backoff"}},
-		Warnings: []string{"⚠ @f の修正が .github/ の下を変えます: .github/workflows/ci.yml"},
+		Warnings: []termsafe.Text{"⚠ @f の修正が .github/ の下を変えます: .github/workflows/ci.yml"},
 		Fix: &readmodel.RespondFix{Request: "req_1", Worktree: termsafe.PathText("/w/r/.worktrees/yugao-fix-o-r-61"),
 			Branch: "yugao/fix-61", HeadOID: head, OID: fix, Dirty: true, Note: termsafe.TextOf("テストは通った"),
 			Files: []readmodel.FixFile{{Path: termsafe.PathText("a.go"), Status: "M", Added: 3, Deleted: 1},

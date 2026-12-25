@@ -595,7 +595,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			}
 			s.Sends = append(s.Sends, req)
 		}
-		warnings = append(slices.Clone(pv.Warnings), RespondNotes(pv.Unreviewed)...)
+		warnings = append(textStrings(pv.Warnings), RespondNotes(pv.Unreviewed)...)
 	case in.Merge != nil:
 		pv := in.Merge
 		s.Reapprove = new(pv.Reapprove)
@@ -651,7 +651,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 				Selected: new(l.Selected), CanSend: new(l.CanSend), Why: note(l.Why),
 				Path: vis(l.Path), Side: oneOf(l.Side, true, "LEFT", "RIGHT"), StartLine: max(l.StartLine, 0), Line: max(l.Line, 0),
 				WithdrawSuggested: l.Suggested != nil}
-			x.Text.Hidden = notes(l.Hidden)
+			x.Text.Hidden = notes(textStrings(l.Hidden))
 			// The path is a file of the author's pull request.
 			trust(&x, l.WrittenBy, l.AuthorKind, false, true)
 			s.Sends = append(s.Sends, x)
@@ -662,7 +662,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			} else {
 				x := ApprovalSend{Op: string(outbox.KindReviewBody), Label: vis(b.Label), Text: textOf("", b.Body, MaxApprovalBody),
 					Selected: new(b.Selected), CanSend: new(b.CanSend), Why: note(b.Why)}
-				x.Text.Hidden = notes(b.Hidden)
+				x.Text.Hidden = notes(textStrings(b.Hidden))
 				trust(&x, b.WrittenBy, b.AuthorKind, false, false)
 				s.Sends = append(s.Sends, x)
 			}
@@ -674,17 +674,17 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			SendMode: oneOf(pv.SendMode, false, SendSubmit, SendPending)}
 		author := ""
 		if pv.Author != "" {
-			author = "github:" + pv.Author
+			author = "github:" + pv.Author.String()
 		}
 		trust(&submit, author, "github", true, false)
 		if v := pv.Proposal; v.Used() {
 			submit.ProposedEvent = oneOf(v.Event, true, ReviewComment, ReviewApprove, ReviewRequestChanges)
 			submit.ProposedSendMode = oneOf(v.SendMode, true, SendSubmit, SendPending)
 			submit.ProposedBy = vis(v.By)
-			submit.ProposedReason = clipText(termsafe.TextOf(v.Reason), MaxApprovalBody)
+			submit.ProposedReason = clipText(termsafe.TextOf(v.Reason.String()), MaxApprovalBody)
 		}
 		s.Sends = append(s.Sends, submit)
-		warnings = slices.Clone(pv.Warnings)
+		warnings = textStrings(pv.Warnings)
 	}
 	if len(s.Sends) > MaxApprovalItems {
 		s.MoreItems = len(s.Sends) - MaxApprovalItems
@@ -708,7 +708,7 @@ func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidde
 		x := ApprovalSend{Op: oneOf(r.Kind, false, string(outbox.KindReply), string(outbox.KindComment)), Label: vis(r.Label),
 			Text: textOf("", r.Body, MaxApprovalBody), Selected: new(r.Selected), CanSend: new(r.CanSend), Why: note(r.Why),
 			Resolve: new(r.Resolve)}
-		x.Text.Hidden = notes(r.Hidden)
+		x.Text.Hidden = notes(textStrings(r.Hidden))
 		trust(&x, r.WrittenBy, r.AuthorKind, false, true)
 		out = append(out, x)
 	}
@@ -724,7 +724,7 @@ func threadSends(replies, resolves []RespondItem, visible map[string]bool, hidde
 }
 
 // trust sets who wrote a send's text and whether it or its label came from GitHub.
-func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
+func trust[S ~string](x *ApprovalSend, author S, kind string, external, labelExternal bool) {
 	x.Author = vis(author)
 	x.AuthorKind = oneOf(kind, false, authorKinds...)
 	x.External, x.LabelExternal = new(external), new(labelExternal)
@@ -984,7 +984,9 @@ func code[S ~string](s S) string { return vis(s).String() }
 func visURL(s string) termsafe.Text { return termsafe.TextOf(noUserinfo(vis(s).String())) }
 
 // note is a warning, a message or a reason: made safe, at most maxApprovalNote bytes.
-func note(s string) termsafe.Text { return clipText(termsafe.TextOf(s), maxApprovalNote) }
+func note[S ~string](s S) termsafe.Text {
+	return clipText(termsafe.TextOf(string(s)), maxApprovalNote)
+}
 
 // notes are ss made safe, at most maxApprovalNotes of them (nil for none).
 // textStrings is ts as strings, for the notes made of them and of the app's own words.

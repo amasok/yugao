@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The proposal never moves the user's pick: a screen made again while it is open, with a
@@ -56,7 +57,7 @@ func TestReviewProposalAttackReasonLine(t *testing.T) {
 		{"a\nb\r\nc\td", 7},
 	} {
 		pv := reviewPV()
-		pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewComment, Reason: tc.reason, By: "agent:cli", Current: true}
+		pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewComment, Reason: termsafe.Text(tc.reason), By: "agent:cli", Current: true}
 		m := reviewModel(pv)
 		m.width = 400
 		out := m.renderView(reviewSendOf(m))

@@ -307,7 +307,7 @@ func TestResponseCommentsFramed(t *testing.T) {
 func TestSendAllRowsTakeTwoLines(t *testing.T) {
 	t.Parallel()
 	pv := sendAllPV("c1")
-	pv.Lines[0].Hidden = []string{"x"}
+	pv.Lines[0].Hidden = []termsafe.Text{"x"}
 	m, _ := viewModel(t, nil)
 	ss := reviewSend(pv)
 	m.pushView(ss)

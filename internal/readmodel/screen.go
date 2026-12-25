@@ -26,7 +26,7 @@ func (p PublishPreview) isScreen()            {}
 
 func (p RespondPreview) ScreenKind() string   { return ScreenRespond }
 func (p RespondPreview) ScreenChange() string { return p.ChangeID }
-func (p RespondPreview) ScreenRepo() string   { return p.Repo }
+func (p RespondPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p RespondPreview) isScreen()            {}
 
 func (p MergePreview) ScreenKind() string   { return ScreenMerge }
@@ -36,7 +36,7 @@ func (p MergePreview) isScreen()            {}
 
 func (p ReviewPreview) ScreenKind() string   { return ScreenReview }
 func (p ReviewPreview) ScreenChange() string { return p.ChangeID }
-func (p ReviewPreview) ScreenRepo() string   { return p.Repo }
+func (p ReviewPreview) ScreenRepo() string   { return p.Repo.String() }
 func (p ReviewPreview) isScreen()            {}
 
 func (p EditPreview) ScreenKind() string   { return ScreenEdit }

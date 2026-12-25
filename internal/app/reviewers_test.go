@@ -202,7 +202,7 @@ func TestReapproveKeepsProposalLeftOut(t *testing.T) {
 	}
 	picked := map[string]bool{}
 	for _, r := range again.Reviewers {
-		picked[r.Login] = r.Selected
+		picked[r.Login.String()] = r.Selected
 	}
 	if !picked["octocat"] || picked["hubot"] {
 		t.Fatalf("reviewers approving again = %+v", again.Reviewers)

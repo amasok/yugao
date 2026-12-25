@@ -117,7 +117,7 @@ func TestOldBodyOnTheReviewScreen(t *testing.T) {
 			if (pv.Body != nil) != tc.body || (tc.body && pv.Body.Selected != tc.picked) || pv.OldBody != tc.old {
 				t.Errorf("body = %+v, old = %q", pv.Body, pv.OldBody)
 			}
-			if got := strings.Join(pv.Warnings, "\n"); got != tc.warn(old) {
+			if got := strings.Join(strs(pv.Warnings), "\n"); got != tc.warn(old) {
 				t.Errorf("warnings = %q, want %q", got, tc.warn(old))
 			}
 			// The line comment is as before, old head or not.

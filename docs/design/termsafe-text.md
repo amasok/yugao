@@ -56,4 +56,12 @@
 | b (済) | tui の `string(x)` と、`Text` を描く前の `termsafe.String`・`Visible` を消す。描く関数は `[S ~string]` の汎用にして `Text` をそのまま受ける (`Text` だけを受ける形にはしなかった。段 c で済んだことを見る)。readmodel のうち TUI が描く外の文 (`cross.go`・`status_planned.go`・`publish.go`・`fastforward.go`) を `Text` にする | `internal/tui`・`internal/readmodel` |
 | c (済) | CLI の出力とエラーの出口 (`ErrorText`・`MessageText`)。CLI の `string(x)` を消す。`NextAction` は `string`、混ざる欄と `approval.go` は `Text` に決める | `internal/cli`・`internal/readmodel`・`internal/app` のエラー・`internal/mcpserver` と、型を合わせた tui・webui・wire |
 
-`merge.go`・`respond.go`・`review_send.go` など、段 a〜c で `Text` にしなかった readmodel のファイルは、`string` に `termsafe` を通したまま。
+## 確認の画面 (#356 `approval-flow` の段 5・6)
+
+段 a〜c で残っていた確認の画面 (`merge.go`・`link.go`・`edit.go`・`publish.go` の残り、`respond.go`・`reviewsend.go`・`senditem.go`・`suggestion.go`) も、外から来た文を見せる欄は `Text` にした。
+
+- **`Text` にした欄**: リポジトリ (`Repo`)・ブランチ・remote・push の URL・login (`Viewer`・`Author`・`RespondReviewer.Login`)・題・行のラベル (`SendItem.Label`)・書き手 (`WrittenBy`・`ReviewProposalView.By`)・本文 (`SendItem.Body`)・見えない部分の一覧 (`Hidden`)・理由と警告 (`Why`・`Warnings`・`ReviewProposalView.Reason`)。作る所 (app) が `TextOf`・`TextsOf`・`ErrorText` で詰める。
+- **`string` のまま残す欄は一覧に書く**: `internal/readmodel/screen_text_test.go` が、6 つの画面と早送りの画面の `string` の欄を reflect で集め、わけ付きの一覧と照らす。わけは、id、oid・digest・指紋、決まった語 (コードの値、GitHub・git の語)、store と照合するだけの値 (`Owner`・`Name`、`ReviewItem.Path`)、承認が署名する値 (`CleanupItem` の `Path`・`Branch`)、yugao が gid の数字から作った URL (`TaskLink`)、yugao 自身の言葉だけの文 (`TaskNote`・`ApproveProposalRefused`) のどれか。一覧に無い `string` の欄を足すとテストが落ちる。
+- **照合と署名は `.String()` で同じバイトを渡す**: 承認のときに store・git と比べる値 (ブランチ・push の URL・レビュアーの名前) と、署名のもとの `Viewer` の login は、画面の `Text` を `.String()` で戻して比べる。`Text` にして文が変わるものがあれば照合が合わず、断る側に倒れる。
+- **送る本文は画面の値を使わない**: 画面の `SendItem.Body` は照合に使うだけで、送るのは照合を通った store の下書きから作り直した本文 (`app` の `sameDraft` が返す)。
+- **`approval show` と Web** (`approval.go`・`webscreen.go`) は、これまでどおり出口で `vis`・`note`・`textOf` を通して長さも切る (`Text` を受けても同じ値)。
