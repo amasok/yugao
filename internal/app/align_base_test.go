@@ -32,8 +32,12 @@ func (r alignReads) ReadLinkPR(_ context.Context, _, _ string, number int) (revi
 	if repo == "" {
 		repo = "octo/hello"
 	}
+	baseOID := pr.baseOID
+	if baseOID == "" {
+		baseOID, _ = h.remoteOID(pr.base)
+	}
 	return review.LinkRead{ViewerID: v.ID, ViewerLogin: v.Login, Repo: repo, Number: pr.number, NodeID: pr.id, State: pr.state,
-		HeadBranch: pr.head, BaseBranch: pr.base, HeadOID: h.headOf(pr), ViewerDidAuthor: true, Commits: 1}, review.GitHubRate{}, nil
+		BaseOID: baseOID, HeadBranch: pr.head, BaseBranch: pr.base, HeadOID: h.headOf(pr), ViewerDidAuthor: true, Commits: 1}, review.GitHubRate{}, nil
 }
 
 // alignFix is a change whose pull request GitHub moved to another base, synced; the

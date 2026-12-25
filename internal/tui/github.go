@@ -52,6 +52,8 @@ type ghState struct {
 	headErr  string
 
 	pick *pickState // N's choice of a pull request
+
+	follow followState // what yugao aligns with GitHub by itself (auto_follow.go)
 }
 
 type syncFail struct {
@@ -279,6 +281,9 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 	}
 	delete(m.gh.fail, msg.id)
 	res := msg.res
+	if !res.Skipped {
+		m.followDueFor(msg.id, res.BaseMoved, true)
+	}
 	if msg.manual {
 		switch {
 		case res.Skipped:
@@ -1021,6 +1026,12 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 	if len(local) == 0 {
 		body = append(body, stDim.Render(tPubNone.In(m.lang)))
 	}
+	followed, more := m.followLines(w)
+	body = append(body, followed...)
+	if more != "" {
+		stripe = false
+		row(cut(more, w))
+	}
 	return body
 }
 
@@ -1032,13 +1043,13 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	theirs := isTheirs(ov.BoardItem) && listsThreads(ov) // (closed, it lists none)
 	switch s {
 	case "j", "down", "k", "up":
-		rows := m.selectable()
+		n := m.overviewRows()
 		down := s == "j" || s == "down"
 		if theirs {
-			return nil, o.pickSeen(down, len(rows))
+			return nil, o.pickSeen(down, n)
 		}
-		// Past the last thread (or before the first), the keys scroll the overview.
-		if len(rows) == 0 || (down && o.sel >= len(rows)-1) || (!down && o.sel == 0) {
+		// Past the last row (or before the first), the keys scroll the overview.
+		if n == 0 || (down && o.sel >= n-1) || (!down && o.sel == 0) {
 			return nil, false
 		}
 		if down {
@@ -1050,6 +1061,11 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		return nil, true
 	case "enter":
 		rows := m.selectable()
+		if _, more := m.followRows(); more && o.sel == len(rows) && (!theirs || o.selOn) {
+			m.gh.follow.showAll = !m.gh.follow.showAll
+			o.selMoved = true
+			return nil, true
+		}
 		if o.sel >= len(rows) || theirs && !o.selOn {
 			return nil, listsThreads(ov)
 		}

@@ -95,13 +95,13 @@
 
 「送るもの」の段とは独立。段 8 とも前後を問わない。
 
-- [ ] 9a.1 `internal/app/align_base.go`: `openAlign` と承認を、捨てる承認が 0 件のときだけ通す `AutoAlign` にも使わせる。Tx の中で 0 件を確かめ直す。`internal/domain/actor`: `OpAutoFollow` (`user:tui` だけ)。`internal/archtest` の署名の口の表
-- [ ] 9a.2 `internal/store/schema.go` の末尾に `auto_follows`、書く・読む・50 件に切る
-- [ ] 9a.3 `internal/app/auto_follow.go`: TUI の取り込みのあとに下の段から順に動かす。止まったわけ・メモリの控え
-- [ ] 9a.4 `internal/tui`: 一言・概要の「yugao が合わせたもの」・確認の画面の間は始めない・merge の画面の base の注意
-- [ ] 9a.5 base の先頭を取ってくる: 早送りと同じ一時のリポジトリと `ffRun.updateRef`。リポジトリの中の通信の設定があれば取りに行かない
-- [ ] 9a.6 テスト: design-follow.md 8 章の base と重なり
-- [ ] 9a.7 ADR 0108 の 7 (署名する場面) を改める。`stacked-prs` を archive したあと、`pr-sync` の「base を合わせるのはユーザーの承認」をこの変更の MODIFIED にして、送っていない承認が無いときの自動の例外を本文に入れる (それまでは ADDED の要件が例外を言う)
+- [x] 9a.1 `internal/app/align_base.go`: `openAlign` と承認を、捨てる承認が 0 件のときだけ通す `AutoAlign` にも使わせる。Tx の中で 0 件を確かめ直す。`internal/domain/actor`: `OpAutoFollow` (`user:tui` だけ)。`internal/archtest` の署名の口の表
+- [x] 9a.2 `internal/store/schema.go` の末尾に `auto_follows`、書く・読む・50 件に切る
+- [x] 9a.3 `internal/app/auto_follow.go`: TUI の取り込みのあとに下の段から順に動かす。止まったわけ・メモリの控え
+- [x] 9a.4 `internal/tui`: 一言・概要の「yugao が合わせたもの」・確認の画面の間は始めない・merge の画面の base の注意
+- [x] 9a.5 base の先頭を取ってくる: 早送りと同じ一時のリポジトリと `ffRun.updateRef`。リポジトリの中の通信の設定があれば取りに行かない
+- [x] 9a.6 テスト: design-follow.md 8 章の base と重なり
+- [x] 9a.7 ADR 0108 の 7 (署名する場面) を改める。`stacked-prs` を archive したあと、`pr-sync` の「base を合わせるのはユーザーの承認」をこの変更の MODIFIED にして、送っていない承認が無いときの自動の例外を本文に入れる (それまでは ADDED の要件が例外を言う)
 
 終わり: 下の PR が merge されて base が変わっても、開くだけで合い、続けて送れる。
 

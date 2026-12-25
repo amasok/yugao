@@ -60,7 +60,7 @@ Putting the branch of an upper layer on the new lower one (a rebase), after the 
 
 ### Align the base
 
-Taking GitHub's base into yugao's record when the base of a pull request changed there. Nothing is sent to GitHub.
+Taking GitHub's base into yugao's record when the base of a pull request changed there. Usually yugao does it by itself; with an approval not sent yet, among others, you do it with `b`. Nothing is sent to GitHub.
 
 ## Sending to GitHub
 

@@ -45,6 +45,7 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 | `restack.go` | `b` の振り分け (`baseKey`: 合わせる → GitHub で変える案内 → 積み直す → 変える) と、積み直しの画面 (`restackView`) |
 | `set_base.go`・`base_pick.go` | PR の前に base を変える画面 (`setBaseView`) と、base の選び。選びは PR 予定から始める画面 (`cross_planned.go`) と共通 |
 | `align_base.go` | base を合わせる確認の画面 (`alignView`) |
+| `auto_follow.go` | 取り込みのあとに base を自動で合わせる所 (始めない条件と一言)、概要の「yugao が合わせたもの」、merge の画面の base の注意 |
 | `publish_stack.go` | PR を出す画面 (`publish.go`) のうち、2 枚以上を出すときの段の選びと「見た」の印 |
 | `merge_stack.go`・`merge_cleanup.go` | merge の画面 (`merge.go`) のうち、GitHub の stack の段の選び・結果を待つ道と、片付け |
 

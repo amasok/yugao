@@ -78,7 +78,7 @@ Then press `ctrl+r` in yugao.
 2. `K` puts one more layer in, `J` one fewer. You cannot skip one in between.
 3. Choose the method with `1`, `2` or `3`, and what to clean up with `space`.
 4. Press `y` to merge. All of the chosen layers go in, or none does.
-5. When the layer left above says `⚠ base changed`, press `b` on its overview. This screen takes GitHub's new base into yugao's record. If "The local branch" shows commands, copy them with `c`.
+5. yugao aligns the base of the layer left above by itself. If it still says `⚠ base changed`, press `b` on its overview. This screen takes GitHub's new base into yugao's record. If "The local branch" shows commands, copy them with `c`.
 6. Press `y` to align it. Run the copied commands in the worktree of that layer, and the local branch is as GitHub's.
 7. If there is one more layer above and it says `⚠ lower layer changed`, GitHub has rebased it. Run `git pull --rebase origin <branch>` in the worktree of that layer, and press `ctrl+r`.
 
@@ -88,7 +88,7 @@ Merge them one at a time, from the bottom.
 
 1. Press `M`, then `y`, on the overview of the bottom layer.
 2. Press `o` on the overview of the next one. In the browser, change the base of the pull request to `main`.
-3. Back in yugao, press `ctrl+r`. When it says `⚠ base changed`, align it with `b`, then `y`.
+3. Back in yugao, press `ctrl+r`. The base is aligned by itself. If it still says `⚠ base changed`, align it with `b`, then `y`.
 4. Press `b` once more. If it is to be stacked again, do so as in [step 4](#4-stack-again-when-a-layer-below-changed).
 5. This layer is now the bottom one. Go back to 1.
 
