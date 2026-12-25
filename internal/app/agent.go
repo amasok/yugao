@@ -74,6 +74,9 @@ type AgentQuery interface {
 	Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error)
 	Summary(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeSummary, error)
 	Detail(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeDetail, error)
+	// Restack is what is to be stacked again seen from the change, and the commands that do
+	// it (restack.go; it only reads).
+	Restack(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Restack, error)
 	// Describe is update_description's result: the change and the proposal of rewriting its
 	// pull request (openspec/changes/archive/2026-12-15-pr-edit).
 	Describe(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.DescribeResult, error)

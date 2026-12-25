@@ -907,6 +907,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	if s == "A" {
 		return m.askFromDiff()
 	}
+	if s == "b" {
+		return m.baseKey() // (restack.go: what the diff's warning of a lower layer changed says)
+	}
 	if s == "m" {
 		toggleRaw(m) // the frames' Markdown drawn or raw
 		return nil

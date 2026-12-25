@@ -886,6 +886,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case askIgnoredMsg:
 		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
 		return m, nil
+	case restackMsg:
+		m.gotRestack(msg)
+		return m, nil
+	case restackAskedMsg:
+		return m, m.gotRestackAsked(msg)
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil

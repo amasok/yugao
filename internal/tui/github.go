@@ -1066,7 +1066,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		m.setStatus(tGhCopied.In(m.lang))
 		return tea.SetClipboard(line), true
 	case "b":
-		return m.alignKey(), true
+		return m.baseKey(), true // (restack.go: the base to align, or the layers to stack again)
 	case "B":
 		if m.opt.Sync == nil {
 			return nil, true

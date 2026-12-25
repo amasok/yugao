@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
@@ -192,6 +193,25 @@ func (s *Sender) CommitExists(ctx context.Context, owner, name, oid string) (boo
 		return false, loginErr(err)
 	}
 	return ok, nil
+}
+
+// HeadPulls are the pull requests, open or merged, of repository owner/name whose head is
+// branch (the newest first), and where the branch is now. It reads only.
+func (s *Sender) HeadPulls(ctx context.Context, owner, name, branch string) (review.HeadPulls, error) {
+	c, err := s.gh(ctx)
+	if err != nil {
+		return review.HeadPulls{}, err
+	}
+	got, err := c.PullRequestsOfHead(ctx, owner, name, branch)
+	if err != nil {
+		s.forget(err)
+		return review.HeadPulls{}, loginErr(err)
+	}
+	out := review.HeadPulls{BranchOID: got.BranchOID}
+	for _, p := range got.Pulls {
+		out.Pulls = append(out.Pulls, review.HeadPull{Number: p.Number, Merged: p.State == review.PRMerged, HeadOID: p.HeadOID})
+	}
+	return out, nil
 }
 
 // RemoteBranch is the commit branch points at on the remote at url (ls-remote), and

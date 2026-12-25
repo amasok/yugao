@@ -77,12 +77,12 @@
 
 ## 6. 積み直しの画面と merge の守り (design-tui.md 7 章、design-local.md 2 章)
 
-- [ ] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料: remote の名前・載せる先・`under_oid`・GitHub にある oid)。コマンドの文字列は `CheckBranch`・`ValidOID`・remote の名前の検査を通った値だけで作り、引用する
-- [ ] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分け (design-tui.md 1 章の 5 つ)
-- [ ] 6.3 CLI・MCP: 変更の `stack.restack` (わけ・段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
-- [ ] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。`fix_base` を「次」に。偽の GitHub にも
-- [ ] 6.5 `docs/design/adr/0102-one-fix-one-commit.md` に、積み直しの扱いを書き足す
-- [ ] 6.6 テスト: わけの 5 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
+- [x] 6.1 `internal/app/restack.go`: `Query.Restack(changeRef)` (わけ・段・下に入ったコミット・ぶつかりそうなファイル・コマンドの材料: remote の名前・載せる先・`under_oid`・GitHub にある oid)。コマンドの文字列は `CheckBranch`・`ValidOID`・remote の名前の検査を通った値だけで作り、引用する
+- [x] 6.2 `internal/tui/restack.go`: 画面、`c` (写す。`copyref.go` と同じ道)・`@` (今の頼む道)・`o` (GitHub の stack のときだけ)。`b` の振り分け (design-tui.md 1 章の 5 つ)
+- [x] 6.3 CLI・MCP: 変更の `stack.restack` (わけ・段・載せる先・前の下の head)。`yugao review restack <変更>` が同じコマンドを出す (読むだけ)
+- [x] 6.4 merge の守り: `internal/app/merge.go` の `PrepareMerge` に、base のブランチを head にする PR の確かめ (`internal/github/pulls.go` に問い合わせ)。`fix_base` を「次」に。偽の GitHub にも
+- [x] 6.5 `docs/design/adr/0102-one-fix-one-commit.md` に、積み直しの扱いを書き足す
+- [x] 6.6 テスト: わけの 5 通り、`under_oid` が空のとき、変な名前のブランチ (空白・`;`・`$()`) がコマンドに引用されて出る、ほかの人の段を入れない。merge の守りの 2 通り (下が開いている・下が merge 済み) と、ふつうの PR が今までどおり merge できること
 
 終わり: カンプ (restack) と照合済み。yugao が rebase・push を 1 度も動かさない (git の呼び出しをテストで見る)。
 

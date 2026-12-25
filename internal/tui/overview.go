@@ -119,6 +119,7 @@ func (o *overviewView) clampSel(n int) {
 // and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
 	items := m.withOpenHint(m.overviewKeysBody()) // (O first: the user's own setting)
+	items = restackHint(m.ov, items)              // (b first when the layer is to be stacked again, restack.go)
 	if m.artifactCounts() != nil && len(items) < hintMax-1 {
 		items = append(items, tKeyArtifacts) // (pr-artifacts design-tui.md 4.1: where there is room)
 	}

@@ -888,6 +888,17 @@ GitHub で PR の base が変わると (下の PR が merge されて GitHub が
 - ブラウザ ([web.md](web.md)) でも承認できます (パスキーの確かめが要ります)。載せ直すコマンドは TUI にだけ出します。エージェント (CLI・MCP) は合わせられません。
 - 合わせずに始め直したいときは、今までどおり `X` で変更を閉じます。
 
+### 積み直す (`b`)
+
+PR の重なり (上の base が下の head のブランチ) で、下の段が変わる (コミットが足された・書き直された・squash で土台に入った) と、上の段に `⚠ 下 #n が変わった`、「次」に `b で積み直す` と出ます。自分の段の概要・差分の `b` (ダッシュボードでは、その行の上の `b`) で、積み直しの画面を開きます。**読むだけの画面で、yugao は rebase も push もしません。**
+
+- 出すもの: わけ、変わった下の段 (前の head → 今の head)、下の段に入ったコミット (20 個まで)、ぶつかりそうなファイル (下の段の新しいコミットと積み直す段の両方が変えているファイル。名前で見るだけ)、積み直す段 (積み直しが要るいちばん下の自分の段と、その上に続く自分の段。ほかの人の段は入りません)、打つコマンド (`git fetch`・段ごとの `git rebase --onto <載せる先> <前の下の head> <ブランチ>`・`git push --force-with-lease=…`)。幅 100 以上は左右、狭いと縦に並べます。
+- コマンドは、検査を通ったブランチ・remote の名前と oid だけで作り、シェルの 1 語として引用してあります。通らない名前があれば、コマンドは出しません。push は、GitHub の head が最後に取り込んだときのままのときだけ通る形です (ほかの人の push を上書きしません)。
+- `c` はコマンドを写します (push の行は `#` で止めてあります。rebase の結果を確かめてから、自分で外して打ちます)。`@` は、確かめてから agent に頼みます (agent が打つのは rebase まで。push はユーザーが打ちます)。`o` は GitHub の stack のときだけ出て、PR をブラウザで開きます (GitHub の側で stack を rebase できます)。`esc` で閉じます。
+- 積み直して `ctrl+r` (または次の取り込み) をすると、注意は消えます。
+- `b` は 1 つのキーで、順に: GitHub で base が変わっていれば [base を合わせる](#base-を合わせる-b)、下の段が merge 済みなら「GitHub で base を変える」の案内 (1 行)、積み直しが要れば この画面、どれでもなければ「することはありません」。
+- エージェントには、変更の `stack.restack` と `yugao review restack` が同じことを出します ([cli.md](cli.md))。
+
 ### PR の artifacts (`a`)
 
 PR の artifacts (GitHub が PR の横に置く Markdown と HTML の文書。public preview) を、yugao の中で読みます。自分の PR でも、ほかの人の PR でも同じです。artifacts が 1 件以上あると、概要に `artifacts 3 (渡していない 2) ・ a で開く` の行と、下のキーの案内に `a artifacts` が出ます (0 件のときは出ませんが、`a` は効きます)。PR をまだ出していない変更では使えません。
@@ -995,6 +1006,7 @@ PR を出した変更の概要で `M`。開くときに必ず GitHub から取�
 - 手元の head と GitHub の head が同じ (未 push のコミットがあれば `S` で送ってから、GitHub にだけコミットがあれば `F` で取り込んでから)
 - 終わっていない送り出しの操作がない (保留・失敗した merge は、承認し直すと捨てます)
 - 変更の依頼 (`CHANGES_REQUESTED`) が残っていない
+- base が、ほかの PR のブランチでない (PR の重なり)。base を head にする PR が開いていれば「下の #n を先に merge します」、開いたものが無く、merge 済みの PR のブランチが merge のあと動いていなければ「GitHub で base を変えてから、`b` で合わせます」と出して開きません (GitHub に 1 回問い合わせます。base がリポジトリの既定のブランチなら問い合わせません)。既定でない統合ブランチに、そこを head にする PR が開いているときも同じ文で断ります。その PR だけを先に入れるなら、GitHub で merge できます (`o`)
 - GitHub の merge の判定 (`mergeStateStatus`) が `CLEAN`・`HAS_HOOKS`、または `UNSTABLE` (必須でない check の失敗。警告を付けて開く)。`BLOCKED` (保護のルール)・`BEHIND` (base より遅れている)・`DIRTY` (conflict)・`DRAFT`・`UNKNOWN` (GitHub が計算中。少し待ってから。概要を開いている間は 30 秒ごとに取り込みます) では開きません。判定が返らないときは、`mergeable` が `MERGEABLE` で、CI が成功か CI がなく、必須のレビューが残っていないときだけ開きます
 - draft の PR でも、GitHub は `mergeStateStatus` に `DRAFT` ではなく `CLEAN` を返すことがあります。そのため、draft かどうかは判定とは別に PR の `isDraft` で確かめます (上の「draft でない」)
 

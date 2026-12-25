@@ -40,7 +40,7 @@ var agentFace = map[string][]string{
 		"DraftRewrite", "Finish", "GroupApprovals", "MarkAddressed", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "SetRefs",
 		"StartReview", "Take", "UpdateDescription", "WithdrawDraft"},
 	"AgentQuery": {"Artifact", "Artifacts", "AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
-		"OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "ThreadMessages", "Threads", "Wait", "WaitRequests",
+		"OpenspecFile", "RequestTaken", "Requests", "Restack", "Summary", "Thread", "ThreadMessages", "Threads", "Wait", "WaitRequests",
 		"WaitThreadMessages"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.

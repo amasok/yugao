@@ -22,7 +22,7 @@ var (
 	tStackStale          = i18n.New("⚠ 下が変わった", "⚠ lower layer changed")
 	tStackTrunkMoved     = i18n.New("⚠ 土台が進んだ", "⚠ trunk moved")
 	tStackNotTaken       = i18n.New("まだ取り込んでいない", "not taken in")
-	tStackNextTrunkMoved = i18n.New("土台が進んだ ・ 積み直しが要る", "the trunk moved · to be stacked again")
+	tStackNextTrunkMoved = i18n.New("土台が進んだ ・ b で積み直す", "the trunk moved · b stacks it again")
 	tStackLocalNum       = i18n.New("手元", "local")
 	tStackRefSec         = i18n.New("%d %s", "%d %s")
 	tStackRefOther       = i18n.New("ほかの重なりの段", "of another stack")
@@ -53,9 +53,10 @@ var (
 	tStackNextAlign       = i18n.New("base が GitHub で変わった ・ b で合わせる", "the base changed on GitHub · b aligns it")
 	tStackNextFixBase     = i18n.New("下の #%d は merge 済み ・ GitHub で base を変える", "#%d below is merged · change the base on GitHub")
 	tStackNextFixBaseAny  = i18n.New("下の段は merge 済み ・ GitHub で base を変える", "the layer below is merged · change the base on GitHub")
-	tStackNextRestack     = i18n.New("下の段が変わった ・ 積み直しが要る", "the lower layer changed · to be stacked again")
-	tStackNextRestackOf   = i18n.New("下の #%d に積み直しが要る", "#%d below is to be stacked again")
-	tStackNextRestackLow  = i18n.New("下の段に積み直しが要る", "a layer below is to be stacked again")
+	tStackNextRestack     = i18n.New("下の段が変わった ・ b で積み直す", "the lower layer changed · b stacks it again")
+	tStackNextRestackNum  = i18n.New("下の #%d が変わった ・ b で積み直す", "#%d below changed · b stacks it again")
+	tStackNextRestackOf   = i18n.New("下の #%d に積み直しが要る ・ b", "#%d below is to be stacked again · b")
+	tStackNextRestackLow  = i18n.New("下の段に積み直しが要る ・ b", "a layer below is to be stacked again · b")
 	tStackNextReply       = i18n.NewN("返事をしていない指摘が %d 件 (この段)", "%d comment not answered (this layer)", "%d comments not answered (this layer)")
 	tStackNextReplyTheirs = i18n.NewN("#%d に返事が %d 件", "#%d has %d reply", "#%d has %d replies")
 	tStackNextPublish     = i18n.New("PR を出す", "open the pull request")
@@ -399,6 +400,9 @@ func stackNextText(l i18n.Lang, s *readmodel.Stack) string {
 		case here && s.Pos().Stale && stackHereStale(s) == review.StaleTrunkMoved:
 			return tStackNextTrunkMoved.In(l)
 		case here:
+			if below := stackLayerAt(s, s.Position-1); below != nil && below.Number > 0 {
+				return tStackNextRestackNum.F(l, below.Number)
+			}
 			return tStackNextRestack.In(l)
 		case n.Number > 0:
 			return tStackNextRestackOf.F(l, n.Number)
