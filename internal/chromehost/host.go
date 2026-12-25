@@ -84,6 +84,7 @@ func CheckArgs(args []string) error {
 const (
 	maxAtOnce       = 16 // commands running at once
 	checksPerMinute = 60
+	listsPerMinute  = 120 // files and lines together, apart from the checks
 	keptDiffs       = 4
 	envelope        = 512 // room for what is around a result in one message
 )
@@ -94,6 +95,7 @@ type host struct {
 
 	checking sync.Mutex // a check runs (the diffs too)
 	checks   ratewindow.Window
+	lists    ratewindow.Window // files and lines
 
 	diffs []keptDiff // the newest last; under checking
 
@@ -241,6 +243,10 @@ func (h *host) do(ctx context.Context, q request) (any, error) {
 		return h.check(ctx, q)
 	case "read":
 		return h.read(ctx, q)
+	case "files":
+		return h.files(ctx, q)
+	case "lines":
+		return h.lines(ctx, q)
 	case "ask":
 		return h.ask(ctx, q)
 	case "say":
@@ -356,8 +362,10 @@ func (h *host) say(ctx context.Context, q request) (any, error) {
 	return out, err
 }
 
-// ask starts a talk on a line, once the line is checked with the local diff again. The words
-// written are the user's alone: nothing of the page's text goes on.
+// ask starts a talk on a line, once the line is checked with the local diff again: by the
+// page's lines (the flower), or by the version of the diff it was chosen in (the panel, which
+// sends base_oid and no lines). The words written are the user's alone: nothing of the page's
+// text goes on.
 func (h *host) ask(ctx context.Context, q request) (any, error) {
 	c, was, sent, err := h.before(ctx, q)
 	if err != nil {
@@ -381,8 +389,22 @@ func (h *host) ask(ctx context.Context, q request) (any, error) {
 		if x.head != q.HeadOID {
 			return nil, refuse(KindMoved)
 		}
-		if in.Path, err = x.match(*q.Place); err != nil {
-			return nil, err
+		if q.BaseOID == "" {
+			if in.Path, err = x.match(*q.Place); err != nil {
+				return nil, err
+			}
+		} else {
+			// A line chosen in the panel, among those lines gave of the diff of that base and
+			// head: of the same diff it is the same line, and of another one nothing is known
+			// (design.md 3.3).
+			if x.base != q.BaseOID {
+				return nil, refuse(KindMoved)
+			}
+			f, _, err := x.spot(*q.Place)
+			if err != nil {
+				return nil, err
+			}
+			in.Path = f.path
 		}
 		in.HeadOID = x.head
 		if err := h.o.Writes.Take(); err != nil {
@@ -444,6 +466,54 @@ func (h *host) takeCheck() error {
 		return &Refusal{Kind: KindRate, RetryAfter: retry}
 	}
 	return nil
+}
+
+// listed is the diff of q's pull request for files and lines, which only the user's press in
+// the panel asks for (ADR 0120 の 6): counted, refused for a closed pull request before git
+// runs (nothing new is asked there), and waited for while another diff is read.
+func (h *host) listed(ctx context.Context, q request) (*diffIndex, error) {
+	if retry, ok := h.lists.Take(h.o.now(), ratewindow.Limit{N: listsPerMinute, Per: time.Minute}); !ok {
+		return nil, &Refusal{Kind: KindRate, RetryAfter: retry}
+	}
+	var id string
+	if err := h.readPR(ctx, q.Repo, q.PR, func(_ Reader, c app.PRChange) error {
+		if c.ReadOnly {
+			return refuse(KindClosed)
+		}
+		id = string(c.ID)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	h.checking.Lock()
+	defer h.checking.Unlock()
+	return h.diffOf(ctx, q.Repo, id)
+}
+
+func (h *host) files(ctx context.Context, q request) (any, error) {
+	x, err := h.listed(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return x.listFiles(maxOut - envelope)
+}
+
+// lines gives the lines of one file of the diff the panel shows: of another diff (its base
+// or its head) nothing is given, so that a file is never read half of one and half of the
+// next.
+func (h *host) lines(ctx context.Context, q request) (any, error) {
+	x, err := h.listed(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if x.base != q.BaseOID || x.head != q.HeadOID {
+		return nil, refuse(KindMoved)
+	}
+	f, err := x.file(q.Hash)
+	if err != nil {
+		return nil, err
+	}
+	return x.listLines(f, *q.From, maxOut-envelope)
 }
 
 // diffOf is the diff of the change id, read by git once while its base and head stay

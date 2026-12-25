@@ -1,14 +1,16 @@
 // Package chromehost is `yugao chrome host`: the other end of the Chrome extension's Native
 // Messaging (openspec/changes/archive/2026-12-24-chrome-ask design-bridge.md 2・3 章, ADR 0120). Chrome starts it
 // as a child process and speaks over its standard input and output; it opens no port and no
-// socket. It takes one extension only (Origin) and eight commands only, reads and writes the
+// socket. It takes one extension only (Origin) and ten commands only, reads and writes the
 // local stores through the use cases it is given (Repos), and writes as user:chrome, who may
 // only start a talk with the agent and go on with it.
 //
 // Everything that comes in is untrusted: what the page showed is compared with the local diff
 // and never kept, put in a message, a path or git's arguments, nor written to the log. What
-// goes out are the read models (through termsafe) and fixed kinds of refusal: no error's own
-// words, no place on this computer but the paths inside a repository.
+// goes out are the read models (through termsafe), the local diff's files and lines for the
+// extension's panel to choose a line in (files and lines: through termsafe, within bounds,
+// kept nowhere; openspec/changes/chrome-ask-panel-lines design-safety.md) and fixed kinds of
+// refusal: no error's own words, no place on this computer but the paths inside a repository.
 package chromehost
 
 import (

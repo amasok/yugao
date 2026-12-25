@@ -121,7 +121,7 @@ Issue #327。元の設計は `openspec/changes/archive/2026-12-24-chrome-ask/` (
 
 | 命令 | 入力 | 返すもの | 書くか・git |
 |---|---|---|---|
-| `files` | `repo`・`pr` | `base_oid`・`head_oid`・ファイルの一覧 (`hash`・パス・元のパス・種類・足した数・消した数・行があるか)・名前を出せないファイルの数・`more` | git の差分を読む |
+| `files` | `repo`・`pr` | `base_oid`・`head_oid`・ファイルの一覧 (`hash`・パス・元のパス・種類・足した数・消した数・行があるか・バイナリか)・名前を出せないファイルの数・`more` | git の差分を読む |
 | `lines` | `repo`・`pr`・`hash`・`base_oid`・`head_oid`・`from` | そのファイルの行 (かたまりの見出しか、変更前の番号・変更後の番号・種類・文・`cut`)・`next` | 覚えた差分 (無ければ git) |
 | `ask` (形を足す) | 今の欄 + `base_oid` (あるときは `place.rows` を付けない) | 今のまま | 今のまま |
 
