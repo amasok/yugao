@@ -20,11 +20,12 @@ var approvalColumns = map[string][]string{
 	"rounds":           {"change_id", "number", "handed_off_at", "closed_by"},
 	"outbox":           {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at", "approved_at"},
 	"review_proposals": {"change_id", "event", "send_mode", "reason", "head_oid", "proposed_by", "proposed_at"},
-	"gh_replies":       {"change_id", "thread_id", "state", "written_by", "picked", "memo", "accepted_at", "head_oid"},
-	"threads":          {"id", "change_id", "state", "path", "line", "origin", "gh_node_id", "gh_subject", "gh_gone", "question"},
-	"comments":         {"thread_id", "state", "origin", "agent_visible"},
-	"pr_snapshots":     {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
-	"pr_edits":         {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
+	"gh_replies": {"change_id", "thread_id", "state", "written_by", "picked", "memo", "accepted_at", "head_oid",
+		"updated_at"},
+	"threads":      {"id", "change_id", "state", "path", "line", "origin", "gh_node_id", "gh_subject", "gh_gone", "question"},
+	"comments":     {"thread_id", "state", "origin", "agent_visible"},
+	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
+	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
 	"link_proposals": {"change_id", "repo", "pr_number", "head_branch", "base_branch", "proposed_by", "proposed_at",
 		"approved_at"},
 	"approval_groups": {"id", "reason", "created_by", "created_at", "discarded_at", "lane"},
@@ -174,6 +175,21 @@ func sqlTime(col string) string {
 		` GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z' AND julianday(` + col + `) IS NOT NULL)`
 }
 
+// sqlReadTime is the SQL of whether column col holds a time that parseTime reads, in UTC:
+// sqlTime, and the whole of the form (a day the month has, an hour, a minute and a second
+// that are ones, then nothing or a fraction of digits before the Z, and no byte after). The
+// greatest of such values is told, so that one SQLite takes for a time and Go does not
+// (9999-02-30T…, no seconds) does not hide the others.
+func sqlReadTime(col string) string {
+	const d = `[0-9]`
+	return `(` + sqlTime(col) + ` AND length(CAST(` + col + ` AS BLOB)) = length(` + col + `) AND length(` + col + `) BETWEEN 20 AND 30
+      AND ` + col + ` GLOB '` + d + d + d + d + `-` + d + d + `-` + d + d + `T` + d + d + `:` + d + d + `:` + d + d + `*Z'
+      AND date(` + col + `) = substr(` + col + `, 1, 10)
+      AND substr(` + col + `, 12, 2) < '24' AND substr(` + col + `, 15, 2) < '60' AND substr(` + col + `, 18, 2) < '60'
+      AND (length(` + col + `) = 20 OR length(` + col + `) >= 22 AND substr(` + col + `, 20, 1) = '.'
+        AND substr(` + col + `, 21, length(` + col + `) - 21) NOT GLOB '*[^0-9]*'))`
+}
+
 // approvalReviews reads, of the other people's pull requests among changes cs, what an
 // agent proposed for the review, when a review was last approved and how many drafts wait
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 7.1), in three queries for all of them. No
@@ -237,9 +253,13 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 		var id string
 		var n review.ReviewDrafts
 		var byAgent bool
-		if err := rows.Scan(&id, &n.Waiting, &n.Accepted, &n.WaitingSeen, &n.AcceptedSeen, &byAgent); err != nil {
+		var updated, updatedSeen sql.NullString
+		if err := rows.Scan(&id, &n.Waiting, &n.Accepted, &n.WaitingSeen, &n.AcceptedSeen, &byAgent, &updated,
+			&updatedSeen); err != nil {
 			return err
 		}
+		// (NULL for none of the form of a time; one that still does not read is zero.)
+		n.UpdatedAt, n.UpdatedAtSeen = parseTime(updated.String), parseTime(updatedSeen.String)
 		if i, ok := at[id]; ok {
 			cs[i].Drafts, cs[i].AgentDrafts = n, byAgent
 		}
@@ -254,24 +274,28 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 // seen is app's draftReachable of an agent, for another person's pull request
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
 // a draft an agent wrote first: the user's edit of a proposal names the user as its writer
-// but takes it (accepted_at), which no draft of the user's own has.
+// but takes it (accepted_at), which no draft of the user's own has. The last two columns are
+// when a draft counted was last changed, and one counted as seen (openspec/changes/
+// archive/2026-12-25-approval-times design.md 3 章): the greatest updated_at of the rows counted, a value not
+// that parseTime would not read (sqlReadTime) left out, NULL for none.
 func reviewDraftsSQL(in string) string {
 	return `WITH d AS (
   SELECT change_id, thread_id, ifnull(memo = 1, 0) AS memo, head_oid,
+    CASE WHEN ` + sqlReadTime("updated_at") + ` THEN updated_at END AS at,
     ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web')
       AND ifnull(picked = 1, 0) = 0 AND NOT ` + sqlTime("accepted_at") + ` AS waits,
     ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web') OR ` + sqlTime("accepted_at") + ` AS by_agent,
     row_number() OVER (PARTITION BY change_id, thread_id ORDER BY rowid DESC) AS n
   FROM gh_replies WHERE change_id IN ` + in + ` AND state = 'draft'),
 t AS (
-  SELECT d.change_id, d.waits, d.by_agent, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
+  SELECT d.change_id, d.waits, d.by_agent, d.at, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
     ifnull(th.origin = 'github' AND th.gh_subject = 'conversation', 0) AS conv,
     ifnull(th.gh_gone = 1, 0) AS gone, ifnull(th.gh_node_id, '') <> '' AS node,
     th.path IS NOT NULL AND th.line IS NOT NULL AND th.state <> 'resolved' AND th.question = 0 AS live_line
   FROM d JOIN threads th ON th.id = d.thread_id AND th.change_id = d.change_id JOIN changes c ON c.id = d.change_id
   WHERE d.n = 1 AND d.memo = 0),
 k AS (
-  SELECT change_id, waits, by_agent, CASE
+  SELECT change_id, waits, by_agent, at, CASE
     WHEN conv THEN 1
     WHEN gh THEN EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND ` + agentSees + `)
       AND EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND m.origin = 'github' AND m.agent_visible = 1)
@@ -282,7 +306,8 @@ k AS (
       AND head_oid NOT GLOB '*[^0-9a-f]*' AND head_oid <> head, 0))
     WHEN gh THEN NOT gone AND node
     ELSE live_line END)
-SELECT ` + txt("change_id", "64") + `, sum(waits), sum(NOT waits), sum(waits AND seen), sum(NOT waits AND seen), max(by_agent)
+SELECT ` + txt("change_id", "64") + `, sum(waits), sum(NOT waits), sum(waits AND seen), sum(NOT waits AND seen), max(by_agent),
+  max(at), max(CASE WHEN seen THEN at END)
 FROM k GROUP BY change_id`
 }
 

@@ -44,6 +44,8 @@ type Store struct {
 	fresh bool
 	// o is what opened the store (its tests' hooks run in migrateFrom and backupNamed).
 	o *opening
+	// copied is the name, in backups/, of the copy migrateFrom took ("" none).
+	copied string
 
 	dvMu   sync.Mutex
 	dvConn *sql.Conn // the connection DataVersion reads on (data_version is per connection)

@@ -368,7 +368,7 @@ sequenceDiagram
 | 出す変更 | 自分の変更は、横断の画面の ● (あなたの番)・⏸ (保留)・✗ (失敗) の行と同じ。PR の題と本文の書き換えの案がある自分の公開した変更は、番を問わず `edit_pr` の件を出す。ほかの人の PR の変更は、開いていてユーザーの番か、保留・失敗の操作があるもの。1 つの変更から画面ごとに 1 件 (公開した変更は `respond_pr` と `merge_pr` の 2 件になりうる) |
 | 時間 | 1 つの store に 2 秒、全体で 20 秒まで。超えた分は `unreadable` |
 | 終了コード | 出せたら 0 (読めない登録や store があっても 0 で、`repos[].status` で分かる)。場所を決める git の失敗は 1。`--repo` を断ったときは 2 |
-| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・PR の番号 (番号のある件があるとき)・題・書き手・時刻の行。レビューの件の下に、種類の案と下書きの数 (`案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1 ・ ほかの下書き 1`、古い案は終わりに `⚠ 案が古い`)。開けない件には、わけの 1 つ目。エージェントの組は `◆ 組` の行 (書き手・時刻・件数・状態ごとの数・`(理由あり)`) の下に、その件を字下げして並べる (理由の文は出さない)。最後に読まなかった登録 |
+| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・PR の番号 (番号のある件があるとき)・題・書き手・時刻の行。レビューの件の下に、種類の案と下書きの数 (`案: 変更の依頼 (12/25 14:03) ・ 受け入れ待ち 3 ・ 済み 1 ・ 下書き 12/25 14:10 ・ ほかの下書き 1`、古い案は終わりに `⚠ 案が古い`。かっこの中は種類の案を最後に置いた時刻、`下書き` の後ろは数えた下書きを最後に変えた時刻で、件の時刻と同じ形。`案なし` には時刻を付けず、下書きが無ければ `下書き` も出さない)。開けない件には、わけの 1 つ目。エージェントの組は `◆ 組` の行 (書き手・時刻・件数・状態ごとの数・`(理由あり)`) の下に、その件を字下げして並べる (理由の文は出さない)。最後に読まなかった登録 |
 
 **`checked_git: false`: 画面が開くかは、開いたときの画面が正です。** 一覧は store だけで判定するので、`opens: true` でも、開いたときに git や GitHub の値で断ることがあります (送るものがない・head が読めない など)。逆に `opens: false` なら、`approval show` の同じ画面も開かず、`why_not` の 1 つ目は同じです。**外の画面の内容で承認を決めないでください。** 承認できるのは TUI と `yugao web` だけです。
 
@@ -391,7 +391,7 @@ sequenceDiagram
 | キー | 値 |
 |---|---|
 | 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped`・`hidden` (版 1 で出さなかった件)・`groups[]`・`groups_more` (組があるときだけ。版 1 でも出る) |
-| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない)・`pr_number` (PR の番号があるときだけ。どの `kind` でも)・`review` (`review_pr` の件にだけ、いつも出る。下の表) |
+| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (UTC。下の「`created_at`」)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない)・`pr_number` (PR の番号があるときだけ。どの `kind` でも)・`review` (`review_pr` の件にだけ、いつも出る。下の表) |
 | `groups[]` | エージェントの組 ([approval group](#approval-group-承認の組を作る))。`scope`・`id`・`created_by`・`created_at`・`has_rationale`・`items`・`waiting`・`excluded`・`approved` (送っている・送った・保留・失敗)・`sent`・`failed` (保留と失敗)。数だけで、理由の文は出さない。50 組まで、超えた数は外側の `groups_more` |
 | `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数。`--lane` で絞る前の数)・`more` |
 
@@ -401,9 +401,14 @@ sequenceDiagram
 |---|---|
 | `proposed_event` | エージェントが `propose_review` (`yugao review propose`) で置いた種類の **案** (`APPROVE`・`COMMENT`・`REQUEST_CHANGES`)。ユーザーが選んだ種類でも、GitHub のレビューの結果でもない。案が無い・種類の無い案・案のあとにレビューを承認したときは `""` |
 | `proposal_old` | 種類の案が今の head のものでない (最後の同期で、GitHub の head が進んでいるときも)。確認の画面では使わない |
+| `proposed_at` | 案を最後に置いた時刻 (UTC)。同じ head のまま置き直しても進む。種類の無い案 (送り方だけ。`proposed_event` は `""`) でも出る。案が無い・案のあとにレビューを承認したときは、欄ごと出ない |
 | `drafts.waiting` | 確認の画面に並ぶ送る前の下書き (行のコメント・レビュー全体のコメント・返信) のうち、エージェントが書いてユーザーの受け入れを待つもの |
 | `drafts.accepted` | ほかの下書き (受け入れたもの・ユーザーが書いたもの)。ローカルのメモは数えない |
 | `drafts.hidden` | エージェントに渡していないスレッドの下書きの数 (どちらかは分けない)。0 なら出ない |
+| `drafts_updated_at` | `drafts.waiting` と `drafts.accepted` に数えた下書きのうち、最後に変わったものの時刻 (UTC)。置く・直す・選び直す・受け入れるで進む。数えた下書きが無ければ、欄ごと出ない。`drafts.hidden` の下書きの時刻は入らない |
+
+- **`created_at`**: 番が戻るのを待っている回があればそれを渡した時刻、無ければ変更を作った時刻 (ほかの人の PR では、レビューを始めた時刻) です。`edit_pr` は書き換えの案を最後に書いた時刻、`link_pr` は取り込みの案を置いた時刻です。レビューの案や下書きを置き直しても変わりません (`review.proposed_at`・`review.drafts_updated_at` を見ます)。
+- **下書きを捨てた・取り下げたことは、`drafts_updated_at` には入りません** (捨てた下書きは残らないため)。一番新しい下書きを捨てると、時刻が前の値に戻ることがあります。変わったかどうかは、「前より新しいか」ではなく、「前に読んだ値と違うか」を `drafts` の数と一緒に見ます。
 
 - 並び: `awaiting_approval` が先、その中は `created_at` の古い順、同じなら `scope`・`id` の順。重ならないのは (`scope`, `id`) の組です (ほかの store に同じ変更の id がありえます)。
 - **2 つの `more` は単位が違います。** `repos[].more` は、そのリポジトリで 200 件を超えて読まなかった**変更**の数です。外側の `more` は、全体の 500 件か JSON の 512 KiB を超えないよう、並びの後ろから落とした**件** (画面) の数です。

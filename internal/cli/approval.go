@@ -166,10 +166,19 @@ func numberTag(n int) string {
 }
 
 // reviewMarksLine is the second line of a review_pr item
-// (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2).
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2), with when the kind was
+// proposed and when a draft counted was last changed, in the form and zone of the item's
+// own time (openspec/changes/archive/2026-12-25-approval-times design.md 4.1). No proposal takes no time: a
+// proposal with no kind reads as none here.
 func reviewMarksLine(l i18n.Lang, m readmodel.ReviewMarks) string {
-	parts := []string{readmodel.ProposedText(l, m.ProposedEvent), readmodel.TextToAccept.F(l, m.Drafts.Waiting),
-		readmodel.TextReady.F(l, m.Drafts.Accepted)}
+	proposed := readmodel.ProposedText(l, m.ProposedEvent)
+	if m.ProposedEvent != "" && !m.ProposedAt.IsZero() {
+		proposed += readmodel.TextProposedAt.F(l, m.ProposedAt.Local().Format(listTimeLayout))
+	}
+	parts := []string{proposed, readmodel.TextToAccept.F(l, m.Drafts.Waiting), readmodel.TextReady.F(l, m.Drafts.Accepted)}
+	if !m.DraftsUpdatedAt.IsZero() {
+		parts = append(parts, readmodel.TextDraftsAt.F(l, m.DraftsUpdatedAt.Local().Format(listTimeLayout)))
+	}
 	if m.Drafts.Hidden > 0 {
 		parts = append(parts, tListOtherDrafts.N(l, m.Drafts.Hidden, m.Drafts.Hidden))
 	}
@@ -178,6 +187,9 @@ func reviewMarksLine(l i18n.Lang, m readmodel.ReviewMarks) string {
 	}
 	return strings.Join(parts, readmodel.TextMarkSep.In(l))
 }
+
+// listTimeLayout is the form of the times on approval list's text lines.
+const listTimeLayout = "01/02 15:04"
 
 var tListOtherDrafts = i18n.NewN("ほかの下書き %d", "%d other draft", "%d other drafts")
 
@@ -280,7 +292,7 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList, la
 				number = pad(numberTag(it.PRNumber), numW) + "  "
 			}
 			s := fmt.Sprintf("%s%s  %s  %s%s  %s  %s", indent, readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
-				number, pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format("01/02 15:04"))
+				number, pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format(listTimeLayout))
 			if it.GroupID != "" && it.Group != "" {
 				s += "  (" + it.Group + ")"
 			}

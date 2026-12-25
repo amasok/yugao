@@ -101,11 +101,17 @@ type ApprovalItem struct {
 
 // ReviewMarks are what waits in the review of another person's pull request: the kind an
 // agent proposed ("" for none; it is not the kind the user picked), whether that proposal
-// is of an older head, and the drafts counted.
+// is of an older head, and the drafts counted. ProposedAt is when the proposal was last put
+// (of one with no kind too; left out with none), and DraftsUpdatedAt when one of the drafts
+// counted as waiting or accepted was last put, edited, picked or taken (left out with
+// none): never of a draft on a thread not handed to the agent, and a draft discarded leaves
+// no time, so it can go back (openspec/changes/archive/2026-12-25-approval-times design.md 2 章).
 type ReviewMarks struct {
-	ProposedEvent string       `json:"proposed_event"`
-	ProposalOld   bool         `json:"proposal_old"`
-	Drafts        ReviewDrafts `json:"drafts"`
+	ProposedEvent   string       `json:"proposed_event"`
+	ProposalOld     bool         `json:"proposal_old"`
+	ProposedAt      time.Time    `json:"proposed_at,omitzero"`
+	Drafts          ReviewDrafts `json:"drafts"`
+	DraftsUpdatedAt time.Time    `json:"drafts_updated_at,omitzero"`
 }
 
 // ReviewDrafts counts the drafts an agent reaches, those waiting for the user to take them
@@ -122,10 +128,13 @@ type ReviewMarksIn struct {
 	Event  string
 	Old    bool
 	Drafts review.ReviewDrafts
+	// ProposedAt is when the proposal still used was put (zero for none).
+	ProposedAt time.Time
 }
 
 // reviewMarksOf is in, its values checked: the kind of the review's kinds ("" else, and
-// then never old), the counts within bounds.
+// then never old), the counts within bounds, the times in UTC; the drafts' time only with a
+// draft counted, and only of those an agent reaches.
 func reviewMarksOf(in ReviewMarksIn) *ReviewMarks {
 	d := in.Drafts
 	m := &ReviewMarks{Drafts: ReviewDrafts{Waiting: count(d.WaitingSeen), Accepted: count(d.AcceptedSeen),
@@ -133,7 +142,26 @@ func reviewMarksOf(in ReviewMarksIn) *ReviewMarks {
 	if review.ValidReviewEvent(in.Event) {
 		m.ProposedEvent, m.ProposalOld = in.Event, in.Old
 	}
+	// (A proposal with no kind has its time; a kind that is none is no proposal.)
+	if in.Event == "" || m.ProposedEvent != "" {
+		m.ProposedAt = markTime(in.ProposedAt)
+	}
+	if m.Drafts.Waiting+m.Drafts.Accepted > 0 {
+		m.DraftsUpdatedAt = markTime(d.UpdatedAtSeen)
+	}
 	return m
+}
+
+// markTime is a time of the store as a review's marks tell it: in UTC, and zero (left out)
+// for one whose year in UTC is not of 1 to 9999, which JSON cannot hold: a time written with
+// a zone can read and still be one (9999-12-31T23:00:00-05:00), and the whole list would not
+// be told for it.
+func markTime(t time.Time) time.Time {
+	t = t.UTC()
+	if t.IsZero() || t.Year() < 1 || t.Year() > 9999 {
+		return time.Time{}
+	}
+	return t
 }
 
 // ApprovalListRepo is one repository of the list.

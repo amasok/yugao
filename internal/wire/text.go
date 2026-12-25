@@ -123,6 +123,23 @@ var (
 	tApproveInRepo     = i18n.New("config.toml がリポジトリの中にあります", "config.toml is inside a repository")
 )
 
+// store_migrate.go (#377): why [store] migrate = "auto" is not used (the reasons above and
+// internal/config's, and the registered repository a place of which could not be checked),
+// and why a store was not migrated, without the repository's name. No path.
+var (
+	tStoreMigrateUnused    = i18n.New("[store] migrate を使いません: %s", "[store] migrate is not used: %s")
+	tStoreMigrateUnusedFor = i18n.New("[store] migrate を使いません: %s (%s)", "[store] migrate is not used: %s (%s)")
+	tStoreMigrateDev       = i18n.New("リリース版でないビルドです", "this build is not a release")
+	tMigrateBare           = i18n.New("bare は worktree を選んで TUI から移します", "a bare repository is migrated from the TUI, by one of its worktrees")
+	tMigrateNewer          = i18n.New("新しい yugao のデータです", "data of a newer yugao")
+	tMigrateBackupExists   = i18n.New("前に作った写し (版 %d) があります。TUI の enter で確かめて移します。戻すときは、いちばん新しい写しを使います",
+		"a copy made before (version %d) is there: migrate it from the TUI with enter. To go back, use the newest copy")
+	tMigrateStep       = i18n.New("移行 %d で失敗しました (%s)。版 %d のままで、何も移していません", "migration %d failed (%s); it stays at version %d and nothing was migrated")
+	tMigrateStepBackup = i18n.New("移行 %d で失敗しました (%s)。版 %d のままで、何も移していません。移す前の写しは backups/%s です",
+		"migration %d failed (%s); it stays at version %d and nothing was migrated. The copy before migrating is backups/%s")
+	tMigrateNoBackup = i18n.New("写しを作れません (%s)。何も変えていません", "cannot make the copy (%s); nothing was changed")
+)
+
 // mcp_repos.go: the lines for the user in the MCP client's log (design.md 8 章). No path.
 var (
 	tMCPLogUnregistered = i18n.New("yugao mcp: [mcp] repos: 登録が無いので使いません: %s", "yugao mcp: [mcp] repos: not registered, so not used: %s")

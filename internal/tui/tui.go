@@ -677,6 +677,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ov = &read.ov
 		m.ovGen++
 		m.fillFixSubjects()
+		m.dview.placeMade(m)
 		// Every overview on the stack: the Model's one (oview), and a test's own.
 		n := len(m.selectable())
 		m.oview.clampSel(n)

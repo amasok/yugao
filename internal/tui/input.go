@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -38,6 +40,10 @@ const (
 	// inPREdit is the proposal of rewriting a published pull request's title and body (e on
 	// the screen of a rewrite, edit.go): written as the user's, sent only once approved.
 	inPREdit
+	// inQuestion is a new question only thread on lines of another person's pull request (i
+	// on the diff, openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3 章): a talk with the agent
+	// from its first word, never sent to GitHub.
+	inQuestion
 )
 
 // inputState is the comment being written: a textarea on the lower half of the screen
@@ -249,13 +255,110 @@ func (m *Model) openLineDraft() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// asksOnLines reports whether i off the threads of the diff asks on its lines: the open
+// change is another person's pull request (openspec/changes/archive/2026-12-25-tui-ask-thread design.md 3.1;
+// one's own keeps c for a thread on a line).
+func (m *Model) asksOnLines() bool {
+	return m.ov != nil && isTheirs(m.ov.BoardItem)
+}
+
+// canAskOnLine reports whether i may ask on a line now: another person's pull request that
+// is open (the keys' line; what else refuses it is told when it is pressed).
+func (m *Model) canAskOnLine() bool {
+	return m.asksOnLines() && m.ov.State == "open"
+}
+
+// openLineQuestion opens the textarea, under the line (or range) the cursor is on, for a
+// question only thread of another person's pull request (i, openspec/changes/archive/2026-12-25-tui-ask-thread
+// design.md 3 章): a talk with the agent that GitHub never gets. With one not resolved on
+// the same lines, what is written goes on with the newest of them. The lines are checked as
+// a comment's on one's own change (openLineComment); a narrowed range takes them when the
+// pull request's whole diff has them too.
+func (m *Model) openLineQuestion() tea.Cmd {
+	if !m.asksOnLines() {
+		return nil
+	}
+	if m.ov.State != "open" {
+		m.setStatus(tInputNotOpen.In(m.lang))
+		return nil
+	}
+	d := m.dview
+	if m.diffFile() == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
+		m.setStatus(tDiffIOnLine.In(m.lang))
+		return nil
+	}
+	sd := m.shown()
+	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
+		m.setStatus(tPrevWait.In(m.lang))
+		return nil
+	}
+	path, side, start, line, bad := m.lineTarget()
+	if bad != "" {
+		m.setStatus(bad)
+		return nil
+	}
+	d.anchor = -1
+	if th := m.questionOn(path, side, start, line); th != nil {
+		// As i on that thread: under its frames, opened if it was folded.
+		if !d.threadOpen(m, *th) {
+			d.setOpen(m, th.ID, true)
+		}
+		return m.underThread(th.ID, m.writeOn(*th, true))
+	}
+	place := path + ":" + itoa(line)
+	if start != line {
+		place = path + ":" + itoa(start) + "-" + itoa(line)
+	}
+	return m.openInput(inputState{kind: inQuestion, title: m.linePlace(path, side, start, line, true),
+		under: tInputQuestion.F(m.lang, tQuestionOnly.In(m.lang), place),
+		// The use case refuses it if the head moves before it is saved.
+		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
+}
+
+// questionOn is the newest question only thread not resolved that is now on lines
+// start..line of path's side (nil for none): the same side, line and range, so that a
+// range's question is not gone on with from a line's.
+func (m *Model) questionOn(path, side string, start, line int) *readmodel.Thread {
+	var at *readmodel.Thread
+	for i := range m.ov.Threads {
+		th := &m.ov.Threads[i]
+		a := th.Anchor
+		if !th.Question || th.Talk == nil || th.Talk.State == string(review.TalkResolved) || a == nil || a.Outdated || a.Current == nil {
+			continue
+		}
+		p, s := a.Current, a.Side
+		if s == "" {
+			s = "RIGHT"
+		}
+		from := p.StartLine
+		if from == 0 {
+			from = p.Line
+		}
+		if p.Path.String() != path || s != side || from != start || p.Line != line {
+			continue
+		}
+		if at == nil || !saidAt(*th).Before(saidAt(*at)) {
+			at = th
+		}
+	}
+	return at
+}
+
+// saidAt is when a thread's talk began (zero when its first word is not read).
+func saidAt(th readmodel.Thread) time.Time {
+	if th.Talk == nil || th.Talk.First == nil {
+		return time.Time{}
+	}
+	return th.Talk.First.CreatedAt
+}
+
 // saysNow reports whether what an input of kind saves is the agent's to read at once, not a
 // draft: a word said, and a new thread on one's own change, a talk with the agent from its
 // first word (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章; on another
 // person's pull request it is a comment, a draft until handed over).
 func (m *Model) saysNow(kind inputKind) bool {
 	switch kind {
-	case inSay:
+	case inSay, inQuestion:
 		return true
 	case inLine, inWhole:
 		return m.ov != nil && !isTheirs(m.ov.BoardItem)
@@ -430,7 +533,12 @@ func (m *Model) save() tea.Cmd {
 		ctx := m.ctx
 		var err error
 		status := tInputSaved.In(lang)
+		made := ""
 		switch kind {
+		case inQuestion:
+			var th review.Thread
+			th, _, err = rv.StartThread(ctx, me, target)
+			status, made = tConvSaid.In(lang), string(th.ID)
 		case inLine, inWhole:
 			if talk {
 				_, _, err = rv.StartThread(ctx, me, target)
@@ -466,6 +574,11 @@ func (m *Model) save() tea.Cmd {
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) {
 			m.input = nil
+			if made != "" && m.changeID == target.Change {
+				// The thread made is in no row yet: the cursor goes on its heading once the
+				// change is read again (diffView.placeMade).
+				m.dview.made = made
+			}
 			if v, ok := topAs[rowsView](m); ok && kind == inSay && say.Thread != "" {
 				// The cursor stays on the thread's heading (design-diff.md 4 章).
 				d := v.list()

@@ -168,7 +168,6 @@ var clearer = [2]map[string]string{
 		"ctrl+e $EDITOR":                  "エディター (`$EDITOR`) で書く",
 		"ctrl+o 届いた先へ":                    "`yugao tui open` で届いた先へ移る",
 		"V 範囲":                            "行の範囲を選ぶ",
-		"c コメント":                          "カーソルの行にコメントを書く",
 		"C 全体のコメント":                       "変更全体へのコメントを書く",
 		"d 差分":                            "差分を開く",
 		"t コメント":                          "コメントのタブを開く",
@@ -185,6 +184,8 @@ var clearer = [2]map[string]string{
 		"tab 欄":                           "次の欄へ",
 		"r/f/a 何を頼むか":                     "頼むことを選ぶ: `r` 返信の案 (PR を出す前はレビュー)・`f` 指摘を直す・`a` 一言で頼む",
 		"v/a 何を頼むか":                       "ほかの人の PR で頼むことを選ぶ: `v` PR 全体のレビュー・`a` 一言で頼む",
+
+		"c コメント (ほかの人の PR では GitHub に送る行の下書き)": "カーソルの行にコメントを書く (ほかの人の PR では GitHub に送る行の下書き)",
 	},
 	{
 		"j/k one":                                    "one down / up",
@@ -204,7 +205,6 @@ var clearer = [2]map[string]string{
 		"ctrl+e $EDITOR":                             "write it in your editor (`$EDITOR`)",
 		"ctrl+o to arrival":                          "go to the place `yugao tui open` sent",
 		"V range":                                    "select a range of lines",
-		"c comment":                                  "comment on the line",
 		"C whole comment":                            "comment on the whole change",
 		"d diff":                                     "open the diff",
 		"t comments":                                 "open the comments' tab",
@@ -222,6 +222,8 @@ var clearer = [2]map[string]string{
 		"tab field":                                  "to the next field",
 		"r/f/a what to ask":                          "pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line",
 		"v/a what to ask":                            "on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line",
+
+		"c comment (another's PR: line draft to send to GitHub)": "comment on the line (on another's PR: a line draft to send to GitHub)",
 	},
 }
 
