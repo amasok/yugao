@@ -3,7 +3,7 @@ package readmodel
 import "github.com/amasok/yugao/internal/termsafe"
 
 // StoreMigrations is what `yugao repos migrate --all --json` prints (#377,
-// openspec/changes/store-auto-migrate design.md 6 章): how the migration of every
+// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章): how the migration of every
 // registered repository's store went, in the registration's order. It has no path of
 // this computer.
 type StoreMigrations struct {

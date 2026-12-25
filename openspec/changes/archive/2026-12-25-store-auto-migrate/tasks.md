@@ -19,4 +19,4 @@
 - [x] 2.2 `cmd/yugao/main.go`: 設定が効いているかを渡す
 - [x] 2.3 テスト: design.md 7 章の段 2
 - [x] 2.4 文書: `docs/cli.md` (`yugao repos`)・`docs/mcp.md` (移さないままであること) と英語版
-- [ ] 2.5 仕上げ: archive と `npm run -s spec:validate`
+- [x] 2.5 仕上げ: archive と `npm run -s spec:validate`

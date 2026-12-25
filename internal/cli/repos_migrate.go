@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `yugao repos migrate --all` (#377, openspec/changes/store-auto-migrate design.md 6 章):
+// `yugao repos migrate --all` (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章):
 // the stores of an older yugao, of every registered repository, migrated to this build's
 // version. It goes ahead unasked only when the user's settings allow it ([store] migrate
 // = "auto", as the gate says); else it asks on a terminal, and elsewhere it does nothing.

@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// `yugao repos migrate --all` at the entry point (#377, openspec/changes/store-auto-migrate
+// `yugao repos migrate --all` at the entry point (#377, openspec/changes/archive/2026-12-25-store-auto-migrate
 // design.md 5.2・6 章). The tests' standard input is no terminal: the stores are migrated
 // only when the settings' [store] migrate = "auto" is used, by a release's build.
 

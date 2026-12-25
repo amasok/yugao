@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// [store] migrate = "auto" (#377, openspec/changes/store-auto-migrate design.md 2・3・5 章):
+// [store] migrate = "auto" (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2・3・5 章):
 // when the setting is used, and the migration of one registered repository's store
 // without git.
 

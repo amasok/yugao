@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// [store] migrate (#377, openspec/changes/store-auto-migrate design.md 2・5.1 章): "ask" by
+// [store] migrate (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2・5.1 章): "ask" by
 // default, "auto" taken only from a file no one else can write whose way is known.
 
 const storeAuto = "[store]\nmigrate = \"auto\"\n"

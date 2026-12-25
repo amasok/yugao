@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// `yugao repos migrate --all` (#377, openspec/changes/store-auto-migrate design.md 6 章):
+// `yugao repos migrate --all` (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章):
 // who may start it (the settings or a terminal's y, never a flag), what it prints and how
 // it ends.
 

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the migration on opening (#377, openspec/changes/store-auto-migrate design.md
+// Attacks on the migration on opening (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md
 // 3・4 章): what arrives while it waits to begin, and that it runs once.
 
 // autoWorkCross answers the view's background work too, counting it.

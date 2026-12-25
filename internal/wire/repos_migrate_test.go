@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao repos migrate --all` (#377, openspec/changes/store-auto-migrate design.md 6 章)
+// `yugao repos migrate --all` (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章)
 // on stores: what Stores reads of a registration, and MigrateStore of its rows.
 
 func reposOf(t *testing.T, e env.Env) *ReposServices {

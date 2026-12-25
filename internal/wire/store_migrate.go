@@ -17,7 +17,7 @@ import (
 )
 
 // The stores of an older yugao migrated without the user asked for each (#377,
-// openspec/changes/store-auto-migrate design.md 2・3・5 章): whether the setting [store]
+// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2・3・5 章): whether the setting [store]
 // migrate = "auto" may be used, and the migration of one registered repository's store.
 // `yugao tui` and `yugao repos migrate` use both; nothing else reads the setting.
 

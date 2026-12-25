@@ -182,7 +182,7 @@ func stdioTerminal() bool {
 }
 
 // storeMigrateGate is what lets `yugao repos migrate` go ahead (#377,
-// openspec/changes/store-auto-migrate design.md 6 章): the settings' [store] migrate =
+// openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章): the settings' [store] migrate =
 // "auto" when it may be used (wire.StoreAutoMigrate, as `yugao tui` asks it: a release's
 // build, a config.toml of the user's alone, outside every registered repository and the
 // one yugao runs in), else a terminal to ask on. Settings that cannot be read allow

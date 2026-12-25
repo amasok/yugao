@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// `yugao repos migrate --all` (#377, openspec/changes/store-auto-migrate design.md 6 章):
+// `yugao repos migrate --all` (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 6 章):
 // the stores of the registered repositories read as the cross-repo view reads them, and
 // those of an older yugao migrated as its migration on opening migrates them
 // (migrateStore). No git runs, and nothing is written to a store but its migration.
