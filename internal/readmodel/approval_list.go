@@ -143,13 +143,25 @@ func reviewMarksOf(in ReviewMarksIn) *ReviewMarks {
 		m.ProposedEvent, m.ProposalOld = in.Event, in.Old
 	}
 	// (A proposal with no kind has its time; a kind that is none is no proposal.)
-	if !in.ProposedAt.IsZero() && (in.Event == "" || m.ProposedEvent != "") {
-		m.ProposedAt = in.ProposedAt.UTC()
+	if in.Event == "" || m.ProposedEvent != "" {
+		m.ProposedAt = markTime(in.ProposedAt)
 	}
-	if m.Drafts.Waiting+m.Drafts.Accepted > 0 && !d.UpdatedAtSeen.IsZero() {
-		m.DraftsUpdatedAt = d.UpdatedAtSeen.UTC()
+	if m.Drafts.Waiting+m.Drafts.Accepted > 0 {
+		m.DraftsUpdatedAt = markTime(d.UpdatedAtSeen)
 	}
 	return m
+}
+
+// markTime is a time of the store as a review's marks tell it: in UTC, and zero (left out)
+// for one whose year in UTC is not of 1 to 9999, which JSON cannot hold: a time written with
+// a zone can read and still be one (9999-12-31T23:00:00-05:00), and the whole list would not
+// be told for it.
+func markTime(t time.Time) time.Time {
+	t = t.UTC()
+	if t.IsZero() || t.Year() < 1 || t.Year() > 9999 {
+		return time.Time{}
+	}
+	return t
 }
 
 // ApprovalListRepo is one repository of the list.

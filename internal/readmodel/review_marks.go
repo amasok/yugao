@@ -56,8 +56,8 @@ func ReviewMarkOf(in ReviewMarksIn, head string, agent bool, mark string, listed
 	if out.Event != "" {
 		out.ProposedAt = m.ProposedAt
 	}
-	if out.Waiting+out.Accepted > 0 && !in.Drafts.UpdatedAt.IsZero() {
-		out.DraftsAt = in.Drafts.UpdatedAt.UTC()
+	if out.Waiting+out.Accepted > 0 {
+		out.DraftsAt = markTime(in.Drafts.UpdatedAt)
 	}
 	return out
 }

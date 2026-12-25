@@ -174,6 +174,21 @@ func sqlTime(col string) string {
 		` GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z' AND julianday(` + col + `) IS NOT NULL)`
 }
 
+// sqlReadTime is the SQL of whether column col holds a time that parseTime reads, in UTC:
+// sqlTime, and the whole of the form (a day the month has, an hour, a minute and a second
+// that are ones, then nothing or a fraction of digits before the Z, and no byte after). The
+// greatest of such values is told, so that one SQLite takes for a time and Go does not
+// (9999-02-30T…, no seconds) does not hide the others.
+func sqlReadTime(col string) string {
+	const d = `[0-9]`
+	return `(` + sqlTime(col) + ` AND length(CAST(` + col + ` AS BLOB)) = length(` + col + `) AND length(` + col + `) BETWEEN 20 AND 30
+      AND ` + col + ` GLOB '` + d + d + d + d + `-` + d + d + `-` + d + d + `T` + d + d + `:` + d + d + `:` + d + d + `*Z'
+      AND date(` + col + `) = substr(` + col + `, 1, 10)
+      AND substr(` + col + `, 12, 2) < '24' AND substr(` + col + `, 15, 2) < '60' AND substr(` + col + `, 18, 2) < '60'
+      AND (length(` + col + `) = 20 OR length(` + col + `) >= 22 AND substr(` + col + `, 20, 1) = '.'
+        AND substr(` + col + `, 21, length(` + col + `) - 21) NOT GLOB '*[^0-9]*'))`
+}
+
 // approvalReviews reads, of the other people's pull requests among changes cs, what an
 // agent proposed for the review, when a review was last approved and how many drafts wait
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 7.1), in three queries for all of them. No
@@ -261,11 +276,11 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 // but takes it (accepted_at), which no draft of the user's own has. The last two columns are
 // when a draft counted was last changed, and one counted as seen (openspec/changes/
 // approval-times design.md 3 章): the greatest updated_at of the rows counted, a value not
-// of a time's form (sqlTime) left out, NULL for none.
+// that parseTime would not read (sqlReadTime) left out, NULL for none.
 func reviewDraftsSQL(in string) string {
 	return `WITH d AS (
   SELECT change_id, thread_id, ifnull(memo = 1, 0) AS memo, head_oid,
-    CASE WHEN ` + sqlTime("updated_at") + ` THEN updated_at END AS at,
+    CASE WHEN ` + sqlReadTime("updated_at") + ` THEN updated_at END AS at,
     ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web')
       AND ifnull(picked = 1, 0) = 0 AND NOT ` + sqlTime("accepted_at") + ` AS waits,
     ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web') OR ` + sqlTime("accepted_at") + ` AS by_agent,
