@@ -51,6 +51,13 @@ type AlignBasePreview struct {
 	// Dropped are the approvals not yet sent that aligning throws away: their kinds
 	// (Screen*), one an approval.
 	Dropped []string `json:"dropped,omitempty"`
+	// BaseOID is the commit the diff starts from once aligned (the merge-base with the new
+	// base; "" when it is not known yet, as the sizes), DroppedIDs the ids of the approvals
+	// Dropped names, in its order. The approval compares both with what it reads again, and
+	// refuses as changed when one differs (Issue #400): what the screen said aligning does
+	// is what it does.
+	BaseOID    string   `json:"base_oid,omitempty"`
+	DroppedIDs []string `json:"dropped_ids,omitempty"`
 	// Commands are what puts the local branch on GitHub's head (one's own pull request
 	// whose head moved; none otherwise): made of checked names and oids only, quoted.
 	Commands []string `json:"commands,omitempty"`

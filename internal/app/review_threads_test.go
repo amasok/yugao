@@ -221,7 +221,8 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 
 // A reply GitHub will not take (the thread cannot be replied to now) is shown unsent, and the
 // thread's resolve chosen with it is not hidden on that row: it is a resolve row of its own,
-// shown and sent on its own.
+// shown, not selected at first (Issue #399: it would go with nothing said), and sent on its
+// own when the user selects it.
 func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -241,9 +242,10 @@ func TestTheirsUnsendableReplyKeepsResolveVisible(t *testing.T) {
 	if len(pv.Replies) != 1 || pv.Replies[0].CanSend || pv.Replies[0].Selected || pv.Replies[0].Resolve {
 		t.Fatalf("replies = %+v", pv.Replies)
 	}
-	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || pv.Resolves[0].NodeID != "PRRT_mine" {
+	if len(pv.Resolves) != 1 || !pv.Resolves[0].CanSend || pv.Resolves[0].Selected || pv.Resolves[0].NodeID != "PRRT_mine" {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
+	pv.Resolves[0].Selected = true // the user's space on the row
 	ops, err := w.publish.ApproveReview(ctx, pubUser, pv)
 	if err != nil {
 		t.Fatalf("approve: %v", err)
