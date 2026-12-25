@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -44,6 +45,33 @@ func TestUnlinkAsksWhatItDiscards(t *testing.T) {
 	r.yAgain()
 	r.waitFor("PR #1 を外しました")
 	r.waitFor("PR の前")
+}
+
+// The heading of what is sent has the title read with the screen, not the store's copy; and a
+// base changed takes away why nothing was linked, and is looked at anew.
+func TestAutoLinkTitleAndBase(t *testing.T) {
+	t.Parallel()
+	m := lateReadModel(false)
+	m.ov.PR = &readmodel.PRState{Title: "another title"}
+	v := respSend(readmodel.RespondPreview{ChangeID: m.ov.ID, Repo: "o/r", Number: 3, Title: "Own PR"})
+	if s := v.title(m); !strings.Contains(s, "#3 Own PR") || strings.Contains(s, "another") {
+		t.Errorf("heading %q", s)
+	}
+
+	m.opt.Sync = &lateSync{}
+	m.ov.State, m.ov.Role, m.ov.Base, m.ov.PRNumber = "open", "mine", "main", 0
+	m.changeID = m.ov.ID
+	if m.autoDue() == nil {
+		t.Fatal("not looked at when it is opened")
+	}
+	m.gotAutoLink(autoLinkMsg{id: m.ov.ID, auto: true, res: app.AutoLinkResult{Number: 3, Misses: []review.AutoLinkMiss{review.MissBase}}})
+	if len(m.autoLinkLines(100)) == 0 || m.autoDue() != nil {
+		t.Fatal("the reason is not told, or it is looked at again")
+	}
+	m.ov.Base = "dev"
+	if m.autoDue() == nil || len(m.autoLinkLines(100)) != 0 {
+		t.Error("another base is not looked at, or its old reason stays")
+	}
 }
 
 // The dashboard links the changes the reading of the viewer's pull requests has a candidate

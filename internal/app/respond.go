@@ -272,6 +272,7 @@ func (p *Publish) completeRespond(ctx context.Context, l respondLocal, c review.
 	read review.PRRead, viewer outbox.Viewer) (readmodel.RespondPreview, error) {
 	out := l.out
 	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
+	out.Title = termsafe.TextOf(review.CutLinkTitle(read.RawTitle))
 	cands := notViewer(l.cands, viewer.Login)
 	cands = notViewer(cands, read.Snapshot.ViewerLogin)
 	looked := p.lookup(ctx, m.Owner, cands)

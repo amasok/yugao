@@ -19,8 +19,8 @@ import (
 
 // autoLinks are what the TUI knows of it.
 type autoLinks struct {
-	// asked are the changes looked at since they were opened, with the proposal looked at.
-	asked map[string]string
+	// asked are the changes looked at since they were opened, with what they were then.
+	asked map[string]autoAsked
 	// found are the pull requests found and not linked, by change.
 	found map[string]app.AutoLinkResult
 	// told is the link just made, said on the screen it was made on (at) while it is on show.
@@ -43,7 +43,12 @@ type autoLinkMsg struct {
 	err  error
 	at   *asked
 	then func(*Model) tea.Cmd
+	// group is Model.fromGroup when the key was pressed: then runs with it, and with at's band.
+	group bool
 }
+
+// autoAsked is what a change was looked at with: another base or proposal is looked at anew.
+type autoAsked struct{ base, proposal string }
 
 // linkableAlone reports whether it is a change AutoLink looks at: one's own, open and of no
 // pull request.
@@ -67,18 +72,21 @@ func (m *Model) autoDue() tea.Cmd {
 		return nil
 	}
 	look := func(it readmodel.ChangeSummary) tea.Cmd {
-		key := ""
+		key := autoAsked{base: it.Base.String()}
 		if it.LinkProposal != nil {
-			key = itoa(it.LinkProposal.PRNumber) + " " + it.LinkProposal.ProposedAt.String()
+			key.proposal = itoa(it.LinkProposal.PRNumber) + " " + it.LinkProposal.ProposedAt.String()
 		}
 		was, looked := m.auto.asked[it.ID]
-		if !linkableAlone(it) || looked && (was == key || key == "") {
+		if !linkableAlone(it) || looked && was.base == key.base && (was == key || key.proposal == "") {
 			return nil
 		}
 		if m.auto.asked == nil {
-			m.auto.asked = map[string]string{}
+			m.auto.asked = map[string]autoAsked{}
 		}
 		m.auto.asked[it.ID] = key
+		if looked && was.base != key.base {
+			delete(m.auto.found, it.ID) // (its reasons were of the base before)
+		}
 		m.auto.busy = true
 		return m.autoLook(autoLinkMsg{id: it.ID, auto: true}, false)
 	}
@@ -105,7 +113,7 @@ func (m *Model) autoFirst(then func(*Model) tea.Cmd) tea.Cmd {
 		return then(m)
 	}
 	m.setStatus(tAutoLooking.In(m.lang))
-	return m.autoLook(autoLinkMsg{id: m.ov.ID, at: m.askedHere(), then: then}, true)
+	return m.autoLook(autoLinkMsg{id: m.ov.ID, at: m.askedHere(), then: then, group: m.fromGroup}, true)
 }
 
 func (m *Model) gotAutoLink(msg autoLinkMsg) tea.Cmd {
@@ -150,7 +158,15 @@ func (m *Model) gotAutoLink(msg autoLinkMsg) tea.Cmd {
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
 		m.status = ""
-		return m.askedFrom(at, msg.then)
+		// Asked for from outside or from the agent's group, it still is (askTakeBack, the
+		// screen's band).
+		m.remoteConfirm, m.fromGroup = at.band, msg.group
+		defer func() { m.fromGroup = false }()
+		cmd := m.askedFrom(at, msg.then)
+		if cmd == nil {
+			m.remoteConfirm = "" // no screen is on its way
+		}
+		return cmd
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -115,6 +116,43 @@ func TestAutoLinkThenUnlink(t *testing.T) {
 		t.Errorf("chosen: %+v %v", ov.BoardItem, err)
 	}
 	noMutation(t, f.fake)
+}
+
+// With [agent] auto_request on, the comments a pull request had when it was linked without
+// asking are not handed to an agent, at the link's sync nor later; one written since is.
+func TestAutoLinkAutoRequest(t *testing.T) {
+	t.Parallel()
+	f := ownFixture(t)
+	writeAutoRequest(t, "reply")
+	said := func(line int, at time.Time) fakegithub.Thread {
+		return fakegithub.Thread{Path: "a.go", Line: line,
+			Comments: []fakegithub.Comment{{Author: "rev", Association: "MEMBER", Body: "直して", CreatedAt: at}}}
+	}
+	f.own(t, 3, "feat/x", "main", func(r *fakegithub.ReviewData) {
+		r.Threads = []fakegithub.Thread{said(2, time.Now().Add(-time.Hour))}
+	})
+	if res := f.auto(t); !res.Linked || res.SyncErr != nil || res.Sync.NewThreads != 1 {
+		t.Fatalf("AutoLink = %+v", res)
+	}
+	f.sync(t)
+	if rs := autoAsked(t, f, f.s); len(rs) != 0 {
+		t.Errorf("asked of what was there: %+v", rs)
+	}
+	f.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.Threads = append(r.Threads, said(1, time.Now().Add(time.Hour))) })
+	f.sync(t)
+	if rs := autoAsked(t, f, f.s); len(rs) != 1 || len(rs[0].Threads) != 1 {
+		t.Errorf("asked of the new one: %+v", rs)
+	}
+}
+
+// The screen of what is sent has the title GitHub gives when it opens.
+func TestAutoLinkSendTitle(t *testing.T) {
+	t.Parallel()
+	f, _ := autoReviewed(t)
+	f.exec(t, `UPDATE pr_snapshots SET title = 'another title'`)
+	if pv := f.prepareRespond(t); pv.Title != "Own PR" {
+		t.Errorf("title = %q", pv.Title)
+	}
 }
 
 // Starting from the list of one's own pull requests links at once when all is well.

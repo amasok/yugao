@@ -95,6 +95,8 @@ func TestPlanAutoRequest(t *testing.T) {
 		"GitHub's clock an hour behind": {func(st *autoState) {
 			last(st, func(c *review.Comment) { c.CreatedAt = planNow.Add(-2 * time.Hour); c.UpdatedAt = c.CreatedAt })
 		}, yes},
+		"written before the link made without asking": {func(st *autoState) { st.linkedAt = planNow }, autoPlan{}},
+		"written after the link made without asking":  {func(st *autoState) { st.linkedAt = before }, yes},
 		"canceled, no comment since": {func(st *autoState) {
 			st.requests = []review.Request{autoReq(1, actor.UserAuto, review.RequestReply, review.RequestCanceled, after, one)}
 		}, autoPlan{}},

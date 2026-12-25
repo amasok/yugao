@@ -283,8 +283,8 @@ func (ss *sendAllView) title(m *Model) string {
 		pr = pv.Repo.String() + " " + theirsLabel(pv.Number, pv.Author, pv.Title)
 	} else {
 		pr = ss.resp.Repo.String() + " PR #" + itoa(ss.resp.Number)
-		if m.ov != nil && m.ov.ID == ss.resp.ChangeID && m.ov.PR != nil && m.ov.PR.Title != "" {
-			pr += " " + oneLine(m.ov.PR.Title)
+		if ss.resp.Title != "" {
+			pr += " " + oneLine(ss.resp.Title)
 		}
 	}
 	if ss.reapprove() {
