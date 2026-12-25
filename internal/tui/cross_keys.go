@@ -23,7 +23,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		if s == "ctrl+c" && c.autoRunning() {
 			// The stores migrated on opening: this one is finished, the rest are left, and
 			// the TUI ends (cross_automig.go).
-			c.autoStop()
+			return c.autoStop()
 		}
 		return nil
 	}

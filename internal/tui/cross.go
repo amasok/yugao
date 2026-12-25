@@ -950,7 +950,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if c.othRedo && c.inner == nil {
 				// Stopped for the migration on opening: read now (cross_automig.go).
 				c.othRedo = false
-				return c, tea.Batch(c.othersIfUnread(), c.next())
+				var again tea.Cmd
+				if c.others == nil {
+					again = c.readOthers(false)
+				}
+				return c, tea.Batch(again, c.next())
 			}
 			return c, c.next()
 		}

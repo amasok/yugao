@@ -39,6 +39,8 @@ type autoMig struct {
 	at            int
 	moved, failed int
 	stop          bool // ctrl+c (or a quit from outside): end once this one is done
+	// cutOthers: the first reading of GitHub was stopped for it, and is begun again after.
+	cutOthers bool
 }
 
 type autoItem struct {
@@ -94,21 +96,34 @@ func (c *CrossModel) autoDue() tea.Cmd {
 		a.skip = true
 		return nil
 	}
+	if c.start != nil {
+		// A place to go to was given from outside meanwhile (answered "opened"): the view
+		// goes there, as when the TUI was started pointed at it.
+		a.skip = true
+	}
 	if c.onTheWay() || !c.storesRead() {
 		return nil
 	}
 	todo := c.autoTodo()
 	if a.skip || len(todo) == 0 {
 		c.auto = nil
-		if n := len(todo); n > 0 {
+		// (a bare repository's is never migrated unasked: not promised for the next time)
+		n := 0
+		for _, it := range todo {
+			if !c.repos[it.key].Bare {
+				n++
+			}
+		}
+		if n > 0 {
 			c.autoSkipped(tAutoSkipped.N(c.lang, n, n))
 		}
 		return nil
 	}
-	if c.unfinished() || c.lettersTaken() || c.writes > 0 || c.leftBusy || c.moving {
+	if c.unfinished() || c.late != nil || c.lettersTaken() || c.writes > 0 || c.leftBusy || c.moving {
 		return nil // (once what is typed, asked or written is done)
 	}
 	// The view's work is stopped and waited for, as on the way into a repository.
+	a.cutOthers = c.othBusy && c.others == nil
 	c.bgCancel()
 	c.gen++
 	c.queue = nil
@@ -155,10 +170,39 @@ func (c *CrossModel) autoNext() tea.Cmd {
 	return func() tea.Msg { return autoMigMsg{key: it.key, res: run(ctx, it.key, it.from)} }
 }
 
-// autoStop asks the migration to end the TUI once the store being migrated is done.
-func (c *CrossModel) autoStop() {
-	c.auto.stop = true
+// autoStop asks the migration to end the TUI once the store being migrated is done: at
+// once when none is yet (the view's work is still waited for), nothing more being begun.
+func (c *CrossModel) autoStop() tea.Cmd {
+	a := c.auto
+	a.stop = true
+	if a.waiting {
+		return c.autoQuit()
+	}
 	c.autoLine()
+	return nil
+}
+
+// autoQuit ends the TUI for a migration stopped: the stores left stay as they were.
+func (c *CrossModel) autoQuit() tea.Cmd {
+	c.quitting = true
+	if r := c.opt.Remote; r != nil {
+		r.end()
+	}
+	return tea.Quit
+}
+
+// autoAlone reports whether the migration on opening is all that goes on: nothing typed,
+// asked or chosen is left unfinished, and nothing else runs that would end halfway with
+// the TUI (the screen of the repository started in works behind the view). The view's own
+// readings and sync are not looked at: the migration stopped them.
+func (c *CrossModel) autoAlone() bool {
+	if c.writing() || c.approvalDue() || c.writes > 0 || c.leftBusy || c.moving {
+		return false
+	}
+	if m := c.here; m != nil && (m.running() || m.moveOut) {
+		return false
+	}
+	return c.peek.m == nil || !c.peek.m.running()
 }
 
 // gotAutoMig counts one store's migration, and goes on to the next or ends: the view's
@@ -183,36 +227,45 @@ func (c *CrossModel) gotAutoMig(msg autoMigMsg) tea.Cmd {
 	}
 	a.at++
 	if a.stop {
-		// (the rest stay as they were)
-		c.quitting = true
-		if r := c.opt.Remote; r != nil {
-			r.end()
-		}
-		return tea.Quit
+		return c.autoQuit() // (the rest stay as they were)
 	}
 	if a.at < len(a.todo) {
 		return c.autoNext()
 	}
 	c.auto, c.opening, c.migrating = nil, "", false
 	c.resumeBG()
+	var said string
 	switch {
 	case a.failed > 0 && a.moved > 0:
-		c.status, c.isErr = tAutoMovedSome.F(c.lang, a.moved, a.failed), true
+		said = tAutoMovedSome.F(c.lang, a.moved, a.failed)
 	case a.failed > 0:
-		c.status, c.isErr = tAutoMovedNone.N(c.lang, a.failed, a.failed), true
+		said = tAutoMovedNone.N(c.lang, a.failed, a.failed)
 	case a.moved > 0:
-		c.setStatus(tAutoMoved.N(c.lang, a.moved, a.moved))
+		said = tAutoMoved.N(c.lang, a.moved, a.moved)
 	}
-	if c.othBusy && c.others == nil {
-		// The first reading of GitHub was stopped, and has not come back yet: read again
-		// when it does (it is dropped).
-		c.othRedo = true
+	if said != "" {
+		// What the line said on opening (why this screen, the notes on the settings) stays.
+		if c.status != "" {
+			said = tPubNoteJoin.F(c.lang, c.status, said)
+		}
+		c.status, c.isErr = said, c.isErr || a.failed > 0
+	}
+	// The first reading of GitHub was stopped: it is begun again, once, also inside a
+	// repository (where nothing else reads it but g). One that has not come back yet is
+	// dropped when it does, and read then (othRedo).
+	var others tea.Cmd
+	if a.cutOthers && c.others == nil {
+		if c.othBusy {
+			c.othRedo = true
+		} else {
+			others = c.readOthers(false)
+		}
 	}
 	var sync tea.Cmd
 	if c.opt.Auto > 0 {
 		sync = c.syncOwn(false) // (the stores migrated can be written now)
 	}
-	return tea.Batch(c.loadReg(), c.othersIfUnread(), sync)
+	return tea.Batch(c.loadReg(), others, sync)
 }
 
 // autoWhyText is the words of a repository's row for a store left as it was.

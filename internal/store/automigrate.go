@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/repopath"
 )
 
@@ -94,4 +95,4 @@ func (o *opening) hasBackup(common repopath.Common, version int) (bool, error) {
 
 // errBackupDir is a backups/ that cannot be looked at (not a folder, or changed while it
 // was opened). Its words name no path.
-var errBackupDir = fmt.Errorf("%s/%s cannot be read", DirName, BackupDir)
+var errBackupDir = i18n.Errorf(tBackupDir)

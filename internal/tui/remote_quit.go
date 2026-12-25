@@ -104,13 +104,26 @@ func (c *CrossModel) quit(q quitMsg) tea.Cmd {
 	}
 	if c.autoRunning() {
 		// As ctrl+c while the stores are migrated on opening (store-auto-migrate design.md
-		// 3 章): the one being migrated is finished, then the TUI ends.
-		c.autoStop()
+		// 3 章): the one being migrated is finished, then the TUI ends. Whatever else would
+		// be lost keeps the TUI as ever (the screen of the repository started in works
+		// behind the view): the migration alone, which stopped the view's own work, does not.
+		switch {
+		case !c.opt.Now().Before(q.until):
+			q.reply <- quitReply{why: quitWhyMute}
+			return c.remoteWait()
+		case c.writing():
+			q.reply <- quitReply{why: activityWriting}
+			return c.remoteWait()
+		case !c.autoAlone():
+			q.reply <- quitReply{why: activityBusy}
+			return c.remoteWait()
+		}
+		cmd := c.autoStop()
 		if r := c.opt.Remote; r != nil {
 			r.end()
 		}
 		q.reply <- quitReply{closing: true}
-		return nil
+		return cmd
 	}
 	if why := c.staysFor(q, c.opt.Now()); why != "" {
 		q.reply <- quitReply{why: why}

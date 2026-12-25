@@ -82,7 +82,12 @@ func placesOf(ctx context.Context, o options, dir string) (func() ([]string, boo
 		common := loc.Common.String()
 		return func() ([]string, bool) {
 			linked, ok := recordedWorktrees(common)
-			return append([]string{common}, linked...), ok
+			dirs := append([]string{common}, linked...)
+			// The folder around P/.git or P/.bare is the repository's too.
+			if p, err := bareFolder(loc.Common); err == nil && p != common {
+				dirs = append(dirs, p)
+			}
+			return dirs, ok
 		}, nil
 	}
 	return func() ([]string, bool) { return hereDirs(registeredRepo{common: loc.Common, top: loc.Top}) }, nil
