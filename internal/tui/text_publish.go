@@ -95,6 +95,7 @@ var (
 	tOutboxVerify  = i18n.New("送れたか分からないので確かめています", "not known whether it was sent; checking")
 	tOutboxVerifyM = i18n.New(" (送れたか分からないので確かめています)", " (not known whether it was sent; checking)")
 	tOutboxSending = i18n.New(" (送っています)", " (sending)")
+	tOutboxWaiting = i18n.New(" … GitHub が merge しています", " … GitHub is merging")
 	tOutboxHeld    = i18n.New(" ⏸ 保留", " ⏸ held")
 	tOutboxFailed  = i18n.New(" ✗ 失敗", " ✗ failed")
 	tOutboxDropped = i18n.New(" (捨てた)", " (discarded)")

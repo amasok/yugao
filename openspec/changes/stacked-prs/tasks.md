@@ -98,13 +98,13 @@
 
 ## 8a. GitHub の stack の merge: 頼む・結果を見る (design-github.md 2 章・3.1〜3.4、design-tui.md 9 章)
 
-- [ ] 8a.1 `docs/design/adr/0103-github-api.md` を書き直す。`internal/github/rest.go` (決まったパス・ヘッダー・上限・エラーの分け方・`strictjson` の `BytesNewer`)・`merge_async.go` (頼む・結果)、stack の段の読み込み (`stack {entries}`)
-- [ ] 8a.2 偽の GitHub: `fakegithub/stacks.go` に、合図で結果を出す非同期の merge (202・200 の 2 通り・409・`failed`)、stack の PR への `mergePullRequest` を断ること、余分な欄
-- [ ] 8a.3 マイグレーション: `outbox` の `state` に `waiting`・`request_ref` (表の作り直し)、新しい表 `outbox_layers`。`internal/domain/outbox/outbox.go` の状態と、`waiting` を取り戻さない・捨てない決まり
-- [ ] 8a.4 段をまたぐ操作: `internal/app/publish.go` の `readOps` (と store の読み口) が `outbox_layers` を通すこと、段と payload が同じことの確かめ、段の変更での「進んでいる操作」の扱い (承認を作れない・閉じられない)
-- [ ] 8a.5 `internal/domain/outbox/merge.go`: `MergePayload.Stack`・`Layers`、`MergeDigest` (今の指紋は変えない)。`internal/app/merge.go`: `PrepareMerge` (入れる段・自分の取り込んだ変更だけ・そろわない段)・`build`・`sendMerge` (design-github.md 3.3 の 1〜5)・段ごとの記録 (`recordMerged`)。`internal/ghsync/merge.go` にポートの実装。送信のロックを待つ間は放す
-- [ ] 8a.6 TUI: `internal/tui/merge.go` (`mergeFlow`。入れる段・`J`/`K`・残る段・待つ表示)。片付けの段は、この段では出さない (「片付けは次の版で」ではなく、今の 1 枚ずつの片付けを merge のあとに案内する)
-- [ ] 8a.7 テスト: design-github.md 3.4 の表を 1 行ずつ。応答が切れたあとに merge が済んでいても成功になる。200 の `enqueued`。409 で `bypass_rules`・`merge_action` が違う依頼を引き継がない。承認のあとに下の段へ push されたら送らない。`failed` のとき 1 枚も閉じない。待つ間、段の変更で返信・merge の承認を作れない・ほかの変更の送信は進む。ほかの人の段・取り込んでいない段が入ると断る。段を変えると指紋が変わる。REST の宛先が偽のサーバーだけ (ほかのホスト・リダイレクトを拒む)
+- [x] 8a.1 `docs/design/adr/0103-github-api.md` を書き直す。`internal/github/rest.go` (決まったパス・ヘッダー・上限・エラーの分け方・`strictjson` の `BytesNewer`)・`merge_async.go` (頼む・結果)、stack の段の読み込み (`stack {entries}`)
+- [x] 8a.2 偽の GitHub: `fakegithub/stacks.go` に、合図で結果を出す非同期の merge (202・200 の 2 通り・409・`failed`)、stack の PR への `mergePullRequest` を断ること、余分な欄
+- [x] 8a.3 マイグレーション: `outbox` の `state` に `waiting`・`request_ref` (表の作り直し)、新しい表 `outbox_layers`。`internal/domain/outbox/outbox.go` の状態と、`waiting` を取り戻さない・捨てない決まり
+- [x] 8a.4 段をまたぐ操作: `internal/app/publish.go` の `readOps` (と store の読み口) が `outbox_layers` を通すこと、段と payload が同じことの確かめ、段の変更での「進んでいる操作」の扱い (承認を作れない・閉じられない)
+- [x] 8a.5 `internal/domain/outbox/merge.go`: `MergePayload.Stack`・`Layers`、`MergeDigest` (今の指紋は変えない)。`internal/app/merge.go`: `PrepareMerge` (入れる段・自分の取り込んだ変更だけ・そろわない段)・`build`・`sendMerge` (design-github.md 3.3 の 1〜5)・段ごとの記録 (`recordMerged`)。`internal/ghsync/merge.go` にポートの実装。送信のロックを待つ間は放す
+- [x] 8a.6 TUI: `internal/tui/merge.go` (`mergeFlow`。入れる段・`J`/`K`・残る段・待つ表示)。片付けの段は、この段では出さない (「片付けは次の版で」ではなく、今の 1 枚ずつの片付けを merge のあとに案内する)
+- [x] 8a.7 テスト: design-github.md 3.4 の表を 1 行ずつ。応答が切れたあとに merge が済んでいても成功になる。200 の `enqueued`。409 で `bypass_rules`・`merge_action` が違う依頼を引き継がない。承認のあとに下の段へ push されたら送らない。`failed` のとき 1 枚も閉じない。待つ間、段の変更で返信・merge の承認を作れない・ほかの変更の送信は進む。ほかの人の段・取り込んでいない段が入ると断る。段を変えると指紋が変わる。REST の宛先が偽のサーバーだけ (ほかのホスト・リダイレクトを拒む)
 
 終わり: カンプ (merge) と照合済み (片付けの枠を除く)。照合を 1 つずつ外すとテストが落ちる。
 

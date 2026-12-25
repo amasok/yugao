@@ -27,6 +27,10 @@ type mergeView struct {
 	cleanErr error
 	cur      int
 	follow   bool
+	// Of stacks (merge_stack.go): asked: approved, and GitHub is at it; upper: the pull
+	// request only based on this one, which stays (nil: none).
+	asked bool
+	upper *readmodel.StackLayer
 }
 
 // mergeMethods are the keys of the methods, in the order the screen shows them.
@@ -51,16 +55,20 @@ func mergeFlow() *confirmFlow {
 		view: reflect.TypeFor[*mergeView](), reading: tPullingGitHub, reloads: true,
 		more: func(ctx context.Context, m *Model, got confirmRead) confirmRead {
 			pv := got.screen.(readmodel.MergePreview)
+			if pv.Stack != nil {
+				return got // nothing is cleaned up after it
+			}
 			pv.Cleanup, got.cleanErr = m.prepareClean(ctx, pv)
 			got.screen = pv
 			return got
 		},
-		open: func(_ *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
+		open: func(m *Model, msg confirmReadMsg, got confirmRead, _ confirmScreen) (confirmScreen, string, error) {
 			if got.err != nil {
 				return nil, "", got.err
 			}
 			ms := &mergeView{pv: got.screen.(readmodel.MergePreview), cleanErr: got.cleanErr}
 			ms.firstClean()
+			ms.upper = m.upperOn(ms.pv)
 			return ms, msg.note, nil
 		},
 		failed: func(m *Model, _ confirmScreen, err error) tea.Cmd {
@@ -80,6 +88,9 @@ func mergeFlow() *confirmFlow {
 
 func (ms *mergeView) title(m *Model) string {
 	pv := ms.pv
+	if pv.Stack != nil {
+		return ms.stackTitle(m)
+	}
 	head := own("merge ─ ")
 	if pv.Reapprove {
 		head = tMergeTitleAgain.In(m.lang)
@@ -94,6 +105,12 @@ func (ms *mergeView) title(m *Model) string {
 }
 
 func (ms *mergeView) keys(m *Model) string {
+	switch {
+	case ms.asked:
+		return tMergeWaitingKeys.In(m.lang)
+	case ms.pv.Stack != nil:
+		return tMergeStackKeys.N(m.lang, ms.pv.Stack.Merging, ms.pv.Stack.Merging)
+	}
 	if ms.pv.Cleanup.Any() {
 		return tMergeKeysClean.In(m.lang)
 	}
@@ -114,6 +131,9 @@ func (ms *mergeView) lines(m *Model, w, room int) []string {
 // cursor (-1 none).
 func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	pv := ms.pv
+	if pv.Stack != nil {
+		return ms.stackLines(l, w), -1
+	}
 	label := func(k, v string) string { return " " + stDim.Render(fit(k, 10)) + " " + cut(v, w-12) }
 	out := []string{
 		label("GitHub", tMergeAs.F(l, pv.Viewer)),
@@ -145,23 +165,12 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	ci := ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: pv.FailedChecks})
 	out = append(out, label(tMergeReview.In(l), good(pv.ReviewDecision == "APPROVED", review)+stDim.Render("    CI ")+
 		good(pv.ChecksState == "SUCCESS", ci)+"    "+good(pv.MergeState == "" || pv.MergeState == "CLEAN" || pv.MergeState == "HAS_HOOKS", judge)))
-	var methods []string
-	for _, x := range mergeMethods {
-		if !pv.Allows(x.method) {
-			continue
-		}
-		if pv.Method == x.method {
-			methods = append(methods, stTreeFocus.Render("("+gl().New+") "+x.word))
-			continue
-		}
-		methods = append(methods, "( ) "+x.word)
-	}
-	out = append(out, label(tMergeMethod.In(l), strings.Join(methods, "   ")+stDim.Render("        "+tMergeChoose.In(l))))
+	out = append(out, label(tMergeMethod.In(l), ms.methodLine(l)))
 	clean, at := ms.cleanLines(l, w)
 	if at >= 0 {
 		at += len(out)
 	}
-	out = append(out, clean...)
+	out = append(append(out, clean...), ms.upperLines(l, w)...)
 	notes := ms.cleanNotes(l)
 	for _, n := range pv.Notes {
 		notes = append(notes, n.String())
@@ -178,11 +187,36 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	return out, at
 }
 
+// methodLine is the methods the repository allows, the one chosen marked.
+func (ms *mergeView) methodLine(l i18n.Lang) string {
+	var methods []string
+	for _, x := range mergeMethods {
+		if !ms.pv.Allows(x.method) {
+			continue
+		}
+		if ms.pv.Method == x.method {
+			methods = append(methods, stTreeFocus.Render("("+gl().New+") "+x.word))
+			continue
+		}
+		methods = append(methods, "( ) "+x.word)
+	}
+	return strings.Join(methods, "   ") + stDim.Render("        "+tMergeChoose.In(l))
+}
+
 func (ms *mergeView) key(m *Model, s string) tea.Cmd {
-	if ms.busy || m.confirmHeld(s, "y", "1", "2", "3", "space", " ") {
+	if ms.asked && (s == "esc" || s == "q") {
+		m.pop() // (nothing is cancelled: GitHub is at it)
+		return nil
+	}
+	if ms.busy || ms.asked && s != "j" && s != "k" && s != "down" && s != "up" ||
+		m.confirmHeld(s, "y", "1", "2", "3", "space", " ", "J", "K") {
 		return nil // (held: late_screen.go)
 	}
 	switch s {
+	case "J":
+		ms.chooseLayers(m, -1)
+	case "K":
+		ms.chooseLayers(m, 1)
 	case "esc", "q":
 		m.pop()
 		m.setStatus(tCancelled.In(m.lang))
@@ -223,8 +257,12 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 
 func mergeEnded(m *Model, v confirmScreen, msg confirmDoneMsg) tea.Cmd {
 	if ms, ok := v.(*mergeView); ok {
-		m.drop(ms)
-		if msg.err == nil {
+		if msg.err == nil && ms.pv.Stack != nil {
+			ms.asked, ms.off = true, 0 // it stays until GitHub is done (mergeWaited)
+		} else {
+			m.drop(ms)
+		}
+		if msg.err == nil && ms.pv.Stack == nil {
 			m.merged = sentOf(ms.pv)
 		}
 	}

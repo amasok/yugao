@@ -111,7 +111,11 @@ func (m *Model) prepareItem(ctx context.Context, kind, change string) (readmodel
 	if !ok {
 		return nil, errGroupNoLink
 	}
-	return k.prepare(ctx, m, change, false)
+	s, err := k.prepare(ctx, m, change, false)
+	if pv, ok := s.(readmodel.MergePreview); ok && err == nil && pv.Stack != nil {
+		return nil, app.ErrStackInTUI // approved on its own screen only
+	}
+	return s, err
 }
 
 // groupKindWord is what an item of kind sends, in words.

@@ -23,9 +23,7 @@ var (
 	tStackPublish       = i18n.New("次: %d 段目の PR を出す", "next: open the pull request of layer %d")
 	tStackWaitLower     = i18n.New("次: 下の %d 段目 (#%d) の承認・CI を待つ", "next: wait for the approval and checks of layer %d (#%d) below")
 	tStackMerge         = i18n.New("次: merge できる", "next: it can be merged")
-	tStackMergeGitHub   = i18n.New("次: GitHub で merge する (GitHub の stack は yugao からまだ merge できません)",
-		"next: merge on GitHub (yugao cannot merge a GitHub stack yet)")
-	tStackReviewLower = i18n.New("次: 下の %d 段目 (#%d) から見るのがおすすめ", "next: layer %d (#%d) below is best looked at first")
+	tStackReviewLower   = i18n.New("次: 下の %d 段目 (#%d) から見るのがおすすめ", "next: layer %d (#%d) below is best looked at first")
 )
 
 // stackPosition is the line saying where the change is in its stack s.
@@ -65,10 +63,6 @@ func stackNext(l i18n.Lang, s *readmodel.Stack) string {
 	case readmodel.NextWaitLower:
 		return tStackWaitLower.F(l, n.Layer, n.Number)
 	case readmodel.NextMerge:
-		if s.GitHub != 0 {
-			// Until yugao sends the merge of a GitHub stack itself (stacked-prs 段 8a).
-			return tStackMergeGitHub.In(l)
-		}
 		return tStackMerge.In(l)
 	case readmodel.NextReviewLower:
 		return tStackReviewLower.F(l, n.Layer, n.Number)

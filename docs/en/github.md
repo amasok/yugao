@@ -159,11 +159,23 @@ A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](t
   - Residual risk: a file written to the worktree in the very short time between that last look and git's removal goes with it.
   - Residual risk: the time that limits the automatic cleanup to 10 minutes after the merge is read from the store, so rewriting the store can extend it (only what was chosen in the approval, whose signature is verified, is removed, and the conditions are checked every time).
 
+### Merging a GitHub stack
+
+The layers of a GitHub stack are merged together from the bottom with one request (REST, `PUT /repos/{owner}/{repo}/pulls/{number}/merge-async`; [tui.md](tui.md#merging-a-github-stack)).
+
+- The approval's fingerprint has the stack's number, and the number, node id, branch, head and change of every layer that goes in.
+- Before asking, the order of the layers, their heads, their base and that they are open are read again from GitHub. If any is not as approved, nothing is asked and the operation is held (when only the base changed, the approval is dropped). If all went in already with the approved heads, it is done without asking.
+- Once asked, the operation is `waiting` (GitHub is merging) and the result is looked at. When the answer is lost or the TUI is closed, the look goes on or the PRs are read again: it is never asked for twice.
+- When another merge request is under way, it is taken over only if its head and method are the same and it does not bypass the protection rules. Otherwise the operation fails.
+- Once merged, the changes of the layers that went in are closed. When GitHub refuses, none is closed, and the operation fails with why.
+- If another head than the approved one went in for a lower layer, the change is closed and a ⚠ says so (GitHub checks only the head of the top layer that goes in).
+
 ## States
 
 | State | Meaning | What to do |
 |---|---|---|
 | `…` (pending) | Approved but not sent yet | Open the TUI or press `ctrl+r` to send |
+| `… GitHub is merging` (waiting) | GitHub was asked to merge a stack, and the result is waited for | Wait (it cannot be discarded) |
 | `✓` (done) | Sent | |
 | `⏸ held` | After approval, the content, what runs on push or the GitHub account changed; the approval signature does not match; the branch moved after the push; the PR's head or base changed before the merge | Approve the current content again with `P` (`S` for replies, `M` for merge), or discard with `x` |
 | `✗ failed` | GitHub or git refused (a PR without the mark already exists, non-fast-forward, and so on); it could not be sent in 5 tries, or could not finish reconciling | Fix it, then `r` (starts from reconciling) or `P`, or `x` |

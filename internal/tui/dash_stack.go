@@ -64,7 +64,6 @@ var (
 	tStackNextPublishLow  = i18n.New("下の段 (%d/%d) から PR を出す", "open the pull requests from the layer below (%d/%d)")
 	tStackNextWait        = i18n.New("下の #%d を待つ (承認・CI)", "waiting for #%d below (approval, CI)")
 	tStackNextMerge       = i18n.New("merge できる (開いて M)", "ready to merge (open it, then M)")
-	tStackNextMergeGitHub = i18n.New("GitHub で merge する", "merge on GitHub")
 	tStackNextReviewLower = i18n.New("下の #%d をまだ見ていない", "#%d below is not looked at yet")
 )
 
@@ -432,9 +431,6 @@ func stackNextText(l i18n.Lang, s *readmodel.Stack) string {
 	case readmodel.NextWaitLower:
 		return tStackNextWait.F(l, n.Number)
 	case readmodel.NextMerge:
-		if s.GitHub != 0 {
-			return tStackNextMergeGitHub.In(l)
-		}
 		return tStackNextMerge.In(l)
 	case readmodel.NextReviewLower:
 		return tStackNextReviewLower.F(l, n.Number)

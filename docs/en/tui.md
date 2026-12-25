@@ -1050,6 +1050,18 @@ On your own PR the title says the place, whose thread it is, which of GitHub's t
 - Only methods the repository allows can be chosen. The default is squash (if it is not allowed, the first allowed one). The commit message is GitHub's default.
 - Approving with `y` sends right away. Once merged, the change is closed and it says "merged". How it is sent is in [github.md](github.md#merge).
 
+### Merging a GitHub stack
+
+When the change's PR is a layer of a GitHub stack (stacked PRs), `M` opens a screen that merges the layers from the bottom up to that one together.
+
+- `K` puts one more layer in, `J` one fewer. No layer between is skipped. Layers above one whose approval or checks are not ready cannot go in; the layer says why. At most 10 at once.
+- Only your own PRs taken in to yugao can go in. When a layer below is another person's or not taken in, the screen does not open and says why.
+- Approving with `y` asks GitHub once. All of the chosen layers go in, or none does. Until the result is known it says "GitHub is merging…". Closing it with `esc` does not stop it: the result is still waited for while the TUI is open, and looked at again the next time it is opened. yugao cannot cancel a merge once it was asked for.
+- While it waits, no reply or other merge can be approved on the changes going in, and they cannot be closed. Other changes work as usual.
+- The worktrees and the branches (here and on GitHub) stay: remove them by hand when they are not needed.
+- It is approved in the TUI only (not in `yugao web`, and not in a group of approvals).
+- PRs only joined by their bases (not a GitHub stack) are merged one at a time from the bottom. The screen lists the PR above under "layers that stay".
+
 ### Cleanup after the merge
 
 The merged change's worktree, its local branch, its branch on GitHub and `@f`'s worktree are removed, and the local base branch is fast-forwarded to the merge's commit, as chosen on the confirmation screen.

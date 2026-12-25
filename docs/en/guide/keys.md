@@ -507,6 +507,8 @@ Tab `5`, or `A`.
 | `esc` | cancel |
 | `↑` / `↓` | pick a row of the cleanup |
 | `space` | put it in / take it out (chosen at first by [merge] cleanup of the settings) |
+| `K` | one more layer goes in (a GitHub stack, from the bottom) |
+| `J` | one layer fewer (a GitHub stack) |
 
 - [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in
 
