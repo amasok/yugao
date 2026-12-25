@@ -94,6 +94,10 @@ func (r *reposCmd) runMigrate(cmd *cobra.Command, asJSON bool) error {
 	if asJSON {
 		w = errW
 	}
+	if l.Skipped > 0 {
+		// Said first, on the standard error: their stores are not among those below.
+		fmt.Fprintln(errW, tReposSkipped.N(lang, l.Skipped, l.Skipped))
+	}
 	todo, labelW := 0, 0
 	for _, m := range l.Repos {
 		labelW = max(labelW, ansi.StringWidth(oneLine(m.Label())))
@@ -180,9 +184,10 @@ func writeMigrateSum(w io.Writer, lang i18n.Lang, todo, done, failed int) {
 }
 
 // oldLeft is the error repos migrate ends with (exit code 1) while a store of an older
-// yugao is left, or one whose version could not be read; nil when none is.
+// yugao is left, or one whose version could not be read (an entry of the registration
+// that could not be read is one); nil when none is.
 func oldLeft(l readmodel.StoreMigrations) error {
-	n := 0
+	n := l.Skipped
 	for _, m := range l.Repos {
 		if m.Old {
 			n++

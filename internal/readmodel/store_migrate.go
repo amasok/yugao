@@ -11,6 +11,9 @@ type StoreMigrations struct {
 	// Version is this build's version of the store.
 	Version int              `json:"version"`
 	Repos   []StoreMigration `json:"repos"`
+	// Skipped are the entries of the registration that could not be read (of the wrong
+	// form, beyond the bounds): their stores were not looked at.
+	Skipped int `json:"skipped,omitempty"`
 }
 
 // StoreMigrationsVersion is StoreMigrations.SchemaVersion: keys are only added while it

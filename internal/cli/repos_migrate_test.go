@@ -37,6 +37,8 @@ type migRun struct {
 	out, errOut string
 	err         error
 	opened      bool
+	// asked are the --json the terminal was asked about, in order.
+	asked []bool
 }
 
 // runMigrate runs yugao repos args on f: auto and refused are what the settings say,
@@ -47,7 +49,7 @@ func runMigrate(t *testing.T, f *fakeRepos, auto bool, refused string, terminal 
 	root := &cobra.Command{Use: "yugao", SilenceUsage: true, SilenceErrors: true}
 	gate := StoreMigrateGate{
 		Auto:     func(context.Context) (bool, string) { return auto, refused },
-		Terminal: func(bool) bool { return terminal },
+		Terminal: func(asJSON bool) bool { r.asked = append(r.asked, asJSON); return terminal },
 	}
 	root.AddCommand(ReposCommand(func(context.Context) (Repos, error) { r.opened = true; return f, nil }, func() bool { return terminal }, gate))
 	var out, errOut bytes.Buffer

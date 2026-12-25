@@ -33,11 +33,12 @@ type fakeRepos struct {
 	storesErr error
 	ended     map[string]readmodel.StoreMigration
 	migrated  []string
+	skipped   int // the entries Stores says could not be read
 }
 
 func (f *fakeRepos) Stores(context.Context) (readmodel.StoreMigrations, error) {
 	f.calls = append(f.calls, "stores")
-	return readmodel.StoreMigrations{SchemaVersion: 1, Version: 35, Repos: slices.Clone(f.stores)}, f.storesErr
+	return readmodel.StoreMigrations{SchemaVersion: 1, Version: 35, Repos: slices.Clone(f.stores), Skipped: f.skipped}, f.storesErr
 }
 
 func (f *fakeRepos) MigrateStore(_ context.Context, m readmodel.StoreMigration) readmodel.StoreMigration {
