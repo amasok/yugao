@@ -27,18 +27,19 @@ var (
 	tStackLowerNotHere = i18n.New("merge できません: 下の #%d を先に yugao で開きます", "cannot merge: open #%d below in yugao first")
 	tStackUnreadable   = i18n.New("merge できません: GitHub の stack の並びを全部は読めませんでした", "cannot merge: could not read all of the stack on GitHub")
 	tStackBottomWhy    = i18n.New("いちばん下の #%d: %s", "#%d at the bottom: %s")
-	tStackInTUI        = i18n.New("GitHub の stack の merge は、yugao (TUI) の M で承認します", "approve the merge of a GitHub stack in yugao (the TUI) with M")
-	tStackWhyOthers    = i18n.New("%s の PR です", "%s's pull request")
-	tStackWhyNotHere   = i18n.New("yugao に取り込んでいません", "not taken into yugao")
-	tStackWhyBelow     = i18n.New("下の段がそろっていません", "a layer below is not ready")
-	tStackWhyTooMany   = i18n.New("一度に merge するのは %d 枚までです", "at most %d are merged at once")
-	tStackUnread       = i18n.New("24 時間、merge の結果を GitHub で読めませんでした。GitHub で確かめて、捨ててください (%s)", "GitHub has not said for 24 hours what became of the merge; look on GitHub, then discard it (%s)")
-	tStackQueued       = i18n.New("GitHub の merge queue に入っています", "in GitHub's merge queue")
+	tStackAlone        = i18n.New("GitHub の stack の merge は、まとめての承認には入れられません。その画面で承認します (TUI は M)",
+		"the merge of a GitHub stack cannot be approved in a group; approve it on its own screen (M in the TUI)")
+	tStackWhyOthers  = i18n.New("%s の PR です", "%s's pull request")
+	tStackWhyNotHere = i18n.New("yugao に取り込んでいません", "not taken into yugao")
+	tStackWhyBelow   = i18n.New("下の段がそろっていません", "a layer below is not ready")
+	tStackWhyTooMany = i18n.New("一度に merge するのは %d 枚までです", "at most %d are merged at once")
+	tStackUnread     = i18n.New("24 時間、merge の結果を GitHub で読めませんでした。GitHub で確かめて、捨ててください (%s)", "GitHub has not said for 24 hours what became of the merge; look on GitHub, then discard it (%s)")
+	tStackQueued     = i18n.New("GitHub の merge queue に入っています", "in GitHub's merge queue")
 )
 
-// ErrStackInTUI is the merge of a stack asked for in the browser or in a group: it is
-// approved alone, in the TUI.
-var ErrStackInTUI = i18n.Errorf(tStackInTUI)
+// ErrStackAlone is the merge of a stack asked for in a group: how many layers go in is
+// chosen on its own screen.
+var ErrStackAlone = i18n.Errorf(tStackAlone)
 
 // StackReader is what the screen to merge reads of a stack.
 type StackReader interface {
@@ -653,6 +654,60 @@ func (p *Publish) FollowMerges(ctx context.Context) (readmodel.SendResult, error
 		}
 	}
 	return res, nil
+}
+
+// SyncAbove reads again each pull request of the user's own that was last read to be on the
+// branch of one merged: GitHub puts it on the stack's base in its own time, and only then
+// is that branch deleted (waitsForUpper). It is the browser's (user:web only), after the
+// merge of a stack approved there; the TUI syncs what it shows.
+func (p *Publish) SyncAbove(ctx context.Context, by actor.Actor) error {
+	if by != actor.UserWeb {
+		return ErrWebOnly
+	}
+	if err := actor.Check(by, actor.OpSync); err != nil {
+		return err
+	}
+	if p.sync == nil {
+		return ErrLinkNoReader
+	}
+	var above []review.ChangeID
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		above = nil
+		all, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		merged, on := map[string]bool{}, map[review.ChangeID]string{}
+		for _, c := range all {
+			if c.IsTheirs() || c.PRNumber == 0 {
+				continue
+			}
+			snap, ok, err := tx.PRSnapshot(c.ID)
+			switch {
+			case err != nil:
+				return err
+			case ok && c.State == review.StateClosed && snap.State == review.PRMerged:
+				merged[c.HeadBranch] = true
+			case ok && c.State == review.StatePublished && snap.State == review.PROpen:
+				on[c.ID] = snap.BaseBranch
+			}
+		}
+		for _, c := range all {
+			if b, ok := on[c.ID]; ok && merged[b] {
+				above = append(above, c.ID)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range above {
+		_, _, err := p.sync.syncRead(ctx, by, id, syncRun{force: true, expect: anyRepo()})
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // lookOnce is lookAsked holding the send lock. While another process sends, what waits is

@@ -44,12 +44,47 @@ type WebChoices struct {
 	// CleanupUnread why it was not read (nothing is removed then).
 	Cleanup       []WebChoiceCleanup `json:"cleanup,omitempty"`
 	CleanupUnread termsafe.Text      `json:"cleanup_unread,omitempty"`
+	// Stack is the merge of a GitHub stack's layers (merge_pr; openspec/changes/stacked-prs
+	// design.md 12 章の C): the cleanup's rows are then those of the layers that go in.
+	Stack *WebStack `json:"stack,omitempty"`
+}
+
+// WebStack are the layers of a stack on the browser's screen to merge: all of them, so that
+// one that changed changes the screen.
+type WebStack struct {
+	Number int `json:"number"`
+	// Merging is how many go in, from the bottom, and Max how many may.
+	Merging int             `json:"merging"`
+	Max     int             `json:"max"`
+	Layers  []WebStackLayer `json:"layers"` // from the bottom
+}
+
+// WebStackLayer is one layer (MergeStackLayer).
+type WebStackLayer struct {
+	Number         int             `json:"number"`
+	Title          termsafe.Text   `json:"title"`
+	Author         termsafe.Text   `json:"author"`
+	Head           termsafe.Text   `json:"head"`
+	HeadOID        string          `json:"head_oid"`
+	In             bool            `json:"in"` // it goes in
+	Approvers      []termsafe.Text `json:"approvers,omitempty"`
+	ReviewDecision string          `json:"review_decision,omitempty"`
+	ChecksState    string          `json:"checks_state,omitempty"`
+	FailedChecks   []termsafe.Text `json:"failed_checks,omitempty"`
+	Warnings       []termsafe.Text `json:"warnings,omitempty"`
+	Reapprove      bool            `json:"reapprove,omitempty"`
+	Threads        int             `json:"threads,omitempty"` // the local ones, and those open
+	Open           int             `json:"open,omitempty"`
+	Why            termsafe.Text   `json:"why,omitempty"` // why it cannot go in
 }
 
 // WebChoiceCleanup is one step of the cleanup after a merge. It has a local path (Place):
 // the page of yugao web is the user's own, on this computer.
 type WebChoiceCleanup struct {
-	Key    string        `json:"key"` // review.CleanupStep
+	Key string `json:"key"` // review.CleanupStep
+	// Number is the pull request of the stack's layer it is of (0: of no layer). A step is
+	// picked of all the layers that go in at once, by its key.
+	Number int           `json:"number,omitempty"`
 	Branch termsafe.Text `json:"branch"`
 	Place  termsafe.Text `json:"place,omitempty"` // the worktree's (the base's: where it is open)
 	// None: there is none to clean up.
@@ -185,6 +220,9 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	case in.Merge != nil:
 		pv := in.Merge
 		g.Head, g.Base, g.HeadOID = vis(pv.Head), vis(pv.Base), code(pv.HeadOID)
+		if pv.Stack != nil {
+			break // the rest is each layer's (WebChoices.Stack)
+		}
 		for _, a := range pv.Approvers {
 			if len(g.Approvers) == maxApprovalNotes {
 				break
@@ -275,6 +313,7 @@ func choicesOf(in ApprovalScreenIn, visible map[string]bool, sent int) *WebChoic
 			}
 		}
 		c.Cleanup, c.CleanupUnread = webCleanup(in.Merge.Cleanup)
+		c.Stack = webStack(in.Merge.Stack)
 	case in.Review != nil:
 		pv := in.Review
 		c.Events = []string{ReviewComment, ReviewRequestChanges, ReviewApprove}
@@ -303,7 +342,10 @@ func webCleanup(p *CleanupPlan) (out []WebChoiceCleanup, unread termsafe.Text) {
 		return nil, ""
 	}
 	for i, it := range p.Items {
-		w := WebChoiceCleanup{Key: string(it.Step), Branch: vis(it.Branch), None: it.None}
+		if it.Layer > p.In {
+			continue // of a layer that stays
+		}
+		w := WebChoiceCleanup{Key: string(it.Step), Number: it.Number, Branch: vis(it.Branch), None: it.None}
 		if !it.None {
 			if it.Path != "" {
 				w.Place = it.Shown
@@ -318,6 +360,28 @@ func webCleanup(p *CleanupPlan) (out []WebChoiceCleanup, unread termsafe.Text) {
 		out = append(out, w)
 	}
 	return out, p.Unread
+}
+
+// webStack is the stack s for the browser.
+func webStack(s *MergeStack) *WebStack {
+	if s == nil {
+		return nil
+	}
+	out := &WebStack{Number: s.Number, Merging: s.Merging, Max: s.Max, Layers: []WebStackLayer{}}
+	for i, x := range s.Layers {
+		w := WebStackLayer{Number: x.Number, Title: clipText(x.Title, maxApprovalText), Author: vis(x.Author.String()),
+			Head: vis(x.Head.String()), HeadOID: code(x.HeadOID), In: i < s.Merging, ReviewDecision: code(x.ReviewDecision),
+			ChecksState: code(x.ChecksState), FailedChecks: notes(textStrings(x.FailedChecks)), Warnings: notes(textStrings(x.Warnings)),
+			Reapprove: x.Reapprove, Threads: x.Threads, Open: x.Open, Why: clipText(x.Why, maxApprovalNote)}
+		for _, a := range x.Approvers {
+			if len(w.Approvers) == maxApprovalNotes {
+				break
+			}
+			w.Approvers = append(w.Approvers, vis(a))
+		}
+		out.Layers = append(out.Layers, w)
+	}
+	return out
 }
 
 // maxWebEditLines bounds a rewrite's diff the browser is sent.

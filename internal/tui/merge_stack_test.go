@@ -456,7 +456,7 @@ func TestMergeStackWholeWay(t *testing.T) {
 func TestMergeStackNotInAGroup(t *testing.T) {
 	t.Parallel()
 	m := stackMergeModel(t, 120, &stackRec{})
-	if s, err := m.prepareItem(t.Context(), readmodel.ScreenMerge, m.changeID); !errors.Is(err, app.ErrStackInTUI) || s != nil {
+	if s, err := m.prepareItem(t.Context(), readmodel.ScreenMerge, m.changeID); !errors.Is(err, app.ErrStackAlone) || s != nil {
 		t.Errorf("%+v, %v", s, err)
 	}
 }

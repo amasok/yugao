@@ -149,6 +149,8 @@ func (p *fakePub) SyncLinked(context.Context, actor.Actor, string) (readmodel.Sy
 	return readmodel.SyncResult{}, p.syncErr
 }
 
+func (p *fakePub) SyncAbove(context.Context, actor.Actor) error { return nil }
+
 func (p *fakePub) approvedN() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -32,6 +32,9 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// The browser's sync right after its link_pr approval (design.md 5.4): user:web only,
 		// of a change linked by an approved proposal only.
 		"SyncLinked": true,
+		// The browser's sync of what a stack's merge approved there left above it: user:web
+		// only, of pull requests on a branch of one merged only.
+		"SyncAbove": true,
 		// An agent's group's items excluded and restored, and the group discarded (#213
 		// design.md 3 章): the browser's too, as they only narrow what is approved
 		// (Groups.Discard shares its name with Publish.Discard, which is listed).

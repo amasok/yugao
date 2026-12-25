@@ -376,7 +376,8 @@ func whyNotWeb(l i18n.Lang, in app.WebScreenIn) []string {
 			}
 		}
 	}
-	if in.SignatureHeld && sc.Reapprove != nil && *sc.Reapprove {
+	stack := sc.Choices != nil && sc.Choices.Stack != nil // (whichever layer it is of)
+	if in.SignatureHeld && (stack || sc.Reapprove != nil && *sc.Reapprove) {
 		add(tWhyReapprove)
 	}
 	if len(why) > 0 {

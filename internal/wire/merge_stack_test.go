@@ -10,7 +10,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
@@ -687,17 +686,80 @@ func TestStackMergeForgedRows(t *testing.T) {
 	}
 }
 
-// The browser and a group approve no merge of a stack.
-func TestStackMergeInTheTUIOnly(t *testing.T) {
+// The browser's screen has every layer, and what its passkey's check is of changes with the
+// layers picked, named by the change the screen is of whichever is on top.
+func TestStackMergeInTheBrowser(t *testing.T) {
 	t.Parallel()
 	f := stacked(t)
-	pv := f.screen(t, 2)
-	s, err := f.s.Publish.WebScreenAgain(ctx, actor.UserWeb, f.ids[1], readmodel.ScreenMerge, app.WebPicks{})
-	if err != nil || s.Screen.Opens || !slices.Contains(s.Screen.WhyNot, termsafe.TextOf(app.ErrStackInTUI.Error())) {
-		t.Errorf("the browser's screen: %+v, %v", s.Screen, err)
+	seen := map[string]bool{}
+	for _, n := range []int{0, 1, 3} {
+		s, err := f.s.Publish.WebScreenAgain(ctx, actor.UserWeb, f.ids[1], readmodel.ScreenMerge, app.WebPicks{Layers: n})
+		if err != nil || !s.Screen.Opens || s.Screen.Choices == nil || s.Screen.Choices.Stack == nil {
+			t.Fatalf("%d: %+v, %v", n, s.Screen, err)
+		}
+		want := n
+		if n == 0 {
+			want = 2 // up to the one it was opened on
+		}
+		if st := s.Screen.Choices.Stack; st.Merging != want || st.Max != 3 || len(st.Layers) != 3 || st.Layers[2].Title != "PR feat/z" ||
+			st.Layers[0].HeadOID != f.repo.OID("feat/x") || len(st.Layers[0].Approvers) != 1 {
+			t.Errorf("%d: %+v", n, st)
+		}
+		item, err := f.s.Publish.ApprovalDigests(ctx, actor.UserWeb, s.Preview)
+		if err != nil || item.Change != f.ids[1] || item.Kind != readmodel.ScreenMerge || seen[item.Fingerprint] {
+			t.Errorf("%d: %+v, %v", n, item, err)
+		}
+		seen[item.Fingerprint] = true
 	}
-	if _, err := f.s.Publish.ApprovalDigests(ctx, actor.UserWeb, pv); !errors.Is(err, app.ErrStackInTUI) {
-		t.Errorf("the browser's approval: %v", err)
+	// One that may not go in (GitHub says so now) makes no screen of the picks.
+	f.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.ReviewDecision = "CHANGES_REQUESTED"; r.MergeState = "BLOCKED" })
+	s, err := f.s.Publish.WebScreenAgain(ctx, actor.UserWeb, f.ids[1], readmodel.ScreenMerge, app.WebPicks{Layers: 3})
+	if err != nil || s.Screen.Opens || s.Preview != nil {
+		t.Errorf("one not ready: %+v, %v", s.Screen, err)
+	}
+}
+
+// A failed merge whose signature is not this host's, of a layer other than the screen's own,
+// is not the browser's to approve again.
+func TestStackMergeHeldOfALayer(t *testing.T) {
+	t.Parallel()
+	f := stacked(t)
+	f.approveStack(t, 1)
+	f.rewrite(t, `UPDATE outbox SET state = 'held', signature = 'x' WHERE state = 'pending'`)
+	s, err := f.s.Publish.WebScreenAgain(ctx, actor.UserWeb, f.ids[1], readmodel.ScreenMerge, app.WebPicks{})
+	if err != nil || !s.Screen.Opens || !s.SignatureHeld {
+		t.Errorf("%+v held %v, %v", s.Screen, s.SignatureHeld, err)
+	}
+}
+
+// SyncAbove reads the pull requests on the branch of one merged, and no other.
+func TestSyncAbove(t *testing.T) {
+	t.Parallel()
+	f := stacked(t)
+	if err := f.s.Publish.SyncAbove(ctx, user); !errors.Is(err, app.ErrWebOnly) {
+		t.Errorf("the TUI's: %v", err)
+	}
+	read := func() string {
+		ov, err := f.s.Query.Overview(ctx, user, f.ids[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ov.BaseMoved == nil {
+			return ""
+		}
+		return ov.BaseMoved.To.String()
+	}
+	f.pulls.SetBase(3, "main")
+	if err := f.s.Publish.SyncAbove(ctx, actor.UserWeb); err != nil || read() != "" {
+		t.Errorf("before the merge: %v, %q", err, read())
+	}
+	f.pulls.SetBase(3, "feat/y")
+	f.approveStack(t, 2)
+	f.send(t)
+	f.hub.Finish()
+	f.send(t)
+	if err := f.s.Publish.SyncAbove(ctx, actor.UserWeb); err != nil || read() != "main" {
+		t.Errorf("after it: %v, %q", err, read())
 	}
 }
 

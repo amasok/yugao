@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -169,7 +170,8 @@ func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
 	resolves, steps := map[string]bool{}, map[string]bool{}
 	if c != nil {
 		for _, s := range c.Cleanup {
-			steps[s.Key] = !s.None
+			// (of a stack a step has a row a layer, and one put out stays so whichever go in)
+			steps[s.Key] = steps[s.Key] || !s.None || c.Stack != nil
 		}
 		for _, it := range c.Items {
 			items[it.Key] = true
@@ -371,6 +373,11 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 			return out, i18n.Errorf(tBadScreen, pv)
 		}
 		out.Preview = pv
+		if m, ok := pv.(readmodel.MergePreview); ok && m.Stack != nil {
+			if out.SignatureHeld, err = p.layersHeld(ctx, m.Stack); err != nil {
+				return out, err
+			}
+		}
 	} else {
 		if errors.Is(perr, actor.ErrTUIOnly) || errors.Is(perr, actor.ErrAgentOnly) {
 			return out, perr
@@ -389,6 +396,30 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		out.Preview, out.Base = nil, nil
 	}
 	return out, nil
+}
+
+// layersHeld is WebScreenIn.SignatureHeld of the layers of s that may go in: of any of them
+// (approving their merge throws away the latest approval of each).
+func (p *Publish) layersHeld(ctx context.Context, s *readmodel.MergeStack) (held bool, err error) {
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		held = false
+		for _, l := range s.Layers[:min(s.Max, len(s.Layers))] {
+			id, err := storedChange(l.ChangeID)
+			if err != nil {
+				return err
+			}
+			ops, err := readOps(tx, id)
+			if err != nil {
+				return err
+			}
+			latest := latestOf(ops, readmodel.ScreenMerge)
+			if slices.ContainsFunc(latest, func(o outbox.Op) bool { return o.State == outbox.Held }) && !p.signedHere(latest) {
+				held = true
+			}
+		}
+		return nil
+	})
+	return held, err
 }
 
 // CleanupPlans makes the part of the screen to merge that chooses the cleanup (Cleanup).

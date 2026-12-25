@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -373,14 +372,6 @@ func TestScreenFieldsMerge(t *testing.T) {
 	none.Cleanup = nil
 
 	a := tryOn(f.pubFix, f.publish, f.change, approver((*Publish).ApproveMerge))
-	digest := a.digest
-	a.digest = func(ctx context.Context, pv readmodel.MergePreview) (ChallengeItem, error) {
-		item, err := digest(ctx, pv)
-		if pv.Stack != nil && errors.Is(err, ErrStackInTUI) {
-			err = ErrChanged // (the browser refuses any stack's, whatever is in it)
-		}
-		return item, err
-	}
 	ft := newFieldTrials[readmodel.MergePreview](rowsOf(mergeRows(), rows(checked, "Stack+")))
 	ft.on(t, "cleaned up", a, pv, handlings{"Method:REBASE": sent}, map[string]func(*readmodel.MergePreview){
 		"Method:REBASE": func(pv *readmodel.MergePreview) { pv.Method = outbox.MethodRebase },
@@ -438,7 +429,6 @@ func TestScreenFieldsMergeStack(t *testing.T) {
 	pv.Approvers, pv.Stack = nil, &readmodel.MergeStack{Number: 900, Layers: []readmodel.MergeStackLayer{low, top}, Merging: 2, Max: 2}
 
 	a := tryOn(f.pubFix, f.publish, top.ChangeID, approver((*Publish).ApproveMerge))
-	a.digest = nil // (the browser approves none: ErrStackInTUI)
 	ft := newFieldTrials[readmodel.MergePreview](stackRows())
 	ft.on(t, "stack", a, pv, handlings{"Method:REBASE": sent}, map[string]func(*readmodel.MergePreview){
 		"Method:REBASE": func(pv *readmodel.MergePreview) { pv.Method = outbox.MethodRebase },

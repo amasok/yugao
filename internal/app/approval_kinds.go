@@ -189,8 +189,8 @@ func (k screenKind) opIn(preview readmodel.Screen, in approvedIn) (actor.Op, err
 	if in.group && !k.group || in.web && !k.web {
 		return "", i18n.Errorf(tBadScreen, preview)
 	}
-	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil && (in.group || in.web) {
-		return "", ErrStackInTUI
+	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil && in.group {
+		return "", ErrStackAlone
 	}
 	return k.op, nil
 }
@@ -236,9 +236,6 @@ func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 	case readmodel.ScreenMerge:
 		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, _ bool) (readmodel.MergePreview, error) {
 			pv, err := p.PrepareMerge(ctx, by, change)
-			if err == nil && pv.Stack != nil {
-				return readmodel.MergePreview{}, ErrStackInTUI
-			}
 			if err == nil {
 				pv.Cleanup = p.webCleanup(ctx, by, pv)
 			}

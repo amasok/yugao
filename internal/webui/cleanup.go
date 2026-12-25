@@ -28,8 +28,9 @@ var _ Cleaner = (*app.Cleanup)(nil)
 const CleanupPoll = time.Minute
 
 // sendAndClean sends what is queued in repo, does the cleanup of the merges among items (the
-// places idx, approved just now), and writes how both went in results.
-func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionItem, idx []int, results []result) {
+// places idx, approved just now), and writes how both went in results. It gives those GitHub
+// is at still: the merges of a stack, to be followed.
+func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionItem, idx []int, results []result) (waits []int) {
 	l := s.opt.Lang
 	merges := slices.ContainsFunc(idx, func(i int) bool { return items[i].kind == readmodel.ScreenMerge })
 	if merges {
@@ -38,26 +39,48 @@ func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionIte
 		s.cleanMu.Lock()
 		defer s.cleanMu.Unlock()
 	}
-	state, msg, branches := s.send(ctx, repo)
+	res, state, msg := s.send(ctx, repo)
+	branches, layers := res.Branches, false
 	for _, i := range idx {
 		results[i].SentState = state
 		results[i].Message = tApprovedThen.F(l, msg)
+		if w, at := stackWords(l, items[i], res); w != "" {
+			results[i].Message, results[i].Waiting = w, at
+			if at {
+				waits = append(waits, i)
+			}
+			layers = layers || !at
+		}
 	}
 	if !merges {
-		return
+		return nil
 	}
+	if layers {
+		branches = append(slices.Clone(branches), s.tidyStack(ctx, repo)...)
+	}
+	lines := s.cleanedUp(ctx, repo, items, branches)
+	for _, i := range idx {
+		if items[i].kind == readmodel.ScreenMerge && !results[i].Waiting {
+			results[i].Cleanup = lines(i)
+		}
+	}
+	return waits
+}
+
+// cleanedUp runs repo's cleanup and gives how that of the merge items[i] went, in words,
+// with how GitHub's branches did. cleanMu is held.
+func (s *Server) cleanedUp(ctx context.Context, repo Repo, items []sessionItem, branches []readmodel.CleanupChange) func(i int) string {
+	l := s.opt.Lang
 	res, err := s.clean(ctx, repo)
 	if err != nil {
 		s.logT(tLogCleanup, err)
 	}
 	res = res.WithBranches(branches)
-	for _, i := range idx {
-		if items[i].kind != readmodel.ScreenMerge {
-			continue
-		}
+	return func(i int) string {
+		of := changesOf(items[i])
 		mine := readmodel.CleanupResult{}
 		for _, c := range res.Changes {
-			if string(c.ChangeID) == items[i].change {
+			if slices.Contains(of, string(c.ChangeID)) {
 				mine.Changes = append(mine.Changes, c)
 			}
 		}
@@ -68,7 +91,7 @@ func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionIte
 		case res.Left:
 			line = joinWords(line, tCleanLeft.In(l))
 		}
-		results[i].Cleanup = line
+		return line
 	}
 }
 
@@ -107,29 +130,43 @@ func (s *Server) cleanAgain() {
 			return
 		case <-t.C:
 		}
-		s.mu.Lock()
-		if s.stopped {
-			s.mu.Unlock()
+		if !s.lookAgain() {
 			return
 		}
-		var open []Repo
-		for _, sec := range s.sections {
-			if sec.open() {
-				open = append(open, sec.repo)
-			}
-		}
-		s.work.Add(1) // under mu: the stop waits for it
-		s.mu.Unlock()
-		for _, repo := range open {
-			if !s.cleanMu.TryLock() {
-				break // an approval's merge is being sent and cleaned up: the next time
-			}
-			_, err := s.clean(s.ctx, repo)
-			s.cleanMu.Unlock()
-			if err != nil && s.ctx.Err() == nil {
-				s.logT(tLogCleanup, err)
-			}
-		}
-		s.work.Done()
 	}
+}
+
+// lookAgain is one look of cleanAgain's: false once the server stopped.
+func (s *Server) lookAgain() bool {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return false
+	}
+	var open []Repo
+	looks := map[Repo]bool{}
+	for _, sec := range s.sections {
+		// (a merge followed is cleaned up after by who follows it)
+		if sec.open() && s.following[sec.repo] == 0 {
+			open = append(open, sec.repo)
+			looks[sec.repo] = s.looks[sec.repo]
+		}
+	}
+	s.work.Add(1) // under mu: the stop waits for it
+	s.mu.Unlock()
+	defer s.work.Done()
+	for _, repo := range open {
+		if !s.cleanMu.TryLock() {
+			break // an approval's merge is being sent and cleaned up: the next time
+		}
+		if looks[repo] {
+			s.tidyStack(s.ctx, repo)
+		}
+		_, err := s.clean(s.ctx, repo)
+		s.cleanMu.Unlock()
+		if err != nil && s.ctx.Err() == nil {
+			s.logT(tLogCleanup, err)
+		}
+	}
+	return true
 }
