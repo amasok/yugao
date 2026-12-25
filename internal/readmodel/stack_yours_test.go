@@ -51,6 +51,16 @@ func TestStackLayerYours(t *testing.T) {
 	if got := yours(mine, 2, 1); got != "" {
 		t.Errorf("one's own layer: %q", got)
 	}
+	// One merged: its review is over.
+	merged := []StackEntry{theirs(1, "a", "main"), theirs(2, "b", "a")}
+	merged[0].PRState = review.PRMerged
+	if s := StacksOf(merged)[chgID(2)]; s != nil {
+		for _, l := range s.Layers {
+			if l.Number == 1 && l.Yours != "" {
+				t.Errorf("a merged layer: %q", l.Yours)
+			}
+		}
+	}
 	// A pull request not taken in: nothing was read of it.
 	listed := []StackEntry{theirs(1, "a", "main"), theirs(2, "b", "a")}
 	listed[0].Node.ChangeID = ""

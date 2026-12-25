@@ -29,6 +29,7 @@ var (
 	tPosKeyUp     = i18n.New("K 上の段", "K layer above")
 
 	tStackNoStack   = i18n.New("この変更は重なりの段ではありません", "this change is not a layer of a stack")
+	tStackReading   = i18n.New("この変更を読んでいます ・ 読み終えてからもう一度", "reading this change · press it again once it is read")
 	tStackAtBottom  = i18n.New("いちばん下の段です", "this is the bottom layer")
 	tStackAtTop     = i18n.New("いちばん上の段です", "this is the top layer")
 	tStackNotOpen   = i18n.New("#%d はまだ開いていません ・ 一覧で enter", "#%d is not opened here yet · enter on the list")
@@ -159,6 +160,12 @@ func (m *Model) stackPosLine(w int) string {
 // not gone to: opening it asks or reads GitHub, which a key that moves does not start
 // (design-tui.md 1 章).
 func (t *tabsView) stackStep(m *Model, dir int) tea.Cmd {
+	if m.ov == nil {
+		// The change is being read (a move just before, or a read that failed): nothing says
+		// yet whether it is a layer.
+		m.setStatus(tStackReading.In(m.lang))
+		return nil
+	}
 	s := m.stackShown()
 	if s == nil {
 		m.setStatus(tStackNoStack.In(m.lang))

@@ -191,8 +191,13 @@ func TestOverviewStackNarrow(t *testing.T) {
 	if strings.Contains(s, "CI ✓") || strings.Contains(s, "今ここ") {
 		t.Errorf("the checks or the word at 80:\n%s", s)
 	}
-	if i, j := strings.Index(s, "説明"), strings.Index(s, "重なり 2/3 ・ GitHub の stack"); i < 0 || j < i {
-		t.Errorf("the stack is not under the description:\n%s", s)
+	// The stack is above the description, which may be long: it shows without scrolling.
+	if i, j := strings.Index(s, "重なり 2/3 ・ GitHub の stack"), strings.Index(s, tOvDescription.In(m.lang)); i < 0 || j < i {
+		t.Errorf("the stack is not above the description:\n%s", s)
+	}
+	m.ov.Body = termsafe.TextOf(strings.Repeat("長い説明の段落です。\n\n", 60))
+	if long := screenOf(m); !strings.Contains(long, "重なり 2/3 ・ GitHub の stack") || !strings.Contains(long, tStackNextRestack.In(m.lang)) {
+		t.Errorf("a long description hides the stack:\n%s", long)
 	}
 	// Joined by their bases only: the dotted mark by the place.
 	loose := ovStackModel(t, 80, ovStackOpt{loose: true})
@@ -278,6 +283,63 @@ func TestStackStepKeys(t *testing.T) {
 		if tabs, _ = m.top().(*tabsView); m.changeID != stk368 || tabs == nil || tabs.cur != tab {
 			t.Fatalf("%s J K: change %q", key, m.changeID)
 		}
+	}
+}
+
+// While the change gone to is being read, J and K do not say it is no layer of a stack:
+// they say it is being read, and move nothing.
+func TestStackStepWhileReading(t *testing.T) {
+	t.Parallel()
+	m := ovStackModel(t, 120, ovStackOpt{})
+	read := keyCmd(m, "K") // (its read not run yet)
+	if m.changeID != stk368 || m.ov != nil {
+		t.Fatalf("K: change %q, overview read %v", m.changeID, m.ov != nil)
+	}
+	keyCmd(m, "J")
+	if m.changeID != stk368 || m.status != tStackReading.In(m.lang) {
+		t.Errorf("J while reading: change %q status %q", m.changeID, m.status)
+	}
+	navPump(m, read)
+	typ(m, "J")
+	if m.changeID != stk366 {
+		t.Errorf("J once read: change %q", m.changeID)
+	}
+}
+
+// A layer merged is not gone to, and the line says the base GitHub changed and the trunk
+// that moved.
+func TestStackStepMergedAndMarks(t *testing.T) {
+	t.Parallel()
+	m := ovStackModel(t, 120, ovStackOpt{})
+	set := func(fn func(x *readmodel.StackLayer)) {
+		s := *m.ov.Stack
+		s.Layers = append([]readmodel.StackLayer(nil), s.Layers...)
+		for i := range s.Layers {
+			fn(&s.Layers[i])
+		}
+		m.ov.Stack = &s
+	}
+	set(func(x *readmodel.StackLayer) {
+		if x.Number == 364 {
+			x.State = readmodel.StackMerged
+		}
+	})
+	if cmd := keyCmd(m, "J"); cmd != nil || m.changeID != stk366 || m.status != tStackGoneNum.F(m.lang, 364) {
+		t.Errorf("J to a merged layer: change %q status %q", m.changeID, m.status)
+	}
+	set(func(x *readmodel.StackLayer) { x.BaseMoved = x.Here })
+	m.ov.BaseMoved = &readmodel.BaseMoved{From: "feat/due-type", To: "main"}
+	if l := stackLineWith(screenOf(m), "重なり 2/3"); !strings.HasPrefix(l, "重なり 2/3 ・ ⚠ base が main に変わった ・ b") {
+		t.Errorf("the base moved: %q", l)
+	}
+	set(func(x *readmodel.StackLayer) {
+		x.BaseMoved = false
+		if x.Here {
+			x.Stale = review.StaleTrunkMoved
+		}
+	})
+	if l := stackLineWith(screenOf(m), "重なり 2/3"); !strings.HasPrefix(l, "重なり 2/3 ・ "+tStackTrunkMoved.In(m.lang)+" ・ ↑ 上 #368") {
+		t.Errorf("the trunk moved: %q", l)
 	}
 }
 

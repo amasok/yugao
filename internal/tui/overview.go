@@ -315,7 +315,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(append(body, m.commitLines(w, true)...), m.askBox(w, m.opt.Now())...)
 			body = append(body, m.filesAndThreads(w)...)
 		} else {
-			body = append(append(m.overviewLeft(w), m.ovStackLines(w, false)...), m.overviewRight(w)...)
+			// The stack before the description, which may be long (as the local one's).
+			body = append(append(m.overviewHead(w), m.ovStackLines(w, false)...), m.overviewDesc(w)...)
+			body = append(body, m.overviewRight(w)...)
 		}
 	case o.side != ovBoth:
 		body = m.overviewAlone(o.side, w)
