@@ -46,6 +46,8 @@ type Line struct {
 	Old  int
 	New  int
 	Text string
+	// NoEOL is whether it is the last line of its side and no line break ends it.
+	NoEOL bool
 }
 
 // Hunk is one hunk of a file's diff: the base's lines OldStart..OldStart+OldLines-1 became
@@ -78,6 +80,11 @@ type File struct {
 	Hunks     []Hunk
 	Additions int
 	Deletions int
+	// The file's modes ("100644") and object ids on the two sides, as git's headers say
+	// them: "" on the side it is not on, and where git says nothing (a rename with nothing
+	// else changed has no ids).
+	OldMode, NewMode string
+	OldOID, NewOID   string
 }
 
 var (
