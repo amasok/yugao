@@ -8,7 +8,7 @@ import (
 )
 
 // The stores of an older yugao migrated when the view opens, without the user asked for
-// each (#377, openspec/changes/store-auto-migrate design.md 3・4 章): once, after the first
+// each (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 3・4 章): once, after the first
 // reading of every registered repository, one store after another by
 // CrossOptions.AutoMigrate. Like the migration of a row's y it takes no key while it runs,
 // but ctrl+c: the store being migrated is finished, the rest are left, and the TUI ends.

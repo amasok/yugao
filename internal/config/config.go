@@ -115,7 +115,7 @@ func LoadFile(path string) (Config, error) {
 	// [mcp] repos.
 	checkApproveProposal(&cfg, path, fi)
 	// [store] migrate = "auto" migrates every registered repository's store without asking
-	// (#377, openspec/changes/store-auto-migrate design.md 5.1): the same guards again.
+	// (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 5.1): the same guards again.
 	checkStoreMigrate(&cfg, path, fi)
 	return cfg, nil
 }

@@ -12,7 +12,8 @@ var (
 list と search は読むだけで、どこでも動きます。add・remove・set-worktrees・get は登録を
 変えるか、リポジトリを取ってきます: 端末 (標準入力と標準出力) でだけ動き、することを
 見せて y を待ちます。ほかでは終了コード 2 で止まり、何も変えません。確かめを飛ばす
-フラグはありません。
+フラグはありません。migrate は版の古い store を移します: 端末で y を待つか、設定
+[store] migrate = "auto" で許してあるときだけ動きます (終了コードは migrate のヘルプ)。
 
 終了コード: 0 済んだ (か取りやめた)、1 失敗した (GitHub・ghq・ファイル)、2 引数の誤り・
 知らないか紛れのあるリポジトリ・端末でない。`,
@@ -23,7 +24,9 @@ does not exist, folders.toml is read).
 list and search only read and run anywhere. add, remove, set-worktrees and get change
 the registration or fetch a repository: they run only on a terminal (standard input and
 output), show what they would do and wait for y. Elsewhere they stop with exit code 2
-and change nothing. No flag skips the confirmation.
+and change nothing. No flag skips the confirmation. migrate migrates the stores of an
+older yugao: it runs only when y is typed on a terminal, or when the setting [store]
+migrate = "auto" allows it (its exit codes are in its own help).
 
 Exit codes: 0 done (or cancelled), 1 failed (GitHub, ghq, the files), 2 a wrong
 argument, an unknown or ambiguous repository, or not a terminal.`)
@@ -137,6 +140,58 @@ asks again. ghq runs in an empty temporary folder, without the variables that po
 at another repository or settings; yugao gives it no token (your git's own credentials
 are used). Something already where it would go is refused. When ghq get fails, the
 registration is kept and nothing is removed. It runs only on a terminal.`)
+
+	hReposMigrateShort = i18n.New("登録したリポジトリの、版の古い store を全部移す (確かめてから、か設定で許してから)",
+		"Migrate the stores of an older yugao of all the registered repositories (after you confirm, or allow it in the settings)")
+	hReposMigrateLong = i18n.New(`yugao の版を上げたあとに、登録したリポジトリの版の古い store を、まとめて新しい版に
+移します (横断の画面で 1 つずつ enter → y とするのと同じ移し方)。移す前に、store の隣の
+backups/ に写しを作ります。git は動かさず、store には移行のほかに何も書きません。
+
+config.toml の [store] migrate = "auto" が効いていれば、聞かずに移します (端末でなくても
+よい)。効いていなければ、端末でだけ動き、移すリポジトリと版を見せて y を待ちます。
+どちらでもなければ、終了コード 2 で止まり、何も変えません。確かめを飛ばすフラグは
+ありません。設定が効くのは、リリース版の yugao で、config.toml を自分だけが書けて、
+そこまでの道筋が登録したリポジトリの中に無いときだけです。
+
+bare のリポジトリと、同じ版の写しがもう backups/ にある store は移しません (横断の
+画面で worktree を選んで・enter で確かめて移します)。--all が要ります (1 つだけ移す形は
+ありません)。
+
+--json は {"schema_version": 1, "version" (この yugao の store の版), "repos": [{scope,
+name, result, from, backup, reason, detail}]} を標準出力に出します (確かめは標準エラー)。
+result は migrated・current・not_migrated のどれか。reason は busy・backup_failed・
+backup_exists・bare・newer・no_store・missing・duplicate・version_changed・
+migration_failed・refused のどれかで、detail は人向けの文です。
+
+終了コード: 0 版の古い store が残っていない (移すものが無いときも)、1 残っている (か、
+版を読めない store がある・取りやめた)、2 --all が無い・設定も端末も無い。`,
+		`After upgrading yugao, migrate the stores of an older yugao of all the registered
+repositories to the new version at once (as enter then y does for one on the cross-repo
+view). A copy is made in backups/ beside the store first. No git runs, and nothing but
+the migration is written to a store.
+
+When [store] migrate = "auto" of config.toml is used, nothing is asked (a terminal is
+not needed). When it is not, it runs only on a terminal, shows the repositories and the
+versions and waits for y. With neither it stops with exit code 2 and changes nothing.
+No flag skips the confirmation. The setting is used only by a release of yugao, with a
+config.toml only you can write, the way to which is inside no registered repository.
+
+A bare repository's store, and one with a copy of the same version in backups/ already,
+are not migrated (on the cross-repo view, pick a worktree, or confirm with enter).
+--all is required (there is no form that migrates one).
+
+--json prints {"schema_version": 1, "version" (this yugao's version of the store),
+"repos": [{scope, name, result, from, backup, reason, detail}]} on the standard output
+(the confirmation goes to the standard error). result is migrated, current or
+not_migrated; reason is one of busy, backup_failed, backup_exists, bare, newer,
+no_store, missing, duplicate, version_changed, migration_failed, refused; detail is
+text for people.
+
+Exit codes: 0 no store of an older yugao is left (also when there was none), 1 one is
+left (or a store whose version could not be read, or you cancelled), 2 no --all, or
+neither the setting nor a terminal.`)
+	hfReposMigrateAll  = i18n.New("登録したリポジトリの全部を移す (必ず付ける)", "migrate the stores of all the registered repositories (required)")
+	hfReposMigrateJSON = i18n.New("結果を JSON で出す (確かめは標準エラーに出す)", "print how it went as JSON (the confirmation goes to the standard error)")
 
 	hOpenspecShort = i18n.New("レビューの説明・コメント・差分にある openspec の変更を読む", "Read the openspec changes in the review's description, comments and diff")
 	hOpenspecLong  = i18n.New(`PR の説明と GitHub のコメントが名指す openspec の変更 (openspec/changes/<名前>、

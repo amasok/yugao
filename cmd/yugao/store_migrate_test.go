@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// [store] migrate (#377, openspec/changes/store-auto-migrate design.md 2 章) at the entry
+// [store] migrate (#377, openspec/changes/archive/2026-12-25-store-auto-migrate design.md 2 章) at the entry
 // point: a release's build is the one whose -ldflags set the version, and a value that is
 // neither "ask" nor "auto" stops the TUI before it opens.
 
