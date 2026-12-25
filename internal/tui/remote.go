@@ -578,6 +578,9 @@ func (c *CrossModel) watchEditor(opt Options) Options {
 	if opt.Lane == "" {
 		opt.Lane = c.opt.Lane
 	}
+	if opt.OpenCommand == nil {
+		opt.OpenCommand = c.opt.OpenCommand // (one for the whole TUI, opencmd.go)
+	}
 	run := opt.RunEditor
 	if run == nil {
 		return opt

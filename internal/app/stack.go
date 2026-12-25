@@ -42,6 +42,7 @@ func stackEntries(tx ReadTx, now time.Time, awaiting map[review.ChangeID]int) ([
 			if ok {
 				e.PRState, e.Decision, e.CI, e.MergeState = snap.State, snap.ReviewDecision, snap.Checks.State, snap.MergeState
 				_, e.BaseMoved = review.RemoteBase(c, snap, true)
+				e.ViewerApproved = c.IsTheirs() && viewerApproved(snap)
 			}
 		}
 		if closed {
@@ -58,6 +59,21 @@ func stackEntries(tx ReadTx, now time.Time, awaiting map[review.ChangeID]int) ([
 		live = append(live, e)
 	}
 	return append(append(live, theirs...), merged...), nil
+}
+
+// viewerApproved reports whether the viewer's own latest review of the pull request, as
+// snap read it, approves it: the reviewer of the viewer's login (as the store read only
+// tells it for the cross-repo view).
+func viewerApproved(snap review.PRSnapshot) bool {
+	if snap.ViewerLogin == "" {
+		return false
+	}
+	for _, r := range snap.Reviewers {
+		if r.Login == snap.ViewerLogin && r.State == "APPROVED" {
+			return true
+		}
+	}
+	return false
 }
 
 // awaitingOf is how many of GitHub's threads of the view's change wait for the viewer's
@@ -102,7 +118,7 @@ func CrossStackEntries(sum review.CrossSummary, now time.Time) []readmodel.Stack
 	}
 	for _, t := range sum.TheirsOpen {
 		e := readmodel.StackEntry{Title: t.Title, PRState: t.PRState, Decision: t.ReviewDecision, CI: t.Checks,
-			BaseMoved: readmodel.BaseMovedOf(string(review.StateOpen), t.PRState, t.Base, t.PRBase) != nil, Awaiting: count(t.Awaiting),
+			BaseMoved: readmodel.BaseMovedOf(string(review.StateOpen), t.PRState, t.Base, t.PRBase) != nil, Awaiting: count(t.Awaiting), ViewerApproved: t.ViewerApproved,
 			Node: review.StackNode{ChangeID: t.ID, Number: number(t.Number), Head: t.HeadBranch, Base: t.Base, Fork: t.Fork}}
 		layer(&e, t.Layer)
 		out = append(out, e)

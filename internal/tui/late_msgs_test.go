@@ -143,6 +143,9 @@ var lateMsgs344 = map[string]struct {
 	"trackedMsg":      {byNone, "a write's message, counted"},
 	"crossTrackedMsg": {byNone, "a write's message, counted"},
 	"editorClosedMsg": {byNone, "the editor's message, noted"},
+	// The user's command is of no screen (#395): its end goes to the line below whatever is
+	// on show, and nowhere else. The pull request is named in the line.
+	"openDoneMsg": {byAny, "the line below only: said on any screen, the dashboard too"},
 
 	// Not answers of a reading. The two by hand hold nothing that could be shown elsewhere:
 	// only which key they are the end of.

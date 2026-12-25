@@ -246,6 +246,8 @@ type CrossTheirs struct {
 	ReviewDecision, Checks   string
 	Awaiting                 int64
 	Layer                    CrossLayer
+	// ViewerApproved: the viewer's own latest review, as last synced, approves it.
+	ViewerApproved bool
 	// Head is the change's head; PRState and PRHead are the pull request's state and
 	// head as last synced ("" before the first sync).
 	Head, PRState, PRHead string

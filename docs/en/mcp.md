@@ -72,6 +72,8 @@ The tools are in groups. To keep the client's list of tools (and the description
 | `openspec` | not listed | `get_openspec` |
 | `artifact` | not listed | `list_artifacts`, `get_artifact`, `propose_artifact` |
 
+There is no tool to run the command of the user's setting `[open] command` (`O` on the TUI's overview; [tui.md](tui.md#handing-the-pull-request-to-your-own-command-o)), nor to read or change that setting. Having `open_in_tui` open the overview does not run it.
+
 There is no tool to close a running TUI (a person or a launcher uses `yugao tui quit`: [cli.md](cli.md#tui-quit-closing-a-running-tui-when-nothing-is-being-written)).
 
 Choose the groups with `yugao mcp`'s flag `--tools`, or with `[mcp] tools` in the settings file.

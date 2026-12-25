@@ -221,11 +221,8 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Body: termsafe.TextOf(body), Hidden: termsafe.TextsOf(review.HiddenParts(body)),
 				CanSend: true, Memo: r.Memo, Proposal: r.IsProposal()}
-			switch {
-			case outbox.CheckSent(body) != nil:
-				item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
-			case !shownAsSent(body):
-				item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
+			if why := cannotGoAsShown(body); why != nil {
+				item.CanSend, item.Why = false, termsafe.ErrorText(why)
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
@@ -417,6 +414,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: termsafe.TextOf(threadLabel(shown, review.LoginOf(gt.Starter))),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
+			replyStuck := false // the thread's draft cannot go
 			if hasReply {
 				body := draftBody(r)
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
@@ -428,10 +426,10 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 					item.Why = termsafe.TextOf(tCannotReply.In(i18n.Default()))
 				case strings.TrimSpace(body) == "":
 					item.CanSend, item.Why = false, termsafe.TextOf(tReplyEmpty.In(i18n.Default()))
-				case outbox.CheckSent(body) != nil:
-					item.CanSend, item.Why = false, termsafe.ErrorText(outbox.ErrBodyTooLong)
-				case !shownAsSent(body):
-					item.CanSend, item.Why = false, termsafe.ErrorText(errBodyUnshown)
+				default:
+					if why := cannotGoAsShown(body); why != nil {
+						item.CanSend, item.Why = false, termsafe.ErrorText(why)
+					}
 				}
 				item.Memo, item.Proposal = r.Memo, r.IsProposal()
 				item.Selected = item.CanSend && r.Picked
@@ -447,6 +445,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 				if !th.ResolveOnSend {
 					continue
 				}
+				replyStuck = !item.CanSend
 				item = readmodel.RespondItem{ThreadID: item.ThreadID, NodeID: item.NodeID, Label: item.Label,
 					CanResolve: item.CanResolve, Mine: item.Mine}
 			}
@@ -463,7 +462,10 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			default:
 				item.Why = termsafe.TextOf(tCannotResolve.In(i18n.Default()))
 			}
-			item.Selected = item.CanSend
+			// Chosen with a reply that cannot go, the resolve is not selected at first (Issue
+			// #399): the thread would be resolved with nothing said. The user may still
+			// select it.
+			item.Selected = item.CanSend && !replyStuck
 			out.Resolves = append(out.Resolves, item)
 		}
 		if unshown > 0 {

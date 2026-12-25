@@ -47,6 +47,8 @@ var (
 	tStackClosed    = i18n.New("閉じた", "closed")
 	tStackNotSeen   = i18n.New("まだ見ていない", "not looked at")
 	tStackReviewing = i18n.New("レビュー中", "reviewing")
+	// tStackYouApproved is your own approval of another person's layer (tasks 4b.5).
+	tStackYouApproved = i18n.New("✓ 承認した", "✓ you approved")
 
 	tStackNextAlign       = i18n.New("base が GitHub で変わった ・ b で合わせる", "the base changed on GitHub · b aligns it")
 	tStackNextFixBase     = i18n.New("下の #%d は merge 済み ・ GitHub で base を変える", "#%d below is merged · change the base on GitHub")
@@ -325,6 +327,8 @@ func stackState(lang i18n.Lang, l readmodel.StackLayer, from string) string {
 	switch {
 	case theirs && l.ChangeID == "":
 		return tStackNotSeen.In(lang)
+	case theirs && l.Yours == readmodel.StackYoursApproved:
+		return stAdd.Render(tStackYouApproved.In(lang))
 	case theirs:
 		return tStackReviewing.In(lang)
 	case l.ChangeID == "" && l.Number > 0:
@@ -438,17 +442,34 @@ func stackNextText(l i18n.Lang, s *readmodel.Stack) string {
 // layers from the top down, the trunk, then what to do next; of a change alone that is to
 // be stacked again, what to do only. nil for a row in no stack.
 func (c *CrossModel) stackLines(r readmodel.DashRow, w int) []string {
-	s := r.Stack
+	return stackListLines(c.lang, r.Stack, w, stackListOpt{ci: true})
+}
+
+// stackListOpt is how stackListLines draws: ci with the checks' column (where there is
+// room), here with the word that marks the layer seen from, next what to do next when it
+// is not what stackNextText says ("" for that).
+type stackListOpt struct {
+	ci   bool
+	here string
+	next string
+}
+
+// stackListLines are the lines of stack s on w cells: the heading, the layers from the
+// top down, the trunk, then what to do next; of a change alone that is to be stacked
+// again, what to do only. nil for nil. The dashboard's preview and the overview (design-tui.md
+// 2.1・4 章) draw the same list.
+func stackListLines(l i18n.Lang, s *readmodel.Stack, w int, opt stackListOpt) []string {
 	if s == nil {
 		return nil
 	}
-	l := c.lang
 	var out []string
 	if s.Size >= 2 {
 		out = append(out, " "+rule(cut(stackHeadLine(l, s), max(w-6, 1)), w-1))
 		from := ""
-		if h := r.Layer(); h != nil {
-			from = h.Section
+		for _, x := range s.Layers {
+			if x.Here {
+				from = x.Section
+			}
 		}
 		states := make([]string, len(s.Layers))
 		sw := 0
@@ -466,9 +487,15 @@ func (c *CrossModel) stackLines(r readmodel.DashRow, w int) []string {
 				numW = max(numW, 1+len(itoa(x.Number)))
 			}
 		}
-		tw := w - 3 - numW - 1 - 1 - sw - 1 - ciW
-		ci := true
-		if tw < 12 {
+		hw := 0 // the room of the word after the layer seen from
+		if opt.here != "" {
+			hw = 2 + cellWidth(opt.here)
+		}
+		tw := w - 3 - numW - 1 - 1 - sw - 1 - ciW - hw
+		ci := opt.ci
+		if !ci {
+			tw += 1 + ciW
+		} else if tw < 12 {
 			ci = false
 			tw += 1 + ciW
 		}
@@ -486,8 +513,15 @@ func (c *CrossModel) stackLines(r readmodel.DashRow, w int) []string {
 				bar = stRowBar.Render(gl().Bar)
 			}
 			line := " " + bar + " " + fit(num, numW) + " " + fit(oneLine(x.Title), tw) + " " + padStyled(states[i], sw)
-			if m := dashCI(x.CI); ci && m != "" {
+			m := dashCI(x.CI)
+			if ci && m != "" {
 				line += " CI " + m
+			}
+			if x.Here && opt.here != "" {
+				if ci && m == "" {
+					line += strings.Repeat(" ", 1+ciW)
+				}
+				line += "  " + stHeader.Render(opt.here)
 			}
 			out = append(out, fitStyled(line, w))
 		}
@@ -495,7 +529,11 @@ func (c *CrossModel) stackLines(r readmodel.DashRow, w int) []string {
 			out = append(out, stDim.Render(" "+cut(strings.Repeat(" ", 2+numW+1)+oneLine(s.Trunk), w-1)))
 		}
 	}
-	if next := stackNextText(l, s); next != "" {
+	next := opt.next
+	if next == "" {
+		next = stackNextText(l, s)
+	}
+	if next != "" {
 		out = append(out, previewLine(tStackNextName.In(l), stThread.Render(next), w))
 	}
 	if len(out) > 0 {

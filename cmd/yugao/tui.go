@@ -190,6 +190,14 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	if refused != "" {
 		notes = append(notes, refused)
 	}
+	// [open] command (#395, openspec/changes/archive/2026-12-25-open-command design.md 5.1・7 章): the user's
+	// command the overview's O runs, one runner for every screen of this process. Why the
+	// setting is not used is one of the notes, and what O says.
+	openArgv, openRefused := wire.OpenCommand(ctx, dir, cfg, wire.WithEnv(e))
+	theme.open = openCommand(e, openArgv, openRefused)
+	if openRefused != "" {
+		notes = append(notes, openRefused)
+	}
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -286,6 +294,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		InputKeys:      theme.inputKeys,
 		Lane:           theme.lane,
 		Layout:         theme.layout,
+		OpenCommand:    theme.open,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -336,6 +345,9 @@ type screenOptions struct {
 	// autoMigrate: the view migrates the stores of an older yugao when it opens ([store]
 	// migrate = "auto", used; the first view only, tuiRun.show).
 	autoMigrate bool
+	// open is the user's command of [open] command (nil: not set): the same one for the
+	// dashboard and every repository's screen (tui_usercmd.go).
+	open *tui.OpenCommand
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -368,6 +380,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Lane:           theme.lane,
 		Watches:        cs.Watches,
 		AutoRequest:    cs.AutoRequest,
+		OpenCommand:    theme.open,
 	}
 	if theme.autoMigrate {
 		opt.AutoMigrate = autoMigrateFunc(cs, theme.lang)

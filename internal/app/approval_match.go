@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -45,10 +46,35 @@ func sameDraft(r review.GHReply, found bool, th review.ThreadID, c review.Change
 	if err != nil {
 		return "", false, err
 	}
-	if now != shown.String() {
+	if now != shown.String() || markersLeft(now) {
 		return "", false, nil
 	}
 	return now, true, nil
+}
+
+// errBodyMarkers is why a draft cannot go of which something still reads as a marker
+// after the markers were taken out (Issue #399).
+var errBodyMarkers = i18n.Errorf(tBodyMarkers)
+
+// markersLeft reports whether body, what a draft sends but its marker, still has
+// something that reads as a marker: a draft made so that taking the markers out leaves
+// one. Sending takes them out again (outbox.WithMarker), so what goes would not be the
+// body shown; its row says so (errBodyMarkers) instead of going, and sameDraft refuses it.
+func markersLeft(body string) bool { return outbox.StripMarkers(body) != body }
+
+// cannotGoAsShown is why body, what a draft sends but its marker, cannot go as the screen
+// shows it, nil when it can: too long, a character the screen drops, or a marker left.
+// The one rule of every screen's rows.
+func cannotGoAsShown(body string) error {
+	switch {
+	case outbox.CheckSent(body) != nil:
+		return outbox.ErrBodyTooLong
+	case !shownAsSent(body):
+		return errBodyUnshown
+	case markersLeft(body):
+		return errBodyMarkers
+	}
+	return nil
 }
 
 // errBodyUnshown is why a draft cannot go whose body the screen cannot show as it is sent

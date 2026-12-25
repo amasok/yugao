@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // maxChainLinks is the most links the way to config.toml may pass (design.md 6 章 の 1),
@@ -95,6 +96,57 @@ func checkStoreMigrate(cfg *settings.Config, path string, fi fs.FileInfo) {
 	chain, ok := checkedChain(path, fi)
 	if !ok {
 		refuse(tConfigChain)
+		return
+	}
+	cfg.ReadChain = chain
+}
+
+// openMarkShown is how much of a mark that is not known is shown.
+const openMarkShown = 40
+
+// checkOpenCommand keeps [open] command of cfg, read from path (the open file fi), when it
+// is of the form (settings.CheckOpenCommand) and on checkApproveProposal's conditions;
+// otherwise it is emptied and OpenCommandRefused says why (what is wrong with the form, with
+// no more of the settings than a mark that is not known, made safe and cut). An empty
+// command is not set. Called after checkMCPRepos (whose refusal empties the way).
+func checkOpenCommand(cfg *settings.Config, path string, fi fs.FileInfo) {
+	if len(cfg.Open.Command) == 0 {
+		cfg.Open.Command = nil
+		return
+	}
+	l := i18n.Default()
+	refuse := func(why string) { cfg.Open.Command, cfg.OpenCommandRefused = nil, why }
+	switch problem, mark := settings.CheckOpenCommand(cfg.Open.Command); problem {
+	case settings.OpenOK:
+	case settings.OpenTooMany:
+		refuse(tOpenTooMany.F(l, settings.MaxOpenArgs))
+		return
+	case settings.OpenTooLong:
+		refuse(tOpenTooLong.F(l, settings.MaxOpenArgBytes))
+		return
+	case settings.OpenControl:
+		refuse(tOpenControl.In(l))
+		return
+	case settings.OpenProgramMark:
+		refuse(tOpenProgramMark.In(l))
+		return
+	case settings.OpenUnknownMark:
+		refuse(tOpenUnknownMark.F(l, termsafe.Clip(termsafe.Visible(mark), openMarkShown)))
+		return
+	case settings.OpenNoTarget:
+		refuse(tOpenNoTarget.In(l))
+		return
+	default:
+		refuse(tOpenProgram.In(l))
+		return
+	}
+	if writableByOthers(fi) {
+		refuse(tConfigWritable.In(l))
+		return
+	}
+	chain, ok := checkedChain(path, fi)
+	if !ok {
+		refuse(tConfigChain.In(l))
 		return
 	}
 	cfg.ReadChain = chain

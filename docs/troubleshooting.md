@@ -199,7 +199,7 @@ agent が会話を見張っていないと、答えは来ません。パネル�
 | store の写し | `<リポジトリ>/.git/yugao/backups/yugao-v<版>-<時刻>-<乱数>.db` | store の形を移す前の写し |
 | 送り出しのロック | `<リポジトリ>/.git/yugao/send.lock` | 同時に 1 つのプロセスだけが送るため |
 | ほかの人の PR | ref `refs/yugao/pr/<番号>/` (`git for-each-ref refs/yugao/` で見る) | 取ってきた head と base、前の head (`keep/`) |
-| 設定 | `$XDG_CONFIG_HOME/yugao/config.toml` (ふつうは `~/.config/yugao/config.toml`) | `[ui] theme`・`[ui] editor`・`[review] reviewers`・`[review] send`・`[review] approve_proposal`・`[store] migrate`・`[merge] cleanup`・`[agent] auto_request` |
+| 設定 | `$XDG_CONFIG_HOME/yugao/config.toml` (ふつうは `~/.config/yugao/config.toml`) | `[ui] theme`・`[ui] editor`・`[review] reviewers`・`[review] send`・`[review] approve_proposal`・`[store] migrate`・`[open] command`・`[merge] cleanup`・`[agent] auto_request` |
 | 横断の画面の登録 | `$XDG_CONFIG_HOME/yugao/folders.toml` | フォルダと、直下のリポジトリの名前と `owner/name` |
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR の結び付きの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |
@@ -244,6 +244,18 @@ store の形を移したあとは、古い版の yugao では開けません。y
 - 「リリース版でないビルドです」: `go install` や `go build` で作った yugao では効きません。リリースのバイナリ (Homebrew・リリースのページのもの) を使います。
 - `config.toml` をほかの人が書ける・リポジトリの中にある・誤りがある: `chmod 600` にする、リポジトリの外に置く、誤りを直す。かっこの中にリポジトリの名前が出ているときは、その登録の場所を確かめられません (`R` でその行を見ます)。
 - 何も出ずに移らない行は、リポジトリの管理 (`R`) の行にわけがあります: 「bare は自動で移しません」「前に作った写し (版 n) があるので、自動では移しません」「自動で移せませんでした: …」。開く先を指して起動したとき (`yugao tui acme/api#42` など) は、その起動では移しません。
+
+### `O` が効かない・「[open] command を使いません」と出る
+
+概要の `O` ([自分のコマンドに PR を渡す](tui.md#自分のコマンドに-pr-を渡す-o)) は、設定 `[open] command` が効いているときだけ動きます。
+
+- 何も起きない: 設定がありません (`[open]` の `command` が無いか、空の配列)。概要 (タブ `1`) 以外の画面とダッシュボードの行でも効きません。設定を変えたあとは yugao を開き直します。
+- 「[open] command を使いません: …」: わけが続けて出ます。`config.toml` をほかの人が書ける・リポジトリの中にある (リンクの先も含む)・リンクをたどれない → `chmod 600` にする、リポジトリの外に置く。「{target} がありません」「知らない印 … があります」「1 つ目は PATH で探す名前か絶対パスにしてください」などは書き方の誤りです ([書き方](tui.md#自分のコマンドに-pr-を渡す-o))。「config.toml に誤りがあります」は、ほかの設定の誤りです。
+- 「まだ PR がありません」: PR を出す前の変更です。「PR のリポジトリ (owner/name) が分からないので動かせません」: リポジトリを登録していない (1 つのリポジトリの画面だけで開いた) か、登録に `owner/name` がありません。ダッシュボードから開きます。
+- 「… が見つかりません」: yugao を開いたときの `PATH` に、そのプログラムがありません。絶対パスで書くこともできます。
+- 「… を動かせませんでした (…): …」: 見つかったが動かせませんでした。わけが続けて出ます (実行の権限が無い、`PATH` の相対パスの場所で見つかった、など。相対パスの `PATH` で見つかるものは動かしません)。
+- 「… はまだ動いています。待つのをやめました」: 60 秒たっても終わりませんでした。コマンドは止めていないので、要らなければ自分で止めます。
+- 「… が失敗しました (終了コード n, …)」: コマンドが 0 以外で終わりました。続きは、コマンドが標準エラーに書いた 1 行目です。端末を渡さないので、画面を使う道具は動きません。
 
 ### 承認の鍵を作り直す
 

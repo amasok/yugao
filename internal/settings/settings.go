@@ -57,6 +57,14 @@ type Config struct {
 	// can be written by someone else or the way to it cannot be checked. Where the file is
 	// (not inside a repository) and the build are internal/wire's to check, with ReadChain.
 	StoreMigrateRefused string `toml:"-"`
+	// Open is [open]: the user's own command the overview's O runs (#395).
+	Open OpenConfig `toml:"open"`
+	// OpenCommandRefused says why [open] command is not used ("" when it is, or is not
+	// set): internal/config sets it, and empties Open.Command, when the command is not of
+	// the form, config.toml can be written by someone else or the way to it cannot be
+	// checked. Where the file is (not inside a repository) is internal/wire's to check, with
+	// ReadChain.
+	OpenCommandRefused string `toml:"-"`
 	// GitHub is [github]: what is read from GitHub besides the pull request itself (#387).
 	GitHub GitHubConfig `toml:"github"`
 	// Keys is [keys]: the keys of the TUI's inputs, by action (a key or a list of keys;
@@ -65,8 +73,8 @@ type Config struct {
 	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
 	// link's own place, a file's or a folder's) and the real file at the end, in order.
-	// Set only when [mcp] repos, [review] approve_proposal or [store] migrate is used: that
-	// it is set says nothing of which.
+	// Set only when [mcp] repos, [review] approve_proposal, [store] migrate or [open] command
+	// is used: that it is set says nothing of which.
 	ReadChain []string `toml:"-"`
 }
 

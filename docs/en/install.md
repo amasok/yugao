@@ -16,6 +16,14 @@ protocol = "ssh"   # https by default
 bare = true        # ghq get --bare (off by default)
 ```
 
+The setting that hands a pull request to your own command with `O` on the overview (optional; [Handing the pull request to your own command](tui.md#handing-the-pull-request-to-your-own-command-o)) goes in the same file. No shell is used, and `{target}` becomes `owner/name#number`.
+
+```toml
+# $XDG_CONFIG_HOME/yugao/config.toml
+[open]
+command = ["my-explain", "open", "{target}"]
+```
+
 ## Homebrew
 
 ```sh

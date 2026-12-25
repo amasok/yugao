@@ -24,6 +24,9 @@ var (
 		" tabs       1 overview  2 comments  3 diff  4 openspec  5 agent  gt/gT next/previous tab (a grey tab cannot be opened yet)  esc to the list")
 	tTabsHelpCopy = i18n.New("            y この変更の PR を写す (acme/api#52)  Y その URL を写す",
 		"            y copy the change's PR (acme/api#52)  Y copy its URL")
+	// tTabsHelpStack: J and K of a layer of a stack (stacked-prs design-tui.md 1 章).
+	tTabsHelpStack = i18n.New("            J/K 重なりの下・上の段へ (同じタブのまま。H で戻る)",
+		"            J/K layer below/above in the stack (same tab; H goes back)")
 
 	tOvDescription = i18n.New("PR の説明", "The PR's description")
 	tOvDescOf      = i18n.New("PR の説明 (%s が書いた)", "The PR's description (written by %s)")
