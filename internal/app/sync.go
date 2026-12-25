@@ -122,6 +122,12 @@ type Sync struct {
 	// followStops are the new bases that could not be fetched, not to be asked for again as
 	// they are (auto_follow.go).
 	followStops map[review.ChangeID]followStop
+	// ff moves a branch to GitHub's head with no one asked (WithHeadFollow; nil: none is),
+	// when followHead, the user's setting, says so; headStops are the heads found not to be
+	// followed as they are (follow_head.go).
+	ff         *FastForward
+	followHead bool
+	headStops  map[review.ChangeID]headStop
 }
 
 // NewSync makes the sync on store, git and the reader of GitHub, checking links with

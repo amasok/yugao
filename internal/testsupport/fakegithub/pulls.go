@@ -58,6 +58,7 @@ type Pulls struct {
 	requestsUnlisted bool              // a review request's answer leaves out reviewRequests
 	teamsDropped     bool              // a review request leaves the teams out
 	arts             *artifacts        // artifacts.go
+	defaultBranch    string            // SetDefaultBranch
 	heads            map[string]string // where a branch is (SetBranchHead)
 }
 

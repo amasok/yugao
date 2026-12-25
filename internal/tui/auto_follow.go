@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"maps"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -51,12 +53,20 @@ type followState struct {
 	send    bool           // a send waits for its end (Model.send)
 	bases   map[int64]bool // the records a screen to merge warned of
 	showAll bool           // the overview lists all of them
+
+	// heads are the changes the user touched, whose branch is to be brought to GitHub's
+	// head; stays, why it was not (follow_head.go).
+	heads map[string]bool
+	stays map[string]app.HeadFollowed
 }
 
-// followedMsg is the end of an alignment made by itself.
+// followedMsg is the end of an alignment made by itself, then of the moves of the branches
+// of the changes asked.
 type followedMsg struct {
-	got []app.AutoFollowed
-	err error
+	got   []app.AutoFollowed
+	asked []string
+	heads []app.HeadFollowed
+	err   error
 }
 
 // followDueFor puts change id, whose base moved, among those to follow (nil: it did not).
@@ -77,22 +87,36 @@ func (m *Model) followDueFor(id string, moved *readmodel.BaseMoved, synced bool)
 }
 
 // followCmd aligns what waits, once every sync ended and while the user is at no screen to
-// confirm, no question and no input: those wait till it is closed.
+// confirm, no question and no input: those wait till it is closed. The branches wait for a
+// key of the user's too, when the change was opened from outside (unlooked).
 func (m *Model) followCmd() tea.Cmd {
 	f := &m.gh.follow
-	if len(f.due) == 0 || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
-		m.opt.Now().Before(m.gh.paused) || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
+	paused := m.opt.Now().Before(m.gh.paused)
+	if paused {
+		clear(f.heads) // (once GitHub is read again, it is no longer the user who asked)
+	}
+	if len(f.due)+len(f.heads) == 0 || f.busy || m.opt.Sync == nil || m.peeking || len(m.gh.syncing) > 0 || m.inflight > 0 || m.sending ||
+		paused || m.stopped(stopsOutside) || m.approvalOpen(true) || m.restackOpen() || m.lateScr != nil {
 		return nil
 	}
-	var ids []string
-	for id := range f.due {
-		ids = append(ids, id)
+	ids, heads := slices.Collect(maps.Keys(f.due)), m.touched()
+	if len(ids)+len(heads) == 0 {
+		return nil
 	}
-	f.due, f.busy = map[string]bool{}, true
+	clear(f.due)
+	f.busy = true
 	s := m.opt.Sync
 	return m.track(func() tea.Msg {
-		got, err := s.AutoFollow(m.ctx, me, ids)
-		return followedMsg{got: got, err: err}
+		msg := followedMsg{asked: heads}
+		var berr, herr error
+		if len(ids) > 0 {
+			msg.got, berr = s.AutoFollow(m.ctx, me, ids)
+		}
+		if len(heads) > 0 { // (each looks at its base as it is by now)
+			msg.heads, herr = s.FollowHeads(m.ctx, me, heads)
+		}
+		msg.err = errors.Join(berr, herr)
+		return msg
 	})
 }
 
@@ -105,12 +129,15 @@ func (m *Model) gotFollowed(msg followedMsg) tea.Cmd {
 		f.send = false
 		send = m.startSend()
 	}
-	if len(msg.got) == 0 {
+	m.gotHeads(msg.asked, msg.heads)
+	if len(msg.got) == 0 && len(msg.heads) == 0 {
 		return send // (failed, the next sync tries again)
 	}
 	if !m.isErr {
-		m.setStatus(followWords(m.lang, msg.got))
+		m.setStatus(followedWords(m.lang, msg.got, msg.heads))
 	}
+	m.openHalf(msg.heads)
+	m.gh.headKey = "" // (the branch here may have moved)
 	return tea.Batch(m.reload(), send)
 }
 
@@ -156,12 +183,15 @@ func (m *Model) followRows() (rows []readmodel.AutoFollow, more bool) {
 	if m.ov == nil || !listsThreads(m.ov) {
 		return nil, false
 	}
-	for _, f := range m.ov.Followed {
-		if f.Kind == string(review.FollowBase) {
-			rows = append(rows, f)
-		}
+	return m.ov.Followed, len(m.ov.Followed) > followedShown
+}
+
+// followRow is one record in words.
+func followRow(l i18n.Lang, f readmodel.AutoFollow) string {
+	if f.Kind == string(review.FollowHead) {
+		return tFollowHead.N(l, f.Commits, shortOID(f.From.String()), shortOID(f.To.String()), f.Commits)
 	}
-	return rows, len(rows) > followedShown
+	return tFollowBase.F(l, oneLine(f.From), oneLine(f.To))
 }
 
 // overviewRows is how many rows of the overview's lists j and k go through: the threads,
@@ -192,7 +222,7 @@ func (m *Model) followLines(w int) (out []string, last string) {
 	}
 	out = append(out, rule(tFollowRule.In(l), w))
 	for _, f := range shown {
-		out = append(out, cut("   "+tFollowBase.F(l, oneLine(f.From), oneLine(f.To))+"  "+stDim.Render(ago(l, now, f.At)), w))
+		out = append(out, cut("   "+followRow(l, f)+"  "+stDim.Render(ago(l, now, f.At)), w))
 	}
 	return out, last
 }

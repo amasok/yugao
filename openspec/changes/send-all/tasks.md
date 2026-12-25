@@ -107,12 +107,12 @@
 
 ## 9b. Update branch に手元を追従させる (design-follow.md 3・7 章。中〜大。9a のあと)
 
-- [ ] 9b.1 `internal/gitrepo`: 一時のリポジトリに head も取ってくる。`base を取り込んだ merge だけ` の判定。追跡の ref を早送りだけで進める
-- [ ] 9b.2 `internal/app/fastforward.go`: 自動の早送りの口 (3.1 の条件をロックの中で確かめ直す)。`git status` を新しいファイルも見る形で
-- [ ] 9b.3 `internal/config`: `[github] follow_branch`
-- [ ] 9b.4 `internal/tui`: 変更を開いた・`ctrl+r` のときだけ動かす。一言・動かせないときの案内・`@` の下書き・終わるときに待つ (`FastForward.Stop`)
-- [ ] 9b.5 テスト: design-follow.md 8 章の残り。文書 (`docs/tui.md`・`docs/github.md`・手引き) と英語版、ADR 0110 の 1・5
-- [ ] 9b.6 この段だけのセキュリティのレビュー (作業中のものを失わないか・リポジトリの中のコマンドが動かないか・知らないコミットが入らないか)
+- [x] 9b.1 `internal/gitrepo`: 一時のリポジトリに head も取ってくる。`base を取り込んだ merge だけ` の判定。追跡の ref を早送りだけで進める
+- [x] 9b.2 `internal/app/fastforward.go`: 自動の早送りの口 (3.1 の条件をロックの中で確かめ直す)。`git status` を新しいファイルも見る形で
+- [x] 9b.3 `internal/config`: `[github] follow_branch`
+- [x] 9b.4 `internal/tui`: 変更を開いた・`ctrl+r` のときだけ動かす。一言・動かせないときの案内・`@` の下書き・終わるときに待つ (`FastForward.Stop`)
+- [x] 9b.5 テスト: design-follow.md 8 章の残り。文書 (`docs/tui.md`・`docs/github.md`・手引き) と英語版、ADR 0110 の 1・5
+- [x] 9b.6 この段だけのセキュリティのレビュー (作業中のものを失わないか・リポジトリの中のコマンドが動かないか・知らないコミットが入らないか)
 
 終わり: きれいな手元は、変更を開くだけで GitHub に追いつく。作業中の手元は動かない。
 

@@ -66,7 +66,6 @@ func (r *Repo) FetchBase(ctx context.Context, req outbox.BaseFetchRequest) error
 	if r.LocalBase(ctx, req.Remote) {
 		return fmt.Errorf("%w: the repository keeps no remote-tracking branches", ErrInvalid)
 	}
-	ref := "refs/remotes/" + req.Remote + "/" + req.Branch
 	runs, err := r.PRFetchRuns(ctx)
 	if err != nil {
 		return err
@@ -81,16 +80,9 @@ func (r *Repo) FetchBase(ctx context.Context, req outbox.BaseFetchRequest) error
 	if err := r.checkStore(); err != nil {
 		return stop(outbox.FFUnsafeWorktree, err.Error())
 	}
-	if err := r.plainRefPath(ref); err != nil {
-		return stop(outbox.FFUnsafeWorktree, err.Error())
-	}
-	// A ref that names another (as origin/HEAD does) is not written through.
-	if _, err := r.git(ctx, "symbolic-ref", "-q", ref); err == nil {
-		return stop(outbox.FFUnsafeWorktree, "the remote-tracking branch names another ref")
-	}
-	old, err := r.revParse(ctx, ref)
+	ref, old, err := r.trackingRef(ctx, req.Remote, req.Branch)
 	if err != nil {
-		old = "" // none (update-ref below refuses one that is there)
+		return err
 	}
 	f, done, err := r.newTempRun(prTempPrefix)
 	if err != nil {

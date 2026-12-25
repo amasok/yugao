@@ -70,6 +70,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		// Aligning a base in the TUI (#367): the browser approves with its passkey's proof only.
 		"ApproveAlignBase":  func() error { _, err := pb.ApproveAlignBase(ctx, by, readmodel.AlignBasePreview{}); return err },
 		"AutoFollow":        func() error { _, err := sy.AutoFollow(ctx, by, []string{"c"}); return err },
+		"FollowHeads":       func() error { _, err := sy.FollowHeads(ctx, by, []string{"c"}); return err },
 		"LinkPR":            func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
 		"StartCandidates":   func() error { _, err := sy.StartCandidates(ctx, by); return err },
 		"StartFromPR":       func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },

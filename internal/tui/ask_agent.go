@@ -185,9 +185,10 @@ type askView struct {
 	ths    []askThread
 	cur    int
 	ta     textarea.Model
-	busy   bool // the request is on its way
-	cut    int  // the threads left out past review.MaxRequestThreads
-	noPR   bool // filled before the pull request
+	busy   bool   // the request is on its way
+	cut    int    // the threads left out past review.MaxRequestThreads
+	noPR   bool   // filled before the pull request
+	made   string // the note yugao wrote, for a request in one line ("": none)
 	// notIgnored: .worktrees/ is not ignored by the repository (read once a fix is picked,
 	// ignoreRead then).
 	notIgnored, ignoreRead, ignoreAsked bool
@@ -208,6 +209,14 @@ type askIgnoredMsg struct {
 // pick makes kind the request's kind: a fix reads once whether .worktrees/ is ignored.
 func (v *askView) pick(m *Model, kind review.RequestKind) tea.Cmd {
 	v.kind = kind
+	// The note yugao wrote goes with its own kind, unless the user changed it.
+	switch note := v.ta.Value(); {
+	case v.made == "":
+	case kind == review.RequestAsk && note == "":
+		v.ta.SetValue(v.made)
+	case kind != review.RequestAsk && note == v.made:
+		v.ta.SetValue("")
+	}
 	if v.field == askThreads && !kind.TakesThreads() {
 		v.field = askKinds
 	}
@@ -270,6 +279,12 @@ func (v *askView) fill(m *Model) {
 		return
 	}
 	v.kind, v.noPR = review.RequestReply, askNoPR(m.ov)
+	if v.want == "" && !askNoPR(m.ov) && !isTheirs(m.ov.BoardItem) && m.headApart() && v.ta.Value() == "" {
+		// Diverged from GitHub's: stacking it again is what there is to ask first
+		// (openspec/changes/send-all design-follow.md 3.4). It is the user who asks.
+		v.want, v.made = review.RequestAsk, tAskStackAgain.F(m.lang, shortOID(m.ov.PR.GitHubHeadOID))
+		v.ta.SetValue(v.made)
+	}
 	switch {
 	case askNoPR(m.ov):
 		v.kind = review.RequestAsk
