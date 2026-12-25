@@ -443,9 +443,6 @@ func (v *restackView) note(l i18n.Lang) string {
 	b.WriteString(tRestackNote.In(l))
 	b.WriteString("\n\n")
 	for _, c := range r.Commands {
-		if c == r.Push {
-			continue
-		}
 		b.WriteString(c + "\n")
 	}
 	if r.Push != "" {

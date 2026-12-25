@@ -13,8 +13,9 @@
 
 ## 決めたこと
 
-1. **GitHub への読み書きは GraphQL が中心で、GraphQL に無いものだけ REST を使う**。asagao の `internal/github` の client (固定のクエリ・変数・上限・エラーの型・Date ヘッダーの時刻) を持ってきて、yugao のクエリを足す。REST を使うのは次の 3 つだけで、送り先は GraphQL と同じホスト (`api.github.com`)、トークン・リダイレクトを追わないこと・応答の上限・エラーの型も GraphQL と同じにする (`internal/github/rest.go`)。REST の口を足すときは、ここに書き足す。
+1. **GitHub への読み書きは GraphQL が中心で、GraphQL に無いものだけ REST を使う**。asagao の `internal/github` の client (固定のクエリ・変数・上限・エラーの型・Date ヘッダーの時刻) を持ってきて、yugao のクエリを足す。REST を使うのは次の 4 つだけで、送り先は GraphQL と同じホスト (`api.github.com`)、トークン・リダイレクトを追わないこと・応答の上限・エラーの型も GraphQL と同じにする (`internal/github/rest.go`)。REST の口を足すときは、ここに書き足す。
    - PR の artifacts の読み: `GET /repos/{owner}/{repo}/pulls/{番号}/artifacts` (#387、`openspec/changes/archive/2026-12-25-pr-artifacts/`)。
+   - PR の artifact を付ける・置き換える (#387、同じ設計): `PUT /repos/{owner}/{repo}/pulls/{番号}/artifacts/{名前}` (`internal/github/artifact_put.go`)。送るのは、承認した本文・種類 (`type`)・結ぶコミット (`commit_oid`) だけ。
    - GitHub の stack の merge (#368、`openspec/changes/archive/2026-12-25-stacked-prs/design-github.md`): 頼むのは `PUT /repos/{owner}/{repo}/pulls/{番号}/merge-async`、結果を見るのは `GET …/merge-async/{uuid}` (`internal/github/merge_async.go`)。stack の PR は GraphQL の `mergePullRequest` では merge できない。段の並びと head は GraphQL (`stack { entries }`) で読む。`PUT` には、いちばん上に入れる段の head (`sha`) と `merge_action: direct_merge` を必ず付け、`bypass_rules` は必ず false にする (保護のルールを飛ばさない)。既にある依頼 (409) は、head・方法・`merge_action` が同じで `bypass_rules` が true でないとき (欄が無ければ、GitHub の既定の false) だけ引き継ぐ。`uuid` は形を確かめてからパスに入れる。
    - GitHub の stack を作る・足す (#368、同じ設計の 4 章): `POST /repos/{owner}/{repo}/stacks` と `POST …/stacks/{番号}/add` (`internal/github/stacks.go`)。どちらも body は `pull_requests` (PR の番号。下から順)。いまの stack の並びは REST では読まず、GraphQL (`stack { entries }`) で読む。
 2. **トークンは `gh auth token` から借りる**。保存しない。`gh` がないとき・ログインしていないときは、PR を出す画面で案内する (流れ 1 のローカルの往復はトークンなしで使える)。設定でトークンを保存する方式 (asagao の `store`) は、要る人が出てから足す。
@@ -35,6 +36,7 @@
    | 2 | merge | `mergePullRequest` (`expectedHeadOid`) | PR の状態を読み直す。head が違えば GitHub が断る |
    | 2 | GitHub の stack の merge | (REST) `PUT …/merge-async` (`sha`) | 全部の段の PR を読み直す。merge 済みなら頼まない。頼んだあとは `uuid` で結果を見る (操作は `waiting`)。404 (24 時間たった) なら PR の状態で決める |
    | 2 | GitHub の stack を作る・足す | (REST) `POST …/stacks`・`POST …/stacks/{番号}/add` | 頼む前と応答が切れたあとに、PR の stack の並びを読む。もう並びどおりなら頼まない。409 は間を空けて 1 回だけ頼み直す |
+   | 2 | PR の artifact を付ける・置き換える | (REST) `PUT …/artifacts/{名前}` | 送る直前と応答が切れたあとに、自分の artifacts を読み直す。承認した本文がもうあれば送らない。置き換える相手が承認のときと違えば保留 |
    | 3 | レビューの作成と提出 | `addPullRequestReview` (`event` 付き) | viewer のレビューのうち、本文の末尾の印を持つものを探す |
    | 3 段 1 | 下書きのレビューを探す・作る | `addPullRequestReview` (`event` なし) | viewer の pending review を読み直し、あれば作らない |
    | 3 段 1 | 下書きのレビューへの返信 | `addPullRequestReviewThreadReply` (`pullRequestReviewId`) | スレッドの viewer のコメント (pending を含む) の印 |

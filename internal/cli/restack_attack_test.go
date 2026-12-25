@@ -26,7 +26,7 @@ func TestAttackRestackCommentLinesAreInert(t *testing.T) {
 			Command: "git rebase --onto " + q(onto) + " " + q(under) + " " + q(head)}},
 		Push: "git push 'origin' " + q(head),
 	}
-	r.Commands = []string{r.Steps[0].Command, r.Push}
+	r.Commands = []string{r.Steps[0].Command}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		var b bytes.Buffer
 		writeRestack(&b, l, r)

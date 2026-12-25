@@ -275,8 +275,8 @@ func (q *Query) restackCommands(ctx context.Context, out *readmodel.Restack, pla
 			names += " " + shQuote(ref+":"+ref)
 		}
 		if names != "" {
+			// (Not one of Commands: the user pushes, once the rebased layers are looked at.)
 			out.Push = "git push" + leases + " " + shQuote(remote) + names
-			cmds = append(cmds, out.Push)
 		}
 	}
 	out.Commands = cmds

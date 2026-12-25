@@ -48,7 +48,6 @@ func (q *fakeQuery) Restack(_ context.Context, viewer actor.Actor, ref string) (
 		names += " 'refs/heads/" + l.Head.String() + ":refs/heads/" + l.Head.String() + "'"
 	}
 	r.Push = "git push" + leases + " 'origin'" + names
-	r.Commands = append(r.Commands, r.Push)
 	if first := s.Restack.Layers[0]; first.Position > 1 {
 		lo := stackLayerAt(s, first.Position-1)
 		r.Lower = &readmodel.RestackLower{Position: lo.Position, Number: lo.Number, Head: lo.Head, From: first.UnderOID, To: stackOID("a")}
