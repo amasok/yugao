@@ -15,7 +15,7 @@ The CLI has no command to run the command of the user's setting `[open] command`
 | `yugao review start` | Start a review of a branch (head defaults to the current branch; `--title`, `--body`). `base_candidates` of `--json` are the near branches it may be based on ("review base" below). `--pr` (someone else's PR) is refused with "fetching from GitHub is done in the TUI or with MCP" (the CLI runs in the sandbox and cannot reach GitHub) |
 | `yugao review list` | List this repository's changes |
 | `yugao review show [<change>]` | The change's overview, and what to do next |
-| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below). Refused while the title or body has an unresolved thread (put a rewrite on it) |
+| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--stack add\|new\|none\|clear] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below). Refused while the title or body has an unresolved thread (put a rewrite on it). Before the PR, `--stack` also proposes GitHub's stack (see "[review describe --stack](#review-describe---stack-before-the-pr)" below) |
 | `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of what to send (the TUI's `S`, `yugao web`), and `APPROVE` only when the user allowed it in their own settings ([`approve_proposal`](tui.md#taking-an-agents-approve-proposal-approve_proposal)). Either way the user approves. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
 | `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on what to send (`S`) in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review restack [<change>]` | When a layer of a stack of pull requests is to be stacked again, print why, the layers and the commands to run (`git fetch`, `git rebase`; `git push` is held back by a `#` at the start of its line). It only reads: yugao runs no rebase and no push (see `restack` under "stack" below) |
@@ -24,6 +24,20 @@ The CLI has no command to run the command of the user's setting `[open] command`
 | `yugao review request [<change>]` | Done fixing; ask the user to review (on the agent's turn; also once after the turn came back by itself with every thread answered, as that round's summary. When new feedback was handed over meanwhile, it is taken as the summary of the round before and it stays the agent's turn) |
 | `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments. When the user asks the agents something while it waits, it ends with `status: "request"` (exit code 0; `--json`'s `requests` counts the requests waiting) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | Print the text to ask an agent (the question and the material). Does not run an agent ("review ask" below) |
+
+### review describe --stack (before the PR)
+
+On a change of your own before its PR, this puts a **proposal** of what becomes of GitHub's stack. Choose what to stack on first, with `yugao review base --set <the branch below>`.
+
+```sh
+yugao review base feat/b --set feat/a
+yugao review describe feat/b --stack new
+```
+
+- The four values are `add` (add to the stack the PR below is in), `new` (make a new stack with the PR below), `none` (no stack) and `clear` (take the proposal away).
+- Nothing is sent to GitHub. It is only the initial check on the user's approval screen, and the user decides.
+- With `--title` or `--body`, all of them are written or none is. It cannot be used with `--discard` (exit code 2).
+- The proposal there is now is `proposed_stack` in `review show --json` and `review describe --json`. When it is refused, and when it is not used, are the same as in MCP ([mcp.md](mcp.md#proposing-what-to-stack-on)).
 
 ### review describe (after a PR is opened)
 
@@ -34,7 +48,7 @@ the proposal of the rewrite is put (acme/api, body). Nothing is sent to GitHub y
 It is sent when the user approves it with E in the TUI or in yugao web.
 ```
 
-- Only the fields given are replaced; a field back to GitHub's is taken out of the proposal. `--discard` takes the proposal away (not with `--title` or `--body`: exit code 2).
+- Only the fields given are replaced; a field back to GitHub's is taken out of the proposal. `--discard` takes the proposal away (not with `--title`, `--body` or `--stack`: exit code 2).
 - A proposal the user wrote in the TUI can be neither replaced nor taken away. Refused on someone else's PR (exit code 1).
 - `review show --json`'s `commits[]` have `oid`, `subject` and `at` (when it was committed: the committer's time, in UTC; left out when it does not read or is ahead of now).
 - `review show --json`'s `pr` has GitHub's `title`, `body` (without yugao's markers), `markers`, `read_at`, `external` and `body_truncated`, and above it `pr_edit` (the current proposal).

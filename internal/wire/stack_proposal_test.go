@@ -218,6 +218,10 @@ func TestStackProposalAfterTheList(t *testing.T) {
 		if then != "" {
 			f.ask(t, 2, then)
 		}
+		// (what the row is told by is the stack alone: the user's own pick of it stays)
+		if was, now := stackRow(l), stackRow(f.listOf(t, 2)); was.Digest != now.Digest {
+			t.Errorf("%q: the digest is of the proposal: %s, %s", then, was.Digest, now.Digest)
+		}
 		f.yes(t, l)
 		if o := f.opOf(t, 2); o.State != "pending" || o.Kind != "publish_stack" {
 			t.Errorf("%q: op = %+v", then, o)
