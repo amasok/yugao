@@ -260,7 +260,7 @@ func (ms *mergeView) upperLines(l i18n.Lang, w int) []string {
 	out := []string{rule(tMergeLeft.In(l), w), cut("   #"+itoa(up.Number)+" "+oneLine(up.Title), w)}
 	for _, s := range []string{tMergeUpperStays.F(l, up.Number), tMergeUpperKeeps.F(l, up.Number, oneLine(ms.pv.Head)),
 		tMergeUpperBase.F(l, up.Number, oneLine(ms.pv.Base))} {
-		out = append(out, wrap(s, "   ", w)...)
+		out = append(out, foldWords(s, "   ", w)...)
 	}
 	return out
 }
@@ -402,13 +402,7 @@ func (ms *mergeView) stackRight(l i18n.Lang, w int) []string {
 	pv := ms.pv
 	in, stay := ms.layers()
 	out := []string{rule(tMergeLeft.In(l), w)}
-	mark := strings.TrimSuffix(tCleanNote.In(l), " %s")
-	say := func(s string) {
-		// (the mark stays with the words after it: Japanese breaks at a space only)
-		for _, x := range wrap(strings.Replace(s, mark+" ", mark+"\u00a0", 1), " ", w) {
-			out = append(out, strings.ReplaceAll(x, "\u00a0", " "))
-		}
-	}
+	say := func(s string) { out = append(out, foldWords(s, " ", w)...) }
 	if len(stay) == 0 {
 		say(stDim.Render(tMergeLeftNone.In(l)))
 	} else {

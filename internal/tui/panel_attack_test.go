@@ -415,11 +415,12 @@ func TestDashAttackPanelsBottomOnScreen(t *testing.T) {
 						t.Errorf("ascii=%v h=%d preview=%v sec %s: %d bottom lines:\n%s", ascii, h, prev, sec, bottoms, plain)
 					}
 					// The legend is the table panel's last line: not cut off by the frame's height.
-					legend := tDashLegend
+					// (The short one where the whole does not fit: dash_legend.go.)
+					legend, short := tDashLegend, tShortNew
 					if sec == "3" {
-						legend = tLocalLegend
+						legend, short = tLocalLegend, tShortPlan
 					}
-					if lg := string([]rune(legend.In(c.lang))[:5]); !strings.Contains(plain, lg) {
+					if lg := string([]rune(legend.In(c.lang))[:5]); !strings.Contains(plain, lg) && !strings.Contains(plain, " "+short.In(c.lang)+" ") {
 						t.Errorf("ascii=%v h=%d preview=%v sec %s: the legend %q is not on the screen:\n%s", ascii, h, prev, sec, lg, plain)
 					}
 					if len(lines) > h {

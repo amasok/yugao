@@ -116,14 +116,15 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## diff
 
-`yugao diff [<change>] [--range all|since_review|sent|thread] [--thread <id>] [--path P]`
+`yugao diff [<change>] [--range all|since_review|sent|thread|trunk] [--thread <id>] [--path P]`
 
 - `all`: merge-base から head まで (既定)
 - `since_review`: ユーザーが前回見た head から
 - `sent`: 最後に GitHub に送った head から (PR を出したか、返信を送ったことのある自分の PR だけ。まだ送っていなければエラー)。その head が今の head の履歴になければ (履歴を書き換えた)、全体の差分を出して `note` にそう書きます
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
+- `trunk`: PR の重なりの段で、いちばん下の段の始まりから head まで (下の段の分も入る)。下の段の始まりが head の履歴に無いとき (積み直しが要るとき) は、その上の段から。重なっていなければ `all` と同じ
 
-`--json` の `since_review`・`sent`・`thread` (修正コミット) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid`・`subject`) が付きます。範囲の新しい 200 コミットより前にだけ変わったファイル、マージのコミットだけで変わったファイル (衝突の解決など)、読めなかったときは付きません。`all` と、ほかの人の PR のスレッドの差分には付きません。
+`--json` の `since_review`・`sent`・`thread` (修正コミット)・`trunk` のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid`・`subject`) が付きます。範囲の新しい 200 コミットより前にだけ変わったファイル、マージのコミットだけで変わったファイル (衝突の解決など)、読めなかったときは付きません。`all` と、ほかの人の PR のスレッドの差分には付きません。`trunk` のファイルには、そのコミットの段 `layer` (1 がいちばん下。段がずれていて分からないときは無い) も付き、入っている段のいちばん下が `from_layer` に出ます。
 
 `--json` の `all` のファイルには、ユーザーが TUI の差分で付けた目印 `seen` が付きます (`seen` 見た・`changed` 見たあとにそのファイルの差分が変わった。無ければ見ていない)。ユーザーが読み進めるための目印で、承認ではありません。エージェントは読むだけで、付けられません。
 
