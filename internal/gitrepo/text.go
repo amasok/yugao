@@ -49,6 +49,11 @@ var (
 	tNoCommit      = i18n.New("コミット %s がありません (短いときは、ほかのものと区別できる長さにしてください)", "there is no commit %s (if it is short, make it long enough to tell it from others)")
 	tUnreadableLog = i18n.New("コミットのメッセージを読めません (NUL を含むコミットがあります)", "cannot read the commit messages (a commit has a NUL)")
 
+	// repo.go, CheckBase. When only the folder differs, the list's spelling may be that of
+	// another branch's folder, so it is not said to be the name.
+	tBaseCase       = i18n.New("base のブランチ %s がありません。大文字と小文字だけが違う %s があります。その名前で指定してください", "there is no base branch %s, but there is %s, which differs only in case: name that one")
+	tBaseFolderCase = i18n.New("base のブランチ %s がありません。手元の git の一覧では %s です (フォルダの大文字と小文字だけが違います)。リモートの名前がこれと違うときは、git pack-refs --all のあとに git fetch --prune をすると、一覧がリモートの名前になります", "there is no base branch %s: git lists it here as %s, its folder in another case. If the remote's name is not that one, git pack-refs --all and then git fetch --prune make the list the remote's")
+
 	// diff.go
 	tDiffNoPath     = i18n.New("差分を読めません: ファイルのパスが分かりません", "cannot read the diff: a file's path is not known")
 	tDiffHunkLine   = i18n.New("差分を読めません: hunk の中の行 %q", "cannot read the diff: the line %q in a hunk")

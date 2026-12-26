@@ -3,8 +3,10 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -275,6 +277,61 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 		return "", i18n.Errorf(tMergeBaseOID)
 	}
 	return oid, nil
+}
+
+// CheckBase is nil when git lists base, in just this spelling, where MergeBase reads it.
+// On a file system that ignores case MergeBase finds a branch under another spelling too:
+// a base someone names is checked here before it is recorded, as the layers are joined by
+// the names of their branches (#416). When only the case differs, the error names the
+// branch there is. base must have passed CheckBranch.
+//
+// It is not for a base recorded already, nor for one GitHub names: where branches of
+// Dir/ and dir/ share a folder of loose refs, git lists both under one spelling, and
+// GitHub's is the right one.
+func (r *Repo) CheckBase(ctx context.Context, remote, base string) error {
+	prefixes := []string{"refs/heads/"}
+	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
+		prefixes = []string{"refs/remotes/" + remote + "/", "refs/heads/"}
+	}
+	// No name that passed CheckBranch has a character of a pattern. git matches whole
+	// parts of a path, so refs under base/ may be listed too.
+	list := func(opts ...string) ([]string, error) {
+		args := append([]string{"for-each-ref", "--format=%(refname)"}, opts...)
+		args = append(args, "--")
+		for _, p := range prefixes {
+			args = append(args, p+base)
+		}
+		out, err := r.git(ctx, args...)
+		return strings.Split(out, "\n"), err
+	}
+	refs, err := list()
+	if err != nil {
+		return err
+	}
+	for _, p := range prefixes {
+		if slices.Contains(refs, p+base) {
+			return nil
+		}
+	}
+	if refs, err = list("--ignore-case"); err != nil {
+		return err
+	}
+	for _, p := range prefixes {
+		for _, ref := range refs { // sorted by git
+			name, ok := strings.CutPrefix(ref, p)
+			if !ok || !strings.EqualFold(name, base) {
+				continue
+			}
+			if r.CheckBranch(ctx, name) != nil {
+				break // not a name to show
+			}
+			if path.Base(name) == path.Base(base) {
+				return i18n.Errorf(tBaseFolderCase, base, name)
+			}
+			return i18n.Errorf(tBaseCase, base, name)
+		}
+	}
+	return i18n.Errorf(tNoBaseBranch, base)
 }
 
 // Identity is the GitHub repository (owner, name) the remote's URL points at, or "", ""

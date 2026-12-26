@@ -49,6 +49,9 @@ type Git interface {
 	BranchOID(ctx context.Context, name string) (string, error)
 	DefaultRemote(ctx context.Context) (string, error)
 	DefaultBranch(ctx context.Context, remote string) string
+	// CheckBase refuses a base someone names in another case than its branch. MergeBase
+	// may find that branch all the same (a base recorded so before is still read).
+	CheckBase(ctx context.Context, remote, base string) error
 	MergeBase(ctx context.Context, remote, base, headOID string) (string, error)
 	Identity(ctx context.Context, remote string) (owner, name string)
 	Diff(ctx context.Context, base, head string) ([]anchor.File, error)
