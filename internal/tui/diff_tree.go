@@ -360,7 +360,7 @@ func (m *Model) diffPanelTitle(w int) string {
 	}
 	if m.seenShown() {
 		// How many are left where no tree says it, and whether this one is seen: before the
-		// commit, and the path cut for them (openspec/changes/diff-reading design.md 2 章).
+		// commit, and the path cut for them (openspec/changes/archive/2026-12-26-diff-reading design.md 2 章).
 		if _, left, _ := m.seenCount(); left > 0 && m.dview.treeW == 0 {
 			tail += tSep.In(m.lang) + tPanelLeft.F(m.lang, left)
 		}

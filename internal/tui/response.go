@@ -298,9 +298,9 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 }
 
 // originLines are the code above the review: the lines at the commit the thread was made
-// on, each a fix here changed marked (design.md 5.3).
-func (rv *responseView) originLines(lang i18n.Lang, w int) []string {
-	o := rv.origin
+// on (path there), each a fix here changed marked (design.md 5.3).
+func (rv *responseView) originLines(m *Model, path termsafe.Text, w int) []string {
+	o, lang := rv.origin, m.lang
 	if o == nil {
 		return []string{stDim.Render(tRespOriginReading.In(lang))}
 	}
@@ -311,10 +311,21 @@ func (rv *responseView) originLines(lang i18n.Lang, w int) []string {
 	changed := tRespChangedLine.In(lang)
 	cw := cellWidth(changed)
 	var out []string
-	for _, l := range o.Lines {
+	look, spans := m.look(), m.linesCode(path, o.Lines)
+	for i, l := range o.Lines {
 		mark := "  "
 		if l.Target {
 			mark = gl().Bar + " "
+		}
+		if look != nil {
+			tail, room := "", w-2-cellWidth(mark)
+			if l.Changed {
+				tail, room = "  "+stWarn.Render(changed), room-cw-2
+			}
+			if room > 0 {
+				out = append(out, " "+mark+look.origin(l, " ", spans.at(0, i), room)+tail)
+				continue
+			}
 		}
 		text := mark + fmtNum(l.N) + " " + expandTabs(l.Text)
 		if l.Changed {
@@ -716,7 +727,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int) []strin
 	l := m.lang
 	head(secReview, tRespSecReview.In(l))
 	if !conv && th.Anchor != nil {
-		out = append(out, rv.originLines(l, w)...)
+		out = append(out, rv.originLines(m, th.Anchor.Path, w)...)
 	}
 	// Each comment in a frame as on the comments' tab and the thread screen (#204, #206):
 	// its heading (who, their kind, the comment's kind, how long ago, new) in the top border.
@@ -872,7 +883,7 @@ func (rv *responseView) touchedLines(m *Model, th readmodel.Thread, w int) []str
 	if n := t.Diff.Note; n != "" {
 		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
-	body, more := diffLines(t.Diff.Files, w, 0, maxSinceBytes)
+	body, more := diffLines(t.Diff.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("touched|"+key, t.Diff.Files, 0, maxSinceBytes))
 	out = append(out, body...)
 	if more {
 		out = append(out, stDim.Render(tFixMore.In(m.lang)))
@@ -896,7 +907,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	if n := rv.fix.Note; n != "" {
 		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
-	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
+	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("fix|"+key, rv.fix.Files, 0, maxSinceBytes))
 	out = append(out, body...)
 	if more {
 		out = append(out, stDim.Render(tRespCut64.In(m.lang)))
@@ -915,7 +926,7 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
-	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0)
+	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0, m.look(), m.codeFiles("fix|"+key, rv.fix.Files, maxFixLines, 0))
 	if more {
 		out = append(out, stDim.Render(tRespCutLines.F(m.lang, maxFixLines)))
 	}
@@ -926,22 +937,27 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 }
 
 // diffLines are files' diff as the response screen shows it, up to maxLines lines and
-// maxBytes bytes of their text (0: no bound); more: some were left out.
-func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string, bool) {
+// maxBytes bytes of their text (0: no bound); more: some were left out. look (nil: none)
+// draws the code, code(i) its colours in files[i].
+func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int, look *codeLook, code func(i int) codeSpans) ([]string, bool) {
 	var out []string
 	more, size := false, 0
 	full := func(text termsafe.Text) bool {
 		size += len(text)
 		return (maxLines > 0 && len(out) >= maxLines) || (maxBytes > 0 && size > maxBytes)
 	}
-	for _, f := range files {
+	for fi, f := range files {
 		if full(f.Path) {
 			more = true
 			break
 		}
 		out = append(out, stHeader.Render(cut("  "+oneLine(f.Path), w-1)))
-		for _, h := range f.Hunks {
-			for _, l := range h.Lines {
+		var spans codeSpans
+		if look != nil {
+			spans = code(fi)
+		}
+		for hi, h := range f.Hunks {
+			for li, l := range h.Lines {
 				if full(l.Text) {
 					more = true
 					break
@@ -952,6 +968,10 @@ func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string,
 					sign = "+"
 				case "del":
 					sign, num = "-", fmtNum(l.Old)+"      "
+				}
+				if look != nil {
+					out = append(out, look.line(l.Kind, "  "+num+" ", sign+" ", l.Text, spans.at(hi, li), w-1))
+					continue
 				}
 				text := cut("  "+num+" "+sign+" "+expandTabs(l.Text), w-1)
 				switch l.Kind {

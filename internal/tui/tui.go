@@ -657,6 +657,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cc := m.codeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
+	if cc := m.codePieceCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
 	if sc := m.spaceCmd(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
@@ -830,6 +833,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case codeSpansMsg:
 		m.gotCodeSpans(msg)
+		return m, nil
+	case codePiecesMsg:
+		m.gotCodePieces(msg)
 		return m, nil
 	case spaceMsg:
 		return m, m.gotSpaces(msg)

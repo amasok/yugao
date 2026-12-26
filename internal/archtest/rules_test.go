@@ -114,7 +114,7 @@ var layers = map[string]layer{
 	"internal/chromehost": layerEntry,
 
 	"internal/mdrender": layerEntryCommon,
-	// Code told apart into its words for the TUI's colours (openspec/changes/diff-reading
+	// Code told apart into its words for the TUI's colours (openspec/changes/archive/2026-12-26-diff-reading
 	// design-color.md): chroma, and nothing of this module.
 	"internal/codelex": layerEntryCommon,
 	// The replies of the TUI's readings, read only at the place they were asked for (Issue

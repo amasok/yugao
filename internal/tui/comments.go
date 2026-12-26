@@ -534,7 +534,7 @@ func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]strin
 		}
 	}
 	if c.byTime && e.th.Anchor != nil {
-		for _, l := range m.codeLines(*e.th, w-6) {
+		for _, l := range m.codeLinesIn(*e.th, w-6, nil) { // (in grey: no colours of the code)
 			out = append(out, stDim.Render("      "+ansi.Strip(l)))
 		}
 	}

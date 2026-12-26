@@ -7,7 +7,7 @@ import (
 )
 
 // The files of a change's diff the user marked seen (file_seen, migration 46,
-// openspec/changes/diff-reading design-seen.md 4 章): the SHA-256 of a path and the digest of
+// openspec/changes/archive/2026-12-26-diff-reading design-seen.md 4 章): the SHA-256 of a path and the digest of
 // its diff then, no text of either. Anyone who can write the .git directory can write a row:
 // it is a bookmark that guards nothing, and a row not of its form is read as none.
 

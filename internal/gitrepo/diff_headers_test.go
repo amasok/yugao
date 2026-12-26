@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// What the digest of a file is made from beside its lines (openspec/changes/diff-reading
+// What the digest of a file is made from beside its lines (openspec/changes/archive/2026-12-26-diff-reading
 // design-seen.md 1 章), as git gives it: the modes, the whole object ids and a last line with
 // no line break.
 func TestDiffReadsModesIDsAndNoEOL(t *testing.T) {

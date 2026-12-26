@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The changes of spaces alone (openspec/changes/diff-reading design-space.md) of the lines
+// The changes of spaces alone (openspec/changes/archive/2026-12-26-diff-reading design-space.md) of the lines
 // the real git gives.
 func TestDiffSpacesOfGit(t *testing.T) {
 	t.Parallel()

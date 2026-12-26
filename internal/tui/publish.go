@@ -844,6 +844,12 @@ func pushRunLines(l i18n.Lang, runs []readmodel.PushRun, more, w int) []string {
 // unreviewedLines are the lines of the unreviewed commits' diff d (from from), or of why
 // it is not there.
 func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w int) []string {
+	return unreviewedLinesIn(l, from, d, derr, w, nil, nil)
+}
+
+// unreviewedLinesIn is unreviewedLines with the code drawn by look (nil: none), code(i) its
+// colours in the i-th file.
+func unreviewedLinesIn(l i18n.Lang, from string, d *readmodel.Diff, derr string, w int, look *codeLook, code func(i int) codeSpans) []string {
 	out := []string{rule(tPubUnrevRule.F(l, shortOID(from)), w)}
 	switch {
 	case derr != "":
@@ -851,7 +857,7 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 	case d == nil:
 		return append(out, tListLoading.In(l))
 	}
-	for _, f := range d.Files {
+	for fi, f := range d.Files {
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
 			p = oneLine(f.OldPath) + own(" → ") + p
@@ -860,9 +866,18 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 		if f.Binary {
 			out = append(out, stDim.Render(tPubBinary.In(l)))
 		}
-		for _, h := range f.Hunks {
+		var spans codeSpans
+		if look != nil {
+			spans = code(fi)
+		}
+		for hi, h := range f.Hunks {
 			out = append(out, stHunk.Render(cut("   @@ -"+itoa(h.OldStart)+","+itoa(h.OldLines)+" +"+itoa(h.NewStart)+","+itoa(h.NewLines)+" @@", w)))
-			for _, l := range h.Lines {
+			for li, l := range h.Lines {
+				if look != nil {
+					_, sign := lineNums(row{line: l})
+					out = append(out, look.line(l.Kind, "   ", sign, l.Text, spans.at(hi, li), w))
+					continue
+				}
 				text := expandTabs(l.Text)
 				switch l.Kind {
 				case "add":

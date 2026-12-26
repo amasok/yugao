@@ -1307,7 +1307,7 @@ CREATE INDEX auto_follows_change ON auto_follows(change_id, id);`,
 );
 CREATE INDEX auto_links_pr ON auto_links(pr_node_id) WHERE undone_at IS NOT NULL;`,
 
-	// 46: the files of a change's diff the user marked seen (#432, openspec/changes/diff-reading
+	// 46: the files of a change's diff the user marked seen (#432, openspec/changes/archive/2026-12-26-diff-reading
 	// design-seen.md 4 章): the SHA-256 of the path and the digest of the file's diff then
 	// (anchor.FileDigest). A bookmark for reading: it guards nothing, and is not what was seen
 	// of what is to be sent (send_seen). Only a new table.

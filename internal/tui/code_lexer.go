@@ -1,6 +1,6 @@
 package tui
 
-// The reading of a file's code for its colours (openspec/changes/diff-reading design-color.md
+// The reading of a file's code for its colours (openspec/changes/archive/2026-12-26-diff-reading design-color.md
 // 2 章): codelex run with a limit of time, one file at a time. What the code is is anyone's:
 // a file that takes too long is shown with no colours, never waited for, and never tried
 // again.

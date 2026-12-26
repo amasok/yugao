@@ -52,8 +52,8 @@
 
 ## 4. ほかの画面の色 (design-color.md 6 章。小〜中。段 3 のあと)
 
-- [ ] 4.1 `internal/tui/response.go` の修正の差分、`thread.go`・`diff_code.go` の `originRows`・`headRows`
-- [ ] 4.2 `send-all` の push の中身の画面 (その段が main に入ってから)
-- [ ] 4.3 テスト: 行と印が減らないこと、色を除くと今の描画と同じこと
+- [x] 4.1 `internal/tui/response.go` の修正の差分、`thread.go`・`diff_code.go` の `originRows`・`headRows`
+- [x] 4.2 `send-all` の push の中身の画面 (その段が main に入ってから)
+- [x] 4.3 テスト: 行と印が減らないこと、色を除くと今の描画と同じこと
 
 終わり: 同じコードが、差分のタブと対応の画面で同じ色に見える。

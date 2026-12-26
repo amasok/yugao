@@ -1,6 +1,6 @@
 package tui
 
-// The files of the diff marked seen (#432, openspec/changes/diff-reading design-seen.md): v
+// The files of the diff marked seen (#432, openspec/changes/archive/2026-12-26-diff-reading design-seen.md): v
 // marks the file, ]v and [v go to the next one not seen, on the diff, its file tree and the
 // list of files. A mark is what the file's diff was when it was put (its digest), told
 // against the diff of the whole change read last, whatever range is on the screen: so it

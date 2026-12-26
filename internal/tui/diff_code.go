@@ -142,7 +142,16 @@ func (d *diffState) originRows(m *Model, th readmodel.Thread, col, cardW int) []
 		return append(rows, card(1, stDim.Render(cut(tDiffOriginMissing.F(m.lang, code.Missing), cardW))))
 	}
 	bar := threadShape(th).style().Render(gl().RangeBar)
+	look, spans := m.look(), m.linesCode(a.Path, code.Lines)
 	for i, l := range code.Lines {
+		if look != nil {
+			mark := " "
+			if l.Target {
+				mark = bar
+			}
+			rows = append(rows, card(i+1, mark+look.origin(l, "   ", spans.at(0, i), max(cardW-1, 1))))
+			continue
+		}
 		text := cut(fmtNum(l.N)+"   "+expandTabs(l.Text), max(cardW-1, 1))
 		if l.Target {
 			rows = append(rows, card(i+1, bar+text))
@@ -154,7 +163,7 @@ func (d *diffState) originRows(m *Model, th readmodel.Thread, col, cardW int) []
 }
 
 // headRows are the head's lines of a thread outside the hunks, under its band (block the
-// band's id), in the columns of the diff's lines and in grey.
+// band's id), in the columns of the diff's lines and in grey, or in the code's colours.
 func (d *diffState) headRows(m *Model, th readmodel.Thread, block string, numW int) []row {
 	if m.opt.Query == nil { // (nothing to read with)
 		return nil
@@ -171,14 +180,14 @@ func (d *diffState) headRows(m *Model, th readmodel.Thread, block string, numW i
 		return []row{info(0, pad+"  "+tDiffHeadMissing.F(m.lang, code.Missing))}
 	}
 	var rows []row
+	spans := m.linesCode(threadPath(th), code.Lines)
 	for i, l := range code.Lines {
 		// The cells of a line of the diff (renderRowIn): the old number's, the new one, the
 		// sign's, and the text.
-		// A number wider than the diff's (a line past 9999 outside 4-digit hunks) takes
-		// cells from the old numbers' column, so that the text stays in the text's.
-		n := itoa(l.N)
-		lead := strings.Repeat(" ", max(2*numW-len(n), 0))
-		rows = append(rows, info(i, lead+n+"   "+expandTabs(l.Text)))
+		r := info(i, headLead(l.N, numW)+"   "+expandTabs(l.Text))
+		// With 24 bits of colour, the line as the diff's are (codeLook.row).
+		r.coded, r.line, r.numW, r.spans = m.look() != nil, readmodel.DiffLine{New: l.N, Text: l.Text}, numW, spans.at(0, i)
+		rows = append(rows, r)
 	}
 	return rows
 }

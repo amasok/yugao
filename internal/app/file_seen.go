@@ -10,7 +10,7 @@ import (
 )
 
 // The files of a change's diff the user marked seen while reading it (#432,
-// openspec/changes/diff-reading design-seen.md). A bookmark: no approval, nothing sent and
+// openspec/changes/archive/2026-12-26-diff-reading design-seen.md). A bookmark: no approval, nothing sent and
 // no turn reads it, and it is not what the user saw of what is to be sent (send_seen.go).
 // The store is read for it here only (internal/archtest).
 
