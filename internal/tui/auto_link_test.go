@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
@@ -166,5 +167,28 @@ func TestLinkPickView(t *testing.T) {
 	}
 	if cmd := v.key(m, "y"); cmd != nil || !m.isErr || !strings.Contains(m.status, "つなげません") {
 		t.Errorf("y on one that cannot be linked: %q", m.status)
+	}
+}
+
+// The notes under a pull request to link, and the table of the one linked, are indented once:
+// a long one goes on under its own text.
+func TestLinkIndent(t *testing.T) {
+	t.Parallel()
+	m := lateReadModel(false)
+	at := func(lines []string, i int) (first, next int) {
+		t.Helper()
+		if len(lines) < i+2 {
+			t.Fatalf("not broken into lines: %q", lines)
+		}
+		in := func(s string) int { s = ansi.Strip(s); return len(s) - len(strings.TrimLeft(s, " ")) }
+		return in(lines[i]), in(lines[i+1])
+	}
+	pick := &linkPickView{got: app.LinkChoices{Base: "main"}}
+	if a, b := at(pick.notes(m, app.LinkChoice{Blocked: review.MissBase}, 40), 0); a != 6 || b != 8 {
+		t.Errorf("the note begins at %d and goes on at %d", a, b)
+	}
+	linked := &linkedView{scr: app.LinkedPRScreen{Number: 42, Title: termsafe.TextOf(strings.Repeat("検索", 30))}}
+	if a, b := at(linked.lines(m, 60, 40), 0); a != 1 || b != 14 {
+		t.Errorf("the table begins at %d and goes on at %d", a, b)
 	}
 }

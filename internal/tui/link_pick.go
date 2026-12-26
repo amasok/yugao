@@ -157,7 +157,7 @@ func (v *linkPickView) lines(m *Model, w, room int) []string {
 		}
 		out = append(out, head)
 		if tail != "" {
-			out = append(out, wrap("    "+strings.TrimSpace(tail), "    ", w)...)
+			out = append(out, wrap(strings.TrimSpace(tail), "    ", w)...)
 		}
 		out = append(out, v.notes(m, ch, w)...)
 		if i == v.cur {
@@ -172,13 +172,22 @@ func (v *linkPickView) lines(m *Model, w, room int) []string {
 	return scrolled(out, &v.off, room)
 }
 
+// wrapAfter is head and text after it in lines of at most w cells, those after the first
+// under the text.
+func wrapAfter(head, text string, w int) []string {
+	pad := strings.Repeat(" ", cellWidth(head))
+	out := wrap(text, pad, w)
+	out[0] = head + strings.TrimPrefix(out[0], pad)
+	return out
+}
+
 // notes are the lines under choice ch: why it cannot be linked, and what the user is to
 // know before linking it.
 func (v *linkPickView) notes(m *Model, ch app.LinkChoice, w int) []string {
 	l := m.lang
 	var out []string
 	add := func(mark, s string, warn bool) {
-		for _, x := range wrap("      "+mark+" "+s, "        ", w) {
+		for _, x := range wrapAfter("      "+mark+" ", s, w) {
 			if warn {
 				x = stWarn.Render(x)
 			}
@@ -321,8 +330,7 @@ func (*linkedView) help(m *Model) []string { return helpOf(m, tLinkedHelp) }
 
 func (v *linkedView) lines(m *Model, w, room int) []string {
 	l, s := m.lang, v.scr
-	const pad = "              "
-	label := func(k, text string) []string { return wrap(" "+fit(k, 12)+" "+text, pad, w) }
+	label := func(k, text string) []string { return wrapAfter(" "+fit(k, 12)+" ", text, w) }
 	out := label("PR", tLinkPR.F(l, s.Number, oneLine(s.Title)))
 	author := oneLine(s.Author)
 	if author == "" {
