@@ -516,7 +516,7 @@ func TestCodeColoursOverTheScreen(t *testing.T) {
 			if cmd := m.codeCmd(); cmd != nil {
 				m.Update(cmd())
 			}
-			search(m, "ma")
+			search(m, "old") // (not on the line pointed at: a line with a match is drawn another way)
 			press(m, "V", "j")
 			return m.render(), screenOf(m)
 		}
