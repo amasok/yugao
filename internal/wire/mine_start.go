@@ -43,7 +43,7 @@ func mineCheck(ctx context.Context, repo *gitrepo.Repo, number int, head, base s
 			return &app.MineStartError{Reason: app.MineNoBranch, Number: number, Head: head}
 		}
 	}
-	return app.CheckStart(ctx, repo, head, base)
+	return app.CheckStart(ctx, repo, head, base, false)
 }
 
 // MineError is why the review of a pull request of the registered repository key was not

@@ -78,6 +78,54 @@ func TestCheckBaseTwoCases(t *testing.T) {
 	}
 }
 
+// A name whose letters are not all ASCII is led to its branch too, which git's own
+// --ignore-case does not find.
+func TestCheckBaseOtherLetters(t *testing.T) {
+	t.Parallel()
+	for _, ref := range []string{"refs/heads/feat/été", "refs/remotes/origin/feat/été"} {
+		r := gitfixture.New(t)
+		r.Git("update-ref", ref, r.Head())
+		repo, err := Open(ctx, osEnv, r.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.CheckBase(ctx, "origin", "feat/été"); err != nil {
+			t.Errorf("%s: %v", ref, err)
+		}
+		for bad, why := range map[string]string{
+			"feat/ÉTÉ": ", but there is feat/été, which differs only in case: name that one",
+			"feat/èté": "",
+		} {
+			err := repo.CheckBase(ctx, "origin", bad)
+			if got, want := i18n.Message(i18n.En, err), "there is no base branch "+bad+why; got != want {
+				t.Errorf("%s: %q, want %q", ref, got, want)
+			}
+		}
+	}
+}
+
+// A branch renamed on GitHub in its case alone and fetched without --prune keeps its ref's
+// old spelling where the file system ignores case: the base is still read from that ref,
+// not from a local branch that may be behind it.
+func TestMergeBaseOfARenamedCase(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	first := r.Head()
+	r.Write("b.txt", "b\n")
+	second := r.Commit("second")
+	head := r.Feature("work", "a.txt", "a\n")
+	r.Git("update-ref", "refs/remotes/origin/topic", first)
+	r.Git("update-ref", "refs/remotes/origin/Topic", second) // the fetch after the rename
+	r.Git("update-ref", "refs/heads/Topic", first)
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mb, err := repo.MergeBase(ctx, "origin", "Topic", head); err != nil || mb != second {
+		t.Errorf("MergeBase = %q, %v, want %s", mb, err, second)
+	}
+}
+
 // What the error for a folder in another case tells to do makes the list the remote's.
 func TestCheckBaseFolderCaseIsMended(t *testing.T) {
 	t.Parallel()

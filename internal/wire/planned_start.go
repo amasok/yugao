@@ -33,7 +33,7 @@ func (c *CrossServices) OpenPlannedOn(ctx context.Context, key, dir, branch, bas
 	if err != nil {
 		return nil, err
 	}
-	if err := app.CheckStart(ctx, repo, branch, base); err != nil {
+	if err := app.CheckStart(ctx, repo, branch, base, create); err != nil {
 		return nil, err
 	}
 	mode := WithoutMigrate()

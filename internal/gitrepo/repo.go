@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
@@ -26,7 +27,7 @@ var (
 	// ErrNotRepo is why a directory outside a git repository is refused.
 	ErrNotRepo = i18n.Errorf(tNotRepo)
 	// ErrBadBranch is why a branch name that is not safe to use is refused.
-	ErrBadBranch = i18n.Errorf(tBadBranch)
+	ErrBadBranch = review.ErrBadBranch
 	// ErrDetached is why there is no current branch.
 	ErrDetached = i18n.Errorf(tDetached)
 	// ErrOldGit is why a git older than 2.31 is refused.
@@ -142,13 +143,24 @@ func (r *Repo) CurrentBranch(ctx context.Context) (string, error) {
 
 // CheckBranch is nil when name is safe to use as a branch name: git check-ref-format
 // --branch accepts it as it is, it does not start with '-', and terminal-safe text would
-// not change it (so showing it never shows another name).
+// not change it (so showing it never shows another name). Else it is ErrBadBranch, or the
+// error of a git that did not answer.
 func (r *Repo) CheckBranch(ctx context.Context, name string) error {
 	if name == "" || strings.HasPrefix(name, "-") || !termsafe.Safe(name) || strings.ContainsAny(name, " \t\n") {
 		return ErrBadBranch
 	}
 	out, err := r.git(ctx, "check-ref-format", "--branch", name)
-	if err != nil || strings.TrimSpace(out) != name {
+	if err != nil {
+		// 128 is --branch's for a bad name and any git's that failed (settings it cannot
+		// read). Without --branch a bad name is 1; HEAD alone is refused by --branch only.
+		_, ferr := r.git(ctx, "check-ref-format", "refs/heads/"+name)
+		var ge *Error
+		if name == "HEAD" || errors.As(ferr, &ge) && ge.Exit == 1 {
+			return ErrBadBranch
+		}
+		return err
+	}
+	if strings.TrimSpace(out) != name {
 		return ErrBadBranch
 	}
 	return nil
@@ -157,13 +169,17 @@ func (r *Repo) CheckBranch(ctx context.Context, name string) error {
 // BranchOID is the commit refs/heads/<name> points at. name must have passed CheckBranch.
 // The name must be the branch's own spelling: on a file system that ignores case,
 // refs/heads/FEAT/X would read refs/heads/feat/x, and the same branch could get a second
-// live review under another spelling.
+// live review under another spelling. A branch that is not here is a *review.NoBranchError;
+// a git that failed is its own error.
 func (r *Repo) BranchOID(ctx context.Context, name string) (string, error) {
-	missing := i18n.Errorf(tNoBranch, name)
+	missing := &review.NoBranchError{Name: name}
 	ref := "refs/heads/" + name
 	oid, err := r.revParse(ctx, ref)
-	if err != nil {
+	if noRef(err) {
 		return "", missing
+	}
+	if err != nil {
+		return "", err
 	}
 	out, err := r.git(ctx, "for-each-ref", "--format=%(refname)", "--", ref)
 	if err != nil {
@@ -188,6 +204,13 @@ func (r *Repo) revParse(ctx context.Context, ref string) (string, error) {
 		return "", i18n.Errorf(tRevParseOID)
 	}
 	return oid, nil
+}
+
+// noRef reports whether err is revParse's for a ref that is not there (or is broken): git
+// rev-parse -q --verify says so with 1, and any other failure with another code or none.
+func noRef(err error) bool {
+	var ge *Error
+	return errors.As(err, &ge) && ge.Exit == 1
 }
 
 var remoteRE = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_./-]*$`)
@@ -252,6 +275,10 @@ func (r *Repo) symbolicBranch(ctx context.Context, ref, prefix string) (string, 
 // MergeBase is the merge-base of the base branch and headOID. The base is read from the
 // remote-tracking ref refs/remotes/<remote>/<base> (the base the pull request will have),
 // or from refs/heads/<base> when there is none. base must have passed CheckBranch.
+//
+// On a file system that ignores case, the ref origin/topic is read for a base Topic, also
+// when there is a local Topic: it is Topic's own when the branch was renamed on GitHub and
+// fetched without --prune, and the refs here do not tell that from another branch.
 func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (string, error) {
 	if !review.ValidOID(headOID) {
 		return "", i18n.Errorf(tBadHeadOID)
@@ -262,10 +289,17 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	// TrackingOID does (a ref a push left behind is never moved by a fetch).
 	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
 		baseOID, err = r.revParse(ctx, "refs/remotes/"+remote+"/"+base)
+		if err != nil && !noRef(err) {
+			return "", err // it may be there: the local one is not read for it
+		}
 	}
 	if baseOID == "" {
-		if baseOID, err = r.revParse(ctx, "refs/heads/"+base); err != nil {
+		baseOID, err = r.revParse(ctx, "refs/heads/"+base)
+		if noRef(err) {
 			return "", i18n.Errorf(tNoBaseBranch, base)
+		}
+		if err != nil {
+			return "", err
 		}
 	}
 	out, err := r.git(ctx, "merge-base", "--end-of-options", baseOID, headOID)
@@ -277,6 +311,38 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 		return "", i18n.Errorf(tMergeBaseOID)
 	}
 	return oid, nil
+}
+
+// refNames are the refs git lists for args (patterns, after options). No name that passed
+// CheckBranch has a character of a pattern; git matches whole parts of a path, so for
+// refs/heads/a the refs under refs/heads/a/ are listed too.
+func (r *Repo) refNames(ctx context.Context, args ...string) ([]string, error) {
+	out, err := r.git(ctx, append([]string{"for-each-ref", "--format=%(refname)"}, args...)...)
+	return strings.Split(out, "\n"), err
+}
+
+// otherCases are the branches under prefix whose names differ from name only in case, as
+// git sorts them. git's --ignore-case knows the ASCII letters alone, so for any other name
+// all the branches are listed (none is found among too many to read).
+func (r *Repo) otherCases(ctx context.Context, prefix, name string) ([]string, error) {
+	args := []string{"--ignore-case", "--", prefix + name}
+	if strings.ContainsFunc(name, func(c rune) bool { return c >= utf8.RuneSelf }) {
+		args = []string{"--", prefix}
+	}
+	refs, err := r.refNames(ctx, args...)
+	if errors.Is(err, ErrTooLarge) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, ref := range refs {
+		if n, ok := strings.CutPrefix(ref, prefix); ok && n != name && strings.EqualFold(n, name) {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 // CheckBase is nil when git lists base, in just this spelling, where MergeBase reads it.
@@ -293,18 +359,11 @@ func (r *Repo) CheckBase(ctx context.Context, remote, base string) error {
 	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
 		prefixes = []string{"refs/remotes/" + remote + "/", "refs/heads/"}
 	}
-	// No name that passed CheckBranch has a character of a pattern. git matches whole
-	// parts of a path, so refs under base/ may be listed too.
-	list := func(opts ...string) ([]string, error) {
-		args := append([]string{"for-each-ref", "--format=%(refname)"}, opts...)
-		args = append(args, "--")
-		for _, p := range prefixes {
-			args = append(args, p+base)
-		}
-		out, err := r.git(ctx, args...)
-		return strings.Split(out, "\n"), err
+	patterns := []string{"--"}
+	for _, p := range prefixes {
+		patterns = append(patterns, p+base)
 	}
-	refs, err := list()
+	refs, err := r.refNames(ctx, patterns...)
 	if err != nil {
 		return err
 	}
@@ -313,23 +372,18 @@ func (r *Repo) CheckBase(ctx context.Context, remote, base string) error {
 			return nil
 		}
 	}
-	if refs, err = list("--ignore-case"); err != nil {
-		return err
-	}
 	for _, p := range prefixes {
-		for _, ref := range refs { // sorted by git
-			name, ok := strings.CutPrefix(ref, p)
-			if !ok || !strings.EqualFold(name, base) {
-				continue
-			}
-			if r.CheckBranch(ctx, name) != nil {
-				break // not a name to show
-			}
-			if path.Base(name) == path.Base(base) {
-				return i18n.Errorf(tBaseFolderCase, base, name)
-			}
-			return i18n.Errorf(tBaseCase, base, name)
+		names, err := r.otherCases(ctx, p, base)
+		if err != nil {
+			return err
 		}
+		if len(names) == 0 || r.CheckBranch(ctx, names[0]) != nil {
+			continue // none, or not a name to show
+		}
+		if path.Base(names[0]) == path.Base(base) {
+			return i18n.Errorf(tBaseFolderCase, base, names[0])
+		}
+		return i18n.Errorf(tBaseCase, base, names[0])
 	}
 	return i18n.Errorf(tNoBaseBranch, base)
 }

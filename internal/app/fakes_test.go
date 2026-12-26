@@ -277,7 +277,7 @@ func (g *fakeGit) CheckBranch(_ context.Context, name string) error {
 		return err
 	}
 	if name == "" || strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n\x00") || strings.Contains(name, "..") {
-		return errors.New("bad branch name " + name)
+		return review.ErrBadBranch
 	}
 	return nil
 }
@@ -295,7 +295,7 @@ func (g *fakeGit) BranchOID(_ context.Context, name string) (string, error) {
 	if oid, ok := g.branches[name]; ok {
 		return oid, nil
 	}
-	return "", errors.New("no branch " + name)
+	return "", &review.NoBranchError{Name: name}
 }
 
 // CheckBase refuses only those of baseErr: a base that is not here is MergeBase's to refuse.
