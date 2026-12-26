@@ -671,8 +671,8 @@ func (m *Model) openEditor() tea.Cmd {
 	return m.opt.RunEditor(path, func(err error) tea.Msg { return editorDoneMsg{dir: dir, path: path, err: err} })
 }
 
-// editorDone reads back what the editor wrote, through termsafe, and removes the file.
-func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
+// apply reads back what the editor wrote, through termsafe, and removes the file.
+func (msg editorDoneMsg) apply(m *Model) tea.Cmd {
 	defer os.RemoveAll(msg.dir)
 	in := m.input
 	if in == nil {

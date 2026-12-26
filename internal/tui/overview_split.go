@@ -112,6 +112,11 @@ func (o *overviewView) keepPlace(m *Model) {
 // layoutMsg is the end of a write of the layout that failed.
 type layoutMsg struct{ err error }
 
+func (msg layoutMsg) apply(m *Model) tea.Cmd {
+	m.setErr(i18n.Errorf(tOvSplitUnkept, msg.err))
+	return nil
+}
+
 // splitKey handles <, >, = and z on the overview.
 func (o *overviewView) splitKey(m *Model, s string) tea.Cmd {
 	w := m.overviewWidth(o)

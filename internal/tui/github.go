@@ -261,6 +261,10 @@ func (m *Model) syncOnOpen(id string) tea.Cmd {
 	return nil
 }
 
+func (syncTickMsg) apply(m *Model) tea.Cmd { return tea.Batch(m.dueSyncs(), m.syncTick()) }
+
+func (msg syncMsg) apply(m *Model) tea.Cmd { return m.gotSync(msg) }
+
 func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 	m.gh.init()
 	delete(m.gh.syncing, msg.id)
@@ -1192,6 +1196,10 @@ func (m *Model) startFromPR() tea.Cmd {
 	}
 }
 
+func (msg candidatesMsg) apply(m *Model) tea.Cmd {
+	return askRead(m, msg.err, msg.Reply, m.gotCandidates)
+}
+
 func (m *Model) gotCandidates(prs []review.OpenPR) tea.Cmd {
 	m.status = ""
 	switch len(prs) {
@@ -1218,6 +1226,8 @@ func (m *Model) askStart(pr review.OpenPR) {
 	})
 }
 
+func (msg startedMsg) apply(m *Model) tea.Cmd { return m.gotStarted(msg) }
+
 func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 	if !msg.made {
 		m.setErr(msg.err)
@@ -1241,7 +1251,7 @@ func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 // read again from GitHub by its head and base, in the screen gone into: it is started
 // only when it is still open, the viewer's, linked to no change and its branch is here
 // (app.Sync.StartMine, user:tui). expect is the registration's owner/name. With Auto the
-// user was not asked: gotMineStarted asks when it is not sure to be the branch's.
+// user was not asked: mineStartedMsg asks when it is not sure to be the branch's.
 func (m *Model) startMine(in app.StartMineInput) tea.Cmd {
 	sy := m.opt.Sync
 	if sy == nil {
@@ -1272,7 +1282,7 @@ func (m *Model) startMine(in app.StartMineInput) tea.Cmd {
 	})
 }
 
-func (m *Model) gotMineStarted(msg mineStartedMsg) tea.Cmd {
+func (msg mineStartedMsg) apply(m *Model) tea.Cmd {
 	var ms *app.MineStartError
 	var ex *app.ExistsError
 	var miss *app.AutoLinkMissError

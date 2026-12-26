@@ -65,7 +65,7 @@ func (m *Model) findLink() tea.Cmd {
 	}
 }
 
-func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
+func (msg findLinkMsg) apply(m *Model) tea.Cmd {
 	return askRead(m, msg.err, msg.Reply, func(got app.LinkChoices) tea.Cmd {
 		return m.openLate(msg.at, func(at *asked) tea.Cmd {
 			m.status = ""
@@ -300,7 +300,7 @@ func (m *Model) openLinked() tea.Cmd {
 	}
 }
 
-func (m *Model) gotLinkedPR(msg linkedPRMsg) tea.Cmd {
+func (msg linkedPRMsg) apply(m *Model) tea.Cmd {
 	return askRead(m, msg.err, msg.Reply, func(scr app.LinkedPRScreen) tea.Cmd {
 		return m.openLate(msg.at, func(at *asked) tea.Cmd {
 			v := &linkedView{scr: scr}

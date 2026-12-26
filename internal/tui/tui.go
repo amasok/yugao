@@ -680,114 +680,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// applier is a message that does its own work on m, in the file of what it is about.
+type applier interface{ apply(m *Model) tea.Cmd }
+
+// update handles a message. A new one gets an apply method and no case here; a reading's is
+// a struct with its late.Reply in it, as an alias of late.Reply can have no method. A
+// message with neither is dropped (msg_apply_test.go looks for it).
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case trackedMsg:
 		m.inflight--
 		return m.update(msg.msg)
-	case sendListMsg:
-		m.outsideRead(msg.at)
-		return m, m.gotSendList(msg)
+	case applier:
+		return m, msg.apply(m)
 	case sendViewMsg:
 		v := m.toSendView()
 		if f, ok := msg.Take(late.At(v).If(v != nil)); ok {
 			return m, f(m)
 		}
 		return m, nil
-	case sendAllMsg:
-		return m, m.gotSendAll(msg)
-	case mdDoneMsg:
-		return m, m.mdDone(msg)
-	case mdRetryMsg:
-		m.md.busy = false
-		return m, nil
 	case previewMsg:
 		return m, m.gotPreview(msg)
-	case motionExpiredMsg:
-		m.expired(msg)
-		return m, nil
-	case nudgeTickMsg:
-		return m, m.gotNudge()
-	case nudgeWinMsg:
-		return m, m.gotNudgeWin(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
 			m.input.resize(m.width, m.height)
 		}
 		return m, nil
-	case boardMsg:
-		if msg.overlaps(m.boardRead) {
-			return m, m.loadBoard()
-		}
-		if !msg.after(m.boardRead) {
-			return m, nil
-		}
-		m.boardRead = msg.readSpan
-		if msg.err != nil {
-			m.setErr(msg.err)
-			return m, nil
-		}
-		m.gotBoard(msg.items)
-		if !m.gh.started {
-			// The syncs at start (design.md 2.1), once the list says what is published.
-			m.gh.started = true
-			return m, m.dueSyncs()
-		}
-		return m, nil
 	case overviewMsg:
-		read, ok := msg.Take(m.changeSlot())
-		if !ok {
-			return m, nil
-		}
-		// With no overview shown (the change just opened) any read of it is shown: the last
-		// one was of another change.
-		if m.ov != nil && read.overlaps(m.ovRead) {
-			return m, m.loadOverview()
-		}
-		if m.ov != nil && !read.after(m.ovRead) {
-			return m, nil
-		}
-		m.ovRead = read.readSpan
-		if read.err != nil {
-			// What was to be done once it is read is dropped: a later reading of it is no
-			// longer what the dashboard asked for.
-			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
-			m.setErr(read.err)
-			return m, nil
-		}
-		m.ov = &read.ov
-		m.ovGen++
-		m.gotSeen(read.seen, read.seq)
-		m.fillFixSubjects()
-		m.dview.placeMade(m)
-		// Every overview on the stack: the Model's one (oview), and a test's own.
-		m.followDueFor(m.ov.ID, m.ov.BaseMoved, false)
-		n := m.overviewRows()
-		m.oview.clampSel(n)
-		for _, v := range m.stack {
-			if o, ok := v.(*overviewView); ok {
-				o.clampSel(n)
-			}
-		}
-		var then tea.Cmd
-		if f := m.afterOv; f != nil && m.afterOvID == m.changeID {
-			at := m.afterAt
-			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
-			then = m.openLate(at, func(at *asked) tea.Cmd { return m.askedFrom(at, f) })
-		}
-		if m.statOnly {
-			return m, tea.Batch(m.loadGit(false), then)
-		}
-		return m, tea.Batch(m.loadGit(false), m.readRest(), then)
-	case fileSeenMsg:
-		return m, m.gotFileSeen(msg)
-	case versionsMsg:
-		m.gotVersions(msg)
-		return m, m.versionDiffs(msg.thread)
-	case verDiffMsg:
-		m.gotVersionDiff(msg)
-		return m, nil
+		return m, m.gotOverview(msg)
 	case specMsg:
 		return m, m.gotSpec(msg)
 	case specFileMsg:
@@ -797,32 +718,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotArtifacts(msg)
 	case artifactEditMsg:
 		return m, m.gotArtifactEdit(msg)
-	case syncMsg:
-		return m, m.gotSync(msg)
-	case followedMsg:
-		return m, m.gotFollowed(msg)
-	case syncTickMsg:
-		return m, tea.Batch(m.dueSyncs(), m.syncTick())
 	case headMsg:
 		return m, m.gotHead(msg)
-	case findLinkMsg:
-		return m, m.gotFindLink(msg)
-	case linkedPRMsg:
-		return m, m.gotLinkedPR(msg)
-	case autoLinkMsg:
-		return m, m.gotAutoLink(msg)
-	case candidatesMsg:
-		return m, askRead(m, msg.err, msg.Reply, m.gotCandidates)
-	case startedMsg:
-		return m, m.gotStarted(msg)
 	case plannedStartedMsg:
 		return m, m.gotPlannedStarted(msg)
-	case mineStartedMsg:
-		return m, m.gotMineStarted(msg)
-	case othersReadMsg:
-		return m, askRead(m, msg.err, msg.Reply, m.gotOthers)
-	case theirsSettingsMsg:
-		return m, askRead(m, msg.err, msg.Reply, m.gotTheirsSettings)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case marksMsg:
@@ -836,156 +735,23 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case spaceMsg:
 		return m, m.gotSpaces(msg)
-	case refreshedMsg:
-		return m, m.refreshed(msg)
 	case gitMsg:
-		readEnded(&m.gitBusy, msg)
-		key := m.gitWant()
-		read, ok := msg.Take(keySlot(key))
-		if !ok {
-			return m, m.loadGit(false)
-		}
-		if read.err != nil {
-			m.gitErr = termsafe.ErrorText(read.err).String()
-			m.gitKey = key
-			return m, nil
-		}
-		d := read.diff
-		// Stay on the same file when the new diff has it at another place (another range
-		// on the screen keeps its own files).
-		if f := m.diffFile(); f != nil && !m.inRange() {
-			for i := range d.Files {
-				if d.Files[i].Path == f.Path {
-					m.dview.file = i
-					break
-				}
-			}
-		}
-		m.commits, m.diff, m.gitKey, m.gitErr = read.commits, &d, key, ""
-		m.tellChanged()
-		m.fillFixSubjects()
-		// The rows of another range show the fix commits' subjects just filled in.
-		m.ovGen++
-		m.stats = make([][2]int, len(d.Files))
-		for i, f := range d.Files {
-			add, del := fileStats(f)
-			m.stats[i] = [2]int{add, del}
-		}
-		m.applyDiffWant()
-		m.dview.clamp(m)
-		return m, m.previewHeadMoved()
-	case tickMsg:
-		return m, m.readDV()
-	case dvMsg:
-		var cmd tea.Cmd
-		switch {
-		case msg.err != nil:
-			// The store reconnects, and data_version counts per connection: the next
-			// value is no change to compare, so read everything again then.
-			m.dvKnown = false
-		case !m.dvKnown || msg.v != m.dv:
-			if m.dvKnown || m.dvLost {
-				cmd = m.reload()
-				m.dview.marks.seen++ // and a layer's marks (the layer over may have a new head)
-			}
-			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
-		}
-		if msg.err != nil {
-			m.dvLost = true
-		}
-		// The agents watching are read each tick (watch.go): their file changes out of the store.
-		return m, tea.Batch(cmd, m.loadWatch(), m.toSendTick(), m.tick())
-	case doneMsg:
-		if msg.saved && m.input != nil {
-			m.input.saving = false
-		}
-		if msg.err != nil {
-			// A take-back that failed must not hide the agent's next request. The user
-			// writes one thing at a time, so a failed write clears the marks.
-			clear(m.tookBack)
-			m.setErr(msg.err)
-			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply, review.ErrDraftWithdrawn, review.ErrSuggestionMoved, review.ErrReplySending, app.ErrRoundMoved, app.ErrArtifactMoved, app.ErrArtifactGone, review.ErrArtifactDraftMoved, review.ErrNoArtifactDraft, app.ErrNothingToRetry, app.ErrNothingToDiscard} {
-				if errors.Is(msg.err, gone) {
-					return m, m.reload() // (the proposal or the turn as it is now, to choose on again)
-				}
-			}
-			return m, nil
-		}
-		// A write that tells nothing (marking a thread seen) ends behind the user's back:
-		// it keeps what a key pressed meanwhile showed ("ここが端です", #22).
-		if msg.status != "" {
-			m.setStatus(msg.status)
-		}
-		if msg.after != nil {
-			msg.after(m)
-		}
-		if msg.then != nil {
-			return m, tea.Batch(m.reload(), msg.then(m))
-		}
-		return m, m.reload()
-	case confirmReadMsg:
-		return m, m.gotConfirmRead(msg)
-	case confirmDoneMsg:
-		return m, m.gotConfirmDone(msg)
-	case sendMsg:
-		return m, tea.Batch(m.gotSend(msg), m.toSendTick())
-	case followTickMsg:
-		m.followDue = false
-		return m, m.send()
+		return m, m.gotGit(msg)
 	case cleanedMsg:
 		return m, m.gotCleaned(msg)
 	case cleanTickMsg:
 		return m, tea.Batch(m.clean(), m.cleanTick())
-	case revLookupMsg:
-		m.gotLookup(msg)
-		return m, nil
-	case ffPrepMsg:
-		return m, m.gotFFPrep(msg)
 	case fixDiffMsg:
 		return m, m.gotFixDiff(msg)
 	case originMsg:
 		return m, m.gotOrigin(msg)
-	case codeMsg:
-		m.dview.gotCode(m, msg)
-		return m, nil
 	case touchedMsg:
 		return m, m.gotTouched(msg)
-	case ffDoneMsg:
-		return m, m.gotFFDone(msg)
-	case pubDiffMsg:
-		m.gotPubDiff(msg)
-		return m, nil
-	case editorDoneMsg:
-		return m, m.editorDone(msg)
 	case convMsg:
 		return m, tea.Batch(m.gotConv(msg), m.loadWatch())
 	case watchMsg:
 		m.gotWatch(msg)
 		return m, nil
-	case readMsg:
-		return m, m.gotRead(msg)
-	case layoutMsg:
-		m.setErr(i18n.Errorf(tOvSplitUnkept, msg.err))
-		return m, nil
-	case refsDoneMsg:
-		return m, m.gotRefs(msg)
-	case askDoneMsg:
-		return m, m.gotAsk(msg)
-	case askSaidMsg:
-		return m, m.gotAskSaid(msg)
-	case askIgnoredMsg:
-		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
-		return m, nil
-	case restackMsg:
-		m.gotRestack(msg)
-		return m, nil
-	case baseChoicesMsg:
-		m.gotBaseChoices(msg)
-		return m, nil
-	case baseSetMsg:
-		return m, m.gotBaseSet(msg)
-	case restackAskedMsg:
-		return m, m.gotRestackAsked(msg)
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
@@ -1001,6 +767,165 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.input.update(msg)
 	}
 	return m, nil
+}
+
+func (msg boardMsg) apply(m *Model) tea.Cmd {
+	if msg.overlaps(m.boardRead) {
+		return m.loadBoard()
+	}
+	if !msg.after(m.boardRead) {
+		return nil
+	}
+	m.boardRead = msg.readSpan
+	if msg.err != nil {
+		m.setErr(msg.err)
+		return nil
+	}
+	m.gotBoard(msg.items)
+	if !m.gh.started {
+		// The syncs at start (design.md 2.1), once the list says what is published.
+		m.gh.started = true
+		return m.dueSyncs()
+	}
+	return nil
+}
+
+func (m *Model) gotOverview(msg overviewMsg) tea.Cmd {
+	read, ok := msg.Take(m.changeSlot())
+	if !ok {
+		return nil
+	}
+	// With no overview shown (the change just opened) any read of it is shown: the last
+	// one was of another change.
+	if m.ov != nil && read.overlaps(m.ovRead) {
+		return m.loadOverview()
+	}
+	if m.ov != nil && !read.after(m.ovRead) {
+		return nil
+	}
+	m.ovRead = read.readSpan
+	if read.err != nil {
+		// What was to be done once it is read is dropped: a later reading of it is no
+		// longer what the dashboard asked for.
+		m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
+		m.setErr(read.err)
+		return nil
+	}
+	m.ov = &read.ov
+	m.ovGen++
+	m.gotSeen(read.seen, read.seq)
+	m.fillFixSubjects()
+	m.dview.placeMade(m)
+	// Every overview on the stack: the Model's one (oview), and a test's own.
+	m.followDueFor(m.ov.ID, m.ov.BaseMoved, false)
+	n := m.overviewRows()
+	m.oview.clampSel(n)
+	for _, v := range m.stack {
+		if o, ok := v.(*overviewView); ok {
+			o.clampSel(n)
+		}
+	}
+	var then tea.Cmd
+	if f := m.afterOv; f != nil && m.afterOvID == m.changeID {
+		at := m.afterAt
+		m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
+		then = m.openLate(at, func(at *asked) tea.Cmd { return m.askedFrom(at, f) })
+	}
+	if m.statOnly {
+		return tea.Batch(m.loadGit(false), then)
+	}
+	return tea.Batch(m.loadGit(false), m.readRest(), then)
+}
+
+func (m *Model) gotGit(msg gitMsg) tea.Cmd {
+	readEnded(&m.gitBusy, msg)
+	key := m.gitWant()
+	read, ok := msg.Take(keySlot(key))
+	if !ok {
+		return m.loadGit(false)
+	}
+	if read.err != nil {
+		m.gitErr = termsafe.ErrorText(read.err).String()
+		m.gitKey = key
+		return nil
+	}
+	d := read.diff
+	// Stay on the same file when the new diff has it at another place (another range
+	// on the screen keeps its own files).
+	if f := m.diffFile(); f != nil && !m.inRange() {
+		for i := range d.Files {
+			if d.Files[i].Path == f.Path {
+				m.dview.file = i
+				break
+			}
+		}
+	}
+	m.commits, m.diff, m.gitKey, m.gitErr = read.commits, &d, key, ""
+	m.tellChanged()
+	m.fillFixSubjects()
+	// The rows of another range show the fix commits' subjects just filled in.
+	m.ovGen++
+	m.stats = make([][2]int, len(d.Files))
+	for i, f := range d.Files {
+		add, del := fileStats(f)
+		m.stats[i] = [2]int{add, del}
+	}
+	m.applyDiffWant()
+	m.dview.clamp(m)
+	return m.previewHeadMoved()
+}
+
+func (tickMsg) apply(m *Model) tea.Cmd { return m.readDV() }
+
+func (msg dvMsg) apply(m *Model) tea.Cmd {
+	var cmd tea.Cmd
+	switch {
+	case msg.err != nil:
+		// The store reconnects, and data_version counts per connection: the next
+		// value is no change to compare, so read everything again then.
+		m.dvKnown = false
+	case !m.dvKnown || msg.v != m.dv:
+		if m.dvKnown || m.dvLost {
+			cmd = m.reload()
+			m.dview.marks.seen++ // and a layer's marks (the layer over may have a new head)
+		}
+		m.dv, m.dvKnown, m.dvLost = msg.v, true, false
+	}
+	if msg.err != nil {
+		m.dvLost = true
+	}
+	// The agents watching are read each tick (watch.go): their file changes out of the store.
+	return tea.Batch(cmd, m.loadWatch(), m.toSendTick(), m.tick())
+}
+
+func (msg doneMsg) apply(m *Model) tea.Cmd {
+	if msg.saved && m.input != nil {
+		m.input.saving = false
+	}
+	if msg.err != nil {
+		// A take-back that failed must not hide the agent's next request. The user
+		// writes one thing at a time, so a failed write clears the marks.
+		clear(m.tookBack)
+		m.setErr(msg.err)
+		for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply, review.ErrDraftWithdrawn, review.ErrSuggestionMoved, review.ErrReplySending, app.ErrRoundMoved, app.ErrArtifactMoved, app.ErrArtifactGone, review.ErrArtifactDraftMoved, review.ErrNoArtifactDraft, app.ErrNothingToRetry, app.ErrNothingToDiscard} {
+			if errors.Is(msg.err, gone) {
+				return m.reload() // (the proposal or the turn as it is now, to choose on again)
+			}
+		}
+		return nil
+	}
+	// A write that tells nothing (marking a thread seen) ends behind the user's back:
+	// it keeps what a key pressed meanwhile showed ("ここが端です", #22).
+	if msg.status != "" {
+		m.setStatus(msg.status)
+	}
+	if msg.after != nil {
+		msg.after(m)
+	}
+	if msg.then != nil {
+		return tea.Batch(m.reload(), msg.then(m))
+	}
+	return m.reload()
 }
 
 // gotBoard keeps the list and tells when the agent gave a change back to the user.

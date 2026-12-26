@@ -199,8 +199,8 @@ func (m *Model) toggleSeen(i int, onDiff bool) tea.Cmd {
 	})
 }
 
-// gotFileSeen shows the mark written, and says how many files are left.
-func (m *Model) gotFileSeen(msg fileSeenMsg) tea.Cmd {
+// apply shows the mark written, and says how many files are left.
+func (msg fileSeenMsg) apply(m *Model) tea.Cmd {
 	here := msg.change == m.changeID
 	if here && m.fseen.busy == msg.id {
 		m.fseen.busy = 0

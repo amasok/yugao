@@ -458,6 +458,8 @@ func (m *Model) refreshThen(after func(*Model) tea.Cmd) tea.Cmd {
 	}
 }
 
+func (msg refreshedMsg) apply(m *Model) tea.Cmd { return m.refreshed(msg) }
+
 func (m *Model) refreshed(msg refreshedMsg) tea.Cmd {
 	m.refreshing--
 	switch {

@@ -119,8 +119,8 @@ func (m *Model) versionDiffs(id string) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// gotVersionDiff keeps a diff on the response screens that asked for it.
-func (m *Model) gotVersionDiff(msg verDiffMsg) {
+// apply keeps a diff on the response screens that asked for it.
+func (msg verDiffMsg) apply(m *Model) tea.Cmd {
 	for _, rv := range m.responseViews() {
 		read, ok := msg.Take(rv.diffSlot(msg.key))
 		if !ok {
@@ -136,6 +136,7 @@ func (m *Model) gotVersionDiff(msg verDiffMsg) {
 		}
 		rv.diffs[msg.key] = v
 	}
+	return nil
 }
 
 // changedWords are how many lines the proposal of now of kind changed from the version

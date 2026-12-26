@@ -114,6 +114,11 @@ func (m *Model) readVersions(id string) tea.Cmd {
 	}
 }
 
+func (msg versionsMsg) apply(m *Model) tea.Cmd {
+	m.gotVersions(msg)
+	return m.versionDiffs(msg.thread)
+}
+
 // gotVersions keeps the versions read (none shown when the read failed: the thread's flow
 // is whole without them).
 func (m *Model) gotVersions(msg versionsMsg) {

@@ -152,6 +152,8 @@ func typedName(s string) (review.ReviewerName, error) {
 	return n, nil
 }
 
+func (msg revLookupMsg) apply(m *Model) tea.Cmd { m.gotLookup(msg); return nil }
+
 // gotLookup adds the row looked up to its screen, also with another change opened meanwhile:
 // dropped, the line would wait for it for good (#347).
 func (m *Model) gotLookup(msg revLookupMsg) {
