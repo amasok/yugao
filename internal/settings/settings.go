@@ -137,7 +137,7 @@ type AgentConfig struct {
 	// Notify is how the agent is told of what the user handed over or asked (#433,
 	// openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章): "wait" (or "") waits for it to come,
 	// "paste" puts one line in its terminal's input box when none is waiting, "submit" puts
-	// it and presses Enter. Only the TUI reads it.
+	// it and presses Enter, only when the user says so each time. Only the TUI reads it.
 	Notify string `toml:"notify"`
 	// Terminal is the terminal the agent is looked for in: "herdr" or "rex", or "" for the
 	// one yugao runs in. Not used with "wait".

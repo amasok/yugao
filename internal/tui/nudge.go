@@ -292,8 +292,44 @@ func nudgeWho(p app.NudgePane) string {
 	return cut(p.Agent, 24) + " (" + id + ")"
 }
 
-// nudgeWords are the body and the tail of why (design.md 6.1 の表, design-agents.md 2.1);
-// terminal is the program's name.
+// words are nudgeWords as the setting has them: with "submit" nothing is put by itself, so
+// what is waited for ends with the user being told, and gn sends.
+func (n *Nudge) words(l i18n.Lang, x app.NudgeNews) (body string, tail i18n.Text, warn bool) {
+	body, tail, warn = nudgeWords(l, x, n.kind())
+	if !n.desk.Submits() {
+		return body, tail, warn
+	}
+	who := nudgeWho(x.Pane)
+	switch x.Why {
+	case app.NudgeSoon:
+		body = tNudgeSoonTell.F(l, watchFor(l, app.WatchReplying))
+	case app.NudgeByHand:
+		body = tNudgeCanSend.F(l, who)
+	case app.NudgeWorking:
+		body = tNudgeWorkingTell.F(l, who)
+	case app.NudgeQueued:
+		body = tNudgeQueuedTell.F(l, who)
+	case app.NudgeBlocked:
+		if !x.Done {
+			body = tNudgeBlockedOnTell.F(l, who)
+		}
+	}
+	if tail == tNudgeDoPaste {
+		tail = n.doPut()
+	}
+	return body, tail, warn
+}
+
+// doPut is what gn does with the line.
+func (n *Nudge) doPut() i18n.Text {
+	if n.desk.Submits() {
+		return tNudgeDoSend
+	}
+	return tNudgeDoPaste
+}
+
+// nudgeWords are the body and the tail of why (design.md 6.1 の表, design-agents.md 2.1), as
+// they are with "paste" (Nudge.words); terminal is the program's name.
 func nudgeWords(l i18n.Lang, n app.NudgeNews, terminal string) (body string, tail i18n.Text, warn bool) {
 	var none i18n.Text
 	who := nudgeWho(n.Pane)
@@ -382,8 +418,7 @@ func nudgeWords(l i18n.Lang, n app.NudgeNews, terminal string) (body string, tai
 // nudgeLine is the line of the news x: of the change open, with its hand-off or its request
 // said first and what the user can do last; of another, with its name alone.
 func (n *Nudge) line(l i18n.Lang, x app.NudgeNews, open, onOverview bool) nudgeSaid {
-	kind, _ := n.desk.Terminal()
-	body, tail, warn := nudgeWords(l, x, kind)
+	body, tail, warn := n.words(l, x)
 	out := nudgeSaid{body: body, warn: warn}
 	if !open {
 		name := nudgeName(x.Ask)
@@ -632,7 +667,7 @@ func (m *Model) nudgeRow(w int) string {
 	}
 	l, p, not := m.lang, x.news.Pane, ""
 	if x.news.Done && !x.put() && x.news.Why != app.NudgeReceived && m.agentHasTo() {
-		not, _, _ = nudgeWords(l, x.news, n.kind())
+		not, _, _ = n.words(l, x.news)
 	}
 	if p.ID == "" {
 		return cut(not, w)
@@ -648,7 +683,11 @@ func (m *Model) nudgeRow(w int) string {
 	}
 	now := m.opt.Now()
 	if _, until, ok := n.desk.Waiting(x.news.Ask.Change, x.news.Ask.Kind); ok && !until.IsZero() {
-		rest = append(rest, tNudgeRowWait.F(l, watchFor(l, until.Sub(now))))
+		wait := tNudgeRowWait
+		if n.desk.Submits() {
+			wait = tNudgeRowTell
+		}
+		rest = append(rest, wait.F(l, watchFor(l, until.Sub(now))))
 	} else if x.put() {
 		s := tNudgeRowPasted
 		if x.news.Why == app.NudgeSent {

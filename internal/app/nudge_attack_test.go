@@ -96,10 +96,15 @@ func TestAttackNudgeNothingAfterStop(t *testing.T) {
 	}
 }
 
-// While NudgeAlone is false nothing is put by itself, whichever way the line's turn comes.
+// While NudgeAlone is false, and with "submit" whatever it is, nothing is put by itself,
+// whichever way the line's turn comes.
 func TestAttackNudgeAloneOffOnEveryWay(t *testing.T) {
 	t.Parallel()
-	off := func(o *NudgeDeskOptions) { o.Alone, o.Enter = false, true }
+	settings := map[string]func(*NudgeDeskOptions){
+		"paste, not alone":  func(o *NudgeDeskOptions) { o.Alone, o.Enter = false, false },
+		"submit, not alone": func(o *NudgeDeskOptions) { o.Alone, o.Enter = false, true },
+		"submit, alone":     func(o *NudgeDeskOptions) { o.Alone, o.Enter = true, true },
+	}
 	for name, do := range map[string]func(f *deskFix){
 		"free at once": func(f *deskFix) {},
 		"done":         func(f *deskFix) { f.panes.at("w1:t1p1").Status = PaneDone },
@@ -121,26 +126,35 @@ func TestAttackNudgeAloneOffOnEveryWay(t *testing.T) {
 		"held, then not taken": func(f *deskFix) {
 			f.watches = []Watch{waits(WatchViaReview, nudgeAt(-30), nil)}
 		},
+		"after a question": func(f *deskFix) {
+			for _, s := range []PaneStatus{PaneWorking, PaneBlocked, PaneWorking} {
+				f.panes.at("w1:t1p1").Status = s
+				f.tick(5 * time.Second)
+			}
+			f.panes.at("w1:t1p1").Status = PaneIdle
+		},
 		"a request": func(f *deskFix) { f.Cancel(nudgeChange, NudgeHandOff); f.Start(requested(), f.see) },
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			f := newDesk(t, off, pane("w1:t1p1"))
-			f.Start(nudgeHanded(), f.see)
-			do(f)
-			var news []string
-			for range 8 {
-				if s := f.tick(5 * time.Second); s != "" {
-					news = append(news, s)
+		for set, change := range settings {
+			t.Run(name+", "+set, func(t *testing.T) {
+				t.Parallel()
+				f := newDesk(t, change, pane("w1:t1p1"))
+				f.Start(nudgeHanded(), f.see)
+				do(f)
+				var news []string
+				for range 8 {
+					if s := f.tick(5 * time.Second); s != "" {
+						news = append(news, s)
+					}
 				}
-			}
-			if len(f.panes.puts) != 0 {
-				t.Errorf("put %q", f.panes.puts)
-			}
-			if len(news) == 0 || news[len(news)-1][:len(NudgeByHand)] != string(NudgeByHand) {
-				t.Errorf("news %q", news)
-			}
-		})
+				if len(f.panes.puts) != 0 {
+					t.Errorf("put %q", f.panes.puts)
+				}
+				if len(news) == 0 || news[len(news)-1][:len(NudgeByHand)] != string(NudgeByHand) {
+					t.Errorf("news %q", news)
+				}
+			})
+		}
 	}
 }
 

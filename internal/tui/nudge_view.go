@@ -281,7 +281,7 @@ func (v *nudgeWin) key(m *Model, s string) tea.Cmd {
 	case "n":
 		if v.view != nil && m.opt.Nudge.desk.Cancel(v.ask.Change, v.ask.Kind) {
 			m.drop(v)
-			m.setStatus(tNudgeStopped.In(m.lang) + tSep.In(m.lang) + tNudgeDoPaste.In(m.lang))
+			m.setStatus(tNudgeStopped.In(m.lang) + tSep.In(m.lang) + m.opt.Nudge.doPut().In(m.lang))
 		}
 	case "x":
 		if v.view == nil || !v.view.Pane.Picked {
@@ -334,7 +334,7 @@ func (v *nudgeWin) put(m *Model) tea.Cmd {
 				m.setStatus(m.nudge.put(said, news.Ask))
 				return nil
 			}
-			body, _, _ := nudgeWords(m.lang, news, n.kind())
+			body, _, _ := n.words(m.lang, news)
 			if !slices.Contains(m.stack, view(v)) {
 				m.setStatus(body) // (closed meanwhile)
 				return nil
@@ -386,8 +386,8 @@ func (v *nudgeWin) pickKey(m *Model, s string) tea.Cmd {
 					v.note = tNudgeNoPick.In(m.lang)
 					return v.readChoices(m)
 				case err != nil:
-					body, _, _ := nudgeWords(m.lang, app.NudgeNews{Why: app.NudgeWhyOf(err), Pane: p, Done: true,
-						Err: termsafe.TextOf(termsafe.Clip(i18n.Message(m.lang, err), 200))}, m.opt.Nudge.kind())
+					body, _, _ := m.opt.Nudge.words(m.lang, app.NudgeNews{Why: app.NudgeWhyOf(err), Pane: p, Done: true,
+						Err: termsafe.TextOf(termsafe.Clip(i18n.Message(m.lang, err), 200))})
 					v.note = body
 					return nil
 				}
@@ -417,7 +417,11 @@ func (v *nudgeWin) lines(m *Model, w, room int) []string {
 	} else {
 		body = v.tellLines(m, inner)
 		if v.can() && len(body) > most {
-			body = append(nudgeWarn(tNudgeLow.In(m.lang), " ", inner), body...)
+			low := tNudgeLow
+			if v.view.Enter {
+				low = tNudgeLowSend
+			}
+			body = append(nudgeWarn(low.In(m.lang), " ", inner), body...)
 		}
 	}
 	if len(body) > most {
@@ -493,7 +497,7 @@ func (v *nudgeWin) tellLines(m *Model, w int) []string {
 		}
 	}
 	if x.Why != app.NudgeReady {
-		if body, _, _ := nudgeWords(l, app.NudgeNews{Ask: x.Ask, Why: x.Why, Pane: x.Pane, Err: x.Err, Done: true}, m.opt.Nudge.kind()); body != v.note {
+		if body, _, _ := m.opt.Nudge.words(l, app.NudgeNews{Ask: x.Ask, Why: x.Why, Pane: x.Pane, Err: x.Err, Done: true}); body != v.note {
 			out = append(out, nudgeWarn(body, " ", w)...)
 		}
 		return out
@@ -516,8 +520,12 @@ func (v *nudgeWin) tellLines(m *Model, w int) []string {
 		out = append(out, nudgeWarn(tNudgeUnsure2.In(l), "   ", w)...)
 	}
 	if left, ok := v.waiting(m); ok && left != "" {
-		out = append(out, wrap(tNudgeWaitLeft.F(l, left), " ", w)...)
-		out = append(out, wrap(tNudgeWaitStop.In(l), " ", w)...)
+		wait, stop := tNudgeWaitLeft, tNudgeWaitStop
+		if m.opt.Nudge.desk.Submits() {
+			wait, stop = tNudgeTellLeft, tNudgeTellStop
+		}
+		out = append(out, wrap(wait.F(l, left), " ", w)...)
+		out = append(out, wrap(stop.In(l), " ", w)...)
 	}
 	for _, s := range wrap(tNudgeNoText.In(l), " ", w) {
 		out = append(out, stDim.Render(s))
@@ -556,7 +564,11 @@ func (v *nudgeWin) pickLines(m *Model, w, room int) []string {
 	var top []string
 	kind, inside := m.opt.Nudge.desk.Terminal()
 	if !inside {
-		for _, s := range wrap(tNudgePickOut.F(l, kind), " ", w) {
+		out := tNudgePickOut
+		if m.opt.Nudge.desk.Submits() {
+			out = tNudgePickOutBy
+		}
+		for _, s := range wrap(out.F(l, kind), " ", w) {
 			top = append(top, stDim.Render(s))
 		}
 	}
@@ -570,7 +582,7 @@ func (v *nudgeWin) pickLines(m *Model, w, room int) []string {
 		return append(top, " "+tNudgeReading.In(l))
 	}
 	if v.ch.Why != app.NudgeReady {
-		body, _, _ := nudgeWords(l, app.NudgeNews{Why: v.ch.Why, Err: v.ch.Err, Done: true}, kind)
+		body, _, _ := m.opt.Nudge.words(l, app.NudgeNews{Why: v.ch.Why, Err: v.ch.Err, Done: true})
 		return append(top, nudgeWarn(body, " ", w)...)
 	}
 	near := slices.ContainsFunc(v.ch.Panes, func(p app.NudgePane) bool { return p.Near != app.NudgeElsewhere })

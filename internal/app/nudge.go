@@ -19,8 +19,10 @@ import (
 // it, and the line. nudge_target.go decides whose terminal, and nudge_desk.go keeps what is
 // under way.
 
-// NudgeAlone is whether yugao puts the line by itself when its turn comes: the user chose
-// that it does, knowing what is left (design-checked.md 2 章). The line arrives as typed
+// NudgeAlone is whether yugao puts the line by itself when its turn comes, with [agent]
+// notify = "paste": the user chose that it does, knowing what is left (design-checked.md 2
+// 章). With "submit", which presses Enter too, it never does, whatever this is: the user
+// chose to press y each time (NudgeDesk.putAlone). The line arrives as typed
 // characters, and a dialog of the agent's that comes up at that very moment may take one of
 // them as its answer; nothing is put while the agent is known to wait for one, or its state
 // is not known. False: all is decided as if it did, and then the user is told to do it

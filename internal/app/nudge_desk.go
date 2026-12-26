@@ -42,14 +42,16 @@ type NudgeDeskOptions struct {
 	// Watches are the agents' waits, as the log keeps them.
 	Watches func() []Watch
 	Clock   Clock
-	// Enter is [agent] notify = "submit".
+	// Enter is [agent] notify = "submit": Enter is pressed after the line, which is put by
+	// the user's y only, whatever Alone is.
 	Enter bool
 	// Alone is NudgeAlone.
 	Alone bool
 }
 
 // NudgeDesk keeps, for one running TUI, what the user handed over or asked until an agent
-// has it, and puts the line in a terminal when its turn comes or the user says so. Only the
+// has it, and puts the line in a terminal when its turn comes (never with Enter: the user is
+// told then) or the user says so. Only the
 // TUI is given one (internal/archtest). Nothing of it but the user's choices of screens
 // outlives the program: a line is never put for something of an earlier run.
 //
@@ -183,6 +185,10 @@ func (d *NudgeDesk) Usable() bool { return d.o.Panes != nil }
 
 // Terminal is the terminal program's name, and whether yugao runs in it.
 func (d *NudgeDesk) Terminal() (kind string, inside bool) { return d.o.Kind, d.o.Self.Inside }
+
+// Submits reports whether Enter is pressed after the line ([agent] notify = "submit"): it is
+// then never put but by the user's y, and an ask whose turn comes ends with NudgeByHand.
+func (d *NudgeDesk) Submits() bool { return d.o.Enter }
 
 // Untaken reports whether the line put last for the change's kind is not known to be taken.
 func (d *NudgeDesk) Untaken(ctx context.Context, change review.ChangeID, kind NudgeKind) bool {
@@ -547,15 +553,16 @@ func (d *NudgeDesk) look(ctx context.Context, a nudgeAim, now time.Time) *nudgeL
 
 // putAlone puts the line without the user, when why is NudgeReady and Alone, on a; else it
 // ends with why. What became of the ask, and the screen's state, are read once more right
-// before.
+// before. Enter is never pressed here: a dialog the terminal takes for a free agent would be
+// answered by it, with what is selected ("allow"), so with "submit" the user is told instead.
 func (d *NudgeDesk) putAlone(ctx context.Context, it *nudgeItem, a nudgeAim, t *NudgeTarget, why NudgeWhy) (NudgeNews, bool) {
 	if why != NudgeReady {
 		return d.done(it, why, &a, nil)
 	}
-	if !d.o.Alone {
+	if !d.o.Alone || d.o.Enter {
 		return d.done(it, NudgeByHand, &a, nil)
 	}
-	text, err := NudgeText(i18n.Default(), it.ask, d.o.Enter)
+	text, err := NudgeText(i18n.Default(), it.ask, false)
 	if err != nil {
 		return d.done(it, NudgeFailed, &a, err)
 	}
@@ -583,7 +590,7 @@ func (d *NudgeDesk) putAlone(ctx context.Context, it *nudgeItem, a nudgeAim, t *
 	if !d.current(it) {
 		return NudgeNews{}, false
 	}
-	why, err = d.put(ctx, it.ask, it.see, a, text, d.o.Enter)
+	why, err = d.put(ctx, it.ask, it.see, a, text, false)
 	return d.done(it, why, &a, err)
 }
 

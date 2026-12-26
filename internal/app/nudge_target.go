@@ -135,7 +135,7 @@ const (
 	NudgePasted     NudgeWhy = "pasted"      // put, Enter not pressed
 	NudgeSent       NudgeWhy = "sent"        // put, and Enter pressed
 	NudgeMaybe      NudgeWhy = "maybe"       // not known whether it was put
-	NudgeByHand     NudgeWhy = "by_hand"     // its turn came, and it is the user's to put (NudgeAlone)
+	NudgeByHand     NudgeWhy = "by_hand"     // its turn came, and it is the user's to put ("submit", or not NudgeAlone)
 	NudgeHeld       NudgeWhy = "held"        // an agent waits, and may take it
 	NudgeSoon       NudgeWhy = "soon"        // an agent waited just now
 	NudgeReceived   NudgeWhy = "received"    // an agent has it, or it is no more
