@@ -61,10 +61,13 @@ type WebScreenIn struct {
 	// late is why it does not open when what it reads was not read in time, while the caller
 	// still waited (webScreen).
 	late error
+	// away: it does not open for that, or as GitHub or the remote was not reached (which may
+	// have taken as long).
+	away bool
 }
 
-// webRest is how long, in all, the screens of WebScreens after one that was not read in time
-// may take: each would wait for a GitHub that does not answer as long as that one did.
+// webRest is how long, in all, the screens of WebScreens after one GitHub did not answer
+// (away) may take: each would wait for it as long as that one did.
 const webRest = 20 * time.Second
 
 // WebScreens makes the screens the TUI may open now on every live change of the
@@ -131,7 +134,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			if err != nil {
 				return out, err
 			}
-			if s.late != nil && read == ctx {
+			if s.away && read == ctx {
 				var cancel context.CancelFunc
 				read, cancel = context.WithTimeout(ctx, p.webRest)
 				defer cancel()
@@ -441,6 +444,7 @@ func (p *Publish) webScreen(ctx, read context.Context, by actor.Actor, id review
 		} else if in.WhyNot, err = whyNot(perr); err != nil {
 			return out, err
 		}
+		out.away = out.late != nil || errors.Is(perr, outbox.ErrOffline)
 		var unread *stackUnreadError
 		if errors.As(perr, &unread) {
 			out.StackUnread = causeForLog(i18n.Default(), unread.err)
