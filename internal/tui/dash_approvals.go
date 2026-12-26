@@ -46,8 +46,8 @@ var (
 		"             S open what the row's PR has to send (in every section; a PR not imported: enter first)")
 	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行。下に承認を待つ PR が 1 つ 1 行 (送るものの数と、見ていない数。ほかの人の PR は、案か下書きのあるもの)",
 		"             4 approvals: the requests to the agents and their results below them; below, a row for each PR waiting for approval (how much it has to send, and how much is not read; other people's PRs: those with a proposal or a draft)")
-	tDashHelpSec4Keys = i18n.New("               頼んだこと: a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  }/{ 次・前の頼んだこと  c 取り消す。PR の行: enter・S 送るもの",
-		"               a request: a accept  e edit  x throw away  enter its place in the PR  }/{ next/previous request  c cancel. A PR's row: enter, S what to send")
+	tDashHelpSec4Keys = i18n.New("               a 受け入れる  e 直す  x 捨てる  enter 結果は PR のその場所へ、PR の行は送るものへ  }/{ 次・前の頼んだこと  c 頼みごとを取り消す",
+		"               a accept  e edit  x throw away  enter a result: its place in the PR, a PR's row: what to send  }/{ next/previous request  c cancel the request")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
 	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
 	tDashReqNote    = i18n.New("一言「%s」", "note: %s")

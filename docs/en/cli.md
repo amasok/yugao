@@ -717,7 +717,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 
     | Value | Meaning | What to tell the user, for example |
     |---|---|---|
-    | `approval` | An approval's confirmation screen or a group's screen is open | Finish or close that approval, then "going there" below |
+    | `approval` | An approval's confirmation screen or what to send is open | Finish or close that approval, then "going there" below |
     | `unfinished` | Something to close is open: an input, a question, a choice, the key list | Close what is open, then "going there" below |
     | `busy` | Something is being sent, synced or written, or a screen is being opened | Wait for it to end, then "going there" below |
     | `recent_key` | A key was pressed in the last 2 seconds | `ctrl+o` in the TUI; or give it again after 2 seconds |

@@ -104,7 +104,7 @@ Telling yugao which repositories to show when you open it outside a repository.
 
 ### Group
 
-Approvals the agent asks you to give together. The screen shows `◆ group`.
+Approvals the agent asks you to give together. The TUI says they were "asked for together".
 
 ### Lane
 

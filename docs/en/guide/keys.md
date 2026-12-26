@@ -102,6 +102,7 @@ The first screen `yugao` shows.
 | `F` | off (each section's own) |
 | `gt` / `gT` | change the preview's tab (enter opens on it) |
 | `a` / `e` / `x` / `]p` / `[p` | accept, edit, drop, next, previous proposal on the preview's agent tab |
+| `S` | open what the row's PR has to send (in every section; a PR not imported: enter first) |
 | `R` | the repositories (register, unregister, planned places, W the browser approvals' keys) |
 | `g` | read GitHub again |
 
@@ -128,13 +129,11 @@ The first screen `yugao` shows.
 | `a` | accept |
 | `e` | edit |
 | `x` | throw away |
-| `enter` | its place in the PR |
+| `enter` | a result: its place in the PR, a PR's row: what to send |
 | `}` / `{` | next/previous request |
-| `S` | confirm to send |
 | `c` | cancel the request |
 
-- 4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting (other people's PRs: those with a proposal or a draft)
-- the groups' bands and items (◆ group: what an agent asked to approve together; enter the group's screen, S on an item its confirmation; a, e and x do nothing there)
+- 4 approvals: the requests to the agents and their results below them; below, a row for each PR waiting for approval (how much it has to send, and how much is not read; other people's PRs: those with a proposal or a draft)
 
 ## Tabs of the review screen
 
@@ -460,7 +459,7 @@ Tab `5`, or `A`.
 
 ## Before opening the pull request
 
-`P` on the overview, with layers under it that have no pull request yet. `enter` on an item of a group opens it too.
+`P` on the overview, with layers under it that have no pull request yet.
 
 | Key | What it does |
 |---|---|
@@ -490,6 +489,7 @@ Tab `5`, or `A`.
 | `enter` | open the contents (again: to its line on the diff; S or H comes back) |
 | `e` | edit (it becomes yours, and counts as read) |
 | `x` | give up sending (a row held, failed or waiting; the text stays) |
+| `X` | discard the request to do them together |
 | `+` | put in all that was read |
 | `-` | take everything out |
 | `t` | resolve with the reply, or not |
@@ -527,28 +527,6 @@ Tab `5`, or `A`.
 | `ctrl+r` | read again |
 | `esc` | to the list |
 
-## Before sending a review
-
-`enter` on an item of a group.
-
-| Key | What it does |
-|---|---|
-| `y` | approve and send (queued) |
-| `p` | switch how to send (now / to a pending review on GitHub) |
-| `v` | switch the kind of review (comment / approve / request changes) |
-| `space` | put in / take out |
-| `+` | all (not the proposals) |
-| `-` | take all out |
-| `t` | resolve as well (others' PRs) |
-| `w` | withdraw all the drafts the agent suggests withdrawing (u on the agent tab restores them) |
-| `enter` | to the line in the diff (H goes back) |
-| `e` | edit the text |
-| `a` | add reviewers |
-| `d` | the diff not reviewed |
-| `m` | raw / formatted |
-| `tab` | list and whole text (narrower than 100) |
-| `esc` | cancel |
-
 ## Merge
 
 `M` on the overview.
@@ -566,25 +544,6 @@ Tab `5`, or `A`.
 
 - [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in
 - while it cannot be merged yet, it says what is missing: ctrl+r read again
-
-## Rewriting a pull request's title and body
-
-`enter` on the title and body of a group. (For one alone, `E` on the overview opens its row of the list to send.)
-
-| Key | What it does |
-|---|---|
-| `y` | approve and send (asks once while a thread on the title or body is not resolved) |
-| `e` | edit the title and body (it becomes your proposal) |
-| `c` | the title and body's screen (write on a line to the agent; back, it is read again) |
-| `d` | diff / whole text |
-| `x` | drop the proposal |
-| `esc` | back |
-
-**When it cannot open (GitHub changed after the proposal)**
-
-| Key | What it does |
-|---|---|
-| `e` | write it again from GitHub's title and body |
 
 ## Fast-forward
 
@@ -662,29 +621,6 @@ Tab `5`, or `A`.
 | `j` / `k` | pick the base |
 | `y` | change to it (nothing is sent to GitHub) |
 | `esc` | cancel |
-
-## Group of approvals
-
-`enter` on a `◆ group` band in the dashboard's section 4.
-
-| Key | What it does |
-|---|---|
-| `j` / `k` | pick |
-| `enter` | the item's confirmation (back with esc, y approves with the choices made there) |
-| `x` | exclude (with its label's items) |
-| `u` | restore |
-| `y` | approve them all (the first lists each item, y again approves) |
-| `d` | discard the group (the agent's proposals are thrown away, the rest wait alone) |
-| `t` | the reason whole / cut |
-| `esc` | back |
-
-- ┌ why it asks for approval ┐ is the agent's text: yugao has not checked it
-
-**Group item**
-
-| Key | What it does |
-|---|---|
-| `O` | the group's screen (the band ◆ group on top: an item an agent asked to approve with others; one waiting in the group is approved on the group's screen, not with y) |
 
 ## List (one repository)
 

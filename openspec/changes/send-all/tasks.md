@@ -59,9 +59,9 @@
 
 ## 6. 組とダッシュボード (design-entry.md 3 章、design-approve.md 5 章。中)
 
-- [ ] 6.1 `internal/app/send_list.go`: 組の PR を並べる。`approve_all.go`: 組の一部の承認・一緒の印。TUI の `ApproveGroup`・外す/戻すの口を消す (ブラウザの口は残す)
-- [ ] 6.2 `internal/tui/dash_approvals.go`・`dash_groups.go`・`dash_reviews.go`・`dash_results.go`: 1 行 1 PR、数、`enter`・`S`。`dash.go`: 「1」「2」「3」の行の `S`。`group.go` を消す
-- [ ] 6.3 テスト: 2 つの PR の一部だけの承認、一緒の印、merge の件、頼んだことの結果
+- [x] 6.1 `internal/app/send_list.go`: 組の PR を並べる。`approve_all.go`: 組の一部の承認・一緒の印。TUI の `ApproveGroup`・外す/戻すの口を消す (ブラウザの口は残す)
+- [x] 6.2 `internal/tui/dash_approvals.go`・`dash_groups.go`・`dash_reviews.go`・`dash_results.go`: 1 行 1 PR、数、`enter`・`S`。`dash.go`: 「1」「2」「3」の行の `S`。`group.go` を消す
+- [x] 6.3 テスト: 2 つの PR の一部だけの承認、一緒の印、merge の件、頼んだことの結果
 
 終わり: 「4 承認待ち」のどの行からも同じ画面が開く。組の画面が無い。
 

@@ -75,7 +75,7 @@ Comments you write in the TUI on your own change are seen by the agent as soon a
 
 ### `P`, `S` or `M` says "it is the agent's turn"
 
-The change is still handed to the agent. `P` and `S` (and `s`) ask "Take it back and …? (y/N)": `y` takes the turn back and goes on. `M` is refused: take the turn back with `T` on the overview, then press it again. A screen opened with `yugao tui open` or MCP's `open_in_tui`, and `enter` on a group's item, are refused without asking: press `T`, or `P` or `S` again, on the overview.
+The change is still handed to the agent. `P` and `S` (and `s`) ask "Take it back and …? (y/N)": `y` takes the turn back and goes on. `M` is refused: take the turn back with `T` on the overview, then press it again. A screen opened with `yugao tui open` or MCP's `open_in_tui` is refused without asking: press `T`, or `P` or `S` again, on the overview.
 
 On your own change before its PR, the turn comes back by itself once the agent answered every thread. When it does not, a thread is not answered yet or a request is not finished.
 
