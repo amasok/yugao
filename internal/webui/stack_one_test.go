@@ -295,6 +295,60 @@ func TestPublishOneInAGroupStackWaits(t *testing.T) {
 	}
 }
 
+// Several layers approved with a pull request on main that has nothing to do with them, and
+// GitHub refuses to make one of the layers': only their result says why it stopped, whichever
+// goes first.
+func TestPublishLayersStoppedWithAnother(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		refused, says string
+		last          bool // the layers go last
+	}{
+		"none made":       {"feat/x", "途中で止まりました", false},
+		"one made":        {"feat/y", "は出しました。途中で止まりました", false},
+		"none made, last": {"feat/x", "途中で止まりました", true},
+		"one made, last":  {"feat/y", "は出しました。途中で止まりました", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := layeredWeb(t)
+			f.repo.Feature("feat/w", "w.go", "x\n")
+			f.repo.Git("checkout", "-q", "main")
+			w, err := f.s.Review.StartReview(bg, actor.AgentCLI, app.StartInput{Head: "feat/w", Title: "w の題", Body: "本文"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.hcRefresh()
+			sj := f.screens()
+			ids := []string{screenOf(t, sj, f.ids[1]).ID, screenOf(t, sj, string(w.ID)).ID}
+			if tc.last {
+				slices.Reverse(ids)
+			}
+			_, b := f.begin(ids...)
+			if len(b.Items) != 2 {
+				t.Fatalf("begin = %+v", b)
+			}
+			f.pulls.Branches(func(head string) bool { return head != tc.refused })
+			code, out := f.finish(b)
+			if code != http.StatusOK || len(out.Results) != 2 {
+				t.Fatalf("finish = %d %+v", code, out)
+			}
+			for _, r := range out.Results {
+				if !r.Approved {
+					t.Fatalf("result = %+v", r)
+				}
+				if r.Head == "feat/w" {
+					if r.SentState != "sent" || strings.Contains(r.Message, "止まりました") || !strings.Contains(r.Message, "送りました") {
+						t.Errorf("the other = %+v", r)
+					}
+				} else if r.SentState != "stopped" || !strings.Contains(r.Message, tc.says) || strings.Contains(r.Message, "stack の行") {
+					t.Errorf("the layers' = %+v", r)
+				}
+			}
+		})
+	}
+}
+
 // How a send went is said of each change as it went for that one.
 func TestWentWords(t *testing.T) {
 	t.Parallel()
@@ -303,6 +357,7 @@ func TestWentWords(t *testing.T) {
 		return []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: unasked}}
 	}
 	waits := []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: true, Pending: true}}
+	making := []readmodel.StackLeft{{Changes: []string{"a", "c"}, Why: "no push", Unasked: true, Making: true}}
 	for name, tc := range map[string]struct {
 		res              readmodel.SendResult
 		change           string
@@ -311,6 +366,8 @@ func TestWentWords(t *testing.T) {
 		"its own":           {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "依頼"},
 		"not asked":         {readmodel.SendResult{Stopped: "no stack", StackLeft: left(true), Published: made[:1], PRNumber: 2}, "a", "stopped", "やめると依頼も送りません", ""},
 		"goes on by itself": {readmodel.SendResult{Stopped: "no stack", StackLeft: waits, Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "TUI"},
+		"on the way":        {readmodel.SendResult{Stopped: "no push", StackLeft: making, Published: made[:1], PRNumber: 2}, "c", "stopped", "PR #2 は出しました。途中で止まりました: no push", "依頼"},
+		"another of that":   {readmodel.SendResult{Stopped: "no push", StackLeft: making, Published: made, PRNumber: 3}, "b", "sent", "#3", "#2"},
 		"another":           {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "z", "sent", "送りました", "#2"},
 		"another's own":     {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made, PRNumber: 3}, "b", "sent", "#3", "#2"},
 		"another's stop":    {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "z", "stopped", "offline", "no stack"},

@@ -168,21 +168,29 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	return res, nil
 }
 
-// stackStopped is o, as it is after it was tried, when it stopped with only its stack left
-// (nil: not so): for the user to settle (stackLeft), or pending, for the next send to go on
-// with by itself.
+// stackStopped is o, an operation that publishes layers, as it is after it was tried and
+// stopped (nil: not such a one): with only its stack left, for the user to settle (stackLeft)
+// or pending, for the next send to go on with by itself; or before that (Making). One whose
+// rows are not as they were approved is nil too: what they say it is of is not to be told.
 func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.StackLeft, error) {
 	if o.PublishStack == nil {
 		return nil, nil
 	}
 	var left *readmodel.StackLeft
 	err := p.store.View(ctx, func(tx ReadTx) error {
+		left = nil
 		x, err := tx.Op(o.ID)
-		pending := x.State == outbox.Pending
-		if err != nil || !stackLeft(x) && !(pending && stackedAll(x)) {
+		if err != nil {
 			return err
 		}
-		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0, Pending: pending}
+		approval, err := tx.OpsOfApproval(x.ApprovalID)
+		if err != nil {
+			return err
+		}
+		if ok, err := p.core().verifySigned(approval); err != nil || !ok || x.PublishStack == nil {
+			return nil // (a key that does not read is why it stopped: told already)
+		}
+		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0, Pending: x.State == outbox.Pending, Making: !stackedAll(x)}
 		for _, l := range x.PublishStack.Layers {
 			left.Changes = append(left.Changes, l.ChangeID)
 		}
