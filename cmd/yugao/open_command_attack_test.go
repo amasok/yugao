@@ -38,7 +38,7 @@ func openScript(t *testing.T) (e env.Env, argv []string, home, dir string) {
 	}
 	tool := filepath.Join(dir, "tool")
 	body := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >> \"$T/args\"\nenv > \"$T/env\"\npwd > \"$T/cwd\"\n"
-	if err := os.WriteFile(tool, []byte(body), 0o700); err != nil {
+	if err := testenv.WriteFile(tool, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	e = env.Map(map[string]string{"PATH": "/bin:/usr/bin", "HOME": home, "T": dir, "GH_TOKEN": "users-own", "PWD": "/elsewhere"})

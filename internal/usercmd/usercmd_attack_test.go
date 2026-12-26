@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // Attacks on the run of the user's command (#395, design.md 4・5 章).
@@ -147,7 +148,7 @@ func TestAttackRunNotExecutable(t *testing.T) {
 		t.Fatal(err)
 	}
 	garbage := filepath.Join(dir, "garbage")
-	if err := os.WriteFile(garbage, []byte("\x00\x01garbage"), 0o700); err != nil {
+	if err := testenv.WriteFile(garbage, []byte("\x00\x01garbage"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, prog := range []string{plain, garbage, dir} {
