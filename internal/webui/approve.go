@@ -895,9 +895,9 @@ func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult,
 	return res, func(change string) (string, string) { return wentWords(l, res, change) }
 }
 
-// wentWords is how the send res went for change, in words: of one whose pull request is made
-// with only its stack left, that it is decided in the TUI, unless the next send goes on with
-// it; of another, what came of the rest.
+// wentWords is how the send res went for change, in words: of a layer of a publishing that
+// stopped, why, and, with only its stack left, that it is decided in the TUI, unless the next
+// send goes on with it; of another, what came of the rest.
 func wentWords(l i18n.Lang, res readmodel.SendResult, change string) (state, msg string) {
 	rest := res
 	rest.Published = slices.Clone(res.Published)
@@ -909,7 +909,7 @@ func wentWords(l i18n.Lang, res readmodel.SendResult, change string) (state, msg
 			switch {
 			case len(mine.Published) == 0:
 				return "stopped", tSendStopped.F(l, termsafe.String(left.Why))
-			case left.Pending:
+			case left.Pending, left.Making:
 				return "stopped", tSentSomePRs.F(l, madeNumbers(mine), termsafe.String(left.Why))
 			case left.Unasked:
 				return "stopped", tSentStackLeftAsk.F(l, madeNumbers(mine), termsafe.String(left.Why))

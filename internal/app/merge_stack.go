@@ -513,7 +513,7 @@ func (p *sender) lookAsked(ctx context.Context, res *readmodel.SendResult) error
 			if _, why, err := p.finish(ctx, o, l.r, res); err != nil {
 				return err
 			} else if why != "" {
-				res.Stopped = why
+				res.Stopped, res.StoppedElse = why, why
 			}
 			continue
 		}
