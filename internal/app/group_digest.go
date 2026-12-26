@@ -73,7 +73,15 @@ func publishMaterials(tx ReadTx, c review.Change) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []any{"title", c.Title, "body", c.Body, "reviewers", names}, nil
+	out := []any{"title", c.Title, "body", c.Body, "reviewers", names}
+	p, ok, err := tx.StackProposal(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok { // (with none, the digest is the one a group made before there were any has)
+		out = append(out, "stack", []any{p.Choice, p.BaseBranch, string(p.Under)})
+	}
+	return out, nil
 }
 
 func respondMaterials(tx ReadTx, c review.Change) ([]any, error) {
