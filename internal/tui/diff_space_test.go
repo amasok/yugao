@@ -530,6 +530,11 @@ func TestDiffSpacesTitle(t *testing.T) {
 				t.Errorf("%v, width %d: no %q in the title\n%s", l, w, want, screenOf(m))
 			}
 			notWider(t, screenOf(m), w)
+			// How many are not hidden is not cut off either.
+			m.gotoFile(2)
+			if s := screenOf(m); !strings.Contains(s, tSpaceKeptNote.F(l, 1)) && !strings.Contains(s, tSpaceKeptShort.F(l, 1)) {
+				t.Errorf("%v, width %d: how many are kept is cut\n%s", l, w, s)
+			}
 		}
 	}
 }

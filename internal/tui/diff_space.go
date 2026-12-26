@@ -405,7 +405,11 @@ func (k *rowMaker) spaceNotes() []row {
 	}
 	var rows []row
 	if sp.Kept > 0 {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: tSpaceKeptNote.F(k.m.lang, sp.Kept)})
+		text := tSpaceKeptNote.F(k.m.lang, sp.Kept)
+		if cellWidth(text) > k.w-2 {
+			text = tSpaceKeptShort.F(k.m.lang, sp.Kept) // (how many is not cut off)
+		}
+		rows = append(rows, row{kind: rowInfo, warn: true, text: text})
 	}
 	if sp.Large {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: tSpaceLarge.In(k.m.lang)})
@@ -686,6 +690,7 @@ var (
 	tSpaceHunk       = i18n.New("⋯ %d〜%d 行目は空白だけの変更 (%d 行) ・ enter で開く", "⋯ lines %d-%d: only spaces changed (%d) · enter opens")
 	tSpaceHunkLine   = i18n.New("⋯ %d 行目は空白だけの変更 (%d 行) ・ enter で開く", "⋯ line %d: only spaces changed (%d) · enter opens")
 	tSpaceKeptNote   = i18n.New("空白に意味があるかもしれないファイルです ・ 空白だけが変わった %d 行は隠していません", "spaces may matter in this file · lines changed in spaces only, not hidden: %d")
+	tSpaceKeptShort  = i18n.New("空白だけが変わった %d 行は隠していません", "changed in spaces only, not hidden: %d")
 	tSpaceLarge      = i18n.New("大きいため、空白だけの変更を見分けていない所があります", "too large: some changes of spaces are not told apart")
 	tSpaceTitle      = i18n.NewN("空白だけの %d 行を隠し中", "%d line of spaces hidden", "%d lines of spaces hidden")
 	tSpaceTitleShort = i18n.New("空白 %d 行を隠し中", "%d hidden (spaces)")
