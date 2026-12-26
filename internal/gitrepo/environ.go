@@ -48,8 +48,10 @@ var dropped = []string{
 	"GIT_DIFF_OPTS",
 	// Settings (and GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n, droppedPrefixes).
 	"GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-	// Another program.
-	"GIT_EXEC_PATH", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_EDITOR",
+	// Another program. GIT_PROXY_COMMAND is for git:// alone, which yugao never uses (the
+	// proxies of https and ssh are http_proxy and the like, and ssh's own settings, kept).
+	"GIT_EXEC_PATH", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR",
+	"GIT_PROXY_COMMAND",
 	// The protocols allowed.
 	"GIT_PROTOCOL_FROM_USER",
 	// A program run to reach a remote: kept by Net only (netKeeps).
@@ -58,8 +60,9 @@ var dropped = []string{
 
 // droppedPrefixes are the beginnings of the names taken out for every Policy.
 // GIT_ATTR_ (GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM) would choose the attributes that decide
-// how a file is shown (a text file as binary).
-var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE", "GIT_ATTR_"}
+// how a file is shown (a text file as binary). GIT_TEST_ are the switches of git's own
+// tests (GIT_TEST_FSMONITOR names a program to run).
+var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE", "GIT_ATTR_", "GIT_TEST_"}
 
 // netKeeps are the names of dropped that Net keeps: the user's ssh key and https
 // credentials are used through them (as push always did).
