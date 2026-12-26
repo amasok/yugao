@@ -266,6 +266,10 @@ func TestPublishOneStackLeft(t *testing.T) {
 		if !s.WebApprovable {
 			t.Fatalf("respond = %+v", s)
 		}
+		// (nor is it told as this approval's own to do again)
+		if s.Screen.Reapprove != nil && *s.Screen.Reapprove {
+			t.Error("approved again, of what is left of the stack")
+		}
 		f.approveAt(readmodel.ScreenRespond, s.ID, s.Rev)
 		if !left() {
 			t.Error("what was left of the stack is gone")
