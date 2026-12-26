@@ -47,7 +47,7 @@ var (
 	tNoStackOff        = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (b)",
 		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b)")
 
-	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。その変更の S で stack の行を送るか、x でやめたあと",
+	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。その変更の S で stack の行を送るか、x でやめてください",
 		"putting %s in its GitHub stack is left; send the row stack on that change's S, or give it up with x, first")
 
 	tStackLeft  = i18n.New("PR は出しました。GitHub の stack にする所だけ残っています: %s", "the pull requests are published; only putting them in a GitHub stack is left: %s")
