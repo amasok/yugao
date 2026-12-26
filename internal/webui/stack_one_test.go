@@ -241,6 +241,21 @@ func TestPublishOneInAGroupStackLeft(t *testing.T) {
 	}
 }
 
+// The same while GitHub only did not answer for now: the stack goes on with the next send.
+func TestPublishOneInAGroupStackWaits(t *testing.T) {
+	t.Parallel()
+	_, out, at := groupOfTwo(t, func(f *layersWeb) {
+		f.hub.Next(fakegithub.StackFault{Status: http.StatusBadGateway, Message: "bad gateway"})
+	})
+	mine, other := out[at], out[1-at]
+	if mine.SentState != "stopped" || !strings.Contains(mine.Message, "は出しました") || strings.Contains(mine.Message, "TUI") {
+		t.Errorf("its own = %+v", mine)
+	}
+	if other.SentState != "sent" || strings.Contains(other.Message, "stack") || !strings.Contains(other.Message, "送りました") {
+		t.Errorf("the other = %+v", other)
+	}
+}
+
 // How a send went is said of each change as it went for that one.
 func TestWentWords(t *testing.T) {
 	t.Parallel()
@@ -248,18 +263,20 @@ func TestWentWords(t *testing.T) {
 	left := func(unasked bool) []readmodel.StackLeft {
 		return []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: unasked}}
 	}
+	waits := []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: true, Pending: true}}
 	for name, tc := range map[string]struct {
 		res              readmodel.SendResult
 		change           string
 		state, says, not string
 	}{
-		"its own":          {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "依頼"},
-		"not asked":        {readmodel.SendResult{Stopped: "no stack", StackLeft: left(true), Published: made[:1], PRNumber: 2}, "a", "stopped", "やめると依頼も送りません", ""},
-		"another":          {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "z", "sent", "送りました", "#2"},
-		"another's own":    {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made, PRNumber: 3}, "b", "sent", "#3", "#2"},
-		"another's stop":   {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "z", "stopped", "offline", "no stack"},
-		"its own, of two":  {readmodel.SendResult{Stopped: "offline", StackLeft: left(false), StoppedElse: "offline", Published: made, PRNumber: 3}, "a", "stopped", "no stack", "offline"},
-		"no stack is left": {readmodel.SendResult{Stopped: "offline", StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "a", "stopped", "offline", "TUI"},
+		"its own":           {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "依頼"},
+		"not asked":         {readmodel.SendResult{Stopped: "no stack", StackLeft: left(true), Published: made[:1], PRNumber: 2}, "a", "stopped", "やめると依頼も送りません", ""},
+		"goes on by itself": {readmodel.SendResult{Stopped: "no stack", StackLeft: waits, Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "TUI"},
+		"another":           {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "z", "sent", "送りました", "#2"},
+		"another's own":     {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made, PRNumber: 3}, "b", "sent", "#3", "#2"},
+		"another's stop":    {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "z", "stopped", "offline", "no stack"},
+		"its own, of two":   {readmodel.SendResult{Stopped: "offline", StackLeft: left(false), StoppedElse: "offline", Published: made, PRNumber: 3}, "a", "stopped", "no stack", "offline"},
+		"no stack is left":  {readmodel.SendResult{Stopped: "offline", StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "a", "stopped", "offline", "TUI"},
 	} {
 		state, msg := wentWords(i18n.Ja, tc.res, tc.change)
 		if state != tc.state || !strings.Contains(msg, tc.says) || tc.not != "" && strings.Contains(msg, tc.not) {
