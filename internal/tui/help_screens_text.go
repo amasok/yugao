@@ -18,14 +18,15 @@ var (
 			"            W web approval keys (passkeys for yugao web)  @ ask, once a change is open (a note)")
 
 	// (The list is cut at the screen's width, not wrapped: what the keys' line leaves to it,
-	// C and p, and what tells c from i come first on their lines.)
+	// C and p, and what tells c from i come first on their lines. The lines of the marks fit
+	// in 80 cells whole.)
 	tDiffHelp = i18n.New(" 差分       V 範囲  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
 		"            c コメント (ほかの人の PR では GitHub に送る行の下書き)\n"+
 		"            v このファイルの「見た」を付ける / 外す (木の中でも)\n"+
 		"            ]v/[v 次・前の見ていないファイル\n"+
-		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)\n"+
+		"            ✓ 見た  ↻ 見たあとに変わった (手元の目印。送るものの「見た」とは別)\n"+
 		"            w 空白だけの変更を隠す / 戻す (木の中でも。隠している間は push を見たことにしない)\n"+
-		"            ~ 空白だけが変わった行 (番号は元と新しい行)  ⋯ 空白だけの変更を畳んだ所 (enter で開く)\n"+
+		"            ~ 空白だけが変わった行 (番号は元と新)  ⋯ それを畳んだ所 (enter)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
@@ -38,15 +39,16 @@ var (
 		"            a・e・x 会話の欄の提案を受け入れる・直す・捨てる  m 整形 / 生\n"+
 		"            H・esc 送るものに戻る (そこから来たとき)\n"+
 		"            b 積み直す・base を合わせる・変える (概要の b と同じ)\n"+
-		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
-		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
+		"            スレッド (行の下の枠): ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
+		"            枠の色は書き手。太い枠は受け入れ待ちの案  ⋯ 差分の外の行のスレッド\n"+
+		"            解決・古くなった (ファイルの最後) スレッドは初め畳む",
 		" Diff       V range  C whole comment  enter thread / open folded file  esc drop range\n"+
 			"            c comment (another's PR: line draft to send to GitHub)\n"+
 			"            v mark this file seen or not (in the tree too)\n"+
 			"            ]v/[v next/prev file not seen\n"+
-			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)\n"+
+			"            ✓ seen  ↻ changed since (local mark: not what S asks you to see)\n"+
 			"            w hide or show space-only changes (in the tree too; hidden, the push is not seen)\n"+
-			"            ~ only spaces changed (old and new line numbers)  ⋯ such changes folded (enter opens)\n"+
+			"            ~ only spaces changed (old/new numbers)  ⋯ those folded (enter)\n"+
 			"            / search every file's lines (a capital minds case; not threads or names)  esc end search\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
 			"            p Markdown preview (on .md)  f file list (with no tree shown)  t file tree (narrower than 100)\n"+
@@ -59,14 +61,15 @@ var (
 			"            a, e, x accept, edit, drop the pane's proposal  m drawn / raw\n"+
 			"            H, esc back to sending (from there)\n"+
 			"            b stack again, align or change the base (as overview)\n"+
-			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+
-			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
+			"            Threads (framed under a line): ▾ open  ▸ folded  ▍ range\n"+
+			"            color: the writer, heavy: a proposal  ⋯ thread outside the diff\n"+
+			"            resolved/outdated (at file end) start folded")
 
 	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ  v 「見た」を付ける / 外す  ]v/[v 次・前の見ていないファイル\n"+
-		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)\n"+
+		"            ✓ 見た  ↻ 見たあとに変わった (手元の目印。送るものの「見た」とは別)\n"+
 		"            w 空白だけの変更を隠す / 戻す (「空白」: 空白だけが変わったファイル)",
 		" Files      enter to the file's diff  v mark seen or not  ]v/[v next/prev file not seen\n"+
-			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)\n"+
+			"            ✓ seen  ↻ changed since (local mark: not what S asks you to see)\n"+
 			"            w hide or show space-only changes (\"spaces\": a file with only those)")
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+

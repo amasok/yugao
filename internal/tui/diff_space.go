@@ -247,10 +247,14 @@ func (m *Model) saySpaces() {
 		here = f.Hidden
 	}
 	switch {
-	case sp.Hidden > 0 && m.width < seenAllWide:
-		m.setStatus(tSpaceHidShort.F(l, here, sp.Hidden, stDim.Render(tSpaceBackShort.In(l))))
 	case sp.Hidden > 0:
-		m.setStatus(tSpaceHid.F(l, here, sp.Hidden, stDim.Render(tSpaceBack.In(l))))
+		// How to have them back stays, however narrow the line is.
+		back := stDim.Render(tSpaceBackShort.In(l))
+		forms := []string{tSpaceHidShort.F(l, here, sp.Hidden, back), tSpaceHidAll.F(l, sp.Hidden, back), tSpaceHidOnly.F(l, back)}
+		if m.width >= seenAllWide {
+			forms = append([]string{tSpaceHid.F(l, here, sp.Hidden, stDim.Render(tSpaceBack.In(l)))}, forms...)
+		}
+		m.setStatus(firstFit(m.statusRoom(), forms...))
 	case kept > 0:
 		m.setStatus(tSpaceOnlyKept.F(l, kept))
 	case large:
@@ -646,16 +650,22 @@ func (m *Model) hiddenIn(key [32]byte) int {
 // is said in the place of the keys.
 func (m *Model) seenHiding(msg fileSeenMsg, name string, all, left, n int) string {
 	l := m.lang
-	said := tSeenOn.F(l, name, left)
-	switch wide := m.width >= seenAllWide; {
-	case left == 0:
-		said = tSpaceSeenAll.F(l, all)
-	case wide && m.inRange():
-		said = tSeenOnPart.F(l, name, left)
-	case wide && msg.onDiff:
-		said = tSeenOnDiff.F(l, name, left)
+	if left == 0 {
+		said := tSpaceSeenAll.F(l, all)
+		return firstFit(m.statusRoom(), tSpaceSeen.F(l, said, n), tSpaceSeenShort.F(l, said, n))
 	}
-	return tSpaceSeen.F(l, said, n)
+	forms := []func(string) string{
+		func(name string) string { return tSpaceSeen.F(l, tSeenOn.F(l, name, left), n) },
+		func(name string) string { return tSpaceSeenShort.F(l, tSeenOn.F(l, name, left), n) },
+		func(name string) string { return tSpaceSeenShort.F(l, tSeenOnAlone.F(l, name), n) },
+	}
+	if keys := tSeenOnDiff; m.width >= seenAllWide && (m.inRange() || msg.onDiff) {
+		if m.inRange() {
+			keys = tSeenOnPart
+		}
+		forms = append([]func(string) string{func(name string) string { return tSpaceSeen.F(l, keys.F(l, name, left), n) }}, forms...)
+	}
+	return m.sayOf(name, forms...)
 }
 
 // hunkSpaces are the pairs of hunk hi of file fi in sp (nil: none).
@@ -719,6 +729,8 @@ var (
 	tSpaceHid        = i18n.New("空白だけの変更を隠しました ・ このファイル %d 行 ・ 全体 %d 行 %s", "changes of spaces hidden · lines: %d in this file, %d in all %s")
 	tSpaceBack       = i18n.New("(もう一度 w で戻す)", "(w again shows them)")
 	tSpaceHidShort   = i18n.New("空白を隠しました ・ ここ %d 行 ・ 全体 %d 行 %s", "spaces hidden · lines: %d here, %d in all %s")
+	tSpaceHidAll     = i18n.New("空白を隠しました ・ 全体 %d 行 %s", "spaces hidden · lines: %d in all %s")
+	tSpaceHidOnly    = i18n.New("空白を隠しました %s", "spaces hidden %s")
 	tSpaceBackShort  = i18n.New("(w で戻す)", "(w shows)")
 	tSpaceChanged    = i18n.New("差分が変わりました。空白は隠していません (w でもう一度)", "the diff changed; no spaces are hidden (w tries again)")
 	tSpaceOff        = i18n.New("空白だけの変更も全部出しました", "changes of spaces are shown again")
@@ -737,6 +749,7 @@ var (
 	tSpaceFile       = i18n.New("空白", "spaces")
 	tSpaceFiles      = i18n.New("空白を隠し中", "spaces hidden")
 	tSpaceSeen       = i18n.New("%s ・ 空白だけの %d 行は隠れていました", "%s · hidden lines of spaces: %d")
+	tSpaceSeenShort  = i18n.New("%s ・ 隠れた空白 %d 行", "%s · spaces hidden: %d")
 	tSpaceSeenAll    = i18n.New("✓ 全部見ました (%d)", "✓ all seen (%d)")
 	tSpaceOldLine    = i18n.New("元の %d 行目", "old line %d")
 	tSpaceOldLines   = i18n.New("元の %d〜%d 行目", "old lines %d-%d")

@@ -25,6 +25,8 @@ var (
 	tShortAgentWaiting = i18n.New("…agent 待ち", "…the agent")
 	tShortRestack      = i18n.New("⚠積み直し", "⚠restack")
 	tShortBaseMoved    = i18n.New("⚠base の変更", "⚠base changed")
+	// tShortBothWarn is ⚠ while rows shown have one and the other.
+	tShortBothWarn = i18n.New("⚠積み直し・base", "⚠restack, base")
 )
 
 // legendItem is one mark of the short legend.
@@ -85,7 +87,7 @@ func (c *CrossModel) dashLegend(rows []readmodel.DashRow, shown []string, local 
 
 // legendWarn is what ⚠ says on rows (warned: one of them, or a layer of its stack, has it).
 func legendWarn(rows []readmodel.DashRow) (x legendItem, warned bool) {
-	moved := false
+	stale, moved := false, false
 	for _, r := range rows {
 		moved = moved || r.Change != nil && r.Change.BaseMoved != nil
 		if r.Stack == nil {
@@ -95,11 +97,16 @@ func legendWarn(rows []readmodel.DashRow) (x legendItem, warned bool) {
 			if l.Elsewhere {
 				continue // drawn faint, without the mark
 			}
-			if l.Stale != "" {
-				return legendItem{inkMark{"⚠", stWarn}, tShortRestack}, true
-			}
+			stale = stale || l.Stale != ""
 			moved = moved || l.BaseMoved
 		}
 	}
-	return legendItem{inkMark{"⚠", stWarn}, tShortBaseMoved}, moved
+	name := tShortBaseMoved
+	switch {
+	case stale && moved:
+		name = tShortBothWarn
+	case stale:
+		name = tShortRestack
+	}
+	return legendItem{inkMark{"⚠", stWarn}, name}, stale || moved
 }

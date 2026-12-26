@@ -18,7 +18,8 @@ var (
 	tDashCountStack = i18n.NewN("%d 件 ・ 並び: %s (重なりはまとめて並べる)",
 		"%d row, order: %s (stacks kept together)", "%d rows, order: %s (stacks kept together)")
 	tStackLegend = i18n.New("┆ 点線: base でつないだだけ  薄い行: ほかのセクションの段 (数えない)",
-		"┆ joined by its base only  faint: a layer of another section (not counted)")
+		"┆ joined by base only  faint: in another section (not counted)")
+	tStackLegendShort    = i18n.New("┆ base でつないだだけ  薄い行: ほかのセクション", "┆ joined by base only  faint: in another section")
 	tStackStale          = i18n.New("⚠ 下が変わった", "⚠ lower layer changed")
 	tStackTrunkMoved     = i18n.New("⚠ 土台が進んだ", "⚠ trunk moved")
 	tStackNotTaken       = i18n.New("まだ取り込んでいない", "not taken in")

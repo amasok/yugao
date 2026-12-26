@@ -214,7 +214,7 @@ func (v *nudgeWin) keys(m *Model) string {
 		if !v.wide {
 			ks = append(ks, tNudgeKeyWide)
 		}
-		return hintJoin(m.lang, append(ks, tNudgeKeyReread, tNudgeKeyCancel)...)
+		return m.hintJoinLast(append(ks, tNudgeKeyReread, tNudgeKeyCancel))
 	}
 	if v.busy || v.view == nil {
 		return hintJoin(m.lang, tNudgeKeyReread, tNudgeKeyClose)
@@ -242,14 +242,22 @@ func (v *nudgeWin) keys(m *Model) string {
 	if !ready {
 		ks = append(ks, tNudgeKeyReread)
 	}
-	return hintJoin(m.lang, append(ks, tNudgeKeyClose)...)
+	ks = append(ks, tNudgeKeyClose)
+	if ks[0] == tNudgeKeyEnter && !m.hintsFit(ks) {
+		ks[0] = tNudgeKeySend
+	}
+	return m.hintJoinLast(ks)
 }
 
 func (v *nudgeWin) help(m *Model) []string {
 	if v.picking {
 		return []string{tNudgePickHelp.In(m.lang)}
 	}
-	return []string{tNudgeHelp.In(m.lang)}
+	y := tNudgeHelpPut
+	if m.opt.Nudge.desk.Submits() {
+		y = tNudgeHelpSend
+	}
+	return texts(m.lang, y, tNudgeHelp)
 }
 
 func (v *nudgeWin) key(m *Model, s string) tea.Cmd {
