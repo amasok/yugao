@@ -54,6 +54,9 @@ type WebScreenIn struct {
 	// Lane is the change's lane (#221; "" for none). The web shows a screen's lane as
 	// review.ItemLane: its group's when it waits in one.
 	Lane review.Lane
+	// StackUnread is PublishStack.Unread of a screen of several layers that does not open for
+	// it: for the server's log only.
+	StackUnread termsafe.Text
 }
 
 // WebScreens makes the screens the TUI may open now on every live change of the
@@ -418,6 +421,10 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 			return out, err
 		}
 		in.WhyNot = why
+		var unread *stackUnreadError
+		if errors.As(perr, &unread) {
+			out.StackUnread = causeForLog(i18n.Default(), unread.err)
+		}
 	}
 	if out.Screen, err = p.webScreenOf(ctx, id, in); err != nil {
 		return out, err

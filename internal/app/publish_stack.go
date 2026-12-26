@@ -292,6 +292,14 @@ func (p *Publish) stackOne(ctx context.Context, by actor.Actor, out readmodel.Pu
 	return out, nil
 }
 
+// stackUnreadError is err, in its words, which kept the stack under several layers from being
+// read: their screen does not open (WebScreenIn.StackUnread).
+type stackUnreadError struct{ err error }
+
+func (e *stackUnreadError) Error() string               { return e.err.Error() }
+func (e *stackUnreadError) Unwrap() error               { return e.err }
+func (e *stackUnreadError) Localize(l i18n.Lang) string { return i18n.Message(l, e.err) }
+
 // causeForLog is what of err, of a read of GitHub, a log may keep: which of the known errors
 // it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
 // words may name a repository, a login or a proxy with its password.
@@ -404,7 +412,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 		return p.stackOne(ctx, by, out, st, id, under, stuck)
 	}
 	if err := p.stackWith(ctx, st, under.under); err != nil {
-		return none, err
+		return none, &stackUnreadError{err}
 	}
 	if len(st.Layers) > 1 {
 		// They are made a stack unless the user took it out: only a proposal of none says more.

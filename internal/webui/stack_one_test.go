@@ -213,6 +213,45 @@ func TestPublishOneStackUnreadLogged(t *testing.T) {
 	}
 }
 
+// The same of several layers published at once over that pull request, whose screen does not
+// open then: as the list is read, and as one shown is approved.
+func TestPublishLayersStackUnreadLogged(t *testing.T) {
+	t.Parallel()
+	var buf syncBuf
+	f := oneWebOf(t, true, func(o *Options) { o.Log = &buf })
+	f.repo.Git("checkout", "-q", "-b", "feat/z", "feat/y")
+	f.repo.Write("z.txt", "a\n")
+	f.repo.Commit("add z")
+	f.repo.Git("checkout", "-q", "main")
+	z, err := f.s.Review.StartReview(bg, actor.AgentCLI, app.StartInput{Head: "feat/z", Base: "feat/y", Title: "変更 z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.hcRefresh()
+	sj := f.screens()
+	sc := screenOf(t, sj, string(z.ID))
+	if !sc.WebApprovable || sc.Screen.Choices.Publish == nil || len(sc.Screen.Choices.Publish.Layers) != 2 || sc.Screen.Choices.Publish.AddTo != 9 {
+		t.Fatalf("screen = %+v", sc)
+	}
+	const line = "stack を GitHub から読めません: github: HTTP 502"
+	f.fake.Fail("StackPulls", http.StatusBadGateway, "secret-words")
+	f.now.add(RefreshGap)
+	if _, b, body := f.beginAt(sc.Rev, sc.ID); b.Session != "" {
+		t.Fatalf("begin = %s", body)
+	}
+	if s := buf.String(); strings.Count(s, line) != 1 {
+		t.Errorf("approved: logged %q", s)
+	}
+	f.hcRefresh()
+	if sc := screenOf(t, f.screens(), string(z.ID)); sc.Screen.Opens {
+		t.Fatalf("screen = %+v", sc)
+	}
+	// (one of feat/y alone, one of both)
+	if s := buf.String(); strings.Count(s, line) != 3 || strings.Contains(s, "secret-words") {
+		t.Errorf("listed: logged %q", s)
+	}
+}
+
 // Such a pull request is approved with others in a group, with its stack in the dialog.
 func TestPublishOneInAGroup(t *testing.T) {
 	t.Parallel()
