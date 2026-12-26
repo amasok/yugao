@@ -61,8 +61,10 @@ var dropped = []string{
 // droppedPrefixes are the beginnings of the names taken out for every Policy.
 // GIT_ATTR_ (GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM) would choose the attributes that decide
 // how a file is shown (a text file as binary). GIT_TEST_ are the switches of git's own
-// tests (GIT_TEST_FSMONITOR names a program to run).
-var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE", "GIT_ATTR_", "GIT_TEST_"}
+// tests (GIT_TEST_FSMONITOR names a program to run). GIT_REDIRECT_STD (…IN, …OUT, …ERR) are
+// the files git for Windows uses instead of its standard input and outputs: what yugao
+// reads from git would go to a file, or come from one.
+var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE", "GIT_ATTR_", "GIT_TEST_", "GIT_REDIRECT_STD"}
 
 // netKeeps are the names of dropped that Net keeps: the user's ssh key and https
 // credentials are used through them (as push always did).
