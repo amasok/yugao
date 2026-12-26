@@ -83,6 +83,8 @@ When the lower layers are opened with a PR ([tui.md](tui.md#opening-stacked-prs-
 - For each layer a PR with the marker is looked for first, so a lost answer or sending again from the middle does not open the same PR twice.
 - Once all are open they are made a stack (REST, `POST /repos/{owner}/{repo}/stacks`, or `…/stacks/{number}/add`). Before asking, it reads whether they are in one already and whether the top of the stack to add to is the same. If GitHub refuses, the PRs stay as they are.
 - When only a review request is refused, a ⚠ is kept and the next layer goes on.
+- One pull request put in a stack (the row `stack` of what to send) is the same operation. It is not approved until its push and its text were seen.
+- An operation with every PR made and only the stack left (held or failed) is not discarded by approving replies or a push later. Sent again, it is the approved operation as it is.
 
 ### Requests dropped silently (requestReviews)
 

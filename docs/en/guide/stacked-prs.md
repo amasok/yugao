@@ -50,6 +50,15 @@ yugao pushes and opens them from the bottom up, 10 at most at a time.
 
 If one fails, the pull requests already opened stay. Mend the reason, then press `r` on the overview to go on from there.
 
+### One at a time
+
+When the pull request below is open already, `P` is the usual [list of what to send](open-pr.md), with one more row, `stack`.
+
+- `add to the stack of #364`: in from the first. Once your pull request is made, it goes into the stack of the one below.
+- `make a stack with #364`: the one below is in no stack yet. Put it in with `space` to make a new one.
+
+Without it, they are only joined by their bases.
+
 ## 4. Stack again when a layer below changed
 
 When commits are added to a layer, the one above says `⚠ #364 below changed`. Putting the upper layer on the new lower one is [stacking again](glossary.md#stacking-again). yugao runs no rebase and no push: ask your agent, or run the commands yourself.
@@ -97,6 +106,8 @@ Merge them one at a time, from the bottom.
 - **There is no `planned` row**: the folder of your worktrees is not set, or is another one. Set it with `R`, then `P` on the dashboard. When one is set already, `P`, then `e` changes it.
 - **`J` or `K` says "is not opened here yet"**: yugao does not have that layer yet. Open it with `enter` on its row on the dashboard.
 - **You cannot choose "make them a GitHub stack"**: the pull request below is another person's, or is in the middle of a stack. The screen says why. You can still open them joined by their bases.
+- **The row `stack` says "cannot be added"**: read the reason under it. If it says to stack the commits again, do so with `b` and open the list again. The pull request can be made as it is, too.
+- **The pull request is made but the row `stack` stays**: GitHub refused the stack. Open the list with `S`, then `y` asks again and `x` gives it up. The pull request is not made again.
 - **`b` says "No commands are given"**: GitHub has commits that are not here. If someone else pushed them, bring them here first. If GitHub rebased the stack, run `git pull --rebase origin <branch>` in the worktree of that layer. If you have stacked again already, only the push you kept is left.
 - **`M` says "#364 below is merged first"**: they are joined by their bases only. Merge from the bottom layer.
 - **`M` says "open #364 below in yugao first"**: open the layer below with `enter` on the dashboard, then press `M` again.

@@ -18,6 +18,7 @@ Read the contents and put a row in with `space`. `n` goes to the next row not re
 - **The push**: where it goes and its commits. `enter` shows the diff. Check also that nothing you do not know runs on the push (git hooks and the like).
 - **The pull request**: its title and body. Edit them with `e` (save with `ctrl+s`). It goes together with the push.
 - **Requests**: who to ask for a review. Add one by name with `a`.
+- **stack**: only on top of a pull request of your own. In, yours goes into the same GitHub stack as the one below ([One at a time](stacked-prs.md#one-at-a-time)).
 
 Press `D` to make it a [draft](glossary.md#draft).
 
