@@ -1,7 +1,7 @@
 {
   "name": "yugao-site",
   "private": true,
-  "description": "使い方のサイト (GitHub Pages)。アプリには入らない。中身は ../docs、作り方は ../CLAUDE.md を参照。",
+  "description": "使い方のサイト (GitHub Pages)。アプリには入らない。中身は ../docs、作り方は CLAUDE.md を参照。",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
