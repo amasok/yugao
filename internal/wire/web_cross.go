@@ -261,7 +261,16 @@ func (c *CrossWeb) keyOutsideRegistry() error {
 	if err != nil {
 		return err
 	}
-	for _, e := range es.Repos {
+	if insideRepos(c.guarded(), es.Repos) {
+		return ErrKeyInRegistered
+	}
+	return nil
+}
+
+// insideRepos reports whether one of files is inside one of the repositories es: the path
+// written there, or the common directory found there (Lstat, no git).
+func insideRepos(files []string, es []workspace.Entry) bool {
+	for _, e := range es {
 		if e.Path == "" {
 			continue
 		}
@@ -269,11 +278,11 @@ func (c *CrossWeb) keyOutsideRegistry() error {
 		if f, err := workspace.FindRepo(e.Path); err == nil {
 			dirs = append(dirs, f.Common.String())
 		}
-		if insideAny(c.guarded(), dirs) {
-			return ErrKeyInRegistered
+		if insideAny(files, dirs) {
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 // insideAny reports whether one of files is one of dirs or inside it.

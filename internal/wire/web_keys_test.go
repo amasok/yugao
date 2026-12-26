@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/webauthn"
+	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
@@ -52,7 +54,10 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if ws.VersionChanged(ctx) {
 		t.Error("the version changed on its own")
 	}
-	cs := &CrossServices{configDir: xdg.ConfigDir(tenv(t))} // as OpenCross makes it
+	cs, err := OpenCross(ctx, t.TempDir(), WithEnv(tenv(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if list, err := cs.WebCredentials().Load(); err != nil || len(list) != 1 {
 		t.Errorf("the cross-repo view's keys = %v, %v", list, err)
 	}
@@ -70,4 +75,71 @@ func TestTUIKeysAreYugaoWebs(t *testing.T) {
 	if m.WebCredentials() != nil {
 		t.Error("the MCP server has the passkeys' file")
 	}
+}
+
+// The cross-repo view's key screen does not use the keys of a settings' folder inside a
+// repository (#128): a registered one, also when it was registered while the view was open,
+// or the one the TUI started in. Nothing is made there.
+func TestCrossKeysInsideARepositoryAreRefused(t *testing.T) {
+	t.Parallel()
+	refused := func(t *testing.T, cs *CrossServices, cfg string) {
+		t.Helper()
+		creds := cs.WebCredentials()
+		_, err := creds.Load()
+		for what, err := range map[string]error{
+			"Load":           err,
+			"Add":            creds.Add(webauthn.Credential{ID: []byte("0123456789abcdef"), PublicKey: []byte("pk"), Alg: webauthn.AlgES256}),
+			"Remove":         creds.Remove([]byte("0123456789abcdef")),
+			"RaiseSignCount": creds.RaiseSignCount([]byte("0123456789abcdef"), 1),
+		} {
+			if !errors.Is(err, errCrossKeysPlace) {
+				t.Errorf("%s = %v, want refused for where the keys are", what, err)
+			}
+		}
+		for _, n := range []string{approvalkey.FileName, approvalkey.WebCredentialsFile} {
+			if _, err := os.Lstat(filepath.Join(cfg, n)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("%s was made in the repository: %v", n, err)
+			}
+		}
+	}
+	t.Run("registered", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "repo")
+		mkRepo(t, dir)
+		reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
+		if err := reg.Add(workspace.Entry{GitHub: "octo/inside", Path: dir}, false); err != nil {
+			t.Fatal(err)
+		}
+		list, err := os.ReadFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.ReposFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		setVar(t, "XDG_CONFIG_HOME", filepath.Join(dir, "conf"))
+		cfg := xdg.ConfigDir(tenv(t))
+		cs, err := OpenCross(ctx, t.TempDir(), WithEnv(tenv(t)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := cs.WebCredentials().Load(); err != nil || len(got) != 0 {
+			t.Fatalf("before the registration: %v, %v", got, err)
+		}
+		if err := os.MkdirAll(cfg, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cfg, workspace.ReposFile), list, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, cs, cfg)
+	})
+	t.Run("started in", func(t *testing.T) {
+		t.Parallel()
+		dir := filepath.Join(t.TempDir(), "repo")
+		mkRepo(t, dir)
+		cfg := filepath.Join(dir, "conf", "yugao")
+		reg := workspace.NewRegistry(cfg, tget(t, "HOME"))
+		refused(t, &CrossServices{configDir: cfg, book: workspace.NewBook(reg, nil),
+			here: &hereEntry{key: dir, path: dir, common: filepath.Join(dir, ".git")}}, cfg)
+		refused(t, &CrossServices{configDir: cfg, book: workspace.NewBook(reg, nil),
+			started: &workspace.Entry{Path: dir}}, cfg)
+	})
 }
