@@ -487,6 +487,8 @@ func (t *openspecTab) key(m *Model, s string) tea.Cmd {
 		return t.openFile(m)
 	case "d":
 		return t.toDiff(m)
+	case "@":
+		return m.openAskOn("", askSpot{})
 	}
 	if t.focus {
 		switch s {

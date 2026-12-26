@@ -164,9 +164,9 @@ func hintCases2() []hintCase {
 		// 2.7・2.8
 		{"history", push(func() view { return &historyView{} }, nil), []string{"enter", "?"}, nil},
 		// 2.9
-		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
-		{"ask, another's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, func(m *Model) { theirs(m); m.ov.PRNumber = 9 }), []string{"tab", "v/a", "space", "ctrl+s", "esc"}, nil},
-		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "i/r/f/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, another's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, func(m *Model) { theirs(m); m.ov.PRNumber = 9 }), []string{"tab", "i/v/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "i/r/f/a", "space", "ctrl+s", "esc"}, nil},
 	}
 }
 

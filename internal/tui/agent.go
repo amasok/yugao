@@ -399,6 +399,12 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	es, at := t.current(m)
+	if s == "@" {
+		if at < 0 {
+			return m.openAskOn("", askSpot{})
+		}
+		return m.openAskOn("", spotOn(es[at].th))
+	}
 	if at < 0 {
 		if s == "i" {
 			return m.openSay(app.SayInput{})
@@ -797,17 +803,31 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 
 // sayOnLine opens what is said on the diff's line under the cursor (its head's side).
 func (m *Model) sayOnLine() tea.Cmd {
-	d := m.dview
-	f := m.diffFile()
-	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine || f.PathAltered {
-		return m.openSay(app.SayInput{})
-	}
-	side, _, line := m.pickLines()
-	if side != "RIGHT" || line == 0 {
+	path, line, left := m.sayLine()
+	switch {
+	case left:
 		cmd := m.openSay(app.SayInput{})
 		m.setStatus(tConvLeftSide.In(m.lang))
 		return cmd
+	case path == "":
+		return m.openSay(app.SayInput{})
 	}
-	d.anchor = -1
-	return m.openSay(app.SayInput{Path: f.Path.String(), Line: line})
+	m.dview.anchor = -1
+	return m.openSay(app.SayInput{Path: path, Line: line})
+}
+
+// sayLine is the head's line of the diff a word said to the agent points at: the cursor's,
+// or the last of the range. path is "" when it is on none; left: it is on a removed line,
+// which none can point at.
+func (m *Model) sayLine() (path string, line int, left bool) {
+	d := m.dview
+	f := m.diffFile()
+	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine || f.PathAltered {
+		return "", 0, false
+	}
+	side, _, line := m.pickLines()
+	if side != "RIGHT" || line == 0 {
+		return "", 0, true
+	}
+	return f.Path.String(), line, false
 }

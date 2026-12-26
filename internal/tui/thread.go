@@ -475,6 +475,8 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "@":
+		return m.openAskOn("", spotOn(th))
 	case "j", "down":
 		tv.off++
 		return nil

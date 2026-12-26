@@ -543,19 +543,19 @@ func hintCasesAsk() []hintCase {
 	md := readmodel.DiffFile{Path: "docs/a.md", Status: "modified", Hunks: sampleFile().Hunks}
 	both := []i18n.Text{tKeyDraftToSend, tKeyAskOnly}
 	return []hintCase{
-		{"theirs, line", theirs(), []string{"c", "i", "V", "}/{", "R", "?"}, append([]i18n.Text{tKeySince}, both...)},
-		{"theirs, line, no last review", theirs(func(m *Model) { m.ov.ReviewedOID = "" }), []string{"c", "i", "V", "}/{", "n/N", "?"}, both},
-		{"theirs, line, since the last review", theirs(since), []string{"i", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeyAskOnly, tKeyWholeRange}},
+		{"theirs, line", theirs(), []string{"c", "@", "V", "}/{", "R", "?"}, append([]i18n.Text{tKeySince}, both...)},
+		{"theirs, line, no last review", theirs(func(m *Model) { m.ov.ReviewedOID = "" }), []string{"c", "@", "V", "}/{", "n/N", "?"}, both},
+		{"theirs, line, since the last review", theirs(since), []string{"@", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeyAskOnly, tKeyWholeRange}},
 		{"theirs, Markdown, no last review", func(t *testing.T, l i18n.Lang, w, h int) *Model {
 			m := hintDiff(l, w, h, []readmodel.DiffFile{md}, func(m *Model) { m.ov.Role, m.ov.ReviewedOID = "theirs", "" })
 			onLine(t, m, "three")
 			return m
-		}, []string{"c", "i", "V", "}/{", "p", "?"}, both},
-		{"theirs, pane, none", theirs(pane()), []string{"i", "c", "V", "}/{", "n/N", "?"}, both},
-		{"theirs, pane, a proposal waiting", theirs(pane(waiting)), []string{"i", "a", "e", "x", "c", "?"}, both},
-		{"theirs, pane, since the last review", theirs(pane(), since), []string{"i", "V", "}/{", "n/N", "?"}, []i18n.Text{tKeyAskOnly}},
-		{"theirs, range", selecting(), []string{"j/k", "c", "i", "esc", "?"}, both},
-		{"theirs, range, since the last review", selecting(since), []string{"j/k", "i", "esc", "?"}, []i18n.Text{tKeyAskOnly}},
+		}, []string{"c", "@", "V", "}/{", "p", "?"}, both},
+		{"theirs, pane, none", theirs(pane()), []string{"@", "c", "V", "}/{", "n/N", "?"}, both},
+		{"theirs, pane, a proposal waiting", theirs(pane(waiting)), []string{"@", "a", "e", "x", "c", "?"}, both},
+		{"theirs, pane, since the last review", theirs(pane(), since), []string{"@", "V", "}/{", "n/N", "?"}, []i18n.Text{tKeyAskOnly}},
+		{"theirs, range", selecting(), []string{"j/k", "c", "@", "esc", "?"}, both},
+		{"theirs, range, since the last review", selecting(since), []string{"j/k", "@", "esc", "?"}, []i18n.Text{tKeyAskOnly}},
 		{"theirs, closed", theirs(closed), []string{"}/{", "n/N", "R", "?"}, nil},
 		{"theirs, closed, range", selecting(closed), []string{"j/k", "esc", "?"}, nil},
 		{"theirs, closed, pane", theirs(closed, pane()), []string{"}/{", "n/N", "?"}, nil},
@@ -567,7 +567,7 @@ func hintCasesAsk() []hintCase {
 	}
 }
 
-// The lines of another person's pull request say which of c and i goes to GitHub, and one's
+// The lines of another person's pull request say which of c and @ goes to GitHub, and one's
 // own change's say neither word.
 func TestAskHintWords(t *testing.T) {
 	t.Parallel()
@@ -614,7 +614,7 @@ func TestAskOnLineThroughStore(t *testing.T) {
 	r.key("/")
 	r.typeText("three")
 	r.key("enter")
-	r.waitFor("i 質問だけ")
+	r.waitFor("@ 質問だけ")
 	r.key("esc")
 	r.waitFor("c 送る下書き")
 	r.key("i")

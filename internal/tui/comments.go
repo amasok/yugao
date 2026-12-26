@@ -902,6 +902,8 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "@":
+		return m.openAskOn("", spotOn(c.selected(m)))
 	case "n", "p":
 		if len(ths) > 0 {
 			d := 1

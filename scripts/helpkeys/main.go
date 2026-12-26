@@ -61,7 +61,7 @@ var screens = []screen{
 		under: map[string]pair{"tDashHelpSec4": sec4, "tDashHelpSec4Keys": sec4},
 		subs:  []sub{{name: pair{"⚠ の行", "a ⚠ row"}}}},
 	{title: pair{"レビューの画面のタブ", "Tabs of the review screen"}, open: pair{"変更を開くと出る 5 つのタブです。", "The five tabs an open change has."},
-		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk", "tHelpSend"}, label: pair{"タブ", "tabs"}},
+		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk", "tHelpAt", "tHelpWaits", "tHelpSend"}, label: pair{"タブ", "tabs"}},
 	{title: pair{"概要", "Overview"}, open: pair{"変更を `enter` で開くと出ます (タブ `1`)。", "Shown when `enter` opens a change (tab `1`)."},
 		texts: []string{"tOverviewHelp", "tOverviewOpenHelp"}, label: pair{"概要", "Overview"},
 		subs: []sub{{name: pair{"PR を出した変更", "With a PR"}, whole: true}, {name: pair{"ほかの人の PR", "Others' PRs"}, whole: true}}},
@@ -77,7 +77,7 @@ var screens = []screen{
 		texts: []string{"tSpecHelp"}, label: pair{"openspec", "openspec"}},
 	{title: pair{"agent (エージェントとの会話)", "agent (the talk with the agent)"}, open: pair{"タブ `5`。`A` でも開きます。", "Tab `5`, or `A`."},
 		texts: []string{"agentKeys"}},
-	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"概要かダッシュボードの行で `@`。", "`@` on the overview or on a row of the dashboard."},
+	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"変更のどのタブ・画面でも `@`。ダッシュボードの行でも開きます。スレッドと差分の行の上では、そこについての質問が初めから選ばれています。", "`@` on any tab or screen of a change, and on a row of the dashboard. On a thread or a line of the diff, a question about it is picked at first."},
 		texts: []string{"tAskKeys", "tAskKeysTheirs"}},
 	{title: pair{"artifacts (PR に付いた文書)", "Artifacts (documents on a pull request)"}, open: pair{"PR のある変更の概要で `a`。", "`a` on the overview of a change with a pull request."},
 		texts: []string{"artifactsKeys"}},
@@ -128,6 +128,8 @@ var screens = []screen{
 var notKeys = map[string]bool{
 	"tHelpSecAnywhere": true, "tHelpSecVim": true, "tHelpSecScreen": true, "tHelpHintNote": true,
 	"tHelpTitle": true, "tDashTypeHelp": true, "tDashHelpTitle": true, "tDashHelpBack": true, "tReposHelpTitle": true, "tReposHelp": true,
+	// (the keys of the question: those of tAskKeys)
+	"tAskQuestionKeys": true,
 	// (of screens nothing opens any more, till they go: openspec/changes/send-all tasks.md 7.3)
 	"tSendAllHelp": true, "tEditHelp": true,
 }
@@ -157,7 +159,7 @@ var sec4 = pair{"4 承認待ち", "Section 4, approvals"}
 var intro = []string{"セクション: ", "sections: "}
 
 // heads are items that only name what follows them.
-var heads = map[string]bool{"相談": true, "Agent": true, "送る": true, "Sending": true}
+var heads = map[string]bool{"相談": true, "Agent": true, "送る": true, "Sending": true, "agent に": true, "The agent": true, "待ち": true, "Waiting": true}
 
 // clearer has what an item does in more words, where the key list, short of room, says it
 // in one. An item no longer in the list fails the run, so that none goes stale.
@@ -191,8 +193,8 @@ var clearer = [2]map[string]string{
 		"t Asana":                         "Asana のタスクのリンクを入れる / 外す",
 		"a 足す":                            "レビューを頼む人を足す",
 		"tab 欄":                           "次の欄へ",
-		"r/f/a 何を頼むか":                     "頼むことを選ぶ: `r` 返信の案 (PR を出す前はレビュー)・`f` 指摘を直す・`a` 一言で頼む",
-		"v/a 何を頼むか":                       "ほかの人の PR で頼むことを選ぶ: `v` PR 全体のレビュー・`a` 一言で頼む",
+		"i/r/f/a 何を頼むか":                   "頼むことを選ぶ: `i` 質問する・`r` 返信の案 (PR を出す前はレビュー)・`f` 指摘を直す・`a` 一言で頼む",
+		"i/v/a 何を頼むか":                     "ほかの人の PR で頼むことを選ぶ: `i` 質問する・`v` PR 全体のレビュー・`a` 一言で頼む",
 
 		"c コメント (ほかの人の PR では GitHub に送る行の下書き)": "カーソルの行にコメントを書く (ほかの人の PR では GitHub に送る行の下書き)",
 	},
@@ -228,8 +230,8 @@ var clearer = [2]map[string]string{
 		"t Asana":                                    "put the Asana task's link in / take it out",
 		"a add":                                      "add a reviewer",
 		"tab field":                                  "to the next field",
-		"r/f/a what to ask":                          "pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line",
-		"v/a what to ask":                            "on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line",
+		"i/r/f/a what to ask":                        "pick what to ask: `i` a question, `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line",
+		"i/v/a what to ask":                          "on another person's PR, pick what to ask: `i` a question, `v` review the whole PR, `a` ask in one line",
 
 		"c comment (another's PR: line draft to send to GitHub)": "comment on the line (on another's PR: a line draft to send to GitHub)",
 	},
@@ -542,7 +544,7 @@ func items(line string) []string {
 }
 
 // oneKey is a key as the list writes it.
-var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@?<>=+/-])$`)
+var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@!?<>=+/-])$`)
 
 // keyWord reports whether a word is keys: one, or some joined by ・ , or /.
 func keyWord(w string) bool {

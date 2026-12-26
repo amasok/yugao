@@ -50,10 +50,10 @@ var (
 		"the result shows in 4 approvals and on the agent tab: the agent cannot send to GitHub.")
 	// The keys of one's own PR and of another's (openspec key-hints design-screens.md 2.9):
 	// the kinds that work on the change only.
-	tAskKeys = i18n.New("tab 欄  r/f/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
-		"tab field  r/f/a what to ask  space put in/out  %s ask  esc cancel")
-	tAskKeysTheirs = i18n.New("tab 欄  v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
-		"tab field  v/a what to ask  space put in/out  %s ask  esc cancel")
+	tAskKeys = i18n.New("tab 欄  i/r/f/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  i/r/f/a what to ask  space put in/out  %s ask  esc cancel")
+	tAskKeysTheirs = i18n.New("tab 欄  i/v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  i/v/a what to ask  space put in/out  %s ask  esc cancel")
 	// Before the pull request (local-canvas design-ask.md 1 章): the kinds' names and, in a
 	// column after them, what each does.
 	tAskLocalReview     = i18n.New("r レビュー", "r review")
@@ -189,6 +189,10 @@ type askView struct {
 	cut    int    // the threads left out past review.MaxRequestThreads
 	noPR   bool   // filled before the pull request
 	made   string // the note yugao wrote, for a request in one line ("": none)
+	// spot is what the cursor was on when the screen was opened (ask_question.go); filled:
+	// the kind picked first was put in already.
+	spot   askSpot
+	filled bool
 	// notIgnored: .worktrees/ is not ignored by the repository (read once a fix is picked,
 	// ignoreRead then).
 	notIgnored, ignoreRead, ignoreAsked bool
@@ -252,7 +256,11 @@ func askNoPR(ov *readmodel.Overview) bool { return ov.PRNumber <= 0 }
 
 // openAsk opens the screen of asking the agent about the open change, want the kind
 // picked first ("" none).
-func (m *Model) openAsk(want review.RequestKind) tea.Cmd {
+func (m *Model) openAsk(want review.RequestKind) tea.Cmd { return m.openAskOn(want, askSpot{}) }
+
+// openAskOn is openAsk on spot, what the cursor is on: with no want the question about it is
+// picked first, the cursor in its text.
+func (m *Model) openAskOn(want review.RequestKind, spot askSpot) tea.Cmd {
 	if m.opt.Review == nil {
 		m.setStatus(tAskNoWrite.In(m.lang))
 		return nil
@@ -267,7 +275,7 @@ func (m *Model) openAsk(want review.RequestKind) tea.Cmd {
 	ta.SetHeight(3)
 	ta.SetWidth(max(m.width-4, 10))
 	ta.Blur()
-	v := &askView{change: m.changeID, want: want, ta: ta}
+	v := &askView{change: m.changeID, want: want, ta: ta, spot: spot}
 	v.fill(m)
 	m.pushView(v)
 	return nil
@@ -278,12 +286,26 @@ func (v *askView) fill(m *Model) {
 	if v.kind != "" || m.ov == nil || m.ov.ID != v.change {
 		return
 	}
+	v.fillKinds(m)
+	if !v.filled && v.want == "" && v.spot.on() {
+		v.kind, v.field = askQuestion, askNote
+		v.ta.Focus()
+	}
+	v.filled = true
+}
+
+// fillKinds makes the kind picked first, the question aside, and the threads.
+func (v *askView) fillKinds(m *Model) {
 	v.kind, v.noPR = review.RequestReply, askNoPR(m.ov)
 	if v.want == "" && !askNoPR(m.ov) && !isTheirs(m.ov.BoardItem) && m.headApart() && v.ta.Value() == "" {
 		// Diverged from GitHub's: stacking it again is what there is to ask first
-		// (openspec/changes/send-all design-follow.md 3.4). It is the user who asks.
-		v.want, v.made = review.RequestAsk, tAskStackAgain.F(m.lang, shortOID(m.ov.PR.GitHubHeadOID))
-		v.ta.SetValue(v.made)
+		// (openspec/changes/send-all design-follow.md 3.4). It is the user who asks. With a
+		// thread or a line to ask about, it is put in when a is picked.
+		v.made = tAskStackAgain.F(m.lang, shortOID(m.ov.PR.GitHubHeadOID))
+		if !v.spot.on() {
+			v.want = review.RequestAsk
+			v.ta.SetValue(v.made)
+		}
 	}
 	switch {
 	case askNoPR(m.ov):
@@ -327,8 +349,21 @@ func (v *askView) fill(m *Model) {
 }
 
 // cutThreads leaves out the threads past review.MaxRequestThreads, the most one request
-// takes (the screen says so).
+// takes (the screen says so). Opened on a thread that can be asked about, that one alone is
+// put in at first, and it is never left out.
 func (v *askView) cutThreads() {
+	at := slices.IndexFunc(v.ths, func(t askThread) bool { return t.id == v.spot.thread })
+	if v.spot.thread != "" && at >= 0 {
+		for i := range v.ths {
+			v.ths[i].on = i == at
+		}
+		if at >= review.MaxRequestThreads {
+			t := v.ths[at]
+			v.ths = slices.Insert(slices.Delete(v.ths, at, at+1), 0, t)
+			at = 0
+		}
+		v.cur = at
+	}
 	if n := len(v.ths) - review.MaxRequestThreads; n > 0 {
 		v.cut, v.ths = n, v.ths[:review.MaxRequestThreads]
 	}
@@ -406,7 +441,10 @@ func (m *Model) askCounts() (unreplied, fresh int) {
 func (*askView) title(m *Model) string { return tAskTitle.In(m.lang) }
 
 // keys has input_save's key ([keys], input_keys.go) as the key that asks.
-func (*askView) keys(m *Model) string {
+func (v *askView) keys(m *Model) string {
+	if v.kind == askQuestion {
+		return tAskQuestionKeys.F(m.lang, m.inKeys.shown(settings.InputSave))
+	}
 	if m.ov != nil && isTheirs(m.ov.BoardItem) {
 		return tAskKeysTheirs.F(m.lang, m.inKeys.shown(settings.InputSave))
 	}
@@ -435,7 +473,11 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	if askNoPR(m.ov) {
 		headline = tAskHeadNoPR.F(l, tAskMineLocal.In(l))
 	}
-	out := []string{stHeader.Render(cut(" "+headline+tSep.In(l)+oneLine(m.ov.Title), w)), ""}
+	out := []string{stHeader.Render(cut(" "+headline+tSep.In(l)+oneLine(m.ov.Title), w))}
+	if v.kind == askQuestion {
+		out = append(out, cut(" "+v.spotLine(m), w))
+	}
+	out = append(out, "")
 	head := func(t i18n.Text, f askField) {
 		s := " " + t.In(l)
 		if v.field == f {
@@ -445,40 +487,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		out = append(out, stHeader.Render(cut(s, w)))
 	}
 	head(tAskWhat, askKinds)
-	dot := func(k review.RequestKind) string {
-		if v.kind == k {
-			return askPicked()
-		}
-		return "   ( ) "
-	}
-	oneLineAsk := cut(dot(review.RequestAsk)+tAskOne.In(l)+"   "+tAskOneNote.In(l), w)
-	switch {
-	case askNoPR(m.ov):
-		names := []string{tAskLocalReview.In(l), tAskLocalFix.In(l), tAskOne.In(l)}
-		col := 0
-		for _, s := range names {
-			col = max(col, cellWidth(s)+3)
-		}
-		row := func(k review.RequestKind, i int, note string) string {
-			return cut(dot(k)+fit(names[i], col)+note, w)
-		}
-		n := len(v.picked())
-		fix := row(review.RequestFix, 1, tAskLocalFixNote.N(l, n, n))
-		if len(v.ths) == 0 {
-			fix = stDim.Render(fix)
-		}
-		out = append(out, row(review.RequestReview, 0, tAskLocalReviewNote.In(l)), fix, row(review.RequestAsk, 2, tAskOneNote.In(l)))
-	case isTheirs(m.ov.BoardItem):
-		out = append(out, cut(dot(review.RequestReview)+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w), oneLineAsk)
-	default:
-		u, n := m.askCounts()
-		out = append(out, cut(dot(review.RequestReply)+tAskReply.In(l)+"   "+tAskReplyCount.F(l, u, n), w))
-		out = append(out, cut(dot(review.RequestFix)+tAskFix.In(l)+"   "+tAskFixNote.In(l), w))
-		if v.kind == review.RequestFix && v.notIgnored {
-			out = append(out, stWarn.Render(cut("   ⚠ "+i18n.Message(l, review.WarnFixNotIgnored), w)))
-		}
-		out = append(out, oneLineAsk)
-	}
+	out = append(out, v.rowsOfKinds(m, w)...)
 	if v.kind.TakesThreads() {
 		out = append(out, "")
 		if askNoPR(m.ov) {
@@ -507,13 +516,19 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		out = append(out, items.viewMarked(&off, v.cur, rows, w, v.field == askThreads)...)
 	}
 	out = append(out, "")
-	if v.kind == review.RequestAsk {
+	switch v.kind {
+	case review.RequestAsk:
 		head(tAskNoteOne, askNote)
-	} else {
+	case askQuestion:
+		head(tAskAbout, askNote)
+	default:
 		head(tAskNote, askNote)
 	}
 	v.ta.SetWidth(max(w-4, 10))
 	out = append(out, strings.Split(taView(&v.ta), "\n")...)
+	if v.kind == askQuestion {
+		return append(out, "", stDim.Render(cut(" "+tAskNothingSent.In(l), w)))
+	}
 	if v.kind == review.RequestAsk {
 		out = append(out, stDim.Render(cut(" "+tAskOneHint.In(l), w)))
 	}
@@ -555,6 +570,15 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 	switch s {
+	case "i":
+		if v.kind == "" || m.ov == nil || m.ov.ID != v.change {
+			return nil
+		}
+		if v.spot.refuse != "" {
+			m.setStatus(v.spot.refuse)
+			return nil
+		}
+		return v.pick(m, askQuestion)
 	case "r", "f", "v", "a":
 		if v.kind == "" || m.ov == nil || m.ov.ID != v.change {
 			return nil
@@ -626,6 +650,9 @@ func (v *askView) submit(m *Model) tea.Cmd {
 	if why := askable(m.lang, m.ov); why != "" {
 		m.setStatus(why)
 		return nil
+	}
+	if v.kind == askQuestion {
+		return v.submitQuestion(m)
 	}
 	// The TUI's lane goes on a change with none (design-wait.md 3.3, Q5).
 	in := app.RequestInput{Change: v.change, Kind: string(v.kind), Note: v.ta.Value(), Lane: m.opt.Lane}

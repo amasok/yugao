@@ -718,6 +718,8 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "C":
 		return m.openWholeComment()
+	case "@":
+		return m.openAskOn("", spotOn(m.findThread(p.thread)))
 	}
 	if p.doc == nil {
 		return nil

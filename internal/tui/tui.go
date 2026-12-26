@@ -957,6 +957,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotRefs(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askSaidMsg:
+		return m, m.gotAskSaid(msg)
 	case askIgnoredMsg:
 		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
 		return m, nil

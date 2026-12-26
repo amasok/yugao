@@ -152,6 +152,8 @@ The five tabs an open change has.
 | `Y` | copy its URL |
 | `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
+| `@` | ask it (the same window everywhere; on a thread or a line, about it) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
 | `S` | what to send (on any tab or screen, esc comes back) |
 | `M` | merge |
 
@@ -334,6 +336,7 @@ Tab `5`, or `A`.
 |---|---|
 | `j` / `k`, `]p` / `[p` | next/previous thread (the sections' headings passed over) |
 | `enter` / `d` | this thread in the diff |
+| `@` | ask the agent |
 | `i` | ask (write, on a local thread and the change's talk) |
 | `r` | write, reply |
 | `a` | accept the proposal |
@@ -350,16 +353,16 @@ Tab `5`, or `A`.
 
 ## Ask the agent
 
-`@` on the overview or on a row of the dashboard.
+`@` on any tab or screen of a change, and on a row of the dashboard. On a thread or a line of the diff, a question about it is picked at first.
 
 | Key | What it does |
 |---|---|
 | `tab` | to the next field |
-| `r` / `f` / `a` | pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
+| `i` / `r` / `f` / `a` | pick what to ask: `i` a question, `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
 | `space` | put in/out |
 | `ctrl+s` | ask |
 | `esc` | cancel |
-| `v` / `a` | on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line |
+| `i` / `v` / `a` | on another person's PR, pick what to ask: `i` a question, `v` review the whole PR, `a` ask in one line |
 
 ## Artifacts (documents on a pull request)
 

@@ -695,5 +695,14 @@ func helpLines(m *Model, v view, ask string) []string {
 	case *tabsView, *overviewView, *diffView, *threadView, *responseView, *bodyView, *artifactsView, *artifactView:
 		screen = append(screen, tHelpSend.In(m.lang))
 	}
+	switch v.(type) {
+	case *overviewView: // (its own lines tell of @)
+		screen = append(screen, tHelpWaits.In(m.lang))
+	case *tabsView, *commentsTab, *openspecTab, *agentTab, *diffView, *threadView, *responseView, *bodyView,
+		*artifactsView, *artifactView, *previewView, *filesView:
+		screen = append(screen, tHelpAt.In(m.lang), tHelpWaits.In(m.lang))
+	case *listView:
+		screen = append(screen, tHelpWaits.In(m.lang))
+	}
 	return helpSections(m.lang, anywhere, vim, screen)
 }

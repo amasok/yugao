@@ -966,6 +966,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		return m.toggleSeen(d.file, true)
 	case "w": // the changes of spaces hidden or not (diff_space.go)
 		return m.toggleSpaces()
+	case "@": // the agent asked about the thread or the line at the cursor (ask_question.go)
+		return m.openAskOn("", m.spotInDiff())
 	case "]v", "[v":
 		if i := m.stepUnseen(d.file, s); i >= 0 {
 			m.gotoFile(i)

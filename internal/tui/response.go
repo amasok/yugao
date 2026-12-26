@@ -1046,6 +1046,8 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "@":
+		return m.openAskOn("", spotOn(th))
 	case "j", "down":
 		*off++
 		return nil
