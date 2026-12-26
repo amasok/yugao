@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 )
@@ -22,6 +23,45 @@ func layersPayload() PublishStackPayload {
 func approveLayers(p PublishStackPayload, by actor.Actor) ([]Op, error) {
 	return NewPublishStackApproval(PublishStackApproval{ApprovalID: "apv_1", ID: "op_1", Token: strings.Repeat("t", TokenLen), By: by, At: stackAt,
 		Viewer: Viewer{ID: "U_me", Login: "me"}, Stack: p})
+}
+
+// The reviewers of the layers not through yet, each once; when the user asked for it again
+// stays with what came of it, however it ended.
+func TestUnaskedAndAgain(t *testing.T) {
+	t.Parallel()
+	p := layersPayload()
+	p.Layers[1].Users, p.Layers[1].Teams = []Reviewer{{ID: "U_a", Login: "alice"}}, []TeamReviewer{{ID: "T_c", Slug: "octo/core"}}
+	ops, err := approveLayers(p, actor.UserTUI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := ops[0]
+	if got := o.Unasked(); !slices.Equal(got, []string{"alice", "Bob", "octo/core"}) {
+		t.Errorf("at first: %q", got)
+	}
+	o.LayerThrough(1, stackAt)
+	if got := o.Unasked(); !slices.Equal(got, []string{"alice", "octo/core"}) {
+		t.Errorf("one through: %q", got)
+	}
+	o.LayerThrough(2, stackAt)
+	if got := (Op{}).Unasked(); len(got)+len(o.Unasked()) != 0 {
+		t.Errorf("all through: %q", o.Unasked())
+	}
+
+	again := stackAt.Add(time.Hour)
+	for name, end := range map[string]func(o *Op) error{
+		"sent":  func(o *Op) error { return o.Succeed(Result{Number: 3}, again) },
+		"found": func(o *Op) error { o.FoundSent(Result{Number: 3}, again); return nil },
+	} {
+		x := o
+		x.State = Failed
+		if err := x.Retry(again); err != nil {
+			t.Fatal(err)
+		}
+		if err := end(&x); err != nil || x.State != Done || x.Result.Number != 3 || !x.Result.Again.Equal(again) || !x.ApprovedAt.Equal(o.ApprovedAt) {
+			t.Errorf("%s: %+v, %v", name, x.Result, err)
+		}
+	}
 }
 
 func TestNewPublishStackApproval(t *testing.T) {

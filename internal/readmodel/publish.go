@@ -114,6 +114,17 @@ type PublishStack struct {
 	// Advice is what came of an agent's proposal of the stack: words beside the choice, no
 	// part of what is approved.
 	Advice StackAdvice
+	// Unread is, of the browser's screen, what kept GitHub's stack from being read, for the
+	// server's log only: with nothing in it GitHub or the system wrote ("": it was read).
+	Unread termsafe.Text
+}
+
+// StackLeft is a publishing that stopped with only its stack left (SendResult.StackLeft):
+// the changes it is of, why, and whether reviewers are not asked yet.
+type StackLeft struct {
+	Changes []string
+	Why     string
+	Unasked bool
 }
 
 // StackAdvice is an agent's proposal of the stack on a screen
@@ -371,6 +382,9 @@ type PublishOp struct {
 	HasBody bool   `json:"-"`
 	// Layers is how many pull requests a publish_stack makes. The TUI's, not in JSON.
 	Layers int `json:"-"`
+	// Unasked are, once those are all made, the reviewers it has not asked yet: given up, it
+	// asks them no more. The TUI's, not in JSON.
+	Unasked []termsafe.Text `json:"-"`
 }
 
 // ReviewSent is what one approval to review another person's pull request sent
@@ -432,6 +446,9 @@ func FromOps(ops []outbox.Op) []PublishOp {
 		}
 		if o.PublishStack != nil {
 			p.Layers = len(o.PublishStack.Layers)
+			if o.Result.Made >= p.Layers && !o.State.Finished() {
+				p.Unasked = termsafe.TextsOf(o.Unasked())
+			}
 		}
 		if o.Kind == outbox.KindSubmitReview {
 			p.Event, p.Lines, p.HasBody = submitParts(o)
@@ -476,9 +493,11 @@ type SendResult struct {
 	Published []PublishMade `json:"-"`
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
-	// StackLeft: Stopped is of putting the pull requests, all made, in the stack, which waits
-	// for the user, and not for the next send (the page's, not in JSON).
-	StackLeft bool `json:"-"`
+	// StackLeft are the publishings that stopped with the pull requests all made, the stack
+	// left: each waits for the user, and not for the next send. StoppedElse is why another
+	// operation did not go on, as Stopped ("": none did not). The page's, not in JSON.
+	StackLeft   []StackLeft `json:"-"`
+	StoppedElse string      `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
 	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): looked at again by the next send.
 	Waiting []string `json:"waiting,omitempty"`

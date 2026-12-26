@@ -141,8 +141,16 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		}
 		if msg != "" {
 			res.Stopped = msg
-			if res.StackLeft, err = p.stackStopped(ctx, *next); err != nil {
+			left, err := p.stackStopped(ctx, *next)
+			switch {
+			case err != nil:
 				return res, err
+			case left != nil:
+				left.Why = msg
+				res.StackLeft = append(res.StackLeft, *left)
+			}
+			if left == nil || p.away != reachedAll {
+				res.StoppedElse = msg // (away, what is not tried waits for the same)
 			}
 		}
 		if err := p.holdBehind(ctx, next.ChangeID); err != nil {
@@ -160,17 +168,24 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	return res, nil
 }
 
-// stackStopped reports whether o, as it is after it was tried, stopped with only its stack
-// left (stackLeft): for the user to settle, and not one the next send looks at by itself.
-func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (bool, error) {
-	left := false
+// stackStopped is o, as it is after it was tried, when it stopped with only its stack left
+// (stackLeft): for the user to settle, and not one the next send looks at by itself (nil: not
+// so).
+func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.StackLeft, error) {
 	if o.PublishStack == nil {
-		return left, nil
+		return nil, nil
 	}
+	var left *readmodel.StackLeft
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		x, err := tx.Op(o.ID)
-		left = err == nil && stackLeft(x)
-		return err
+		if err != nil || !stackLeft(x) {
+			return err
+		}
+		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0}
+		for _, l := range x.PublishStack.Layers {
+			left.Changes = append(left.Changes, l.ChangeID)
+		}
+		return nil
 	})
 	return left, err
 }

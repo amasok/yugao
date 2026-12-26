@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -277,7 +279,7 @@ func (p *Publish) stackOne(ctx context.Context, by actor.Actor, out readmodel.Pu
 		} else if err != nil {
 			st.CanStack, st.Why = false, termsafe.TextOf(tNoStackUnread.F(l, lo.Number, termsafe.ErrorText(err)))
 			if by == actor.UserWeb {
-				st.Why = termsafe.TextOf(tNoStackUnreadWeb.F(l, lo.Number))
+				st.Why, st.Unread = termsafe.TextOf(tNoStackUnreadWeb.F(l, lo.Number)), causeForLog(l, err)
 			}
 		}
 	}
@@ -287,6 +289,22 @@ func (p *Publish) stackOne(ctx context.Context, by actor.Actor, out readmodel.Pu
 	st.Stack = st.CanStack && first
 	out.Stack = st
 	return out, nil
+}
+
+// causeForLog is what of err, of a read of GitHub, a log may keep: which of the known errors
+// it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
+// words may name a repository, a login or a proxy with its password.
+func causeForLog(l i18n.Lang, err error) termsafe.Text {
+	for _, known := range []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, context.DeadlineExceeded} {
+		if errors.Is(err, known) {
+			return termsafe.TextOf(i18n.Message(l, known))
+		}
+	}
+	var c interface{ LogCause() string }
+	if errors.As(err, &c) {
+		return termsafe.TextOf(c.LogCause())
+	}
+	return termsafe.TextOf(fmt.Sprintf("%T", err))
 }
 
 // alone is out, the screen of change id with nothing of a stack under it, as the list of what

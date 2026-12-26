@@ -540,6 +540,7 @@ func (s *Server) again(ctx context.Context, b *bound) (app.WebScreenIn, *bound, 
 	if err != nil {
 		return again, nil, err
 	}
+	s.logUnread(again)
 	nb, err := s.bind(ctx, pub, again)
 	return again, nb, err
 }
@@ -864,12 +865,16 @@ func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
 	return tLinkedSynced.In(l)
 }
 
-// send sends what is queued in repo: what it did, and how it went, in words.
-func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult, state, msg string) {
+// sentWords is how a send went for a change ("": none in particular), in words.
+type sentWords func(change string) (state, msg string)
+
+// send sends what is queued in repo: what it did, and how it went.
+func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult, of sentWords) {
 	l := s.opt.Lang
+	queued := func(msg string) sentWords { return func(string) (string, string) { return "queued", msg } }
 	release, ok := repo.Use()
 	if !ok {
-		return res, "queued", tQueuedClosed.In(l)
+		return res, queued(tQueuedClosed.In(l))
 	}
 	defer release()
 	var err error
@@ -882,24 +887,55 @@ func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult,
 	}
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
-		return res, "queued", tSendBusy.In(l)
+		return res, queued(tSendBusy.In(l))
 	case err != nil:
 		s.logT(tLogSend, err)
-		return res, "queued", tQueuedFailed.F(l, errWords(l, err))
-	case res.Stopped != "" && res.StackLeft && len(res.Published) > 0:
-		return res, "stopped", tSentStackLeft.F(l, madeNumbers(res), termsafe.String(res.Stopped))
-	case res.Stopped != "" && len(res.Published) > 0:
-		return res, "stopped", tSentSomePRs.F(l, madeNumbers(res), termsafe.String(res.Stopped))
-	case res.Stopped != "":
-		return res, "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
-	case len(res.Published) > 0 && res.InStack > 0:
-		return res, "sent", tSentPRsStacked.F(l, madeNumbers(res))
-	case len(res.Published) > 0:
-		return res, "sent", tSentPRs.F(l, madeNumbers(res))
-	case res.PRNumber > 0:
-		return res, "sent", tSentPR.F(l, res.PRNumber)
+		return res, queued(tQueuedFailed.F(l, errWords(l, err)))
 	}
-	return res, "sent", tSent.In(l)
+	return res, func(change string) (string, string) { return wentWords(l, res, change) }
+}
+
+// wentWords is how the send res went for change, in words: of one whose pull request is made
+// with only its stack left, that it is decided in the TUI; of another, what came of the rest.
+func wentWords(l i18n.Lang, res readmodel.SendResult, change string) (state, msg string) {
+	rest := res
+	rest.Published = slices.Clone(res.Published)
+	for _, left := range res.StackLeft {
+		of := func(x readmodel.PublishMade) bool { return slices.Contains(left.Changes, x.ChangeID) }
+		if slices.Contains(left.Changes, change) {
+			mine := res
+			mine.Published = slices.DeleteFunc(slices.Clone(res.Published), func(x readmodel.PublishMade) bool { return !of(x) })
+			switch {
+			case len(mine.Published) == 0:
+				return "stopped", tSendStopped.F(l, termsafe.String(left.Why))
+			case left.Unasked:
+				return "stopped", tSentStackLeftAsk.F(l, madeNumbers(mine), termsafe.String(left.Why))
+			}
+			return "stopped", tSentStackLeft.F(l, madeNumbers(mine), termsafe.String(left.Why))
+		}
+		for _, x := range res.Published {
+			if of(x) && x.Number == res.PRNumber {
+				rest.PRNumber = 0 // (not this change's)
+			}
+		}
+		rest.Published = slices.DeleteFunc(rest.Published, of)
+	}
+	if len(res.StackLeft) > 0 {
+		rest.Stopped = res.StoppedElse
+	}
+	switch res := rest; {
+	case res.Stopped != "" && len(res.Published) > 0:
+		return "stopped", tSentSomePRs.F(l, madeNumbers(res), termsafe.String(res.Stopped))
+	case res.Stopped != "":
+		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
+	case len(res.Published) > 0 && res.InStack > 0:
+		return "sent", tSentPRsStacked.F(l, madeNumbers(res))
+	case len(res.Published) > 0:
+		return "sent", tSentPRs.F(l, madeNumbers(res))
+	case res.PRNumber > 0:
+		return "sent", tSentPR.F(l, res.PRNumber)
+	}
+	return "sent", tSent.In(l)
 }
 
 // madeNumbers are the pull requests a send of several layers made, from the bottom.

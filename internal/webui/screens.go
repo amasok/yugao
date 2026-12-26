@@ -206,6 +206,14 @@ func (s *Server) build(ctx context.Context, all bool) (*screenSet, error) {
 	return s.set, nil
 }
 
+// logUnread logs what kept the stack of in, a screen just read, from being read: the page
+// says only that it was not.
+func (s *Server) logUnread(in app.WebScreenIn) {
+	if pv, ok := in.Preview.(readmodel.PublishPreview); ok && pv.Stack != nil && pv.Stack.Unread != "" {
+		s.logT(tLogStackUnread, pv.Stack.Unread)
+	}
+}
+
 // buildSection makes one section's screens (nil when its repository is being let go).
 func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*screenSet, error) {
 	release, ok := repo.Use()
@@ -223,6 +231,7 @@ func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*sc
 		set.notYourTurn = []string{}
 	}
 	for _, in := range all.Screens {
+		s.logUnread(in)
 		b, err := s.bind(ctx, pub, in)
 		if err != nil {
 			return nil, err

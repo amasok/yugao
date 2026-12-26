@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -725,6 +726,9 @@ func stackOpOf(o outbox.Op) readmodel.SendOp {
 	default:
 		out.Stack.Of = p.With[n-1].Number
 	}
+	if stackLeft(o) {
+		out.Stack.Unasked = termsafe.TextsOf(o.Unasked())
+	}
 	return out
 }
 
@@ -906,21 +910,35 @@ func (l *listing) kept() {
 	}
 }
 
+// lastSent are the operations of change id its progress looks at, when the last y was (zero:
+// there was none), and whether an operation is of that y: approved by it, or sent again with
+// it or since, whose approval is an earlier one still.
+func lastSent(s opsState, id review.ChangeID) (ops []outbox.Op, at time.Time, of func(outbox.Op) bool) {
+	// (What is left of a stack is told by the topmost layer's change only.)
+	ops = slices.DeleteFunc(allOps(s), func(o outbox.Op) bool { return stackLeft(o) && !onList(o, id) })
+	for _, o := range ops {
+		if (onList(o, id) || !o.State.Finished()) && o.ApprovedAt.After(at) {
+			at = o.ApprovedAt
+		}
+	}
+	return ops, at, func(o outbox.Op) bool {
+		return o.ApprovedAt.Equal(at) || !o.Result.Again.IsZero() && !o.Result.Again.Before(at)
+	}
+}
+
 // sendProgress is how what the last y approved of change c stands, with anything older not
 // finished.
 func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgress, error) {
 	out := readmodel.SendProgress{Active: s.blocking || s.counted}
-	// (What is left of a stack is told by the topmost layer's change only.)
-	ops := slices.DeleteFunc(allOps(s), func(o outbox.Op) bool { return stackLeft(o) && !onList(o, c.ID) })
-	for _, o := range ops {
-		if (onList(o, c.ID) || !o.State.Finished()) && o.ApprovedAt.After(out.At) {
-			out.At = o.ApprovedAt
-		}
-	}
+	ops, at, ofLast := lastSent(s, c.ID)
+	out.At = at
 	var v *changeView
 	for _, o := range ops {
-		if !o.ApprovedAt.Equal(out.At) && o.State.Finished() || !onList(o, c.ID) && o.State.Finished() {
+		if !ofLast(o) && o.State.Finished() || !onList(o, c.ID) && o.State.Finished() {
 			continue
+		}
+		if o.Result.Again.After(out.At) {
+			out.At = o.Result.Again
 		}
 		if op := sendOpOf(o, nil); o.Kind == outbox.KindPendingReview && !op.Stuck() {
 			continue // (the user chose the replies that go on it, not itself)
@@ -932,7 +950,7 @@ func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgres
 			}
 		}
 		for _, op := range sendOpsOf(o, v, c.ID) {
-			op.Earlier = !o.ApprovedAt.Equal(out.At)
+			op.Earlier = !ofLast(o)
 			out.Ops = append(out.Ops, op)
 		}
 	}
@@ -1052,8 +1070,11 @@ func (p *Publish) StopSending(ctx context.Context, by actor.Actor, changeRef, op
 				}
 			}
 		case outbox.Pending:
+			// (one sent again with it goes too, as the progress counts them)
+			_, _, ofLast := lastSent(s, id)
 			drop = slices.DeleteFunc(slices.Clone(ops), func(x outbox.Op) bool {
-				return !onList(x, id) || !x.ApprovedAt.Equal(o.ApprovedAt) || x.State.Finished() || x.State == outbox.Sending
+				same := x.ApprovedAt.Equal(o.ApprovedAt) || ofLast(x) && ofLast(o)
+				return !onList(x, id) || !same || x.State.Finished() || x.State == outbox.Sending
 			})
 		case outbox.Sending, outbox.Waiting:
 			return outbox.ErrSending

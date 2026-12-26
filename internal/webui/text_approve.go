@@ -84,6 +84,8 @@ var (
 	tSentSomePRs      = i18n.New("PR %s は出しました。途中で止まりました: %s", "PR %s is out; stopped partway: %s")
 	tSentStackLeft    = i18n.New("PR %s は出しました。途中で止まりました: %s。残った所は、TUI でその変更の S を開き、stack の行で決めます (y もう一度・x やめる)",
 		"PR %s is out; stopped partway: %s. What is left is decided in the TUI: open that change's S, on the row stack (y again, x give up)")
+	tSentStackLeftAsk = i18n.New("PR %s は出しました。途中で止まりました: %s。残った所 (レビューの依頼も) は、TUI でその変更の S を開き、stack の行で決めます (y もう一度・x やめる。やめると依頼も送りません)",
+		"PR %s is out; stopped partway: %s. What is left, the review request too, is decided in the TUI: open that change's S, on the row stack (y again, x give up, the request too)")
 	tSent        = i18n.New("送りました", "sent")
 	tCleanFailed = i18n.New("片付けを終えられませんでした: %s", "the cleanup did not end: %s")
 	tCleanLeft   = i18n.New("残った片付けは、yugao web か TUI を開いている間 (merge から 10 分まで) にやり直します",
@@ -119,6 +121,7 @@ var (
 	tLogMake         = i18n.New("yugao web: 画面を作れません: %v", "yugao web: cannot make the screens: %v")
 	tLogMakeSection  = i18n.New("yugao web: %s の画面を作れません: %v", "yugao web: cannot make the screens of %s: %v")
 	tLogRemake       = i18n.New("yugao web: 画面を作り直せません (%s %s): %v", "yugao web: cannot make the screen again (%s %s): %v")
+	tLogStackUnread  = i18n.New("yugao web: 下の PR の stack を GitHub から読めません: %v", "yugao web: cannot read the stack of the pull request below from GitHub: %v")
 	tLogGroups       = i18n.New("yugao web: 承認の組を読めません: %v", "yugao web: cannot read the groups of approvals: %v")
 	tLogGroupChange  = i18n.New("yugao web: 組を変えられません: %v", "yugao web: cannot change the group: %v")
 	tLogGroupApprove = i18n.New("yugao web: 組を承認していません (%s %s): %v", "yugao web: the group was not approved (%s %s): %v")

@@ -21,9 +21,9 @@ type layersWeb struct {
 	ids []string // the changes: feat/x (into main) and feat/y on it
 }
 
-func layeredWeb(t *testing.T) *layersWeb {
+func layeredWeb(t *testing.T, opts ...func(*Options)) *layersWeb {
 	t.Helper()
-	f := &layersWeb{fixture: newFixtureOf(t, nil)}
+	f := &layersWeb{fixture: newFixtureOf(t, nil, opts...)}
 	f.hub = f.fake.ServeStackMakes(f.pulls)
 	f.repo.Git("checkout", "-q", "-b", "feat/y", "feat/x")
 	f.repo.Write("y.txt", "a\n")
