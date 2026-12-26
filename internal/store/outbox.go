@@ -360,5 +360,5 @@ func (t *Tx) SetPublished(p review.PRCreated, now time.Time) error {
 	if n != 1 {
 		return review.ErrChangeClosed
 	}
-	return nil
+	return t.dropStackProposal(p.ChangeID)
 }

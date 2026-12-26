@@ -72,7 +72,7 @@ func TestCan(t *testing.T) {
 		OpMarkFileSeen: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
-		OpGroupApprovals: true, OpWithdrawDraft: true}
+		OpGroupApprovals: true, OpWithdrawDraft: true, OpProposeStack: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody", UserAuto} {
 			want := false

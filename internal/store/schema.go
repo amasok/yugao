@@ -1317,6 +1317,19 @@ CREATE INDEX auto_links_pr ON auto_links(pr_node_id) WHERE undone_at IS NOT NULL
   digest    BLOB NOT NULL CHECK (typeof(digest) = 'blob' AND length(digest) = 32),
   PRIMARY KEY (change_id, path_key)
 ) WITHOUT ROWID;`,
+
+	// 47: an agent's proposal of what becomes of GitHub's stack when a change's pull request
+	// is made (#413, openspec/changes/stack-add-one design-agent.md 5 章): one a change, with
+	// the base and the change below it when it was put. It decides only what is in at first on
+	// the list of what to send, and is read as none when not of its form. Only a new table.
+	`CREATE TABLE stack_proposals (
+  change_id    TEXT PRIMARY KEY REFERENCES changes(id) ON DELETE CASCADE,
+  choice       TEXT NOT NULL CHECK (choice IN ('add','new','none')),
+  base_branch  TEXT NOT NULL,
+  under_change TEXT NOT NULL DEFAULT '',
+  proposed_by  TEXT NOT NULL CHECK (substr(proposed_by, 1, 6) = 'agent:'),
+  proposed_at  TEXT NOT NULL
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

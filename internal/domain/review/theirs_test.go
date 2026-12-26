@@ -15,7 +15,7 @@ func TestTheirsRefusesTheOperationsOfOnesOwn(t *testing.T) {
 	theirs := Change{Role: RoleTheirs, State: StateOpen}
 	mine := Change{Role: RoleMine, State: StateOpen}
 	for _, op := range []actor.Op{actor.OpUpdateDescription, actor.OpProposeReviewers, actor.OpApprove, actor.OpApproveMerge,
-		actor.OpFastForward, actor.OpLinkPR, actor.OpApproveRespond, actor.OpApproveEdit} {
+		actor.OpProposeStack, actor.OpFastForward, actor.OpLinkPR, actor.OpApproveRespond, actor.OpApproveEdit} {
 		if err := theirs.CheckOp(op); !errors.Is(err, ErrTheirs) {
 			t.Errorf("theirs %s: %v", op, err)
 		}
