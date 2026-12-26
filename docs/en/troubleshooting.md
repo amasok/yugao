@@ -141,7 +141,7 @@ It says "the pull requests are published; only putting them in a GitHub stack is
 - `y`: asks again. The PR is not made again. If the stack changed, such as another PR added on the one below, it is refused again.
 - `x`: gives it up. The PR stays joined by its base.
 
-While it is left, a merge (`M`) and bringing the base in line (`b`) cannot start: settle it first. Replies and pushes can still be sent.
+While it is left, a merge (`M`) and bringing the base in line (`b`) cannot start: settle it first. For PRs opened together it is on the topmost change's `S` (the screen names its branch). Replies and pushes can still be sent.
 
 ### An artifact cannot be attached to the PR
 

@@ -35,6 +35,7 @@ var (
 	tToSendStackThis    = i18n.New("この PR", "this PR")
 	tToSendStackNow     = i18n.New("いまから", "goes now")
 	tToSendStackOut     = i18n.New("外すと、PR は出して base でつなぐだけです。", "Taken out, the pull request is made and only joined by its base.")
+	tToSendStackIn      = i18n.New("いまは入れません。PR は出して、base でつなぐだけです (space で入れる)。", "It is out: the pull request is made and only joined by its base (space puts it in).")
 	tToSendStackKeeps   = i18n.New("足せなかったときも、PR は残ります。", "The pull request stays even when it cannot be added.")
 	tToSendStackPlain   = i18n.New("PR は出せます。base でつなぐだけになります。", "The pull request can be made: it is only joined by its base.")
 
@@ -185,6 +186,10 @@ func (v *sendView) stackBody(r readmodel.SendRow, l i18n.Lang, w int) rowText {
 	add(stDim.Render(cut("    "+oneLine(st.Trunk), w)), "")
 	if !st.CanStack {
 		add(wrap(tToSendStackPlain.In(l), " ", w)...)
+		return b
+	}
+	if !r.Picked {
+		add(wrap(tToSendStackIn.In(l), " ", w)...)
 		return b
 	}
 	add(wrap(tToSendStackOut.In(l), " ", w)...)

@@ -81,7 +81,7 @@ func TestToSendStackDrawn(t *testing.T) {
 			w80: []string{"y 4 件を送る  space 入れる  enter 中身  D draft  esc 戻る  ? すべて"}},
 		"new": {scene: overScene(intoNew),
 			both: []string{"▌[ ] stack      #364 と stack にする (2 枚)", "選んだ 3 件"},
-			wide: []string{"GitHub の stack を作る (全部で 2 枚)"},
+			wide: []string{"GitHub の stack を作る (全部で 2 枚)", "いまは入れません。"},
 			w80:  []string{"▌    #364 はまだ stack に入っていません。入れると、新しい stack を作ります"}},
 		"cannot": {scene: overScene(cannotStack),
 			both: []string{"▌ ·  stack      足せません", "選んだ 3 件"},

@@ -47,6 +47,9 @@ var (
 	tNoStackOff        = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (b)",
 		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b)")
 
+	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。その変更の S で stack の行を送るか、x でやめたあと",
+		"putting %s in its GitHub stack is left; send the row stack on that change's S, or give it up with x, first")
+
 	tStackLeft  = i18n.New("PR は出しました。GitHub の stack にする所だけ残っています: %s", "the pull requests are published; only putting them in a GitHub stack is left: %s")
 	tStackBusy  = i18n.New("GitHub が、ほかの依頼でこの stack を書き換えています", "GitHub is changing this stack for another request")
 	tAlsoLayers = i18n.NewN("下の %[2]s (%[1]d 枚) に PR がありません。この画面で承認すると、先に出します",
@@ -219,6 +222,25 @@ func (s opsState) forRespond() opsState {
 	out.blocking, out.artifacts, out.newest, out.byApprov = s.blocking, s.artifacts, s.newest, s.byApprov
 	out.counted, out.linkAwaiting = s.counted, s.linkAwaiting
 	return out
+}
+
+// whyStackLeft is other, why something is kept waiting by ops, in words that say where to go
+// when only what is left of a stack does: it is on the list of its topmost layer alone.
+func whyStackLeft(ops []outbox.Op, other error) error {
+	head := ""
+	for _, o := range ops {
+		switch {
+		case o.State.Finished(), artifactSetAside(o):
+		case stackLeft(o):
+			head = o.PublishStack.Layers[len(o.PublishStack.Layers)-1].Head
+		default:
+			return other
+		}
+	}
+	if head == "" {
+		return other
+	}
+	return &keyedError{other, i18n.Errorf(tWhyStackLeft, termsafe.TextOf(head))}
 }
 
 // stackOne puts in out, the screen of change id published alone, whether it may go in a

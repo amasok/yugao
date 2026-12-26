@@ -568,11 +568,59 @@ func TestStackLeftSurvivesAnswers(t *testing.T) {
 	}
 }
 
-// Merging, which would leave it behind, is refused while it is there.
+// Merging and bringing the base in line, which would leave it behind, are refused while it is
+// there, on every layer, saying on which change it is settled.
 func TestStackLeftKeepsMergeWaiting(t *testing.T) {
 	t.Parallel()
-	f := stackRefused(t)
-	if _, err := f.s.Publish.PrepareMerge(ctx, user, f.ids[1]); err == nil {
-		t.Error("a merge is offered over what is left")
+	f := newLayers(t)
+	f.hub.Next(fakegithub.StackFault{Status: 422, Message: "no"})
+	f.approveLayers(t, 2, nil)
+	f.send(t)
+	for n := 1; n <= 2; n++ {
+		f.listOf(t, n) // (GitHub knows the heads)
+		if _, err := f.s.Sync.SyncPR(ctx, user, f.ids[n-1], app.SyncOptions{Force: true}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := f.s.Publish.PrepareMerge(ctx, user, f.ids[n-1])
+		says := i18n.Message(i18n.Ja, err)
+		// (The upper one waits for #1 to be merged first.)
+		if err == nil || n == 1 && !strings.Contains(says, "feat/y の GitHub の stack に入れる所が残っています") {
+			t.Errorf("merge on layer %d: %v", n, err)
+		}
+		f.pulls.EditReview(n, func(r *fakegithub.ReviewData) { r.BaseRef = "low" })
+		if _, err := f.s.Sync.SyncPR(ctx, user, f.ids[n-1], app.SyncOptions{Force: true}); err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.s.Publish.PrepareAlignBase(ctx, user, f.ids[n-1])
+		if !errors.Is(err, app.ErrAlignUnfinished) || !strings.Contains(i18n.Message(i18n.Ja, err), "feat/y の GitHub の stack に入れる所が残っています") {
+			t.Errorf("align on layer %d: %v", n, err)
+		}
+	}
+	if o := f.opOf(t, 2); o.State != "failed" {
+		t.Errorf("op = %+v", o)
+	}
+}
+
+// Only a pull request further down is in a stack: the row says so and is out; put in, both are
+// added.
+func TestSendListAddsTheOneBelowToo(t *testing.T) {
+	t.Parallel()
+	f := onStack(t)
+	l := f.listOf(t, 2)
+	stackRow(l).Picked = false
+	f.yes(t, l)
+	f.send(t)
+	l = f.listOf(t, 3)
+	r, st := stackRow(l), l.Publish.Stack
+	if r == nil || r.Picked || r.Why != nil || st.AddTo != 9 || len(st.With) != 2 || st.Size != 4 {
+		t.Fatalf("row %+v of %+v", r, st)
+	}
+	r.Picked = true
+	f.yes(t, l)
+	if res := f.send(t); res.Stopped != "" {
+		t.Fatalf("send = %+v", res)
+	}
+	if asks := f.hub.Asks(); len(asks) != 1 || asks[0].AddTo != 9 || len(asks[0].Pulls) != 2 || asks[0].Pulls[0] != st.With[1].Number {
+		t.Errorf("asked %+v", asks)
 	}
 }
