@@ -451,15 +451,16 @@ func (c *commands) reviewShow() *cobra.Command {
 }
 
 func (c *commands) reviewDescribe() *cobra.Command {
-	var title string
+	var title, stack string
 	var body bodyFlags
 	var asJSON, discard bool
 	cmd := hReviewDescribe.set(&cobra.Command{
-		Use:         "describe [<change>] [--title <title>] [--body B | --body-file F] [--discard]",
+		Use:         "describe [<change>] [--title <title>] [--body B | --body-file F] [--stack add|new|none|clear] [--discard]",
 		Annotations: map[string]string{laneAnnotation: LaneEnv}, // --lane, else YUGAO_LANE (#221)
 		Example: `  yugao review describe --title "Retry the upload on a 503"
   yugao review describe --body-file description.md --json
   printf 'Why and how\n' | yugao review describe feature/retry --body-file -
+  yugao review describe feature/retry --stack new
   yugao review describe feature/retry --discard`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -474,16 +475,24 @@ func (c *commands) reviewDescribe() *cobra.Command {
 			if bodySet {
 				bp = &b
 			}
-			if discard && (tp != nil || bp != nil) {
+			stackSet := cmd.Flags().Changed("stack")
+			if discard && (tp != nil || bp != nil || stackSet) {
 				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tDiscardWithText)}
 			}
 			return c.run(cmd, func(s *Services) error {
 				ref := argOr(args)
-				if discard {
+				switch {
+				case discard:
 					if err := s.Review.DiscardEdit(cmd.Context(), by, ref); err != nil {
 						return err
 					}
-				} else {
+				case stackSet:
+					ch, err := s.Review.ProposeStack(cmd.Context(), by, LaneOf(cmd), ref, app.ProposeStackInput{Choice: stack, Title: tp, Body: bp})
+					if err != nil {
+						return err
+					}
+					ref = string(ch.ID)
+				default:
 					ch, err := s.Review.UpdateDescription(cmd.Context(), by, LaneOf(cmd), ref, tp, bp)
 					if err != nil {
 						return err
@@ -497,13 +506,19 @@ func (c *commands) reviewDescribe() *cobra.Command {
 				if asJSON {
 					return writeJSON(cmd, res)
 				}
-				writeDescribed(out(cmd), Lang(cmd), res, discard)
+				if !stackSet || tp != nil || bp != nil {
+					writeDescribed(out(cmd), Lang(cmd), res, discard)
+				}
+				if stackSet {
+					writeStackProposed(out(cmd), Lang(cmd), res.ProposedStack)
+				}
 				return nil
 			})
 		},
 	})
 	cmd.Flags().StringVar(&title, "title", "", hl(hfDescribeTitle))
 	body.add(cmd, hbDescribeBody, review.MaxDescriptionBytes)
+	cmd.Flags().StringVar(&stack, "stack", "", hl(hfDescribeStack))
 	cmd.Flags().BoolVar(&discard, "discard", false, hl(hfDescribeDiscard))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
@@ -519,9 +534,31 @@ var (
 	tEditFieldTitle   = i18n.New("題", "title")
 	tEditFieldBody    = i18n.New("本文", "body")
 	tEditFieldBoth    = i18n.New("題と本文", "title and body")
-	tDiscardWithText  = i18n.New("--discard と --title・--body は一緒に使えません", "--discard cannot be used with --title or --body")
+	tDiscardWithText  = i18n.New("--discard と --title・--body・--stack は一緒に使えません", "--discard cannot be used with --title, --body or --stack")
+	tStackPutAdd      = i18n.New("stack の案を置きました: 下の PR が入っている stack に足す (base %s)。", "the proposal of the stack is put: add to the stack the pull request below is in (base %s).")
+	tStackPutNew      = i18n.New("stack の案を置きました: 下の PR と新しい stack を作る (base %s)。", "the proposal of the stack is put: make a new stack with the pull request below (base %s).")
+	tStackPutNone     = i18n.New("stack の案を置きました: stack にしない (base %s)。", "the proposal of the stack is put: no stack (base %s).")
+	tStackPutNext     = i18n.New("GitHub には何も送っていません。ユーザーが承認する画面の初めのチェックになり、決めるのはユーザーです。", "Nothing is sent to GitHub: it is only the initial check on the user's approval screen, and the user decides.")
+	tStackCleared     = i18n.New("stack の案はありません", "there is no proposal of the stack")
 	tSchemaVersionArg = i18n.New("--schema-version は 1・2・3 のどれかです", "--schema-version is 1, 2 or 3")
 )
+
+// writeStackProposed writes the proposal of the stack there is after --stack, in l.
+func writeStackProposed(w io.Writer, l i18n.Lang, p *readmodel.ProposedStack) {
+	if p == nil {
+		fmt.Fprintln(w, tStackCleared.In(l))
+		return
+	}
+	t := tStackPutNone
+	switch p.Choice {
+	case review.StackAdd:
+		t = tStackPutAdd
+	case review.StackNew:
+		t = tStackPutNew
+	}
+	fmt.Fprintln(w, t.F(l, p.Base))
+	fmt.Fprintln(w, tStackPutNext.In(l))
+}
 
 // writeDescribed writes what review describe did, in l.
 func writeDescribed(w io.Writer, l i18n.Lang, res readmodel.DescribeResult, discarded bool) {

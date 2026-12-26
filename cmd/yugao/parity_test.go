@@ -46,8 +46,11 @@ var parity = []parityRow{
 		why: "TUI: the agent hands back; the user hands over with s (overview), its other side"},
 	{useCase: "wait for the agent's turn", cli: "review wait", mcp: "wait_for_review",
 		why: "TUI: the user does not wait; the TUI shows other processes' writes by watching data_version"},
-	{useCase: "change the title and description (after the PR is made: propose a rewrite, --discard / discard to take it away)",
-		cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen)"},
+	// What becomes of GitHub's stack is proposed with it (--stack / stack; stack-add-one
+	// design-agent.md): the user has the row itself.
+	{useCase: "change the title and description, or propose the stack (after the PR is made: propose a rewrite, --discard / discard to take it away)",
+		cli: "review describe", mcp: "update_description",
+		tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen), space on the row of the stack (S)"},
 	// A thread's plan (--plan-file / plan) is put the same way; only the user accepts, edits
 	// or throws it away, with a / e / x on the agent tab (review-layout design-thread.md 4 章).
 	// On a thread about the title or the body it is a rewrite of them (--new-title,

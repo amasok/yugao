@@ -249,8 +249,9 @@ them) and github (the GitHub stack's number).`)
 
 --json は {"change": {...}, "next_action": "..."} を出します。change は review start
 --json の欄と、body・commits ([{oid, subject}])・files ([{path, old_path, status,
-additions, deletions}])・last_round_message・proposed_reviewers、PR があるときは
-pr (number・url・state・review_decision・checks ほか) を持ちます。`,
+additions, deletions}])・last_round_message・proposed_reviewers、stack の案があるときは
+proposed_stack (choice・base・by・at)、PR があるときは pr (number・url・state・
+review_decision・checks ほか) を持ちます。`,
 		`Show a change: head → base, state, whose turn, round, the head and merge-base oids, the
 thread counts, the description, the agent's summary of the last round, the commits and
 the changed files, and what to do next.
@@ -259,8 +260,9 @@ the changed files, and what to do next.
 
 --json prints {"change": {...}, "next_action": "..."}. change has the fields of review
 start --json and body, commits ([{oid, subject}]), files ([{path, old_path, status,
-additions, deletions}]), last_round_message, proposed_reviewers and, when there is a
-pull request, pr (number, url, state, review_decision, checks, ...).`)
+additions, deletions}]), last_round_message, proposed_reviewers, proposed_stack (choice,
+base, by, at) when a stack is proposed and, when there is a pull request, pr (number,
+url, state, review_decision, checks, ...).`)
 
 	hReviewDescribeShort = i18n.New("変更の題と説明を直す", "Change the title and description of a change")
 	hReviewDescribeLong  = i18n.New(`題・説明・その両方を直します。渡したものだけを変えます。PR を出す前は変更のもので、
@@ -277,11 +279,16 @@ yugao web で承認したときに送られます。案は review show --json �
 題・本文に未解決のスレッドがある間は断ります。そのスレッドに yugao thread draft-reply の
 --new-title・--new-body-file・--base で書き換え案を置いてください。
 
+PR を出す前は、--stack で GitHub の stack をどうするかの案も置けます: add (下の PR が
+入っている stack に足す)・new (下の PR と新しい stack を作る)・none (stack にしない)・
+clear (案を消す)。先に review base --set で積む先を決めてください。案は、ユーザーが承認する
+画面の初めのチェックになるだけで、GitHub には何も送らず、決めるのはユーザーです。
+
 %s
 
---json は {"change": {...}, "edit": {...}, "next_action": "..."} を出します。変更は
-review start --json と同じ形で、案を置いたときはその案も出します (MCP の道具
-update_description と同じ)。`,
+--json は {"change": {...}, "edit": {...}, "next_action": "...", "proposed_stack":
+{...}} を出します。変更は review start --json と同じ形で、案を置いたときはその案も
+出します (MCP の道具 update_description と同じ)。`,
 		`Change the title, the description or both. Only what is given is changed. Before the
 pull request is made, they are the change's, and become the pull request's when the user
 approves publishing it.
@@ -298,13 +305,20 @@ proposal the user wrote cannot be replaced. --discard takes the proposal away (n
 Refused while the title or the body has an unresolved thread: put a rewrite on it with
 --new-title, --new-body-file and --base of yugao thread draft-reply.
 
+Before the pull request is made, --stack proposes what becomes of GitHub's stack: add (to
+the stack the pull request below is in), new (a new stack with the pull request below),
+none (no stack) or clear (take the proposal away). Choose what to stack on first, with
+review base --set. The proposal is only the initial check on the user's approval screen:
+nothing is sent to GitHub, and the user decides.
+
 %s
 
---json prints {"change": {...}, "edit": {...}, "next_action": "..."}, the change as review
-start --json has it, and the proposal when one is put (the same as the MCP tool
-update_description).`)
+--json prints {"change": {...}, "edit": {...}, "next_action": "...", "proposed_stack":
+{...}}, the change as review start --json has it, and each proposal when there is one (the
+same as the MCP tool update_description).`)
 	hfDescribeTitle   = i18n.New("新しい題 (1 行、256 文字まで)", "the new title (one line, up to 256 characters)")
-	hfDescribeDiscard = i18n.New("PR の題と本文の書き換えの案を消す (--title・--body とは一緒に使えない)", "take away the proposal of rewriting the pull request's title and body (not with --title or --body)")
+	hfDescribeDiscard = i18n.New("PR の題と本文の書き換えの案を消す (--title・--body・--stack とは一緒に使えない)", "take away the proposal of rewriting the pull request's title and body (not with --title, --body or --stack)")
+	hfDescribeStack   = i18n.New("PR を出すときの GitHub の stack の案: add・new・none、clear で消す", "the proposal of GitHub's stack for the pull request to be made: add, new or none, and clear takes it away")
 	hbDescribeBody    = i18n.New("新しい説明", "the new description")
 
 	hReviewRequestShort = i18n.New("変更をユーザーに返してレビューを頼む (エージェントの番のとき。全部に答えて番が戻ったあとも 1 回)", "Hand the change back to the user for review (on the agent's turn, or once after answering everything gave the turn back)")

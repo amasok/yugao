@@ -199,13 +199,16 @@ type UpdateDescriptionInput struct {
 	Title  *string `json:"title,omitempty" jsonschema:"new_title"`
 	Body   *string `json:"body,omitempty" jsonschema:"new_body"`
 	// Discard takes the proposal of rewriting the pull request away (openspec/changes/archive/2026-12-15-pr-edit
-	// design-ui.md 5 章): not with title or body.
+	// design-ui.md 5 章): not with title, body or stack.
 	Discard bool `json:"discard,omitempty" jsonschema:"discard_edit"`
+	// Stack is what the change's pull request is to be in on GitHub (openspec/changes/stack-add-one
+	// design-agent.md 2 章): add, new, none, or clear to take the proposal away.
+	Stack *string `json:"stack,omitempty" jsonschema:"stack"`
 }
 
-// errDiscardWithText is discard given with title or body.
+// errDiscardWithText is discard given with title, body or stack.
 var (
-	tDiscardWithText   = i18n.New("discard と title・body は一緒に渡せません", "discard cannot be given with title or body")
+	tDiscardWithText   = i18n.New("discard と title・body・stack は一緒に渡せません", "discard cannot be given with title, body or stack")
 	errDiscardWithText = i18n.Errorf(tDiscardWithText)
 )
 
@@ -1077,7 +1080,7 @@ func fitWaitIn(l i18n.Lang, res readmodel.WaitResult) readmodel.WaitResult {
 }
 
 func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (repoCall[readmodel.DescribeResult], error) {
-	if in.Discard && (in.Title != nil || in.Body != nil) {
+	if in.Discard && (in.Title != nil || in.Body != nil || in.Stack != nil) {
 		return repoCall[readmodel.DescribeResult]{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
 	}
 	lane, err := s.lane(in.LaneArg)
@@ -1091,7 +1094,13 @@ func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in Updat
 			}
 			return f.Agent.Query.Describe(ctx, by, in.Change)
 		}
-		c, err := f.Agent.Review.UpdateDescription(ctx, by, lane, in.Change, in.Title, in.Body)
+		var c review.Change
+		var err error
+		if in.Stack != nil {
+			c, err = f.Agent.Review.ProposeStack(ctx, by, lane, in.Change, app.ProposeStackInput{Choice: *in.Stack, Title: in.Title, Body: in.Body})
+		} else {
+			c, err = f.Agent.Review.UpdateDescription(ctx, by, lane, in.Change, in.Title, in.Body)
+		}
 		if err != nil {
 			return readmodel.DescribeResult{}, err
 		}

@@ -97,8 +97,10 @@ var (
 
 	sNewTitle    = i18n.New("新しい題 (1 行・256 字まで)", "The new title (one line, up to 256 characters)")
 	sNewBody     = i18n.New("新しい説明 (Markdown)", "The new description (Markdown)")
-	sDiscardEdit = i18n.New("true で、PR を出した後の書き換えの案を消す (title・body と一緒には渡せない)",
-		"true: remove the proposal to rewrite the published pull request (not with title or body)")
+	sDiscardEdit = i18n.New("true で、PR を出した後の書き換えの案を消す (title・body・stack と一緒には渡せない)",
+		"true: remove the proposal to rewrite the published pull request (not with title, body or stack)")
+	sStack = i18n.New("PR を出すときの GitHub の stack の案: add (下の PR が入っている stack に足す)・new (下の PR と新しい stack を作る)・none (stack にしない)・clear (案を消す)。PR を出す前の自分の変更だけ",
+		"The proposal of GitHub's stack for the pull request to be made: add (to the stack the pull request below is in), new (a new stack with the pull request below), none (no stack) or clear (remove the proposal). Only on a change of your own before its pull request")
 	sReviewers = i18n.New("GitHub でレビューを頼みたいユーザーのログイン名か、リポジトリの持ち主の組織のチーム (<組織>/<チーム>)。15 まで。今の案を丸ごと置き換え、[] で消す",
 		"GitHub logins of users, or teams of the organization that owns the repository (<org>/<team>), to request reviews from. Up to 15. Replaces the whole current proposal; [] removes it")
 
@@ -257,6 +259,7 @@ var schemaTexts = map[string]i18n.Text{
 	"new_title":               sNewTitle,
 	"new_body":                sNewBody,
 	"discard_edit":            sDiscardEdit,
+	"stack":                   sStack,
 	"reviewers":               sReviewers,
 	"event":                   sEvent,
 	"send_mode":               sSendMode,
