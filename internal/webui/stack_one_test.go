@@ -349,6 +349,17 @@ func TestPublishLayersStoppedWithAnother(t *testing.T) {
 	}
 }
 
+// The merge of a part of a stack says why it stopped, not why layers approved with it did.
+func TestStackWordsOfItsOwn(t *testing.T) {
+	t.Parallel()
+	it := sessionItem{preview: readmodel.MergePreview{Stack: &readmodel.MergeStack{Merging: 2,
+		Layers: []readmodel.MergeStackLayer{{ChangeID: "a", Number: 1}, {ChangeID: "b", Number: 2}}}}}
+	msg, _ := stackWords(i18n.Ja, it, readmodel.SendResult{Merged: []string{"a"}, Stopped: "no push", StoppedElse: "#2 stays"})
+	if !strings.Contains(msg, "#2 stays") || strings.Contains(msg, "no push") {
+		t.Errorf("merge = %q", msg)
+	}
+}
+
 // How a send went is said of each change as it went for that one.
 func TestWentWords(t *testing.T) {
 	t.Parallel()

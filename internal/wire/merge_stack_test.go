@@ -519,7 +519,7 @@ func TestStackMergeForgotten(t *testing.T) {
 		t.Parallel()
 		f := forgotten(t)
 		f.pulls.SetState(1, "MERGED")
-		if res := f.send(t); !slices.Equal(res.Merged, f.ids[:1]) || !strings.Contains(res.Stopped, "#2 は入っていません") {
+		if res := f.send(t); !slices.Equal(res.Merged, f.ids[:1]) || !strings.Contains(res.Stopped, "#2 は入っていません") || res.StoppedElse != res.Stopped {
 			t.Errorf("%+v", res)
 		}
 		if got := f.layerStates(t); got != "closed,published,published" {

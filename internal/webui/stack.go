@@ -90,7 +90,7 @@ func stackWords(l i18n.Lang, it sessionItem, res readmodel.SendResult) (msg stri
 	case len(in) == 0:
 		return "", false
 	case len(in) < s.Merging:
-		return tMergedSome.F(l, layerNumbers(in), res.Stopped), false // (it says which did not go in)
+		return tMergedSome.F(l, layerNumbers(in), res.StoppedElse), false // (it says which did not go in; not why layers were not published)
 	case len(left) > 0:
 		return tMergedLayersLeft.F(l, layerNumbers(s.Layers[:s.Merging]), len(left), layerNumbers(left)), false
 	}

@@ -237,6 +237,38 @@ func TestPublishLayersStopAndGoOn(t *testing.T) {
 	}
 }
 
+// What stopped says which changes it is of only while its row is as it was approved: else the
+// stop is told of every change.
+func TestPublishLayersStoppedOf(t *testing.T) {
+	t.Parallel()
+	for name, written := range map[string]bool{"as approved": false, "written since": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newLayers(t)
+			f.approveLayers(t, 3, nil)
+			f.refusePush(t, "feat/y")
+			if written {
+				if _, err := f.rawDB(t).ExecContext(ctx, `UPDATE outbox SET payload = replace(payload, ?, 'chg_other')`, f.ids[0]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			res := f.send(t)
+			if res.Stopped == "" {
+				t.Fatalf("send = %+v", res)
+			}
+			if written {
+				if len(res.StackLeft) != 0 || res.StoppedElse != res.Stopped {
+					t.Errorf("send = %+v", res)
+				}
+				return
+			}
+			if len(res.StackLeft) != 1 || res.StoppedElse != "" || !res.StackLeft[0].Making || !slices.Equal(res.StackLeft[0].Changes, f.ids) {
+				t.Errorf("send = %+v", res)
+			}
+		})
+	}
+}
+
 // The answer to a create lost: the pull request is found and linked, not made twice.
 func TestPublishLayersAnswerLost(t *testing.T) {
 	t.Parallel()
