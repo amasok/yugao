@@ -458,6 +458,7 @@ func (m *Model) applyDiffWant() {
 		d.build(m)
 	}
 	d.cursor, d.off = 0, p.scroll
+	p.row = d.heirOf(&sd.Files[file], p.row)
 	if i := d.placeRow(*p); i >= 0 {
 		d.cursor, d.off = i, max(p.scroll+i-p.cursor, 0)
 	}

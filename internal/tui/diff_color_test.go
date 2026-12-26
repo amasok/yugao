@@ -49,8 +49,8 @@ func commentFile() readmodel.DiffFile {
 		}}}}
 }
 
-// kindsOf is each line's words with their kinds.
-func kindsOf(f readmodel.DiffFile, spans codeSpans) []string {
+// wordsOf is each line's words with their kinds.
+func wordsOf(f readmodel.DiffFile, spans codeSpans) []string {
 	letters := map[codelex.Kind]string{codelex.Keyword: "k", codelex.String: "s", codelex.Number: "n", codelex.Comment: "c", codelex.Name: "f"}
 	var out []string
 	for i, h := range f.Hunks {
@@ -82,7 +82,7 @@ func TestCodeSpansOfTheTwoSides(t *testing.T) {
 		// The file is not the diff's (it moved on): no line of another gives its colours.
 		"other lines": {readmodel.FileText{Base: sideOf("1\n2\n3\n4\n5\n6"), Head: sideOf("package x")}, make([]string, 7)},
 	} {
-		if got := kindsOf(f, x.spansOf(ctx, &f, tc.text)); strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+		if got := wordsOf(f, x.spansOf(ctx, &f, tc.text)); strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
 			t.Errorf("%s:\n got %q\nwant %q", name, got, tc.want)
 		}
 	}
@@ -90,13 +90,13 @@ func TestCodeSpansOfTheTwoSides(t *testing.T) {
 	two := commentFile()
 	two.Hunks = append(two.Hunks, readmodel.DiffHunk{Lines: []readmodel.DiffLine{
 		{Kind: "add", New: 50, Text: "return 1"}, {Kind: "add", New: 51, Text: termsafe.Text(strings.Repeat("x", codelex.MaxLine+1))}}})
-	if got := kindsOf(two, x.spansOf(ctx, &two, readmodel.FileText{})); strings.Join(got, "\n") != strings.Join(append(hunks, "", ""), "\n") {
+	if got := wordsOf(two, x.spansOf(ctx, &two, readmodel.FileText{})); strings.Join(got, "\n") != strings.Join(append(hunks, "", ""), "\n") {
 		t.Errorf("a hunk with a line too long: %q", got)
 	}
 	// Renamed from a file with no language: the lines removed have none.
 	ren := commentFile()
 	ren.OldPath, ren.Status = "a.txt", "renamed"
-	if got := kindsOf(ren, x.spansOf(ctx, &ren, readmodel.FileText{})); got[2] != "" || got[6] != "k:const|n:3" {
+	if got := wordsOf(ren, x.spansOf(ctx, &ren, readmodel.FileText{})); got[2] != "" || got[6] != "k:const|n:3" {
 		t.Errorf("renamed: %q", got)
 	}
 }
@@ -405,6 +405,32 @@ func TestCodeColoursComeLater(t *testing.T) {
 	// (The file read is of another head: the hunk alone tells.)
 	if s := m.render(); coloured() || !strings.Contains(s, "196;167;255") {
 		t.Error("the colours of another head")
+	}
+}
+
+// With the changes of spaces hidden (w) each line has its own colours still, though its place
+// among those shown is another, and a line changed in spaces only is as one that did not change.
+func TestCodeColoursWithSpacesHidden(t *testing.T) {
+	const keyword, addBg, muted = "38;2;196;167;255", "48;2;26;51;40", "38;2;141;136;160"
+	m, _ := deepModel(t, Colors{}, spaceFile("a.go",
+		spaceHunkOf(1, 1, " func f() int {", "-a := 1", "-return 2", "+if x {", "+\ta := 1", "+\treturn 2", "+}", " }")))
+	m.Update(m.codeCmd()())
+	spacesHidden(m)
+	drawn := func(text string) string {
+		m.dview.build(m)
+		for _, r := range m.dview.rows {
+			if r.kind == rowLine && strings.Contains(r.line.Text.String(), text) {
+				return renderRow(m.codeRowOf(r), false, false, 60)
+			}
+		}
+		t.Fatalf("no row of %q", text)
+		return ""
+	}
+	if s := drawn("return 2"); !strings.Contains(s, keyword+"mreturn\x1b[m") || strings.Contains(s, addBg) || !strings.Contains(s, muted) || !strings.Contains(ansi.Strip(s), "~") {
+		t.Errorf("a line changed in spaces only: %q", s)
+	}
+	if s := drawn("if x"); !strings.Contains(s, keyword+"mif\x1b[m") || !strings.Contains(s, addBg) {
+		t.Errorf("a line added: %q", s)
 	}
 }
 

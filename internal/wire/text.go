@@ -130,6 +130,22 @@ var (
 	tOpenCommandUnusedFor = i18n.New("[open] command を使いません: %s (%s)", "[open] command is not used: %s (%s)")
 )
 
+// agent_notify.go (#433): why [agent] notify is not used (the reasons above and
+// internal/config's), and herdr's failures that have no words of its own.
+var (
+	tNotifyUnused    = i18n.New("[agent] notify を使いません: %s", "[agent] notify is not used: %s")
+	tNotifyUnusedFor = i18n.New("[agent] notify を使いません: %s (%s)", "[agent] notify is not used: %s (%s)")
+	tNotifyNoHome    = i18n.New("ホームのフォルダが分かりません", "the home folder is not known")
+	tHerdrStopped    = i18n.New("herdr が時間内に答えません", "herdr did not answer in time")
+	tHerdrAnswer     = i18n.New("herdr の答えの形が分かりません", "herdr's answer is not of a known form")
+	tHerdrRefused    = i18n.New("herdr に渡せない画面か文です", "a screen or a text that cannot be given to herdr")
+	tRexStopped      = i18n.New("rex が時間内に答えません", "rex did not answer in time")
+	tRexAnswer       = i18n.New("rex の答えの形が分かりません", "rex's answer is not of a known form")
+	tRexRefused      = i18n.New("rex に渡せない画面か文です", "a screen or a text that cannot be given to rex")
+	tRexFar          = i18n.New("rex のサーバーがこの機械のものではありません (REX_SERVER)", "the rex server is not on this computer (REX_SERVER)")
+	tRexOld          = i18n.New("この版の rex では Enter まで押せません。rex を新しくするか、notify を \"paste\" にしてください", "this version of rex cannot press Enter too: update rex, or set notify to \"paste\"")
+)
+
 // store_migrate.go (#377): why [store] migrate = "auto" is not used (the reasons above and
 // internal/config's, and the registered repository a place of which could not be checked),
 // and why a store was not migrated, without the repository's name. No path.

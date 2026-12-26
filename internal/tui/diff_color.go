@@ -154,8 +154,8 @@ func (m *Model) codeRowOf(r row) row {
 	}
 	r.coded = true
 	k := m.codeKept(codeFileKey(m.shown(), m.diffFile()))
-	if k != nil && r.hunk >= 0 && r.hunk < len(k.spans) && r.lineAt >= 0 && r.lineAt < len(k.spans[r.hunk]) {
-		r.spans = k.spans[r.hunk][r.lineAt]
+	if k != nil && r.hunk >= 0 && r.hunk < len(k.spans) && r.codeAt >= 0 && r.codeAt < len(k.spans[r.hunk]) {
+		r.spans = k.spans[r.hunk][r.codeAt]
 	}
 	return r
 }
@@ -179,6 +179,8 @@ func groundOf(r row, selected bool) codeGround {
 		return onSelectGround
 	case r.pointed:
 		return onLineGround
+	case isPair(r.line): // (changed in spaces only: as a line that did not change)
+		return onPanelGround
 	case r.line.Kind == "add":
 		return onAddGround
 	case r.line.Kind == "del":
@@ -250,7 +252,7 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 	nums, sign := lineNums(r)
 	ink := inkText // the numbers' and the sign's
 	switch {
-	case r.line.Kind == "add":
+	case r.line.Kind == "add" && !isPair(r.line):
 		ink = inkAdd
 	case r.line.Kind == "del":
 		ink = inkDel

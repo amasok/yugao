@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Files.
 
@@ -11,21 +15,28 @@ type filesView struct {
 }
 
 // title is how many files there are, and how many were seen and are left (file_seen.go),
-// those changed since on the right.
+// those changed since on the right, with whether w hides spaces (diff_space.go).
 func (*filesView) title(m *Model) string {
 	sd := m.shown()
 	if sd == nil {
 		return tFilesTitle.In(m.lang)
 	}
 	all, left, changed := m.seenCount()
-	if !m.seenShown() || all == 0 {
-		return tTreeTitle.F(m.lang, len(sd.Files))
+	s := tTreeTitle.F(m.lang, len(sd.Files))
+	var right []string
+	if m.seenShown() && all > 0 {
+		s = tFilesSeen.F(m.lang, len(sd.Files), all-left, left)
+		if changed > 0 {
+			right = append(right, tFilesChanged.F(m.lang, changed))
+		}
 	}
-	s := tFilesSeen.F(m.lang, len(sd.Files), all-left, left)
-	if changed == 0 {
+	if t := m.spaceFilesTitle(); t != "" {
+		right = append(right, t)
+	}
+	if len(right) == 0 {
 		return s
 	}
-	return spread(s, tFilesChanged.F(m.lang, changed), max(m.width, 20)-1)
+	return spread(s, stWarn.Render(strings.Join(right, tSep.In(m.lang))), max(m.width, 20)-1)
 }
 
 func (*filesView) keys(m *Model) string {
@@ -49,7 +60,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 	if tall {
 		h = 2
 	}
-	marked := m.seenShown()
+	marked, sp := m.seenShown(), m.spaces()
 	off := 0
 	return uniformView(len(sd.Files), h, &off, fv.cur, room, w-1, true, func(i int) []string {
 		f := sd.Files[i]
@@ -60,6 +71,9 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		stats := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {
 			stats = tBinary.In(m.lang)
+		}
+		if s := m.spaceMark(sp, i); s != "" {
+			stats += "  " + s
 		}
 		unresolved := ""
 		if n := m.unresolvedIn(f.Path); n > 0 {
@@ -105,6 +119,8 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 	case "v":
 		fv.cur = max(min(fv.cur, n-1), 0) // (fewer files since it was moved)
 		return m.toggleSeen(fv.cur, false)
+	case "w":
+		return m.toggleSpaces()
 	case "]v", "[v":
 		if i := m.stepUnseen(fv.cur, s); i >= 0 {
 			fv.cur = i

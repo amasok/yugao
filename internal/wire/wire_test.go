@@ -15,10 +15,14 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testguard"
+	"github.com/amasok/yugao/internal/testsupport/fakeherdr"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
+
+// The test's binary is also the fake herdr (agent_notify_test.go).
+func init() { fakeherdr.Run() }
 
 // The stores' waits are raceSlow times longer (race_test.go, #127), before any test.
 func init() { store.SlowForTests(raceSlow) }

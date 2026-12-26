@@ -43,7 +43,11 @@ var (
 	tOthersInRepo = i18n.New("%s がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", "%s is inside the repository, so it is not used; set XDG_STATE_HOME outside the repository")
 	tWatchWhat    = i18n.New("見張りの記録のファイル", "the file of the agents' waits")
 	tWatchBusy    = i18n.New("見張りの記録のファイルを、ほかのプロセスが使っています", "another process is using the file of the agents' waits")
-	tOthersBroken = i18n.New("読んだ時刻のファイルが壊れていたので、空にしました。次から読めます", "the file of the reading times was broken, so it was emptied; it can be read from the next time")
+	// (tTargetsWhat: agenttargets.go)
+	tTargetsInRepo = i18n.New("貼る先のファイル (%s) がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", "the file of the chosen screens (%s) is inside the repository, so it is not used; set XDG_STATE_HOME outside the repository")
+	tTargetsWhat   = i18n.New("貼る先のファイル", "the file of the chosen screens")
+	tTargetsBusy   = i18n.New("貼る先のファイルを、ほかのプロセスが使っています", "another process is using the file of the chosen screens")
+	tOthersBroken  = i18n.New("読んだ時刻のファイルが壊れていたので、空にしました。次から読めます", "the file of the reading times was broken, so it was emptied; it can be read from the next time")
 
 	// webcreds.go
 	tWebCredsSignature = i18n.New("本人確認の鍵のファイルの署名が合わないので使いません。TUI の W で登録し直してください", "the signature of the file of the identity check keys does not match, so it is not used; register again with W in the TUI")
