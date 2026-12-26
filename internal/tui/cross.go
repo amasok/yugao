@@ -87,6 +87,9 @@ type CrossOptions struct {
 	// OpenCommand is the user's command the overview's O runs ([open] command, opencmd.go;
 	// nil: none): the view waits for its end, and gives it to the screens that have none.
 	OpenCommand *OpenCommand
+	// Nudge puts a line in the agents' terminals ([agent] notify, nudge.go; nil: none): the
+	// view looks at it for all its screens, and gives it to those that have none.
+	Nudge *Nudge
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// StartPlanned builds the screen of the registered repository name to start the
@@ -282,6 +285,7 @@ type CrossModel struct {
 	filtering bool
 	status    string
 	isErr     bool
+	nudge     nudgeNow // the last news of an agent's terminal said in status (nudge.go)
 	confirm   *confirmState
 	wk        *webKeys   // the key screen of the browser's approvals (W)
 	dash      *DashModel // the dashboard (dash.go): nil till d opens it
@@ -614,7 +618,7 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn(), c.openWait()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn(), c.openWait(), c.opt.Nudge.tick(c.ctx)}
 	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
@@ -862,6 +866,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openDoneMsg:
 		c.gotOpenDone(msg)
 		return c, c.openWait()
+	case nudgeTickMsg:
+		return c, c.gotNudge()
 	case prevMsg:
 		return c, c.gotPeek(msg)
 	case peekTickMsg:

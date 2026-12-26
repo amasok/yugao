@@ -157,7 +157,7 @@ func (m *Model) hides() bool {
 		return false // (the dashboard's preview takes no m)
 	}
 	top := m.top()
-	if _, ok := top.(*refsView); ok && len(m.stack) > 1 {
+	if overBand(top) && len(m.stack) > 1 {
 		top = m.stack[len(m.stack)-2] // (it stays in sight over the band: renderView)
 	}
 	v, ok := top.(hidesView)

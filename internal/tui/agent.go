@@ -268,6 +268,8 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 	if one := said[0] + tSep.In(m.lang) + marks; said[0] != "" && marks != "" && cellWidth(one) <= w-2 {
 		said = []string{one}
 	}
+	// Where the line for an agent goes, and what became of the last (nudge.go).
+	said = append(said, m.nudgeRow(w-2))
 	var head []string
 	for _, s := range said {
 		if s != "" && room-len(head) > 3 {

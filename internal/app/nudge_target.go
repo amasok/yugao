@@ -164,8 +164,8 @@ const (
 	NudgeFailed     NudgeWhy = "failed" // Err says why
 )
 
-// nudgeWhyOf is the reason of a failure of AgentPanes.
-func nudgeWhyOf(err error) NudgeWhy {
+// NudgeWhyOf is the reason of a failure of AgentPanes.
+func NudgeWhyOf(err error) NudgeWhy {
 	switch {
 	case errors.Is(err, ErrNoPaneProgram):
 		return NudgeNoProgram
@@ -245,7 +245,7 @@ func (f nudgeFind) aim(ctx context.Context, ask NudgeAsk, t *NudgeTarget, list P
 			a := nudgeAim{server: list.Server, pane: found[0], near: NudgeNear(i)}
 			a.front, err = f.panes.Front(ctx, a.server, a.pane.ID)
 			if err != nil {
-				return a, nil, nudgeWhyOf(err), err
+				return a, nil, NudgeWhyOf(err), err
 			}
 			return a, nil, NudgeReady, nil
 		}
@@ -263,7 +263,7 @@ func (f nudgeFind) me(ctx context.Context, list PaneList) (Pane, NudgeWhy, error
 		}
 		front, err := f.panes.Front(ctx, list.Server, p.ID)
 		if err != nil && !errors.Is(err, ErrPaneGone) {
-			return Pane{}, nudgeWhyOf(err), err
+			return Pane{}, NudgeWhyOf(err), err
 		}
 		if err == nil && front.Group == f.self.Group {
 			return p, NudgeReady, nil
@@ -316,7 +316,7 @@ func (f nudgeFind) picked(ctx context.Context, ask NudgeAsk, t NudgeTarget, list
 	}
 	front, err := f.panes.Front(ctx, a.server, a.pane.ID)
 	if err != nil {
-		return a, nil, nudgeWhyOf(err), err
+		return a, nil, NudgeWhyOf(err), err
 	}
 	a.front = front
 	if front.Group == 0 {

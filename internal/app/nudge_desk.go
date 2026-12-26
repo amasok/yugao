@@ -149,6 +149,7 @@ type NudgePane struct {
 	Near             NudgeNear
 	Picked           bool // the user chose it for the change
 	InRepo           bool
+	InTree           bool              // in the change's own work tree (Choices, outside the terminal)
 	Got              bool              // the agent says it took this change's last
 	PickedFor        []review.ChangeID // the other changes it is chosen for
 }
@@ -373,7 +374,7 @@ func (d *NudgeDesk) turnCome(ctx context.Context, it *nudgeItem, now time.Time) 
 	}
 	list, err := d.o.Panes.List(ctx, false)
 	if err != nil {
-		return d.done(it, nudgeWhyOf(err), nil, err)
+		return d.done(it, NudgeWhyOf(err), nil, err)
 	}
 	a, _, why, err := d.find.aim(ctx, it.ask, t, list)
 	if why != NudgeReady {
@@ -516,7 +517,7 @@ func (d *NudgeDesk) again(ctx context.Context, it *nudgeItem) (NudgeNews, bool) 
 func (d *NudgeDesk) refind(ctx context.Context, it *nudgeItem, t *NudgeTarget) (nudgeAim, NudgeWhy, error) {
 	list, err := d.o.Panes.List(ctx, false)
 	if err != nil {
-		return *it.aim, nudgeWhyOf(err), err
+		return *it.aim, NudgeWhyOf(err), err
 	}
 	if t == nil && it.aim.picked {
 		return *it.aim, NudgeGone, nil // (the choice was forgotten)
@@ -567,7 +568,7 @@ func (d *NudgeDesk) putAlone(ctx context.Context, it *nudgeItem, a nudgeAim, t *
 	}
 	last, err := d.o.Panes.Look(ctx, a.server, a.pane.ID)
 	if err != nil {
-		return d.done(it, nudgeWhyOf(err), &a, err)
+		return d.done(it, NudgeWhyOf(err), &a, err)
 	}
 	if last.Terminal != a.pane.Terminal || last.Agent != a.pane.Agent {
 		return d.done(it, NudgeGone, &a, nil)
@@ -601,7 +602,7 @@ func (d *NudgeDesk) put(ctx context.Context, ask NudgeAsk, see NudgeSee, a nudge
 	}
 	err := run(ctx, a.server, a.pane.ID, text)
 	if err != nil {
-		if why = nudgeWhyOf(err); why != NudgeMaybe {
+		if why = NudgeWhyOf(err); why != NudgeMaybe {
 			return why, err
 		}
 	}
@@ -771,7 +772,7 @@ func (d *NudgeDesk) view(ctx context.Context, ask NudgeAsk) NudgeView {
 	_, v.Before = d.unanswered(ctx, ask)
 	list, err := d.o.Panes.List(ctx, false)
 	if err != nil {
-		return fail(nudgeWhyOf(err), err)
+		return fail(NudgeWhyOf(err), err)
 	}
 	t, err := d.target(ask.Change)
 	if err != nil {
@@ -848,7 +849,7 @@ func (d *NudgeDesk) Paste(ctx context.Context, shown NudgeView, see NudgeSee) (N
 	if a.pane.Agent != "" { // (a screen with no agent has no state to look at)
 		last, err := d.o.Panes.Look(ctx, a.server, a.pane.ID)
 		if err != nil {
-			return stop(nudgeWhyOf(err), err)
+			return stop(NudgeWhyOf(err), err)
 		}
 		if last.Terminal != a.pane.Terminal || last.Agent != a.pane.Agent {
 			return stop(NudgeGone, nil)
@@ -904,7 +905,7 @@ func (d *NudgeDesk) Choices(ctx context.Context, ask NudgeAsk, wide bool) NudgeC
 	}
 	list, err := d.o.Panes.List(ctx, true)
 	if err != nil {
-		n := d.news(ask, nudgeWhyOf(err), nil, err)
+		n := d.news(ask, NudgeWhyOf(err), nil, err)
 		return NudgeChoices{Why: n.Why, Err: n.Err}
 	}
 	out := NudgeChoices{Why: NudgeReady, Whole: list.Whole}
@@ -950,8 +951,11 @@ func (d *NudgeDesk) Choices(ctx context.Context, ask NudgeAsk, wide bool) NudgeC
 	slices.SortStableFunc(out.Panes, func(a, b NudgePane) int { return rank(a) - rank(b) })
 	if ask.Worktree != "" && me.ID == "" {
 		// Outside, those in the change's own work tree come first.
+		for i, p := range out.Panes {
+			out.Panes[i].InTree = p.InRepo && d.o.Places.Within(ask.Worktree, folderOf(list, p.Terminal))
+		}
 		own := func(p NudgePane) int {
-			if p.Got || p.InRepo && d.o.Places.Within(ask.Worktree, folderOf(list, p.Terminal)) {
+			if p.Got || p.InTree {
 				return 0
 			}
 			return 1

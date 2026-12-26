@@ -676,9 +676,12 @@ func (v *askView) send(m *Model, in app.RequestInput) tea.Cmd {
 	}
 	v.busy = true
 	m.setStatus(tAskSending.In(m.lang))
-	rv, ctx := m.opt.Review, m.ctx
+	rv, ctx, tell := m.opt.Review, m.ctx, m.nudgeStarter()
 	return m.track(func() tea.Msg {
-		_, err := rv.Request(ctx, me, in)
+		r, err := rv.Request(ctx, me, in)
+		if err == nil {
+			tell(ctx, r.ID)
+		}
 		return askDoneMsg{v: v, err: err}
 	})
 }
@@ -693,6 +696,7 @@ func (m *Model) gotAsk(msg askDoneMsg) tea.Cmd {
 	}
 	m.drop(msg.v)
 	m.setStatus(tAskSent.In(m.lang))
+	m.nudgeAgain(msg.v.change)
 	return m.reload()
 }
 

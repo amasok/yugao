@@ -1,6 +1,13 @@
 package tui
 
-import "github.com/amasok/yugao/internal/i18n"
+import (
+	"slices"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
 
 // The agent tab's keys (keyTable): what the key list says of each, and the words of the
 // keys' line (openspec key-hints design-screens.md 1.8, after review-layout's stage 5). The
@@ -155,6 +162,27 @@ func (t *agentTab) place(m *Model) agentPlace {
 	return p
 }
 
-func (t *agentTab) keys(m *Model) string { return agentKeys.foot(m.lang, t.place(m)) }
+// keys are the table's, with gn last while an agent has not taken what it was given: it is on
+// every screen of a change, and only when [agent] notify is in use (nudge.go).
+func (t *agentTab) keys(m *Model) string {
+	keys := agentKeys.foot(m.lang, t.place(m))
+	if !m.nudgeKeyHere() || !m.agentHasTo() {
+		return keys
+	}
+	word, _ := m.nudgeKeyWord()
+	items := hintItems(keys)
+	return strings.Join(append(items[:min(len(items), hintMax-2)], word.In(m.lang)), "  ")
+}
+
+// agentHasTo reports whether the open change waits for an agent: its turn, or a request not
+// taken.
+func (m *Model) agentHasTo() bool {
+	if m.ov != nil && m.ov.Turn == "agent" {
+		return true
+	}
+	return m.convHere() && slices.ContainsFunc(m.conv.reqs, func(r readmodel.Request) bool {
+		return r.State == string(review.RequestQueued)
+	})
+}
 
 func (*agentTab) help(m *Model) []string { return agentKeys.help(m.lang) }

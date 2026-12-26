@@ -17,7 +17,8 @@ import (
 
 // The agents watching (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4): the agent tab's
 // line under its title, the dashboard's lanes watched on its top line, and the mark of the
-// f screen's column of lanes. They are shown only.
+// f screen's column of lanes. Here they are shown only; app.NudgeDesk also holds back the line
+// it puts in a terminal by them (#433).
 
 var (
 	tWatchOn       = i18n.New("見張り中: %s (%s)", "watching: %s (%s)")
