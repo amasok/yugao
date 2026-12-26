@@ -238,8 +238,12 @@ func TestCodeRowGrounds(t *testing.T) {
 				t.Errorf("%s: %q is drawn in %q, want %s", name, text, on[text], ink)
 			}
 		}
-		if tc.ground != "" && !strings.HasPrefix(got, "\x1b[") {
-			t.Errorf("%s: the mark's column has no ground: %q", name, got)
+		// The cursor's column is on the ground too.
+		for _, cursor := range []bool{false, true} {
+			mark, _, _ := strings.Cut(look.row(r, cursor, tc.selected, 60), "\x1b[m")
+			if tc.ground != "" && !strings.Contains(mark, tc.ground) {
+				t.Errorf("%s: the mark's column has no ground (cursor %v): %q", name, cursor, mark)
+			}
 		}
 	}
 }
@@ -508,7 +512,7 @@ func TestCodeColoursOverTheScreen(t *testing.T) {
 			useColors(c)
 			m := diffModel([]readmodel.DiffFile{commentFile()}, lineThread("t1", "RIGHT", 5, 6, false, userSays("c1", "x")))
 			m.width = w
-			m.conv.key, m.conv.msgs = m.changeID, []readmodel.Message{{AuthorKind: "agent", Path: "a.go", Line: 3}}
+			m.conv.change, m.conv.msgs = m.changeID, []readmodel.Message{{AuthorKind: "agent", Path: "a.go", Line: 6}}
 			if cmd := m.codeCmd(); cmd != nil {
 				m.Update(cmd())
 			}
@@ -522,12 +526,13 @@ func TestCodeColoursOverTheScreen(t *testing.T) {
 			if got != plain {
 				t.Errorf("w=%d light=%v:\n%s\n%s", w, light, got, plain)
 			}
-			keyword := "196;167;255"
+			// (On the ground of the line pointed at, which is out of the range.)
+			keyword := "48;2;58;42;74;38;2;196;167;255mconst"
 			if light {
-				keyword = "106;63;192"
+				keyword = "48;2;235;221;247;38;2;106;63;192mconst"
 			}
 			if !strings.Contains(raw, keyword) {
-				t.Errorf("w=%d light=%v: no colours of the code", w, light)
+				t.Errorf("w=%d light=%v: no colours of the code on the line pointed at", w, light)
 			}
 		}
 	}

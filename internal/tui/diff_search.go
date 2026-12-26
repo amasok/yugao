@@ -262,7 +262,7 @@ func (d *diffView) searchRow(m *Model, i int) row {
 // characters as the terminal draws them (a letter with its accents), so that no style comes
 // between their parts; one gone to past the cut is marked on the cut's mark.
 func paintFound(lead, text string, hits []searchHit, at, w int, base func(string) string) string {
-	return paintFoundAt(lead, text, hits, at, w, func(seg string, _ int) string { return base(seg) })
+	return paintFoundAt(lead, text, hits, at, w, func(seg string, _, _ int) string { return base(seg) })
 }
 
 // placeIn is where byte n of text is in lead and text drawn, its tabs spread as expandTabs
@@ -284,8 +284,10 @@ func placeIn(lead, text string) func(n int) int {
 	}
 }
 
-// paintFoundAt is paintFound whose base is told where in the line its piece starts.
-func paintFoundAt(lead, text string, hits []searchHit, at, w int, base func(seg string, at int) string) string {
+// paintFoundAt is paintFound whose base is told where in the line its piece starts, and how
+// much of the line drawn is lead's and text's own (after it are the … of a line cut, and the
+// room left).
+func paintFoundAt(lead, text string, hits []searchHit, at, w int, base func(seg string, at, kept int) string) string {
 	full := oneLine(lead + expandTabs(text))
 	s := fit(full, w)
 	kept := commonPrefix(s, full)
@@ -314,7 +316,7 @@ func paintFoundAt(lead, text string, hits []searchHit, at, w int, base func(seg 
 		}
 		switch seg := s[start:end]; now {
 		case 0:
-			out.WriteString(base(seg, start))
+			out.WriteString(base(seg, start, kept))
 		case 1:
 			out.WriteString(stFound.Render(seg))
 		default:

@@ -203,10 +203,11 @@ type codeLook struct {
 	seq    [codeGrounds][codeInks]string // "" the terminal's as it is (the panel's own)
 	bold   [codeGrounds][codeInks]string
 	ground [codeGrounds]color.Color // nil: the panel's
+	fg     color.Color              // the letters' on the panel
 }
 
 func newCodeLook(p palette) *codeLook {
-	l := &codeLook{ground: [codeGrounds]color.Color{nil, p.AddBg, p.DelBg, p.Select, p.Line}}
+	l := &codeLook{fg: p.Fg, ground: [codeGrounds]color.Color{nil, p.AddBg, p.DelBg, p.Select, p.Line}}
 	inks := [codeInks]color.Color{inkText: p.Fg, codeInk(codelex.Keyword): p.Keyword, codeInk(codelex.String): p.String,
 		codeInk(codelex.Number): p.Number, codeInk(codelex.Comment): p.Comment, codeInk(codelex.Name): p.Name,
 		inkAdd: p.Add, inkDel: p.Del, inkMuted: p.Muted}
@@ -240,7 +241,11 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 	g := groundOf(r, selected)
 	mark := l.paint(g, inkText, " ")
 	if cursor {
-		mark = stCursor.Render(gl().Bar)
+		on := stCursor
+		if c := l.ground[g]; c != nil {
+			on = on.Foreground(l.fg).Background(c)
+		}
+		mark = on.Render(gl().Bar)
 	}
 	nums, sign := lineNums(r)
 	ink := inkText // the numbers' and the sign's
@@ -291,9 +296,7 @@ func (l *codeLook) code(g codeGround, ink codeInk, lead, text string, r row, w i
 		from := place(s.From)
 		spans = append(spans, span{from, place(s.To), codeInk(s.Kind)})
 	}
-	full := oneLine(lead + expandTabs(text))
-	kept := commonPrefix(fit(full, w), full)
-	return paintFoundAt(lead, text, r.found, r.foundAt, w, func(seg string, at int) string {
+	return paintFoundAt(lead, text, r.found, r.foundAt, w, func(seg string, at, kept int) string {
 		var out strings.Builder
 		if n := min(min(len(lead), kept)-at, len(seg)); n > 0 {
 			out.WriteString(l.bold[g][ink] + seg[:n] + "\x1b[m")
