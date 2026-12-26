@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -260,7 +261,7 @@ func (a *AgentWatches) Mark(r WatchRecord, now time.Time) (wrote bool, err error
 	}
 	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
-		return false, err
+		return false, i18n.Errorf(tOthersInRepo, shown(a.path))
 	}
 	dir := filepath.Dir(a.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
