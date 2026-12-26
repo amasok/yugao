@@ -883,7 +883,7 @@ func (rv *responseView) touchedLines(m *Model, th readmodel.Thread, w int) []str
 	if n := t.Diff.Note; n != "" {
 		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
-	body, more := diffLines(t.Diff.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("touched|"+key, t.Diff.Files))
+	body, more := diffLines(t.Diff.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("touched|"+key, t.Diff.Files, 0, maxSinceBytes))
 	out = append(out, body...)
 	if more {
 		out = append(out, stDim.Render(tFixMore.In(m.lang)))
@@ -907,7 +907,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	if n := rv.fix.Note; n != "" {
 		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
 	}
-	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("fix|"+key, rv.fix.Files))
+	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes, m.look(), m.codeFiles("fix|"+key, rv.fix.Files, 0, maxSinceBytes))
 	out = append(out, body...)
 	if more {
 		out = append(out, stDim.Render(tRespCut64.In(m.lang)))
@@ -926,7 +926,7 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
-	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0, m.look(), m.codeFiles("fix|"+key, rv.fix.Files))
+	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0, m.look(), m.codeFiles("fix|"+key, rv.fix.Files, maxFixLines, 0))
 	if more {
 		out = append(out, stDim.Render(tRespCutLines.F(m.lang, maxFixLines)))
 	}

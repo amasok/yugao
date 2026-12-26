@@ -113,14 +113,37 @@ func (m *Model) codePiece(key string, f *readmodel.DiffFile) codeSpans {
 	return nil
 }
 
-// codeFiles is codePiece for the i-th of files, a diff kept by key.
-func (m *Model) codeFiles(key string, files []readmodel.DiffFile) func(i int) codeSpans {
-	return func(i int) codeSpans { return m.codePiece(key+"|"+itoa(i), &files[i]) }
+// codeFiles is codePiece for the i-th of files, a diff kept by key and shown up to maxLines
+// lines and maxBytes bytes (0: no bound): what of a file is past them is not read.
+func (m *Model) codeFiles(key string, files []readmodel.DiffFile, maxLines, maxBytes int) func(i int) codeSpans {
+	return func(i int) codeSpans {
+		f := files[i]
+		f.Hunks = firstLines(f.Hunks, maxLines, maxBytes)
+		return m.codePiece(key+"|"+itoa(i), &f)
+	}
+}
+
+// firstLines are the hunks hs up to maxLines lines and maxBytes bytes of them (0: no bound).
+func firstLines(hs []readmodel.DiffHunk, maxLines, maxBytes int) []readmodel.DiffHunk {
+	if maxLines <= 0 && maxBytes <= 0 {
+		return hs
+	}
+	lines, size := 0, 0
+	for i, h := range hs {
+		for j, l := range h.Lines {
+			lines, size = lines+1, size+len(l.Text)
+			if maxLines > 0 && lines > maxLines || maxBytes > 0 && size > maxBytes {
+				h.Lines = h.Lines[:j]
+				return append(hs[:i:i], h)
+			}
+		}
+	}
+	return hs
 }
 
 // pushCode is codeFiles for the diff d of a push.
 func (m *Model) pushCode(d *readmodel.Diff) func(i int) codeSpans {
-	return m.codeFiles("push|"+d.BaseOID+"|"+d.HeadOID, d.Files)
+	return m.codeFiles("push|"+d.BaseOID+"|"+d.HeadOID, d.Files, 0, 0)
 }
 
 // fileCode are the colours of f, a file of the change's diff: those of the diff's tab when
@@ -164,8 +187,8 @@ func (m *Model) codePieceCmd() tea.Cmd {
 		st.stop()
 		st.busy = codeTicket{}
 	}
-	if st.busy.key == "" && !m.showsMD() && onTop[*sendItemView](m) {
-		m.render() // (with its text raw, mdCmd did not lay the screen out)
+	if st.busy.key == "" && !m.showsMD() && (onTop[*sendItemView](m) || onTop[*sendView](m) || onTop[*agentTab](m)) {
+		m.render() // (mdCmd did not lay out these: what they ask for is known once they are)
 	}
 	asks := st.asks[:0]
 	for _, a := range st.asks {
@@ -251,7 +274,7 @@ func (m *Model) gotCodePieces(msg codePiecesMsg) {
 			}
 		}
 	}
-	st.gen++
+	coloured := false
 	for _, a := range read.asks {
 		spans, ok := read.pieces[a.key]
 		if !ok {
@@ -261,8 +284,12 @@ func (m *Model) gotCodePieces(msg codePiecesMsg) {
 		if n := lineCount(a.file); st.lines+n <= codePieceLines {
 			k.spans, k.lines = spans, n
 			st.lines += n
+			coloured = true
 		}
 		st.kept[a.key] = k
+	}
+	if coloured { // (else nothing is drawn another way)
+		st.gen++
 	}
 }
 

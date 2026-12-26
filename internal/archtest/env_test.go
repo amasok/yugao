@@ -570,6 +570,8 @@ var serialTests = map[string]map[string]string{
 		"TestCodePiecesOutOfTime":         "useColors: the process's theme (#432)",
 		"TestCodePiecesBounded":           "useColors: the process's theme (#432)",
 		"TestCodePiecesInTheProgram":      "useColors: the process's theme (#432)",
+		"TestCodePiecesOfACutDiff":        "useColors: the process's theme (#432)",
+		"TestCodePiecesAskedAtOnce":       "useColors: the process's theme (#432)",
 		// panel_screens_attack_test.go (#209 段 2): the glyphs and the colours in use are the process's.
 		"TestScreensAttackEverySize":           "useASCIIGlyphs and useColors: the process's glyphs and theme (#209)",
 		"TestDiffAttackFallsBackBesideTheTree": "useASCIIGlyphs: the process's set of glyphs (#209)",

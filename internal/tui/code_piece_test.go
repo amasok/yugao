@@ -344,7 +344,7 @@ func TestCodePiecesOutOfTime(t *testing.T) {
 	}
 	defer close(let)
 	m.opt.codeLexer = x
-	code := m.codeFiles("k", files)
+	code := m.codeFiles("k", files, 0, 0)
 	draw := func() string {
 		ls, _ := diffLines(files, 90, 0, 0, m.look(), code)
 		return strings.Join(ls, "\n")
@@ -380,7 +380,7 @@ func TestCodePiecesBounded(t *testing.T) {
 		files[i] = readmodel.DiffFile{Path: "a.go", Hunks: []readmodel.DiffHunk{{Lines: slices.Repeat([]readmodel.DiffLine{{Kind: "add", New: 1, Text: "x"}}, codePieceLines/8)}}}
 	}
 	read := func(key string) (reads, coloured int) {
-		code := m.codeFiles(key, files)
+		code := m.codeFiles(key, files, 0, 0)
 		for ; reads < 20; reads++ {
 			coloured = 0
 			for i := range files {
@@ -404,6 +404,43 @@ func TestCodePiecesBounded(t *testing.T) {
 		if reads, n := read(key); n != 8 || reads > 5 {
 			t.Errorf("%s: %d files of 12 with colours, in %d readings", key, n, reads)
 		}
+	}
+}
+
+// Of a fix's diff cut to be shown, only what is shown is read: a file far over the bounds of
+// what is kept has its colours all the same.
+func TestCodePiecesOfACutDiff(t *testing.T) {
+	useColors(Colors{TrueColor: true})
+	defer useColors(Colors{})
+	f := commentFile()
+	f.Hunks[0].Lines = append(f.Hunks[0].Lines[2:], slices.Repeat([]readmodel.DiffLine{{Kind: "add", New: 7, Text: "var x = 1"}}, codePieceLines)...)
+	for name, max := range map[string][2]int{"lines": {maxFixLines, 0}, "bytes": {0, maxSinceBytes}} {
+		m := diffModel([]readmodel.DiffFile{commentFile()})
+		files := []readmodel.DiffFile{commentFile(), f}
+		code := m.codeFiles("k", files, max[0], max[1])
+		code(1)
+		m.update(m.codePieceCmd()())
+		lines, more := diffLines(files, 90, max[0], max[1], m.look(), code)
+		if !more || !strings.Contains(lines[len(lines)-1], "38;2;240;168;200m1") {
+			t.Errorf("%s: the last line shown has no colours: %q", name, lines[len(lines)-1])
+		}
+		if n := m.code.pieces.lines; n > maxSinceBytes/8 {
+			t.Errorf("%s: %d lines read", name, n)
+		}
+	}
+}
+
+// The list of what to send asks for the colours of the thread beside it in the update that
+// shows it, not at the next one.
+func TestCodePiecesAskedAtOnce(t *testing.T) {
+	useColors(Colors{TrueColor: true})
+	defer useColors(Colors{})
+	m, _, _, _ := sendFixture(t, 160, 40, i18n.Ja)
+	typ(m, "S")
+	sendTop(t, m).goTo(m, "resolve:th_c", "")
+	m.Update(nil)
+	if st := m.code.pieces; st.busy.key == "" && len(st.kept) == 0 {
+		t.Errorf("the thread beside the list is not read:\n%s", screenOf(m))
 	}
 }
 
