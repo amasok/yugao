@@ -148,6 +148,9 @@ var selectorRules = []selectorRule{
 		why: "only the TUI records what the user saw"},
 	{pkg: "", names: []string{"PutSendSeen"}, allowed: []string{"internal/app", "internal/store"},
 		why: "only the use cases write what was seen, signed"},
+	// openspec/changes/diff-reading design-seen.md 5 章 (who reads them: TestFileSeenIsReadForTheDiffOnly).
+	{pkg: "", names: []string{"MarkFileSeen"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI marks a file seen (the user)"},
 	// #338: the port that sends, and the operations it takes, are named by the sender's side
 	// only (where in internal/app: TestOnlyTheSenderHoldsWhatSends).
 	{pkg: "internal/app", names: []string{"RemoteSender", "RespondRemote", "ReviewRemote", "MergeRemote", "EditRemote", "ArtifactRemote"},

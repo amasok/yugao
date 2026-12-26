@@ -50,7 +50,7 @@ func TestAttackFileNameNewlineOnScreens(t *testing.T) {
 	}
 	r.waitFor("⟨U+000A⟩FAKEROW_ADMIN")
 	r.key("f")
-	r.waitFor("ファイル (2)")
+	r.waitFor("▸ ファイル 2 ・ 残り 2")
 	r.waitFor("⟨U+0009⟩")
 	check("file list")
 	r.key("q")

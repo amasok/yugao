@@ -53,6 +53,9 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 		// diff.interHunkContext, diff.algorithm and diff.indentHeuristic say; no order file
 		// (diff.orderFile could name a missing file or a FIFO).
 		"--inter-hunk-context=1", "--diff-algorithm=myers", "--indent-heuristic", "-O"+os.DevNull,
+		// The whole ids of the files: of a binary file, they alone tell what it changed to
+		// (anchor.FileDigest).
+		"--full-index",
 		base, head, "--")
 	if errors.Is(err, ErrTooLarge) {
 		return nil, ErrDiffTooLarge
@@ -79,6 +82,12 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 	var h *anchor.Hunk
 	var oldLine, newLine, oldLeft, newLeft int
 	var minusPath string // the path of the last "--- a/…" line
+	// noEOL marks the line just read as one no line break ends.
+	noEOL := func() {
+		if n := len(h.Lines); n > 0 {
+			h.Lines[n-1].NoEOL = true
+		}
+	}
 	finish := func() error {
 		if f != nil {
 			if f.Path == "" {
@@ -123,8 +132,9 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 				f.Additions++
 				h.Lines = append(h.Lines, anchor.Line{Kind: anchor.Add, New: newLine, Text: text})
 				continue
-			case '\\':
-				continue // "\ No newline at end of file"
+			case '\\': // "\ No newline at end of file"
+				noEOL()
+				continue
 			}
 			return nil, i18n.Errorf(tDiffHunkLine, clip(s))
 		}
@@ -155,10 +165,11 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 			}
 			oldLeft, newLeft = nh.OldLines, nh.NewLines
 		case h != nil && s == `\ No newline at end of file`:
+			noEOL()
 		case strings.HasPrefix(s, "new file mode "):
-			f.Status = anchor.Added
+			f.Status, f.NewMode = anchor.Added, s[len("new file mode "):]
 		case strings.HasPrefix(s, "deleted file mode "):
-			f.Status = anchor.Deleted
+			f.Status, f.OldMode = anchor.Deleted, s[len("deleted file mode "):]
 		case strings.HasPrefix(s, "rename from "):
 			p, err := unquote(s[len("rename from "):])
 			if err != nil {
@@ -203,8 +214,18 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 				return nil, i18n.Errorf(tDiffLine, clip(s))
 			}
 			f.Path = p
-		case strings.HasPrefix(s, "index "), strings.HasPrefix(s, "old mode "), strings.HasPrefix(s, "new mode "),
-			strings.HasPrefix(s, "similarity index "), strings.HasPrefix(s, "dissimilarity index "):
+		case strings.HasPrefix(s, "old mode "):
+			f.OldMode = s[len("old mode "):]
+		case strings.HasPrefix(s, "new mode "):
+			f.NewMode = s[len("new mode "):]
+		case strings.HasPrefix(s, "index "):
+			// "index <old>..<new>", with the mode after it when it is the same on both sides.
+			oids, mode, same := strings.Cut(s[len("index "):], " ")
+			f.OldOID, f.NewOID, _ = strings.Cut(oids, "..")
+			if same {
+				f.OldMode, f.NewMode = mode, mode
+			}
+		case strings.HasPrefix(s, "similarity index "), strings.HasPrefix(s, "dissimilarity index "):
 			// The paths are known from the diff --git line and the rename lines.
 		default:
 			return nil, i18n.Errorf(tDiffLine, clip(s))

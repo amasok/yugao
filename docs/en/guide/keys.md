@@ -248,6 +248,8 @@ Tab `3`, or `d` on the overview.
 | `enter` | thread / open folded file |
 | `esc` | drop range |
 | `c` | comment on the line (on another's PR: a line draft to send to GitHub) |
+| `v` | mark this file seen or not (in the tree too) |
+| `]v` / `[v` | next/prev file not seen |
 | `/` | search every file's lines (a capital minds case; not threads or names) |
 | `esc` | end search |
 | `h`, `ctrl+w h`, `f` | to the file tree (in it: enter the file  l, ctrl+w l, esc back) |
@@ -270,6 +272,8 @@ Tab `3`, or `d` on the overview.
 | `H`, `esc` | back to sending (from there) |
 | `b` | stack again, align or change the base (as overview) |
 
+- ✓ seen
+- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
 - Threads: framed under their line (writer's color; heavy: proposal waiting)
 - ▾ open
 - ▸ folded
@@ -284,6 +288,11 @@ Tab `3`, or `d` on the overview.
 | Key | What it does |
 |---|---|
 | `enter` | to the file's diff |
+| `v` | mark seen or not |
+| `]v` / `[v` | next/prev file not seen |
+
+- ✓ seen
+- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
 
 ## Markdown preview
 

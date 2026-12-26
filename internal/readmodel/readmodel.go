@@ -574,7 +574,22 @@ type DiffFile struct {
 	// Layer is, in the diff from the trunk of a layer of a stack, the position of the
 	// layer whose commit changed the file last (0: not known, or the layers are shifted).
 	Layer int `json:"layer,omitempty"`
+	// Seen is, in the diff of the whole change, whether the user marked the file seen while
+	// reading: FileSeen, FileChanged when its diff is another now, "" for neither. A bookmark:
+	// no approval (openspec/changes/diff-reading design-seen.md 5 章).
+	Seen string `json:"seen,omitempty"`
+	// PathKey and Digest are what a mark of seen is kept by (anchor.PathKey, and
+	// anchor.FileDigest of the path's files): never shown. The two files of a path whose type
+	// changed have the same ones.
+	PathKey [32]byte `json:"-"`
+	Digest  [32]byte `json:"-"`
 }
+
+// The values of DiffFile.Seen.
+const (
+	FileSeen    = "seen"
+	FileChanged = "changed"
+)
 
 // FileCommit is the commit a diff's file was last changed by.
 type FileCommit struct {
@@ -860,6 +875,17 @@ func FromDiff(files []anchor.File) []DiffFile {
 			df.Hunks = append(df.Hunks, dh)
 		}
 		out = append(out, df)
+	}
+	byPath := make(map[string][]anchor.File, len(files))
+	for _, f := range files {
+		byPath[f.Path] = append(byPath[f.Path], f)
+	}
+	digests := make(map[string][32]byte, len(byPath))
+	for path, fs := range byPath {
+		digests[path] = anchor.FileDigest(fs...)
+	}
+	for i, f := range files {
+		out[i].PathKey, out[i].Digest = anchor.PathKey(f.Path), digests[f.Path]
 	}
 	return out
 }

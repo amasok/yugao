@@ -68,7 +68,8 @@ func TestCan(t *testing.T) {
 		OpPrepare: true, OpApproveInTUI: true, OpApproveLinkInTUI: true, OpLookupReviewer: true, OpRetry: true,
 		OpDiscardApproval: true, OpDiscardLink: true, OpCleanup: true, OpHandArtifact: true,
 		OpApproveArtifact: true, OpMarkSendSeen: true, OpApproveAll: true,
-		OpAutoLink: true, OpUnlinkPR: true, OpAutoFollow: true}
+		OpAutoLink: true, OpUnlinkPR: true, OpAutoFollow: true,
+		OpMarkFileSeen: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
 		OpGroupApprovals: true, OpWithdrawDraft: true}

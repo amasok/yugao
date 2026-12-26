@@ -461,6 +461,8 @@ func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 // key-hints design-screens.md 1.1〜1.4), the most used first.
 func (d *diffView) hintItems(m *Model) []i18n.Text {
 	switch {
+	case d.treeFocus && m.seenTakes():
+		return []i18n.Text{tKeyToFile, tKeySeeOrNot, tKeyTreeDiff}
 	case d.treeFocus:
 		return []i18n.Text{tKeyToFile, tKeyTreeBack}
 	case d.rng.mode == app.RangeThread:
@@ -548,6 +550,29 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 			out = append(out, tKeyRange)
 		}
 		return append(out, tKeyThreads, tKeyFiles)
+	}
+	if m.seenTakes() {
+		// v in the place of }/{, which waits in ?, but where R does nothing
+		// (openspec/changes/diff-reading design.md 2 章).
+		v, last := m.seenKeyHint(), rk
+		if len(last) == 0 {
+			last = []i18n.Text{tKeyThreads}
+		}
+		switch {
+		case r != nil && r.kind == rowLarge:
+			return []i18n.Text{tKeyOpenLarge, v, files}
+		case f != nil && f.Binary:
+			return []i18n.Text{v, tKeyFiles}
+		case !line:
+			return append([]i18n.Text{v, tKeyThreads, files}, rk...)
+		case ask && comment:
+			return append([]i18n.Text{keyC, tKeyAskOnly, tKeyRange, v}, last...)
+		case ask:
+			return append([]i18n.Text{tKeyAskOnly, tKeyRange, v, files}, last...)
+		case comment:
+			return append([]i18n.Text{keyC, tKeyRange, v, files}, last...)
+		}
+		return append([]i18n.Text{v, files}, last...)
 	}
 	switch {
 	case r != nil && r.kind == rowLarge:
@@ -907,6 +932,19 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	}
 	if s == "R" {
 		return m.cycleRange()
+	}
+	switch s {
+	case "v": // the file seen or not (file_seen.go), wherever the cursor is in it
+		if d.anchor >= 0 {
+			m.setStatus(tSeenInRange.In(m.lang))
+			return nil
+		}
+		return m.toggleSeen(d.file, true)
+	case "]v", "[v":
+		if i := m.stepUnseen(d.file, s); i >= 0 {
+			m.gotoFile(i)
+		}
+		return nil
 	}
 	if s == "A" {
 		return m.askFromDiff()

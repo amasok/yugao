@@ -114,6 +114,8 @@ type SeenMarker interface {
 	// ReadConversation marks the change's conversation read up to upTo, forward only
 	// (conv_read.go, openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2).
 	ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error)
+	// MarkFileSeen marks a file of the diff seen, or takes the mark off (file_seen.go).
+	MarkFileSeen(ctx context.Context, by actor.Actor, in app.FileSeenInput) error
 }
 
 // Layout is Options.Layout (wire.TUILayout): how wide the left of the overview is, one for
@@ -131,6 +133,8 @@ type Reads interface {
 	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
 	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	// FileSeen are the files of the change marked seen (file_seen.go).
+	FileSeen(ctx context.Context, viewer actor.Actor, changeRef string) (map[[32]byte][32]byte, error)
 	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).
 	StackMarks(ctx context.Context, viewer actor.Actor, in app.StackMarksInput) (readmodel.StackMarks, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)

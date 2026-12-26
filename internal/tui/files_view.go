@@ -10,15 +10,30 @@ type filesView struct {
 	cur int
 }
 
+// title is how many files there are, and how many were seen and are left (file_seen.go),
+// those changed since on the right.
 func (*filesView) title(m *Model) string {
 	sd := m.shown()
 	if sd == nil {
 		return tFilesTitle.In(m.lang)
 	}
-	return tTreeTitle.F(m.lang, len(sd.Files))
+	all, left, changed := m.seenCount()
+	if !m.seenShown() || all == 0 {
+		return tTreeTitle.F(m.lang, len(sd.Files))
+	}
+	s := tFilesSeen.F(m.lang, len(sd.Files), all-left, left)
+	if changed == 0 {
+		return s
+	}
+	return spread(s, tFilesChanged.F(m.lang, changed), max(m.width, 20)-1)
 }
 
-func (*filesView) keys(m *Model) string { return tKeyToFile.In(m.lang) }
+func (*filesView) keys(m *Model) string {
+	if m.seenTakes() {
+		return hintJoin(m.lang, tKeyToFile, tKeySeeOrNot, tKeyUnseen)
+	}
+	return tKeyToFile.In(m.lang)
+}
 
 func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 
@@ -34,6 +49,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 	if tall {
 		h = 2
 	}
+	marked := m.seenShown()
 	off := 0
 	return uniformView(len(sd.Files), h, &off, fv.cur, room, w-1, true, func(i int) []string {
 		f := sd.Files[i]
@@ -53,14 +69,18 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		if f.OldPath != "" {
 			p = oneLine(f.OldPath) + " " + gl().RightArrow + " " + p
 		}
+		name, indent := "  "+statusLetter(f.Status)+" "+p, "    "
+		if marked {
+			name, indent = " "+m.seenMark(&f)+" "+m.seenName(&f, statusLetter(f.Status)+" "+p), "     "
+		}
 		if tall {
-			return []string{cut("  "+statusLetter(f.Status)+" "+p, w-1), metaLine("    ", w-1, stats, unresolved)}
+			return []string{cut(name, w-1), metaLine(indent, w-1, stats, unresolved)}
 		}
 		extra := stats
 		if unresolved != "" {
 			extra += "  " + unresolved
 		}
-		return []string{spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)}
+		return []string{spread(name, extra, w-1)}
 	})
 }
 
@@ -82,6 +102,13 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 		fv.cur = 0
 	case "G":
 		fv.cur = max(n-1, 0)
+	case "v":
+		fv.cur = max(min(fv.cur, n-1), 0) // (fewer files since it was moved)
+		return m.toggleSeen(fv.cur, false)
+	case "]v", "[v":
+		if i := m.stepUnseen(fv.cur, s); i >= 0 {
+			fv.cur = i
+		}
 	case "enter":
 		if n == 0 {
 			return nil
