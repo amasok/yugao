@@ -1153,6 +1153,7 @@ func (c *CrossModel) next() tea.Cmd {
 		c.way.wait = nil
 		cmd := c.doEnter(req)
 		if c.way.line == "" { // it cannot be gone into
+			c.want = openWant{}
 			c.sayUnsaid()
 		}
 		return cmd
