@@ -140,7 +140,6 @@ type screens struct {
 	mu   *sync.Mutex
 	last *string
 	all  *[]string
-	cmds *sync.WaitGroup
 	stop func()
 }
 
@@ -148,14 +147,7 @@ func (s screens) Init() tea.Cmd { return s.m.Init() }
 
 func (s screens) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := s.m.Update(msg)
-	if cmd == nil {
-		return s, nil
-	}
-	s.cmds.Add(1)
-	return s, func() tea.Msg {
-		defer s.cmds.Done()
-		return cmd()
-	}
+	return s, cmd
 }
 
 func (s screens) View() tea.View {
@@ -187,21 +179,15 @@ func (x *e2e) startTUIWith(t *testing.T, s *wire.Services, theme screenOptions) 
 	o.RunEditor = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	last := ""
-	sc := &screens{t: t, m: tui.New(ctx, o), mu: &sync.Mutex{}, last: &last, all: &[]string{}, cmds: &sync.WaitGroup{}}
-	sc.tm = teatest.NewTestModel(t, *sc, teatest.WithInitialTermSize(120, 40))
+	sc := &screens{t: t, m: tui.New(ctx, o), mu: &sync.Mutex{}, last: &last, all: &[]string{}}
+	prog := await.StartProgram(func() { sc.tm = teatest.NewTestModel(t, *sc, teatest.WithInitialTermSize(120, 40)) })
 	var once sync.Once
 	sc.stop = func() {
 		once.Do(func() {
 			_ = sc.tm.Quit()
 			cancel()
 			sc.tm.WaitFinished(t, teatest.WithFinalTimeout(30*time.Second))
-			done := make(chan struct{})
-			go func() { sc.cmds.Wait(); close(done) }()
-			select {
-			case <-done:
-			case <-time.After(30 * time.Second):
-				t.Error("the TUI's commands did not finish after it quit")
-			}
+			prog.WaitGone(t, 30*time.Second)
 		})
 	}
 	t.Cleanup(sc.stop)

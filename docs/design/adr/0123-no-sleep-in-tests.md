@@ -45,4 +45,4 @@
 - 目印の方法は、別の道から遅れて来るものを見落とす。`sleep` でも、待った時間より遅いものは見落とす。
 - 前からあったものは直し終えた (#127)。検査は、すべてのパッケージのテストにかかる。
 - ブラウザの試験の検査と許す一覧は `internal/chromeinstall/browser_test.go` の `TestBrowserWaits` (`go test ./internal/chromeinstall`。CI は `chrome.yml`)。
-- Go の検査は `internal/archtest/sleep_test.go` (許す一覧 `sleepsAllowed`)、待つための共通の道具は `internal/testsupport/await`。TUI の画面のテストには `internal/tui/settle_test.go` の `settle` (送ったキーから起きたことが全部済むまで待つ) がある。
+- Go の検査は `internal/archtest/sleep_test.go` (許す一覧 `sleepsAllowed`)、待つための共通の道具は `internal/testsupport/await`。TUI の画面のテストには `internal/tui/settle_test.go` の `settle` (送ったキーから起きたことが全部済むまで待つ) がある。画面のプログラムは `await.StartProgram` で始め、後片付けの `WaitGone` で、手放したゴルーチンまで終わるのを待つ (一時フォルダを片付ける間に書かれないように)。

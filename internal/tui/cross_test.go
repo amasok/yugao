@@ -16,7 +16,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
@@ -144,14 +143,12 @@ func startOn(t *testing.T, c *CrossModel, clk *aheadClock) *crossRun {
 	t.Helper()
 	p := crossProbe{c: c, screen: &atomic.Value{}, work: newWork()}
 	p.screen.Store("")
-	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(140, 40))
-	p.work.runs(tm)
-	r := &crossRun{run: run{t: t, tm: tm, clk: clk, p: probe{screen: p.screen, raw: &atomic.Value{}, work: p.work}}, c: c}
-	t.Cleanup(func() {
-		_ = tm.Quit()
-		c.Close()
-	})
-	return r
+	// As RunCross: the view's context ends with it.
+	var cancel context.CancelFunc
+	c.ctx, cancel = context.WithCancel(c.ctx)
+	tm := p.work.start(t, p, 140, 40)
+	t.Cleanup(func() { p.work.quit(t, tm, cancel, c.Close) })
+	return &crossRun{run: run{t: t, tm: tm, clk: clk, p: probe{screen: p.screen, raw: &atomic.Value{}, work: p.work}}, c: c}
 }
 
 // empty → a → choose both → the list → enter into the change's overview → esc → the
