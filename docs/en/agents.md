@@ -148,7 +148,7 @@ After `s` hands over or `@` asks, the line at the bottom says what became of it:
 - `paste` pastes by itself when the line's turn comes, by the rules below. You press Enter on that screen.
 - `submit` pastes nothing by itself. When the turn comes it says "it can be sent to claude (w3:p1) · gn sends it": look at the agent and the line in the `gn` window and press `y`. The line is then pasted once and Enter pressed. Enter would also confirm the answer selected on a screen that asks a question, so you check each time.
 
-When the turn comes and what the line says are the same for both. Where it says below that yugao pastes by itself, with `submit` it tells you that the line can be sent.
+When the turn comes and what the line says are the same for both. Where it says below that the line is pasted when its turn comes or after waiting, with `submit` nothing is pasted and yugao tells you that it can be sent.
 
 - Nothing is pasted while an agent waits (`wait_for_review`, `wait_for_request` and the like). It is pasted once the wait ended without taking it.
 - The line is a fixed one with the change's ID and the pull request's number only. The comments, the title and the branch's name are never in it.
