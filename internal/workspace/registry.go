@@ -91,6 +91,8 @@ type Unmovable struct {
 	// Over are the entries beyond MaxRegistry; Bad those that do not fit repos.toml's
 	// rules (or folders.toml's own); SamePath those whose path was there already.
 	Over, Bad, SamePath int
+	// Inside: the settings' folder is in one of the repositories registered (counted in Bad).
+	Inside bool
 }
 
 // Count is how many entries cannot be moved (Unusable is not counted).
@@ -480,6 +482,9 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 		n := 0
 		for _, rd := range fd.Repo {
 			k := strings.ToLower(rd.Name)
+			if ValidName(rd.Name) && r.insideAny([]Entry{{Path: filepath.Join(fd.Path, rd.Name)}}) != "" {
+				u.Inside = true
+			}
 			if !ValidName(rd.Name) || names[k] || n >= MaxRepos || inside {
 				u.Bad++
 				continue

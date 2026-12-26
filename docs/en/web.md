@@ -58,6 +58,8 @@ The registration is called off, and nothing is saved, on any of these:
 
 `x` removes the selected key. After removing the last one, `yugao web` no longer starts. A removed key stops working at once even for a running `yugao web` (the file is read again at every check).
 
+`W` on the cross-repository screen neither reads nor writes the keys, and says why, when the settings folder (`$XDG_CONFIG_HOME/yugao`) is inside a registered repository or the registration cannot be read.
+
 ### Which passkey to use
 
 - **For approving, the OS's Touch ID is recommended** (iCloud Keychain on a Mac, or a passkey the browser keeps in the OS). The OS draws the verification dialog, so neither the page nor a browser extension can imitate it.

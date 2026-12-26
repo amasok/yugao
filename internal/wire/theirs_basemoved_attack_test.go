@@ -120,7 +120,7 @@ func TestAttackFetchTheirsStopsWhenTheBaseMovedAfterTheRead(t *testing.T) {
 }
 
 // F with a confirmed setting and baseRefOid apart from the tip: the follow takes what F
-// fetched (hasFetched compares the tip, not baseRefOid), with no second fetch and so no
+// fetched (stillFetched compares the tip, not baseRefOid), with no second fetch and so no
 // warning, and the base ref is the tip.
 func TestAttackConfirmedFetchWithTheBaseMoved(t *testing.T) {
 	t.Parallel()
