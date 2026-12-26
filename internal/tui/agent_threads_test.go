@@ -352,10 +352,10 @@ func TestAgentTabThreadKeysLine(t *testing.T) {
 		sel  string
 		want string
 	}{
-		{"th_plan", "a 受け入れる  e 直す  x 案を捨てる  i 質問  enter 差分へ"},
-		{"th_open", "i 質問  r 返事  enter 差分へ"},
+		{"th_plan", "a 受け入れる  e 直す  x 案を捨てる  @ 聞く  enter 差分へ"},
+		{"th_open", "@ 聞く  r 返事  enter 差分へ"},
 		{"th_loc", "r 書く  X 解決  enter 差分へ"},
-		{agentWholeID, "i 書く"},
+		{agentWholeID, "@ 聞く"},
 	} {
 		tabs.agent.sel = tc.sel
 		if got := tabs.agent.keys(m); got != tc.want {

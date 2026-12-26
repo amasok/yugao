@@ -70,6 +70,7 @@ var anywhereKeys = map[string]bool{
 	"q": true, "esc": true, "?": true, "H": true, "L": true, "A": true,
 	"ctrl+r": true,            // read again (the screens hand it on)
 	"S":      true, "M": true, // on every screen of a change (tHelpSend)
+	"@": true, "!": true, // the same (tHelpAt, tHelpWaits)
 }
 
 // helpListHasKey is helpHasKey on the whole key list of v (helpLines).

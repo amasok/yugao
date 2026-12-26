@@ -229,8 +229,8 @@ func hintCases() []hintCase {
 			onLine(t, m, "three")
 			return m
 		}, []string{"c", "V", "}/{", "p", "R", "?"}, nil},
-		{"pane, a proposal waiting", line(pane(waiting)), []string{"i", "a", "e", "x", "c", "?"}, []i18n.Text{tKeyDropProposal}},
-		{"pane, none", line(pane()), []string{"i", "c", "V", "}/{", "n/N", "?"}, nil},
+		{"pane, a proposal waiting", line(pane(waiting)), []string{"@", "a", "e", "x", "c", "?"}, []i18n.Text{tKeyDropProposal}},
+		{"pane, none", line(pane()), []string{"@", "c", "V", "}/{", "n/N", "?"}, nil},
 		{"big file folded", func(t *testing.T, l i18n.Lang, w, h int) *Model {
 			m := hintDiff(l, w, h, []readmodel.DiffFile{big}, nil)
 			onRow(t, m, func(r row) bool { return r.kind == rowLarge })
@@ -280,9 +280,9 @@ func hintCases() []hintCase {
 			onRow(t, m, func(r row) bool { return r.kind == rowThread && r.thread == th.ID })
 			return m
 		}, []string{"X", "r", "F", "z", "?"}, []i18n.Text{tKeyReopenX}},
-		{"GitHub thread open", thread(hintGHThread("th_gn", false, true), false), []string{"r", "i", "X", "z", "enter", "?"}, []i18n.Text{tKeyReplyIt, tKeyAsk}},
-		{"GitHub thread, a proposal waiting", thread(ghWaiting, false), []string{"a", "e", "x", "i", "r", "?"}, []i18n.Text{tKeyDropProposal}},
-		{"GitHub thread, one's draft", thread(ghMine, false), []string{"a", "e", "r", "i", "X", "?"}, []i18n.Text{tRespKeysPick}},
+		{"GitHub thread open", thread(hintGHThread("th_gn", false, true), false), []string{"r", "@", "X", "z", "enter", "?"}, []i18n.Text{tKeyReplyIt, tKeyAsk}},
+		{"GitHub thread, a proposal waiting", thread(ghWaiting, false), []string{"a", "e", "x", "@", "r", "?"}, []i18n.Text{tKeyDropProposal}},
+		{"GitHub thread, one's draft", thread(ghMine, false), []string{"a", "e", "r", "@", "X", "?"}, []i18n.Text{tRespKeysPick}},
 		{"thread folded", thread(hintThread("th_z", 0), true), []string{"z", "enter", "}/{", "?"}, nil},
 		// 1.5
 		{"comments", tab(tabComments, nil, hintThread("th_c", 0)), []string{"enter", "r", "X", "d", "f", "?"}, nil},
@@ -297,16 +297,16 @@ func hintCases() []hintCase {
 		// 1.6
 		{"response, draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, true)), []string{"a", "e", "t", "r", "d", "?"}, []i18n.Text{tRespKeysPick, tRespKeyResolve, tKeyToDiff}},
 		{"response, draft on another's thread", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, false)), []string{"a", "e", "r", "d", "?"}, nil},
-		{"response, a proposal waiting", push(&responseView{thread: "th_gw", sec: secReply}, ghWaiting), []string{"a", "e", "x", "i", "d", "?"}, []i18n.Text{tRespKeyDrop}},
-		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "i", "s", "d", "?"}, nil},
+		{"response, a proposal waiting", push(&responseView{thread: "th_gw", sec: secReply}, ghWaiting), []string{"a", "e", "x", "@", "d", "?"}, []i18n.Text{tRespKeyDrop}},
+		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "@", "s", "d", "?"}, nil},
 		// 1.7
 		// 1.7 after review-layout's stage 3
 		{"thread screen, draft", push(&threadView{thread: "th_wd"}, withDraft), []string{"r", "e", "D", "X", "F", "?"}, []i18n.Text{tKeyTalk}},
 		{"thread screen", push(&threadView{thread: "th_f"}, hintThread("th_f", 1)), []string{"r", "X", "F", "m", "?"}, []i18n.Text{tKeyTalk}},
 		{"thread screen, drafts only", push(&threadView{thread: "th_d"}, draftOnly), []string{"e", "D", "r", "m", "?"}, []i18n.Text{tKeyTalk}},
 		// 1.8
-		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "enter", "?"}, nil},
-		{"agent tab, none", tab(tabAgent, pane()), []string{"i", "?"}, nil},
+		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "@", "enter", "?"}, nil},
+		{"agent tab, none", tab(tabAgent, pane()), []string{"@", "?"}, nil},
 		{"agent tab, a suggested withdrawal", suggested, []string{"w", "x", "u", "e", "enter", "?"},
 			[]i18n.Text{tSugKeyAll, tSugKeyOne, tSugKeyKeep, tKeyEditIt, tAgentKeyDiff}},
 		{"agent tab, withdrawn drafts folded", withdrawn(false, wdFoldID), []string{"enter", "?"}, []i18n.Text{tWdKeyOpen}},
@@ -370,7 +370,7 @@ func TestKeyHintsTable(t *testing.T) {
 					continue
 				}
 				for _, k := range keys {
-					if k != "?" && !helpHasKey(m, m.top(), k) {
+					if k != "?" && !helpHasKey(m, m.top(), k) && !(k == "@" && helpListHasKey(m, m.top(), k)) {
 						t.Errorf("%s: %q is not in the key list", label, k)
 					}
 				}

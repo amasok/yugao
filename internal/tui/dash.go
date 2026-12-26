@@ -111,6 +111,8 @@ var (
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
 	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
+	tDashHelpWaits = i18n.New("             ! 待っているもの (4 と同じ)  esc・H ほかの画面から ! で来たとき、その場所に戻る",
+		"             ! what waits for you (as 4)  esc/H come with ! from another screen: back to it")
 	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く  b base を合わせる (⚠ base が変わった行)",
 		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review  b align the base (a row with ⚠ base changed)")
 	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す  ctrl+r 読み直して並べ直す",
@@ -348,6 +350,13 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		move(cur - c.dashPage())
 	case "1", "2", "3", "4":
 		c.dashTo(readmodel.DashSection(s[0] - '0'))
+	case "!":
+		// What waits for the user, as 4 (cross_waits.go).
+		c.dashTo(readmodel.DashApprovals)
+	case "esc", "H":
+		if c.onWaits() {
+			return c.waitsBack()
+		}
 	case "l", "right", "tab":
 		c.dashTo(d.sec%dashSectionCount + 1)
 	case "h", "left", "shift+tab":
@@ -1103,5 +1112,5 @@ func (c *CrossModel) renderDashHelp() string {
 }
 
 // dashHelpTexts are the dashboard's own part of its key list.
-var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpReviewed, tDashHelpLane, tDashHelpTabs,
+var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelpWaits, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpReviewed, tDashHelpLane, tDashHelpTabs,
 	tDashHelpLeft, tDashHelpLeftX, tDashHelpSend, tDashHelpSec4, tDashHelpSec4Keys, tDashHelp5, tDashHelp4, tDashHelp6}

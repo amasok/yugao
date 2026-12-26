@@ -101,6 +101,7 @@ var lateMsgs344 = map[string]struct {
 	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
 	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
 	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"askSaidMsg":        {byAny, "said anywhere; its screen (v) closed"},
 	"restackAskedMsg":   {byAny, "said anywhere; its screen (v) closed"},
 	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
 	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},

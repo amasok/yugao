@@ -491,6 +491,8 @@ func (b *bodyView) key(m *Model, s string) tea.Cmd {
 		th = m.findThread(r.thread)
 	}
 	switch s {
+	case "@":
+		return m.openAskOn("", spotOn(th))
 	case "q":
 		m.pop()
 		return nil

@@ -236,7 +236,10 @@ func threadsOf(entries []comEntry) []*readmodel.Thread {
 
 // settle puts the cursor back on the thread it was on (sel), when it is still shown, and
 // within the threads.
-func (c *commentsTab) settle(ths []*readmodel.Thread) {
+func (c *commentsTab) settle(m *Model, ths []*readmodel.Thread) {
+	if m.ov == nil {
+		return // (gone back to, the change not read yet: on sel once it is)
+	}
 	if c.sel != "" {
 		for i := range ths {
 			if ths[i].ID == c.sel {
@@ -256,7 +259,7 @@ func (c *commentsTab) settle(ths []*readmodel.Thread) {
 // selected is the thread under the cursor (nil: none).
 func (c *commentsTab) selected(m *Model) *readmodel.Thread {
 	ths := c.order(m)
-	c.settle(ths)
+	c.settle(m, ths)
 	if c.cur < len(ths) {
 		return ths[c.cur]
 	}
@@ -347,7 +350,7 @@ func (c *commentsTab) lines(m *Model, w, room int) []string {
 	}
 	entries := c.entries(m)
 	ths := threadsOf(entries)
-	c.settle(ths)
+	c.settle(m, ths)
 	body := c.listLines(m, entries, lw, room)
 	if w >= comSideWide {
 		var sel *readmodel.Thread
@@ -803,7 +806,7 @@ func padCells(s string, w int) string {
 // any).
 func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 	ths := c.order(m)
-	c.settle(ths)
+	c.settle(m, ths)
 	for i := c.cur + d; i >= 0 && i < len(ths); i += d {
 		if mk == "" || hasMark(*ths[i], mk) {
 			c.cur, c.sel = i, ths[i].ID
@@ -886,7 +889,7 @@ var filters = append([]review.StatusMark{""}, review.StatusMarks...)
 
 func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	ths := c.order(m)
-	c.settle(ths)
+	c.settle(m, ths)
 	if s != "n" && s != "p" {
 		c.snap = -1 // any key but n/p: the selection's start (with its thread's row) in sight
 	}
@@ -902,6 +905,8 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "@":
+		return m.openAskOn("", spotOn(c.selected(m)))
 	case "n", "p":
 		if len(ths) > 0 {
 			d := 1

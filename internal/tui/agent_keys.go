@@ -17,6 +17,7 @@ var (
 
 	tAgentDoesMove    = i18n.New("次・前のスレッド (段の見出しは飛ばす)", "next/previous thread (the sections' headings passed over)")
 	tAgentDoesDiff    = i18n.New("差分のこのスレッドへ", "this thread in the diff")
+	tAgentDoesAt      = i18n.New("agent に聞く・頼む", "ask the agent")
 	tAgentDoesAsk     = i18n.New("質問 (ローカルのスレッドと変更全体の会話では書く)", "ask (write, on a local thread and the change's talk)")
 	tAgentDoesWrite   = i18n.New("書く・返事", "write, reply")
 	tAgentDoesAccept  = i18n.New("案を受け入れる", "accept the proposal")
@@ -31,7 +32,6 @@ var (
 	tAgentDoesFold    = i18n.New("取り下げた案を畳む・開く", "fold / open the withdrawn drafts")
 	tAgentDoesScroll  = i18n.New("右の流れを送る (gg で最初へ、G で最後へ)", "scroll the flow on the right (gg to the start, G to the end)")
 
-	tConvKeyWrite = i18n.New("i 書く", "i write")
 	tAgentKeyDiff = i18n.New("enter 差分へ", "enter to the diff")
 )
 
@@ -44,10 +44,10 @@ var agentKeys = keyTable[agentPlace]{name: tAgentKeysName, col: 11, lines: [][]k
 			{180, tWdKeyClose, func(p agentPlace) bool { return p.on == onWdFold && p.wdOpen }},
 			{190, tWdKeyOpen, func(p agentPlace) bool { return p.on == onWdFold && !p.wdOpen }},
 		}},
-		{keys: "i", does: tAgentDoesAsk, foot: []footKey[agentPlace]{
-			{80, tConvKeyWrite, func(p agentPlace) bool { return p.on == onWhole || p.on == onProposal }},
-			{120, tKeyAsk, func(p agentPlace) bool { return p.on == onGitHub }},
+		{keys: "@", does: tAgentDoesAt, foot: []footKey[agentPlace]{
+			{80, tKeyAsk, func(p agentPlace) bool { return p.on == onWhole || p.on == onProposal || p.on == onGitHub }},
 		}},
+		{keys: "i", does: tAgentDoesAsk},
 		{keys: "r", does: tAgentDoesWrite, foot: []footKey[agentPlace]{
 			{90, tKeyTalk, func(p agentPlace) bool { return p.on == onLocal }},
 			{130, tKeyReplyIt, func(p agentPlace) bool { return p.on == onGitHub && !p.waiting && p.canReply }},

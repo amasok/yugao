@@ -19,14 +19,14 @@ func TestAgentTabHelpToTheLetter(t *testing.T) {
 	t.Parallel()
 	for l, want := range map[i18n.Lang][]string{
 		i18n.Ja: {
-			" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事",
+			" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  @ agent に聞く・頼む  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事",
 			"           a 案を受け入れる  e 直して受け入れる  x 案を捨てる (文は会話に残る)  tab 案を替える  X ローカルのスレッドを解決 / 開き直す",
 			"           w 取り下げの提案を全部取り下げる  取り下げの提案の行の x はこの 1 件を取り下げる・u は残す (提案を消す)・e は直す (あなたの文になる)",
 			"           u agent が取り下げた案を受け入れ待ちに戻す  z 取り下げた案を畳む・開く",
 			"           ctrl+d/ctrl+u・ctrl+f/ctrl+b 右の流れを送る (gg で最初へ、G で最後へ)",
 		},
 		i18n.En: {
-			" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply",
+			" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  @ ask the agent  i ask (write, on a local thread and the change's talk)  r write, reply",
 			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread",
 			"           w withdraw all the drafts suggested for withdrawal  on the row of one of them, x withdraws it, u keeps it (the suggestion goes), e edits it (it becomes your text)",
 			"           u restore a draft the agent withdrew, to wait for you  z fold / open the withdrawn drafts",
@@ -49,6 +49,7 @@ func TestAgentTabKeysPageToTheLetter(t *testing.T) {
 			"| キー | すること |\n|---|---|\n" +
 			"| `j` / `k`・`]p` / `[p` | 次・前のスレッド (段の見出しは飛ばす) |\n" +
 			"| `enter` / `d` | 差分のこのスレッドへ |\n" +
+			"| `@` | agent に聞く・頼む |\n" +
 			"| `i` | 質問 (ローカルのスレッドと変更全体の会話では書く) |\n" +
 			"| `r` | 書く・返事 |\n" +
 			"| `a` | 案を受け入れる |\n" +
@@ -66,6 +67,7 @@ func TestAgentTabKeysPageToTheLetter(t *testing.T) {
 			"| Key | What it does |\n|---|---|\n" +
 			"| `j` / `k`, `]p` / `[p` | next/previous thread (the sections' headings passed over) |\n" +
 			"| `enter` / `d` | this thread in the diff |\n" +
+			"| `@` | ask the agent |\n" +
 			"| `i` | ask (write, on a local thread and the change's talk) |\n" +
 			"| `r` | write, reply |\n" +
 			"| `a` | accept the proposal |\n" +
@@ -137,8 +139,8 @@ func TestAgentTabKeysLineToTheLetter(t *testing.T) {
 		unread bool
 		ja, en string
 	}{
-		{name: "not read", unread: true, ja: "i 書く", en: "i write"},
-		{name: "the whole talk", sel: agentWholeID, ja: "i 書く", en: "i write"},
+		{name: "not read", unread: true, ja: "@ 聞く", en: "@ ask"},
+		{name: "the whole talk", sel: agentWholeID, ja: "@ 聞く", en: "@ ask"},
 
 		{name: "local", thread: local(), sel: "th", ja: "r 書く  X 解決  enter 差分へ", en: "r write  X resolve  enter to the diff"},
 		{name: "local, resolved", thread: local(func(th *readmodel.Thread) { th.State = "resolved" }), sel: "th",
@@ -161,26 +163,26 @@ func TestAgentTabKeysLineToTheLetter(t *testing.T) {
 		{name: "a rewrite accepted", thread: local(rewrite("accepted", false)), sel: "th",
 			ja: "r 書く  X 解決  d 題と本文へ", en: "r write  X resolve  d title and body"},
 
-		{name: "GitHub", thread: github(), sel: "th", ja: "i 質問  r 返事  enter 差分へ", en: "i ask  r reply  enter to the diff"},
+		{name: "GitHub", thread: github(), sel: "th", ja: "@ 聞く  r 返事  enter 差分へ", en: "@ ask  r reply  enter to the diff"},
 		{name: "GitHub, no reply", thread: github(func(th *readmodel.Thread) { th.GitHub.CanReply = false }), sel: "th",
-			ja: "i 質問  enter 差分へ", en: "i ask  enter to the diff"},
-		{name: "GitHub, on no place", thread: github(noPlace), sel: "th", ja: "i 質問  r 返事", en: "i ask  r reply"},
+			ja: "@ 聞く  enter 差分へ", en: "@ ask  enter to the diff"},
+		{name: "GitHub, on no place", thread: github(noPlace), sel: "th", ja: "@ 聞く  r 返事", en: "@ ask  r reply"},
 		{name: "GitHub, a reply waiting", thread: github(reply("waiting")), sel: "th",
-			ja: "a 受け入れる  e 直す  x 案を捨てる  i 質問  enter 差分へ", en: "a accept  e edit  x drop proposal  i ask  enter to the diff"},
+			ja: "a 受け入れる  e 直す  x 案を捨てる  @ 聞く  enter 差分へ", en: "a accept  e edit  x drop proposal  @ ask  enter to the diff"},
 		{name: "GitHub, a reply accepted", thread: github(reply("accepted")), sel: "th",
-			ja: "i 質問  r 返事  enter 差分へ", en: "i ask  r reply  enter to the diff"},
+			ja: "@ 聞く  r 返事  enter 差分へ", en: "@ ask  r reply  enter to the diff"},
 		{name: "GitHub, a reply and a plan waiting", thread: github(reply("waiting"), plan("waiting")), sel: "th",
-			ja: "a 受け入れる  e 直す  x 案を捨てる  tab 案を替える  i 質問  enter 差分へ",
-			en: "a accept  e edit  x drop proposal  tab switch proposal  i ask  enter to the diff"},
+			ja: "a 受け入れる  e 直す  x 案を捨てる  tab 案を替える  @ 聞く  enter 差分へ",
+			en: "a accept  e edit  x drop proposal  tab switch proposal  @ ask  enter to the diff"},
 		{name: "GitHub, a reply and a plan accepted", thread: github(reply("accepted"), plan("accepted")), sel: "th",
-			ja: "tab 案を替える  i 質問  r 返事  enter 差分へ", en: "tab switch proposal  i ask  r reply  enter to the diff"},
+			ja: "tab 案を替える  @ 聞く  r 返事  enter 差分へ", en: "tab switch proposal  @ ask  r reply  enter to the diff"},
 
 		{name: "no thread, waiting on a line", draft: draft("waiting", "a.go", 3), sel: "gone",
-			ja: "a 受け入れる  e 直す  x 案を捨てる  i 書く  enter 差分へ", en: "a accept  e edit  x drop proposal  i write  enter to the diff"},
+			ja: "a 受け入れる  e 直す  x 案を捨てる  @ 聞く  enter 差分へ", en: "a accept  e edit  x drop proposal  @ ask  enter to the diff"},
 		{name: "no thread, waiting on no line", draft: draft("waiting", "", 0), sel: "gone",
-			ja: "a 受け入れる  e 直す  x 案を捨てる  i 書く", en: "a accept  e edit  x drop proposal  i write"},
+			ja: "a 受け入れる  e 直す  x 案を捨てる  @ 聞く", en: "a accept  e edit  x drop proposal  @ ask"},
 		{name: "no thread, accepted on a line", draft: draft("accepted", "a.go", 3), sel: "gone",
-			ja: "i 書く  enter 差分へ", en: "i write  enter to the diff"},
+			ja: "@ 聞く  enter 差分へ", en: "@ ask  enter to the diff"},
 
 		{name: "suggested", thread: local(), conv: convState{suggested: []readmodel.WithdrawSuggestion{{ID: "rp", ThreadID: "th"}}}, sel: sugPrefix + "rp",
 			ja: "w まとめて取り下げ  x この 1 件  u 残す  e 直す  enter 差分へ", en: "w withdraw all  x this one  u keep  e edit  enter to the diff"},

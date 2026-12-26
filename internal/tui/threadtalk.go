@@ -46,7 +46,7 @@ var (
 	// The keys' line of a thread in the diff after review-layout's stage 3 (openspec
 	// key-hints design-screens.md 1.4) and the thread screen's (1.7).
 	tKeyTalk      = i18n.New("r 書く", "r write")
-	tKeyAsk       = i18n.New("i 質問", "i ask")
+	tKeyAsk       = i18n.New("@ 聞く", "@ ask") // (i, the way without the window, is in ?)
 	tKeyResolveX  = i18n.New("X 解決", "X resolve")
 	tKeyReopenX   = i18n.New("X 開き直す", "X reopen")
 	tKeyThisFix   = i18n.New("F このスレッドの修正だけ", "F its fixes only")
@@ -68,30 +68,36 @@ func userDrafts(th readmodel.Thread) int {
 
 // writeOn opens what the user writes on th: ask is i (the question to the agent), else r.
 func (m *Model) writeOn(th readmodel.Thread, ask bool) tea.Cmd {
+	if th.Talk == nil && !ask {
+		return m.replyTo(th)
+	}
+	return m.sayAfterYes(th, func(show bool) tea.Cmd { return m.openSayOn(th, show, th.Talk == nil) })
+}
+
+// sayAfterYes is what comes before a word said to the agent on th: then runs at once, or on
+// the user's yes (show) where th's comments or drafts are shown to the agent with it.
+func (m *Model) sayAfterYes(th readmodel.Thread, then func(show bool) tea.Cmd) tea.Cmd {
 	l := m.lang
-	switch {
-	case th.Talk != nil:
+	if th.Talk != nil {
 		// A local thread of one's own change: r and i write in its talk. Its drafts of
 		// before are shown with the first word, on the user's yes (design-local.md 5 章).
 		if n := userDrafts(th); n > 0 {
-			m.ask(tConvGiveFirst.N(l, n, n), func() tea.Cmd { return m.openSayOn(th, true, false) })
+			m.ask(tConvGiveFirst.N(l, n, n), func() tea.Cmd { return then(true) })
 			return nil
 		}
-		return m.openSayOn(th, false, false)
-	case ask:
-		if th.Reached {
-			return m.openSayOn(th, false, true)
-		}
-		// Not handed to the agent: its comments are shown with the question, on the user's
-		// yes (design-thread.md 2.3; a thread of outsiders' comments alone is refused then).
-		q := tConvAskThread
-		if g := th.GitHub; g != nil && g.Hold == string(review.HoldHold) {
-			q = tConvAskThreadHold
-		}
-		m.ask(q.In(l), func() tea.Cmd { return m.openSayOn(th, true, true) })
-		return nil
+		return then(false)
 	}
-	return m.replyTo(th)
+	if th.Reached {
+		return then(false)
+	}
+	// Not handed to the agent: its comments are shown with the question, on the user's
+	// yes (design-thread.md 2.3; a thread of outsiders' comments alone is refused then).
+	q := tConvAskThread
+	if g := th.GitHub; g != nil && g.Hold == string(review.HoldHold) {
+		q = tConvAskThreadHold
+	}
+	m.ask(q.In(l), func() tea.Cmd { return then(true) })
+	return nil
 }
 
 // openSayOn opens the input of a word said on th (show: what it needs first is the user's

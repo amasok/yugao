@@ -90,6 +90,8 @@ The first screen `yugao` shows.
 | `2` | the section of my PRs |
 | `3` | the section of local changes (no PR yet) |
 | `4` | the section of approvals |
+| `!` | what waits for you (as 4) |
+| `esc` / `H` | come with ! from another screen: back to it |
 | `s` | change the order (3: newest update / your turn first) |
 | `p` | show/hide the preview |
 | `enter` | open the review |
@@ -152,6 +154,8 @@ The five tabs an open change has.
 | `Y` | copy its URL |
 | `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
+| `@` | ask it (the same window everywhere; on a thread or a line, about it) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
 | `S` | what to send (on any tab or screen, esc comes back) |
 | `M` | merge |
 | `gn` | paste a line in the agent's terminal ([agent] notify), shown first |
@@ -335,6 +339,7 @@ Tab `5`, or `A`.
 |---|---|
 | `j` / `k`, `]p` / `[p` | next/previous thread (the sections' headings passed over) |
 | `enter` / `d` | this thread in the diff |
+| `@` | ask the agent |
 | `i` | ask (write, on a local thread and the change's talk) |
 | `r` | write, reply |
 | `a` | accept the proposal |
@@ -351,16 +356,16 @@ Tab `5`, or `A`.
 
 ## Ask the agent
 
-`@` on the overview or on a row of the dashboard.
+`@` on any tab or screen of a change, and on a row of the dashboard. On a thread or a line of the diff, a question about it is picked at first.
 
 | Key | What it does |
 |---|---|
 | `tab` | to the next field |
-| `r` / `f` / `a` | pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
+| `i` / `r` / `f` / `a` | pick what to ask: `i` a question, `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
 | `space` | put in/out |
 | `ctrl+s` | ask |
 | `esc` | cancel |
-| `v` / `a` | on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line |
+| `i` / `v` / `a` | on another person's PR, pick what to ask: `i` a question, `v` review the whole PR, `a` ask in one line |
 
 ## Tell the agent
 
@@ -673,6 +678,7 @@ Tab `5`, or `A`.
 | `N` | start from an existing PR |
 | `O` | others' PRs |
 | `W` | web approval keys (passkeys for yugao web) |
+| `@` | ask, once a change is open (a note) |
 
 ## Repositories
 
@@ -686,6 +692,7 @@ Tab `5`, or `A`.
 | `ctrl+f` / `ctrl+b` | a screen down / up |
 | `enter` | open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones) |
 | `esc` / `d` / `R` | back to the dashboard (to review, my PRs and local changes in one table) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
 | `/` | filter by name and owner/name (esc clears) |
 | `a` | register |
 | `x` | unregister the row (its data stays) |

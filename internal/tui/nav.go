@@ -58,6 +58,9 @@ type navPlace struct {
 	stackFromLine int
 	stackLine     int
 	stackUp       bool
+	// The keys were on the file tree, on file treeCur of it (cross_waits.go).
+	onTree  bool
+	treeCur int
 }
 
 // sameSpot reports whether a and b are the same place, apart from the cursor and the scroll.
@@ -142,36 +145,46 @@ func (m *Model) here() (navPlace, bool) {
 		case *bodyView:
 			return navPlace{kind: navBody, change: m.changeID, cursor: v.cursor, scroll: v.off}, true
 		case *diffView:
-			if v.want != nil {
-				// Gone back to, the diff not read yet: the place is the one it will show.
-				return *v.want, true
-			}
-			p := navPlace{kind: navDiff, change: m.changeID, fileIdx: v.file, cursor: v.cursor, scroll: v.off}
-			if f := m.diffFile(); f != nil {
-				p.file = f.Path
-			}
-			if v.cursor < len(v.rows) {
-				p.row = idOf(v.rows[v.cursor])
-				for i := v.cursor; i >= 0; i-- {
-					if r := v.rows[i]; r.kind == rowLine {
-						p.num, p.left = r.line.New, r.line.New == 0
-						if p.left {
-							p.num = r.line.Old
-						}
-						break
-					}
-				}
-			}
-			return p, true
+			return v.place(m), true
 		case *previewView:
-			p := navPlace{kind: navPreview, change: m.changeID, file: v.path, scroll: v.off, line: v.wantLine}
-			if v.doc != nil && v.block < len(v.doc.Blocks) {
-				p.line = v.doc.Blocks[v.block].StartLine
-			}
-			return p, true
+			return v.place(m), true
 		}
 	}
 	return navPlace{}, false
+}
+
+// place is where the diff is: its file, and the row under its cursor.
+func (d *diffView) place(m *Model) navPlace {
+	if d.want != nil {
+		// Gone back to, the diff not read yet: the place is the one it will show.
+		return *d.want
+	}
+	p := navPlace{kind: navDiff, change: m.changeID, fileIdx: d.file, cursor: d.cursor, scroll: d.off}
+	if f := m.diffFile(); f != nil {
+		p.file = f.Path
+	}
+	if d.cursor < len(d.rows) {
+		p.row = idOf(d.rows[d.cursor])
+		for i := d.cursor; i >= 0; i-- {
+			if r := d.rows[i]; r.kind == rowLine {
+				p.num, p.left = r.line.New, r.line.New == 0
+				if p.left {
+					p.num = r.line.Old
+				}
+				break
+			}
+		}
+	}
+	return p
+}
+
+// place is where the preview is: its file, and the line its cursor is on.
+func (p *previewView) place(m *Model) navPlace {
+	at := navPlace{kind: navPreview, change: m.changeID, file: p.path, scroll: p.off, line: p.wantLine}
+	if p.doc != nil && p.block < len(p.doc.Blocks) {
+		at.line = p.doc.Blocks[p.block].StartLine
+	}
+	return at
 }
 
 // noteNav records the place on show after a key: before is the place before it (its cursor
@@ -320,7 +333,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch p.kind {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved, m.oview.selOn = p.scroll, p.cursor, false, true
-		m.oview.kept = nil
+		m.oview.kept, m.oview.back = nil, nil
 	case navSend:
 		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
 		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
@@ -433,6 +446,9 @@ func (m *Model) applyDiffWant() {
 		}
 	}
 	m.gotoFile(file)
+	if p.onTree {
+		d.treeFocus, d.treeCur = true, p.treeCur
+	}
 	if p.stackFrom != "" {
 		m.stackLanding(*p, found)
 		return

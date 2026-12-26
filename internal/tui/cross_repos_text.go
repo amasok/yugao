@@ -50,8 +50,8 @@ var (
 	tReposHelp1     = i18n.New(" リポジトリの管理", " Repositories")
 	tReposHelp2     = i18n.New("             enter そのリポジトリの画面を開く (データなし・手元にない・版が違うときは、先に確かめる。畳んだ行では、畳んだリポジトリを出す)",
 		"             enter open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones)")
-	tReposHelpDash = i18n.New("             esc・d・R ダッシュボードに戻る (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)",
-		"             esc/d/R back to the dashboard (to review, my PRs and local changes in one table)")
+	tReposHelpDash = i18n.New("             esc・d・R ダッシュボードに戻る (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)  ! 待っているもの (4 承認待ち。esc・H でここへ)",
+		"             esc/d/R back to the dashboard (to review, my PRs and local changes in one table)  ! what waits for you (4, approvals; esc or H comes back)")
 	tReposHelp3 = i18n.New("             / 名前と owner/name で絞る (esc で外す)  a 登録  x 行の登録を外す (データは消えません)",
 		"             / filter by name and owner/name (esc clears)  a register  x unregister the row (its data stays)")
 	tReposHelp4 = i18n.New("             p 行のリポジトリの PR 予定の場所  P PR 予定の場所の既定",

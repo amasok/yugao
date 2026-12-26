@@ -210,6 +210,8 @@ type Model struct {
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
+	// waitsAsked: ! was pressed; the cross-repo view goes to what waits (cross_waits.go).
+	waitsAsked bool
 	// unlooked: opened from outside with no key of the user's since (CrossModel.looked):
 	// nothing is marked read or seen meanwhile. headLater is the change whose head is to be
 	// marked seen then ("" none).
@@ -600,7 +602,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
-		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept = 0, 0, ovBoth, nil
+		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept, m.oview.back = 0, 0, ovBoth, nil, nil
 		m.pview.clear()
 		m.spec = specState{}
 		m.fseen = fileSeenState{}
@@ -983,6 +985,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotRefs(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askSaidMsg:
+		return m, m.gotAskSaid(msg)
 	case askIgnoredMsg:
 		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
 		return m, nil
@@ -1062,6 +1066,13 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
+		if v, ok := m.top().(*askView); ok && v.written() {
+			if m.confirm != nil {
+				return m.confirmKey(s) // (no, as on the input)
+			}
+			m.ask(tInputAskQuit.In(m.lang), func() tea.Cmd { return tea.Quit })
+			return nil
+		}
 		return tea.Quit
 	}
 	if m.stopped(stopsScreen) {
@@ -1101,6 +1112,17 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
+	if s == "!" && m.canWaits() {
+		// What waits for the user is the dashboard's: the cross-repo view goes there
+		// (cross_waits.go).
+		m.mo.prefix = ""
+		if m.opt.Crumb == "" {
+			m.setStatus(tWaitsNoDash.In(m.lang))
+			return nil
+		}
+		m.waitsAsked = true
+		return nil
+	}
 	// The keys that move (motion.go): two letters, :<line>, and the history's H・L.
 	if cmd, took := m.motion(k); took {
 		return cmd

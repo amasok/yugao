@@ -744,6 +744,8 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 		return m.toggleSeen(min(d.treeCur, n-1), false), true
 	case "w":
 		return m.toggleSpaces(), true
+	case "@":
+		return m.openAskOn("", askSpot{}), true // (on a file, no line: the whole change)
 	case "]v", "[v":
 		if i := m.stepUnseen(d.treeCur, s); i >= 0 {
 			d.treeCur = i

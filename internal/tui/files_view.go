@@ -106,6 +106,8 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "q", "esc":
 		m.pop()
+	case "@":
+		return m.openAskOn("", askSpot{})
 	case "j", "down":
 		fv.cur = min(fv.cur+1, max(n-1, 0))
 	case "k", "up":
