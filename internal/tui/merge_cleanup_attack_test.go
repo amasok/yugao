@@ -45,15 +45,15 @@ func TestAttackHereStaysWhileInnerAsks(t *testing.T) {
 	in := New(context.Background(), Options{Query: h.q, Review: noWrites{}, Poll: -1, SyncPoll: -1})
 	c.inner, c.innerCancel = in, func() {}
 	in.confirm = &confirmState{text: "?"}
-	if cmd := c.moveDue(); cmd != nil || c.moving {
+	if cmd := c.moveDue(); cmd != nil || c.after.moving {
 		t.Fatal("left while the screen gone into asked")
 	}
 	in.confirm, in.sending = nil, true
-	if cmd := c.moveDue(); cmd != nil || c.moving {
+	if cmd := c.moveDue(); cmd != nil || c.after.moving {
 		t.Fatal("left while the screen gone into sent")
 	}
 	in.sending = false
-	if cmd := c.moveDue(); !quits(cmd) || !c.moving {
+	if cmd := c.moveDue(); !quits(cmd) || !c.after.moving {
 		t.Fatal("did not leave")
 	}
 	if cmd := c.moveDue(); cmd != nil {

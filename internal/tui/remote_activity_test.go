@@ -42,7 +42,7 @@ func TestActivityRows(t *testing.T) {
 	}{
 		"what to send":            {inner(func(m *Model) { m.pushView(newSendView("chg_1")) }), activityWriting},
 		"the screen to send left": {inner(func(m *Model) { m.toSendKept = newSendView("chg_1") }), activityWriting},
-		"a late question":         {func(c *CrossModel) { c.late = &crossLate{} }, activityWriting},
+		"a late question":         {func(c *CrossModel) { c.asks.late = &crossLate{} }, activityWriting},
 		"a late question inside":  {inner(func(m *Model) { m.late = &lateAsk{} }), activityWriting},
 		"a late screen inside":    {inner(func(m *Model) { m.lateScr = &lateScreen{at: &asked{}} }), activityWriting},
 		"left behind to send":     {here(func(m *Model) { m.toSendKept = newSendView("chg_1") }), activityWriting},
@@ -61,8 +61,8 @@ func TestActivityRows(t *testing.T) {
 		"to leave the inner one":     {inner(func(m *Model) { m.moveOut = true }), activityBusy},
 		"the preview writes":         {peek(func(m *Model) { m.inflight = 1 }), activityBusy},
 		"the own PRs' sync":          {func(c *CrossModel) { c.syncBusy = true }, activityBusy},
-		"X":                          {func(c *CrossModel) { c.leftBusy = true }, activityBusy},
-		"moving":                     {func(c *CrossModel) { c.moving = true }, activityBusy},
+		"X":                          {func(c *CrossModel) { c.after.busy = true }, activityBusy},
+		"moving":                     {func(c *CrossModel) { c.after.moving = true }, activityBusy},
 		"a write of the view":        {func(c *CrossModel) { c.writes = 1 }, activityBusy},
 		"an approval's to open":      {func(c *CrossModel) { c.start = &StartAt{remote: true, Approval: true} }, activityBusy},
 		"an approval's inside":       {inner(func(m *Model) { m.outside = &asked{band: "acme/api:x"} }), activityBusy},
@@ -78,7 +78,7 @@ func TestActivityRows(t *testing.T) {
 			c.peeking["api"], c.othBusy, c.planBusy, c.regBusy = true, true, true, 1
 		}, activityIdle},
 		"a filter left on":   {func(c *CrossModel) { c.filter = "api"; c.dashSetFilter(dashFilter{lane: "prj"}) }, activityIdle},
-		"a place kept":       {func(c *CrossModel) { c.arrived = &remoteArrived{} }, activityIdle},
+		"a place kept":       {func(c *CrossModel) { c.given.kept = &remoteArrived{} }, activityIdle},
 		"to open a change":   {func(c *CrossModel) { c.start = &StartAt{Change: "x"} }, activityIdle},
 		"a range on a diff":  {inner(func(m *Model) { m.dview.anchor = 3 }), activityIdle},
 		"the inner readings": {inner(func(m *Model) { m.gitBusy, m.watchBusy = "x", true }), activityIdle},
@@ -291,13 +291,13 @@ func TestActivityNoted(t *testing.T) {
 		t.Errorf("closed: %s", got)
 	}
 	// A key dropped just after going to a place (Update's early way out).
-	c.settleUntil = k.Now().Add(time.Second)
-	c.leftBusy = true
+	c.given.settleUntil = k.Now().Add(time.Second)
+	c.after.busy = true
 	press2(c, "j")
 	if got := r.Activity(); got != activityBusy {
 		t.Errorf("after a key dropped: %s", got)
 	}
-	c.leftBusy, c.settleUntil = false, time.Time{}
+	c.after.busy, c.given.settleUntil = false, time.Time{}
 	c.Update(crossWatchMsg{})
 	c.mu.Lock() // (the view is in the middle of a message)
 	if got := r.Activity(); got != activityIdle {

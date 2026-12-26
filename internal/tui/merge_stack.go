@@ -187,13 +187,13 @@ func (c *CrossModel) followLeft(in *Model, closing func() error) tea.Cmd {
 func (c *CrossModel) gotFollowLeft(msg followLeftMsg) tea.Cmd {
 	l, repo := c.lang, oneLine(msg.repo)
 	for _, ch := range msg.cleaned.Changes {
-		c.noteLeft(ch)
+		c.after.noteLeft(ch)
 	}
 	if line, bad := msg.cleaned.Line(l); line != "" {
-		c.moved = append(c.moved, movedLine{tMergeLeftSays.F(l, repo, line), bad})
+		c.after.said = append(c.after.said, movedLine{tMergeLeftSays.F(l, repo, line), bad})
 	}
 	if len(msg.res.Merged) > 0 && (msg.err != nil || msg.res.Stopped != "") {
-		c.moved = append(c.moved, movedLine{tMergeLeftSays.F(l, repo, mergedLine(l, msg.res, msg.left)), false})
+		c.after.said = append(c.after.said, movedLine{tMergeLeftSays.F(l, repo, mergedLine(l, msg.res, msg.left)), false})
 	}
 	switch {
 	case msg.err != nil:

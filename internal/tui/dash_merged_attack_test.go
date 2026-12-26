@@ -23,8 +23,8 @@ func TestAttackDashCleanOnlyY(t *testing.T) {
 		cl.log = nil
 		_, cmd := c.Update(keyMsg(k))
 		runAll(c, cmd)
-		if c.leftBusy || c.confirm != nil || strings.Contains(cl.said(), "retry") {
-			t.Errorf("%s: busy %v, %q", k, c.leftBusy, cl.said())
+		if c.after.busy || c.confirm != nil || strings.Contains(cl.said(), "retry") {
+			t.Errorf("%s: busy %v, %q", k, c.after.busy, cl.said())
 		}
 		rpress(c, "y")
 		if strings.Contains(cl.said(), "retry") {

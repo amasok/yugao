@@ -275,6 +275,28 @@ type remoteAskState struct {
 	since time.Time
 }
 
+// givenPlace is what the view knows of the places given through the socket.
+type givenPlace struct {
+	// kept is the place not gone to: till a place is gone to, it is found not to open
+	// (goArrived), remoteKeep passed (held), or another is given.
+	kept *remoteArrived
+	// ask is the y/N asked of the one kept: from remoteAfter till it is answered, or a place
+	// is gone to.
+	ask *remoteAskState
+	// movedAt is when the view last went to a place (zero: not yet), and settleUntil till
+	// when keys, clicks and the wheel are dropped after it. Neither is cleared.
+	movedAt, settleUntil time.Time
+	// unlooked: the view went to a place by itself, and no key was pressed since (looked):
+	// the screen gone into marks nothing read (Model.unlooked, #255).
+	unlooked bool
+}
+
+// gone notes that the view goes to a place at now: what was kept and asked is over.
+func (g *givenPlace) gone(now time.Time) {
+	g.movedAt, g.settleUntil = now, now.Add(remoteSettle)
+	g.kept, g.ask = nil, nil
+}
+
 // remoteLine is what the view puts on the line below the screen gone into: the mark of a
 // place kept, and the y/N asked of it.
 type remoteLine struct{ mark, ask string }
@@ -347,13 +369,13 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		// Only kept: the mark and ctrl+o; and once what is being written closes, the y/N
 		// (not of an agent's, nor of one kept for another reason; a place given while it is
 		// asked replaces the mark only).
-		ask := !agent && c.remoteAsk == nil && c.typing()
-		c.arrived = &remoteArrived{at: s, from: msg.from, when: now, ask: ask}
+		ask := !agent && c.given.ask == nil && c.typing()
+		c.given.kept = &remoteArrived{at: s, from: msg.from, when: now, ask: ask}
 		reply(remoteReply{state: remoteHeld, why: why})
 		return nil
 	}
 	answer(remoteOpened, "")
-	c.unlooked = true
+	c.given.unlooked = true
 	return c.remoteGo(s, now)
 }
 
@@ -376,9 +398,9 @@ func (c *CrossModel) remoteHeldFor(msg remoteMsg, now time.Time) (why string, he
 		in != nil && in.outsideDue(),
 		now.Sub(msg.at) > remoteLate: // (late: the server answered queued already)
 		return remoteWhyBusy, true
-	case !c.lastKey.IsZero() && now.Sub(c.lastKey) < remoteBusy:
+	case justAt(c.used.key, now, remoteBusy):
 		return remoteWhyKey, true
-	case !c.movedAt.IsZero() && now.Sub(c.movedAt) < remoteAgain:
+	case justAt(c.given.movedAt, now, remoteAgain):
 		return remoteWhyMoved, true
 	}
 	return "", false
@@ -421,16 +443,16 @@ func (m *Model) outsideRead(at *asked) {
 // the move, or meet the store closed. The screen, if it stays, marks it after.
 func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
 	k, key := msg.(tea.KeyPressMsg)
-	if !key || !c.unlooked {
+	if !key || !c.given.unlooked {
 		return nil
 	}
-	c.unlooked = false
+	c.given.unlooked = false
 	in := c.inner
 	if in == nil {
 		return nil
 	}
 	in.unlooked = false
-	if c.remoteAsk != nil || k.String() == "ctrl+o" && c.held(c.opt.Now()) != nil {
+	if c.given.ask != nil || k.String() == "ctrl+o" && c.given.held(c.opt.Now()) != nil {
 		return nil
 	}
 	cmd := in.markShown()
@@ -443,8 +465,8 @@ func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
 // remoteGo goes to s (design-tui.md 5 章): out of the repository's screen as esc goes, to
 // the dashboard's page, and s opened there as `yugao tui <where>` opens it.
 func (c *CrossModel) remoteGo(s StartAt, now time.Time) tea.Cmd {
-	c.movedAt, c.settleUntil = now, now.Add(remoteSettle)
-	c.arrived, c.remoteAsk, c.goneNow = nil, nil, true
+	c.given.gone(now)
+	c.asks.goneNow = true
 	var cmd tea.Cmd
 	if c.inner != nil {
 		cmd = c.leave()
@@ -524,20 +546,20 @@ func (c *CrossModel) noteInput(msg tea.Msg) (drop bool) {
 	switch msg.(type) {
 	case tea.KeyPressMsg:
 		now := c.opt.Now()
-		c.lastKey = now
+		c.used.key = now
 		if r := c.opt.Remote; r != nil {
 			r.input(now)
 		}
-		return now.Before(c.settleUntil)
+		return now.Before(c.given.settleUntil)
 	case tea.MouseClickMsg, tea.FocusMsg:
 		now := c.opt.Now()
 		if r := c.opt.Remote; r != nil {
 			r.input(now)
 		}
 		_, focus := msg.(tea.FocusMsg)
-		return !focus && now.Before(c.settleUntil)
+		return !focus && now.Before(c.given.settleUntil)
 	case tea.MouseWheelMsg:
-		return c.opt.Now().Before(c.settleUntil)
+		return c.opt.Now().Before(c.given.settleUntil)
 	}
 	return false
 }
@@ -614,7 +636,7 @@ func (c *CrossModel) unfinished() bool {
 	switch {
 	case c.confirm != nil, c.mig != nil, c.wk != nil, c.planAsk != nil, c.mineAsk != nil, c.getAsk != nil,
 		c.wtPick != nil, c.place != nil, c.places != nil, c.ghReg != nil && !c.ghReg.away, c.pick != nil,
-		c.filtering, c.editorOpen, c.peekTyping(), c.remoteAsk != nil:
+		c.filtering, c.editorOpen, c.peekTyping(), c.given.ask != nil:
 		return true
 	case c.dash != nil && (c.dash.typing || c.dash.pick != nil):
 		return true

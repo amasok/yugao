@@ -427,7 +427,7 @@ func (ms *mergeView) firstClean() {
 // back to the dashboard, and its cleanup goes on; from the one started in, the program ends
 // with ErrMove for cmd/yugao to open the TUI elsewhere.
 func (c *CrossModel) moveDue() tea.Cmd {
-	if c.moving || c.typing() {
+	if c.after.moving || c.typing() {
 		return nil
 	}
 	if in := c.inner; in != nil && in != c.here && in.moveOut {
@@ -446,9 +446,9 @@ func (c *CrossModel) moveDue() tea.Cmd {
 		}))
 	}
 	if c.here != nil && c.here.moveOut && !c.here.typing() {
-		c.moving = true
+		c.after.moving = true
 		c.takeCard(c.here)
-		c.opt.Here.card = c.card
+		c.opt.Here.card = c.after.card
 		return tea.Quit
 	}
 	return nil
@@ -486,7 +486,7 @@ func (c *CrossModel) goOn() tea.Cmd {
 	}
 	if mv.card != nil {
 		mv.card.at = c.opt.Now()
-		c.card = mv.card
+		c.after.card = mv.card
 	}
 	if mv.card != nil || mv.retry != nil {
 		c.toDashMine()
@@ -503,24 +503,24 @@ func (c *CrossModel) goOn() tea.Cmd {
 }
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
-	c.moved = nil
+	c.after.said = nil
 	res, said := msg.res, false
 	res.Changes = nil
 	for _, ch := range msg.res.Changes {
-		c.noteLeft(ch)
-		if c.card.note(ch, c.opt.Now()) {
+		c.after.noteLeft(ch)
+		if c.after.card.note(ch, c.opt.Now()) {
 			said = true // on the card
 		} else {
 			res.Changes = append(res.Changes, ch)
 		}
 	}
 	if line, bad := res.Line(c.lang); line != "" {
-		c.moved = append(c.moved, movedLine{line, bad})
+		c.after.said = append(c.after.said, movedLine{line, bad})
 	}
 	if said && !msg.stayed {
-		c.card.where = msg.where
+		c.after.card.where = msg.where
 	} else {
-		c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
+		c.after.said = append(c.after.said, movedLine{msg.where, msg.stayed})
 	}
 	if msg.err != nil && c.ctx.Err() == nil {
 		c.setErr(msg.err)
@@ -535,7 +535,7 @@ func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 // repository is gone into.
 func (c *CrossModel) movedLines(w int) []string {
 	var out []string
-	for _, s := range c.moved {
+	for _, s := range c.after.said {
 		st := stAdd
 		if s.bad {
 			st = stWarn

@@ -111,7 +111,7 @@ func TestRemoteRefuses(t *testing.T) {
 		if got := give(c, target, "cli", false, time.Time{}); got.refusal != want || got.state != "" {
 			t.Errorf("%q = %+v, want %s", target, got, want)
 		}
-		if len(log.got()) != 0 || crossScreen(c) != before || c.arrived != nil {
+		if len(log.got()) != 0 || crossScreen(c) != before || c.given.kept != nil {
 			t.Errorf("%q changed the view", target)
 		}
 	}
@@ -158,8 +158,8 @@ func TestRemoteHeld(t *testing.T) {
 		if got := give(c, remoteChange, from, approval, at); got.state != remoteHeld {
 			t.Errorf("%s: %+v", name, got)
 		}
-		if len(log.got()) != 0 || c.arrived == nil || c.arrived.at.Change != "chg_start000000000000000001" || c.arrived.from != from {
-			t.Errorf("%s: went into %v, kept %+v", name, log.got(), c.arrived)
+		if len(log.got()) != 0 || c.given.kept == nil || c.given.kept.at.Change != "chg_start000000000000000001" || c.given.kept.from != from {
+			t.Errorf("%s: went into %v, kept %+v", name, log.got(), c.given.kept)
 		}
 	}
 	// A key 2.1 seconds ago: gone to.
@@ -335,12 +335,12 @@ func TestRemoteTypingFields(t *testing.T) {
 		if got := c.activity(); got != doing {
 			t.Errorf("%s: activity %s, want %s", name, got, doing)
 		}
-		if got := give(c, remoteChange, "cli", true, time.Time{}); got.state != remoteHeld || got.why != want || c.arrived == nil {
-			t.Errorf("%s: %+v (kept %v), want held %s", name, got, c.arrived != nil, want)
+		if got := give(c, remoteChange, "cli", true, time.Time{}); got.state != remoteHeld || got.why != want || c.given.kept == nil {
+			t.Errorf("%s: %+v (kept %v), want held %s", name, got, c.given.kept != nil, want)
 		}
 	}
 	cross := map[string]func(c *CrossModel){
-		"remoteAsk": func(c *CrossModel) { c.remoteAsk = &remoteAskState{} },
+		"remoteAsk": func(c *CrossModel) { c.given.ask = &remoteAskState{} },
 		"confirm":   func(c *CrossModel) { c.confirm = &confirmState{} },
 		"mig":       func(c *CrossModel) { c.mig = &migState{} },
 		"wk":        func(c *CrossModel) { c.wk = &webKeys{} },

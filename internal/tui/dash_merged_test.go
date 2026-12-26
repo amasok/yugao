@@ -133,7 +133,7 @@ func TestDashLeftGitHubBranch(t *testing.T) {
 	mustHave(t, s, "⚠ GitHub のブランチを消せませんでした", "enter で開いて")
 	mustLack(t, s, "X 残った")
 	rpress(c, "X")
-	if c.leftBusy || c.confirm != nil || !strings.Contains(c.status, "r で送り直す") {
+	if c.after.busy || c.confirm != nil || !strings.Contains(c.status, "r で送り直す") {
 		t.Errorf("X: %q", c.status)
 	}
 }
@@ -195,7 +195,7 @@ func TestDashCleanAsksFirst(t *testing.T) {
 	}
 	s = drawn(c)
 	t.Logf("\n%s", s)
-	if !c.isErr || c.leftBusy || strings.Count(s, "notes.md") < 2 {
+	if !c.isErr || c.after.busy || strings.Count(s, "notes.md") < 2 {
 		t.Errorf("status %q err %v, the row:\n%s", c.status, c.isErr, s)
 	}
 }
@@ -207,7 +207,7 @@ func TestDashCleanNotAsked(t *testing.T) {
 	c := leftModel(t, cl)
 	c.Update(pressMsg(t, c, "X"))
 	rpress(c, "n")
-	if c.confirm != nil || c.leftBusy {
+	if c.confirm != nil || c.after.busy {
 		t.Fatal("n went on")
 	}
 	msg := pressMsg(t, c, "X")
@@ -394,7 +394,7 @@ func TestMergeCardWaitsForTheDashboard(t *testing.T) {
 	c.leave()
 	c.toPage(pageRepos)
 	c.Update(sent31())
-	if c.card != nil || c.here.card == nil {
+	if c.after.card != nil || c.here.card == nil {
 		t.Fatal("the card was taken where it is not drawn")
 	}
 	c.Update(hereMsg{msg: cleanedMsg{res: cleaned31(review.CleanupKept, "notes.md")}})
@@ -413,10 +413,10 @@ func TestDashCleanLeavesFirst(t *testing.T) {
 	h := newHere(t, true)
 	c, cl := h.c, &fakeCleaner{retried: cleaned31(review.CleanupDone, "")}
 	c.here.opt.Cleanup, c.opt.Here.Options.Cleanup = cl, cl
-	c.leftBusy = true
+	c.after.busy = true
 	_, cmd := c.Update(leftDoneMsg{key: hereKeyAPI, plan: retryPlan(), res: readmodel.CleanupResult{Move: true, Left: true}})
-	if !c.moving || !quits(cmd) || cl.said() != "" {
-		t.Fatalf("moving %v, cleanup %q", c.moving, cl.said())
+	if !c.after.moving || !quits(cmd) || cl.said() != "" {
+		t.Fatalf("moving %v, cleanup %q", c.after.moving, cl.said())
 	}
 	opt := newHere(t, true).c.opt
 	opt.Moved = c.opt.Here.Leaving()
