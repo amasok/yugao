@@ -418,22 +418,23 @@ func (m *Model) overviewLeft(w int) []string {
 func (m *Model) overviewHead(w int) []string {
 	ov := m.ov
 	title, _, _, _, _ := m.prDescription()
-	sep := headPart{tSep.In(m.lang), stDim}
-	state := []headPart{{oneLine(ov.Head), stHunk}, {own(" → "), stDim}, {oneLine(ov.Base), stHunk}}
+	part := func(s string, st lipgloss.Style) headPart { return headPart{text: s, style: st} }
+	sep := headPart{text: tSep.In(m.lang), style: stDim, sep: true}
+	state := []headPart{part(oneLine(ov.Head), stHunk), part(own(" → "), stDim), part(oneLine(ov.Base), stHunk)}
 	if m.diff != nil {
 		add, del := 0, 0
 		for _, s := range m.stats {
 			add, del = add+s[0], del+s[1]
 		}
-		state = append(state, sep, headPart{"+" + itoa(add), stAdd}, headPart{" ", stDim}, headPart{"−" + itoa(del), stDel})
+		state = append(state, sep, part("+"+itoa(add), stAdd), part(" ", stDim), part("−"+itoa(del), stDel))
 		if m.stackShown() != nil {
-			state = append(state, sep, headPart{tStackThisLayer.In(m.lang), stDim})
+			state = append(state, sep, part(tStackThisLayer.In(m.lang), stDim))
 		}
 	}
 	made := styled(whoStyle(ov.BoardItem).Render, foldHead(whoMade(m.lang, ov.BoardItem), w-1))
 	out := styled(stTitle.Render, foldHead(oneLine(title), w-1))
 	if beforePR(ov) {
-		state = append([]headPart{{tOvBeforePR.In(m.lang), stDim}, sep}, state...)
+		state = append([]headPart{part(tOvBeforePR.In(m.lang), stDim), sep}, state...)
 		out = append(append(out, headLine(state, w-1)...), made...)
 	} else {
 		out = append(append(out, made...), headLine(state, w-1)...)
@@ -466,11 +467,13 @@ func foldHead(s string, w int) []string {
 type headPart struct {
 	text  string
 	style lipgloss.Style
+	sep   bool // it only separates its neighbors: left out where the line is folded
 }
 
 // headLine is parts put from the left in lines of at most w cells, after a space. A part
 // that does not fit goes to the next line, put in by three spaces as reflow does; one longer
-// than a line is broken anywhere. A line folded to does not begin with a part's own spaces.
+// than a line is broken anywhere. A line folded to does not begin with a part's own spaces,
+// and a line folded does not end with a separator.
 func headLine(parts []headPart, w int) []string {
 	const first, next = 1, 3
 	var out []string
@@ -483,7 +486,20 @@ func headLine(parts []headPart, w int) []string {
 		out = append(out, line)
 		line, at, empty = strings.Repeat(" ", next), next, true
 	}
+	var held *headPart // the separator put with the part after it, or not at all (#413)
 	for _, p := range parts {
+		if p.sep {
+			held = &p
+			continue
+		}
+		if held != nil {
+			if !empty && at+cellWidth(held.text)+cellWidth(strings.TrimRight(p.text, " ")) <= w {
+				put(held.text, held.style)
+			} else if !empty {
+				fold()
+			}
+			held = nil
+		}
 		text := p.text
 		if empty {
 			text = strings.TrimLeft(text, " ")

@@ -215,15 +215,19 @@ draft-reply.
   thread         --thread の修正コミットをまとめた差分 (いちばん古いものの最初の親から、
                  いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、
                  スレッドを立てたあとのそのファイルの差分
+  trunk          PR の重なりの段で、いちばん下の段の始まりから head まで (下の段の分も
+                 入る)。重なっていなければ all と同じ
 
 %s
 
 --json は {"base_oid", "head_oid", "range", "note", "fix_commits", "files": [...],
 "truncated"} を出します。どのファイルも path・old_path (名前の変更)・status・binary・
 hunks ([{old_start, old_lines, new_start, new_lines, lines: [{kind, old, new, text}]}])
-を持ちます。kind は "context"・"add"・"del" のどれかです。since_review・sent と thread
-(修正コミット) では、その範囲でファイルを最後に変えたコミット commit ({oid, subject}) も
-持ちます (読めなければ無い)。note は、差分が空のわけや、頼んだものと違うわけを言います。`,
+を持ちます。kind は "context"・"add"・"del" のどれかです。since_review・sent・thread
+(修正コミット)・trunk では、その範囲でファイルを最後に変えたコミット commit
+({oid, subject}) も持ちます (読めなければ無い)。trunk では、そのコミットの段 layer
+(1 がいちばん下。分からなければ無い) も持ち、入っている段のいちばん下を from_layer に
+出します。note は、差分が空のわけや、頼んだものと違うわけを言います。`,
 		`Print the diff of a change, in the unified form.
 
 --range picks what is compared:
@@ -233,16 +237,20 @@ hunks ([{old_start, old_lines, new_start, new_lines, lines: [{kind, old, new, te
   thread         the fix commits of --thread as one diff (the oldest's first parent to
                  the newest); on a GitHub thread of another person's pull request, that
                  file's diff since the thread was started
+  trunk          on a layer of a stack of pull requests, from where the bottom layer
+                 starts to the head (the layers below too); all when not in a stack
 
 %s
 
 --json prints {"base_oid", "head_oid", "range", "note", "fix_commits", "files": [...],
 "truncated"}. Each file has path, old_path (renames), status, binary and hunks
 ([{old_start, old_lines, new_start, new_lines, lines: [{kind, old, new, text}]}]);
-kind is "context", "add" or "del". With since_review, sent and thread (fix commits), a file
-also has commit ({oid, subject}), the commit that last changed it in the range (absent
-when it cannot be read). note says why a diff is empty or different from what was asked.`)
-	hfDiffRange  = i18n.New("all・since_review・sent・thread のどれか (上を見る)", "all, since_review, sent or thread (see above)")
+kind is "context", "add" or "del". With since_review, sent, thread (fix commits) and
+trunk, a file also has commit ({oid, subject}), the commit that last changed it in the
+range (absent when it cannot be read). With trunk it has layer too, the layer that commit
+is of (1 is the bottom; absent when not known), and from_layer is the lowest layer in the
+diff. note says why a diff is empty or different from what was asked.`)
+	hfDiffRange  = i18n.New("all・since_review・sent・thread・trunk のどれか (上を見る)", "all, since_review, sent, thread or trunk (see above)")
 	hfDiffThread = i18n.New("--range thread で修正コミットを出すスレッド", "the thread whose fix commits --range thread shows")
 	hfDiffPath   = i18n.New("このファイルだけ", "only this file")
 )

@@ -134,7 +134,8 @@ var (
 // legends, the filter's tags, the help): their … is that mark (Waiting), not "...".
 // Read when the package starts, before any glyph filter is set: the texts as written.
 var waitingNames = []string{tMarkWaiting.In(i18n.Ja), tMarkWaiting.In(i18n.En),
-	tMarkAgentWaiting.In(i18n.Ja), tMarkAgentWaiting.In(i18n.En)}
+	tMarkAgentWaiting.In(i18n.Ja), tMarkAgentWaiting.In(i18n.En),
+	tShortWaiting.In(i18n.Ja), tShortWaiting.In(i18n.En), tShortAgentWaiting.In(i18n.Ja), tShortAgentWaiting.In(i18n.En)}
 
 func newGlyphReplacer(table map[string]string) *strings.Replacer {
 	pairs := make([]string, 0, 2*(len(table)+len(waitingNames)))
