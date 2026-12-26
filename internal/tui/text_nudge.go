@@ -132,8 +132,14 @@ var (
 	tNudgeKeyForget = i18n.New("x 選んだ相手を忘れる", "x forget the choice")
 	tNudgeKeyClose  = i18n.New("esc 閉じる", "esc close")
 	tNudgeKeyReread = i18n.New("ctrl+r 読み直す", "ctrl+r read again")
-	tNudgeHelp      = i18n.New(" 伝える     y 貼る  t 別の相手を選ぶ  x 選んだ相手を忘れる  n 待つのをやめる  ctrl+r 読み直す  esc 閉じる",
-		" Telling    y paste  t choose another  x forget the choice  n stop waiting  ctrl+r read again  esc close")
+	// tNudgeKeySend is tNudgeKeyEnter where the line has no room for it.
+	tNudgeKeySend = i18n.New("y 貼って送る", "y paste and send")
+	// The keys' first line goes by [agent] notify; the page of the keys has both.
+	tNudgeHelpPut  = i18n.New(" 伝える     y 貼る", " Telling    y paste")
+	tNudgeHelpSend = i18n.New(" 伝える     y 貼って Enter を押す ([agent] notify が submit のとき)",
+		" Telling    y paste and press Enter ([agent] notify is submit)")
+	tNudgeHelp = i18n.New("            t 別の相手を選ぶ  x 選んだ相手を忘れる  n 待つのをやめる  ctrl+r 読み直す  esc 閉じる",
+		"            t choose another  x forget the choice  n stop waiting  ctrl+r read again  esc close")
 
 	// The window to choose.
 	tNudgePickTitle  = i18n.New("貼る先を選ぶ ・ この変更 (%s) だけで使います", "choose where to paste · for this change (%s) only")

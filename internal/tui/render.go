@@ -161,7 +161,7 @@ func wrap[S ~string](text S, indent string, w int) []string {
 	for _, line := range strings.Split(string(text), "\n") {
 		line = expandTabs(line)
 		wrapped := wrapCells(line, inner)
-		for _, l := range strings.Split(wrapped, "\n") {
+		for _, l := range keepStyle(strings.Split(wrapped, "\n")) {
 			out = append(out, indent+l)
 		}
 	}

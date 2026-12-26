@@ -454,6 +454,9 @@ func (d *diffView) keys(m *Model) string {
 		}
 		items = out
 	}
+	if len(items) > 0 && items[len(items)-1] == tKeySpaceBack {
+		return m.hintJoinLast(items)
+	}
 	return hintJoin(m.lang, items...)
 }
 

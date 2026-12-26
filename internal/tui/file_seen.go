@@ -249,17 +249,39 @@ func (m *Model) seenSaid(msg fileSeenMsg) string {
 	case !msg.seen:
 		return tSeenOff.F(l, left)
 	case left == 0 && part:
-		return tSeenAllPart.N(l, all, all)
+		return firstFit(m.statusRoom(), tSeenAllPart.N(l, all, all), tSeenAllPartShort.F(l, all))
 	case left == 0 && m.width < seenAllWide:
-		return tSeenAllShort.F(l, all)
+		return firstFit(m.statusRoom(), tSeenAllShort.F(l, all), tSeenAllLeast.F(l, all))
 	case left == 0:
-		return tSeenAll.N(l, all, all)
-	case part:
-		return tSeenOnPart.F(l, name, left)
-	case msg.onDiff:
-		return tSeenOnDiff.F(l, name, left)
+		return firstFit(m.statusRoom(), tSeenAll.N(l, all, all), tSeenAllShort.F(l, all), tSeenAllLeast.F(l, all))
 	}
-	return tSeenOn.F(l, name, left)
+	on := func(name string) string { return tSeenOn.F(l, name, left) }
+	switch {
+	case part:
+		return m.sayOf(name, func(name string) string { return tSeenOnPart.F(l, name, left) }, on)
+	case msg.onDiff:
+		return m.sayOf(name, func(name string) string { return tSeenOnDiff.F(l, name, left) },
+			func(name string) string { return tSeenOnOff.F(l, name, left) }, on)
+	}
+	return m.sayOf(name, on)
+}
+
+// sayOf is the first of forms, what is said of the file name, that fits the line, its name
+// cut to no less than 12 cells for it; the last with less of the name when none does.
+func (m *Model) sayOf(name string, forms ...func(name string) string) string {
+	const least = 12
+	room := m.statusRoom()
+	for i, f := range forms {
+		s := f(name)
+		over := cellWidth(s) - room
+		if over <= 0 {
+			return s
+		}
+		if w := cellWidth(name) - over; w >= least || i == len(forms)-1 {
+			return f(cut(name, max(w, 1)))
+		}
+	}
+	return ""
 }
 
 // nextUnseen is the file not seen after file from (step 1) or before it (-1) on the diff on
@@ -413,18 +435,22 @@ var (
 	tKeyUnseen   = i18n.New("]v 次の見ていないもの", "]v next not seen")
 
 	tSeenOnDiff   = i18n.New("✓ %s を見た ・ 残り %d ・ ]v で次へ ・ v で外す", "✓ %s seen · %d left · ]v next, v takes it off")
+	tSeenOnOff    = i18n.New("✓ %s を見た ・ 残り %d ・ v で外す", "✓ %s seen · %d left · v takes it off")
 	tSeenOn       = i18n.New("✓ %s を見た ・ 残り %d", "✓ %s seen · %d left")
 	tSeenOnPart   = i18n.New("✓ %s を見た ・ 残り %d ・ 変更全体について付けました", "✓ %s seen · %d left · marked for the whole change")
 	tSeenOff      = i18n.New("「見た」を外しました ・ 残り %d", "no longer marked seen · %d left")
 	tSeenOnAlone  = i18n.New("✓ %s を見た", "✓ %s seen")
 	tSeenOffAlone = i18n.New("「見た」を外しました", "no longer marked seen")
 	tSeenAllShort = i18n.New("✓ 全部見ました (%d) ・ 手元の印だけ (GitHub・「送るもの」とは別)", "✓ all seen (%d) · for you only, not GitHub or sending")
+	tSeenAllLeast = i18n.New("✓ 全部見ました (%d) ・ 手元の印だけ", "✓ all seen (%d) · for you only")
 	tSeenAll      = i18n.NewN("✓ 全部見ました (%d ファイル) ・ 手元の印だけ。GitHub と「送るもの」には影響しません",
 		"✓ all seen (%d file) · marks for you only: nothing for GitHub or what to send",
 		"✓ all seen (%d files) · marks for you only: nothing for GitHub or what to send")
 	tSeenAllPart = i18n.NewN("✓ この範囲は全部見ました (%d ファイル) ・ 変更全体について付けました",
 		"✓ all of this range seen (%d file) · marked for the whole change",
 		"✓ all of this range seen (%d files) · marked for the whole change")
+	tSeenAllPartShort = i18n.New("✓ この範囲は全部見ました (%d)", "✓ all of this range seen (%d)")
+
 	tSeenChanged = i18n.NewN("↻ 見たあとに %d ファイルが変わりました ・ ]v で次の見ていないファイルへ",
 		"↻ %d file changed since you saw it · ]v to the next not seen",
 		"↻ %d files changed since you saw them · ]v to the next not seen")

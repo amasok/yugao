@@ -836,7 +836,8 @@ func (c *CrossModel) renderDash() string {
 		count = tDashCountPR
 	}
 	if stackLegend {
-		left = append(left, stDim.Render(cut(" "+tStackLegend.In(c.lang), lw)))
+		says := firstFit(lw-1, tStackLegend.In(c.lang), tStackLegendShort.In(c.lang))
+		left = append(left, stDim.Render(cut(" "+says, lw)))
 	}
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
 	body := append([]string{sections},

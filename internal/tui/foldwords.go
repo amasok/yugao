@@ -33,9 +33,9 @@ func foldCommand(c, indent string, w int) []string {
 
 func foldHang(text, first, rest string, w int) []string {
 	cells := foldCells(text)
-	var out []string
-	line, at, empty := first, cellWidth(first), true
-	next := func() { out, line, at, empty = append(out, line), rest, cellWidth(rest), true }
+	var out []string // (without their indents, put before them at the end)
+	line, at, empty := "", cellWidth(first), true
+	next := func() { out, line, at, empty = append(out, line), "", cellWidth(rest), true }
 	for len(cells) > 0 {
 		n := 1
 		for n < len(cells) && !foldAt(cells, n) {
@@ -67,7 +67,42 @@ func foldHang(text, first, rest string, w int) []string {
 	for i := range out {
 		out[i] = strings.TrimRight(out[i], " ")
 	}
+	indent := first
+	for i, s := range keepStyle(out) {
+		out[i] = strings.TrimRight(indent+s, " ")
+		indent = rest
+	}
 	return out
+}
+
+// keepStyle has each of lines, those one text with styles was folded to, drawn in the style
+// it begins in: a line is drawn by itself, and the frame around it ends its styles. A style
+// still on at the end of a line ends there and begins again on the next.
+func keepStyle(lines []string) []string {
+	on := ""
+	for i, s := range lines {
+		if on == "" && !strings.Contains(s, "\x1b[") {
+			continue
+		}
+		before := on
+		var state byte
+		for rest := s; len(rest) > 0; {
+			seq, w, n, st := nextCell(rest, state)
+			state, rest = st, rest[n:]
+			switch {
+			case w > 0 || !strings.HasPrefix(seq, "\x1b[") || !strings.HasSuffix(seq, "m"):
+			case seq == "\x1b[m" || seq == "\x1b[0m":
+				on = ""
+			default:
+				on += seq
+			}
+		}
+		if s = before + s; on != "" {
+			s += "\x1b[m"
+		}
+		lines[i] = s
+	}
+	return lines
 }
 
 func foldCells(text string) []foldCell {

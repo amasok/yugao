@@ -72,6 +72,44 @@ func fitKeys(keys string, w int, all bool, l i18n.Lang) string {
 	return cut(join(items), room)
 }
 
+// hintsFit reports whether items are all on the keys' line of m's screen.
+func (m *Model) hintsFit(items []i18n.Text) bool {
+	all := m.helpReachable()
+	n, w := len(items), cellWidth(hintJoin(m.lang, items...))
+	if all {
+		n, w = n+1, w+2+cellWidth(tKeysAll.In(m.lang))
+	}
+	return n <= hintMax && w <= max(m.width, 20)-2
+}
+
+// hintJoinLast is hintJoin with the last of items, the way out of where the screen is, kept
+// on the line: where they do not all fit, those before it are dropped, from the right.
+func (m *Model) hintJoinLast(items []i18n.Text) string {
+	for n := len(items) - 1; n > 0 && !m.hintsFit(items); n-- {
+		items = append(items[:n-1:n-1], items[n])
+	}
+	return hintJoin(m.lang, items...)
+}
+
+// statusRoom is how many cells what is said (setStatus) has on its line now.
+func (m *Model) statusRoom() int {
+	_, _, w := m.rightHint(max(m.width, 20))
+	if m.searchLine(w-1) != "" {
+		return w*2/3 - cellWidth(tSep.In(m.lang)) // (frame)
+	}
+	return w - 1
+}
+
+// firstFit is the first of forms no wider than w, the last when none is.
+func firstFit(w int, forms ...string) string {
+	for _, s := range forms {
+		if cellWidth(s) <= w {
+			return s
+		}
+	}
+	return forms[len(forms)-1]
+}
+
 // hintKeys are the keys of a keys' line (the first word of each item), its styles
 // dropped.
 func hintKeys(line string) []string {
