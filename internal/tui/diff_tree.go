@@ -508,7 +508,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 	dir := ""
 	cur := 0
 	// The fix commits' diff has no threads: its files have the lines added and removed.
-	fixes := m.ownFixRange()
+	fixes, sp := m.ownFixRange(), m.spaces()
 	var stats []string
 	if fixes {
 		stats = m.fixStats()
@@ -541,7 +541,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		if sm := m.fileStackMark(&sd.Files[i]); sm != "" {
 			marks = strings.TrimSpace(marks + " " + sm)
 		}
-		marks = m.withSpaceMark(i, marks, w-cellWidth(name)-2)
+		marks = m.withSpaceMark(sp, i, marks, w-cellWidth(name)-2)
 		rows = append(rows, treeRow{text: spread(name, marks, w), file: i})
 	}
 	// The change's other files, which the range does not have, after them (openspec/changes/

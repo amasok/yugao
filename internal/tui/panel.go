@@ -83,7 +83,7 @@ func frameRows(e Edge, edge, head lipgloss.Style, title string, rows []string, w
 	top := edge.Render(e.TopLeft + strings.Repeat(e.Top, w-2) + e.TopRight)
 	if title = cut(title, w-6); title != "" {
 		title = " " + title + " "
-		top = edge.Render(e.TopLeft+e.Top) + head.Render(title) +
+		top = edge.Render(e.TopLeft+e.Top) + redrawn(title, head, head) +
 			edge.Render(strings.Repeat(e.Top, max(w-3-cellWidth(title), 0))+e.TopRight)
 	}
 	out = append(out, top)

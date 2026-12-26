@@ -74,11 +74,11 @@ func (k *rowMaker) rows() []row {
 	// A file's comments (GitHub's file threads) at its top, before the hunks (design-diff.md
 	// 2.7).
 	rows = append(rows, k.group("file", tGroupFile.F(k.m.lang, len(ft.file)), ft.file)...)
-	if r, ok := k.notShown(); ok {
+	lt := k.m.atLines(ft.lines)
+	if r, ok := k.notShown(lt); ok {
 		rows = append(rows, r)
 		return append(rows, k.group("lines", tGroupFile.F(k.m.lang, len(ft.lines)), ft.lines)...)
 	}
-	lt := k.m.atLines(ft.lines)
 	body, placed := k.hunks(lt)
 	before := lt.between(k.f, placed)
 	for hi, hr := range body {
@@ -131,11 +131,11 @@ func (k *rowMaker) notes(wide int) []row {
 
 // notShown is the row in place of the lines of a file that does not show them: a binary one,
 // or a big one not opened.
-func (k *rowMaker) notShown() (row, bool) {
+func (k *rowMaker) notShown(lt *lineThreads) (row, bool) {
 	if k.f.Binary {
 		return row{kind: rowInfo, text: tBinary.In(k.m.lang)}, true
 	}
-	if n := k.m.shownCount(k.f); n > largeLines && !k.d.open[k.m.rowsKey(k.f)] {
+	if n := k.shownCount(lt); n > largeLines && !k.d.open[k.m.rowsKey(k.f)] {
 		return row{kind: rowLarge, warn: true, text: tDiffLarge.F(k.m.lang, n)}, true
 	}
 	return row{}, false

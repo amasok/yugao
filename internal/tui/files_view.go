@@ -36,7 +36,7 @@ func (*filesView) title(m *Model) string {
 	if len(right) == 0 {
 		return s
 	}
-	return spread(s, strings.Join(right, tSep.In(m.lang)), max(m.width, 20)-1)
+	return spread(s, stWarn.Render(strings.Join(right, tSep.In(m.lang))), max(m.width, 20)-1)
 }
 
 func (*filesView) keys(m *Model) string {
@@ -60,7 +60,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 	if tall {
 		h = 2
 	}
-	marked := m.seenShown()
+	marked, sp := m.seenShown(), m.spaces()
 	off := 0
 	return uniformView(len(sd.Files), h, &off, fv.cur, room, w-1, true, func(i int) []string {
 		f := sd.Files[i]
@@ -72,7 +72,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		if f.Binary {
 			stats = tBinary.In(m.lang)
 		}
-		if s := m.spaceMark(i); s != "" {
+		if s := m.spaceMark(sp, i); s != "" {
 			stats += "  " + s
 		}
 		unresolved := ""

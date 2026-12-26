@@ -30,7 +30,7 @@
 - [x] 2.3 `internal/app/diff_space.go` (新): `DiffSpaces(ctx, viewer, DiffSpacesInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
 - [x] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
 - [x] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
-- [x] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`key_table.go`・`help_text.go`
+- [x] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`help_screens_text.go`
 - [x] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
 - [x] 2.8 テスト: design-space.md 6 章
 - [x] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版

@@ -33,7 +33,9 @@ type spaceState struct {
 	say  bool // how many are hidden is to be said once they are read
 	got  map[string]*readmodel.DiffSpaces
 	busy string // the key being read
-	bad  string // the key whose diff is another by now: not asked for again
+	// held: read while a range was being picked or a text was being typed. Nothing is hidden
+	// until that ends (spacesDue), so that the lines picked stay those picked.
+	held bool
 	// open are the hunks opened though nothing but spaces changed in them; gen counts them,
 	// so that the rows are made again.
 	open map[spaceHunk]bool
@@ -73,7 +75,7 @@ func (m *Model) spacesOn() bool { return m.dview.space.on && m.dview.fromSend ==
 
 // spaces is what is hidden on the diff on the screen (nil: nothing is, or it is not read).
 func (m *Model) spaces() *readmodel.DiffSpaces {
-	if !m.spacesOn() {
+	if !m.spacesOn() || m.dview.space.held {
 		return nil
 	}
 	sp := m.dview.space.got[m.spaceKey()]
@@ -94,8 +96,7 @@ func (m *Model) fileSpaces(i int) *readmodel.FileSpaces {
 
 // spacesReading reports whether what w hides is still being told.
 func (m *Model) spacesReading() bool {
-	s := &m.dview.space
-	return m.spacesOn() && m.spaceKey() != "" && m.spaces() == nil && s.bad != m.spaceKey()
+	return m.spacesOn() && m.spaceKey() != "" && m.spaces() == nil
 }
 
 // hidesLines reports whether a line of the diff on the screen, of any of its files, is not on
@@ -125,7 +126,7 @@ func (m *Model) toggleSpaces() tea.Cmd {
 		return nil
 	}
 	s.on = !s.on
-	s.say, s.bad = s.on, ""
+	s.say = s.on
 	switch {
 	case !s.on:
 		m.setStatus(tSpaceOff.In(m.lang))
@@ -140,12 +141,13 @@ func (m *Model) toggleSpaces() tea.Cmd {
 
 // spaceCmd starts the read of what w hides on the diff on the screen, once a diff.
 func (m *Model) spaceCmd() tea.Cmd {
+	m.spacesDue()
 	q, s := m.opt.Query, &m.dview.space
 	if q == nil || !m.spacesOn() || !onTop[*diffView](m) && !onTop[*filesView](m) {
 		return nil
 	}
 	key := m.spaceKey()
-	if key == "" || s.got[key] != nil || s.busy == key || s.bad == key {
+	if key == "" || s.got[key] != nil || s.busy == key {
 		return nil
 	}
 	s.busy = key
@@ -174,7 +176,12 @@ func (m *Model) gotSpaces(msg spaceMsg) tea.Cmd {
 	case !ok:
 		return nil // (spaceCmd reads those of the diff there is)
 	case errors.Is(read.err, app.ErrChanged), read.err == nil && len(read.spaces.Files) != len(m.shown().Files):
-		s.bad = key
+		// Off, not asked for again by itself: read again, the diff may be the same one.
+		if !s.on {
+			return nil
+		}
+		s.on = false
+		m.setStatus(tSpaceChanged.In(m.lang))
 		return m.reload()
 	case read.err != nil:
 		if s.on {
@@ -187,11 +194,36 @@ func (m *Model) gotSpaces(msg spaceMsg) tea.Cmd {
 		s.got, s.open = map[string]*readmodel.DiffSpaces{}, nil
 	}
 	s.got[key] = &read.spaces
+	if s.held = m.spacesWait(); s.held {
+		return nil
+	}
 	if s.on && s.say {
 		m.saySpaces()
 	}
 	m.dview.spacesMoved(m)
 	return nil
+}
+
+// spacesWait reports whether a range is being picked or a text typed: what is hidden does
+// not change under them.
+func (m *Model) spacesWait() bool { return m.dview.anchor >= 0 || m.input != nil }
+
+// spacesDue hides what was read under a range or a text (spaceState.held) once it ended. What
+// the end of it said stays said.
+func (m *Model) spacesDue() {
+	s := &m.dview.space
+	if !s.held || m.spacesWait() {
+		return
+	}
+	s.held = false
+	if s.on && s.say {
+		said, isErr := m.status, m.isErr
+		m.saySpaces()
+		if said != "" && said != tSpaceReading.In(m.lang) {
+			m.status, m.isErr = said, isErr
+		}
+	}
+	m.dview.spacesMoved(m)
 }
 
 // saySpaces says how much w hid; with nothing to hide and nothing to say of it on the
@@ -213,9 +245,9 @@ func (m *Model) saySpaces() {
 	}
 	switch {
 	case sp.Hidden > 0 && m.width < seenAllWide:
-		m.setStatus(tSpaceHidShort.F(l, here, sp.Hidden))
+		m.setStatus(tSpaceHidShort.F(l, here, sp.Hidden, stDim.Render(tSpaceBackShort.In(l))))
 	case sp.Hidden > 0:
-		m.setStatus(tSpaceHid.F(l, here, sp.Hidden))
+		m.setStatus(tSpaceHid.F(l, here, sp.Hidden, stDim.Render(tSpaceBack.In(l))))
 	case kept > 0:
 		m.setStatus(tSpaceOnlyKept.F(l, kept))
 	case large:
@@ -417,19 +449,20 @@ func (k *rowMaker) spaceNotes() []row {
 	return rows
 }
 
-// shownCount is how many rows the lines of f, the file on the screen, take: a pair hidden
-// takes one, a hunk of spaces alone one in all.
-func (m *Model) shownCount(f *readmodel.DiffFile) int {
-	n := lineCount(f)
-	sp := m.fileSpaces(m.dview.file)
-	if sp == nil {
+// shownCount is how many rows the lines of the file take: a pair hidden takes one, a hunk
+// folded one in all.
+func (k *rowMaker) shownCount(lt *lineThreads) int {
+	n := lineCount(k.f)
+	if n <= largeLines || k.m.fileSpaces(k.d.file) == nil {
 		return n
 	}
-	for hi, h := range f.Hunks {
-		if hi < len(sp.Hunks) && sp.Hunks[hi].Only {
-			n -= len(h.Lines) - 1
-		} else if hi < len(sp.Hunks) {
-			n -= len(sp.Hunks[hi].Pairs)
+	n = 0
+	pointed := k.m.pointedHere()
+	for hi, h := range k.f.Hunks {
+		if lines := k.m.hunkLines(k.d.file, hi, h); k.foldsHunk(hi, lines, lt, pointed) {
+			n++
+		} else {
+			n += len(lines)
 		}
 	}
 	return n
@@ -489,6 +522,7 @@ func (d *diffView) openHunk(m *Model, hi int) {
 	}
 	d.space.open[at] = true
 	d.space.gen++
+	d.openLarge(m) // (asked for: not folded again for its size)
 	d.build(m)
 }
 
@@ -527,9 +561,9 @@ func (m *Model) spaceTitle() string {
 	case f == nil || f.Hidden == 0:
 		return ""
 	case m.width < navWide:
-		return tSep.In(l) + tSpaceTitleShort.F(l, f.Hidden)
+		return tSep.In(l) + stWarn.Render(tSpaceTitleShort.F(l, f.Hidden))
 	}
-	return tSep.In(l) + tSpaceTitle.N(l, f.Hidden, f.Hidden)
+	return tSep.In(l) + stWarn.Render(tSpaceTitle.N(l, f.Hidden, f.Hidden))
 }
 
 // fitSpaceTitle is the title of the diff's panel in w cells with space (spaceTitle) at its
@@ -567,8 +601,8 @@ func (m *Model) fitSpaceTitle(f *readmodel.DiffFile, space string, w int) string
 
 // withSpaceMark is marks, those of file i in the file tree, with spaceMark before them when
 // it fits in room cells.
-func (m *Model) withSpaceMark(i int, marks string, room int) string {
-	s := m.spaceMark(i)
+func (m *Model) withSpaceMark(sp *readmodel.DiffSpaces, i int, marks string, room int) string {
+	s := m.spaceMark(sp, i)
 	if s == "" {
 		return marks
 	}
@@ -667,9 +701,9 @@ func (d *diffView) openIn(m *Model, from, to int) {
 }
 
 // spaceMark is said of file i in the lists of files, when nothing but spaces changed in it
-// and they are hidden.
-func (m *Model) spaceMark(i int) string {
-	if f := m.fileSpaces(i); f != nil && f.Only {
+// and they are hidden (sp: m.spaces, read once for all the files).
+func (m *Model) spaceMark(sp *readmodel.DiffSpaces, i int) string {
+	if sp != nil && sp.Files[i].Only {
 		return tSpaceFile.In(m.lang)
 	}
 	return ""
@@ -679,8 +713,11 @@ var (
 	tKeySpaceBack = i18n.New("w 空白を戻す", "w show spaces")
 	tKeySpaceOpen = i18n.New("enter 開く", "enter open")
 
-	tSpaceHid        = i18n.New("空白だけの変更を隠しました ・ このファイル %d 行 ・ 全体 %d 行 (もう一度 w で戻す)", "changes of spaces hidden · lines: %d in this file, %d in all (w again shows them)")
-	tSpaceHidShort   = i18n.New("空白を隠しました ・ ここ %d 行 ・ 全体 %d 行 (w で戻す)", "spaces hidden · lines: %d here, %d in all (w shows)")
+	tSpaceHid        = i18n.New("空白だけの変更を隠しました ・ このファイル %d 行 ・ 全体 %d 行 %s", "changes of spaces hidden · lines: %d in this file, %d in all %s")
+	tSpaceBack       = i18n.New("(もう一度 w で戻す)", "(w again shows them)")
+	tSpaceHidShort   = i18n.New("空白を隠しました ・ ここ %d 行 ・ 全体 %d 行 %s", "spaces hidden · lines: %d here, %d in all %s")
+	tSpaceBackShort  = i18n.New("(w で戻す)", "(w shows)")
+	tSpaceChanged    = i18n.New("差分が変わりました。空白は隠していません (w でもう一度)", "the diff changed; no spaces are hidden (w tries again)")
 	tSpaceOff        = i18n.New("空白だけの変更も全部出しました", "changes of spaces are shown again")
 	tSpaceNone       = i18n.New("空白だけの変更はありません", "no line changed in spaces only")
 	tSpaceOnlyKept   = i18n.New("隠した行はありません ・ 空白に意味があるかもしれない %d 行はそのままです", "nothing hidden · lines left whose spaces may matter: %d")

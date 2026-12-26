@@ -566,7 +566,9 @@ func (m *Model) stackDiffWant(p *navPlace, dir int, x *readmodel.StackLayer) {
 		p.stackLine = n
 		return
 	}
-	p.stackLine = m.baseLine(f.Path, n)
+	if p.stackLine = m.baseLine(f.Path, n); !m.inRange() && isPair(r.line) {
+		p.stackLine = r.line.Old // (w: the row is the line removed too)
+	}
 }
 
 // stackLanding puts the cursor where J or K asked for (p, on file number file of the

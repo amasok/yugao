@@ -170,9 +170,9 @@ func TestDiffSpacesHidden(t *testing.T) {
 	}
 	seenKeys(m, "w")
 	wantKinds(t, "hidden", m, spaceHidden)
-	wantStatus(t, m, "空白だけの変更を隠しました ・ このファイル 4 行 ・ 全体 5 行 (もう一度 w で戻す)")
 	scr := screenOf(m)
-	wantOnScreen(t, scr, "upload.go (1/4) ・ 空白だけの 4 行を隠し中", "⋯ 45〜46 行目は空白だけの変更 (2 行) ・ enter で開く", "w 空白を戻す")
+	wantOnScreen(t, scr, "空白だけの変更を隠しました ・ このファイル 4 行 ・ 全体 5 行 (もう一度 w で戻す)",
+		"upload.go (1/4) ・ 空白だけの 4 行を隠し中", "⋯ 45〜46 行目は空白だけの変更 (2 行) ・ enter で開く", "w 空白を戻す")
 	if strings.Contains(scr, "@@ -42") {
 		t.Errorf("a hunk folded has its heading:\n%s", scr)
 	}
@@ -459,11 +459,106 @@ func TestDiffSpacesLate(t *testing.T) {
 	m, _, c = seenModel(120, 40, spaceFiles())
 	c.spaceErr = app.ErrChanged
 	seenKeys(m, "w")
-	if c.spaceReads != 1 || m.isErr || m.hidesLines() {
+	if c.spaceReads != 1 || m.isErr || m.hidesLines() || m.dview.space.on {
 		t.Errorf("changed: %d reads, %q", c.spaceReads, m.status)
 	}
+	wantStatus(t, m, "差分が変わりました。空白は隠していません (w でもう一度)")
 	wantKinds(t, "changed", m, spaceShown)
+	c.spaceErr = nil
+	seenKeys(m, "w")
+	wantKinds(t, "asked for again", m, spaceHidden)
 	_ = q
+}
+
+// What is read while a range is being picked or a comment typed hides nothing until that
+// ends: the lines picked stay those picked, and the push is not seen meanwhile.
+func TestDiffSpacesReadUnderARange(t *testing.T) {
+	t.Parallel()
+	late := func(t *testing.T) (*Model, func()) {
+		m, _, _ := seenModel(120, 40, spaceFiles())
+		cursorOnLine(t, m, 18, true)
+		m.Update(keyMsg("w"))
+		m.dview.space.busy = ""
+		read := m.spaceCmd()
+		return m, func() { m.Update(read()) }
+	}
+	m, arrive := late(t)
+	seenKeys(m, "V", "j")
+	from, to := m.dview.anchor, m.dview.cursor
+	arrive()
+	wantKinds(t, "in the range", m, spaceShown)
+	if m.dview.anchor != from || m.dview.cursor != to || m.dview.rows[from].line.Kind != "del" || !m.hidesLines() {
+		t.Errorf("the range moved: %d to %d, was %d to %d", m.dview.anchor, m.dview.cursor, from, to)
+	}
+	seenKeys(m, "esc")
+	wantKinds(t, "the range ended", m, spaceHidden)
+	if m.dview.space.held || m.dview.rows[m.dview.cursor].line.Old != 19 {
+		t.Errorf("on %+v", m.dview.rows[m.dview.cursor].line)
+	}
+
+	m, arrive = late(t)
+	seenKeys(m, "c")
+	if m.input == nil {
+		t.Fatal("no comment being typed")
+	}
+	arrive()
+	wantKinds(t, "typing", m, spaceShown)
+	seenKeys(m, "esc")
+	wantKinds(t, "typed", m, spaceHidden)
+}
+
+// What says that lines are hidden is in the warning colour, how to show them again dim.
+func TestDiffSpacesColours(t *testing.T) {
+	t.Parallel()
+	for w, title := range map[int]string{80: tSpaceTitleShort.F(i18n.Ja, 4), 120: tSpaceTitle.N(i18n.Ja, 4, 4)} {
+		m, _, _ := seenModel(w, 30, spaceFiles())
+		seenKeys(m, "w")
+		inks := inkRuns(strings.Split(m.View().Content, "\n")[2])
+		if !slices.ContainsFunc(inks, func(r inkRun) bool { return r.text == title && r.ink == darkPalette.Warn }) {
+			t.Errorf("width %d: %q is not in the warning colour: %+v", w, title, inks)
+		}
+		if !strings.Contains(m.status, stDim.Render(tSpaceBack.In(i18n.Ja))) && !strings.Contains(m.status, stDim.Render(tSpaceBackShort.In(i18n.Ja))) {
+			t.Errorf("width %d: %q", w, m.status)
+		}
+		if got := (&filesView{}).title(m); !strings.Contains(got, stWarn.Render("空白を隠し中")) {
+			t.Errorf("the files' title: %q", got)
+		}
+	}
+}
+
+// J on a row of both sides goes to the lower layer's line, the number the row has first.
+func TestDiffSpacesLowerLayer(t *testing.T) {
+	t.Parallel()
+	m, _ := diffStackModel(t, 120, ovStackOpt{})
+	d := *m.diff
+	d.Files = slices.Clone(d.Files)
+	d.Files[0].Hunks = []readmodel.DiffHunk{spaceHunkOf(5, 5, " x", "-a", "-b", "-c", "+n", "+\ta", "+\tb", "+\tc")}
+	m.diff = &d
+	spacesHidden(m)
+	m.dview.build(m)
+	cursorOnLine(t, m, 8, false)
+	if l := m.dview.rows[m.dview.cursor].line; l.Old != 7 {
+		t.Fatalf("on %+v", l)
+	}
+	p := navPlace{}
+	m.stackDiffWant(&p, -1, &m.ov.Stack.Layers[0])
+	if p.stackLine != 7 || p.stackFromLine != 8 {
+		t.Errorf("goes to line %d from %d", p.stackLine, p.stackFromLine)
+	}
+}
+
+// p on a hunk folded shows the preview at its lines.
+func TestDiffSpacesPreview(t *testing.T) {
+	t.Parallel()
+	m, _, _ := seenModel(120, 40, []readmodel.DiffFile{spaceFile("a.md", spaceHunkOf(1, 1, "-x", "+y"), spaceHunkOf(30, 30, "-a\r", "+a"))})
+	seenKeys(m, "w", "G")
+	if r := m.dview.rows[m.dview.cursor]; r.kind != rowSpace {
+		t.Fatalf("on %+v", r)
+	}
+	m.Update(keyMsg("p"))
+	if !onTop[*previewView](m) || m.pview.wantLine != 30 {
+		t.Errorf("%T at line %d", m.top(), m.pview.wantLine)
+	}
 }
 
 // The push is not recorded as seen while w hides a line of any file, on the file on the
@@ -725,4 +820,22 @@ func TestDiffSpacesOfABigFile(t *testing.T) {
 	}
 	seenKeys(m, "w")
 	wantKinds(t, "hidden", m, "f")
+
+	// With a line that keeps its hunk from being folded, it is as big as it was.
+	hunk := spaceHunkOf(1, 1, append(lines, lines...)...)
+	m, _, _ = seenModel(120, 40, []readmodel.DiffFile{spaceFile("a.go", hunk)})
+	seenKeys(m, "w")
+	wantKinds(t, "folded", m, "f")
+	m.dview.search.term = "l4999"
+	m.dview.build(m)
+	if len(m.dview.rows) != 1 || m.dview.rows[0].kind != rowLarge {
+		t.Errorf("%d rows of a big file", len(m.dview.rows))
+	}
+	m.dview.search.term = ""
+	m.dview.build(m)
+	m.dview.cursor = 0
+	seenKeys(m, "enter")
+	if len(m.dview.rows) < 2*largeLines {
+		t.Errorf("enter shows %d rows", len(m.dview.rows))
+	}
 }
