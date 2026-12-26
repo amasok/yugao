@@ -105,7 +105,7 @@ var (
 	tMergedUnfinished = i18n.New("PR は merge されました。終わっていない送り出しを捨てると閉じます", "the pull request was merged; discarding the unfinished operations closes it")
 	tNoOpenPR         = i18n.New("開いた PR がありません", "there is no open pull request")
 	tLinkedElsewhere  = i18n.New("この PR はほかの変更とつながっています", "this pull request is connected to another change")
-	tLinkBlocked      = i18n.New("取り込みの確認を開けません: %s", "cannot open the link's confirmation: %s")
+	tLinkBlocked      = i18n.New("取り込みの確認を開けません: %s", "cannot open the proposal to connect the PR: %s")
 	tLinkItem         = i18n.New("PR #%d をつなぐ", "Connect PR #%d")
 	tArtifactByName   = i18n.New("artifact を付ける確かめは、artifacts の画面で案ごとに開きます", "an artifact is confirmed a proposal at a time, from the artifacts screen")
 	tArtifactItem     = i18n.NewN("artifact の案 %d 件", "%d artifact proposed", "%d artifacts proposed")

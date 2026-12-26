@@ -10,7 +10,7 @@ var (
 	tArtKeysName  = i18n.New("artifact", "artifact")
 
 	tArtsDoesMove   = i18n.New("選ぶ", "choose")
-	tArtsDoesOpen   = i18n.New("本文を開く (付ける案の上では、GitHub を読んで、承認して送る確認を開く)", "open its body (on a proposal: read GitHub and open the confirmation that approves and sends it)")
+	tArtsDoesOpen   = i18n.New("本文を開く (付ける案の上では、「送るもの」をその行で開く)", "open its body (on a proposal: open what to send on its row)")
 	tArtDoesHand    = i18n.New("ほかの人の artifact を agent に渡す / 渡すのをやめる (渡したものだけが agent に見える)", "hand another person's artifact to the agent / take it back (the agent sees only those handed)")
 	tArtDoesBrowser = i18n.New("PR を GitHub (ブラウザ) で開く", "open the pull request on GitHub (browser)")
 	tArtDoesScroll  = i18n.New("スクロール", "scroll")

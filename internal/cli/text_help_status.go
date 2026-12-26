@@ -34,7 +34,7 @@ GitHub のリポジトリがまだ手元に clone されていないとき "miss
 キーは無視する)。
 
 --reviews は、あなたがレビューを頼まれた PR、ほかの人の開いた PR、閉じていない yugao の
-変更にまだ結ばれていないあなたの開いた PR を足します。対象は GitHub の owner/name を
+変更にまだつながっていないあなたの開いた PR を足します。対象は GitHub の owner/name を
 登録したリポジトリだけです (.git/config の remote ではない。リポジトリの外では 1 回の
 読みで重ならない 100 リポジトリまで。GitHub の問い合わせが 1 回の読みで 30 までになる
 よう、最後の持ち主から切り、残りを more_repos に数える)。GitHub を読むだけで
@@ -58,7 +58,7 @@ repos.toml か folders.toml) で決めた場所の下の、登録したリポジ
 ブランチにまだ yugao の変更がないものです。worktree と store の小さなファイルを読むだけで、
 git を動かさず、GitHub に問い合わせません。リポジトリ (かその worktree) の中では
 そのリポジトリのもの、フォルダでは登録したすべてのものです。--reviews と一緒なら、
-reviews.mine の結ばれていない PR に合う予定のブランチは、mine[].worktree に移ります。
+reviews.mine のつながっていない PR に合う予定のブランチは、mine[].worktree に移ります。
 --json ではキー "planned": {state (ok・unavailable)・reason・rows: [{repo, branch,
 worktree}]・more・notes: [{repo, excluded, no_branch, more, text}]} です。worktree は
 リポジトリからの相対です。そのレビューは yugao review start --head <branch> で始めます。
@@ -99,7 +99,7 @@ has not been cloned locally yet. While schema_version stays 1, no key is removed
 renamed and no meaning changes; keys may be added (ignore the ones you do not know).
 
 --reviews adds the pull requests asked of you, the other people's open ones, and your
-open pull requests not yet linked to an unclosed yugao change of the repositories
+open pull requests not yet connected to an unclosed yugao change of the repositories
 registered with a GitHub owner/name (only those: not the remote of .git/config; up to
 100 unique repositories per read outside a repository, the owners that come last cut
 so that a read takes at most 30 GitHub queries, with more_repos counting the rest). It only reads GitHub (gh auth token), at most once a minute for the same scope
@@ -124,7 +124,7 @@ cross-repo view (or yugao repos set-worktrees, in repos.toml or folders.toml), o
 registered repositories whose branch has no yugao change yet. It reads only small files
 of the worktrees and the stores, runs no git and does not ask GitHub; inside a
 repository (or one of its worktrees) the repository's own, in a folder every registered
-one. With --reviews, a planned branch matching an unlinked PR in reviews.mine is moved
+one. With --reviews, a planned branch matching a PR not connected yet in reviews.mine is moved
 into mine[].worktree. With --json it is the key "planned": {state (ok, unavailable),
 reason, rows: [{repo, branch, worktree}], more, notes: [{repo, excluded, no_branch,
 more, text}]}; worktree is relative to the repository. A review of one is started with
@@ -140,7 +140,7 @@ author, before} is added; repos, totals, reviews (counts and more) and planned a
 of what passes, before cutting to their bounds, and filter.before: {direct, team, none,
 mine} counts the reviews' rows read before filtering.`)
 	hfStatusJSON     = i18n.New("状態を JSON で出す (MCP の道具 get_status と同じ形)", "print the status as JSON (the same shape as the MCP tool get_status)")
-	hfStatusReviews  = i18n.New("あなたがレビューを頼まれた PR、ほかの人の開いた PR、結ばれていないあなたの開いた PR も GitHub から読む (読むだけ。1 分に 1 回)", "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
+	hfStatusReviews  = i18n.New("あなたがレビューを頼まれた PR、ほかの人の開いた PR、まだつながっていないあなたの開いた PR も GitHub から読む (読むだけ。1 分に 1 回)", "also read the pull requests asked of you, the other people's open ones, and your open PRs not connected yet, from GitHub (read only, once a minute)")
 	hfStatusPlanned  = i18n.New("PR 予定のブランチも読む: 登録したリポジトリの、yugao の変更がまだない worktree (読むだけ。GitHub なし)", "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
 	hfStatusWatchers = i18n.New("このリポジトリを待っている agent (agent wait・review wait・wait_for_request など) も出す (読むだけ。表示のためだけの記録)", "also show the agents waiting on the repositories (agent wait, review wait, wait_for_request and the like; read only, a record for display only)")
 	hfStatusRepo     = i18n.New("この登録の鍵か紛れのない名前の、登録したリポジトリだけを出す (フォルダでだけ。読むのは付けないときと同じ)", "show only the registered repository of this registration key or unambiguous name (in a folder only; read as without it)")
