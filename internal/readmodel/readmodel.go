@@ -529,6 +529,9 @@ type ChangeDetail struct {
 	// (propose_reviewers): nothing is sent until the user approves them on a confirmation
 	// screen. Names stored not of their form are left out.
 	ProposedReviewers []string `json:"proposed_reviewers"`
+	// ProposedStack is the agent's proposal of what becomes of GitHub's stack when the pull
+	// request is made (one's own change before it; left out when there is none).
+	ProposedStack *ProposedStack `json:"proposed_stack,omitempty"`
 	// Rounds are the rounds of one's own pull request that were sent, the first first
 	// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 6.3).
 	Rounds []Round `json:"rounds,omitempty"`

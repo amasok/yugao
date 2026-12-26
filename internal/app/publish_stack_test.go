@@ -3,11 +3,13 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // What is under a layer is followed to the trunk, past the layer it branches off and past
@@ -94,11 +96,23 @@ func TestStackFirst(t *testing.T) {
 	}
 	plain := outbox.Op{ApprovalKind: outbox.ApprovalPublish, Kind: outbox.KindCreatePR}
 	with := func(n int) []readmodel.PublishWith { return make([]readmodel.PublishWith, n) }
+	advice := func(choice, why string) readmodel.StackAdvice {
+		return readmodel.StackAdvice{Choice: choice, Why: termsafe.TextOf(why)}
+	}
 	for name, tc := range map[string]struct {
 		st    readmodel.PublishStack
 		stuck []outbox.Op
 		want  bool
 	}{
+		// An agent's proposal that fits is asked before the table, after the user's choice.
+		"a new one, proposed":               {st: readmodel.PublishStack{With: with(1), Advice: advice("new", "")}, want: true},
+		"a new one, proposed but moved":     {st: readmodel.PublishStack{With: with(1), Advice: advice("new", "moved")}},
+		"on the top, proposed none":         {st: readmodel.PublishStack{AddTo: 9, With: with(1), Advice: advice("none", "")}},
+		"on the top, none that is moved":    {st: readmodel.PublishStack{AddTo: 9, With: with(1), Advice: advice("none", "moved")}, want: true},
+		"proposed new, stopped without":     {st: readmodel.PublishStack{With: with(1), Advice: advice("new", "")}, stuck: []outbox.Op{stopped(false)}},
+		"proposed new, stopped as one":      {st: readmodel.PublishStack{With: with(1), Advice: advice("new", "")}, stuck: []outbox.Op{plain}},
+		"proposed none, stopped in a stack": {st: readmodel.PublishStack{AddTo: 9, With: with(1), Advice: advice("none", "")}, stuck: []outbox.Op{stopped(true)}, want: true},
+
 		"on the top":                      {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, want: true},
 		"on one further down":             {st: readmodel.PublishStack{AddTo: 9, With: with(2)}},
 		"a new one":                       {st: readmodel.PublishStack{With: with(1)}},
@@ -108,8 +122,12 @@ func TestStackFirst(t *testing.T) {
 		"the last that stopped is asked":  {st: readmodel.PublishStack{With: with(1)}, stuck: []outbox.Op{plain, stopped(true)}, want: true},
 		"one stopped of another's layers": {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, stuck: []outbox.Op{{PublishStack: &outbox.PublishStackPayload{}}}, want: true},
 	} {
-		if got := stackFirst(tc.st, "chg_a", tc.stuck); got != tc.want {
+		got, chosen := stackFirst(tc.st, "chg_a", tc.stuck)
+		if got != tc.want {
 			t.Errorf("%s: %v", name, got)
+		}
+		if want := len(tc.stuck) > 0 && !strings.HasPrefix(name, "one stopped"); chosen != want {
+			t.Errorf("%s: the user's choice = %v", name, chosen)
 		}
 	}
 }

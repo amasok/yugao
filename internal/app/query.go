@@ -520,6 +520,9 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if d.ProposedReviewers, err = proposedNames(tx, c.ID); err != nil {
 			return err
 		}
+		if d.ProposedStack, err = proposedStack(tx, c); err != nil {
+			return err
+		}
 		if d.PR, err = prState(tx, v); err == nil && d.PR != nil {
 			d.PR.SendMode = sendModeOf(q.sendMode)
 			if c.IsTheirs() {
@@ -575,7 +578,11 @@ func (q *Query) Describe(ctx context.Context, viewer actor.Actor, changeRef stri
 	c := v.change
 	out := readmodel.DescribeResult{Change: v.summary(viewer)}
 	if c.IsTheirs() || c.State != review.StatePublished {
-		return out, nil
+		err = q.store.View(ctx, func(tx ReadTx) error {
+			out.ProposedStack, err = proposedStack(tx, c)
+			return err
+		})
+		return out, err
 	}
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		snap, _, err := tx.PRSnapshot(c.ID)

@@ -30,6 +30,19 @@ func TestWriteDescribed(t *testing.T) {
 			t.Errorf("out = %q", out)
 		}
 	}
+	// --stack: what is proposed, on what, and that nothing is sent; nothing of the base's
+	// control characters.
+	for c, want := range map[string]i18n.Text{"add": tStackPutAdd, "new": tStackPutNew, "none": tStackPutNone, "": tStackCleared} {
+		var b bytes.Buffer
+		p := &readmodel.ProposedStack{Choice: c, Base: termsafe.TextOf("feat/\x1b[2Jx")}
+		text := want.F(i18n.En, p.Base) + "\n" + tStackPutNext.In(i18n.En) + "\n"
+		if c == "" {
+			p, text = nil, want.In(i18n.En)+"\n"
+		}
+		if writeStackProposed(&b, i18n.En, p); b.String() != text || strings.ContainsRune(b.String(), 0x1b) {
+			t.Errorf("%q: %q", c, b.String())
+		}
+	}
 	var b bytes.Buffer
 	writeDescribed(&b, i18n.En, readmodel.DescribeResult{Change: ch}, true)
 	if !strings.Contains(b.String(), tEditDiscarded.In(i18n.En)) {

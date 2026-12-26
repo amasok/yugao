@@ -15,7 +15,7 @@ CLI には、利用者の設定 `[open] command` のコマンド (TUI の概要�
 | `yugao review start` | ブランチのレビューを始める (head の既定は今のブランチ、`--title`・`--body`)。`--json` の `base_candidates` は、base にできる近いブランチ (下の「review base」)。`--pr` (ほかの人の PR) は「GitHub から取ってくるのは TUI か MCP で」で断る (CLI は sandbox で動き、GitHub に届かない) |
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
-| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」)。題・本文に未解決のスレッドがある間は断る (そのスレッドに書き換え案を置く) |
+| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--stack add\|new\|none\|clear] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」)。題・本文に未解決のスレッドがある間は断る (そのスレッドに書き換え案を置く)。PR を出す前は、`--stack` で GitHub の stack の案も置ける (下の「[review describe --stack](#review-describe---stack-pr-を出す前)」) |
 | `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は「送るもの」(TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は、ユーザーが自分の設定 ([`approve_proposal`](tui.md#エージェントの承認の案を初めの値にする-approve_proposal)) で許したときだけ初めの値になる。どちらでも承認するのはユーザー。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の「送るもの」(`S`) で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review restack [<change>]` | PR の重なりで積み直しが要るときに、わけ・積み直す段・打つコマンド (`git fetch`・`git rebase`。`git push` は行の先頭の `#` で止めてある) を出す。読むだけで、yugao は rebase も push もしない (下の「stack」の `restack`) |
@@ -24,6 +24,20 @@ CLI には、利用者の設定 `[open] command` のコマンド (TUI の概要�
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のとき。スレッドの全部に答えて番が自動で戻ったあとも 1 回だけ受け、そのラウンドのまとめにする。そのあいだに次の指摘が渡されていれば、前のラウンドのまとめとして受け、番はエージェントのまま) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ。待っている間にユーザーが agent に頼むと `status: "request"` で終わる (終了コード 0。`--json` の `requests` は待っている頼みごとの数) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。エージェントは動かさない (下の「review ask」) |
+
+### review describe --stack (PR を出す前)
+
+PR を出す前の自分の変更に、GitHub の stack をどうするかの**案**を置きます。先に `yugao review base --set <下のブランチ>` で積む先を決めます。
+
+```sh
+yugao review base feat/b --set feat/a
+yugao review describe feat/b --stack new
+```
+
+- 値は `add` (下の PR が入っている stack に足す)・`new` (下の PR と新しい stack を作る)・`none` (stack にしない)・`clear` (案を消す) の 4 つです。
+- GitHub には何も送りません。ユーザーが承認する画面の初めのチェックになるだけで、決めるのはユーザーです。
+- `--title`・`--body` と一緒に使うと、全部書くか、全部断るかです。`--discard` とは一緒に使えません (終了コード 2)。
+- 今の案は、`review show --json` と `review describe --json` の `proposed_stack` です。断るときと、案が使われないときは MCP と同じです ([mcp.md](mcp.md#積む先と-stack-の案))。
 
 ### review describe (PR を出したあと)
 
@@ -34,7 +48,7 @@ PR を出した自分の変更では、`review describe` は GitHub の題と本
 ユーザーが TUI の E か yugao web で承認すると送られます。
 ```
 
-- 渡した欄だけを置き換えます。GitHub と同じに戻った欄は案から外れます。`--discard` で案を消します (`--title`・`--body` と一緒には使えず、終了コード 2)。
+- 渡した欄だけを置き換えます。GitHub と同じに戻った欄は案から外れます。`--discard` で案を消します (`--title`・`--body`・`--stack` と一緒には使えず、終了コード 2)。
 - ユーザーが TUI で書いた案は、置き換えることも消すこともできません。ほかの人の PR の変更では断ります (終了コード 1)。
 - `review show --json` の `commits[]` は `oid`・`subject`・`at` (コミットした時刻。committer の時刻を UTC で。読めないとき・今より先の時刻のときは欄がありません) です。
 - `review show --json` の `pr` に、GitHub の `title`・`body` (yugao の印を除いた形)・`markers`・`read_at`・`external`・`body_truncated`、上に `pr_edit` (今の案) が出ます。

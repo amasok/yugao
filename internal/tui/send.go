@@ -174,6 +174,7 @@ type sendStamp struct {
 	head, github, text         string
 	suggested                  int
 	draft                      bool
+	stack                      string // the agent's proposal of the stack
 }
 
 func sendStampOf(ov *readmodel.Overview) sendStamp {
@@ -181,6 +182,9 @@ func sendStampOf(ov *readmodel.Overview) sendStamp {
 		text: ov.TextBase, suggested: ov.Suggested}
 	if ov.PR != nil {
 		s.github, s.draft = ov.PR.GitHubHeadOID, ov.PR.IsDraft
+	}
+	if p := ov.StackAsk; p != nil {
+		s.stack = p.Choice + " " + p.At.Format(time.RFC3339Nano)
 	}
 	return s
 }

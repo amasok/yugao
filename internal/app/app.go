@@ -183,6 +183,10 @@ type ReadTx interface {
 	// of another person's pull request (#168): only the screen's first choice. A row not of
 	// a proposal's form is none.
 	ReviewProposal(changeID review.ChangeID) (review.ReviewProposal, bool, error)
+	// StackProposal is an agent's proposal of what becomes of GitHub's stack when the pull
+	// request is made (#413): only what is in at first on the list of what to send. A row not
+	// of a proposal's form is none.
+	StackProposal(changeID review.ChangeID) (review.StackProposal, bool, error)
 	// SendSeen is the record that the user saw item of the change (#419, send_seen.go): not
 	// trusted, sendSeenOf checks it.
 	SendSeen(changeID review.ChangeID, item review.SendItemName) (review.SendSeen, bool, error)
@@ -367,6 +371,10 @@ type Tx interface {
 	// The review's proposal (#168): replaced when put again; deleting none is nothing.
 	PutReviewProposal(p review.ReviewProposal) error
 	DeleteReviewProposal(changeID review.ChangeID) error
+	// The stack's proposal (#413): replaced when put again; taking away none is nothing. The
+	// link of the change to a pull request (SetPublished, SetPRLink) takes it away too.
+	PutStackProposal(p review.StackProposal) error
+	ClearStackProposal(changeID review.ChangeID, now time.Time) error
 	// The record of what the user saw: one an item, replaced; deleting none is nothing.
 	PutSendSeen(s review.SendSeen) error
 	DeleteSendSeen(changeID review.ChangeID, item review.SendItemName) error

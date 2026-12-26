@@ -64,6 +64,7 @@ type pubStack struct {
 	seen   []bool                 // looked at as it is
 	sel    int
 	on     bool // they are put in a stack of GitHub's (s)
+	picked bool // on is the user's own choice, kept over any later proposal
 	// jump: the layer's lines are to be brought into view where all is one column.
 	jump bool
 }
@@ -249,7 +250,7 @@ func (ps *pubView) stackKey(m *Model, s string) tea.Cmd {
 			m.setStatus(tPubStackCannot.F(m.lang, oneLine(st.pv.Why)))
 			return nil
 		}
-		st.on = !st.on
+		st.on, st.picked = !st.on, true
 	case "e":
 		if ps.rereading() {
 			m.setStatus(tBodyReading.In(m.lang))
@@ -436,6 +437,9 @@ func (ps *pubView) stackLeft(l i18n.Lang, w int) []string {
 	}
 	if st.pv.CanStack {
 		out = append(out, wrap(stDim.Render(tPubStackOff.In(l)), "     ", w)...)
+		if asked := stackAsked(l, st.pv.Advice); asked != "" {
+			out = append(out, wrap(stDim.Render(asked), "     ", w)...)
+		}
 	}
 
 	out = append(out, rule(tPubSends.In(l), w))

@@ -134,7 +134,7 @@ type pubKeep struct {
 	picks                   map[string]bool
 	typed                   []string
 	// Of several layers: each one's, by its change, and whether GitHub makes them a stack
-	// (when it could: hadStack).
+	// (hadStack: it could, and the user chose it with s, over the screen's own).
 	layers          map[string]*pubKeep
 	stack, hadStack bool
 }
@@ -190,7 +190,7 @@ func (ps *pubView) choices() *pubKeep {
 		}
 	}
 	if ps.st != nil {
-		k.layers, k.stack, k.hadStack = map[string]*pubKeep{}, ps.st.on, ps.st.pv.CanStack
+		k.layers, k.stack, k.hadStack = map[string]*pubKeep{}, ps.st.on, ps.st.pv.CanStack && ps.st.picked
 		for _, x := range ps.st.layers {
 			k.layers[x.pv.ChangeID] = x.choices()
 		}
@@ -292,7 +292,7 @@ func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (
 func (k *pubKeep) put(ps *pubView) {
 	if ps.st != nil {
 		if k.hadStack && ps.st.pv.CanStack {
-			ps.st.on = k.stack
+			ps.st.on, ps.st.picked = k.stack, true
 		}
 		for _, x := range ps.st.layers {
 			if of := k.layers[x.pv.ChangeID]; of != nil {

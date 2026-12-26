@@ -18,12 +18,12 @@
 
 段 1 だけが main に入った間、案は無く、初めの値は design.md 2.3 の表のまま。
 
-- [ ] 2.1 `internal/store/schema.go`: 47 番 `stack_proposals` (番号は取り込むときにリーダーが決める)。`internal/store` に読み書き (知らない値・形の違う行は「案なし」。長さの上限と termsafe)、変更が PR に結ばれるとき (`SetPublished` と、今ある PR に結ぶ道) に同じ取引で消す。`internal/domain/review` に型 `StackProposal` と検査、`internal/domain/actor/actor.go` に `OpProposeStack` (エージェントだけ・自分の変更だけ (`mineOnly`))
-- [ ] 2.2 `internal/app/review.go`: `ProposeStack` と、題・本文と一緒に 1 つの取引で書く道 (`describe`)。断る条件は design-agent.md 2.2 (`checkTalked` は題・本文を渡したときだけ。下の変更の探し方は `layersUnder` とそろえる)。`internal/app/agent.go` の面に足す。`internal/app/query.go`・`internal/readmodel/readmodel.go` に `proposed_stack`
-- [ ] 2.3 `internal/mcpserver/tools.go` の `UpdateDescriptionInput`・`updateDescription`、`text_schema.go`・`text_tools.go`、`server.go` の案内の文、`testdata/*.golden.json`。`internal/cli/review.go` の `review describe --stack`、`text_help_review.go`
-- [ ] 2.4 初めの値: `internal/app/publish_stack.go` の `prepareLayers` (前の承認の選び → 合う案 → 表の値。合うかは `stackWith` の `AddTo` と `With` の数で決める。2 段以上は `none` だけを見る)、`internal/app/send_list_scenes.go` の `listing.publish` (下が main などで段が無いときも、使えない案の選べない行を出す)・`pickScene`、`internal/readmodel/send.go` (行の `Agent`・案のわけ。`Digest` には案を入れず、足す先だけ)、`internal/tui/send_progress.go`・`send_item.go`・`send.go` (`showsList` で案も比べる)・`publish_stack.go` (2 段以上の画面の「agent の案」)
-- [ ] 2.5 テスト: 案の 3 つの値・消す・知らない値・長い値・断る条件・題と一緒のときに片方だけ書かれない・表の行を直に書き換えたとき・合わない案 (base が違う・もう stack にある・まだ無い・途中・もっと下だけが入っている・base が main)・2 段以上の画面の `none`・未解決のスレッドがあるときの `stack` だけと題も一緒・PR ができたら消える・人が外したあとに案が変わる・案だけでは何も送られない・`set_base` のあと「見ていない」に戻る・CLI と MCP が同じ形
-- [ ] 2.6 文書 `docs/mcp.md`・`docs/cli.md` (積む先は `set_base`、stack は `update_description` の `stack` という流れ)・`docs/tui.md`・`docs/guide/stacked-prs.md` と英語版
+- [x] 2.1 `internal/store/schema.go`: 47 番 `stack_proposals` (番号は取り込むときにリーダーが決める)。`internal/store` に読み書き (知らない値・形の違う行は「案なし」。長さの上限と termsafe)、変更が PR に結ばれるとき (`SetPublished` と、今ある PR に結ぶ道) に同じ取引で消す。`internal/domain/review` に型 `StackProposal` と検査、`internal/domain/actor/actor.go` に `OpProposeStack` (エージェントだけ・自分の変更だけ (`mineOnly`))
+- [x] 2.2 `internal/app/review.go`: `ProposeStack` と、題・本文と一緒に 1 つの取引で書く道 (`describe`)。断る条件は design-agent.md 2.2 (`checkTalked` は題・本文を渡したときだけ。下の変更の探し方は `layersUnder` とそろえる)。`internal/app/agent.go` の面に足す。`internal/app/query.go`・`internal/readmodel/readmodel.go` に `proposed_stack`
+- [x] 2.3 `internal/mcpserver/tools.go` の `UpdateDescriptionInput`・`updateDescription`、`text_schema.go`・`text_tools.go`、流れは道具の説明 (`update_description`・`set_base`) に書く (`server.go` の案内の文は英語が上限の 3,000 字いっぱいなので足さない)、`testdata/*.golden.json`。`internal/cli/review.go` の `review describe --stack`、`text_help_review.go`
+- [x] 2.4 初めの値: `internal/app/publish_stack.go` の `prepareLayers` (前の承認の選び → 合う案 → 表の値。合うかは `stackWith` の `AddTo` と `With` の数で決める。2 段以上は `none` だけを見る)、`internal/app/send_list_scenes.go` の `listing.publish` (下が main などで段が無いときも、使えない案の選べない行を出す)・`pickScene`、`internal/readmodel/send.go` (行の `Agent`・案のわけ。`Digest` には案を入れず、足す先だけ)、`internal/tui/send_progress.go`・`send_item.go`・`send.go` (`showsList` で案も比べる)・`publish_stack.go` (2 段以上の画面の「agent の案」)
+- [x] 2.5 テスト: 案の 3 つの値・消す・知らない値・長い値・断る条件・題と一緒のときに片方だけ書かれない・表の行を直に書き換えたとき・合わない案 (base が違う・もう stack にある・まだ無い・途中・もっと下だけが入っている・base が main)・2 段以上の画面の `none`・未解決のスレッドがあるときの `stack` だけと題も一緒・PR ができたら消える・人が外したあとに案が変わる・案だけでは何も送られない・`set_base` のあと「見ていない」に戻る・CLI と MCP が同じ形
+- [x] 2.6 文書 `docs/mcp.md`・`docs/cli.md` (積む先は `set_base`、stack は `update_description` の `stack` という流れ)・`docs/tui.md`・`docs/guide/stacked-prs.md` と英語版
 
 ## 3. ブラウザ・`approval show` (design.md 4 章の 6・6 章。小)
 

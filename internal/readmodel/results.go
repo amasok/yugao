@@ -35,6 +35,8 @@ type DescribeResult struct {
 	// form; openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章), NextAction what is next then.
 	Edit       *PREditState `json:"edit,omitempty"`
 	NextAction string       `json:"next_action,omitempty"`
+	// ProposedStack is the proposal of the stack there is now (ChangeDetail's).
+	ProposedStack *ProposedStack `json:"proposed_stack,omitempty"`
 }
 
 // EditNext is DescribeResult's next action when a proposal is put.

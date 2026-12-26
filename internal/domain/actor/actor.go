@@ -310,6 +310,11 @@ const (
 	// openspec/changes/archive/2026-12-26-diff-reading design-seen.md 5 章): the TUI's user only. It is a bookmark
 	// for reading: not OpMarkSendSeen, and no approval asks for it.
 	OpMarkFileSeen Op = "mark_file_seen"
+	// OpProposeStack puts, replaces or takes away an agent's proposal of what becomes of
+	// GitHub's stack when one's own pull request is made (#413, openspec/changes/stack-add-one
+	// design-agent.md): the agents' only. Nothing is sent: it is only whether the row of the
+	// stack is in at first, and the user approves.
+	OpProposeStack Op = "propose_stack"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -326,7 +331,7 @@ var Ops = []Op{
 	OpDiscardApproval, OpDiscardLink, OpCleanup, OpSyncPR, OpHandArtifact, OpProposeArtifact,
 	OpApproveArtifact, OpMarkSendSeen, OpApproveAll,
 	OpAutoLink, OpUnlinkPR, OpAutoFollow,
-	OpMarkFileSeen,
+	OpMarkFileSeen, OpProposeStack,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -402,6 +407,7 @@ var table = map[Op][]Kind{
 	OpUnlinkPR:          {KindUser}, // the TUI's only: the same
 	OpAutoFollow:        {KindUser}, // the TUI's only: the same
 	OpMarkFileSeen:      {KindUser}, // the TUI's only: the same
+	OpProposeStack:      {KindAgent},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -460,6 +466,7 @@ var chromeOps = map[Op]bool{
 var mineOnly = map[Op]bool{
 	OpUpdateDescription: true,
 	OpProposeReviewers:  true,
+	OpProposeStack:      true,
 	OpApprove:           true, // publishing a pull request
 	OpApproveMerge:      true,
 	OpFastForward:       true,

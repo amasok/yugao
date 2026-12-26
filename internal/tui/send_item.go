@@ -681,8 +681,13 @@ func (v *sendView) itemHead(m *Model, r readmodel.SendRow, w int, full bool) []s
 		out = append(out, stWarn.Render(cut(" "+tToSendReadList.In(l), w)))
 	}
 	if r.Why != nil && (r.Op == nil || !errors.Is(r.Why, app.ErrOnlyLeft)) {
-		out = append(out, warnLines(hang(" "+readmodel.MessageText(l, r.Why).String(), w))...)
+		why := readmodel.MessageText(l, r.Why)
+		if r.Advice.Why != "" && r.Advice.Why == why {
+			why = termsafe.TextOf(stackAsked(l, r.Advice)) // (one reason, once)
+		}
+		out = append(out, warnLines(hang(" "+why.String(), w))...)
 	}
+	out = append(out, stackAskedLines(l, r, w)...)
 	if r.Op != nil && r.Kind != readmodel.SendRowStack { // (stackBody has it whole)
 		out = append(out, opWhyLines(l, *r.Op, w)...)
 	}

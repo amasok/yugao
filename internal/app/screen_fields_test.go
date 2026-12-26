@@ -173,6 +173,7 @@ func layersFieldRows() handlings {
 			under("Stack.Under[]", "Number Head Mine")+" Stack.Trunk"),
 		rows(sent, "Stack.Stack Stack.CanStack Stack.AddTo"), // (GitHub's stack is asked before it is added to: outbox.StackingCheck)
 		rows(told("words, and a count"), "Stack.Why Stack.Size"),
+		rows(told("an agent's proposal, as shown: Stack is what the user chose"), under("Stack.Advice", "Choice Why Kept")),
 		rows(refusedWith(outbox.ErrBadPublishLayers), "Stack.With[]+"), // (one alone is added to)
 		rows(checked, "Stack.With[]-"),                                 // (the pull request below is there)
 		rows(checked, under("Stack.With[]", "Number NodeID Head")))

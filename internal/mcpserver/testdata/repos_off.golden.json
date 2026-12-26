@@ -815,12 +815,19 @@
             "type": "string"
           },
           "discard": {
-            "description": "true で、PR を出した後の書き換えの案を消す (title・body と一緒には渡せない)",
+            "description": "true で、PR を出した後の書き換えの案を消す (title・body・stack と一緒には渡せない)",
             "type": "boolean"
           },
           "lane": {
             "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
             "type": "string"
+          },
+          "stack": {
+            "description": "PR を出すときの GitHub の stack の案: add (下の PR が入っている stack に足す)・new (下の PR と新しい stack を作る)・none (stack にしない)・clear (案を消す)。PR を出す前の自分の変更だけ",
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
             "description": "新しい題 (1 行・256 字まで)",

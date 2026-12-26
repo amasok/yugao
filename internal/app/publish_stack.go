@@ -249,16 +249,22 @@ func whyStackLeft(ops []outbox.Op, other error) error {
 // request from being made: what GitHub did not tell is a Why too.
 func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st *readmodel.PublishStack, id review.ChangeID, under layersUnder, stuck []outbox.Op) (readmodel.PublishPreview, error) {
 	lo, l := under.under[0], i18n.Default()
+	ask, err := p.local().stackAsk(ctx, id, p.now())
+	if err != nil {
+		return out, err
+	}
 	if lo.Section != readmodel.StackSectionMine || lo.Number <= 0 {
-		return out, nil
+		return ask.noStack(out, *st, ""), nil
 	}
 	switch {
 	case lo.State == readmodel.StackMerged:
-		out.Warnings = append(slices.Clone(out.Warnings), termsafe.TextOf(tBelowMerged.F(l, lo.Number)))
-		return out, nil
+		why := termsafe.TextOf(tBelowMerged.F(l, lo.Number))
+		out.Warnings = append(slices.Clone(out.Warnings), why)
+		return ask.noStack(out, *st, why), nil
 	case lo.State == readmodel.StackClosed:
-		out.Warnings = append(slices.Clone(out.Warnings), termsafe.TextOf(tBelowClosed.F(l, lo.Number)))
-		return out, nil
+		why := termsafe.TextOf(tBelowClosed.F(l, lo.Number))
+		out.Warnings = append(slices.Clone(out.Warnings), why)
+		return ask.noStack(out, *st, why), nil
 	case under.off:
 		st.Why = termsafe.TextOf(tNoStackOff.F(l, lo.Number))
 	default:
@@ -268,24 +274,41 @@ func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st
 			st.CanStack, st.Why = false, termsafe.TextOf(tNoStackUnread.F(l, lo.Number, termsafe.ErrorText(err)))
 		}
 	}
-	st.Stack = st.CanStack && stackFirst(*st, id, stuck)
+	st.Advice = ask.on(*st)
+	first, chosen := stackFirst(*st, id, stuck)
+	st.Advice.Kept = chosen && st.Advice.Used()
+	st.Stack = st.CanStack && first
 	out.Stack = st
 	return out, nil
 }
 
+// alone is out, the screen of change id with nothing of a stack under it, as a row of the
+// list of what to send (stackAsk.noStack).
+func (p *Publish) alone(ctx context.Context, out readmodel.PublishPreview, id review.ChangeID) (readmodel.PublishPreview, error) {
+	ask, err := p.local().stackAsk(ctx, id, p.now())
+	if err != nil {
+		return out, err
+	}
+	return ask.noStack(out, readmodel.PublishStack{Layers: []readmodel.PublishPreview{out}, Trunk: out.Base, Size: 1}, ""), nil
+}
+
 // stackFirst is whether change id, published alone, goes in the stack st when the user chose
-// nothing on the screen: as the approval that stopped had it, else on top of the stack the
-// pull request right below is in, and not to make a new one.
-func stackFirst(st readmodel.PublishStack, id review.ChangeID, stuck []outbox.Op) bool {
+// nothing on the screen: as the approval that stopped had it (chosen), else as the agent's
+// proposal that fits has it (st.Advice), else on top of the stack the pull request right
+// below is in, and not to make a new one.
+func stackFirst(st readmodel.PublishStack, id review.ChangeID, stuck []outbox.Op) (first, chosen bool) {
 	for i := len(stuck) - 1; i >= 0; i-- {
 		switch o := stuck[i]; {
 		case o.PublishStack != nil && layerOf(o, id) >= 0:
-			return o.PublishStack.Stack
+			return o.PublishStack.Stack, true
 		case o.ApprovalKind == outbox.ApprovalPublish:
-			return false
+			return false, true
 		}
 	}
-	return st.AddTo > 0 && len(st.With) == 1
+	if st.Advice.Used() {
+		return st.Advice.Choice != review.StackNone, false
+	}
+	return st.AddTo > 0 && len(st.With) == 1, false
 }
 
 // prepareLayers is the screen to publish change id with the layers under it; one: as a row of
@@ -315,7 +338,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	var repoID string
 	var below *layerBelow
 	st := &readmodel.PublishStack{Trunk: under.trunk}
-	stack := true
+	stack, chosen := true, false
 	var stuck []outbox.Op // of change id
 	for i, x := range append(slices.Clone(under.ids), id) {
 		pv, s, err := p.prepareOne(ctx, by, x, below, again && x == id, func(m review.RepoMeta) (outbox.Viewer, string, error) {
@@ -338,7 +361,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 		// Approved again, whether GitHub makes them a stack stays as it was chosen.
 		for _, o := range s.stuck {
 			if x == id && o.PublishStack != nil && layerOf(o, id) == len(o.PublishStack.Layers)-1 {
-				stack = o.PublishStack.Stack
+				stack, chosen = o.PublishStack.Stack, true
 			}
 		}
 	}
@@ -350,12 +373,25 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	out := st.Layers[len(st.Layers)-1]
 	if one && len(st.Layers) == 1 {
 		if len(under.under) == 0 {
-			return out, nil // (what was under it went meanwhile)
+			return p.alone(ctx, out, id) // (what was under it went meanwhile)
 		}
 		return p.stackOne(ctx, out, st, id, under, stuck)
 	}
 	if err := p.stackWith(ctx, st, under.under); err != nil {
 		return none, err
+	}
+	if len(st.Layers) > 1 && by != actor.UserWeb {
+		// They are made a stack unless the user took it out: only a proposal of none says more
+		// (not in the browser, which does not show it).
+		ask, err := p.local().stackAsk(ctx, id, p.now())
+		if err != nil {
+			return none, err
+		}
+		if ask.choice == review.StackNone {
+			st.Advice = ask.on(*st)
+			st.Advice.Kept = chosen && st.Advice.Used()
+			stack = stack && !st.Advice.Used()
+		}
 	}
 	st.Stack = st.CanStack && stack
 	if len(st.Layers) == 1 && (!st.CanStack || len(st.With) == 0) {

@@ -99,7 +99,7 @@ func (t *Tx) SetPRLink(l review.SignedPRLink, now time.Time) error {
 	if n != 1 {
 		return review.ErrChangeClosed
 	}
-	return nil
+	return t.dropStackProposal(l.ChangeID)
 }
 
 // SetPRLinkSig writes the signature of the change's link to its pull request.

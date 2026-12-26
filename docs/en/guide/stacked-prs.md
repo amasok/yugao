@@ -57,6 +57,12 @@ When the pull request below is open already, `P` is the usual [list of what to s
 - `add to the stack of #364`: in from the first. Once your pull request is made, it goes into the stack of the one below.
 - `make a stack with #364`: the one below is in no stack yet. Put it in with `space` to make a new one.
 
+You can also have your agent propose which.
+
+> Stack feat/b on feat/a, and propose a new GitHub stack
+
+The proposal is only how the row starts: change it with `space`, and nothing is sent until your `y`.
+
 Without it, they are only joined by their bases.
 
 ## 4. Stack again when a layer below changed

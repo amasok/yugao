@@ -135,7 +135,8 @@ func (l *listing) publish(ctx context.Context) {
 		l.add(row, nil)
 	}
 	if st := pv.Stack; st != nil {
-		row := readmodel.SendRow{Kind: readmodel.SendRowStack, Key: keyStack, At: -1, Digest: stackDigest(*st)}
+		row := readmodel.SendRow{Kind: readmodel.SendRowStack, Key: keyStack, At: -1, Digest: stackDigest(*st),
+			Advice: st.Advice, Agent: st.Advice.Used() && st.Advice.Choice != review.StackNone}
 		if !st.CanStack {
 			row.Why = whyText(st.Why)
 		}
@@ -143,7 +144,8 @@ func (l *listing) publish(ctx context.Context) {
 	}
 }
 
-// stackDigest tells what the row of stack st puts the pull request in from another.
+// stackDigest tells what the row of stack st puts the pull request in from another: while it
+// is the same, so is the user's choice of the row, whatever an agent proposes meanwhile.
 func stackDigest(st readmodel.PublishStack) string {
 	b, err := json.Marshal([]any{st.CanStack, st.AddTo, st.With, st.Size})
 	if err != nil {
