@@ -218,8 +218,8 @@ func TestOnTopByType(t *testing.T) {
 	}
 }
 
-// The help shows the line of 相談 (A) on the overview, the diff, a thread and a response
-// only: the screens that are agentViews.
+// The help shows the line of 相談 (A) on the overview, the diff, a thread, a response and
+// what to send only: the screens that are agentViews.
 func TestHelpAskLineByScreen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -228,8 +228,8 @@ func TestHelpAskLineByScreen(t *testing.T) {
 	}{
 		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
 		{&commentsTab{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
-		{&pubView{}, false}, {&ffView{}, false}, {respSend(readmodel.RespondPreview{}), false}, {&mergeView{}, false},
-		{reviewSend(readmodel.ReviewPreview{}), false}, {&agentTab{}, false},
+		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, true}, {&mergeView{}, false},
+		{&agentTab{}, false},
 	} {
 		m := &Model{width: 100, height: 30, opt: Options{Now: time.Now}, stack: []view{&listView{}, tc.v}}
 		help := strings.Join(helpLines(m, tc.v, "A 相談"), "\n")

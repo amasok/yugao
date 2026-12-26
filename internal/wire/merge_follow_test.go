@@ -129,7 +129,7 @@ func TestFollowMergesLetsOthersSend(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if _, err := other.Publish.Approve(ctx, user, approveInput(pv)); err != nil {
+		if _, err := other.approvePublish(ctx, user, approveInput(pv)); err != nil {
 			t.Error(err)
 			return
 		}

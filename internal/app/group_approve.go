@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -78,7 +77,7 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 				return nil, sinceProof(err)
 			}
 			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l,
-				record: webLinkRecord(proof, scope, item, rec), web: true}
+				record: webLinkRecord(proof, scope, item, rec), web: true, proven: item.Fingerprint}
 			continue
 		}
 		plan, err := p.planOf(ctx, preview, in)
@@ -91,9 +90,13 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 			return nil, err
 		}
 		plans[i] = groupPlan{change: id, kind: kind, plan: plan, check: webCheck(proof, scope, item, rec, plan.at()),
-			web: true}
+			web: true, proven: item.Fingerprint}
 	}
-	return p.approveGroup(ctx, by, groupID, rev, plans, in.now)
+	ops, err := p.core().queueGroup(ctx, by, groupID, rev, plans, proof.given(scope), in.now)
+	if err != nil {
+		return nil, err
+	}
+	return ops, p.syncLinks(ctx, by, plans)
 }
 
 // groupMay checks the writer may approve every screen of previews, in, and that they are 1
@@ -115,15 +118,6 @@ func groupMay(by actor.Actor, previews []readmodel.Screen, in approvedIn) error 
 		}
 	}
 	return nil
-}
-
-// approveGroup is the group's transaction with plans at now, then syncLinks.
-func (p *Publish) approveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan, now time.Time) ([]outbox.Op, error) {
-	ops, err := p.core().queueGroup(ctx, by, groupID, rev, plans, now)
-	if err != nil {
-		return nil, err
-	}
-	return ops, p.syncLinks(ctx, by, plans)
 }
 
 // syncLinks is what follows plans' transaction: the changes link_pr linked are forgotten by

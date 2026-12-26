@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Aligning a base with no one asked (#419, openspec/changes/send-all design-follow.md
+// Aligning a base with no one asked (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md
 // 1・2・4・8 章).
 
 // followable is alignable with the new base on GitHub too, and here as GitHub has it.

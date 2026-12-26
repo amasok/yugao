@@ -290,20 +290,20 @@ const (
 	// the TUI and an agent's. Nothing of it is sent before the user approves it.
 	OpProposeArtifact Op = "propose_artifact"
 	// OpMarkSendSeen records that the user saw what is to be sent, as it is to be sent (#419,
-	// openspec/changes/send-all design-approve.md 1 章): the user's only, the TUI's (not
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 1 章): the user's only, the TUI's (not
 	// OpMarkSeen, a thread opened). An agent that could would put its own text in.
 	OpMarkSendSeen Op = "mark_send_seen"
 	// OpApproveAll approves several screens at once, all or none, each thing sent seen (#419,
-	// openspec/changes/send-all design-approve.md 2 章), and opens the screens for it: the
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 2 章), and opens the screens for it: the
 	// TUI's user only. The approval of each screen's kind is checked besides.
 	OpApproveAll Op = "approve_all"
 	// OpAutoLink links an open change to the user's own pull request without asking, when
-	// every condition holds (#419, openspec/changes/send-all design-link.md 4 章), and
+	// every condition holds (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 4 章), and
 	// OpUnlinkPR takes such a link off again: the TUI's user only.
 	OpAutoLink Op = "auto_link"
 	OpUnlinkPR Op = "unlink_pr"
 	// OpAutoFollow takes the base GitHub changed as the change's with no one asked, when no
-	// approval is thrown away (#419, openspec/changes/send-all design-follow.md 1・2 章): the
+	// approval is thrown away (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md 1・2 章): the
 	// TUI's user only, as it signs the link again.
 	OpAutoFollow Op = "auto_follow"
 	// OpMarkFileSeen marks a file of a change's diff seen, or takes the mark off (#432,

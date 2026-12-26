@@ -1,7 +1,7 @@
 package tui
 
 // What the list of what to send has of its own before the pull request is made and on
-// another person's (openspec/changes/send-all design.md 2.2・2.7・3.3・3.4): the push and the
+// another person's (openspec/changes/archive/2026-12-26-send-all design.md 2.2・2.7・3.3・3.4): the push and the
 // pull request go together, with the requests only; the review is one, its line comments with
 // it. D, l, v and w are here.
 

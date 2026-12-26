@@ -12,7 +12,7 @@ import (
 )
 
 // Taking a change off the pull request it was linked to without asking (#419,
-// openspec/changes/send-all design-link.md 5.2): the TUI's u. GitHub is neither read nor
+// openspec/changes/archive/2026-12-26-send-all design-link.md 5.2): the TUI's u. GitHub is neither read nor
 // written.
 
 // LinkedPRScreen is the pull request a change was linked to without asking, as the TUI's B

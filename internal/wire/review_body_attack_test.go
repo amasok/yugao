@@ -106,7 +106,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 	}
 	pv.Body.Selected = true
 	pv.Event = readmodel.ReviewComment
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	w.send(t)

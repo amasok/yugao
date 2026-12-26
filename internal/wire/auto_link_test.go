@@ -15,7 +15,7 @@ import (
 )
 
 // Linking a change to the user's own pull request without asking, through the real store,
-// git and the fake GitHub (#419, openspec/changes/send-all design-link.md 6 章). Each
+// git and the fake GitHub (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 6 章). Each
 // condition alone is tested in internal/domain/review.
 
 // autoLinks is how many rows auto_links has.

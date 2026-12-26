@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 44 (#419, openspec/changes/send-all design-follow.md 5 章): the table
+// Migration 44 (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md 5 章): the table
 // auto_follows, empty, and no other table changed.
 func TestMigration44AddsAutoFollows(t *testing.T) {
 	t.Parallel()

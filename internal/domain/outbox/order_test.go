@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The order of a change's operations and what each waits for (openspec/changes/send-all
+// The order of a change's operations and what each waits for (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 4.1), each operation written "approval:seq kind[@thread]".
 
 var orderAt = time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)

@@ -16,8 +16,8 @@ CLI には、利用者の設定 `[open] command` のコマンド (TUI の概要�
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」)。題・本文に未解決のスレッドがある間は断る (そのスレッドに書き換え案を置く) |
-| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は、ユーザーが自分の設定 ([`approve_proposal`](tui.md#エージェントの承認の案を初めの値にする-approve_proposal)) で許したときだけ初めの値になる。どちらでも承認するのはユーザー。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
-| `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
+| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は「送るもの」(TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は、ユーザーが自分の設定 ([`approve_proposal`](tui.md#エージェントの承認の案を初めの値にする-approve_proposal)) で許したときだけ初めの値になる。どちらでも承認するのはユーザー。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
+| `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の「送るもの」(`S`) で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review restack [<change>]` | PR の重なりで積み直しが要るときに、わけ・積み直す段・打つコマンド (`git fetch`・`git rebase`。`git push` は行の先頭の `#` で止めてある) を出す。読むだけで、yugao は rebase も push もしない (下の「stack」の `restack`) |
 | `yugao review base [<change>] --set <ブランチ>` | PR を出す前の自分の変更の base (取り込む先のブランチ) を変える。GitHub には送らない (下の「review base (base を変える)」) |
 | `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
@@ -180,7 +180,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ### artifact propose (付ける案)
 
-`yugao artifact propose [<change>] --name <名前> --body-file <ファイル> [--json]` は、自分の PR に付ける artifact (Markdown) の案を置きます。同じ名前の案があれば置き換えます。`--body-file -` は標準入力から読みます。`yugao artifact propose [<change>] --name <名前> --withdraw` は、案を取り下げます。**GitHub には何も送りません。** 送るのは、ユーザーが TUI の確認の画面で承認した後です ([tui.md](tui.md#pr-の-artifacts-a))。
+`yugao artifact propose [<change>] --name <名前> --body-file <ファイル> [--json]` は、自分の PR に付ける artifact (Markdown) の案を置きます。同じ名前の案があれば置き換えます。`--body-file -` は標準入力から読みます。`yugao artifact propose [<change>] --name <名前> --withdraw` は、案を取り下げます。**GitHub には何も送りません。** 送るのは、ユーザーが TUI の「送るもの」(`S`) で承認した後です ([tui.md](tui.md#pr-の-artifacts-a))。
 
 - 置けるのは、PR を出していて開いている自分の変更だけです (PR の前・ほかの人の PR・fork の PR・閉じた PR は断ります)。取り下げは、PR が閉じた後でもできます。
 - 名前は、文字・数字・空白 (続けない)・`.`・`-`・`_` だけで、初めと終わりは文字か数字、200 バイトまでです。数字だけの名前は使えません (GitHub が番号として読むため)。大文字と小文字・英数字の全角と半角・空白の数だけが違う名前の案は、同じ変更に 2 つ置けません。
@@ -358,7 +358,7 @@ sequenceDiagram
     O->>Y: approval show --json
     Y->>L: 読むだけ (書かない・移さない)
     Y-->>O: 画面の中身と記録 (checked_on_github: false)
-    T->>G: 開くときに確かめる (viewer・ブランチ・結び付き…)
+    T->>G: 開くときに確かめる (viewer・ブランチ・PR とのつながり…)
     T->>G: ユーザーが承認したものだけ送る
 ```
 
@@ -719,7 +719,7 @@ yugao tui open --list [--json]
 
     | 値 | 意味 | 利用者への案内の例 |
     |---|---|---|
-    | `approval` | 承認の確認画面か「送るもの」を開いている | 今の承認を終えるか閉じてから、下の「移り方」 |
+    | `approval` | 「送るもの」か、merge などの承認の画面を開いている | 今の承認を終えるか閉じてから、下の「移り方」 |
     | `unfinished` | 入力・問い・選択・キーの一覧など、閉じるものが開いている | 開いているものを閉じてから、下の「移り方」 |
     | `busy` | 送信・取り込み・書き込み・画面の移動の途中 | 終わるのを待ってから、下の「移り方」 |
     | `recent_key` | 最後のキーから 2 秒以内 | TUI で `ctrl+o`。または 2 秒あけて渡し直す |
@@ -806,4 +806,4 @@ yugao tui quit --lane prj-a && yugao tui --lane prj-a
 
 ## PR を出すこと
 
-エージェントは PR を出せず、GitHub に書けません。push・PR の作成・返信・解決・merge は、ユーザーが TUI の確認の画面で承認したときだけです ([github.md](github.md))。PR を出した変更は `review show` で `state: published` と PR の番号・URL が見えます。
+エージェントは PR を出せず、GitHub に書けません。push・PR の作成・返信・解決・merge は、ユーザーが TUI の「送るもの」(`S`) や merge の画面で承認したときだけです ([github.md](github.md))。PR を出した変更は `review show` で `state: published` と PR の番号・URL が見えます。

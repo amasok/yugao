@@ -38,16 +38,6 @@ func (p *guardPub) Prepare(ctx context.Context, by actor.Actor, id string, again
 	return p.lateApprovals.Prepare(ctx, by, id, again)
 }
 
-func (p *guardPub) PrepareRespond(ctx context.Context, by actor.Actor, id string, again bool) (readmodel.RespondPreview, error) {
-	p.reads++
-	return p.lateApprovals.PrepareRespond(ctx, by, id, again)
-}
-
-func (p *guardPub) PrepareReview(ctx context.Context, by actor.Actor, id string, again bool) (readmodel.ReviewPreview, error) {
-	p.reads++
-	return p.lateApprovals.PrepareReview(ctx, by, id, again)
-}
-
 // guardModel is a model with k's screen open.
 func guardModel(t *testing.T, k lateKind) (*Model, *guardPub) {
 	t.Helper()
@@ -158,10 +148,6 @@ func TestGuardRereading(t *testing.T) {
 			switch v := m.top().(type) {
 			case *pubView:
 				v.stale = on
-			case *sendAllView:
-				v.loading = on
-			case *editView:
-				v.stale = on
 			case *ffView:
 				v.reading = on
 			default:
@@ -205,32 +191,6 @@ func TestGuardInflight(t *testing.T) {
 	})
 }
 
-// The screen that says why the rewrite does not open takes no y.
-func TestGuardEditBlocked(t *testing.T) {
-	t.Parallel()
-	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
-	for _, moved := range []bool{false, true} {
-		m, p := guardModel(t, k)
-		ev := m.top().(*editView)
-		ev.blocked = &app.EditBlockedError{Reasons: []string{"why"}, Moved: moved}
-		if yes(m); p.n != 0 || ev.busy || m.top() != view(ev) {
-			t.Errorf("moved %v: approved %d, busy %v", moved, p.n, ev.busy)
-		}
-	}
-}
-
-// A rewrite that changes nothing is not approved: there is nothing to send.
-func TestGuardEditUnchanged(t *testing.T) {
-	t.Parallel()
-	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
-	m, p := guardModel(t, k)
-	ev := m.top().(*editView)
-	ev.pv.Unchanged = true
-	if yes(m); p.n != 0 || ev.busy || !m.isErr {
-		t.Errorf("approved %d, busy %v, said %q", p.n, ev.busy, m.status)
-	}
-}
-
 var (
 	errGuardChanged = i18n.Message(i18n.Ja, app.ErrChanged)
 	errGuardOther   = errors.New("the disk is full")
@@ -253,24 +213,9 @@ var guardEnds = map[string]struct{ done, changed, other guardEnd }{
 		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
 		other:   guardEnd{said: "the disk is full", isErr: true},
 	},
-	"S mine": {
-		done:    guardEnd{said: "承認しました。送っています…", sent: 1},
-		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
-	"S theirs": {
-		done:    guardEnd{said: "承認しました。送っています…", sent: 1},
-		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
 	"M": {
 		done:    guardEnd{said: "承認しました。merge しています…", sent: 1},
 		changed: guardEnd{said: errGuardChanged + "。M で開き直してください", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
-	"E": {
-		done:    guardEnd{said: "承認しました。題と本文を書き換えています…", sent: 1},
-		changed: guardEnd{said: errGuardChanged + "。E で開き直してください", isErr: true},
 		other:   guardEnd{said: "the disk is full", isErr: true},
 	},
 	"B": { // (it is linked at once: nothing goes in the outbox)
@@ -493,7 +438,7 @@ func TestGuardPublishInput(t *testing.T) {
 			}
 			// Each value was one to be lost: a new one is to be filled in above.
 			// (Those of several layers: TestPublishLayersApproves.)
-			several := []string{"Layers", "Stack", "AddTo", "With"}
+			several := []string{"Layers", "Stack", "AddTo", "With", "lastLayer"}
 			for v, i := reflect.ValueOf(got[0]), 0; i < v.NumField(); i++ {
 				if v.Field(i).IsZero() && !slices.Contains(several, v.Type().Field(i).Name) {
 					t.Errorf("%s is empty: nothing is seen of it here", v.Type().Field(i).Name)

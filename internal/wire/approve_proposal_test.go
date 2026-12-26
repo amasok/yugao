@@ -335,7 +335,7 @@ func TestApproveProposalThroughTheEntries(t *testing.T) {
 		t.Errorf("g+w: the agent sees %q in %s", e, raw)
 	}
 	// The screen opened before is not approved as proposed any more.
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); !errors.Is(err, app.ErrChanged) {
+	if _, err := w.s.approveScreen(ctx, user, pv); !errors.Is(err, app.ErrChanged) {
 		t.Errorf("approve after g+w: %v", err)
 	}
 	if ws := w.pulls.ReviewWrites(); len(ws) != 0 {
@@ -344,7 +344,7 @@ func TestApproveProposalThroughTheEntries(t *testing.T) {
 	if err := os.Chmod(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.send(t)

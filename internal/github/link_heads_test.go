@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// OpenPullsOfHead (#419, openspec/changes/send-all design-link.md 1 章).
+// OpenPullsOfHead (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 1 章).
 
 // headsAnswer is an answer of OpenPullsOfHead of the branch feat/x with nodes, edited.
 func headsAnswer(t *testing.T, nodes []any, mod func(repo, ref, prs map[string]any)) string {

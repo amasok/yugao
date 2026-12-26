@@ -7,7 +7,7 @@ import (
 )
 
 // What yugao moved by itself to be as on GitHub (auto_follows, migration 44,
-// openspec/changes/send-all design-follow.md 5 章). Anyone who can write the .git directory
+// openspec/changes/archive/2026-12-26-send-all design-follow.md 5 章). Anyone who can write the .git directory
 // can write a row: it is only shown.
 
 // maxFollowValue is the most bytes read of a branch's name or a commit.

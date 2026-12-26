@@ -27,7 +27,7 @@ func TestApproveAfterPushRunsChanged(t *testing.T) {
 	if err := syscall.Mkfifo(hook, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.s.Publish.Approve(ctx, user, approveInput(p))
+	_, err := f.s.approvePublish(ctx, user, approveInput(p))
 	if !errors.Is(err, app.ErrChanged) || !strings.Contains(err.Error(), "フック") {
 		t.Errorf("Approve = %v, want ErrChanged with the hook", err)
 	}
@@ -49,7 +49,7 @@ func TestApproveKeepsOtherErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Close()
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err == nil || errors.Is(err, app.ErrChanged) {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err == nil || errors.Is(err, app.ErrChanged) {
 		t.Errorf("Approve = %v, want git's own error", err)
 	}
 }

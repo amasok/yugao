@@ -43,7 +43,7 @@ const (
 	DashPlanned DashKind = "planned" // a planned branch (Plan)
 	DashRequest DashKind = "request" // a request to the agents (Request), section 4
 	// DashApproval is one of your changes with something to approve or to give up (Change),
-	// section 4: one row a change, whatever it has to send (#419, openspec/changes/send-all
+	// section 4: one row a change, whatever it has to send (#419, openspec/changes/archive/2026-12-26-send-all
 	// design-entry.md 3 章).
 	DashApproval DashKind = "approval"
 	// DashResult is a result of a request (Request and Result), shown under the request's

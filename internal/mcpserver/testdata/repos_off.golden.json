@@ -609,7 +609,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
+            "description": "案の理由 (1,024 バイトまで)。送るもの (TUI の S) と yugao web でユーザーに見せる",
             "type": "string"
           },
           "request": {

@@ -69,8 +69,6 @@ var lateMsgs344 = map[string]struct {
 	// A confirmation screen's reading is taken for its change (a failure is said wherever the
 	// user is in it), and what it opens is held against its place by openLate (at), which may
 	// wait there.
-	"respPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
-	"reviewPrepMsg":     {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
 	"sendListMsg":       {byReply, "the change open, then openLate's place (at)"},
 	"sendViewMsg":       {byReply, "the list of what to send it was asked on, on the stack or left for the diff"},
 	"sendAllMsg":        {byAny, "the end of an approval: what was approved is sent; the list it was made on (v) only while it is there"},
@@ -83,7 +81,6 @@ var lateMsgs344 = map[string]struct {
 	"othersReadMsg":     {byReply, "the change and the stay (askRead); an error anywhere"},
 	"theirsSettingsMsg": {byReply, "the change and the stay (askRead); an error anywhere"},
 	"pubDiffMsg":        {byReply, "the confirmation screen of what it is the diff of (diffOf)"},
-	"respDiffMsg":       {byReply, "the confirmation screen of what it is the diff of (diffOf), left for the diff too"},
 
 	// The repository's screen: the end of a write, a sending or a sync.
 	"doneMsg":           {byAny, "a write's end is said anywhere"},
@@ -184,7 +181,6 @@ var lateMsgs344 = map[string]struct {
 	"glyphTimeoutMsg":  {byNone, "a timer"},
 	"mdRetryMsg":       {byNone, "a timer"},
 	"mdDoneMsg":        {byNone, "the drawer's end: what is drawn is kept by its text"},
-	"withdrewMsg":      {byNone, "the end of a write of a text: a function that checks for itself"},
 	"navOutMsg":        {byNone, "the screen gone into asks to go back"},
 	"quitMsg":          {byNone, "a request from outside"},
 	"remoteMsg":        {byNone, "a request from outside"},

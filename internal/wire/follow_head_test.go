@@ -16,7 +16,7 @@ import (
 var _ app.HeadFollower = (*gitrepo.Repo)(nil)
 
 // Bringing the local branch to GitHub's head after "Update branch" (#419,
-// openspec/changes/send-all design-follow.md 3・4・8 章), through the real store, git and
+// openspec/changes/archive/2026-12-26-send-all design-follow.md 3・4・8 章), through the real store, git and
 // reader of GitHub. What git looks at is tested in internal/gitrepo.
 
 // updatable is mergeable, registered, feat/x checked out and pushed.

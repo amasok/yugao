@@ -366,7 +366,7 @@ func (s *Sender) create(ctx context.Context, o outbox.Op, tokens []string) outbo
 
 // sentReport is a write that failed as an outcome (writeReport), with a token GitHub refused
 // (401) told as not sent: GitHub did nothing, and it may go once the user logged in again
-// (openspec/changes/send-all design-approve.md 4.2).
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.2).
 func sentReport(err error) outbox.Report {
 	if errors.Is(err, github.ErrUnauthorized) {
 		return clientReport(loginErr(err))

@@ -91,10 +91,10 @@ func TestRespondRoundTrip(t *testing.T) {
 	if len(pv.Reviewers) != 1 || pv.Reviewers[0].Login != "rev" || !pv.Reviewers[0].Selected {
 		t.Fatalf("reviewers = %+v", pv.Reviewers)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, agent, pv); !errors.Is(err, actor.ErrUserOnly) {
+	if _, err := f.s.approveScreen(ctx, agent, pv); !errors.Is(err, actor.ErrUserOnly) {
 		t.Fatalf("an agent approved: %v", err)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	res := f.send(t)
@@ -154,7 +154,7 @@ func (f *pubFixture) approveRespond(t *testing.T, again bool) {
 	if err != nil {
 		t.Fatalf("prepare respond: %v", err)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve respond: %v", err)
 	}
 }

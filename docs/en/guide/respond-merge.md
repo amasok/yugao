@@ -29,8 +29,8 @@ When the turn comes back, choose a thread on the overview and press `enter`. The
 
 ## 4. Send the replies
 
-1. Press `S` on the overview. It shows the commits and the replies in full.
-2. Take out what you do not want to send with `space`.
+1. Press `S` on the overview. [What to send](../tui.md#what-to-send-s) lists the push, the replies, the threads to resolve and the requests.
+2. What you have not read is not in. Go to it with `n`, read it to the end and put it in with `space`. `space` also takes out what you do not want to send.
 3. Press `y`. It sends in this order: push, replies, resolving, review requests.
 
 When new comments come, go back to step 1.
@@ -48,7 +48,7 @@ A pull request stacked with others is merged from the bottom layer. A GitHub sta
 
 You can use one opened in the browser or with `gh pr create`, too.
 
-- With a change open here: opening it links it automatically to the pull request of the same branch and commit. If it is not linked, the reason is shown; choose the pull request with `B` on the overview. If it was linked to the wrong one, take it off with `B`, then `u`.
+- With a change open here: opening it connects it automatically to the pull request of the same branch and commit, and its comments and CI show here (nothing is sent to GitHub). If it is not connected, the reason is shown; choose the pull request with `B` on the overview. If it was connected to the wrong one, take it off with `B`, then `u`.
 - With no change: `R` on the dashboard, `enter` on the repository's row, then `N` starts from the pull request.
 
 ## If it does not work

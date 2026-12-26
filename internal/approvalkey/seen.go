@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 )
 
-// What the user saw of what is to be sent is signed (openspec/changes/send-all
+// What the user saw of what is to be sent is signed (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 1.1) with a key of its own derived from the approvals' key, as the links
 // are (link.go): no signature of an approval, a link or a record passes as another.
 

@@ -73,7 +73,8 @@ func (ps *pubView) diffOf() diffOf {
 	return diffOf{ps.pv.ChangeID, ps.pv.UnreviewedOf, ps.pv.HeadOID}
 }
 
-// gotPubDiff is gotRespDiff for the screen to make the pull request.
+// gotPubDiff shows the diff read on the screen it was asked for; another change's, or the
+// same change's of other commits, does not take it.
 func (m *Model) gotPubDiff(msg pubDiffMsg) {
 	ps := m.pubPart(msg.change)
 	if ps == nil {
@@ -240,7 +241,7 @@ func pubFlow() *confirmFlow {
 			// What is approved is the values the screen showed, as plain strings of the use case.
 			in, p := app.ApproveInputOf(v.(*pubView).chosenPreview()), m.opt.Publish
 			return func(ctx context.Context) (readmodel.SyncResult, error) {
-				_, err := p.Approve(ctx, me, in)
+				_, err := p.ApproveLayers(ctx, me, in)
 				return readmodel.SyncResult{}, err
 			}
 		},
@@ -677,7 +678,7 @@ func pubCommitLine(l i18n.Lang, c readmodel.PublishCommit, w int) string {
 }
 
 // sends are what the approval sends, as the user's choices are now (the operations of
-// app.Publish.Approve): the push, the pull request, the reviews asked for.
+// app.Publish.ApproveLayers): the push, the pull request, the reviews asked for.
 func (ps *pubView) sends(l i18n.Lang) []string {
 	pv := ps.pv
 	push := tPubSendPush.N(l, len(pv.Commits), len(pv.Commits))

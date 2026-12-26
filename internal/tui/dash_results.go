@@ -50,9 +50,9 @@ var (
 
 	tDashResFix         = i18n.New("修正のコミット", "the fix's commit")
 	tDashResFixWord     = i18n.New("agent の申告「%s」", "the agent's word: %s")
-	tDashResFixAccepted = i18n.New("受け入れた (送る前の確認で push)", "accepted (pushed from the confirmation to send)")
+	tDashResFixAccepted = i18n.New("受け入れた (S の送るもので push)", "accepted (pushed from S, what to send)")
 	tDashResFixPushed   = i18n.New("push した", "pushed")
-	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送る前の確認で push します)", "the fix is accepted: S's confirmation pushes it")
+	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送るもので push します)", "the fix is accepted: S, what to send, pushes it")
 	tFixAcceptedDirty   = i18n.New("修正を受け入れました。worktree に書きかけがあります (コミットしたものだけを使います)",
 		"the fix is accepted: its worktree has changes not committed (only what is committed is used)")
 	tFixDiscardedOK = i18n.New("修正の worktree とブランチを捨てました", "the fix's worktree and branch are thrown away")

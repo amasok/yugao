@@ -40,7 +40,6 @@ func (b *confirmBase) approving() bool    { return b.busy }
 
 // rereading reports whether what the screen shows is about to be replaced: it is read again,
 // or will be as the title and body's screen was opened from it, or could not be (unread).
-// sendAllView's y waits for its loading besides (refuses): that is set without reads too.
 func (b *confirmBase) rereading() bool { return b.stale || b.reads > 0 || b.unread }
 
 // rereader is a confirmation screen the title and body's screen opens from (c, which makes
@@ -52,19 +51,9 @@ type rereader interface {
 }
 
 func (v *pubView) screenOf() (string, string)   { return v.pv.ChangeID, readmodel.ScreenPublish }
-func (v *editView) screenOf() (string, string)  { return v.pv.ChangeID, readmodel.ScreenEdit }
 func (v *linkView) screenOf() (string, string)  { return v.pv.ChangeID, readmodel.ScreenLink }
 func (v *alignView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenAlignBase }
 func (v *mergeView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenMerge }
-func (v *sendAllView) screenOf() (string, string) {
-	switch {
-	case v.rev != nil:
-		return v.rev.ChangeID, readmodel.ScreenReview
-	case v.resp != nil:
-		return v.resp.ChangeID, readmodel.ScreenRespond
-	}
-	return "", ""
-}
 
 // chosenPreview is the screen's values with the user's choices.
 func (v *pubView) chosenPreview() readmodel.PublishPreview {
@@ -84,10 +73,8 @@ func cloneRespond(pv readmodel.RespondPreview) readmodel.RespondPreview {
 
 var (
 	_ rereader      = (*pubView)(nil)
-	_ rereader      = (*editView)(nil)
 	_ confirmScreen = (*linkView)(nil)
 	_ confirmScreen = (*alignView)(nil)
 	_ confirmScreen = (*mergeView)(nil)
-	_ confirmScreen = (*sendAllView)(nil)
 	_ busyView      = (*ffView)(nil)
 )

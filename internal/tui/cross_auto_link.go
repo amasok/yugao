@@ -11,7 +11,7 @@ import (
 )
 
 // Linking the user's own changes to their pull requests without asking, from the dashboard
-// (#419, openspec/changes/send-all design-link.md 2 章): a change of no pull request whose
+// (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 2 章): a change of no pull request whose
 // branches are those of one of the viewer's open pull requests, as each reading of them
 // says, is looked at by app.Sync.AutoLink, which alone decides. What cannot be read is not
 // said: it is looked at again at a later reading.

@@ -316,11 +316,11 @@ func (s *spyProver) NewChallengeInput(parts map[string][]app.ChallengeItem) (app
 	return s.WebProver.NewChallengeInput(parts)
 }
 
-func (s *spyProver) NewWebProof(r webauthn.Result, in app.ChallengeInput) (*app.WebProof, error) {
+func (s *spyProver) NewWebProof(r webauthn.Result, in app.ChallengeInput, seen app.WebSeen) (*app.WebProof, error) {
 	s.mu.Lock()
 	s.proofs++
 	s.mu.Unlock()
-	return s.WebProver.NewWebProof(r, in)
+	return s.WebProver.NewWebProof(r, in, seen)
 }
 
 // countCreds counts the raises of the sign count.

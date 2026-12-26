@@ -31,6 +31,12 @@ var (
 	// process with the page's cookie).
 	msgPicked = i18n.New("選びが変わりました。見直してください", "the picks changed; look it over again")
 
+	// What the page was not given whole, as it is now, is not approved (opened.go).
+	msgNotOpened = i18n.New("このページでまだ開いていない画面があるので、何も承認していません: %s。開いて中身を確かめてから、選び直してください",
+		"nothing was approved, as not every screen has been opened on this page: %s. Open it, look it over, and choose again")
+	msgNotGiven = i18n.New("このページで開いて確かめた中身ではありません。開き直してください", "it is not what was opened on this page; open it again")
+	msgPageGone = i18n.New("このページは古くなりました。ページを読み直して、画面を開き直してください", "this page is out of date; reload it, and open the screens again")
+
 	// The words of a section whose version changed (design.md 2.1).
 	msgOlder = i18n.New("store の版が古いです。TUI で開いて移してください", "the store is of an older version; open it in the TUI to migrate it")
 	msgNewer = i18n.New("この yugao より新しい store です。yugao web を止めて、新しい yugao で起動し直してください", "the store is newer than this yugao; stop yugao web and start it again with the newer yugao")
@@ -62,11 +68,11 @@ var (
 var (
 	tNotApproved      = i18n.New("承認していません: %s", "not approved: %s")
 	tApprovedThen     = i18n.New("承認しました → %s", "approved → %s")
-	tLinkedClosed     = i18n.New("結びました。段を閉じたため取り込んでいません (TUI で取り込みます)", "linked; not synced, as the section was closed (the TUI syncs it)")
-	tLinkedSyncFailed = i18n.New("結びました。取り込みに失敗しました: %s", "linked; the sync failed: %s")
-	tLinkedSyncTUI    = i18n.New("結びました。取り込みに失敗しました (TUI で取り込みます): %s", "linked; the sync failed (the TUI syncs it): %s")
-	tLinkedNotSynced  = i18n.New("結びました。取り込んでいません: %s", "linked; not synced: %s")
-	tLinkedSynced     = i18n.New("結びました → 取り込みました", "linked → synced")
+	tLinkedClosed     = i18n.New("つなぎました。段を閉じたため取り込んでいません (TUI で取り込みます)", "connected; not synced, as the section was closed (the TUI syncs it)")
+	tLinkedSyncFailed = i18n.New("つなぎました。取り込みに失敗しました: %s", "connected; the sync failed: %s")
+	tLinkedSyncTUI    = i18n.New("つなぎました。取り込みに失敗しました (TUI で取り込みます): %s", "connected; the sync failed (the TUI syncs it): %s")
+	tLinkedNotSynced  = i18n.New("つなぎました。取り込んでいません: %s", "connected; not synced: %s")
+	tLinkedSynced     = i18n.New("つなぎました → 取り込みました", "connected → synced")
 	tAligned          = i18n.New("base を合わせました (TUI を開くと取り込みます)", "the base was aligned (the TUI syncs it when opened)")
 	tQueuedClosed     = i18n.New("積みました。段を閉じたため送っていません (TUI を開くか r で送ります)", "queued; not sent, as the section was closed (open the TUI, or press r in it, to send)")
 	tSendBusy         = i18n.New("ほかのプロセスが送っています。TUI を開くか r で送ります", "another process is sending; open the TUI, or press r in it, to send")
@@ -119,7 +125,7 @@ var (
 	tLogBadProof     = i18n.New("yugao web: 本人確認の結果が正しくありません: %v", "yugao web: the result of the identity check is not right: %v")
 	tLogProof        = i18n.New("yugao web: 本人確認の結果を使えません: %v", "yugao web: cannot use the result of the identity check: %v")
 	tLogNotApproved  = i18n.New("yugao web: 承認していません (%s %s): %v", "yugao web: not approved (%s %s): %v")
-	tLogLinkedSync   = i18n.New("yugao web: 結んだ後に取り込めません (%s %s): %v", "yugao web: cannot sync after linking (%s %s): %v")
+	tLogLinkedSync   = i18n.New("yugao web: つないだ後に取り込めません (%s %s): %v", "yugao web: cannot sync after connecting (%s %s): %v")
 	tLogSend         = i18n.New("yugao web: 送れません: %v", "yugao web: cannot send: %v")
 	tLogCleanup      = i18n.New("yugao web: merge のあとの片付けを終えられません: %v", "yugao web: the cleanup after a merge did not end: %v")
 	tLogRevoke       = i18n.NewN("yugao web: 済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",

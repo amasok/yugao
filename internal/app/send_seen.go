@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// What the user has seen of what is to be sent (openspec/changes/send-all design-approve.md
+// What the user has seen of what is to be sent (openspec/changes/archive/2026-12-26-send-all design-approve.md
 // 1 章). A record is written when the user (user:tui) puts a thing in what to send as it was
 // shown, or saves a text of one's own; it is signed, so that no other process that writes
 // the store makes one. Who a text says wrote it decides nothing: a record of the very

@@ -254,7 +254,7 @@ func TestEnglishAttackSingleRefusals(t *testing.T) {
 	code, b = f.post("/api/screens/refresh", struct{}{})
 	chk("refresh too soon", code, b)
 	// Bodies of a bad shape.
-	for _, p := range []string{"/api/approve/begin", "/api/approve/finish", "/api/approve/cancel", "/api/screens/pick",
+	for _, p := range []string{"/api/approve/begin", "/api/approve/finish", "/api/approve/cancel", "/api/screens/pick", "/api/screens/open",
 		"/api/screens/refresh", "/api/groups/exclude", "/api/groups/discard"} {
 		f.now.add(RefreshGap)
 		code, b := f.req(f.hc, f.srv, http.MethodPost, p, []byte(`{"x":`))

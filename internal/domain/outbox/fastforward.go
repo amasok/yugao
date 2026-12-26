@@ -203,11 +203,11 @@ const (
 )
 
 // MaxFollowMerges is the most merges of the base one fast-forward with no one asked takes
-// in (openspec/changes/send-all design-follow.md 3.2).
+// in (openspec/changes/archive/2026-12-26-send-all design-follow.md 3.2).
 const MaxFollowMerges = 50
 
 // HeadFollowRequest is a pull request's head to bring the local branch to with no one
-// asked (openspec/changes/send-all design-follow.md 3 章): only when what is new on it is
+// asked (openspec/changes/archive/2026-12-26-send-all design-follow.md 3 章): only when what is new on it is
 // merges of the base. Nobody confirmed anything: no setting of the repository's is used.
 type HeadFollowRequest struct {
 	ChangeID string
@@ -238,7 +238,7 @@ type PRFetchRequest struct {
 }
 
 // BaseFetchRequest is a pull request's new base branch to fetch, moving the
-// remote-tracking ref of it forward (openspec/changes/send-all design-follow.md 2 章).
+// remote-tracking ref of it forward (openspec/changes/archive/2026-12-26-send-all design-follow.md 2 章).
 // Nobody confirmed anything: no setting of the repository's is used.
 type BaseFetchRequest struct {
 	Remote  string // whose remote-tracking ref is moved (refs/remotes/<Remote>/<Branch>)

@@ -41,16 +41,16 @@ func TestActivityRows(t *testing.T) {
 		want string
 	}{
 		"what to send":            {inner(func(m *Model) { m.pushView(newSendView("chg_1")) }), activityWriting},
-		"the screen to send left": {inner(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
+		"the screen to send left": {inner(func(m *Model) { m.toSendKept = newSendView("chg_1") }), activityWriting},
 		"a late question":         {func(c *CrossModel) { c.late = &crossLate{} }, activityWriting},
 		"a late question inside":  {inner(func(m *Model) { m.late = &lateAsk{} }), activityWriting},
 		"a late screen inside":    {inner(func(m *Model) { m.lateScr = &lateScreen{at: &asked{}} }), activityWriting},
-		"left behind to send":     {here(func(m *Model) { m.sendKept = &sendAllView{} }), activityWriting},
+		"left behind to send":     {here(func(m *Model) { m.toSendKept = newSendView("chg_1") }), activityWriting},
 		"an input left behind":    {here(func(m *Model) { m.input = &inputState{} }), activityWriting},
 		"a question left behind":  {here(func(m *Model) { m.confirm = &confirmState{} }), activityWriting},
 		"behind another repository's": {func(c *CrossModel) {
 			inner(func(*Model) {})(c)
-			here(func(m *Model) { m.sendKept = &sendAllView{} })(c)
+			here(func(m *Model) { m.toSendKept = newSendView("chg_1") })(c)
 		}, activityWriting},
 		"read again inside":          {inner(func(m *Model) { m.refreshing = 1 }), activityBusy},
 		"sending behind":             {here(func(m *Model) { m.sending = true }), activityBusy},

@@ -102,7 +102,7 @@ func TestFastForwardFlow(t *testing.T) {
 	r.waitFor("取り込むコミット (1)")
 	r.waitFor("Apply suggestions from code review")
 	r.waitFor("○ github:octocat")
-	r.waitFor("https://github.com/octo/hello.git (PR の結び付きから)")
+	r.waitFor("https://github.com/octo/hello.git (つないだ PR から)")
 	r.waitFor("フックは動かしません")
 	r.key("y")
 	r.waitFor("GitHub のコミットを 1 つ取り込みました")

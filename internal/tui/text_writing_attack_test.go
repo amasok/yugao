@@ -83,69 +83,12 @@ func TestEnglishOverviewLinesOfWriting(t *testing.T) {
 	}
 }
 
-func TestEnglishRewriteScreens(t *testing.T) {
-	i18n.SetDefaultForTests(t, i18n.En)
-	pv := func(mod func(*readmodel.EditPreview)) readmodel.EditPreview {
-		p := editPV()
-		if mod != nil {
-			mod(&p)
-		}
-		return p
-	}
-	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
-		w, h := sz[0], sz[1]
-		views := map[string]*editView{
-			"proposal":        {pv: pv(nil)},
-			"proposal, whole": {pv: pv(nil), full: true},
-			"proposal, busy":  {pv: pv(nil), busy: true},
-			"again":           {pv: pv(func(p *readmodel.EditPreview) { p.Reapprove = true })},
-			"title only": {pv: pv(func(p *readmodel.EditPreview) {
-				p.SetBody, p.BodyDiff, p.Markers = false, nil, 0
-				p.AfterTitle = "A new title"
-			})},
-			"no proposal": {pv: pv(func(p *readmodel.EditPreview) {
-				p.HasProposal, p.SetBody, p.SetTitle, p.BodyDiff = false, false, false, nil
-			})},
-			"unchanged":           {pv: pv(func(p *readmodel.EditPreview) { p.Unchanged, p.HasProposal = true, true })},
-			"crlf":                {pv: pv(func(p *readmodel.EditPreview) { p.CRLF = true })},
-			"user's proposal":     {pv: pv(func(p *readmodel.EditPreview) { p.ProposedBy, p.ProposerKind = "user:tui", "user" })},
-			"two markers":         {pv: pv(func(p *readmodel.EditPreview) { p.Markers = 2 })},
-			"no read time":        {pv: pv(func(p *readmodel.EditPreview) { p.ReadAt = time.Time{}; p.ProposedAt = time.Time{} })},
-			"blocked":             {blocked: &app.EditBlockedError{Reasons: []string{"the title changed on GitHub", "the body changed on GitHub"}}},
-			"blocked, moved":      {blocked: &app.EditBlockedError{Reasons: []string{"the title changed on GitHub"}, Moved: true}},
-			"blocked, no reasons": {blocked: &app.EditBlockedError{}},
-		}
-		for name, ev := range views {
-			m := enWriteModel(w, h)
-			m.ov.State = "published"
-			m.pushView(ev)
-			englishScreen(t, "rewrite "+name, m.render(), w, false)
-			// The keys the screen shows are its own (the English ones), at both widths.
-			if k := ev.keys(m); i18n.HasJapanese(k) {
-				t.Errorf("rewrite %s: keys %q", name, k)
-			}
-		}
-	}
-}
-
-// A rewrite's yugao markers: one is singular, two are plural, none say nothing.
+// A rewrite's yugao markers: one is singular, two are plural.
 func TestRewriteMarkersCount(t *testing.T) {
-	i18n.SetDefaultForTests(t, i18n.En)
-	for _, c := range []struct {
-		n         int
-		want, not string
-	}{{1, "1 yugao marker is kept", "markers"}, {2, "2 yugao markers are kept", "marker is"}, {0, "", "yugao marker"}} {
-		p := editPV()
-		p.Markers = c.n
-		m := enWriteModel(120, 40)
-		ev := &editView{pv: p}
-		m.pushView(ev)
-		s := ansi.Strip(strings.Join(ev.lines(m, 120, 80), "\n"))
-		if c.want != "" && !strings.Contains(s, c.want) {
-			t.Errorf("%d markers: lacks %q:\n%s", c.n, c.want, s)
-		}
-		if strings.Contains(s, c.not) {
-			t.Errorf("%d markers: has %q:\n%s", c.n, c.not, s)
+	t.Parallel()
+	for n, want := range map[int]string{1: "1 yugao marker is kept", 2: "2 yugao markers are kept"} {
+		if s := tEditMarkers.N(i18n.En, n, n); !strings.Contains(s, want) {
+			t.Errorf("%d markers: %q lacks %q", n, s, want)
 		}
 	}
 }
@@ -278,18 +221,6 @@ func TestEnglishReviewerInputs(t *testing.T) {
 			m := enWriteModel(w, h)
 			m.pushView(&pubView{pv: enPubPV("chg_x"), add: in})
 			englishScreen(t, "publish + "+name, m.render(), w, false)
-
-			p := respPV("chg_x")
-			p.Replies[0].Body = "fixed"
-			p.Reviewers = []readmodel.RespondReviewer{
-				{ID: "U_1", Login: "octocat", State: "CHANGES_REQUESTED", Selected: true, Left: 1},
-				{ID: "U_2", Login: "octo/team-a", Team: true, Source: readmodel.SourceAgent, Left: 2},
-				{Login: "ghost", State: "APPROVED", Why: "cannot be asked"},
-				{ID: "U_4", Login: "hubot", Requested: true},
-			}
-			m = enWriteModel(w, h)
-			m.pushView(&sendAllView{resp: &p, add: in})
-			englishScreen(t, "send + "+name, m.render(), w, false)
 		}
 		// The section's own state: the cursor in it, a row put out.
 		m := enWriteModel(w, h)
@@ -380,37 +311,6 @@ func TestWritingCountsSingularAndPlural(t *testing.T) {
 		}
 	}
 
-	// The screen to send: the commits pushed with the replies, the threads left open.
-	for _, c := range []struct {
-		n    int
-		want string
-	}{{1, "(1 commit, fast-forward)"}, {2, "(2 commits, fast-forward)"}} {
-		p := respPV("chg_x")
-		p.Push, p.GitHubOID, p.LocalOID = true, "0000000000", "1111111111"
-		p.Commits = nil
-		for i := 0; i < c.n; i++ {
-			p.Commits = append(p.Commits, readmodel.PublishCommit{OID: "1111111111", Subject: "fix"})
-		}
-		m := enWriteModel(120, 40)
-		v := respSend(p)
-		m.pushView(v)
-		if s := ansi.Strip(strings.Join(v.lines(m, 120, 60), "\n")); !strings.Contains(s, c.want) {
-			t.Errorf("%d commits pushed: lacks %q:\n%s", c.n, c.want, s)
-		}
-	}
-	for _, c := range []struct {
-		left int
-		want string
-	}{{1, "1 open thread is left"}, {2, "2 open threads are left"}} {
-		p := respPV("chg_x")
-		p.Reviewers = []readmodel.RespondReviewer{{ID: "U_1", Login: "octocat", State: "CHANGES_REQUESTED", Left: c.left}}
-		m := enWriteModel(400, 40)
-		v := respSend(p)
-		m.pushView(v)
-		if s := ansi.Strip(strings.Join(v.lines(m, 400, 60), "\n")); !strings.Contains(s, c.want) {
-			t.Errorf("%d left: lacks %q:\n%s", c.left, c.want, s)
-		}
-	}
 	// A single commit in the Japanese is the same word as many (no singular).
 	if got := tEditMarkers.N(i18n.Ja, 1, 1); strings.Contains(got, "markers") || i18n.HasJapanese(got) == false {
 		t.Errorf("ja = %q", got)
@@ -526,7 +426,7 @@ func TestCommandClosuresDoNotReadTheModelLanguage(t *testing.T) {
 				return true
 			}
 			ast.Inspect(lit.Body, func(n ast.Node) bool {
-				// A function given the model runs on the UI (withdrewMsg.fn,the after of a write).
+				// A function given the model runs on the UI (the after of a write).
 				if in, ok := n.(*ast.FuncLit); ok && len(in.Type.Params.List) > 0 && exprString(in.Type.Params.List[0].Type) != "context.Context" {
 					return false
 				}

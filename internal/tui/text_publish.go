@@ -3,9 +3,8 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the screens of one's own pull request: the confirmation to publish
-// (publish.go), the reviewers' section (reviewers.go), the review to send
-// (review_send.go), merge (merge.go), fast-forward (fastforward.go) and the keys of
-// the web approval (webkeys.go).
+// (publish.go), the reviewers' section (reviewers.go), merge (merge.go), fast-forward
+// (fastforward.go) and the keys of the web approval (webkeys.go).
 var (
 	// The confirmation screen to publish.
 	tPubAsking    = i18n.New("GitHub に問い合わせています…", "asking GitHub…")
@@ -18,7 +17,7 @@ var (
 	tPubMovedAdd     = i18n.New("レビュアーを足すのは a です", "a adds a reviewer")
 	tPubNoteJoin     = i18n.New("%s。%s", "%s; %s")
 	tPubMade         = i18n.New("PR #%d を作りました %s (o でブラウザで開く)", "made PR #%d %s (o opens it in the browser)")
-	tPubFound        = i18n.New("PR #%d を見つけて結び付けました %s (o でブラウザで開く)", "found PR #%d and linked it %s (o opens it in the browser)")
+	tPubFound        = i18n.New("PR #%d を見つけてつなぎました %s (o でブラウザで開く)", "found PR #%d and connected it %s (o opens it in the browser)")
 	tPubBusy         = i18n.New("別のプロセスが送っています", "another process is sending")
 	tPubMerged       = i18n.New("merge しました", "merged")
 	tPubStacked      = i18n.New("GitHub の下書きのレビューに積みました。Submit は GitHub で", "stacked on the pending review on GitHub; submit it on GitHub")
@@ -116,8 +115,8 @@ var (
 	tNextDash    = i18n.New("ダッシュボードでは 2 自分の PR に出ます。", "The dashboard has it under 2 my PRs.")
 	tNextComment = i18n.New("レビューのコメントが届くと、2 コメントと、差分の行の下に出ます。",
 		"Review comments, once they come, show in 2 Comments and under the diff's lines.")
-	tNextReply = i18n.New("返事は agent と相談して決め、S (送る前の確認) でまとめて送ります。",
-		"Work the replies out with the agent, and send them together with S (the check before sending).")
+	tNextReply = i18n.New("返事は agent と相談して決め、S (送るもの) でまとめて送ります。",
+		"Work the replies out with the agent, and send them together with S (what to send).")
 	tPubNotOpen    = i18n.New("この変更は開いていません", "this change is not open")
 	tSendingWait   = i18n.New("送っている途中です。終わってから開いてください", "sending; open it once that is over")
 	tPubEditOnly   = i18n.New("PR を出した後の自分の変更だけ書き換えられます", "only one's own change with a pull request can be edited")
@@ -128,7 +127,6 @@ var (
 	tNoPRYet       = i18n.New("まだ PR がありません", "no pull request yet")
 	tBadPRURL      = i18n.New("PR の URL が思った形ではないので開きません: %s", "not opened: the pull request's URL is not of the expected form: %s")
 	tOpenedBrowser = i18n.New("ブラウザで開きました", "opened in the browser")
-	tSendUnread    = i18n.New("送る画面を読み直せませんでした: %s", "could not read the screen to send again: %s")
 	tReadingAgain  = i18n.New("読み直しています。新しい内容が出てから y で承認してください", "reading again; approve with y once the new content shows")
 	tPullingGitHub = i18n.New("GitHub から取り込んでいます…", "pulling in from GitHub…")
 	tEventApprove  = i18n.New("承認 (Approve)", "Approve")
@@ -196,7 +194,7 @@ var (
 	tFFNoPlace       = i18n.New("場所を確かめられません", "cannot check where")
 	tFFNoCheckout    = i18n.New("(どこにもチェックアウトされていません。ブランチだけを進めます)", "(not checked out anywhere; only the branch moves on)")
 	tFFFrom          = i18n.New("取り先", "from")
-	tFFFromLink      = i18n.New("%s (PR の結び付きから)", "%s (from the pull request's link)")
+	tFFFromLink      = i18n.New("%s (つないだ PR から)", "%s (from the pull request connected)")
 	tFFRuns          = i18n.New("動くもの (確かめてから y)", "what runs (check, then y)")
 	tFFNoHooks       = i18n.New("   フックは動かしません (post-merge・post-checkout・reference-transaction など)", "   no hooks run (post-merge, post-checkout, reference-transaction, …)")
 	tFFFile          = i18n.New("   %s  %s  (比べます)", "   %s  %s  (compared)")

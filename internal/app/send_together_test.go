@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What an agent asked for together in the list of what to send (openspec/changes/send-all
+// What an agent asked for together in the list of what to send (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 5 章), on the hub's fake GitHub and the real store.
 
 // asked2 is a group of two changes: [1] review_pr of another person's (id), [2] edit_pr of

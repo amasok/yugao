@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -72,8 +71,11 @@ func readmodelScreens(t *testing.T) (kinds, types []string) {
 	return kinds, types
 }
 
-// Every kind of screen readmodel has is in the table, with its word, its screen and its
-// line: one added there and forgotten here is found.
+// screenlessKinds are the kinds with no screen of their own: rows of what to send (#419).
+var screenlessKinds = []string{readmodel.ScreenArtifact, readmodel.ScreenEdit, readmodel.ScreenRespond, readmodel.ScreenReview}
+
+// Every kind of screen readmodel has is in the table, with its word and its screen, if it
+// has one: one added there and forgotten here is found.
 func TestConfirmKindsOfEveryScreen(t *testing.T) {
 	t.Parallel()
 	kinds, types := readmodelScreens(t)
@@ -88,14 +90,12 @@ func TestConfirmKindsOfEveryScreen(t *testing.T) {
 	m.opt.Publish, m.opt.Sync = p, anyLink{p: p}
 	words := map[string]string{}
 	for _, kind := range kinds {
-		pv, err := confirmKinds[kind].prepare(context.Background(), m, "chg_a", false)
-		if kind == readmodel.ScreenArtifact {
-			// The one kind not opened by the change's id: a row of what to send. This entry
-			// refuses it.
-			if !errors.Is(err, app.ErrArtifactByName) || pv != nil {
-				t.Fatalf("%s: made %#v, %v", kind, pv, err)
+		if k := confirmKinds[kind]; slices.Contains(screenlessKinds, kind) {
+			// A row of what to send: nothing opens or approves it alone.
+			if k.prepare != nil || k.flow != nil {
+				t.Errorf("%s: has a screen of its own", kind)
 			}
-		} else if err != nil || pv == nil || pv.ScreenKind() != kind {
+		} else if pv, err := k.prepare(context.Background(), m, "chg_a", false); err != nil || pv == nil || pv.ScreenKind() != kind {
 			t.Fatalf("%s: made %#v, %v", kind, pv, err)
 		}
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
@@ -121,18 +121,15 @@ func (s anyLink) PrepareLink(_ context.Context, _ actor.Actor, id string) (readm
 	return readmodel.LinkPreview{ChangeID: id}, s.p.err
 }
 
-// confirmScreens is a screen of every kind of chg_x, by the kind.
+// confirmScreens is a screen of every kind of chg_x that has one, by the kind.
 func confirmScreens() map[string]confirmScreen {
-	pub, ed, ms, lv := &pubView{}, &editView{}, &mergeView{}, &linkView{}
-	pub.pv.ChangeID, ed.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x", "chg_x"
+	pub, ms, lv := &pubView{}, &mergeView{}, &linkView{}
+	pub.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x"
 	return map[string]confirmScreen{
 		readmodel.ScreenAlignBase: &alignView{pv: readmodel.AlignBasePreview{ChangeID: "chg_x"}},
 		readmodel.ScreenPublish:   pub,
-		readmodel.ScreenEdit:      ed,
 		readmodel.ScreenMerge:     ms,
 		readmodel.ScreenLink:      lv,
-		readmodel.ScreenReview:    &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}},
-		readmodel.ScreenRespond:   &sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_x"}},
 	}
 }
 
@@ -142,8 +139,7 @@ func confirmScreens() map[string]confirmScreen {
 func TestConfirmScreensShare(t *testing.T) {
 	t.Parallel()
 	kinds, _ := readmodelScreens(t)
-	// (An artifact is a row of what to send: it has no screen of its own, #419.)
-	kinds = slices.DeleteFunc(kinds, func(k string) bool { return k == readmodel.ScreenArtifact })
+	kinds = slices.DeleteFunc(kinds, func(k string) bool { return slices.Contains(screenlessKinds, k) })
 	screens := confirmScreens()
 	if got := slices.Sorted(maps.Keys(screens)); !slices.Equal(got, kinds) {
 		t.Fatalf("screens of %q, readmodel has %q", got, kinds)

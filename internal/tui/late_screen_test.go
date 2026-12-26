@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -14,7 +13,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The confirmation screens that open once their read ended (#299, late_screen.go): only
@@ -36,14 +34,9 @@ func (p *lateApprovals) Prepare(_ context.Context, _ actor.Actor, id string, _ b
 	pv.Local = p.local
 	return pv, p.err
 }
-func (p *lateApprovals) Approve(context.Context, actor.Actor, app.ApproveInput) ([]outbox.Op, error) {
+func (p *lateApprovals) ApproveLayers(context.Context, actor.Actor, app.ApproveInput) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
-}
-func (p *lateApprovals) PrepareRespond(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.RespondPreview, error) {
-	pv := respPV(id)
-	pv.Replies[0].Body += termsafe.Text(fmt.Sprint(p.local))
-	return pv, p.err
 }
 func (p *lateApprovals) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
 	return alone(repliesList(id, respPV(id)), p.err)
@@ -55,33 +48,10 @@ func (p *lateApprovals) ApproveAll(context.Context, actor.Actor, app.SendSelecti
 func (p *lateApprovals) SendProgress(context.Context, actor.Actor, string) (readmodel.SendProgress, error) {
 	return readmodel.SendProgress{}, nil
 }
-func (p *lateApprovals) ApproveRespond(context.Context, actor.Actor, readmodel.RespondPreview) ([]outbox.Op, error) {
-	p.n++
-	return nil, p.fail
-}
-func (p *lateApprovals) PrepareReview(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.ReviewPreview, error) {
-	pv := reviewPV()
-	pv.ChangeID = id
-	pv.Lines[0].Body += termsafe.Text(fmt.Sprint(p.local))
-	return pv, p.err
-}
-func (p *lateApprovals) ApproveReview(context.Context, actor.Actor, readmodel.ReviewPreview) ([]outbox.Op, error) {
-	p.n++
-	return nil, p.fail
-}
 func (p *lateApprovals) PrepareMerge(_ context.Context, _ actor.Actor, id string) (readmodel.MergePreview, error) {
 	return mergePreview(id), p.err
 }
 func (p *lateApprovals) ApproveMerge(context.Context, actor.Actor, readmodel.MergePreview) ([]outbox.Op, error) {
-	p.n++
-	return nil, p.fail
-}
-func (p *lateApprovals) PrepareEdit(_ context.Context, _ actor.Actor, id string) (readmodel.EditPreview, error) {
-	pv := editPV()
-	pv.ChangeID, pv.AfterTitle = id, termsafe.TextOf(fmt.Sprint("t", p.local))
-	return pv, p.err
-}
-func (p *lateApprovals) ApproveEdit(context.Context, actor.Actor, readmodel.EditPreview) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
 }
@@ -123,10 +93,7 @@ func lateOf[T view](name string, ask func(*Model) tea.Cmd) lateKind {
 func lateKinds() []lateKind {
 	return []lateKind{
 		lateOf[*pubView]("P", func(m *Model) tea.Cmd { return m.prepare(false, nil, "") }),
-		lateOf[*sendAllView]("S mine", func(m *Model) tea.Cmd { return m.prepareRespond(false, "") }),
-		lateOf[*sendAllView]("S theirs", func(m *Model) tea.Cmd { return m.prepareReview(false, "") }),
 		lateOf[*mergeView]("M", func(m *Model) tea.Cmd { return m.prepareMerge() }),
-		lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") }),
 		lateOf[*linkView]("B", func(m *Model) tea.Cmd { return m.prepareLink() }),
 		lateOf[*ffView]("F", func(m *Model) tea.Cmd { cmd, _ := m.ffOverviewKey("F"); return cmd }),
 	}
@@ -326,10 +293,7 @@ func TestLateScreenTwiceAndFailed(t *testing.T) {
 // lateAgain are the screens read again while open.
 func lateAgain() map[string]func(*Model) tea.Cmd {
 	return map[string]func(*Model) tea.Cmd{
-		"P":        func(m *Model) tea.Cmd { return m.prepare(false, m.keepPub(), "") },
-		"S mine":   func(m *Model) tea.Cmd { return m.prepareRespond(false, "") },
-		"S theirs": func(m *Model) tea.Cmd { return m.prepareReview(false, "") },
-		"E":        func(m *Model) tea.Cmd { return m.prepareEdit("") },
+		"P": func(m *Model) tea.Cmd { return m.prepare(false, m.keepPub(), "") },
 	}
 }
 
@@ -408,43 +372,35 @@ func TestLateScreenReadAgainUnder(t *testing.T) {
 // what changed takes no y for a second once the name was given up.
 func TestLateScreenReadAgainWhileNaming(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"P", "S mine"} {
-		for _, changed := range []bool{true, false} {
-			k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
-			m, p, clk := lateModel(t)
-			hand(m, msgsOf(k.ask(m)))
-			if name == "P" {
-				press(m, "r")
-			}
-			press(m, "a", "k")
-			if g, ok := m.top().(grabView); !ok || !g.grabbing() {
-				t.Fatalf("%s: a is no input", name)
-			}
-			if changed {
-				p.local = 9
-			}
-			hand(m, msgsOf(lateAgain()[name](m)))
-			clk.add(time.Hour)
-			yes(m)
-			press(m, "-")
-			g, ok := m.top().(grabView)
-			if p.n != 0 || !ok || !g.grabbing() {
-				t.Fatalf("%s, changed %v: the name typed went, approved %d", name, changed, p.n)
-			}
-			press(m, "esc")
-			if name == "P" {
-				press(m, "r")
-			}
-			if yes(m); (p.n == 0) != changed {
-				t.Errorf("%s, changed %v: y after the name approved %d", name, changed, p.n)
-			}
-			clk.add(remoteWaitY)
-			if name == "P" && changed {
-				press(m, "r") // (held above)
-			}
-			if yes(m); p.n == 0 {
-				t.Errorf("%s, changed %v: y never works (%q)", name, changed, m.status)
-			}
+	for _, changed := range []bool{true, false} {
+		k := lateKinds()[0] // P
+		m, p, clk := lateModel(t)
+		hand(m, msgsOf(k.ask(m)))
+		press(m, "r", "a", "k")
+		if g, ok := m.top().(grabView); !ok || !g.grabbing() {
+			t.Fatal("a is no input")
+		}
+		if changed {
+			p.local = 9
+		}
+		hand(m, msgsOf(lateAgain()[k.name](m)))
+		clk.add(time.Hour)
+		yes(m)
+		press(m, "-")
+		g, ok := m.top().(grabView)
+		if p.n != 0 || !ok || !g.grabbing() {
+			t.Fatalf("changed %v: the name typed went, approved %d", changed, p.n)
+		}
+		press(m, "esc", "r")
+		if yes(m); (p.n == 0) != changed {
+			t.Errorf("changed %v: y after the name approved %d", changed, p.n)
+		}
+		clk.add(remoteWaitY)
+		if changed {
+			press(m, "r") // (held above)
+		}
+		if yes(m); p.n == 0 {
+			t.Errorf("changed %v: y never works (%q)", changed, m.status)
 		}
 	}
 }
@@ -453,30 +409,25 @@ func TestLateScreenReadAgainWhileNaming(t *testing.T) {
 // the name, and the screen closes once that ended, approving nothing.
 func TestLateScreenReadAgainFailsWhileNaming(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"P", "S mine"} {
-		k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
-		m, p, _ := lateModel(t)
-		hand(m, msgsOf(k.ask(m)))
-		if name == "P" {
-			press(m, "r")
-		}
-		press(m, "a", "k")
-		p.err = errors.New("offline")
-		hand(m, msgsOf(lateAgain()[name](m)))
-		if !m.isErr || m.status != "offline" {
-			t.Errorf("%s: not said: %q", name, m.status)
-		}
-		press(m, "X")
-		if yes(m); !k.top(m) || m.confirm != nil || p.n != 0 {
-			t.Fatalf("%s: the letters left the name: on %T, approved %d", name, m.top(), p.n)
-		}
-		press(m, "esc")
-		if k.on(m) || !m.isErr || m.status != "offline" {
-			t.Errorf("%s: not closed once the name ended: %q", name, m.status)
-		}
-		if yes(m); p.n != 0 {
-			t.Errorf("%s: approved what could not be read again", name)
-		}
+	k := lateKinds()[0] // P
+	m, p, _ := lateModel(t)
+	hand(m, msgsOf(k.ask(m)))
+	press(m, "r", "a", "k")
+	p.err = errors.New("offline")
+	hand(m, msgsOf(lateAgain()[k.name](m)))
+	if !m.isErr || m.status != "offline" {
+		t.Errorf("not said: %q", m.status)
+	}
+	press(m, "X")
+	if yes(m); !k.top(m) || m.confirm != nil || p.n != 0 {
+		t.Fatalf("the letters left the name: on %T, approved %d", m.top(), p.n)
+	}
+	press(m, "esc")
+	if k.on(m) || !m.isErr || m.status != "offline" {
+		t.Errorf("not closed once the name ended: %q", m.status)
+	}
+	if yes(m); p.n != 0 {
+		t.Error("approved what could not be read again")
 	}
 }
 

@@ -51,8 +51,9 @@ Next: [answer the reviews and merge](respond-merge.md).
 
 - **Not logged in to GitHub**: run `gh auth login`.
 - **Not a GitHub repository**: the repository's remote is not on github.com. Mend it, then start the review again.
+- **A draft you wrote says "not read"**: this happens once, right after you upgrade yugao. Read it and press `space`, and it can be sent.
 - **`⏸ held`**: something changed after you approved, so it was not sent. Look at it again with `P` and press `y`.
 - **`✗ failed`**: the reason is shown. Mend it, then send again with `r` or approve again with `P`.
 - **You cannot tell whether it was sent**: yugao looks at GitHub and finds out. Wait, or press `ctrl+r`. It never opens the same pull request twice.
 
-In detail: [The confirmation screen](../tui.md#confirmation-screen-opening-a-pr), [Opening a PR](../github.md#opening-a-pr)
+In detail: [What to send](../tui.md#what-to-send-s), [Opening a PR](../github.md#opening-a-pr)

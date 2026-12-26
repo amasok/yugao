@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What changes under the list while it is open (openspec/changes/send-all design.md 3 章,
+// What changes under the list while it is open (openspec/changes/archive/2026-12-26-send-all design.md 3 章,
 // specs/pr-publish: 取り下げの提案がある行は初めは外す).
 
 // suggestOnA is the agent suggesting to withdraw the line comment on th_a.

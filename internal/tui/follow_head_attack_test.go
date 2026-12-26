@@ -15,7 +15,7 @@ import (
 )
 
 // Ways to have the branch moved under a screen the user writes or confirms at, and words of
-// GitHub's that may break the screen (openspec/changes/send-all design-follow.md 1・3.4 章).
+// GitHub's that may break the screen (openspec/changes/archive/2026-12-26-send-all design-follow.md 1・3.4 章).
 
 // The branch waits for the screen on top to be closed, and is still asked for then.
 func TestAttackFollowHeadsWaitsForScreens(t *testing.T) {

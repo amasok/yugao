@@ -49,7 +49,7 @@ func TestGitHubLangApproveJaSendEn(t *testing.T) {
 		}
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		if a := showApproval(t, f.repo.Dir, "feat/x"); a.Recorded == nil || a.Recorded.Lang != "ja" {
@@ -117,7 +117,7 @@ func TestGitHubLangApproveEnSendJaAndOldPayload(t *testing.T) {
 		}
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		ops, err := f.s.Publish.Approve(ctx, user, in)
+		ops, err := f.s.approvePublish(ctx, user, in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +198,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		p := f.prepare(t)
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		f.pulls.SetViewer("U_other", "other")
@@ -222,7 +222,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		}
 		in2 := approveInput(again)
 		in2.TaskLink = again.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in2); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in2); err != nil {
 			t.Fatal(err)
 		}
 		f.send(t)
@@ -264,7 +264,7 @@ func TestGitHubLangReapproveLanguageChange(t *testing.T) {
 		if want := "2 にしました\n\nFixed in [" + fix[:7] + "](" + url + ")"; again.Replies[0].Body.String() != want {
 			t.Fatalf("reapprove reply body = %q, want %q", again.Replies[0].Body, want)
 		}
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, again); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, again); err != nil {
 			t.Fatal(err)
 		}
 		res := f.send(t)
@@ -307,7 +307,7 @@ func TestAttackGitHubLangTamperedInDB(t *testing.T) {
 			p := f.prepare(t)
 			in := approveInput(p)
 			in.TaskLink = p.TaskLink
-			if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := f.rawDB(t).Exec(tc.sql); err != nil {
@@ -428,7 +428,7 @@ func TestGitHubLangImportAndFindWithJapaneseHeadings(t *testing.T) {
 		p := f.prepare(t)
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		f.fake.CutAfter("CreatePullRequest", 1)
@@ -550,7 +550,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 				if !pv.Replies[0].CanSend || len(pv.Replies[0].Body) != maxBody {
 					t.Fatalf("at limit: CanSend=%v len=%d (want %d), why=%q", pv.Replies[0].CanSend, len(pv.Replies[0].Body), maxBody, pv.Replies[0].Why)
 				}
-				if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+				if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 					t.Fatalf("approve at limit: %v", err)
 				}
 				res := f.send(t)
@@ -564,7 +564,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 			}
 			pv.Replies[0].CanSend = true
 			pv.Replies[0].Selected = true
-			if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); !errors.Is(err, outbox.ErrBodyTooLong) {
+			if _, err := f.s.approveScreen(ctx, user, pv); !errors.Is(err, outbox.ErrBodyTooLong) {
 				t.Errorf("forced ApproveRespond over limit = %v, want ErrBodyTooLong", err)
 			}
 		}

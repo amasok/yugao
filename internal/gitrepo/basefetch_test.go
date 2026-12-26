@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/outbox"
 )
 
-// Fetching a pull request's new base with no one asked (openspec/changes/send-all
+// Fetching a pull request's new base with no one asked (openspec/changes/archive/2026-12-26-send-all
 // design-follow.md 2・8 章), on prFixture: GitHub's main is one commit ahead.
 
 const baseRef = "refs/remotes/origin/main"

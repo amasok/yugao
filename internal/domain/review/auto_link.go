@@ -9,7 +9,7 @@ import (
 )
 
 // Linking an open change to the user's own pull request without asking (#419,
-// openspec/changes/send-all design-link.md 1 章): only when every condition holds, each
+// openspec/changes/archive/2026-12-26-send-all design-link.md 1 章): only when every condition holds, each
 // judged on GitHub's reading, the local branch and the store, never on a value the
 // proposal's row or repo_meta gives alone. In doubt nothing is linked, and why is said.
 

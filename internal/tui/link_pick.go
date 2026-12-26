@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
-// The two screens of B on the user's own change (#419, openspec/changes/send-all
+// The two screens of B on the user's own change (#419, openspec/changes/archive/2026-12-26-send-all
 // design-link.md 5.2, 5.3): the open pull requests of its head, one of them linked with y
 // (linkPickView), and the pull request it was linked to without asking, taken off with u
 // (linkedView). An agent's proposal has its own screen (link.go).

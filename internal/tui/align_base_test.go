@@ -143,7 +143,7 @@ func TestAlignBaseDoesNotOpen(t *testing.T) {
 	a.err = app.ErrAlignUnverified
 	h.q.mu.Unlock()
 	r.key("b")
-	r.waitFor("PR の結び付きを確かめられないので、base を合わせられません")
+	r.waitFor("どの PR の変更かを確かめられないので、base を合わせられません")
 	if s := r.screen(); strings.Contains(s, "y 合わせる") {
 		t.Fatalf("a screen opened:\n%s", s)
 	}

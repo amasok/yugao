@@ -43,7 +43,7 @@ var (
 	tFindFailed       = i18n.New("PR を探せませんでした: %s", "could not look for the PR: %s")
 	// The same text as internal/app's tViewerChanged: change both together.
 	tAccountChanged = i18n.New("GitHub のアカウントが承認したときと違います (@%s → @%s)", "the GitHub account differs from when it was approved (@%s → @%s)")
-	tManyPRs        = i18n.New("yugao の作った PR が 2 つ以上あります (%s)。いちばん古い #%d に結びました", "yugao made two or more PRs (%s); linked to the oldest, #%d")
+	tManyPRs        = i18n.New("yugao の作った PR が 2 つ以上あります (%s)。いちばん古い #%d とつなぎました", "yugao made two or more PRs (%s); connected to the oldest, #%d")
 
 	// merge.go, respond.go, pending.go, reviewsend.go
 	tPRUnreadable      = i18n.New("GitHub の PR を読めませんでした: %s", "could not read the PR on GitHub: %s")

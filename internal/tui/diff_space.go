@@ -726,7 +726,7 @@ var (
 	tSpaceOnlyKept   = i18n.New("隠した行はありません ・ 空白に意味があるかもしれない %d 行はそのままです", "nothing hidden · lines left whose spaces may matter: %d")
 	tSpaceReading    = i18n.New("空白を調べています", "looking at the spaces")
 	tSpaceInRange    = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから w)", "a range is being picked (esc drops it, then w)")
-	tSpaceSending    = i18n.New("送る前の確認から開いた差分では、いつも全部の行を出します", "the diff opened from sending always shows every line")
+	tSpaceSending    = i18n.New("送るものから開いた差分では、いつも全部の行を出します", "the diff opened from sending always shows every line")
 	tSpaceHunk       = i18n.New("⋯ %d〜%d 行目は空白だけの変更 (%d 行) ・ enter で開く", "⋯ lines %d-%d: only spaces changed (%d) · enter opens")
 	tSpaceHunkLine   = i18n.New("⋯ %d 行目は空白だけの変更 (%d 行) ・ enter で開く", "⋯ line %d: only spaces changed (%d) · enter opens")
 	tSpaceKeptNote   = i18n.New("空白に意味があるかもしれないファイルです ・ 空白だけが変わった %d 行は隠していません", "spaces may matter in this file · lines changed in spaces only, not hidden: %d")

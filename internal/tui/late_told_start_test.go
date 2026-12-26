@@ -176,7 +176,7 @@ func TestStartOfOneThereAlreadyOpensOnlyWhereAsked(t *testing.T) {
 		err       error
 		begin     func(m *Model) tea.Cmd
 	}{
-		{"own, linked", "もう yugao の変更に結ばれています", &app.MineStartError{Reason: app.MineLinked, Number: 12, ID: startedID}, mine},
+		{"own, linked", "もう yugao の変更とつながっています", &app.MineStartError{Reason: app.MineLinked, Number: 12, ID: startedID}, mine},
 		{"own, started", "既に始めています", exists, mine},
 		{"planned", "既に始めています", exists, func(m *Model) tea.Cmd { return m.startPlanned(termsafe.TextOf("feat/y")) }},
 	} {

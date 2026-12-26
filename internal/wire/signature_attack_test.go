@@ -178,7 +178,7 @@ func TestAttackKey(t *testing.T) {
 			s := f.open(t)
 			p, err := s.Publish.Prepare(ctx, user, f.change, false)
 			if err == nil {
-				_, err = s.Publish.Approve(ctx, user, approveInput(p))
+				_, err = s.approvePublish(ctx, user, approveInput(p))
 			}
 			if err == nil {
 				t.Errorf("approved with the key in %s", inside)
@@ -282,7 +282,7 @@ func TestAttackPushRunsBounds(t *testing.T) {
 		}
 		// All of them are in what is approved, shown or not.
 		f.repo.Git("config", "--add", "credential.helper", "one more")
-		if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err == nil {
+		if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err == nil {
 			t.Error("approved with a setting the screen did not have")
 		}
 	})

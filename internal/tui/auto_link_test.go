@@ -11,13 +11,12 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/wire"
 )
 
 // The screens of linking the user's own pull request without asking (#419,
-// openspec/changes/send-all design-link.md 2 章, 5 章). The whole way is
+// openspec/changes/archive/2026-12-26-send-all design-link.md 2 章, 5 章). The whole way is
 // TestAutoLinkOnScreen.
 
 // Taking a pull request off asks first when it discards something, and N keeps it.
@@ -47,17 +46,10 @@ func TestUnlinkAsksWhatItDiscards(t *testing.T) {
 	r.waitFor("PR の前")
 }
 
-// The heading of what is sent has the title read with the screen, not the store's copy; and a
-// base changed takes away why nothing was linked, and is looked at anew.
-func TestAutoLinkTitleAndBase(t *testing.T) {
+// A base changed takes away why nothing was linked, and is looked at anew.
+func TestAutoLinkBase(t *testing.T) {
 	t.Parallel()
 	m := lateReadModel(false)
-	m.ov.PR = &readmodel.PRState{Title: "another title"}
-	v := respSend(readmodel.RespondPreview{ChangeID: m.ov.ID, Repo: "o/r", Number: 3, Title: "Own PR"})
-	if s := v.title(m); !strings.Contains(s, "#3 Own PR") || strings.Contains(s, "another") {
-		t.Errorf("heading %q", s)
-	}
-
 	m.opt.Sync = &lateSync{}
 	m.ov.State, m.ov.Role, m.ov.Base, m.ov.PRNumber = "open", "mine", "main", 0
 	m.changeID = m.ov.ID

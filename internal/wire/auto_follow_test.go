@@ -14,7 +14,7 @@ import (
 // fetched and no error says so).
 var _ app.BaseFetcher = (*gitrepo.Repo)(nil)
 
-// Following GitHub with no one asked (#419, openspec/changes/send-all design-follow.md),
+// Following GitHub with no one asked (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md),
 // through the real store, git and reader of GitHub. The rules are tested in internal/app.
 
 // followed is mergeable, registered, once GitHub changed the pull request's base to

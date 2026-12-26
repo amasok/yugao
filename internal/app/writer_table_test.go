@@ -43,9 +43,10 @@ var writerTable = []struct{ answers, rows string }{
 		Sync.AutoFollow Sync.FollowHeads
 		Review.MarkFileSeen`},
 	{"ok tui-only ok user-only user-only user-only user-only user-only", `Review.StartThread`},
-	// The approvals with no passkey's proof.
+	// The approvals with no passkey's proof (Approve, ApproveEdit, ApproveRespond and
+	// ApproveReview are the tests' own: approve_one_test.go).
 	{"ok needs-proof not-chrome user-only user-only user-only user-only user-only", `
-		Publish.Approve Publish.ApproveAlignBase Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview`},
+		Publish.Approve Publish.ApproveLayers Publish.ApproveAlignBase Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview`},
 	// The approvals with it.
 	{"web-only ok not-chrome user-only user-only user-only user-only user-only", `
 		Publish.ApproveVerified/edit Publish.ApproveVerified/link Publish.ApproveVerified/merge

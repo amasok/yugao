@@ -61,7 +61,7 @@ var (
 	tAskLocalFixNote    = i18n.NewN("未解決のスレッドを直してコミット (%d 件)", "fixes the unresolved threads and commits (%d thread)", "fixes the unresolved threads and commits (%d threads)")
 	tAskLocalThreads    = i18n.New("対象のスレッド", "the threads")
 	tAskNoneOpen        = i18n.New("未解決のスレッドがありません", "there are no unresolved threads")
-	tAskPRMade          = i18n.New("PR が結び付きました。何を頼むかを選び直してください", "the change has its pull request now: pick again what to ask")
+	tAskPRMade          = i18n.New("PR とつながりました。何を頼むかを選び直してください", "the change has its pull request now: pick again what to ask")
 	tAskGiveDrafts      = i18n.NewN("下書き %d 件も agent に見せて頼みますか (y/N)", "show %d draft to the agent too and ask? (y/N)", "show %d drafts to the agent too and ask? (y/N)")
 	tAskBoxLocalReview  = i18n.New("@r レビュー", "@r review")
 	tAskBoxLocalFix     = i18n.New("@f 直す", "@f fix")
@@ -298,7 +298,7 @@ func (v *askView) fillKinds(m *Model) {
 	v.kind, v.noPR = review.RequestReply, askNoPR(m.ov)
 	if v.want == "" && !askNoPR(m.ov) && !isTheirs(m.ov.BoardItem) && m.headApart() && v.ta.Value() == "" {
 		// Diverged from GitHub's: stacking it again is what there is to ask first
-		// (openspec/changes/send-all design-follow.md 3.4). It is the user who asks. With a
+		// (openspec/changes/archive/2026-12-26-send-all design-follow.md 3.4). It is the user who asks. With a
 		// thread or a line to ask about, it is put in when a is picked.
 		v.made = tAskStackAgain.F(m.lang, shortOID(m.ov.PR.GitHubHeadOID))
 		if !v.spot.on() {

@@ -54,9 +54,9 @@ func TestHelpScreensOwnKeysOnly(t *testing.T) {
 	t.Parallel()
 	views := map[string]view{
 		"list": (*listView)(nil), "diff": (*diffView)(nil), "files": (*filesView)(nil), "overview": (*overviewView)(nil),
-		"thread": (*threadView)(nil), "preview": (*previewView)(nil), "edit": (*editView)(nil), "ff": (*ffView)(nil),
+		"thread": (*threadView)(nil), "preview": (*previewView)(nil), "ff": (*ffView)(nil),
 		"link": (*linkView)(nil), "merge": (*mergeView)(nil), "publish": (*pubView)(nil), "response": (*responseView)(nil),
-		"sendall": (*sendAllView)(nil), "comments": (*commentsTab)(nil),
+		"comments":  (*commentsTab)(nil),
 		"link pick": (*linkPickView)(nil), "linked": (*linkedView)(nil),
 	}
 	vim := []string{"j/k", "gg/G", "ctrl+d", "ctrl+f", ":42", "n/N", "}/{", "]u/[u", "]r/[r"}

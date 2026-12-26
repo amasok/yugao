@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the ASCII glyph set (#208): the screens the first tests do not look at, narrow
@@ -79,29 +80,22 @@ func TestASCIIGlyphsMoreScreens(t *testing.T) {
 		tm.pushView(&threadView{thread: "th_glyph000002"})
 		checkASCIIScreen(t, fmt.Sprintf("thread2 w%d", w), tm.render(), w)
 
-		// The screens to send: the replies and the review, as drawn and as text.
-		for _, drawn := range []bool{false, true} {
-			for _, text := range []bool{false, true} {
-				sm, _ := viewModel(t, nil)
-				ss := reviewSend(sendHostilePV())
-				sm.pushView(ss)
-				ss.drawn, ss.text = drawn, text
-				for sel := 0; sel < 4; sel++ {
-					ss.sel = sel
-					checkASCIIScreen(t, fmt.Sprintf("send review w%d drawn=%v text=%v sel=%d", w, drawn, text, sel), sendScreenAt(sm, w, h), w)
+		// What to send: one's own pull request, before it and another's, each row and its text.
+		for name, scene := range map[string]sceneOf{"mine": func(*fakeSend, *fakeChange) {}, "before": beforeScene, "theirs": theirsScene} {
+			sm, _, _ := sceneOpened(t, w, h, i18n.Ja, scene, func(f *fakeSend) {
+				for i := range f.list.Rows { // (the – of a range of lines is app's, in the name)
+					r := &f.list.Rows[i]
+					r.Name = termsafe.TextOf(strings.ReplaceAll(r.Name.String(), "–", "-"))
 				}
-				rm, _ := viewModel(t, nil)
-				rs := respSend(respPV("chg_x"))
-				rm.pushView(rs)
-				rs.drawn, rs.text = drawn, text
-				checkASCIIScreen(t, fmt.Sprintf("send respond w%d drawn=%v text=%v", w, drawn, text), sendScreenAt(rm, w, h), w)
+			})
+			for i, r := range sendTop(t, sm).list.Rows {
+				onSendRow(t, sm, r.Key)
+				checkASCIIScreen(t, fmt.Sprintf("send %s w%d row %d", name, w, i), sm.render(), w)
+				typ(sm, "enter")
+				checkASCIIScreen(t, fmt.Sprintf("send %s w%d row %d's text", name, w, i), sm.render(), w)
+				typ(sm, "esc")
 			}
 		}
-
-		// The send screen of the plain one (another person's, the first test's data).
-		rv := reviewModel(sendAllPV("c1"))
-		rv.width, rv.height = w, h
-		checkASCIIScreen(t, fmt.Sprintf("send plain w%d", w), rv.render(), w)
 
 		// The dashboard's filter picker (f), the preview (p), help (?).
 		for _, keys := range [][]string{{"f"}, {"p"}, {"?"}, {"/"}, {"2"}, {"3"}, {"f", "esc"}} {

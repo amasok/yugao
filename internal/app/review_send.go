@@ -19,7 +19,7 @@ import (
 // Sending the review of another person's pull request (openspec/changes/archive/2026-12-06-review-others
 // design.md 3 章, design-review.md 2・3 章): the confirmation screen (PrepareReview) made from
 // what the sync it runs read on GitHub, kept in memory; the user's approval of what it
-// shows, with the kind of review only the user picks (ApproveReview); and the sending of its
+// shows, with the kind of review only the user picks (ApproveAll); and the sending of its
 // operations (sendReview, from Send), each looked for on GitHub and fingerprinted again
 // before it goes. Nothing here is reachable from an agent's entry (archtest).
 
@@ -473,22 +473,6 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 		}
 		return nil
 	})
-}
-
-// ApproveReview queues the review the confirmation screen showed, with the kind and the
-// drafts the user kept selected (design-review.md 2 章): in one transaction, the screen's
-// values are compared with the store and git as they are now — the link's signature, the
-// head, each draft's thread, place and body — and ErrChanged is returned when one differs.
-// Only the TUI's user approves (archtest), and only the user picks the kind.
-func (p *Publish) ApproveReview(ctx context.Context, by actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
-		return nil, err
-	}
-	pl, err := p.planReview(ctx, pv, planIn{now: p.now()})
-	if err != nil {
-		return nil, err
-	}
-	return p.core().queue(ctx, by, pl, nil)
 }
 
 // reviewPlan is an approval to review, checked before its transaction.

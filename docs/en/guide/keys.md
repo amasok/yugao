@@ -177,9 +177,9 @@ Shown when `enter` opens a change (tab `1`).
 | `r` | send / again |
 | `x` | drop held/failed |
 | `o` | PR in browser |
-| `B` | choose a PR to link; see or undo an automatic link |
+| `B` | connect a PR on GitHub to this change (nothing is sent); see it, or take it off |
 | `R` | refs (outside keys) |
-| `@` | ask the agent |
+| `@` | ask an agent |
 | `c` | the title and body by line, to talk with the agent (no PR yet) |
 | `<` `>` | split by 5 points |
 | `=` | reset |
@@ -399,7 +399,7 @@ Tab `5`, or `A`.
 | Key | What it does |
 |---|---|
 | `j` / `k` | choose |
-| `enter` | open its body (on a proposal: read GitHub and open the confirmation that approves and sends it) |
+| `enter` | open its body (on a proposal: open what to send on its row) |
 | `o` | open the pull request on GitHub (browser) |
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 | `c` | write a new proposal (your own pull request only; on your own artifact its name is filled in, and kept, the proposal starts from that one's body. Nothing is sent to GitHub before you approve) |
@@ -472,7 +472,7 @@ Tab `5`, or `A`.
 
 ## Title and body
 
-`c` on the overview or before opening the pull request.
+`c` on the overview, or on the row of the title and body of what to send.
 
 | Key | What it does |
 |---|---|
@@ -501,7 +501,7 @@ Tab `5`, or `A`.
 | `e` | edit and accept |
 | `x` | throw away |
 
-## Before opening the pull request
+## Opening stacked pull requests together
 
 `P` on the overview, with layers under it that have no pull request yet.
 
@@ -598,31 +598,31 @@ Tab `5`, or `A`.
 | `y` | take in |
 | `esc` | cancel |
 
-## Linking a pull request
+## Connecting a pull request
 
-`B` on the overview, when an agent proposed the link.
+`B` on the overview, when an agent proposed to connect one.
 
 | Key | What it does |
 |---|---|
-| `y` | approve and link (nothing is sent to GitHub) |
+| `y` | approve and connect (nothing is sent to GitHub) |
 | `d` | drop the proposal |
 | `B` | choose a PR (when it cannot open) |
 | `esc` | back |
 
-## Choosing the pull request to link
+## Choosing the pull request to connect
 
-`B` on the overview of a change of your own before its pull request (with no proposal of a link).
+`B` on the overview of a change of your own before its pull request (with no proposal to connect one).
 
 | Key | What it does |
 |---|---|
-| `y` | link the one chosen (nothing is sent to GitHub) |
+| `y` | connect the one chosen (nothing is sent to GitHub) |
 | `o` | open on GitHub |
 | `b` | change the base (before the PR) |
 | `esc` | cancel |
 
-## The pull request linked automatically
+## The pull request connected
 
-`B` on the overview, when the pull request was linked automatically.
+`B` on the overview, when the pull request was connected automatically.
 
 | Key | What it does |
 |---|---|

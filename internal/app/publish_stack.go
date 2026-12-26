@@ -481,6 +481,9 @@ func (pl *layersPlan) screen() (review.ChangeID, string) { return pl.id, readmod
 
 func (pl *layersPlan) approves() []review.ChangeID { return pl.layers }
 
+// alone: several layers are approved on a screen of their own (shownAlone).
+func (pl *layersPlan) alone() bool { return true }
+
 // build compares what the screen showed of each layer, from the bottom, with the changes and
 // git as they are now, and makes the one operation of them all, writing nothing.
 func (pl *layersPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {

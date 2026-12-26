@@ -50,15 +50,7 @@ func wireSide(t *testing.T) *ghSide {
 	}
 	var remote string
 	s.publish = func(t *testing.T) {
-		pv, err := f.tui.Publish.Prepare(ctx, me, f.change, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: pv.ChangeID, Repo: string(pv.Repo), Head: string(pv.Head), Base: string(pv.Base),
-			PushURL: string(pv.PushURL), BaseOID: pv.BaseOID, HeadOID: pv.HeadOID, Title: string(pv.Title), Body: string(pv.Body), ViewerID: pv.ViewerID,
-			Viewer: string(pv.Viewer), RepoID: pv.RepoID, PushRuns: pv.PushRunsOf}); err != nil {
-			t.Fatal(err)
-		}
+		approvePR(t, f.tui, f.change)
 		if res, err := f.tui.Publish.Send(ctx); err != nil || res.PRNumber != 1 {
 			t.Fatalf("send: %+v %v", res, err)
 		}

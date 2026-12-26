@@ -14,7 +14,7 @@ import (
 )
 
 // Bringing the branch to GitHub's after "Update branch" with no one asked
-// (openspec/changes/send-all design-follow.md 3・8 章).
+// (openspec/changes/archive/2026-12-26-send-all design-follow.md 3・8 章).
 
 // followFixture is ffFixture with a commit of its own on feat/x (own.txt), checked out in
 // work, and GitHub's main ahead of it (base): update is "Update branch" pressed there.

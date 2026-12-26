@@ -40,6 +40,8 @@ type session struct {
 	// (#213), "" for screens each alone.
 	group    string
 	groupRev int
+	// page is the page's id the session was begun on: only it finishes it (opened.go).
+	page string
 }
 
 // unpin lets go of the session's repositories.
@@ -60,6 +62,10 @@ type sessionItem struct {
 	// rev is the screen's picks' rev begin made it of: finish approves it only while the
 	// screen in the list is still of it (design-web.md 3 章の 3).
 	rev int
+	// part is the challenge's part it is in, and given what the page was given of it: what
+	// begin made again was the same.
+	part  string
+	given given
 	// stale: finish found the screen gone from the list, or its picks changed.
 	stale bool
 }
@@ -380,6 +386,11 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, resp) // nothing made again: the gap is not used
 		return
 	}
+	// Only what this page was given whole, as it is now: one that was not stops them all.
+	pageID, ok := s.checkOpened(w, r, chosen)
+	if !ok {
+		return
+	}
 	// Each begin makes its screens again and a challenge: once in RefreshGap, as the
 	// refresh (a choice refused above is not counted, so that it can be fixed at once).
 	s.mu.Lock()
@@ -446,7 +457,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		}
 		parts[part] = append(parts[part], app.ChallengeItem{Change: again.Change, Kind: again.Kind, Fingerprint: nb.fingerprint})
 		sitems = append(sitems, sessionItem{id: b.id, scope: scopeOf(b), repo: b.repo, change: again.Change, head: again.Head,
-			kind: again.Kind, preview: again.Preview, rev: b.rev})
+			kind: again.Kind, preview: again.Preview, rev: b.rev, part: part, given: givenOf(b)})
 		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
 			ApprovalFP: nb.fingerprint[:fpLen], Rev: b.rev}.withReview(again.Preview).unmarkPicked(b.picks).withSends(again.Screen).
 			withPoints(l, again.Screen))
@@ -484,7 +495,8 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, errWords(l, err))
 		return
 	}
-	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems, group: req.Group, groupRev: req.Rev}
+	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems, group: req.Group, groupRev: req.Rev,
+		page: pageID}
 	for repo := range repos {
 		sess.unpins = append(sess.unpins, repo.Pin())
 	}
@@ -638,6 +650,14 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msgNoSession.In(l))
 		return
 	}
+	// Only the page that began it finishes it, with what it was given (opened.go).
+	seen, ids, heads := s.seenLocked(r, sess)
+	if len(ids) > 0 {
+		s.mu.Unlock()
+		sess.unpin()
+		s.failNotOpened(w, ids, heads)
+		return
+	}
 	// Each screen is approved only while the list still has it with the picks begin made it
 	// of (design-web.md 3 章の 3): not after a refresh, an approval or a pick.
 	for i := range sess.items {
@@ -688,7 +708,7 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msgBadProof.In(l))
 		return
 	}
-	proof, err := s.opt.Prover.NewWebProof(res, sess.input)
+	proof, err := s.opt.Prover.NewWebProof(res, sess.input, seen)
 	if err != nil {
 		release()
 		s.logT(tLogProof, err)
@@ -894,6 +914,8 @@ func approveWords(l i18n.Lang, err error) string {
 	switch {
 	case errors.Is(err, app.ErrChanged):
 		return msgChanged.In(l)
+	case errors.Is(err, app.ErrNotSeen):
+		return msgNotGiven.In(l)
 	case errors.Is(err, app.ErrNotInChallenge), errors.Is(err, app.ErrWebProof):
 		return msgBadProof.In(l)
 	case errors.Is(err, review.ErrInGroup):

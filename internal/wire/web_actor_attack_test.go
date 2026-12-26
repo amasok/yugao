@@ -38,7 +38,7 @@ func TestWebPreparesPublishButCannotApprove(t *testing.T) {
 		t.Errorf("web's preview %+v differs from the TUI's %+v", pv, want)
 	}
 	before := mutations(f)
-	if _, err := f.s.Publish.Approve(ctx, web, approveInput(pv)); !errors.Is(err, app.ErrWebApproveNeedsProof) {
+	if _, err := f.s.approvePublish(ctx, web, approveInput(pv)); !errors.Is(err, actor.ErrTUIOnly) {
 		t.Fatalf("approve as web = %v", err)
 	}
 	if len(f.ops(t)) != 0 {
@@ -52,7 +52,7 @@ func TestWebPreparesPublishButCannotApprove(t *testing.T) {
 		t.Error("the branch was pushed")
 	}
 	// The TUI's user approves the preview the browser's opened.
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(pv)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(pv)); err != nil {
 		t.Fatalf("tui approve: %v", err)
 	}
 	if r := f.send(t); r.PRNumber != 1 {
@@ -100,7 +100,7 @@ func TestWebPreparesRespondButCannotApprove(t *testing.T) {
 		t.Errorf("web's preview differs: %+v vs %+v", pv, want)
 	}
 	n, m := len(f.ops(t)), mutations(f)
-	if _, err := f.s.Publish.ApproveRespond(ctx, web, pv); !errors.Is(err, app.ErrWebApproveNeedsProof) {
+	if _, err := f.s.approveScreen(ctx, web, pv); !errors.Is(err, actor.ErrTUIOnly) {
 		t.Fatalf("approve respond as web = %v", err)
 	}
 	if len(f.ops(t)) != n {
@@ -110,7 +110,7 @@ func TestWebPreparesRespondButCannotApprove(t *testing.T) {
 	if mutations(f) != m || len(f.pulls.Writes()) != 0 {
 		t.Errorf("writes reached GitHub: %s", writeOps(f.pulls.Writes()))
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("tui approve: %v", err)
 	}
 	if f.send(t); len(f.pulls.Writes()) == 0 {
@@ -131,7 +131,7 @@ func TestWebPreparesReviewButCannotApprove(t *testing.T) {
 	}
 	pv.Lines[0].Selected = true
 	n := len(w.reviewOps(t, id))
-	if _, err := w.s.Publish.ApproveReview(ctx, web, pv); !errors.Is(err, app.ErrWebApproveNeedsProof) {
+	if _, err := w.s.approveScreen(ctx, web, pv); !errors.Is(err, actor.ErrTUIOnly) {
 		t.Fatalf("approve review as web = %v", err)
 	}
 	if len(w.reviewOps(t, id)) != n {
@@ -141,7 +141,7 @@ func TestWebPreparesReviewButCannotApprove(t *testing.T) {
 	if len(w.pulls.ReviewWrites()) != 0 {
 		t.Errorf("sent: %s", reviewWrites(w.pulls.ReviewWrites()))
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("tui approve: %v", err)
 	}
 	if w.send(t); len(w.pulls.ReviewWrites()) == 0 {
@@ -195,7 +195,7 @@ func TestWebLeavesAgentsAndTUI(t *testing.T) {
 		if _, err := f.s.Publish.Prepare(ctx, a, f.change, false); !errors.Is(err, actor.ErrUserOnly) {
 			t.Errorf("%s prepared: %v", a, err)
 		}
-		if _, err := f.s.Publish.Approve(ctx, a, approveInput(p)); !errors.Is(err, actor.ErrUserOnly) {
+		if _, err := f.s.approvePublish(ctx, a, approveInput(p)); !errors.Is(err, actor.ErrUserOnly) {
 			t.Errorf("%s approved: %v", a, err)
 		}
 	}

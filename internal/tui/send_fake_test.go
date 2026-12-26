@@ -319,6 +319,22 @@ func repliesList(id string, pv readmodel.RespondPreview) readmodel.SendList {
 	return l
 }
 
+// respPV is one's own pull request with a reply on t1 to send, of change id.
+func respPV(id string) readmodel.RespondPreview {
+	return readmodel.RespondPreview{ChangeID: id, Repo: "octo/hello", Number: 7, Viewer: "me", Head: "feat/x",
+		LocalOID: "1111111111", GitHubOID: "1111111111",
+		Replies: []readmodel.RespondItem{{SendItem: readmodel.SendItem{ThreadID: "t1", Label: "a.go:3", Body: "**直しました**",
+			CanSend: true, Selected: true}, Kind: string(outbox.KindReply)}}}
+}
+
+// fakeSender is Options.Publish with only what to send (anything else panics): respPV's
+// reply, of any change.
+type fakeSender struct{ Publisher }
+
+func (*fakeSender) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(repliesList(id, respPV(id)), nil)
+}
+
 // toSendOf is the list of what to send open on m (nil: none).
 func toSendOf(m *Model) *sendView { return viewOf[*sendView](m) }
 

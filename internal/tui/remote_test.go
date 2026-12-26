@@ -386,7 +386,7 @@ func TestRemoteTypingFields(t *testing.T) {
 		"ask":      func(m *Model) { m.stack = append(m.stack, &askView{}) },
 		"refs":     func(m *Model) { m.stack = append(m.stack, &refsView{}) },
 		"publish":  func(m *Model) { m.stack = append(m.stack, &pubView{}) },
-		"sendAll":  func(m *Model) { m.stack = append(m.stack, &sendAllView{}) },
+		"sendAll":  func(m *Model) { m.stack = append(m.stack, &sendView{}) },
 		"merge":    func(m *Model) { m.stack = append(m.stack, &mergeView{}) },
 		"sending":  func(m *Model) { m.sending = true },
 		"syncing":  func(m *Model) { m.gh.syncing = map[string]bool{"chg": true} },

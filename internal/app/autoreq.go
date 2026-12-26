@@ -69,7 +69,7 @@ type autoState struct {
 	since    time.Time
 	// linkedAt is when the change was linked to its pull request without asking (zero: the
 	// user linked it): what GitHub had by then is handed over by the user only (#419,
-	// openspec/changes/send-all design-link.md 3 章).
+	// openspec/changes/archive/2026-12-26-send-all design-link.md 3 章).
 	linkedAt time.Time
 }
 

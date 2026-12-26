@@ -114,14 +114,15 @@ func TestAttackChallengeInputParts(t *testing.T) {
 // its own part.
 func TestWebProofTakesByScope(t *testing.T) {
 	t.Parallel()
-	in, err := NewWebProver(nil, rand.Reader).NewChallengeInput(map[string][]ChallengeItem{
+	parts := map[string][]ChallengeItem{
 		"acme/api": {{"c1", readmodel.ScreenMerge, fp("1")}},
 		"acme/web": {{"c1", readmodel.ScreenMerge, fp("2")}},
-	})
+	}
+	in, err := NewWebProver(nil, rand.Reader).NewChallengeInput(parts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pr := &WebProof{input: in, used: map[[2]string]bool{}}
+	pr := &WebProof{input: in, seen: parts, used: map[[2]string]bool{}}
 	it, part, err := pr.take("ACME/web", "c1", readmodel.ScreenMerge)
 	if err != nil || it.Fingerprint != fp("2") || !strings.Contains(string(part), `"acme/web"`) {
 		t.Fatalf("take = %+v %s %v", it, part, err)

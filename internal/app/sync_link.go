@@ -30,7 +30,7 @@ var (
 )
 
 // LinkChoices are the open pull requests of a change's head for the user to choose from (B,
-// openspec/changes/send-all design-link.md 5.3), and why none was linked without asking.
+// openspec/changes/archive/2026-12-26-send-all design-link.md 5.3), and why none was linked without asking.
 type LinkChoices struct {
 	ChangeID   review.ChangeID
 	Repo       string // owner/name read
@@ -254,7 +254,7 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 		return err
 	}
 	// The user chose it: what was linked without asking, or taken off, is over
-	// (openspec/changes/send-all design-link.md 4 章). A link made without asking writes its
+	// (openspec/changes/archive/2026-12-26-send-all design-link.md 4 章). A link made without asking writes its
 	// own record after this.
 	if err := tx.ForgetAutoLinks(pr.NodeID); err != nil {
 		return err

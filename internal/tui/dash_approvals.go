@@ -15,7 +15,7 @@ import (
 // The dashboard's section 4, 承認待ち (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 4 章,
 // R8-2): a row for each request to the agents (its state, the proposals it brought back
 // waiting for the user, maybe stuck when taken and still for 30 minutes), then a row for each
-// change with something to send, whatever it is (#419, openspec/changes/send-all
+// change with something to send, whatever it is (#419, openspec/changes/archive/2026-12-26-send-all
 // design-entry.md 3 章): how much there is and how much of it was not seen, from the stores
 // alone. enter and S open the list of it. Nothing here was sent to GitHub. On a
 // request's row the preview is its change's agent tab, where a, e and x accept, edit and

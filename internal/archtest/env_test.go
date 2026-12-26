@@ -501,8 +501,6 @@ var serialTests = map[string]map[string]string{
 		"TestEnglishWritingScreens":                         "i18n.SetDefaultForTests: the writing screens in English",
 		"TestEnglishPublishFits":                            "i18n.SetDefaultForTests: the publish screen in English",
 		"TestEnglishOverviewLinesOfWriting":                 "i18n.SetDefaultForTests: the overview's lines in English",
-		"TestEnglishRewriteScreens":                         "i18n.SetDefaultForTests: the rewrite screens in English",
-		"TestRewriteMarkersCount":                           "i18n.SetDefaultForTests: the marker count in English",
 		"TestEnglishLinkScreens":                            "i18n.SetDefaultForTests: the link screens in English",
 		"TestEnglishOthersAndAsks":                          "i18n.SetDefaultForTests: others' pull requests in English",
 		"TestEnglishWebKeysStates":                          "i18n.SetDefaultForTests: the keys screen in English",

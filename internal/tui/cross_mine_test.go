@@ -546,7 +546,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		}
 
 		crossPress(c, "enter")
-		if c.inner == nil || c.inner.changeID != string(linked.ID) || !strings.Contains(crossScreen(c), "もう yugao の変更に結ばれています") {
+		if c.inner == nil || c.inner.changeID != string(linked.ID) || !strings.Contains(crossScreen(c), "もう yugao の変更とつながっています") {
 			t.Errorf("inner=%v screen:\n%s", c.inner, crossScreen(c))
 		}
 	})

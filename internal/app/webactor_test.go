@@ -24,6 +24,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 	calls := map[string]func() error{
 		// The TUI's approvals: refused until ApproveVerified.
 		"Approve":        func() error { _, err := pb.Approve(ctx, by, ApproveInput{}); return err },
+		"ApproveLayers":  func() error { _, err := pb.ApproveLayers(ctx, by, ApproveInput{}); return err },
 		"ApproveRespond": func() error { _, err := pb.ApproveRespond(ctx, by, readmodel.RespondPreview{}); return err },
 		"ApproveMerge":   func() error { _, err := pb.ApproveMerge(ctx, by, readmodel.MergePreview{}); return err },
 		"ApproveReview":  func() error { _, err := pb.ApproveReview(ctx, by, readmodel.ReviewPreview{}); return err },
@@ -161,7 +162,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveAlignBase":
+		case "Approve", "ApproveLayers", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveAlignBase":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}

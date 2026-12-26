@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The list of everything a change sends to GitHub (#419, openspec/changes/send-all design.md
+// The list of everything a change sends to GitHub (#419, openspec/changes/archive/2026-12-26-send-all design.md
 // 2・3 章): the TUI's only, never in JSON. app.Publish.SendList makes it.
 
 // SendKind is what a row of the list is.

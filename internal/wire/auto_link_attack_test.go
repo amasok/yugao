@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on linking without asking and on taking the link off (#419,
-// openspec/changes/send-all design-link.md 6 章).
+// openspec/changes/archive/2026-12-26-send-all design-link.md 6 章).
 
 // autoReviewed is ownFixture linked without asking to #3, whose review (a line thread and
 // the conversation) was synced and handed to the agent, with a reply drafted and picked and
@@ -85,7 +85,7 @@ func TestAttackAutoLinkOldScreenAfterRelink(t *testing.T) {
 
 	refused := func(when string) {
 		t.Helper()
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, old); err == nil {
+		if _, err := f.s.approveScreen(ctx, user, old); err == nil {
 			t.Errorf("%s: the old screen was approved", when)
 		}
 		f.send(t)
@@ -144,7 +144,7 @@ func TestAttackUnlinkRefusedOnOldScreen(t *testing.T) {
 			t.Fatalf("%s: taken off", when)
 		}
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, f.prepareRespond(t)); err != nil {
 		t.Fatal(err)
 	}
 	blocked("approved", review.UnlinkUnfinished)

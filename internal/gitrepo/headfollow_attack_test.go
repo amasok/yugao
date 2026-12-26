@@ -14,7 +14,7 @@ import (
 )
 
 // Ways to get the follow after "Update branch" to take what it may not, or to lose what is
-// the user's (openspec/changes/send-all design-follow.md 3・8 章).
+// the user's (openspec/changes/archive/2026-12-26-send-all design-follow.md 3・8 章).
 
 // A commit-graph an agent wrote in the repository is read through the alternates of the
 // temporary repository too. One that says the merge base has the branch's tree makes git
