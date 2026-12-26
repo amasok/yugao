@@ -101,10 +101,11 @@ func TestAttackWebApproveGroup(t *testing.T) {
 		w.nothingApproved(t, name)
 	}
 	// 3. The TUI's approval refuses the browser, and the agent.
-	if _, err := w.s.Publish.ApproveGroup(ctx, web, gid, 0, both); err == nil {
-		t.Errorf("the browser approved with the TUI's")
+	sel := app.SendSelection{Screens: both, GroupID: gid}
+	if _, err := w.s.Publish.ApproveAll(ctx, web, sel); !errors.Is(err, actor.ErrTUIOnly) {
+		t.Errorf("the browser approved with the TUI's: %v", err)
 	}
-	if _, err := w.s.Publish.ApproveGroup(ctx, agent, gid, 0, both); err == nil {
+	if _, err := w.s.Publish.ApproveAll(ctx, agent, sel); !errors.Is(err, actor.ErrUserOnly) {
 		t.Errorf("an agent approved")
 	}
 	w.nothingApproved(t, "TUI's")
@@ -190,8 +191,6 @@ func TestAttackLinkInGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpv := w.prepareReview(t, id)
-	rpv.Lines[0].Selected = true
 	if _, err := w.s.Sync.ApproveLink(ctx, user, lpv); !errors.Is(err, review.ErrInGroup) || !strings.Contains(err.Error(), gid) {
 		t.Fatalf("link alone in a group: %v", err)
 	}
@@ -204,9 +203,50 @@ func TestAttackLinkInGroup(t *testing.T) {
 	if p, ch := w.proposalOf(t, c); p.Approved() || ch.PRNumber != 0 {
 		t.Fatalf("linked alone: %+v %+v", p, ch)
 	}
+	// The TUI's list, opened at either, has both; the review once it was seen, the link once
+	// the user puts it in.
+	list := func() app.SendSelection {
+		t.Helper()
+		got, err := w.s.Publish.SendTogether(ctx, user, id, "")
+		if err != nil || got.Group == nil || len(got.Lists) != 2 || got.Lists[0].ChangeID != string(c) || got.Lists[1].ChangeID != id {
+			t.Fatalf("the lists: %+v, %v", got, err)
+		}
+		sel := app.SendSelection{GroupID: got.Group.ID, GroupRev: got.Group.Rev}
+		for _, l := range got.Lists {
+			for i := range l.Rows {
+				if r := &l.Rows[i]; r.Kind == readmodel.SendRowLink && r.Why == nil {
+					if r.Picked {
+						t.Error("the link is in before the user put it in")
+					}
+					r.Picked = true
+				}
+			}
+			sel.Screens = append(sel.Screens, l.Screens()...)
+		}
+		return sel
+	}
+	if sel := list(); len(sel.Screens) != 1 {
+		got, _ := w.s.Publish.SendTogether(ctx, user, id, "")
+		t.Fatalf("before anything was seen: %d screens, of %+v", len(sel.Screens), got.Lists[0])
+	}
+	got, err := w.s.Publish.SendTogether(ctx, user, id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got.Lists[1].Rows {
+		if r.Item != "" {
+			if err := w.s.Review.MarkSendSeen(ctx, user, id, r.Item, r.Digest); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	// GitHub's head moves after the screen: the link is refused, and nothing is approved.
+	sel := list()
+	if len(sel.Screens) != 2 {
+		t.Fatalf("screens: %+v", sel.Screens)
+	}
 	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.HeadOID = w.repo.OID("main") })
-	if _, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []readmodel.Screen{lpv, rpv}); err == nil {
+	if _, err := w.s.Publish.ApproveAll(ctx, user, sel); err == nil {
 		t.Fatalf("approved with the link refused")
 	}
 	if p, ch := w.proposalOf(t, c); p.Approved() || ch.PRNumber != 0 {
@@ -215,11 +255,7 @@ func TestAttackLinkInGroup(t *testing.T) {
 	w.nothingApproved(t, "link refused")
 	// GitHub as it was: the group is approved, the change linked and synced.
 	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.HeadOID = w.repo.OID("feat/x") })
-	lpv, err = w.s.Sync.PrepareLink(ctx, user, string(c))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ops, err := w.s.Publish.ApproveGroup(ctx, user, gid, 0, []readmodel.Screen{rpv, lpv})
+	ops, err := w.s.Publish.ApproveAll(ctx, user, list())
 	if err != nil {
 		t.Fatalf("approve group: %v", err)
 	}

@@ -218,7 +218,7 @@ func TestToSendAttackPushDiffReadAgain(t *testing.T) {
 func TestToSendAttackAgentTurnWithAnotherListKept(t *testing.T) {
 	t.Parallel()
 	m, _, _, _ := sendFixture(t, 120, 40, i18n.Ja)
-	m.toSendKept = &sendView{change: "chg_another0001"}
+	m.toSendKept = newSendView("chg_another0001")
 	m.ov.Turn = "agent"
 	typ(m, "S")
 	if m.confirm == nil {

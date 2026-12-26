@@ -318,7 +318,7 @@ func dashIsMatch(is string, r readmodel.DashRow) bool {
 	case "closed":
 		return r.Closed
 	case dashReviewed:
-		return true // marksMatch's, with proposal: (a group's one item passes both)
+		return true // marksMatch's, with proposal:
 	}
 	return false
 }

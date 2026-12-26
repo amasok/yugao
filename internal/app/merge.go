@@ -516,6 +516,23 @@ func (pl *mergePlan) at() time.Time { return pl.now }
 
 func (pl *mergePlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenMerge }
 
+// approves are the changes merged: of a stack, every layer that goes in.
+func (pl *mergePlan) approves() []review.ChangeID {
+	s := pl.pv.Stack
+	if s == nil {
+		return []review.ChangeID{pl.id}
+	}
+	out := make([]review.ChangeID, 0, s.Merging)
+	for _, l := range s.Layers[:s.Merging] { // (their number was checked: stackTop)
+		id, err := review.ParseChangeID(l.ChangeID)
+		if err != nil {
+			return nil // (then it is refused as any other approval of what waits in a group)
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
 // planMerge checks pv before the transaction and makes the new operation's ids.
 func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview, in planIn) (*mergePlan, error) {
 	if !outbox.ValidMethod(pv.Method) || !pv.Allows(pv.Method) {

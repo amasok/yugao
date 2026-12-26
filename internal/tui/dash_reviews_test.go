@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,11 +109,11 @@ func TestDashReviewsSection4(t *testing.T) {
 		rpress(c, "4")
 		wantPRs(t, "section 4", c, 42, 90, 17, 8, 0)
 		s := crossScreen(c)
-		hasLines(t, s, "4 承認待ち 5", "▌   案: 承認 ・ 受け入れ待ち 0 ・ 済み 2", "    案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1",
-			"    案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ", "⚠ 案が古い", "    案なし ・ 受け入れ待ち 0 ・ 済み 4",
-			"送り出し api-gw #90 ログインの失敗を数える ・ ● あなたの番", "agent に頼んだことの結果。まだ GitHub には何も送っていません。",
-			" 案: agent が置いた種類の案。送る種類は S の確認で確かめます", "enter その場所へ  S 送る前の確認  ? すべて")
-		if strings.Contains(s, "読むだけ") || strings.Contains(s, "●新しい返事") {
+		hasLines(t, s, "4 承認待ち 5", "5 件 ・ 1 つの PR が 1 行 ・ ", "▌   @octocat の PR ・ 案: 承認 ・ 受け入れ待ち 0 ・ 済み 2",
+			"    @alice の PR ・ 案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1", "    @bob の PR ・ 案: コメント ",
+			" ・ 受け入れ待ち 1 ・ ", "⚠ 案が古い", "    案なし ・ 受け入れ待ち 0 ・ 済み 4", " api-gw #90  ログインの失敗を数える ", "・ PR はまだ",
+			" 案: agent が置いた種類の案。送る種類は、送るものの画面で確かめます", "enter 送るものを開く  ? すべて")
+		if strings.Contains(s, "読むだけ") || strings.Contains(s, "●新しい返事") || strings.Contains(s, "頼んだことの結果") {
 			t.Errorf("%d: the one only imported, or the threads' legend:\n%s", w, s)
 		}
 		for _, l := range strings.Split(s, "\n") {
@@ -170,7 +171,7 @@ func TestDashReviewsLowAndEnglish(t *testing.T) {
 	c = marksModel(t, 120, 30, marksRepos())
 	c.lang = i18n.En
 	rpress(c, "4")
-	hasLines(t, crossScreen(c), "proposed: comment", "1 to accept", "0 ready", "⚠ outdated proposal", "no proposal",
+	hasLines(t, crossScreen(c), "proposed: comment", "1 to accept", "2 ready", "⚠ outdated proposal", "no proposal",
 		"proposed: the kind an agent put; check the kind to send on S")
 }
 
@@ -185,7 +186,7 @@ func TestDashReviewMarksLineNarrow(t *testing.T) {
 		47: "    案: コメント ・ ⚠ 案が古い",
 		20: "    案: コメント ・…",
 	} {
-		got := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "    ", w, reposNow)), " ")
+		got := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "", "", "    ", w, reposNow)), " ")
 		if got != want || cellWidth(got) > w {
 			t.Errorf("%d: %q, want %q", w, got, want)
 		}
@@ -193,12 +194,12 @@ func TestDashReviewMarksLineNarrow(t *testing.T) {
 	// The kinds and the counts have their colors.
 	for ev, st := range map[string]lipgloss.Style{review.EventApprove: stAdd, review.EventRequestChanges: stDel, review.EventComment: stHunk} {
 		kind := strings.TrimPrefix(readmodel.ProposedText(i18n.Ja, ev), "案: ")
-		if s := c.reviewMarksLine(&readmodel.ReviewMark{Event: ev, Waiting: 2}, "", 80, reposNow); !strings.Contains(s, st.Render(kind)) ||
+		if s := c.reviewMarksLine(&readmodel.ReviewMark{Event: ev, Waiting: 2}, "", "", "", 80, reposNow); !strings.Contains(s, st.Render(kind)) ||
 			!strings.Contains(s, stThread.Render("受け入れ待ち 2")) {
 			t.Errorf("%s: %q", ev, s)
 		}
 	}
-	if s := c.reviewMarksLine(&readmodel.ReviewMark{}, "", 80, reposNow); !strings.Contains(s, stDim.Render("案なし")) || strings.Contains(s, stThread.Render("受け入れ待ち 0")) {
+	if s := c.reviewMarksLine(&readmodel.ReviewMark{}, "", "", "", 80, reposNow); !strings.Contains(s, stDim.Render("案なし")) || strings.Contains(s, stThread.Render("受け入れ待ち 0")) {
 		t.Errorf("none: %q", s)
 	}
 }
@@ -212,7 +213,7 @@ func TestDashReviewsStates(t *testing.T) {
 		repos["billing"].Reviews[mark8] = readmodel.ReviewMark{Mark: mark, Listed: true}
 		c := marksModel(t, 150, 30, repos)
 		rpress(c, "4")
-		hasLines(t, crossScreen(c), "請求書の日付をそろえる ・ "+want)
+		hasLines(t, crossScreen(c), " billing #8  請求書の日付をそろえる ", "    "+want+" ・ 案なし ・ ")
 	}
 	repos := marksRepos()
 	m := repos["billing"].Reviews[mark8]
@@ -315,7 +316,7 @@ func groupMarksModel(t *testing.T, w int) *CrossModel {
 	for i, id := range []string{mark5, mark17, mark42} {
 		items = append(items, readmodel.GroupItemIn{N: i + 1, ChangeID: id, Kind: readmodel.ScreenReview, State: states[i]})
 	}
-	g, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{ID: dashGroupID, CreatedBy: "agent:cli", CreatedAt: reposNow, States: states}, items)
+	g, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{ID: togetherID, CreatedBy: "agent:cli", CreatedAt: reposNow, States: states}, items)
 	if !ok {
 		t.Fatal("not listed")
 	}
@@ -326,61 +327,55 @@ func groupMarksModel(t *testing.T, w int) *CrossModel {
 	return c
 }
 
-// The items of a group still waiting have the marks 5 cells in, those with nothing prepared
-// too; one excluded is one line. The change waiting in the group has no row of its own.
-func TestDashReviewsGroupItems(t *testing.T) {
+// A review asked for together with others is one row as the rest, and is there with nothing
+// prepared; the row says how many pull requests go with it.
+func TestDashReviewsAskedTogether(t *testing.T) {
 	t.Parallel()
 	c := groupMarksModel(t, 120)
-	wantPRs(t, "rows", c, 0, 5, 17, 42, 42, 90, 17, 8, 0)
-	rows := c.dashRows()
-	lines := c.dashApprovalBody(rows, -1, 71, 40, true, nil, reposNow)
-	s := ansi.Strip(strings.Join(lines, "\n"))
-	hasLines(t, s, "\n     案なし ・ 受け入れ待ち 0 ・ 済み 0", "\n     案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い")
-	if n := strings.Count(s, "\n     案"); n != 2 {
-		t.Errorf("%d items with marks:\n%s", n, s)
+	wantPRs(t, "rows", c, 42, 90, 17, 8, 5, 0)
+	hasLines(t, crossScreen(c), "まとめて 2 つの PR")
+	for _, r := range c.dashRows() {
+		if want := map[int]int{17: 2, 5: 2}[r.Number]; r.Together != want {
+			t.Errorf("#%d: %d together, want %d", r.Number, r.Together, want)
+		}
 	}
-	// A group with an item that passes stays whole; one with none goes.
 	slash(c, "proposal:comment")
-	wantPRs(t, "comment", c, 0, 5, 17, 42, 17)
-	slash(c, "proposal:approve") // (#42 is excluded from the group)
+	wantPRs(t, "comment", c, 17)
+	slash(c, "proposal:approve")
 	wantPRs(t, "approve", c, 42)
-	slash(c, "is:reviewed proposal:none") // (no one item passes both)
-	wantPRs(t, "both", c)
 }
 
-// S on a review's row, and on the item of a group whose pull request the search has, opens
-// its change; section 1's row of the search is refused as before.
+// S and enter on a review's row of section 4, and S on the row of GitHub's search of the
+// same pull request in section 1, open its change with what to send.
 func TestDashReviewsSend(t *testing.T) {
 	t.Parallel()
-	c := groupMarksModel(t, 120)
-	var into []string
-	c.opt.Enter = func(_ context.Context, name string, _ bool, _ int) (Options, func() error, error) {
-		into = append(into, name)
-		return Options{}, nil, errors.New("stub")
-	}
-	for _, i := range []int{2, 5} { // the item #17, the row #90
+	for _, tc := range []struct {
+		sec, key string
+		number   int
+		change   string
+	}{{"4", "S", 17, mark17}, {"4", "enter", 90, mark90}, {"1", "S", 42, mark42}} {
+		c := groupMarksModel(t, 120)
+		c.opt.Enter = func(context.Context, string, bool, int) (Options, func() error, error) {
+			return Options{}, nil, errors.New("stub")
+		}
+		rpress(c, tc.sec)
+		i := slices.IndexFunc(c.dashRows(), func(r readmodel.DashRow) bool { return r.Number == tc.number })
+		if i < 0 {
+			t.Fatalf("no #%d in %s", tc.number, tc.sec)
+		}
 		r := c.dashRows()[i]
-		if !c.dashCanSend(r) {
-			t.Fatalf("row %d (%s): S refused", i, r.ID())
+		if under, _, _ := c.dashSendRow(r, ""); !c.dashCanSend(r) || under.Kind != readmodel.DashTheirs || under.Theirs == nil {
+			t.Errorf("%s #%d opens %+v", tc.sec, tc.number, under)
 		}
-		under, _, _ := c.dashSendRow(r, "")
-		if under.Kind != readmodel.DashTheirs || under.Theirs == nil || under.Theirs.ChangeID != r.ChangeID {
-			t.Errorf("row %d opens %+v", i, under)
+		c.dash.live = false
+		c.dash.sel[c.dash.sec] = r.ID()
+		cmd := c.dashKey(tc.key)
+		if cmd == nil {
+			t.Fatalf("%s %s did nothing: %q", tc.sec, tc.key, c.status)
 		}
-	}
-	c.dash.live = false
-	c.dash.sel[c.dash.sec] = c.dashRows()[2].ID()
-	cmd := c.dashKey("S")
-	if cmd == nil {
-		t.Fatalf("S did nothing: %q", c.status)
-	}
-	if msg, ok := enteredOf(cmd()); !ok || msg.req.change != mark17 || c.enterThen == nil {
-		t.Errorf("S = %#v (then %v)", msg.req, c.enterThen != nil)
-	}
-	c = marksModel(t, 120, 30, marksRepos())
-	slash(c, "42")
-	if r := c.dashRows()[0]; r.Kind != readmodel.DashOther || c.dashCanSend(r) {
-		t.Errorf("S on the search's row: %s of section %d", r.ID(), r.Section)
+		if msg, ok := enteredOf(cmd()); !ok || msg.req.change != tc.change || c.enterThen == nil || !c.enterHome {
+			t.Errorf("%s %s = %#v (then %v, home %v)", tc.sec, tc.key, msg.req, c.enterThen != nil, c.enterHome)
+		}
 	}
 }
 

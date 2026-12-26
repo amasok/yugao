@@ -369,7 +369,7 @@ func TestAttackChromeDoesNothingElse(t *testing.T) {
 		"approve review": func() error { _, err := w.publish.ApproveReview(ctx, chrome, pv); return err },
 		"prepare review": func() error { _, err := w.publish.PrepareReview(ctx, chrome, id, false); return err },
 		"approve group": func() error {
-			_, err := w.publish.ApproveGroup(ctx, chrome, "grp_x", 1, []readmodel.Screen{pv})
+			_, err := w.publish.ApproveAll(ctx, chrome, SendSelection{Screens: []readmodel.Screen{pv}, GroupID: "grp_x", GroupRev: 1})
 			return err
 		},
 		"close":   func() error { return w.review.Close(ctx, chrome, id) },

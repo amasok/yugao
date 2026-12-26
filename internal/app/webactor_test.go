@@ -145,11 +145,6 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SetRefs":          func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
-		// The TUI's approval of a group: the browser approves one with its proof only.
-		"ApproveGroup": func() error {
-			_, err := pb.ApproveGroup(ctx, by, "g", 0, []readmodel.Screen{readmodel.EditPreview{}})
-			return err
-		},
 		// Everything approved at once (#419): the TUI's only.
 		"ApproveAll": func() error {
 			_, err := pb.ApproveAll(ctx, by, SendSelection{Screens: []readmodel.Screen{readmodel.EditPreview{}}})
@@ -157,6 +152,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		},
 		"PrepareTogether": func() error { _, err := pb.PrepareTogether(ctx, by, "c", readmodel.ScreenEdit); return err },
 		"SendList":        func() error { _, err := pb.SendList(ctx, by, "c"); return err },
+		"SendTogether":    func() error { _, err := pb.SendTogether(ctx, by, "c", ""); return err },
 		"SendProgress":    func() error { _, err := pb.SendProgress(ctx, by, "c"); return err },
 		"PushDiff":        func() error { _, err := pb.PushDiff(ctx, by, "c", "a", "b"); return err },
 		"StopSending":     func() error { _, err := pb.StopSending(ctx, by, "c", "op"); return err },
@@ -165,7 +161,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveGroup", "ApproveAlignBase":
+		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveAlignBase":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}

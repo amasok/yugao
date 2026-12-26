@@ -1002,11 +1002,11 @@ func pasteLine(l i18n.Lang, ov *readmodel.Overview) string {
 // askTakeBack asks, on the agent's turn, before taking the turn back and going on to the
 // confirmation screen open brings up (openspec/changes/archive/2026-12-24-turn-return design.md
 // 1.2・4 章). timed and untimed are the question with and without how long ago it was handed
-// over. What came from the agent's side (a screen asked for from outside, an item of its
-// group) does not ask: refuse is said and the turn stays.
+// over. What came from the agent's side (a screen asked for from outside) does not ask:
+// refuse is said and the turn stays.
 func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*Model) tea.Cmd) tea.Cmd {
 	ov, l := m.ov, m.lang
-	if m.remoteConfirm != "" || m.fromGroup {
+	if m.remoteConfirm != "" {
 		m.setErr(refuse)
 		return nil
 	}

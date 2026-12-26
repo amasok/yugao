@@ -30,7 +30,7 @@ func TestDashReviewTimesEveryWidth(t *testing.T) {
 		c.lang = l
 		for name, m := range marks {
 			for w := 1; w <= 150; w++ {
-				s := c.reviewMarksLine(&m, "     ", w, reposNow)
+				s := c.reviewMarksLine(&m, "", "", "     ", w, reposNow)
 				// (A wide glyph cut at the edge can leave a cell unused.)
 				if got := cellWidth(s); got > w || strings.Contains(s, "\n") {
 					t.Fatalf("%s %v %d: %d cells: %q", name, l, w, got, ansi.Strip(s))
@@ -45,12 +45,12 @@ func TestDashReviewTimesEveryWidth(t *testing.T) {
 		// A time ahead of the screen's clock (another machine's) reads as just now, not
 		// as a negative time; no proposal takes none.
 		m := marks["ahead"]
-		if p := ansi.Strip(c.reviewMarksLine(&m, "", 150, reposNow)); strings.Contains(p, "-") ||
+		if p := ansi.Strip(c.reviewMarksLine(&m, "", "", "", 150, reposNow)); strings.Contains(p, "-") ||
 			strings.Count(p, tAgoNow.In(l)) != 2 {
 			t.Errorf("%v ahead: %q", l, p)
 		}
 		m = marks["no proposal"]
-		if p := ansi.Strip(c.reviewMarksLine(&m, "", 150, reposNow)); strings.Contains(p, "(") {
+		if p := ansi.Strip(c.reviewMarksLine(&m, "", "", "", 150, reposNow)); strings.Contains(p, "(") {
 			t.Errorf("%v no proposal: %q", l, p)
 		}
 	}

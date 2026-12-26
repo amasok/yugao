@@ -28,7 +28,6 @@ var keysBeforeHints2 = []struct {
 	{"link", &linkView{}, "y 承認して結ぶ  d 案を捨てる  j/k スクロール  esc 戻る"},
 	{"merge", &mergeView{}, "y 承認して merge する  1/2/3 方法  esc やめる"},
 	{"fast-forward", &ffView{}, "y 取り込む  j/k スクロール  esc やめる"},
-	{"group", &groupView{}, "j/k 選ぶ  enter 件の確認の画面  x 外す  u 戻す  y まとめて承認  d 組を捨てる  esc 戻る"},
 	{"history", &historyView{}, "j/k 動く  enter 移る  gg/G 先頭/最後  esc 閉じる"},
 }
 
@@ -40,8 +39,7 @@ var crossKeysBeforeHints = []struct {
 	keys string
 }{
 	{"dashboard", dashHelpTexts, "j/k 動く  1-4・h/l セクション  ]u/]r 新しい返事・未返信の PR  f 絞る  / 文字で  F 外す  s 並び  p プレビュー  gt/gT タブ  enter 開く  @ 頼む  R リポジトリの管理  g GitHub  q 終わる"},
-	{"section 4", dashHelpTexts, "j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す"},
-	{"section 4, groups", dashHelpTexts, "j/k 選ぶ  enter 組を開く  S 件の送る前の確認"},
+	{"section 4", dashHelpTexts, "j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送るもの  c 取り消す"},
 	{"repositories", tReposHelp, "enter 開く  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  W Web の鍵  g GitHub  esc ダッシュボード  q 終わる"},
 }
 
@@ -111,7 +109,6 @@ var keyRoots2 = []struct {
 	{"linkedView.key", &linkedView{}, nil},
 	{"mergeView.key", &mergeView{}, nil},
 	{"ffView.key", &ffView{}, nil},
-	{"groupView.key", &groupView{}, nil},
 	{"historyView.key", &historyView{}, nil},
 }
 

@@ -79,8 +79,7 @@ var overlays = [overlayKinds]struct {
 		}
 		return false
 	}, stopsOutside | stopsQuit},
-	overApproval: {func(m *Model) bool { return m.approvalOpen(false) },
-		stopsOutside | stopsQuit},
+	overApproval: {(*Model).approvalOpen, stopsOutside | stopsQuit},
 }
 
 // takesKeys reports whether v takes the keys itself now.

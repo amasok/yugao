@@ -185,7 +185,7 @@ func (av *alignView) left(m *Model, w int) []string {
 	if n := len(pv.Dropped); n > 0 {
 		kinds := make([]string, 0, n)
 		for _, k := range pv.Dropped {
-			kinds = append(kinds, groupKindWord(l, k))
+			kinds = append(kinds, kindWord(l, k))
 		}
 		out = append(out, warnLines(hang(tAlignDropped.F(l, n, strings.Join(kinds, tSep.In(l))), w))...)
 	}

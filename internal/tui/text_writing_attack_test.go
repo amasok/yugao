@@ -526,7 +526,7 @@ func TestCommandClosuresDoNotReadTheModelLanguage(t *testing.T) {
 				return true
 			}
 			ast.Inspect(lit.Body, func(n ast.Node) bool {
-				// A function given the model runs on the UI (groupMsg.fn, the after of a write).
+				// A function given the model runs on the UI (withdrewMsg.fn,the after of a write).
 				if in, ok := n.(*ast.FuncLit); ok && len(in.Type.Params.List) > 0 && exprString(in.Type.Params.List[0].Type) != "context.Context" {
 					return false
 				}

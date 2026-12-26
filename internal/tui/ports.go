@@ -217,12 +217,6 @@ type Rewriter interface {
 	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)
 }
 
-// GroupApprover approves an agent's group of approvals at once (group.go, #213,
-// openspec/changes/archive/2026-12-19-approval-groups design-approve.md 2.1).
-type GroupApprover interface {
-	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen) ([]outbox.Op, error)
-}
-
 // BaseAligner is the screen of taking the base GitHub changed as the change's
 // (align_base.go, #367, openspec/changes/archive/2026-12-25-stacked-prs design-tui.md 8 章).
 type BaseAligner interface {
@@ -238,7 +232,6 @@ type Publisher interface {
 	Responder
 	Merger
 	Rewriter
-	GroupApprover
 	ArtifactPutter
 	SendLister
 }
@@ -247,7 +240,9 @@ type Publisher interface {
 // openspec/changes/send-all design.md 2・3 章): the list, what one y approves of it, and how
 // that stands.
 type SendLister interface {
-	SendList(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendList, error)
+	// SendTogether is the list of the change, and of those an agent asked for together with
+	// it (group: that request, "" for the newest that waits).
+	SendTogether(ctx context.Context, by actor.Actor, changeRef, group string) (readmodel.SendTogether, error)
 	ApproveAll(ctx context.Context, by actor.Actor, sel app.SendSelection) ([]outbox.Op, error)
 	SendProgress(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendProgress, error)
 	StopSending(ctx context.Context, by actor.Actor, changeRef, op string) (int, error)
@@ -263,13 +258,9 @@ type ArtifactPutter interface {
 	DiscardArtifact(ctx context.Context, by actor.Actor, in app.ArtifactDrop) error
 }
 
-// Groups is Options.Groups (*app.Groups): an agent's groups of approvals as the user's
-// screens read them and change them (group.go, group_band.go; design-ui.md 1.2・1.4).
+// Groups is Options.Groups (*app.Groups): what an agent asked to approve together, thrown
+// away (send_together.go). It is approved with SendLister.
 type Groups interface {
-	Screen(ctx context.Context, id string) (readmodel.GroupScreen, error)
-	ScreenGroup(ctx context.Context, changeRef, kind string) (*readmodel.ApprovalScreenGroup, error)
-	Exclude(ctx context.Context, by actor.Actor, id string, rev, n int) error
-	Restore(ctx context.Context, by actor.Actor, id string, rev, n int) error
 	Discard(ctx context.Context, by actor.Actor, id string, rev int) error
 }
 

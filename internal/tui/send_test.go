@@ -390,11 +390,11 @@ func TestToSendTakenOutGoesAlong(t *testing.T) {
 	if len(f.approved) != 1 {
 		t.Fatalf("approved %d (%q), picked %q", len(f.approved), m.status, pickedKeys(v))
 	}
-	pv := f.approved[0].TakenOut
-	if pv == nil || len(f.approved[0].Screens) != 1 {
+	out := f.approved[0].TakenOut
+	if len(out) != 1 || len(f.approved[0].Screens) != 1 {
 		t.Fatalf("approved %+v", f.approved[0])
 	}
-	for _, r := range pv.Replies {
+	for _, r := range out[0].Replies {
 		if r.Selected {
 			t.Errorf("selected: %+v", r)
 		}

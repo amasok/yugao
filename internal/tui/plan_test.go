@@ -385,15 +385,6 @@ func TestPlanPreviewKeys(t *testing.T) {
 	}
 }
 
-// A plan is never sent: the drafts to send leave it out.
-func TestPlanNotSendable(t *testing.T) {
-	t.Parallel()
-	got := sendableDrafts([]readmodel.DraftItem{{Thread: "a", Kind: "thread_reply"}, {Thread: "a", Kind: "plan"}, {Thread: "b", Kind: "line", Memo: true}})
-	if len(got) != 1 || got[0].Kind != "thread_reply" {
-		t.Errorf("sendable = %+v", got)
-	}
-}
-
 // In the dashboard's section 4 a thread's reply and its plan are two rows (neither hides
 // the other), the plan's named so; a on the plan's row accepts the plan, not the reply.
 func TestPlanDashResults(t *testing.T) {

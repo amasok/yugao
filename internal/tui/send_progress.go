@@ -38,12 +38,22 @@ func sendKindWord(k readmodel.SendKind) i18n.Text {
 		return tToSendRequest
 	case readmodel.SendRowArtifact:
 		return tToSendArtifact
+	case readmodel.SendRowLink:
+		return tToSendLink
 	}
 	return tToSendOther
 }
 
-// kindCells is the width of the kinds' column.
+// kindCells is the width of the kinds' column, the same for every pull request.
 func (v *sendView) kindCells(l i18n.Lang) int {
+	w := 0
+	for _, p := range v.parts {
+		w = max(w, v.as(p).partCells(l))
+	}
+	return w
+}
+
+func (v *sendView) partCells(l i18n.Lang) int {
 	kinds := []i18n.Text{tToSendPush, tToSendEdit, tToSendReply, tToSendResolve, tToSendRequest, tToSendArtifact}
 	switch {
 	case v.list.Review != nil:
@@ -70,8 +80,8 @@ func (v *sendView) kindCells(l i18n.Lang) int {
 // without the owner.
 func (v *sendView) prName(m *Model) string {
 	repo, n := oneLine(v.list.Repo), v.list.Number
-	if repo == "" && m.ov != nil {
-		repo, n = oneLine(m.ov.Repo), m.ov.PRNumber
+	if ov := v.overview(m); repo == "" && ov != nil {
+		repo, n = oneLine(ov.Repo), ov.PRNumber
 	}
 	if max(m.width, 20) < navWide {
 		if _, name, ok := strings.Cut(repo, "/"); ok {
@@ -91,6 +101,9 @@ func (v *sendView) title(m *Model) string {
 	w := max(m.width, 20) - 1
 	if c := m.opt.Crumb; c != "" {
 		w -= cellWidth(c) + 1
+	}
+	if len(v.parts) > 1 {
+		return v.partsTitle(m, w)
 	}
 	head := tToSendTitle.In(l) + " " + gl().Rule + " " + v.prName(m)
 	name := oneLine(v.list.Title)
@@ -141,6 +154,9 @@ func (v *sendView) branches(w int) string {
 // lead is under the title: the branches, how much y sends and what it does not. The branches
 // are always there (design-follow.md 6 章), on a line of their own when they do not fit.
 func (v *sendView) lead(m *Model, w int) []string {
+	if len(v.parts) > 1 { // (each has its own branches)
+		return []string{cut(" "+v.partsSays(m, w), w)}
+	}
 	says := v.leadSays(m, w)
 	from := v.branches(w - 1)
 	switch {
@@ -208,8 +224,13 @@ func (v *sendView) leadSays(m *Model, w int) string {
 // lines are the lead, the list and, from a width of 100, the contents of the cursor's row.
 func (v *sendView) lines(m *Model, w, room int) []string {
 	var out []string
-	if s := m.autoSendNote(v.change); s != "" {
-		out = append(out, stWarn.Render(cut(" "+s, w)))
+	for _, p := range v.parts {
+		if s := m.autoSendNote(p.change); s != "" {
+			if len(v.parts) > 1 {
+				s = p.partName() + " " + s
+			}
+			out = append(out, stWarn.Render(cut(" "+s, w)))
+		}
 	}
 	out = append(out, v.lead(m, w)...)
 	room = max(room-len(out), 1)
@@ -259,6 +280,14 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 		foot = foot[:max(room-2, 0)]
 	}
 	h := room - len(foot)
+	if len(v.parts) > 1 && !v.confirmBase.unread {
+		t, cur := v.partLines(m, w)
+		list := t.view(&v.off, cur, h, w)
+		for len(list) < h && len(foot) > 0 && len(list) < len(t.lines) {
+			list = append(list, "")
+		}
+		return append(list, foot...)
+	}
 	if v.list.Sending.Active {
 		out, now := v.opLines(m, w)
 		from := max(min(now-1, len(out)-h), 0) // (the one being sent stays in sight)
@@ -271,9 +300,11 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 	if len(rows) == 0 && v.list.Offline == nil {
 		return append(v.none(m, w), foot...)
 	}
-	var top []string
+	top := v.reasonHead(m, w)
+	top = top[:min(len(top), max(h-4, 0))]
+	h -= len(top)
 	if s := v.sentLine(m, w); s != "" && h > 4 {
-		top = []string{s}
+		top = append(top, s)
 		h--
 	}
 	if v.list.Why != nil && v.list.Offline == nil && (v.before() || v.theirs(m)) {
@@ -288,7 +319,7 @@ func (v *sendView) listLines(m *Model, w, room int) []string {
 		if r.Key == v.sel {
 			cur = i
 		}
-		t.add(v.rowLines(m, *r, w)...)
+		t.add(append(v.rowLines(m, *r, w), v.mateLines(m, i, w)...)...)
 	}
 	list := t.view(&v.off, cur, h, w)
 	for len(list) < h && len(foot) > 0 && len(top)+len(list) < len(t.lines) {
@@ -302,19 +333,30 @@ func (v *sendView) under(m *Model, w int) []string {
 	l := m.lang
 	kw := v.kindCells(l) + 2
 	out := []string{rule("", w)}
-	if !v.list.Sending.Active {
-		for _, s := range v.sceneNotes(l) {
+	many := len(v.parts) > 1
+	for _, p := range v.parts {
+		if p.list.Sending.Active {
+			continue
+		}
+		for _, s := range v.as(p).sceneNotes(l) {
+			if many {
+				s = p.partName() + " " + s
+			}
 			out = append(out, stWarn.Render(cut("   ⚠ "+oneLine(termsafe.TextOf(s)), w)))
 		}
 	}
 	switch {
+	case many:
+		if s := v.partsMerge(m); s != "" {
+			out = append(out, stDim.Render(cut("     "+fit(tToSendMerge.In(l), kw)+s, w)))
+		}
 	case v.theirs(m):
 		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendMergeOthers.In(l), w)))
 	case v.before():
 		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendMergeLater.In(l), w)))
 	}
-	if m.ov != nil && m.ov.Merge != nil {
-		st := m.ov.Merge
+	if ov := v.overview(m); !many && ov != nil && ov.Merge != nil {
+		st := ov.Merge
 		s := tToSendMergeCan.In(l)
 		if !st.Ready {
 			s = tToSendMergeNo.In(l)
@@ -421,6 +463,8 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 			s = tToSendNotified
 		}
 		out = append(out, stDim.Render(cut(pad+s.In(l), w)))
+	case r.Kind == readmodel.SendRowLink && r.Why == nil:
+		out = append(out, stDim.Render(cut(pad+tToSendLinkAlone.In(l), w)))
 	case r.Kind == readmodel.SendRowReview:
 		out = append(out, v.reviewUnder(m, r, w)...)
 	case r.Kind == readmodel.SendRowRequest && r.Picked && !v.list.Goes(r):
@@ -468,6 +512,10 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 		}
 	case readmodel.SendRowReview:
 		return v.reviewWhat(m, r)
+	case readmodel.SendRowLink:
+		if pv := v.list.Link; pv != nil {
+			return tToSendLinkTo.F(l, pv.Number, oneLine(pv.Title))
+		}
 	case readmodel.SendRowEdit:
 		if pv := v.list.Edit; pv != nil {
 			var parts []string
@@ -665,19 +713,37 @@ func (v *sendView) progress(m *Model) tea.Cmd {
 		return nil
 	}
 	v.polling, v.pollMore = true, false
+	var parts []*sendPart // those being sent
+	for _, x := range v.parts {
+		if x.list.Sending.Active {
+			parts = append(parts, x)
+		}
+	}
 	return func() tea.Msg {
-		got, err := p.SendProgress(m.ctx, me, v.change)
+		got, err := progressOf(m.ctx, p, parts)
 		return late.Of(v, func(m *Model) tea.Cmd {
 			v.polling = false
 			switch {
 			case err != nil:
 				m.setErr(err)
 				return nil
-			case !v.list.Sending.Active:
+			case !v.sending():
 				return nil // (the list was read since)
 			}
-			v.list.Sending = got
-			if got.Active {
+			done, all, active, made, queued := 0, 0, false, false, false
+			for i, x := range parts {
+				if x.list.Sending.Active { // (else it was read since, or ended)
+					x.list.Sending = got[i]
+				}
+				d, n := got[i].Count()
+				done, all, active, queued = done+d, all+n, active || got[i].Active, queued || x.queued
+				made = made || slices.ContainsFunc(got[i].Ops, func(o readmodel.SendOp) bool { return o.Kind == readmodel.SendRowPublish })
+			}
+			if active {
+				// (One that ended says so as sending until the others have: its rows are read then.)
+				for i, x := range parts {
+					x.list.Sending.Active = x.list.Sending.Active || len(got[i].Ops) > 0 && len(x.list.Rows) == 0
+				}
 				m.countToSend(v)
 				if v.pollMore {
 					return v.progress(m) // (it moved while it was read)
@@ -685,11 +751,10 @@ func (v *sendView) progress(m *Model) tea.Cmd {
 				return nil
 			}
 			note := ""
-			made := slices.ContainsFunc(got.Ops, func(o readmodel.SendOp) bool { return o.Kind == readmodel.SendRowPublish })
 			// (A pull request made is told of with its number by the send itself.)
-			if done, all := got.Count(); all > 0 && done == all && !made {
+			if all > 0 && done == all && !made {
 				note = tToSendAllArrived.N(m.lang, all, all)
-				if v.queued {
+				if queued {
 					note = tToSendAllQueued.N(m.lang, all, all)
 				}
 			}
@@ -700,7 +765,7 @@ func (v *sendView) progress(m *Model) tea.Cmd {
 
 // toSendTick reads how the sending stands while the screen shows it.
 func (m *Model) toSendTick() tea.Cmd {
-	if v := m.toSendView(); v != nil && v.list.Sending.Active && !v.busy && v.reads == 0 {
+	if v := m.toSendView(); v != nil && v.sending() && !v.busy && v.reads == 0 {
 		return v.progress(m)
 	}
 	return nil
@@ -727,6 +792,10 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 			m.setStatus(tToSendOpenDrop.In(l))
 			return nil
 		}
+	}
+	if op == nil && v.group != nil && !v.sending() {
+		m.keyMoved(tToSendMovedOut, "space") // (x excluded an item on the group's screen)
+		return nil
 	}
 	if op == nil || p == nil {
 		m.setStatus(tToSendNoStop.In(l))

@@ -62,9 +62,6 @@ func TestArtifactAttackClosedChange(t *testing.T) {
 	}
 	p.hand.calls = nil
 	settleWrite(m, c, func(c *fakeChange) { c.ov.State, c.arts.CanPropose = "closed", false })
-	if m.artifactsDue() {
-		t.Error("a closed change's artifacts wait to be sent")
-	}
 	artKeys(m, "a")
 	wantOnScreen(t, screenOf(m), "test-report", "gone")
 	artKeys(m, "c")

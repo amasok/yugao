@@ -29,28 +29,28 @@ func groupLaneModel(t *testing.T, own, glane review.Lane, w int) *CrossModel {
 	return c
 }
 
-// The tab counts the approvals and the groups only: a group is 1 (not its items), the
-// requests' rows are not counted, and the items waiting in the group are not approvals again.
-func TestAttackLaneCountsGroupAsOne(t *testing.T) {
+// listedGroup is a group of the replies of ids, in states.
+func listedGroup(t *testing.T, reason string, ids []string, states []review.GroupItemState) readmodel.ListedGroup {
+	t.Helper()
+	items := make([]readmodel.GroupItemIn, len(ids))
+	for i, id := range ids {
+		items[i] = readmodel.GroupItemIn{N: i + 1, ChangeID: id, Kind: readmodel.ScreenRespond, State: states[i]}
+	}
+	g, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{ID: togetherID, CreatedBy: "agent:cli", CreatedAt: reposNow, Reason: reason, States: states}, items)
+	if !ok {
+		t.Fatal("not listed")
+	}
+	return g
+}
+
+// The tab counts the changes waiting, a pull request each, those asked for together (of the
+// request's lane) among them; the rows of what was asked of an agent are not counted.
+func TestAttackLaneCountsAskedTogether(t *testing.T) {
 	t.Parallel()
-	// Group of prj-a with B1 and B2: standalone approvals A1 A2 N1; the group is the 4th.
 	c := groupLaneModel(t, "prj-a", "prj-a", 160)
-	s := crossScreen(c)
-	if !strings.Contains(s, "4 承認待ち 3/4") {
-		t.Errorf("want 3/4 (A1 A2 and the group of 4):\n%s", s)
-	}
-	if !strings.Contains(s, "ほかに 1 件") {
-		t.Errorf("want ほかに 1 件 (N1):\n%s", s)
-	}
-	// The group of another lane than its items': narrowed by the group's lane.
+	hasLines(t, crossScreen(c), "4 承認待ち 4/5", "ほかに 1 件", "まとめて 2 つの PR")
 	c = groupLaneModel(t, "prj-b", "prj-a", 160)
-	s = crossScreen(c)
-	if !strings.Contains(s, "4 承認待ち 0/4") {
-		t.Errorf("prj-b: the group follows prj-a, and B1 B2 are in it:\n%s", s)
-	}
-	if !strings.Contains(s, "prj-b の承認待ちはありません ・ ほかに 4 件") {
-		t.Errorf("no empty text with the count:\n%s", s)
-	}
+	hasLines(t, crossScreen(c), "4 承認待ち 0/5", "prj-b の承認待ちはありません ・ ほかに 5 件")
 }
 
 // lane: with another word narrows both; the hidden count is of those the other words pass.

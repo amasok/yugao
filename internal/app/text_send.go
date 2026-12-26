@@ -38,9 +38,15 @@ var (
 		"nothing was approved: %d things have not been looked at yet; open them first")
 	tLabelSplit   = i18n.New("一緒に頼まれた件の片方だけは承認できません", "items asked for together cannot be approved one without the other")
 	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
-	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
+	// (of a screen of its own, where the others cannot be put in)
+	tLabelSplitOwn = i18n.New("%w。「送るもの」(S) の X でまとめての依頼を捨てると、別々に承認できます", "%w; X on what to send (S) discards the request to do them together, and each can be approved by itself")
+	tNeedsPush     = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
 	// send_list.go
 	tSeveralLayers = i18n.New("下の層と一緒に PR を出します (層の画面で承認します)", "it is published with the layers under it, approved on their own screen")
+
+	// send_together.go
+	tOtherGroup = i18n.New("ほかのまとめての依頼に入っています。いまの依頼を送るか捨てる (X) と選べます", "it is asked for in another group; send or discard (X) this one first")
+	tHeadHasPR  = i18n.New("この head の PR #%d がもうあります。開いて B で結べます", "there is a pull request #%d of this head already; open it and link it with B")
 
 	tAlreadyAsked = i18n.New("頼み済みです", "asked already")
 	tOnlyLeft     = i18n.New("前の承認の残りです。いまは送るものがありません (x でやめられます)", "left of an earlier approval; there is nothing of it to send now (x gives it up)")

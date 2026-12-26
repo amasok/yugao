@@ -479,6 +479,8 @@ func (pl *layersPlan) at() time.Time { return pl.now }
 
 func (pl *layersPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenPublish }
 
+func (pl *layersPlan) approves() []review.ChangeID { return pl.layers }
+
 // build compares what the screen showed of each layer, from the bottom, with the changes and
 // git as they are now, and makes the one operation of them all, writing nothing.
 func (pl *layersPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error) {
@@ -513,7 +515,7 @@ func (pl *layersPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 		if err := canApprove(c, s, l.Again); err != nil {
 			return fail(err)
 		}
-		if id != pl.id { // (queue looks at pl's own)
+		if id != pl.id && by != actor.UserTUI { // (queue looks at pl's own, and at all of them in the TUI)
 			if err := inGroup(ctx, tx, p.git, id, readmodel.ScreenPublish); err != nil {
 				return fail(err)
 			}

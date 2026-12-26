@@ -33,6 +33,9 @@ type asked struct {
 	// due is the band of the screen to be asked for from outside here once the change's
 	// overview is read (openAt).
 	due string
+	// home: the list of what to send asked for on a row of the dashboard, which esc goes
+	// back to (openAt).
+	home bool
 }
 
 // bandOf is the band of the screen asked for from outside at a (nil: none), when the one
@@ -251,11 +254,11 @@ func (m *Model) dropFailed(v grabView, err error) {
 // failedDue closes the screen dropFailed left, unless another reading took its place.
 func (m *Model) failedDue() {
 	f := m.failedScr
-	if f == nil || containsView(m.stack, f.v) && f.v.grabbing() {
+	if f == nil || slices.Contains(m.stack, view(f.v)) && f.v.grabbing() {
 		return
 	}
 	m.failedScr = nil
-	if containsView(m.stack, f.v) {
+	if slices.Contains(m.stack, view(f.v)) {
 		m.drop(f.v)
 		m.setErr(f.err)
 	}

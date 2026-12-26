@@ -72,14 +72,14 @@ func TestDashResultRowKeys(t *testing.T) {
 	}
 }
 
-func TestDashGroupRowKeys(t *testing.T) {
+func TestDashApprovalRowKeys(t *testing.T) {
 	t.Parallel()
-	c := groupDashModel(t, 100, "まとめて")
+	c := groupMarksModel(t, 100)
 	c.dash.preview, c.dash.previewSet = false, true
-	onDashRow(t, c, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashGroup })
-	wantCrossKeys(t, "a group's band", c, "enter", "?")
-	r := onDashRow(t, c, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashGroupItem && c.dashCanSend(r) })
-	wantCrossKeys(t, "a group's item "+r.ID(), c, "enter", "S", "?")
+	for _, n := range []int{17, 42} { // asked for together, and alone
+		r := onDashRow(t, c, func(r readmodel.DashRow) bool { return r.Number == n })
+		wantCrossKeys(t, "an approval "+r.ID(), c, "enter", "?")
+	}
 }
 
 func TestDashPreviewWaitingKeys(t *testing.T) {

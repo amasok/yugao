@@ -43,8 +43,6 @@ type autoLinkMsg struct {
 	err  error
 	at   *asked
 	then func(*Model) tea.Cmd
-	// group is Model.fromGroup when the key was pressed: then runs with it, and with at's band.
-	group bool
 }
 
 // autoAsked is what a change was looked at with: another base or proposal is looked at anew.
@@ -113,7 +111,7 @@ func (m *Model) autoFirst(then func(*Model) tea.Cmd) tea.Cmd {
 		return then(m)
 	}
 	m.setStatus(tAutoLooking.In(m.lang))
-	return m.autoLook(autoLinkMsg{id: m.ov.ID, at: m.askedHere(), then: then, group: m.fromGroup}, true)
+	return m.autoLook(autoLinkMsg{id: m.ov.ID, at: m.askedHere(), then: then}, true)
 }
 
 func (m *Model) gotAutoLink(msg autoLinkMsg) tea.Cmd {
@@ -158,10 +156,8 @@ func (m *Model) gotAutoLink(msg autoLinkMsg) tea.Cmd {
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
 		m.status = ""
-		// Asked for from outside or from the agent's group, it still is (askTakeBack, the
-		// screen's band).
-		m.remoteConfirm, m.fromGroup = at.band, msg.group
-		defer func() { m.fromGroup = false }()
+		// Asked for from outside, it still is (askTakeBack, the screen's band).
+		m.remoteConfirm = at.band
 		cmd := m.askedFrom(at, msg.then)
 		if cmd == nil {
 			m.remoteConfirm = "" // no screen is on its way

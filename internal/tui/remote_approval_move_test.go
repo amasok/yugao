@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui/late"
@@ -181,13 +182,6 @@ func TestRemoteApprovalsCursor(t *testing.T) {
 	if id := dashCurID(c); !strings.HasPrefix(id, string(readmodel.DashApproval)) || !strings.HasSuffix(id, dashPubID) {
 		t.Errorf("the cursor is on %q, want the approval", id)
 	}
-	// Of a group: its item.
-	c = groupDashModel(t, 120, "")
-	c.dash.sel[c.dash.sec] = c.dashRows()[0].ID()
-	c.approvalsCursor(readmodel.DashRow{Key: "api", ChangeID: dashGrpC})
-	if id := dashCurID(c); !strings.HasPrefix(id, string(readmodel.DashGroupItem)) {
-		t.Errorf("the cursor is on %q, want the group's item", id)
-	}
 }
 
 // Another person's pull request GitHub's search lists too: its confirmation opens (its row
@@ -272,39 +266,29 @@ func TestRemoteApprovalHeldFor(t *testing.T) {
 	}
 }
 
-// A confirmation anywhere on the stack keeps any place; a group's screen an approval's,
-// what was chosen in it left as it is, no y/N after it closes: ctrl+o goes.
-func TestRemoteApprovalHeldOnGroup(t *testing.T) {
+// A confirmation anywhere on the stack keeps any place, and so does what an agent asked for
+// together, what was chosen of it left as it is.
+func TestRemoteApprovalHeldOnTogether(t *testing.T) {
 	t.Parallel()
-	c, _, k := remoteModel(t, nil)
-	m, _, _, _ := groupModel(t, "")
-	g := m.top().(*groupView)
-	c.inner, c.innerCancel = m, func() {}
-	c.gen++
-	if got, _ := approve(c, remoteChange, "cli"); got.state != remoteHeld || got.why != remoteWhyApproval {
-		t.Fatalf("on a group: %+v", got)
-	}
-	if c.inner != m || m.top() != view(g) || c.arrived == nil || c.arrived.ask {
-		t.Fatalf("the group's screen closed, or a y/N is to come: %+v", c.arrived)
-	}
-	k.add(3 * time.Second)
-	c.Update(keyMsg("esc"))
-	if c.remoteAsk != nil || c.arrived == nil {
-		t.Fatalf("asked %v kept %v after the group closed", c.remoteAsk != nil, c.arrived != nil)
-	}
-	c.Update(keyMsg("ctrl+o"))
-	if c.arrived != nil || c.start == nil && c.enterThen == nil {
-		t.Errorf("ctrl+o did not go")
-	}
-	// Without --approval the group's screen is left as before.
-	c, _, _ = remoteModel(t, nil)
-	m, _, _, _ = groupModel(t, "")
-	c.inner, c.innerCancel = m, func() {}
-	if got, _ := giveTab(c, remoteChange, "", "cli"); got.state != remoteOpened {
-		t.Errorf("no --approval on a group: %+v", got)
+	for name, give := range map[string]func(c *CrossModel) remoteReply{
+		"--approval": func(c *CrossModel) remoteReply { got, _ := approve(c, remoteChange, "cli"); return got },
+		"a tab":      func(c *CrossModel) remoteReply { got, _ := giveTab(c, remoteChange, "", "cli"); return got },
+	} {
+		c, _, _ := remoteModel(t, nil)
+		m, _, _, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
+		v := sendTop(t, m)
+		picks := partPicks(v)
+		c.inner, c.innerCancel = m, func() {}
+		c.gen++
+		if got := give(c); got.state != remoteHeld || got.why != remoteWhyApproval {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		if c.inner != m || m.top() != view(v) || c.arrived == nil || partPicks(v) != picks {
+			t.Fatalf("%s: left the list, or its picks: %+v", name, c.arrived)
+		}
 	}
 	// Under another screen the confirmation still counts.
-	c, _, _ = remoteModel(t, nil)
+	c, _, _ := remoteModel(t, nil)
 	c.inner = New(context.Background(), Options{})
 	c.inner.pushView(&pubView{})
 	c.inner.pushView(&listView{})

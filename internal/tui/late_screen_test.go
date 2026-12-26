@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -44,8 +45,8 @@ func (p *lateApprovals) PrepareRespond(_ context.Context, _ actor.Actor, id stri
 	pv.Replies[0].Body += termsafe.Text(fmt.Sprint(p.local))
 	return pv, p.err
 }
-func (p *lateApprovals) SendList(_ context.Context, _ actor.Actor, id string) (readmodel.SendList, error) {
-	return repliesList(id, respPV(id)), p.err
+func (p *lateApprovals) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(repliesList(id, respPV(id)), p.err)
 }
 func (p *lateApprovals) ApproveAll(context.Context, actor.Actor, app.SendSelection) ([]outbox.Op, error) {
 	p.n++
@@ -502,44 +503,29 @@ func newRefsOver(m *Model) view {
 	return m.top()
 }
 
-// The group's screen: what the first y made is listed only with the group's screen on show,
-// and the second y waits from when it is.
-func TestLateScreenGroup(t *testing.T) {
+// The lists of what an agent asked for together that came for a screen left are dropped,
+// and no y goes while they are read again.
+func TestLateScreenTogether(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"left", "help", "read again"} {
-		m, _, pub, clk := groupModel(t, "")
-		g := m.top().(*groupView)
-		_, cmd := m.Update(keyMsg("y"))
-		got := msgsOf(cmd)
-		switch name {
-		case "left":
-			m.pushView(&linkView{})
-			hand(m, got)
-			m.pop()
-			clk.add(time.Hour)
-			if g.prepared != nil {
-				t.Error("listed though left")
-			}
-		case "help":
-			m.help = true
-			hand(m, got)
-			clk.add(time.Hour)
-			press(m, "esc")
-			if yes(m); len(pub.approved) != 0 {
-				t.Error("the second y did not wait from when the list is seen")
-			}
-			clk.add(groupWaitY)
-			if yes(m); len(pub.approved) != 1 {
-				t.Errorf("approved %d (%q)", len(pub.approved), m.status)
-			}
-		case "read again":
-			hand(m, got)
-			clk.add(time.Hour)
-			g.load(m)
-			if yes(m); len(pub.approved) != 0 {
-				t.Error("y approved while the group is read again")
-			}
-		}
+	m, _, _, _ := togetherFixture(t, 120, 40, i18n.Ja, "")
+	_, cmd := m.Update(keyMsg("S"))
+	got := msgsOf(cmd)
+	press(m, "3")
+	if hand(m, got); toSendOf(m) != nil {
+		t.Error("opened though left")
+	}
+	m, f, _, clock := togetherOpened(t, 120, 40, i18n.Ja, "")
+	_, cmd = m.Update(keyMsg("ctrl+r"))
+	if typ(m, "y"); len(f.approved) != 0 {
+		t.Error("y approved while the lists are read again")
+	}
+	mrun(m, cmd)
+	if typ(m, "y"); len(f.approved) != 0 {
+		t.Error("y approved as soon as they are read again")
+	}
+	clock.add(2 * time.Second)
+	if typ(m, "y"); len(f.approved) != 1 {
+		t.Errorf("approved %d (%q)", len(f.approved), m.status)
 	}
 }
 

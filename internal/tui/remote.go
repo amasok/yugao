@@ -368,7 +368,7 @@ func (c *CrossModel) remoteHeldFor(msg remoteMsg, now time.Time) (why string, he
 	switch {
 	case msg.byAgent():
 		return "", true
-	case in != nil && in.approvalOpen(msg.approval):
+	case in != nil && in.approvalOpen():
 		return remoteWhyApproval, true
 	case c.unfinished(), in != nil && in.asking(), list && c.help:
 		return remoteWhyUnfinished, true
@@ -547,21 +547,10 @@ func (c *CrossModel) approvalsOnShow() bool {
 	return c.inner == nil && c.page == pageDash && c.dash != nil && c.dash.sec == readmodel.DashApprovals
 }
 
-// approvalOpen reports whether a confirmation screen is on the stack, or, with group, the
-// screen of a group (it keeps what was chosen for its items: open-approval-move design.md
-// 2.3).
-func (m *Model) approvalOpen(group bool) bool {
-	for _, v := range m.stack {
-		switch v.(type) {
-		case busyView: // every confirmScreen, and the fast-forward's
-			return true
-		case *groupView:
-			if group {
-				return true
-			}
-		}
-	}
-	return false
+// approvalOpen reports whether a screen that approves is on the stack: the list of what to
+// send (it keeps what was chosen), a confirmation screen, or the fast-forward's.
+func (m *Model) approvalOpen() bool {
+	return slices.ContainsFunc(m.stack, func(v view) bool { _, ok := v.(busyView); return ok })
 }
 
 // editorClosedMsg is the end of $EDITOR run for a screen of the view (msg: the screen's

@@ -26,8 +26,91 @@ const (
 	SendRowResolve  SendKind = "resolve"  // of a thread without a reply
 	SendRowRequest  SendKind = "request"  // of one reviewer
 	SendRowArtifact SendKind = "artifact" // an artifact put
+	SendRowLink     SendKind = "link"     // the change linked to its pull request: nothing goes to GitHub
 	SendRowOther    SendKind = "other"    // an operation left of what is not in the list now
 )
+
+// SendTogether is what a change has to send, with the other changes an agent asked for
+// together with it (design-approve.md 5 章).
+type SendTogether struct {
+	// Group is what was asked for together (nil: the change is in none).
+	Group *GroupScreen
+	// Lists are the changes' lists in the group's order, the opened one's among them; alone
+	// without a group. One that could not be read has its Why, and no rows.
+	Lists []SendList
+}
+
+// Asked is the open item of the group of l's change ("" for its Kind: none).
+func (t SendTogether) Asked(l SendList) GroupItemView {
+	if t.Group != nil {
+		for _, it := range t.Group.Items {
+			if it.ChangeID == l.ChangeID && it.Open {
+				return it
+			}
+		}
+	}
+	return GroupItemView{}
+}
+
+// Mates are the open items asked for together with r of l, its own left out: all of them go,
+// or none does. nil when r is of no such item.
+func (t SendTogether) Mates(l SendList, r SendRow) []GroupItemView {
+	it := t.Asked(l)
+	if it.Group == "" || it.Kind != l.Kind(r) {
+		return nil
+	}
+	var out []GroupItemView
+	for _, x := range t.Group.Items {
+		if x.Open && x.Group == it.Group && x.N != it.N {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// Goes reports whether something of item it goes.
+func (t SendTogether) Goes(it GroupItemView) bool {
+	return slices.ContainsFunc(t.Lists, func(l SendList) bool {
+		return l.ChangeID == it.ChangeID && slices.ContainsFunc(l.Rows, func(r SendRow) bool { return l.Goes(r) && l.Kind(r) == it.Kind })
+	})
+}
+
+// JoinLabels puts out what is picked of an item while one asked for together with it has
+// nothing that goes.
+func (t SendTogether) JoinLabels() {
+	for i := range t.Lists {
+		l := &t.Lists[i]
+		it := t.Asked(*l)
+		for j := range l.Rows {
+			r := &l.Rows[j]
+			if it.Kind != "" && r.Picked && slices.ContainsFunc(t.Mates(*l, *r), func(x GroupItemView) bool { return !t.Goes(x) }) {
+				for k := range l.Rows {
+					if l.Kind(l.Rows[k]) == it.Kind {
+						l.Rows[k].Picked = false
+					}
+				}
+				break
+			}
+		}
+	}
+}
+
+// Kind is the kind of the group's item r of l is approved as (Screen*), "" for none.
+func (l SendList) Kind(r SendRow) string {
+	switch {
+	case r.Kind == SendRowLink:
+		return ScreenLink
+	case r.Kind == SendRowEdit:
+		return ScreenEdit
+	case r.Kind == SendRowArtifact, r.Kind == SendRowOther:
+		return ""
+	case l.Publish != nil:
+		return ScreenPublish
+	case l.Review != nil:
+		return ScreenReview
+	}
+	return ScreenRespond
+}
 
 // SendList is what a change has to send to GitHub, in the order it goes.
 type SendList struct {
@@ -48,6 +131,9 @@ type SendList struct {
 	// another person's, the screen to review: each the only one then.
 	Publish *PublishPreview
 	Review  *ReviewPreview
+	// Link is the screen of the pull request an agent asked, in a group, to link the change to
+	// (nil: none). It is approved without anything else of the change.
+	Link *LinkPreview
 	// PushFrom is, with Publish, the base's commit the push is shown from (PushDiff).
 	PushFrom string
 	// Verdict is the record that the user saw the agent's proposal of the review ("": none
@@ -105,6 +191,9 @@ type SendRow struct {
 	// NeedsReview: a line comment (or a body set aside) out because the review it is of is
 	// (JoinReview).
 	NeedsReview bool
+	// Unasked: of another pull request than the one opened, and not of the kind asked for
+	// together: out until the user puts it in.
+	Unasked bool
 	// GivenUp: the user gave up sending it, and has not written it again since.
 	GivenUp bool
 	// Threads counts the threads about the title and the body not resolved (an edit's, and
@@ -142,6 +231,8 @@ func (l SendList) Screens() []Screen {
 		case !r.Picked:
 		case r.Kind == SendRowEdit && l.Edit != nil:
 			out = append(out, *l.Edit)
+		case r.Kind == SendRowLink && l.Link != nil:
+			out = append(out, *l.Link)
 		case r.Kind == SendRowArtifact && r.At >= 0:
 			out = append(out, l.Artifacts[r.At])
 		}
@@ -436,4 +527,38 @@ type SendCount struct {
 	Held, Failed int
 	Active       bool
 	Done, All    int // while Active
+}
+
+// SendKindCount is how much of a kind a change has to send, and how much of it was not seen.
+type SendKindCount struct {
+	Kind      SendKind
+	N, Unseen int
+}
+
+// SendCounts is SendCount with what it counts by kind, in the list's order: the dashboard's
+// section 4 (design-entry.md 3 章).
+type SendCounts struct {
+	SendCount
+	Kinds []SendKindCount
+	// Merge: the pull request can be merged, as last synced.
+	Merge bool
+}
+
+// OnlyMerge reports whether all there is to do is to merge the pull request.
+func (c *SendCounts) OnlyMerge() bool {
+	return c != nil && c.Merge && c.Rows+c.Held+c.Failed == 0 && !c.Active
+}
+
+// Add counts one thing of kind k, unseen when the user has to see it yet.
+func (c *SendCounts) Add(k SendKind, unseen bool) {
+	i := slices.IndexFunc(c.Kinds, func(x SendKindCount) bool { return x.Kind == k })
+	if i < 0 {
+		i, c.Kinds = len(c.Kinds), append(c.Kinds, SendKindCount{Kind: k})
+	}
+	c.Rows++
+	c.Kinds[i].N++
+	if unseen {
+		c.Unseen++
+		c.Kinds[i].Unseen++
+	}
 }

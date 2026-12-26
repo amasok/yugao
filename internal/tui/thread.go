@@ -15,19 +15,23 @@ import (
 
 // findThread is the open change's thread id (nil when it is gone).
 func (m *Model) findThread(id string) *readmodel.Thread {
-	if m.ov == nil {
+	return threadOf(m.ov, id)
+}
+
+func threadOf(ov *readmodel.Overview, id string) *readmodel.Thread {
+	if ov == nil {
 		return nil
 	}
-	for i := range m.ov.Threads {
-		if m.ov.Threads[i].ID == id {
-			return &m.ov.Threads[i]
+	for i := range ov.Threads {
+		if ov.Threads[i].ID == id {
+			return &ov.Threads[i]
 		}
 	}
 	// A line comment sent and copied back: in no list, but its screen may be open and the
 	// agent tab has the records of its proposals.
-	for i := range m.ov.SentLines {
-		if m.ov.SentLines[i].ID == id {
-			return &m.ov.SentLines[i]
+	for i := range ov.SentLines {
+		if ov.SentLines[i].ID == id {
+			return &ov.SentLines[i]
 		}
 	}
 	return nil
