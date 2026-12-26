@@ -176,6 +176,8 @@ type Publish struct {
 	tidy   CleanupPlans // what the browser's screen to merge offers to clean up (nil: nothing)
 	// pause waits between two looks at a merge GitHub is at (FollowMerges).
 	pause func(ctx context.Context, d time.Duration) error
+	// webRest is the constant of that name (a test's else).
+	webRest time.Duration
 	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
 	// (WithScope; "": the store's repo_meta).
 	scope string
@@ -266,7 +268,7 @@ func NewPublish(store Store, git PublishGit, clock Clock, remote RemoteReader, o
 	mustHave("NewPublish", "the send lock", lock)
 	mustHave("NewPublish", "the signer", signer)
 	d := newDeps(store, git, clock)
-	return &Publish{deps: d, git: git, remote: remote, signer: signer, pause: sleepCtx,
+	return &Publish{deps: d, git: git, remote: remote, signer: signer, pause: sleepCtx, webRest: webRest,
 		out: &sender{deps: d, git: git, reads: remote, remote: out, lock: lock, signer: signer, handlers: opHandlers}}
 }
 

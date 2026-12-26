@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -57,11 +58,18 @@ type WebScreenIn struct {
 	// StackUnread is PublishStack.Unread of a screen of several layers that does not open for
 	// it: for the server's log only.
 	StackUnread termsafe.Text
+	// late is why it does not open when what it reads was not read in time, while the caller
+	// still waited (webScreen).
+	late error
 }
+
+// webRest is how long, in all, the screens of WebScreens after one that was not read in time
+// may take: each would wait for a GitHub that does not answer as long as that one did.
+const webRest = 20 * time.Second
 
 // WebScreens makes the screens the TUI may open now on every live change of the
 // repository (up to MaxWebChanges), for by (user:web). A screen that does not open says
-// why; only the store failing, or ctx, is the error.
+// why, one GitHub did not answer in time too; only the store failing, or ctx, is the error.
 func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet, error) {
 	var out WebScreenSet
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
@@ -98,6 +106,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 	if err != nil {
 		return out, err
 	}
+	read := ctx // what the screens are read with
 	for _, c := range cs {
 		// The agent's turn opens no screen but the merge of a published change, and
 		// link_pr whoever's turn it is (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章:
@@ -118,9 +127,14 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			kinds = []string{readmodel.ScreenAlignBase}
 		}
 		for _, kind := range kinds {
-			s, err := p.webScreen(ctx, by, c.ID, kind)
+			s, err := p.webScreen(ctx, read, by, c.ID, kind)
 			if err != nil {
 				return out, err
+			}
+			if s.late != nil && read == ctx {
+				var cancel context.CancelFunc
+				read, cancel = context.WithTimeout(ctx, p.webRest)
+				defer cancel()
 			}
 			out.Screens = append(out.Screens, s)
 		}
@@ -241,7 +255,10 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	if err != nil {
 		return WebScreenIn{}, err
 	}
-	s, err := p.webScreen(ctx, by, id, kind)
+	s, err := p.webScreen(ctx, ctx, by, id, kind)
+	if err == nil {
+		err = s.late // (one screen: there are no others to show, and the caller logs it)
+	}
 	if err != nil || picks.Empty() || !s.Screen.Opens {
 		return s, err
 	}
@@ -344,8 +361,9 @@ func latestOf(s opsState, kind string) []outbox.Op {
 }
 
 // webScreen makes one screen of change as the TUI would open it now: approving again
-// when the latest approval has a held or a failed operation.
-func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.ChangeID, kind string) (WebScreenIn, error) {
+// when the latest approval has a held or a failed operation. It is prepared with read, ctx or
+// one of it that ends sooner: not read in time while ctx goes on, it does not open (late).
+func (p *Publish) webScreen(ctx, read context.Context, by actor.Actor, id review.ChangeID, kind string) (WebScreenIn, error) {
 	change := string(id) // the ref the screens' use cases take
 	out := WebScreenIn{Change: change, Kind: kind}
 	flow, ok := p.screenFlow(kind)
@@ -386,7 +404,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		return out, err
 	}
 	in := readmodel.ApprovalScreenIn{Kind: kind}
-	pv, perr := flow.prepare(ctx, by, change, again)
+	pv, perr := flow.prepare(read, by, change, again)
 	if perr == nil {
 		if in, ok = screenInOf(kind, pv); !ok {
 			return out, i18n.Errorf(tBadScreen, pv)
@@ -416,11 +434,13 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		if errors.Is(perr, actor.ErrTUIOnly) || errors.Is(perr, actor.ErrAgentOnly) {
 			return out, perr
 		}
-		why, err := whyNot(perr)
-		if err != nil {
+		// (read ended: what it cut short may say so in other words)
+		if ctx.Err() == nil && (read.Err() != nil || errors.Is(perr, context.DeadlineExceeded)) {
+			out.late = perr
+			in.WhyNot = []string{tListTimedOut.In(i18n.Default())}
+		} else if in.WhyNot, err = whyNot(perr); err != nil {
 			return out, err
 		}
-		in.WhyNot = why
 		var unread *stackUnreadError
 		if errors.As(perr, &unread) {
 			out.StackUnread = causeForLog(i18n.Default(), unread.err)
