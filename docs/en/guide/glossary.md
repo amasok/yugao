@@ -66,7 +66,15 @@ Taking GitHub's base into yugao's record when the base of a pull request changed
 
 ### Approve
 
-Pressing `y` on a confirmation screen, to say that it may be sent to GitHub. It is not the "Approve" of a GitHub review.
+Pressing `y` on what to send (`S`) or on the merge's screen (`M`), to say that it may be sent to GitHub. It is not the "Approve" of a GitHub review.
+
+### What to send
+
+The list of what goes to GitHub, opened with `S`. Only what you looked at and chose is sent, with one `y`.
+
+### Connect a PR
+
+Telling yugao that a pull request on GitHub is the one of your local change (`B`). Once connected, its comments and CI show here. Nothing is sent to GitHub.
 
 ### Draft reply
 

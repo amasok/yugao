@@ -121,11 +121,11 @@ The TUI's overview shows the agent's summary and the fix commit (as `→ th_521M
 
 The temporary repository from steps 3 and 4 has no GitHub remote, so `P` on the overview refuses with "not a GitHub repository". Open PRs from your own repository that has a GitHub remote, after the same steps.
 
-1. Press `P` on the overview. yugao asks GitHub about you and the repository, and shows the confirmation screen.
-2. On the confirmation screen, check the push target, base and head, title and body, the commits to push, and `what runs on push` (hooks and git settings). `e` edits the title and body. `D` makes it a draft.
+1. Press `P` on the overview. yugao asks GitHub about you and the repository, and opens the list of [what to send](tui.md#what-to-send-s) on the row of the pull request.
+2. Open the push (its target, the diff of its commits, and the hooks and git settings that run on it) and the title and body with `enter`, read them to the end, and put them in with `space`. `e` edits the title and body. `D` makes it a draft.
 3. Press `y` to approve; the branch is pushed and the PR is created. The overview shows `push ✓ → create the pull request ✓ #13 https://github.com/…`. Press `esc` to cancel and nothing is sent.
 
-The whole screen and its keys are in [The TUI's confirmation screen](tui.md#confirmation-screen-opening-a-pr), and how it is sent is in [Working with GitHub](github.md#opening-a-pr).
+The whole screen and its keys are in [The TUI's what to send](tui.md#what-to-send-s), and how it is sent is in [Working with GitHub](github.md#opening-a-pr).
 
 ## 6. Connect your agent
 
