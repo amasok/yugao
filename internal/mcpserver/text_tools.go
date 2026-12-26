@@ -239,10 +239,10 @@ var (
 			"result release puts it back in the queue for another agent (note says why; refused once a draft is tied to it).")
 	dSetBase = i18n.New("PR を出す前の自分の変更の base (取り込む先のブランチ) を変える。GitHub には送らない。候補は start_review の base_candidates。"+
 		"差分とスレッドの位置を新しい base で読み直す。PR を出したあと・承認した操作が終わっていない間・この変更の上に積まれたブランチは断る。返すのは {change}。"+
-		"変えたあと、GitHub の stack をどうするかは update_description の stack で案にする (前の案は使われなくなる)。",
+		"変えたあと、GitHub の stack をどうするかは update_description の stack で案にする (ほかの base で置いた案は使われない)。",
 		"Change the base (the branch to merge into) of a change of your own before its pull request. Never sent to GitHub. The candidates are start_review's base_candidates. "+
 			"The diff and the threads' places are read again on the new base. Refused after the pull request is opened, while an approved operation is not finished, and for a branch stacked on this change. Returns {change}. "+
-			"Then propose what to do with GitHub's stack with update_description's stack (one proposed before is no longer used).")
+			"Then propose what to do with GitHub's stack with update_description's stack (one put on another base is not used).")
 	dSetChangeRefs = i18n.New("変更に外の参照 (照合の鍵。例: prj=prj-security、asana=https://app.asana.com/0/1/2) を付ける・外す。GitHub には送らない。"+
 		"refs は {キー: 値} の 1〜16 個。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は %% で符号化。URL も可。URL にトークンを入れない)。"+
 		"値 \"\" はそのキーを外し、refs に無いキーは触らない。1 つの変更に 8 つまで。"+
