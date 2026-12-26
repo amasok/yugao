@@ -277,7 +277,8 @@ func (l *listing) pickScene() {
 		case readmodel.SendRowResolve:
 			r.Picked = !aside[r.Thread]
 		case readmodel.SendRowStack:
-			r.Picked = l.out.Publish != nil && l.out.Publish.Stack.Stack
+			// (No Stack: a row left by an operation of a pull request the change had before.)
+			r.Picked = l.out.Publish != nil && l.out.Publish.Stack != nil && l.out.Publish.Stack.Stack
 		case readmodel.SendRowRequest:
 			x := l.out.Publish.Reviewers[r.At]
 			switch {
