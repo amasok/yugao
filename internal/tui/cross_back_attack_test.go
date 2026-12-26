@@ -20,7 +20,7 @@ func backModel(t *testing.T) *CrossModel {
 	t.Helper()
 	c := NewCross(context.Background(), CrossOptions{})
 	c.width, c.height = 80, 24
-	c.regOK = true
+	c.reg.ok = true
 	c.reg.Repos = []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}
 	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOK}
 	return c
@@ -127,7 +127,7 @@ func TestCrossBackUnderOverlays(t *testing.T) {
 					t.Fatal("atOverview with an overlay")
 				}
 				cmd := c.innerKey(keyMsg(k))
-				if c.inner == nil || c.leaving {
+				if c.inner == nil || c.into.leaving {
 					t.Fatalf("%s went back over %s", k, name)
 				}
 				if cmd != nil {
@@ -171,7 +171,7 @@ func TestCrossBackOverMergeAndFastForward(t *testing.T) {
 						t.Fatal("busy screen is not sending")
 					}
 					cmd := c.innerKey(keyMsg(k))
-					if c.inner == nil || c.leaving {
+					if c.inner == nil || c.into.leaving {
 						t.Fatalf("%s/%s busy=%v went back", name, k, busy)
 					}
 					if busy && len(c.inner.stack) != 3 {
@@ -200,12 +200,12 @@ func TestCrossBackWaitsForSyncAndInflight(t *testing.T) {
 			withOverview(t, c)
 			c.inner.gh.syncing = map[string]bool{"c1": true}
 			pressK(c, k)
-			if c.inner == nil || !c.leaving {
-				t.Fatalf("syncing: inner %v leaving %v", c.inner, c.leaving)
+			if c.inner == nil || !c.into.leaving {
+				t.Fatalf("syncing: inner %v leaving %v", c.inner, c.into.leaving)
 			}
 			// While waiting, other keys do nothing, esc included.
 			pressK(c, "esc", "j")
-			if c.inner == nil || !c.leaving {
+			if c.inner == nil || !c.into.leaving {
 				t.Fatalf("a key during the wait: inner %v", c.inner)
 			}
 			c.inner.gh.syncing = nil
@@ -231,7 +231,7 @@ func TestCrossBackLeavingQ(t *testing.T) {
 	withOverview(t, c)
 	c.inner.inflight = 1
 	pressK(c, "q")
-	if !c.leaving {
+	if !c.into.leaving {
 		t.Fatal("not waiting")
 	}
 	cmd := c.innerKey(keyMsg("q"))

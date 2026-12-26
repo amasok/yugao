@@ -28,7 +28,7 @@ func TestLeaveWhileGitHubMerges(t *testing.T) {
 			rec := &stackRec{follows: []readmodel.SendResult{tc.res}}
 			in := New(context.Background(), Options{Query: h.q, Review: noWrites{}, Publish: rec, Scope: "octo/hello", Poll: -1, SyncPoll: -1})
 			closed, cancelled := 0, false
-			c.inner, c.innerCancel, c.innerClose = in, func() { cancelled = true }, func() error { closed++; return nil }
+			c.inner, c.into.cancel, c.into.close = in, func() { cancelled = true }, func() error { closed++; return nil }
 			in.following = true
 			cmd := c.backOut()
 			if c.inner != nil || !cancelled || closed != 0 {
@@ -48,7 +48,7 @@ func TestLeaveWithNothingToWaitFor(t *testing.T) {
 	h := newHere(t, true)
 	c, rec, closed := h.c, &stackRec{}, 0
 	c.inner = New(context.Background(), Options{Query: h.q, Review: noWrites{}, Publish: rec, Poll: -1, SyncPoll: -1})
-	c.innerCancel, c.innerClose = func() {}, func() error { closed++; return nil }
+	c.into.cancel, c.into.close = func() {}, func() error { closed++; return nil }
 	c.backOut()
 	if closed != 1 || rec.waited != 0 {
 		t.Errorf("closed %d, waited %d", closed, rec.waited)

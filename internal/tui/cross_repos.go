@@ -88,7 +88,7 @@ func (c *CrossModel) summaries() []readmodel.RepoSummary {
 // settled reports whether nothing the order of the rows waits for is being read: the
 // stores, GitHub, the sync and the planned branches.
 func (c *CrossModel) settled() bool {
-	if !c.regOK || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 || c.othBusy || c.syncBusy || c.planBusy {
+	if !c.reg.ok || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 || c.othBusy || c.syncBusy || c.planBusy {
 		return false
 	}
 	for _, r := range c.reg.Repos {

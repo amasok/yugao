@@ -254,8 +254,8 @@ func TestPlannedPickKeys(t *testing.T) {
 		return Options{}, nil, errors.New("stop here")
 	}
 	cmd := c.planAskKey("y")
-	if c.waitIn != nil {
-		cmd = c.doEnter(*c.waitIn) // (the view's reading had not stopped yet)
+	if c.way.wait != nil {
+		cmd = c.doEnter(*c.way.wait) // (the view's reading had not stopped yet)
 	}
 	msgsOf(cmd)
 	if base != "feat/due-sort" {

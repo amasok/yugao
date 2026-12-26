@@ -226,7 +226,7 @@ func TestCrossAttackNoKeysWhileMigrating(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	c.opening, c.migrating = "repo を移しています…", true
+	c.way.line, c.way.migrating = "repo を移しています…", true
 	for _, k := range []string{"q", "ctrl+c", "a", "g", "enter", "esc", "y"} {
 		if _, cmd := c.Update(keyMsg(k)); cmd != nil {
 			if _, ok := cmd().(tea.QuitMsg); ok {
@@ -253,8 +253,8 @@ func TestCrossAttackEnterWaitsForPeeks(t *testing.T) {
 	if cmd != nil {
 		pump(c, cmd, time.Second)
 	}
-	if c.inner != nil || c.waitIn == nil {
-		t.Fatalf("went in with a reading running (inner=%v waitIn=%v)", c.inner != nil, c.waitIn != nil)
+	if c.inner != nil || c.way.wait == nil {
+		t.Fatalf("went in with a reading running (inner=%v waitIn=%v)", c.inner != nil, c.way.wait != nil)
 	}
 	// The reading ends (on the gen it was started on, now old).
 	_, cmd = c.Update(peekOf{name: webKey, repo: readmodel.CrossRepo{Status: readmodel.CrossNoData}}.at(c.ticket() - 1))

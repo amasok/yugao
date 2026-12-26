@@ -208,7 +208,7 @@ func TestLeaveCleansUpAfterTheMerge(t *testing.T) {
 	pv.Cleanup = stackPlan()
 	in.merged, in.following = sentOf(pv), true
 	closed := ""
-	c.inner, c.innerCancel, c.innerClose = in, func() {}, func() error { closed = cl.said(); return nil }
+	c.inner, c.into.cancel, c.into.close = in, func() {}, func() error { closed = cl.said(); return nil }
 	runAll(c, c.backOut())
 	if closed != "left run" || rec.sent != 1 || !slices.Equal(sync.ids, []string{"chg_368"}) {
 		t.Errorf("closed after %q, sent %d, synced %v", closed, rec.sent, sync.ids)

@@ -379,7 +379,7 @@ func TestAttackPickPagesOnRegisteredAndEmpty(t *testing.T) {
 func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 	c := newCrossAll(context.Background(), CrossOptions{Now: func() time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC) }})
 	c.width, c.height = 120, 20
-	c.regOK = true
+	c.reg.ok = true
 	now := c.opt.Now()
 	for i := range 3 {
 		name := fmt.Sprintf("busy%d", i)
@@ -453,7 +453,7 @@ func TestAttackCrossPagingEmptyAndFiltered(t *testing.T) {
 			t.Fatalf("%s on nothing: cursor %d", k, c.cursor)
 		}
 	}
-	c.regOK = true
+	c.reg.ok = true
 	for _, k := range []string{"ctrl+f", "ctrl+b"} {
 		c.key(keyMsg(k))
 		_ = c.View()

@@ -21,6 +21,17 @@ var (
 	tWaitsNoDash  = i18n.New("ここにはダッシュボードがありません", "there is no dashboard here")
 )
 
+// waitsPlaces are the places ! was pressed on that the view still goes by.
+type waitsPlaces struct {
+	// back is where esc and H on section 4 go (nil: nowhere): from showWaits till they do (its
+	// prev then), or a repository is gone into from elsewhere (enter). Away from section 4 it
+	// stays, unread (onWaits).
+	back *waitsFrom
+	// going is back to be, while the screen ! was pressed on is being left: from toWaits till
+	// it is left (waitsDue), or is not.
+	going *waitsFrom
+}
+
 // waitsFrom is where ! was pressed.
 type waitsFrom struct {
 	page crossPage
@@ -217,18 +228,18 @@ func (m *Model) putBack(p *screenPlace) tea.Cmd {
 // is on its way, then on section 4 (waitsDue).
 func (c *CrossModel) toWaits() tea.Cmd {
 	in := c.inner
-	c.goWaits = &waitsFrom{page: c.page, sec: c.dash.sec, repo: c.innerRepo, wt: c.innerWT, at: in.place(), prev: c.back}
+	c.waits.going = &waitsFrom{page: c.page, sec: c.dash.sec, repo: c.into.repo, wt: c.into.wt, at: in.place(), prev: c.waits.back}
 	cmd := c.backOut()
-	if !c.leaving {
-		c.goWaits = nil // (gone, or refused: something is being sent)
+	if !c.into.leaving {
+		c.waits.going = nil // (gone, or refused: something is being sent)
 	}
 	return cmd
 }
 
 // waitsDue shows section 4 once the screen ! was pressed on is left.
 func (c *CrossModel) waitsDue() {
-	if b := c.goWaits; b != nil {
-		c.goWaits = nil
+	if b := c.waits.going; b != nil {
+		c.waits.going = nil
 		c.showWaits(b)
 	}
 }
@@ -239,12 +250,12 @@ func (c *CrossModel) showWaits(b *waitsFrom) {
 		c.toPage(pageDash)
 	}
 	c.dashTo(readmodel.DashApprovals)
-	c.back = b
+	c.waits.back = b
 }
 
 // waitsBack is esc and H on section 4 opened with !: back where it was pressed.
 func (c *CrossModel) waitsBack() tea.Cmd {
-	b := c.back
+	b := c.waits.back
 	c.dashTo(b.sec)
 	if b.page != c.page {
 		c.toPage(b.page)
@@ -253,11 +264,11 @@ func (c *CrossModel) waitsBack() tea.Cmd {
 	if b.at != nil {
 		cmd = c.enter(enterReq{name: b.repo, wt: b.wt, at: b.at})
 	}
-	c.back = b.prev
+	c.waits.back = b.prev
 	return cmd
 }
 
 // onWaits reports whether section 4 is on show with a place to go back to.
 func (c *CrossModel) onWaits() bool {
-	return c.back != nil && c.page == pageDash && c.dash.sec == readmodel.DashApprovals
+	return c.waits.back != nil && c.page == pageDash && c.dash.sec == readmodel.DashApprovals
 }

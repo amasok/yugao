@@ -26,7 +26,7 @@ func TestActivityRows(t *testing.T) {
 	t.Parallel()
 	inner := func(set func(m *Model)) func(c *CrossModel) {
 		return func(c *CrossModel) {
-			c.inner, c.innerCancel = bareModel(), func() {}
+			c.inner, c.into.cancel = bareModel(), func() {}
 			set(c.inner)
 		}
 	}
@@ -174,8 +174,8 @@ func TestActivityWrites(t *testing.T) {
 			return c.dashCancel(readmodel.DashRow{Key: "api", Request: &readmodel.CrossRequest{ID: "req_1", State: "queued"}})
 		},
 		"leave the inner work tree": func(c *CrossModel, err error) tea.Cmd {
-			c.inner, c.innerCancel = bareModel(), func() {}
-			c.innerClose = func() error { return err }
+			c.inner, c.into.cancel = bareModel(), func() {}
+			c.into.close = func() error { return err }
 			c.inner.opt.Cleanup, c.inner.moveOut = &errCleaner{err: err}, true
 			return c.moveDue()
 		},
@@ -204,7 +204,7 @@ func TestActivityWrites(t *testing.T) {
 				}
 				if moved { // gone into a repository meanwhile
 					c.gen++
-					c.inner, c.innerCancel = bareModel(), func() {}
+					c.inner, c.into.cancel = bareModel(), func() {}
 				}
 				tracked := 0
 				var run func(tea.Cmd)
@@ -248,7 +248,7 @@ func TestActivityRefresh(t *testing.T) {
 	for _, err := range []error{nil, errors.New("no")} {
 		c, _, _ := remoteModel(t, nil)
 		q, ch := fakeFixture()
-		c.inner, c.innerCancel = fakeModel(q, ch), func() {}
+		c.inner, c.into.cancel = fakeModel(q, ch), func() {}
 		m := c.inner
 		m.opt.Review = refreshWrites{err: err}
 		if m.changeID == "" {

@@ -682,7 +682,7 @@ func TestNudgeNewsInTheView(t *testing.T) {
 	t.Cleanup(c.Close)
 	c.width, c.height = 120, 30
 	f.m.opt.NudgeAlone = false
-	c.inner, c.innerCancel = f.m, func() {}
+	c.inner, c.into.cancel = f.m, func() {}
 	pumpKeys(f.m, "s", "y")
 	c.inner = nil // (the repository is left)
 	f.n.poll(context.Background())

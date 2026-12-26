@@ -208,7 +208,7 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 		// Section 4 names no repository (approval-lane design-ui.md 2.1).
 	case c.startedInside() && !strings.EqualFold(s.Scope, c.ownScope()):
 		why = tRemoteOtherRepo.F(c.lang, startTyped(s.Scope))
-	case c.regOK && c.startKey(s) == "":
+	case c.reg.ok && c.startKey(s) == "":
 		why = tStartNotReg.F(c.lang, startTyped(s.Scope))
 	}
 	newer := c.given.kept

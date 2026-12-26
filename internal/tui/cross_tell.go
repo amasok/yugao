@@ -16,13 +16,13 @@ type unsaid struct {
 func (c *CrossModel) tellErr(err error) {
 	if c.inner != nil {
 		c.inner.setErr(err)
-		if c.leaving {
+		if c.into.leaving {
 			c.keepUnsaid(c.inner.status, true)
 		}
 		return
 	}
 	c.setErr(err)
-	if c.opening != "" {
+	if c.way.line != "" {
 		c.keepUnsaid(c.status, true)
 	}
 }

@@ -60,7 +60,7 @@ func (c *CrossModel) autoRunning() bool { return c.auto != nil && c.auto.running
 // storesRead reports whether every registered repository's store was read, none being
 // read now: the first reading, when the migration on opening is still to come.
 func (c *CrossModel) storesRead() bool {
-	if !c.regOK || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 {
+	if !c.reg.ok || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 {
 		return false
 	}
 	for _, r := range c.reg.Repos {
@@ -128,7 +128,7 @@ func (c *CrossModel) autoDue() tea.Cmd {
 	c.gen++
 	c.queue = nil
 	a.running, a.todo, a.waiting = true, todo, !c.idle()
-	c.migrating = true
+	c.way.migrating = true
 	c.autoLine()
 	if a.waiting {
 		return nil
@@ -155,10 +155,10 @@ func (c *CrossModel) autoLine() {
 	a := c.auto
 	label := c.repoLabel(a.todo[a.at].key, "")
 	if a.stop {
-		c.opening = tAutoMigratingStop.F(c.lang, a.at+1, len(a.todo), label)
+		c.way.line = tAutoMigratingStop.F(c.lang, a.at+1, len(a.todo), label)
 		return
 	}
-	c.opening = tAutoMigrating.F(c.lang, a.at+1, len(a.todo), label)
+	c.way.line = tAutoMigrating.F(c.lang, a.at+1, len(a.todo), label)
 }
 
 // autoNext migrates the next store.
@@ -232,7 +232,7 @@ func (c *CrossModel) gotAutoMig(msg autoMigMsg) tea.Cmd {
 	if a.at < len(a.todo) {
 		return c.autoNext()
 	}
-	c.auto, c.opening, c.migrating = nil, "", false
+	c.auto, c.way.line, c.way.migrating = nil, "", false
 	c.resumeBG()
 	var said string
 	switch {

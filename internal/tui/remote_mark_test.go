@@ -144,11 +144,11 @@ func TestRemoteApprovalSends(t *testing.T) {
 	if got := <-reply; got.state != remoteOpened {
 		t.Fatalf("%+v", got)
 	}
-	if c.enterThen == nil {
+	if c.want.then == nil {
 		t.Fatal("no confirmation is asked for")
 	}
 	m := New(context.Background(), Options{Now: c.opt.Now})
-	c.enterThen(m)
+	c.want.then(m)
 	if m.remoteConfirm != "" {
 		// (no overview here: S opens nothing, and nothing is left waiting)
 		t.Errorf("left waiting: %q", m.remoteConfirm)
@@ -157,7 +157,7 @@ func TestRemoteApprovalSends(t *testing.T) {
 	// Without --approval, it is only gone into.
 	c, _, _ = remoteModel(t, nil)
 	c.Update(remoteMsg{target: remoteChange, from: "cli", at: c.opt.Now(), reply: make(chan remoteReply, 1)})
-	if c.enterThen != nil {
+	if c.want.then != nil {
 		t.Error("a confirmation asked for without --approval")
 	}
 }

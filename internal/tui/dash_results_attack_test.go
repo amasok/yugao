@@ -286,18 +286,18 @@ func TestAttackResultsNoLeftoverThen(t *testing.T) {
 	c := hv.c
 	c.here.opt.Query = &originReads{fakeQuery: hv.q}
 	press2(c, "S", "n", "esc") // the agent's turn: asked, not taken back
-	if c.enterThen != nil {
+	if c.want.then != nil {
 		t.Errorf("enterThen left after S given up")
 	}
 	press2(c, "j", "enter")
 	press2(c, "esc")
-	if c.enterThen != nil {
+	if c.want.then != nil {
 		t.Errorf("enterThen left after enter")
 	}
 	// Any other key of the dashboard clears one set (dashKey's first line).
-	c.enterThen = func(*Model) tea.Cmd { t.Error("ran"); return nil }
+	c.want.then = func(*Model) tea.Cmd { t.Error("ran"); return nil }
 	c.dashKey("j")
-	if c.enterThen != nil {
+	if c.want.then != nil {
 		t.Errorf("enterThen kept by a key")
 	}
 }

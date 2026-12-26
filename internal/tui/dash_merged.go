@@ -298,7 +298,7 @@ func (c *CrossModel) takeCard(m *Model) bool {
 	k.at = c.opt.Now()
 	c.after.card = k
 	if m == c.here {
-		c.hereNote = "" // (the card says it)
+		c.hereNote = hereNote{} // (the card says it)
 	}
 	return true
 }

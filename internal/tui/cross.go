@@ -234,11 +234,7 @@ type CrossModel struct {
 	watches []app.Watch // the agents' waits (watch.go)
 	// autoRequest is CrossOptions.AutoRequest as last read, with watches.
 	autoRequest bool
-	reg         app.Registration
-	regOK       bool
-	regErr      string
-	labels      map[string]string
-	labelsFor   []app.RegisteredRepo
+	reg         regState
 	repos       map[string]readmodel.CrossRepo // the last reading of each repository
 	stamps      map[string]string
 	queue       []string        // repositories to read
@@ -289,27 +285,15 @@ type CrossModel struct {
 	confirm   *confirmState
 	wk        *webKeys   // the key screen of the browser's approvals (W)
 	dash      *DashModel // the dashboard (dash.go): nil till d opens it
-	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
-	enterTab tabKind
-	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
-	enterAsk bool
-	// enterThen is run on the change opened next once its overview is read (dash_results.go).
-	enterThen func(*Model) tea.Cmd
-	// enterBand is the band of the confirmation screen enterThen asks for from outside
-	// (dashSendFrom; "" none).
-	enterBand string
-	// enterHome: leaving the list enterThen opens comes back to the dashboard (dashSendFrom).
-	enterHome bool
+	want      openWant   // what the dashboard asked of the change opened next (dash_preview.go)
 	// pressed counts the keys pressed, and enterPressed is it when the change was entered
 	// (late_screen.go).
 	pressed, enterPressed int
 
-	help      bool
-	pick      *regPickState
-	mig       *migState
-	opening   string    // "api を開いています…" while going in
-	migrating bool      // going in migrates: no key is taken, not even q
-	waitIn    *enterReq // going in once the view's work stopped
+	help bool
+	pick *regPickState
+	mig  *migState
+	way  wayIn // a repository being gone into, and what else the keys wait for
 	// The migration on opening (cross_automig.go): auto till it ended or was given up (nil
 	// then, and with no CrossOptions.AutoMigrate); autoWhy why a store was left, by
 	// repository, till the TUI ends; othRedo: GitHub is read once more when the reading
@@ -326,32 +310,21 @@ type CrossModel struct {
 	wtPick *wtPick
 	lastWT map[string]string
 	// The registration's GitHub tab and the fetch (cross_register.go).
-	ghReg       *ghRegState
-	places      *placePick
-	getAsk      *getPlan
-	getUnmov    error
-	fetchQ      []app.RepoGet
-	fetchFollow *fetchFollow
-	fetchDone   []string
+	ghReg  *ghRegState
+	places *placePick
+	getAsk *getPlan
+	fetch  fetchRun
 
 	// The repository's screen gone into.
-	inner       *Model
-	innerCancel context.CancelFunc
-	innerClose  func() error
-	leaving     bool // going back once the screen's syncs end
-	// The repository's key and, for a bare one, the worktree it was gone into by. back is
-	// where ! was pressed (section 4's esc), goWaits it while the screen is being left
-	// (cross_waits.go).
-	innerRepo, innerWT string
-	back, goWaits      *waitsFrom
+	inner *Model
+	into  goneInto    // how, and how it is left
+	waits waitsPlaces // where ! was pressed (cross_waits.go)
 
 	// The screen of the repository the TUI started in (opt.Here, cross_here.go): run
 	// behind screen 2, its notices shown on top of it (hereNote).
-	here        *Model
-	hereCancel  context.CancelFunc
-	hereReg     bool // opt.Here.Key is registered, as last read
-	hereNote    string
-	hereNoteErr bool
+	here       *Model
+	hereCancel context.CancelFunc
+	hereNote   hereNote
 
 	after afterMerge // what is shown and cleaned up after a merge (dash_merged.go)
 
@@ -383,6 +356,55 @@ type CrossModel struct {
 	// than the program's, which may still be drawing the screen gone into (#97).
 	mu sync.Mutex
 }
+
+// regState is what the view knows of the registration, from the readings that came back while
+// no repository was gone into (regMsg).
+type regState struct {
+	// The registration, ok (it was read) and here (opt.Here.Key is in it) are of the last
+	// reading that worked, till the next that does; they are never cleared.
+	app.Registration
+	ok, here bool
+	err      string // why the last reading failed ("" it did not): till one works
+	// labels are the names shown, by registration key, as made for labelsFor: made again once
+	// Repos is no longer that (repoLabels).
+	labels    map[string]string
+	labelsFor []app.RegisteredRepo
+}
+
+// wayIn is what keeps the view from being used: a repository being gone into, or work on
+// the terminal or the stores that its keys wait for.
+type wayIn struct {
+	// line says so ("api を開いています…"): from enter till the screen is there or cannot be
+	// (entered, doEnter), while ghq get runs (runNextGet, endFetch), and while the stores are
+	// migrated on opening (cross_automig.go).
+	line string
+	// migrating: a store is migrated, so that ctrl+c does not quit at once. It is read only
+	// while line is not "" (and not put down where line alone is: doEnter).
+	migrating bool
+	// wait is what to go into once the view's work stopped: from enter till next goes into it.
+	wait *enterReq
+}
+
+// on reports whether a repository is being gone into, or such work runs.
+func (w *wayIn) on() bool { return w.line != "" || w.wait != nil }
+
+// goneInto is how the repository's screen on show (inner) was gone into, set as a whole
+// each time one is (entered, enterHere).
+type goneInto struct {
+	cancel context.CancelFunc // stops the screen's work (nothing for here's)
+	// close closes its store (nil: nothing to close, or left to the cleanup by moveDue), till
+	// the screen is left.
+	close func() error
+	// leaving is going back once the screen's syncs end: from backOut till it is left, or
+	// moveDue is to leave it.
+	leaving bool
+	// repo is the repository's key and wt, for a bare one, the worktree it was gone into by.
+	// They are read while inner is there, and not cleared.
+	repo, wt string
+}
+
+// left notes that the screen is no longer on show.
+func (g *goneInto) left() { g.close, g.leaving = nil, false }
 
 // enterReq is a repository to go into: change's overview opened when it is not "".
 type enterReq struct {
@@ -500,9 +522,9 @@ func (c *CrossModel) Close() {
 	c.noteActivity()
 	c.peekCloseNow()
 	if c.inner != nil && c.inner != c.here {
-		c.innerCancel()
-		if c.innerClose != nil {
-			c.innerClose()
+		c.into.cancel()
+		if c.into.close != nil {
+			c.into.close()
 		}
 	}
 	c.inner = nil
@@ -677,7 +699,7 @@ func (c *CrossModel) enqueue(name string) {
 // startPeeks starts the queued readings, crossPeekers at once; a repository being read is
 // not read twice at once (it is read again after).
 func (c *CrossModel) startPeeks() tea.Cmd {
-	if c.inner != nil || c.waitIn != nil || c.opening != "" {
+	if c.inner != nil || c.way.on() {
 		return nil
 	}
 	var cmds []tea.Cmd
@@ -872,7 +894,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, nil
 	case crossAutoMsg:
 		var cmd tea.Cmd
-		if c.inner == nil && c.waitIn == nil && c.opening == "" {
+		if c.inner == nil && !c.way.on() {
 			cmd = c.syncOwn(false)
 			if c.opt.Here == nil {
 				// Inside a repository, GitHub's list is read on opening and g only
@@ -888,13 +910,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return c, nil
 		}
 		if read.err != nil {
-			c.regErr = termsafe.ErrorText(read.err).String()
+			c.reg.err = termsafe.ErrorText(read.err).String()
 			return c, nil
 		}
 		// A repository registered (or removed) since: the others' pull requests are read
 		// again at once (#42), not at the next automatic reading.
 		var again tea.Cmd
-		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(read.reg) {
+		if c.reg.ok && c.opt.Auto >= 0 && githubSet(c.reg.Registration) != githubSet(read.reg) {
 			again = c.readOthersAgain()
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
@@ -904,10 +926,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				goneDash[k] = c.repoLabel(k, "")
 			}
 		}
-		c.reg, c.regOK, c.regErr = read.reg, true, ""
-		c.hereReg = read.hereReg
-		c.labels = c.computeRepoLabels()
-		c.labelsFor = slices.Clone(c.reg.Repos)
+		c.reg.Registration, c.reg.ok, c.reg.err = read.reg, true, ""
+		c.reg.here = read.hereReg
+		c.reg.labels = c.computeRepoLabels()
+		c.reg.labelsFor = slices.Clone(c.reg.Repos)
 		keys := map[string]bool{}
 		for _, r := range read.reg.Repos {
 			keys[r.RepoKey()] = true
@@ -1126,11 +1148,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 // next goes on once some of the view's work ended: into the repository waited for, or
 // the next readings.
 func (c *CrossModel) next() tea.Cmd {
-	if c.waitIn != nil && c.idle() {
-		req := *c.waitIn
-		c.waitIn = nil
+	if c.way.wait != nil && c.idle() {
+		req := *c.way.wait
+		c.way.wait = nil
 		cmd := c.doEnter(req)
-		if c.opening == "" { // it cannot be gone into
+		if c.way.line == "" { // it cannot be gone into
 			c.sayUnsaid()
 		}
 		return cmd
@@ -1143,7 +1165,7 @@ func (c *CrossModel) next() tea.Cmd {
 
 // watch reads again the repositories whose stores' stamps changed (design.md 8.3).
 func (c *CrossModel) watch() tea.Cmd {
-	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Stamp == nil || !c.regOK {
+	if c.inner != nil || c.way.on() || c.opt.Stamp == nil || !c.reg.ok {
 		return nil
 	}
 	for _, r := range c.reg.Repos {
@@ -1163,8 +1185,8 @@ func (c *CrossModel) watch() tea.Cmd {
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.enterPressed, c.unsaid = c.pressed, unsaid{}
-	if c.goWaits = nil; !c.onWaits() {
-		c.back = nil // (from elsewhere than what waits: the place of the ! before is left)
+	if c.waits.going = nil; !c.onWaits() {
+		c.waits.back = nil // (from elsewhere than what waits: the place of the ! before is left)
 	}
 	// The preview's screen is closed first: the screen gone into opens its own store.
 	c.peekCloseNow()
@@ -1179,15 +1201,15 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	// What the stopped work brings back is dropped: the rows stay as they were read.
 	c.gen++
 	c.queue = nil
-	c.migrating = req.migrate
+	c.way.migrating = req.migrate
 	label := c.repoLabel(req.name, "")
 	if req.migrate {
-		c.opening = tCrossMigrating.F(c.lang, label)
+		c.way.line = tCrossMigrating.F(c.lang, label)
 	} else {
-		c.opening = tCrossOpening.F(c.lang, label)
+		c.way.line = tCrossOpening.F(c.lang, label)
 	}
 	if !c.idle() {
-		c.waitIn = &req
+		c.way.wait = &req
 		return nil
 	}
 	return c.doEnter(req)
@@ -1198,7 +1220,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	if req.plan != nil {
 		start := c.opt.StartPlanned
 		if start == nil {
-			c.opening = ""
+			c.way.line = ""
 			c.resumeBG()
 			c.setStatus(tCrossNoPlanned.In(c.lang))
 			return nil
@@ -1213,7 +1235,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		// A bare repository, by one of its worktrees (design-tui.md 3 章).
 		in := c.opt.EnterWorktree
 		if in == nil {
-			c.opening = ""
+			c.way.line = ""
 			c.resumeBG()
 			c.setStatus(tWtNoWay.In(c.lang))
 			return nil
@@ -1230,7 +1252,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	if req.mine > 0 && req.create {
 		start := c.opt.StartMine
 		if start == nil {
-			c.opening = ""
+			c.way.line = ""
 			c.resumeBG()
 			c.setStatus(tMineNoStart.In(c.lang))
 			return nil
@@ -1243,7 +1265,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	if req.fresh {
 		create := c.opt.Create
 		if create == nil {
-			c.opening = ""
+			c.way.line = ""
 			c.resumeBG()
 			c.setStatus(tRowNoCreate.In(c.lang))
 			return nil
@@ -1254,7 +1276,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 	}
 	if enter == nil {
-		c.opening = ""
+		c.way.line = ""
 		c.resumeBG()
 		c.setStatus(tCrossNoEnter.In(c.lang))
 		return nil
@@ -1272,7 +1294,7 @@ func (c *CrossModel) resumeBG() {
 
 // entered opens the repository's screen made for got, or says why it could not.
 func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
-	c.opening, c.migrating = "", false
+	c.way.line, c.way.migrating = "", false
 	defer c.sayUnsaid() // (a write that failed on the way in)
 	msg, ok := got.TakeOr(c.slot(), func(e enteredRepo) {
 		if e.err == nil && e.close != nil {
@@ -1285,7 +1307,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	if msg.err != nil {
 		c.resumeBG()
 		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
-		c.enterTab, c.enterAsk, c.enterThen, c.enterBand, c.enterHome = tabOverview, false, nil, "", false
+		c.want = openWant{}
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
@@ -1327,8 +1349,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	}
 	in := New(ictx, c.watchEditor(opt))
 	in.width, in.height, in.unlooked = c.width, c.height, c.given.unlooked
-	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
-	c.innerRepo, c.innerWT = req.name, req.wt
+	c.inner, c.into = in, goneInto{cancel: cancel, close: msg.close, repo: req.name, wt: req.wt}
 	c.status, c.after.said = "", nil
 	cmds := []tea.Cmd{in.Init()}
 	switch {
@@ -1355,17 +1376,18 @@ func (c *CrossModel) leave() tea.Cmd {
 	if c.inner == c.here {
 		return c.leaveHere()
 	}
-	follow := c.followLeft(c.inner, c.innerClose)
-	c.innerCancel()
+	follow := c.followLeft(c.inner, c.into.close)
+	c.into.cancel()
 	if c.unsaid.text != "" {
 		c.setStatus("") // (of before it was gone into)
 	}
-	if c.innerClose != nil && follow == nil {
-		if err := c.innerClose(); err != nil {
+	if c.into.close != nil && follow == nil {
+		if err := c.into.close(); err != nil {
 			c.setErr(err)
 		}
 	}
-	c.inner, c.innerClose, c.leaving = nil, nil, false
+	c.inner = nil
+	c.into.left()
 	c.sayUnsaid()
 	c.gen++
 	c.resumeBG()
@@ -1389,12 +1411,12 @@ func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	_, cmd := c.inner.Update(msg)
 	cmd = c.wrap(c.gen, cmd)
 	if c.inner.moveOut {
-		c.leaving = false // moveDue goes back, and cleans up before the store is closed
+		c.into.leaving = false // moveDue goes back, and cleans up before the store is closed
 	}
-	if c.leaving {
+	if c.into.leaving {
 		c.saidLeaving(msg)
 	}
-	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
+	if c.into.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
 		return tea.Batch(cmd, c.leave())
 	}
 	return cmd

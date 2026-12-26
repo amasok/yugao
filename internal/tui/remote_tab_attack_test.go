@@ -58,10 +58,10 @@ func TestRemoteTabHeldReplaced(t *testing.T) {
 		t.Errorf("stale mark: %q", l)
 	}
 	k.add(3 * time.Second)
-	c.enterTab = tabOverview
+	c.want.tab = tabOverview
 	_, cmd := c.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	runAll(c, cmd)
-	if c.enterTab == tabAgent {
+	if c.want.tab == tabAgent {
 		t.Errorf("ctrl+o went to the agent tab for a place without one")
 	}
 }

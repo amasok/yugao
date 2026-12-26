@@ -67,7 +67,7 @@ func (r *crossRun) cursorTo(want string, keys ...string) {
 func (r *crossRun) waitRead() {
 	r.t.Helper()
 	r.waitModel("every repository read", func(c *CrossModel) bool {
-		if !c.regOK {
+		if !c.reg.ok {
 			return false
 		}
 		for _, x := range c.reg.Repos {

@@ -139,14 +139,14 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	}
 	_, cmd := c.Update(keyMsg("a")) // registered: the registration changes
 	runBounded(c, cmd)
-	if !c.hereReg {
+	if !c.reg.here {
 		t.Fatal("not registered")
 	}
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
-	giveView(c, regRead{reg: c.reg, hereReg: true})
+	giveView(c, regRead{reg: c.reg.Registration, hereReg: true})
 	c.toPage(pageRepos)
 	toRow(t, c, "R\x00")
 	for _, k := range []string{"enter", "esc"} {
@@ -205,12 +205,12 @@ func TestHereAttackSendErrorShowsAndClears(t *testing.T) {
 	if s := c.render(); !strings.Contains(s, "503") {
 		t.Fatalf("the error is not shown:\n%s", s)
 	}
-	if !c.hereNoteErr {
+	if !c.hereNote.isErr {
 		t.Error("shown as a notice, not as an error")
 	}
 	press2(c, "j")
-	if c.hereNote != "" || strings.Contains(c.render(), "503") {
-		t.Errorf("not cleared by a key: %q", c.hereNote)
+	if c.hereNote.text != "" || strings.Contains(c.render(), "503") {
+		t.Errorf("not cleared by a key: %q", c.hereNote.text)
 	}
 }
 
@@ -228,12 +228,12 @@ func TestHereAttackRegisterFails(t *testing.T) {
 	if !c.isErr || !strings.Contains(c.status, "disk full") {
 		t.Errorf("status %q, err %v", c.status, c.isErr)
 	}
-	if c.hereReg || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+	if c.reg.here || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("registered after a failure:\n%s", c.render())
 	}
 	h.cross.failRegister = nil
 	press2(c, "a")
-	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+	if !c.reg.here || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("not registered by a second a:\n%s", c.render())
 	}
 }

@@ -265,7 +265,7 @@ func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
-	c.enterTab, c.enterAsk, c.enterThen, c.enterBand, c.enterHome = tabOverview, false, nil, "", false
+	c.want = openWant{}
 	rows := c.dashRows()
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {
@@ -314,7 +314,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "a":
 		// The repository started in, not registered yet, is registered here as on its
 		// screen 2 (design-inrepo.md 4 章); the others are registered on R.
-		if c.opt.Here != nil && c.isHere(d.oneRepo()) && !c.hereReg {
+		if c.opt.Here != nil && c.isHere(d.oneRepo()) && !c.reg.here {
 			return c.registerHere()
 		}
 		c.setStatus(tDashUseR.In(c.lang))
@@ -428,10 +428,10 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			c.setStatus(tBaseNothing.In(c.lang))
 			return nil
 		}
-		c.enterThen = func(m *Model) tea.Cmd { return m.baseKey() }
+		c.want.then = func(m *Model) tea.Cmd { return m.baseKey() }
 		cmd := c.dashEnterOn(rows[cur], tabOverview)
 		if cmd == nil {
-			c.enterThen = nil
+			c.want.then = nil
 		}
 		return cmd
 	}
@@ -552,12 +552,12 @@ func (c *CrossModel) dashEnterOn(r readmodel.DashRow, want tabKind) tea.Cmd {
 	c.dash.sel[c.dash.sec] = r.ID()
 	// The preview's tab is the review screen's at first (design-dashboard.md 5 章), when the
 	// preview is shown; a change gone into another way opens on its overview.
-	c.enterTab = tabOverview
+	c.want.tab = tabOverview
 	switch {
 	case want >= 0:
-		c.enterTab = want
+		c.want.tab = want
 	case c.dashPreviewOn() && r.Imported():
-		c.enterTab = c.dashTabFor(r)
+		c.want.tab = c.dashTabFor(r)
 	}
 	if cr, ok := c.repos[r.Key]; ok && !cr.Bare && !c.isHere(r.Key) {
 		switch cr.Status {
@@ -771,7 +771,7 @@ func (c *CrossModel) renderDash() string {
 		}
 		switch {
 		case len(rows) > 0:
-		case c.regOK && len(c.reg.Repos) == 0:
+		case c.reg.ok && len(c.reg.Repos) == 0:
 			left = append(left, stDim.Render(tDashNoRepos.In(c.lang)))
 		case laneEmpty != "":
 			left = append(left, stDim.Render(cut(laneEmpty, lw)))

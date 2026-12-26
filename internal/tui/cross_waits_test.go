@@ -220,7 +220,7 @@ func TestWaitsBackToTheSameScreen(t *testing.T) {
 			if n := len(v.c.inner.nav.places); n != places {
 				t.Errorf("%s: %d places, were %d", tc.name, n, places)
 			}
-			if v.c.back != nil || v.c.goWaits != nil {
+			if v.c.waits.back != nil || v.c.waits.going != nil {
 				t.Errorf("%s: a way back is left", tc.name)
 			}
 			// The keys after it act where they did.
@@ -346,7 +346,7 @@ func TestWaitsNotOverInputs(t *testing.T) {
 		waitsKeys(v.c, tc.keys...)
 		in, before := v.c.inner, crossScreen(v.c)
 		waitsKeys(v.c, "!")
-		if v.c.inner != in || v.c.back != nil || v.c.goWaits != nil || in.waitsAsked {
+		if v.c.inner != in || v.c.waits.back != nil || v.c.waits.going != nil || in.waitsAsked {
 			t.Errorf("%s: ! went away from\n%s", tc.name, before)
 			continue
 		}
@@ -391,7 +391,7 @@ func TestWaitsWithWorkOnItsWay(t *testing.T) {
 	v.into(t)
 	v.c.inner.sending = true
 	waitsKeys(v.c, "!")
-	if v.c.inner == nil || v.c.goWaits != nil || v.c.inner.status != tCrossLeaveSending.In(v.c.lang) {
+	if v.c.inner == nil || v.c.waits.going != nil || v.c.inner.status != tCrossLeaveSending.In(v.c.lang) {
 		t.Fatalf("sending: inner %v, status %q", v.c.inner != nil, v.c.inner.status)
 	}
 	v.c.inner.sending = false
@@ -400,8 +400,8 @@ func TestWaitsWithWorkOnItsWay(t *testing.T) {
 	in := v.c.inner
 	done := in.track(func() tea.Msg { return doneMsg{} })
 	waitsKeys(v.c, "!")
-	if v.c.inner != in || !v.c.leaving || v.c.goWaits == nil {
-		t.Fatalf("a write: inner %v, leaving %v", v.c.inner != nil, v.c.leaving)
+	if v.c.inner != in || !v.c.into.leaving || v.c.waits.going == nil {
+		t.Fatalf("a write: inner %v, leaving %v", v.c.inner != nil, v.c.into.leaving)
 	}
 	waitsPump(v.c, v.c.wrap(v.c.gen, done))
 	v.onSec4(t)
@@ -419,8 +419,8 @@ func TestWaitsBackCannotOpen(t *testing.T) {
 	waitsKeys(v.c, "!")
 	v.err = errors.New("no such folder")
 	waitsKeys(v.c, "esc")
-	if v.c.inner != nil || !strings.Contains(v.c.status, "no such folder") || !v.c.isErr || v.c.opening != "" {
-		t.Errorf("status %q, opening %q", v.c.status, v.c.opening)
+	if v.c.inner != nil || !strings.Contains(v.c.status, "no such folder") || !v.c.isErr || v.c.way.line != "" {
+		t.Errorf("status %q, opening %q", v.c.status, v.c.way.line)
 	}
 }
 

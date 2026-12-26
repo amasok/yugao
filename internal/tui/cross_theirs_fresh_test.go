@@ -82,8 +82,8 @@ func TestCrossTheirsNoDataNMakesNothing(t *testing.T) {
 	c, f := freshModel(t, readmodel.CrossNoData, false)
 	c.enterItem(otherRow("web", 34, "octocat", "Fix parser"))
 	_, cmd := c.Update(keyMsg("n"))
-	if cmd != nil || c.confirm != nil || c.opening != "" {
-		t.Fatalf("n: cmd %v confirm %v opening %q", cmd != nil, c.confirm, c.opening)
+	if cmd != nil || c.confirm != nil || c.way.line != "" {
+		t.Fatalf("n: cmd %v confirm %v opening %q", cmd != nil, c.confirm, c.way.line)
 	}
 	if len(f.created) != 0 || len(f.entered) != 0 {
 		t.Fatalf("created %v entered %v", f.created, f.entered)

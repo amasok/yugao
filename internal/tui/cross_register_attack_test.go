@@ -318,8 +318,8 @@ func TestAttackRegisterFailureStopsTheQueue(t *testing.T) {
 	if len(ran) != 1 {
 		t.Fatalf("ran %v: a failure did not stop the rest", ran)
 	}
-	if len(f.written) != 1 || !c.isErr || c.ghReg != nil || c.opening != "" {
-		t.Fatalf("written %v isErr %v ghReg %v opening %q status %q", f.written, c.isErr, c.ghReg, c.opening, c.status)
+	if len(f.written) != 1 || !c.isErr || c.ghReg != nil || c.way.line != "" {
+		t.Fatalf("written %v isErr %v ghReg %v opening %q status %q", f.written, c.isErr, c.ghReg, c.way.line, c.status)
 	}
 }
 
@@ -536,7 +536,7 @@ func TestAttackRowLookLateAnswerDropped(t *testing.T) {
 func TestAttackNoReposOpensFolderTab(t *testing.T) {
 	t.Parallel()
 	c := newCrossAll(t.Context(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})
-	c.regOK = true
+	c.reg.ok = true
 	giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{
 		{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
 	enterOnStatus(t, c)

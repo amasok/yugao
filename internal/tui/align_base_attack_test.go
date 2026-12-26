@@ -28,8 +28,8 @@ func TestAttackAlignBaseKeyOnTheDashboard(t *testing.T) {
 		cmd := c.dashKey("b")
 		said := strings.Contains(c.status, "b: することはありません")
 		if moved == nil {
-			if cmd != nil || c.enterThen != nil || !said || c.isErr {
-				t.Errorf("%s: cmd %v, then %v, status %q", name, cmd != nil, c.enterThen != nil, c.status)
+			if cmd != nil || c.want.then != nil || !said || c.isErr {
+				t.Errorf("%s: cmd %v, then %v, status %q", name, cmd != nil, c.want.then != nil, c.status)
 			}
 			continue
 		}

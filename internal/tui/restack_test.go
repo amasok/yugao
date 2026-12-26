@@ -505,8 +505,8 @@ func TestRestackFromTheDashboard(t *testing.T) {
 	if keys := c.dashKeys(); !strings.Contains(keys, "enter 開く  b 積み直す") {
 		t.Errorf("the keys of a row to stack again: %q", keys)
 	}
-	if cmd := c.dashKey("b"); cmd == nil || c.enterThen == nil || strings.Contains(c.status, "することはありません") {
-		t.Errorf("b on the row: cmd %v, then %v, status %q", cmd != nil, c.enterThen != nil, c.status)
+	if cmd := c.dashKey("b"); cmd == nil || c.want.then == nil || strings.Contains(c.status, "することはありません") {
+		t.Errorf("b on the row: cmd %v, then %v, status %q", cmd != nil, c.want.then != nil, c.status)
 	}
 	// #88, in no stack.
 	c = stackModel(t, 120, 30, false, true)
@@ -514,7 +514,7 @@ func TestRestackFromTheDashboard(t *testing.T) {
 	if keys := c.dashKeys(); strings.Contains(keys, "b ") {
 		t.Errorf("the keys of a row in no stack: %q", keys)
 	}
-	if cmd := c.dashKey("b"); cmd != nil || c.enterThen != nil || !strings.Contains(c.status, "b: することはありません") {
+	if cmd := c.dashKey("b"); cmd != nil || c.want.then != nil || !strings.Contains(c.status, "b: することはありません") {
 		t.Errorf("b on a row in no stack: cmd %v, status %q", cmd != nil, c.status)
 	}
 	// Nothing to stack again in the stack: no b.

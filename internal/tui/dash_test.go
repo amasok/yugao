@@ -122,7 +122,7 @@ func TestDashOrderStaysOnceSettled(t *testing.T) {
 	if c.settled() {
 		t.Fatalf("settled while reading again")
 	}
-	giveView(c, regRead{reg: c.reg})
+	giveView(c, regRead{reg: c.reg.Registration})
 	for _, r := range c.reg.Repos {
 		givePeek(c, peekOf{name: r.RepoKey(), repo: c.repos[r.RepoKey()]})
 	}

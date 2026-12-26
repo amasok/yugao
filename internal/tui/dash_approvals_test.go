@@ -143,16 +143,16 @@ func TestDashApprovalsEnterAndAsk(t *testing.T) {
 	c := approvalsModel(t, 120, 30)
 	sel := c.dashRows()[0].ID()
 	c.dashKey("enter")
-	if c.enterTab != tabAgent {
-		t.Errorf("enter's tab = %v, want the agent tab", c.enterTab)
+	if c.want.tab != tabAgent {
+		t.Errorf("enter's tab = %v, want the agent tab", c.want.tab)
 	}
 	if c.dash.sel[c.dash.sec] != sel {
 		t.Errorf("the cursor moved off the request's row")
 	}
 	// No way in here (no Enter): nothing opened, nothing left asked of the next change.
 	c = approvalsModel(t, 120, 30)
-	if cmd := c.dashKey("@"); cmd != nil || c.enterAsk {
-		t.Errorf("@ with no way in: cmd %v, enterAsk %v (%q)", cmd != nil, c.enterAsk, c.status)
+	if cmd := c.dashKey("@"); cmd != nil || c.want.ask {
+		t.Errorf("@ with no way in: cmd %v, enterAsk %v (%q)", cmd != nil, c.want.ask, c.status)
 	}
 }
 
@@ -196,7 +196,7 @@ func TestHereDashAskOpensTheScreen(t *testing.T) {
 	if _, ok := c.here.top().(*askView); !ok {
 		t.Errorf("top %T, want the screen of asking", c.here.top())
 	}
-	if c.enterAsk {
+	if c.want.ask {
 		t.Error("the ask is left for the next change opened")
 	}
 }
@@ -205,7 +205,7 @@ func TestHereDashAskOpensTheScreen(t *testing.T) {
 func TestDashAskRefusedLeavesNothing(t *testing.T) {
 	t.Parallel()
 	c := approvalsModel(t, 120, 30)
-	if cmd := c.dashAsk(readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashPlanned}); cmd != nil || c.enterAsk {
-		t.Errorf("a planned branch: cmd %v, enterAsk %v", cmd != nil, c.enterAsk)
+	if cmd := c.dashAsk(readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashPlanned}); cmd != nil || c.want.ask {
+		t.Errorf("a planned branch: cmd %v, enterAsk %v", cmd != nil, c.want.ask)
 	}
 }
