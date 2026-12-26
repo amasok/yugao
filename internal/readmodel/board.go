@@ -95,6 +95,9 @@ type Overview struct {
 	// Followed is what yugao moved here by itself to be as on GitHub, the newest first (#419,
 	// openspec/changes/archive/2026-12-26-send-all design-follow.md 5 章): the TUI's only.
 	Followed []AutoFollow `json:"-"`
+	// StackAsk is the agent's proposal of the stack (nil: none): the TUI reads the list of
+	// what to send again when it changes.
+	StackAsk *ProposedStack `json:"-"`
 }
 
 // FromBoard shows c in the TUI's list.

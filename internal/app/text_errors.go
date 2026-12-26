@@ -25,7 +25,7 @@ var (
 	tUnsafePath         = i18n.New("このファイル名にはコメントを付けられません", "this file name cannot have a comment")
 	tLineNoPath         = i18n.New("行を指定するときはパスも要ります", "a line needs a path too")
 	tNoLine             = i18n.New("パスを指定するときは行も要ります", "a path needs a line too")
-	tNothingToDescribe  = i18n.New("題か説明のどちらかを指定してください", "give a title or a description")
+	tNothingToDescribe  = i18n.New("題・説明・stack のどれかを指定してください", "give a title, a description or a stack")
 	tTooManyProposeArgs = i18n.New("%w (%d 件まで)", "%w (at most %d)")
 
 	// query.go

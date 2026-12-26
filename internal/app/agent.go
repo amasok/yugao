@@ -31,6 +31,10 @@ type AgentReview interface {
 	// lane (#221; "" for none) put on the change they make wait for approval.
 	RequestReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef, message string) (review.Change, []string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error)
+	// ProposeStack puts the proposal of what becomes of GitHub's stack when the pull request
+	// is made, or takes it away, with the title and body when given (#413): only what is in at
+	// first on the user's list of what to send; nothing is sent.
+	ProposeStack(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, in ProposeStackInput) (review.Change, error)
 	// SetRefs puts or takes away the change's references outside (any keys; #216):
 	// never a key the user wrote or cleared (refs.go).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)

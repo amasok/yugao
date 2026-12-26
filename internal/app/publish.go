@@ -714,7 +714,11 @@ func (p *Publish) preparePublish(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
-	return p.completePublish(ctx, l, viewer, repoID, false)
+	out, err = p.completePublish(ctx, l, viewer, repoID, false)
+	if err != nil || !one {
+		return out, err
+	}
+	return p.alone(ctx, out, id)
 }
 
 // publishAs is who publishes, and the repository's id.

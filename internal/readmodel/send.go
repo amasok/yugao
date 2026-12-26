@@ -207,6 +207,8 @@ type SendRow struct {
 	Offer bool
 	// Memo: the user's draft set aside as a local memo.
 	Memo bool
+	// Advice is, of the row of the stack, what came of an agent's proposal of it.
+	Advice StackAdvice
 	// Thread is the thread the row is about ("": none).
 	Thread string
 	// Op is how the last approval of it stands, when it was not all sent (nil: nothing left).

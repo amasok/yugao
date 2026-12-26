@@ -5,8 +5,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -109,6 +111,37 @@ type PublishStack struct {
 	AddTo           int
 	With            []PublishWith
 	Size            int
+	// Advice is what came of an agent's proposal of the stack: words beside the choice, no
+	// part of what is approved.
+	Advice StackAdvice
+}
+
+// StackAdvice is an agent's proposal of the stack on a screen
+// (openspec/changes/stack-add-one design-agent.md 3 章).
+type StackAdvice struct {
+	Choice string // review.StackAdd | StackNew | StackNone ("": there is none)
+	// Why it does not fit what is there now ("": it does). Kept: it fits, but the choice the
+	// user made at the approval before stays.
+	Why  termsafe.Text
+	Kept bool
+}
+
+// Used reports whether the choice at first is the proposal's.
+func (a StackAdvice) Used() bool { return a.Choice != "" && a.Why == "" && !a.Kept }
+
+// ProposedStack is an agent's proposal of the stack as get_review and review show have it
+// (design-agent.md 2.1): nothing is sent, and the user approves.
+type ProposedStack struct {
+	Choice string        `json:"choice"`
+	Base   termsafe.Text `json:"base"` // the change's base when it was put
+	By     termsafe.Text `json:"by"`
+	At     time.Time     `json:"at"`
+}
+
+// FromStackProposal shows p.
+func FromStackProposal(p review.StackProposal) *ProposedStack {
+	return &ProposedStack{Choice: oneOf(p.Choice, false, review.StackAdd, review.StackNew, review.StackNone),
+		Base: termsafe.TextOf(p.BaseBranch), By: vis(string(p.ProposedBy)), At: p.ProposedAt.UTC()}
 }
 
 // PublishUnder is a layer with a pull request under those to publish.

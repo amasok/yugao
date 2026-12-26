@@ -46,8 +46,13 @@ func (t *ReadTx) StackProposal(id review.ChangeID) (review.StackProposal, bool, 
 		}
 		cols[i] = string(b)
 	}
-	p := review.StackProposal{ChangeID: id, Choice: cols[0], BaseBranch: cols[1], Under: review.ChangeID(cols[2]),
+	p := review.StackProposal{ChangeID: id, Choice: cols[0], BaseBranch: cols[1],
 		ProposedBy: actor.Actor(cols[3]), ProposedAt: parseTime(cols[4])}
+	if cols[2] != "" {
+		if p.Under, err = review.ParseChangeID(cols[2]); err != nil {
+			return review.StackProposal{}, false, nil
+		}
+	}
 	if !p.Valid() {
 		return review.StackProposal{}, false, nil
 	}

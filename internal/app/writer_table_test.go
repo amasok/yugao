@@ -78,7 +78,7 @@ var writerTable = []struct{ answers, rows string }{
 	// The agents'.
 	{"agent-only agent-only agent-only agent-only ok ok agent-only agent-only", `
 		Groups.Create Review.DiscardReviewProposal Review.Finish Review.GroupApprovals Review.MarkAddressed
-		Review.ProposeReview Review.ProposeReviewers Review.RequestReview Review.Take Review.WithdrawDraft`},
+		Review.ProposeReview Review.ProposeReviewers Review.ProposeStack Review.RequestReview Review.Take Review.WithdrawDraft`},
 	{"agent-only tui-only not-chrome unknown ok ok unknown unknown", `Review.DraftRewrite`},
 }
 

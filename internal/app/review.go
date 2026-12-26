@@ -1034,24 +1034,40 @@ var errNothingToDescribe = i18n.Errorf(tNothingToDescribe)
 // UpdateDescription sets a change's title and description (each only when given). A lane
 // (#221; "" for none) is put on the change when it makes a proposal wait for approval.
 func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error) {
-	return r.describe(ctx, by, lane, changeRef, title, body, nil)
+	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
+		return review.Change{}, err
+	}
+	return r.describe(ctx, by, lane, changeRef, describeInput{title: title, body: body})
 }
 
 // SaveDescription is UpdateDescription from the user's input opened on shown: while the
 // change still has that, the texts are recorded as seen (send_seen.go). They are written all
 // the same when it has not.
 func (r *Review) SaveDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string, shown TextsShown) (review.Change, error) {
-	return r.describe(ctx, by, lane, changeRef, title, body, &shown)
-}
-
-func (r *Review) describe(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string, shown *TextsShown) (review.Change, error) {
 	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
 		return review.Change{}, err
 	}
+	return r.describe(ctx, by, lane, changeRef, describeInput{title: title, body: body, shown: &shown})
+}
+
+// describeInput is what describe writes, each when given: all of it, or nothing.
+type describeInput struct {
+	title, body *string
+	shown       *TextsShown // SaveDescription's
+	stack       *string     // ProposeStack's
+}
+
+// describe writes in on change changeRef, for a writer the caller checked.
+func (r *Review) describe(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, in describeInput) (review.Change, error) {
+	title, body, shown := in.title, in.body, in.shown
+	texts := title != nil || body != nil
 	if err := checkLane(lane); err != nil {
 		return review.Change{}, err
 	}
-	if title == nil && body == nil {
+	switch {
+	case in.stack != nil && !review.ValidStackChoice(*in.stack):
+		return review.Change{}, inputErr("stack", review.ErrStackChoice)
+	case in.stack == nil && !texts:
 		return review.Change{}, inputErr("title", errNothingToDescribe)
 	}
 	if title != nil {
@@ -1074,8 +1090,19 @@ func (r *Review) describe(ctx context.Context, by actor.Actor, lane review.Lane,
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
-		if err := checkTalked(tx, by, c.ID); err != nil {
-			return err
+		if texts {
+			if err := checkTalked(tx, by, c.ID); err != nil {
+				return err
+			}
+		}
+		if in.stack != nil {
+			now := r.now()
+			if err := proposeStack(tx, c, by, *in.stack, now); err != nil {
+				return err
+			}
+			if c.UpdatedAt = now; !texts {
+				return nil
+			}
 		}
 		asShown := false
 		if shown != nil {

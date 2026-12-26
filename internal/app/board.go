@@ -103,6 +103,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 				return err
 			}
 			out.TextTitle, out.TextBody, out.TextBase = termsafe.TextOf(t.Title), termsafe.TextOf(t.Body), review.TextsDigest(t)
+			if out.StackAsk, err = proposedStack(tx, c); err != nil {
+				return err
+			}
 		}
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if err != nil {
