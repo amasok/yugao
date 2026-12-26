@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/testsupport/await"
 )
 
 // change-refs (#216) attack tests: a store rewritten from outside through every output
@@ -89,40 +89,81 @@ func TestAttackRewrittenRefsInEveryOutput(t *testing.T) {
 	check("wait", jsonOf(t, w.Requests[0]))
 }
 
-// The user and an agent putting the same key at once: whoever wins, an agent never
-// overwrites the user's, so the user's value is what is left; and no call fails but with
-// the changed-references error.
+// heldWrite stops its write transaction after what it wrote and before the commit: it
+// closes wrote, and goes on once release is closed. It holds the write lock meanwhile.
+type heldWrite struct {
+	Store
+	wrote, release chan struct{}
+}
+
+func (s heldWrite) Update(ctx context.Context, fn func(Tx) error) error {
+	return s.Store.Update(ctx, func(tx Tx) error {
+		err := fn(tx)
+		close(s.wrote)
+		<-s.release
+		return err
+	})
+}
+
+// The user and an agent putting the same key at once, from two processes: the one that
+// comes while the other writes waits for it, and plans on what it left. So an agent never
+// overwrites the user's, the user's value is what is left whichever is first, and neither
+// fails for the other's lock.
+//
+// Only one write is waited for, and it ends as soon as the other is seen waiting. Many
+// writers at once would each wait for all the rest, which on a loaded machine outlasts the
+// store's wait for the lock (SQLITE_BUSY): that tests the machine, not SetRefs.
 func TestAttackSetRefsUserAndAgentRace(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for range 5 {
-		f := newPubFix(t)
-		var wg sync.WaitGroup
-		errs := make(chan error, 40)
-		for i := range 20 {
-			wg.Add(2)
-			go func() {
-				defer wg.Done()
-				_, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{rset("prj", "agent-"+string(rune('a'+i)))})
-				errs <- err
-			}()
-			go func() {
-				defer wg.Done()
-				_, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{rset("prj", "user")})
-				errs <- err
-			}()
-		}
-		wg.Wait()
-		close(errs)
-		for err := range errs {
-			if err != nil && !errors.Is(err, review.ErrRefUserSet) && !errors.Is(err, review.ErrRefsChanged) {
-				t.Errorf("err = %v", err)
+	const busyWait = "_sqliteDefaultBusyCallback(" // SQLite's wait for a lock another holds
+	for _, tc := range []struct {
+		name          string
+		first, second actor.Actor
+		want          error // the second's
+	}{
+		{"the user waits for the agent", pubAgent, pubUser, nil},
+		{"the agent waits for the user", pubUser, pubAgent, review.ErrRefUserSet},
+	} {
+		// Not in parallel with each other: await.Blocked looks for this test's goroutine.
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPubFix(t)
+			other := f.open(t)
+			held := heldWrite{testStore{f.st}, make(chan struct{}), make(chan struct{})}
+			first, _ := New(held, f.git, f.clock, fakeLinks{})
+			set := func(rv *Review, by actor.Actor) chan error {
+				done := make(chan error, 1)
+				go func() {
+					_, err := rv.SetRefs(ctx, by, f.change, review.RefsInput{rset("prj", string(by.Kind()))})
+					done <- err
+				}()
+				return done
 			}
-		}
-		got, ok := f.storedChange(t, f.change).Refs.Get("prj")
-		if !ok || got.By != actor.KindUser || got.Value != "user" {
-			t.Fatalf("prj = %+v", got)
-		}
+			firstDone := set(first, tc.first)
+			select {
+			case <-held.wrote:
+			case err := <-firstDone:
+				t.Fatalf("the first wrote nothing: %v", err)
+			}
+			secondDone := set(other.review, tc.second)
+			waited := await.Poll(func() bool {
+				return len(secondDone) > 0 || await.Blocked(busyWait, "app.TestAttackSetRefsUserAndAgentRace")
+			}) && len(secondDone) == 0
+			close(held.release)
+			if !waited {
+				t.Error("the second did not wait for the first's write")
+			}
+			if err := <-firstDone; err != nil {
+				t.Errorf("first: %v", err)
+			}
+			if err := <-secondDone; !errors.Is(err, tc.want) {
+				t.Errorf("second: %v, want %v", err, tc.want)
+			}
+			got, ok := f.storedChange(t, f.change).Refs.Get("prj")
+			if !ok || got.By != actor.KindUser || got.Value != "user" {
+				t.Errorf("prj = %+v", got)
+			}
+		})
 	}
 }
 
