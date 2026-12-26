@@ -168,8 +168,8 @@ func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (bool, error) {
 		return left, nil
 	}
 	err := p.store.View(ctx, func(tx ReadTx) error {
-		ops, err := tx.OpsOfChange(review.ChangeID(o.ChangeID))
-		left = slices.ContainsFunc(ops, func(x outbox.Op) bool { return x.ID == o.ID && stackLeft(x) })
+		x, err := tx.Op(o.ID)
+		left = err == nil && stackLeft(x)
 		return err
 	})
 	return left, err
