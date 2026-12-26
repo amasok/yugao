@@ -143,6 +143,7 @@ func (m *Model) gotConv(msg convMsg) tea.Cmd {
 	}
 	m.conv.msgs, m.conv.drafts, m.conv.reqs = read.msgs.Messages, read.drafts.Drafts, read.reqs.Requests
 	m.conv.withdrawn, m.conv.suggested = read.wds, read.sugs
+	m.pasteOver()
 	return nil
 }
 

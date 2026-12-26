@@ -807,6 +807,10 @@ func (d *NudgeDesk) viewOn(v NudgeView) NudgeView {
 	if v.Text, err = NudgeText(i18n.Default(), v.Ask, v.Enter); err != nil {
 		return d.viewed(v, NudgeFailed, err)
 	}
+	// (the round stays open while the agent works on it: only the waits' record says it has it)
+	if v.Ask.Round != 0 && NudgeTaken(v.Ask, d.o.Watches(), d.o.Clock.Now()) {
+		return d.viewed(v, NudgeReceived, nil)
+	}
 	return d.viewed(v, d.find.gate(v.Ask, v.aim, v.target, true), nil)
 }
 

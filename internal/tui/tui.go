@@ -225,6 +225,8 @@ type Model struct {
 	handedOff string
 	// nudge is the last news of an agent's terminal said on the status line (nudge.go).
 	nudge nudgeNow
+	// pasteAsk: the change's line in paste is of a request, not of a hand-off (nudge.go).
+	pasteAsk map[string]bool
 
 	// The screens' state (the list's is the bottom of the stack, theList).
 	//

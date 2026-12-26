@@ -120,7 +120,7 @@ func TestNudgeAttackStaleReadDuringPaste(t *testing.T) {
 	}
 	f.m.Update(list())
 	v, ok := f.m.top().(*nudgeWin)
-	if !ok || !v.busy || v.ready() {
+	if !ok || !v.busy || v.ready(f.m) {
 		t.Error("the older reading ended the paste's wait")
 	}
 	navPump(f.m, paste)

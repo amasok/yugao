@@ -161,7 +161,9 @@ After `s` hands over or `@` asks, the line at the bottom says what became of it:
 ### What to be careful of
 
 - **A small chance is left that the pasted text answers a question.** The terminal gives pasted text to the agent just as if it were typed. yugao does not paste in a screen that waits for an answer, but when a question such as "may this command run?" comes up in the moment between the check and the paste, a digit in the line, for one, may be taken as the answer. Claude Code's "do you trust this folder" screen did not take it. The screen that asks to run a command, Codex and `sbx` have not been checked. If this worries you, leave `notify` out.
-- An agent may be shown as free while it works. Then the text only stays in its input box.
+- **A screen that asks a question may be shown as free too.** When the terminal does not know that kind of question, looking twice does not tell it either, and the pasted text may be taken as the answer. When an agent at work is shown as free, the text only stays in its input box.
+- **Text left half typed in the input box is added to.** The line goes in after it, and with `submit` the half-typed text is sent along.
+- An agent that runs outside a sandbox as the same OS user can reach the record of the screens you chose (`agent-targets.json` in yugao's state folder) and the terminal directly. The checks before a paste prevent mistakes; they do not stop such an agent (as in "Limits" below).
 - When the `gn` window says it is not known whether the agent waits for an answer, press `y` only after seeing its input box. Enter is not pressed then, even with `submit`.
 - When it is not known whether the line was pasted, it is not pasted again. Look at that screen.
 

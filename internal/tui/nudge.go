@@ -141,13 +141,17 @@ func (n *Nudge) put(news ...app.NudgeNews) {
 // keep keeps x as its change's last (mu is held).
 func (n *Nudge) keep(x app.NudgeNews) {
 	was := n.last[x.Ask.Change]
+	same := was.news.Ask.Kind == x.Ask.Kind
 	if x.Why == app.NudgeReceived && was.put() {
-		was.taken = true
-		n.last[x.Ask.Change] = was
+		// (of the other kind, it says nothing of the line put)
+		if same {
+			was.taken = true
+			n.last[x.Ask.Change] = was
+		}
 		return
 	}
 	at := n.now()
-	if x.Why == app.NudgeUnanswered && was.put() {
+	if x.Why == app.NudgeUnanswered && was.put() && same {
 		return // (what is on the screen is still the line before)
 	}
 	n.last[x.Ask.Change] = nudgeLast{news: x, at: at, looked: at, fresh: true}
@@ -193,7 +197,7 @@ func (m *Model) nudgeStarter() func(ctx context.Context, request string) {
 	if n == nil || r == nil {
 		return func(context.Context, string) {}
 	}
-	change, theirs := m.changeID, m.ov != nil && isTheirs(m.ov.BoardItem)
+	change := m.changeID
 	return func(ctx context.Context, request string) {
 		kind := app.NudgeHandOff
 		var ask app.NudgeAsk
@@ -216,7 +220,8 @@ func (m *Model) nudgeStarter() func(ctx context.Context, request string) {
 				Err: termsafe.TextOf(termsafe.Clip(i18n.Message(i18n.Default(), err), 200)), Done: true})
 			return
 		}
-		r.fill(ctx, &ask, theirs)
+		// (its work tree only orders the screens to choose from: gn reads it, not the write)
+		ask.Repo = r.Repo
 		n.begin(ask, r.See)
 	}
 }
@@ -237,6 +242,9 @@ type nudgeSaid struct {
 	heads      []string
 	body, tail string
 	warn       bool
+	// named: the heads name another change, and the last is kept however narrow the screen
+	// is, or the line would read as news of the change on it.
+	named bool
 }
 
 // whole is the line with all its parts.
@@ -247,12 +255,19 @@ func (s nudgeSaid) whole() string {
 	return s.body + s.tail
 }
 
-// fit is the line in w cells: a shorter head, then none, then the middle cut.
+// fit is the line in w cells: a shorter head, then none (but named), then the middle cut.
 func (s nudgeSaid) fit(w int) string {
-	for _, h := range append(slices.Clone(s.heads), "") {
+	heads := slices.Clone(s.heads)
+	if !s.named {
+		heads = append(heads, "")
+	}
+	for _, h := range heads {
 		if line := h + s.body + s.tail; cellWidth(line) <= w {
 			return line
 		}
+	}
+	if s.named {
+		return cut(heads[len(heads)-1]+s.body, w)
 	}
 	if room := w - cellWidth(s.tail); room >= 12 {
 		return cut(s.body, room) + s.tail
@@ -371,7 +386,8 @@ func (n *Nudge) line(l i18n.Lang, x app.NudgeNews, open, onOverview bool) nudgeS
 	body, tail, warn := nudgeWords(l, x, kind)
 	out := nudgeSaid{body: body, warn: warn}
 	if !open {
-		out.heads = []string{tNudgeOther.F(l, nudgeName(x.Ask))}
+		name := nudgeName(x.Ask)
+		out.heads, out.named = []string{tNudgeOther.F(l, name), tNudgeOther.F(l, cut(name, 12))}, true
 		return out
 	}
 	sep := tSep.In(l)
@@ -469,8 +485,8 @@ func (m *Model) nudgePaste(x app.NudgeNews) {
 	if x.Why != app.NudgeNoTerminal && x.Why != app.NudgeTwo {
 		return
 	}
-	id := string(x.Ask.Change)
-	if x.Ask.Kind == app.NudgeHandOff && m.paste[id] != "" {
+	id, asked := string(x.Ask.Change), x.Ask.Kind == app.NudgeRequest
+	if !asked && m.paste[id] != "" && !m.pasteAsk[id] {
 		return // (askHandOff's)
 	}
 	line, err := app.NudgeText(m.lang, x.Ask, false)
@@ -480,7 +496,20 @@ func (m *Model) nudgePaste(x app.NudgeNews) {
 	if m.paste == nil {
 		m.paste = map[string]string{}
 	}
-	m.paste[id] = strings.TrimSpace(line)
+	if m.pasteAsk == nil {
+		m.pasteAsk = map[string]bool{}
+	}
+	m.paste[id], m.pasteAsk[id] = strings.TrimSpace(line), asked
+}
+
+// pasteOver drops the open change's line to paste of a request when no request is left to
+// take (the conversation was read anew); a hand-off's goes when the turn comes back
+// (gotBoard).
+func (m *Model) pasteOver() {
+	if m.pasteAsk[m.changeID] && !m.requestQueued() {
+		delete(m.paste, m.changeID)
+		delete(m.pasteAsk, m.changeID)
+	}
 }
 
 // sayNudge says the news x on the view's line below.
@@ -590,17 +619,24 @@ func (n *Nudge) folder(p app.NudgePane, w int) string {
 }
 
 // nudgeRow is the agent tab's line of where the change's line goes, and what became of the
-// last ("" for nothing known).
+// last ("" for nothing known). Why nothing was put is said while it still waits for an agent,
+// alone when there is no room for both or no screen was decided.
 func (m *Model) nudgeRow(w int) string {
 	n := m.opt.Nudge
 	if n == nil {
 		return ""
 	}
 	x, ok := n.of(m.changeID)
-	if !ok || x.news.Pane.ID == "" {
+	if !ok {
 		return ""
 	}
-	l, p := m.lang, x.news.Pane
+	l, p, not := m.lang, x.news.Pane, ""
+	if x.news.Done && !x.put() && x.news.Why != app.NudgeReceived && m.agentHasTo() {
+		not, _, _ = nudgeWords(l, x.news, n.kind())
+	}
+	if p.ID == "" {
+		return cut(not, w)
+	}
 	var rest []string
 	switch {
 	case p.Picked:
@@ -623,8 +659,8 @@ func (m *Model) nudgeRow(w int) string {
 			said += tNudgeRowOpen.In(l)
 		}
 		rest = append(rest, said)
-	} else if x.news.Why == app.NudgeBlocked {
-		rest = append(rest, tNudgeAnswering.In(l))
+	} else if not != "" {
+		rest = append(rest, not)
 	}
 	sep := tSep.In(l)
 	name := oneLine(p.Agent)
@@ -637,5 +673,9 @@ func (m *Model) nudgeRow(w int) string {
 		tail += sep + strings.Join(rest, sep)
 	}
 	room := w - cellWidth(tNudgeRow.F(l, name+sep+tail))
-	return cut(tNudgeRow.F(l, name+sep+n.folder(p, max(room, 12))+tail), w)
+	row := tNudgeRow.F(l, name+sep+n.folder(p, max(room, 12))+tail)
+	if not != "" && cellWidth(row) > w {
+		row = not
+	}
+	return cut(row, w)
 }

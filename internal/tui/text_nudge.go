@@ -78,8 +78,8 @@ var (
 
 	// The agent tab's line.
 	tNudgeRow       = i18n.New("貼る先: %s", "pastes into: %s")
-	tNudgeRowPasted = i18n.New("%sに貼りました", "pasted %s")
-	tNudgeRowSent   = i18n.New("%sに送りました", "sent %s")
+	tNudgeRowPasted = i18n.New("貼りました (%s)", "pasted %s")
+	tNudgeRowSent   = i18n.New("送りました (%s)", "sent %s")
 	tNudgeRowOpen   = i18n.New("。まだ受け取られていません", "; not taken yet")
 	tNudgeRowWait   = i18n.New("手がすいたら貼ります (あと %s)", "pasted when it is free (%s left)")
 
@@ -109,6 +109,7 @@ var (
 	tNudgeUnsure2   = i18n.New("入力欄が出ているのを見てから y を押してください。Enter は押しません", "press y once you see its input box; Enter is not pressed")
 	tNudgeReading   = i18n.New("様子を読んでいます…", "reading how it is…")
 	tNudgePutting   = i18n.New("貼っています…", "pasting…")
+	tNudgeLow       = i18n.New("画面が低くて全部は出せません。高くすると y で貼れます", "the screen is too low to show it all; make it taller and y pastes")
 	tNudgeBefore    = i18n.New("前の画面 (%s) に貼った文は残っています", "the line pasted on the screen before (%s) is still there")
 
 	tNudgeKeyYes    = i18n.New("y 貼る", "y paste")

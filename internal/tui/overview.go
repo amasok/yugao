@@ -1149,6 +1149,7 @@ func (m *Model) askHandOff() tea.Cmd {
 					m.paste = map[string]string{}
 				}
 				m.paste[id] = line
+				delete(m.pasteAsk, id)
 			}
 			m.nudgeAgain(id)
 		})

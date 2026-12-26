@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // Telling an agent in its terminal (nudge.go, nudge_view.go; #433). The desk is app's own; the
@@ -240,13 +241,13 @@ func TestNudgeAfterHandOff(t *testing.T) {
 	}
 	// The agent tab says where it went, and that it is taken once it is.
 	f.m.opt.Now = f.clock.Now
-	if row := f.m.nudgeRow(130); !strings.HasPrefix(row, "貼る先: claude ・ ~/src/api/.worktrees/retry (w3:p1) ・ 同じタブ ・ ") || !strings.HasSuffix(row, "に貼りました。まだ受け取られていません") {
+	if row := f.m.nudgeRow(130); !strings.HasPrefix(row, "貼る先: claude ・ ~/src/api/.worktrees/retry (w3:p1) ・ 同じタブ ・ ") || !strings.HasSuffix(row, "貼りました (1 時間前)。まだ受け取られていません") {
 		t.Errorf("the agent tab's row = %q", row)
 	}
 	f.over = app.NudgeLook{Over: true, Got: true}
 	f.look(time.Minute)
 	f.look(time.Minute)
-	if row := f.m.nudgeRow(130); !strings.HasSuffix(row, "に貼りました") {
+	if row := f.m.nudgeRow(130); !strings.HasSuffix(row, "貼りました (1 時間前)") {
 		t.Errorf("once taken, the row = %q", row)
 	}
 }
@@ -627,6 +628,118 @@ func TestNudgeNoTerminalCopies(t *testing.T) {
 	}
 	if _, ok := clipOf(t, keyCmd(f.m, "c")); ok {
 		t.Error("c copied twice")
+	}
+}
+
+// The line c copies is of what was done last: a hand-off takes the place of a request's, and
+// a request's goes once no request is left to take.
+func TestNudgeCopiedLineIsOfTheLast(t *testing.T) {
+	t.Parallel()
+	f := newNudgeFix(t, i18n.Ja, 120, func(o *app.NudgeDeskOptions) { o.Panes, o.Missing = nil, app.NudgeNoTerminal })
+	ask := func() {
+		f.m.nudgeStarter()(context.Background(), "req_1")
+		f.look(0)
+		if line := f.m.paste[nudgeTestID]; !strings.Contains(line, "wait_for_request") {
+			t.Fatalf("after a request: %q", line)
+		}
+	}
+	ask()
+	pumpKeys(f.m, "s", "y")
+	f.look(0)
+	if got, ok := clipOf(t, keyCmd(f.m, "c")); !ok || !strings.Contains(got, "wait_for_review") {
+		t.Errorf("after the hand-off c copied %q", got)
+	}
+	ask()
+	f.m.conv = convState{key: "k", change: f.m.changeID, reqs: []readmodel.Request{{State: string(review.RequestQueued)}}}
+	if f.m.pasteOver(); f.m.paste[nudgeTestID] == "" {
+		t.Error("the line went while the request still waits")
+	}
+	f.m.conv.reqs[0].State = string(review.RequestTaken)
+	if f.m.pasteOver(); f.m.paste[nudgeTestID] != "" {
+		t.Error("the line stays though an agent took the request")
+	}
+}
+
+// The agent tab says why nothing was put, a screen decided or not, and at every width.
+func TestNudgeRowSaysWhyNot(t *testing.T) {
+	t.Parallel()
+	unknown := agentPane("w3:p1", "w3:t1", "")
+	unknown.Status = app.PaneUnknown
+	for name, tc := range map[string]struct {
+		ps   []app.Pane
+		want map[int]string
+	}{
+		"state not known": {[]app.Pane{unknown}, map[int]string{
+			60:  "貼っていません: claude (w3:p1) が確認待ちか分かりません",
+			130: "貼る先: claude ・ ~/src/api/.worktrees/retry (w3:p1) ・ 同じタブ ・ 貼っていません: claude (w3:p1) が確認待ちか分かりません"}},
+		"two near": {[]app.Pane{agentPane("w3:p1", "w3:t1", ""), agentPane("w3:p4", "w3:t1", "")}, map[int]string{
+			60: "貼っていません: 同じタブに 2 人います", 130: "貼っていません: 同じタブに 2 人います"}},
+		"none near": {nil, map[int]string{60: "貼っていません: 近くにエージェントがいません"}},
+	} {
+		f := newNudgeFix(t, i18n.Ja, 120, nil, tc.ps...)
+		pumpKeys(f.m, "s", "y")
+		f.look(0)
+		for w, want := range tc.want {
+			if got := f.m.nudgeRow(w); got != want {
+				t.Errorf("%s, %d cells: %q, want %q", name, w, got, want)
+			}
+		}
+		// Back on the user's turn it waits for no agent.
+		pumpKeys(f.m, "T", "y")
+		if got := f.m.nudgeRow(130); strings.Contains(got, "貼っていません") {
+			t.Errorf("%s, taken back: %q", name, got)
+		}
+	}
+}
+
+// That a request was taken says nothing of the line put for a hand-off.
+func TestNudgeTakenIsOfItsKind(t *testing.T) {
+	t.Parallel()
+	f := newNudgeFix(t, i18n.Ja, 120, nil, agentPane("w3:p1", "w3:t1", ""))
+	pumpKeys(f.m, "s", "y")
+	f.look(0)
+	f.n.put(app.NudgeNews{Ask: app.NudgeAsk{Kind: app.NudgeRequest, Change: nudgeTestID}, Why: app.NudgeReceived, Done: true})
+	if row := f.m.nudgeRow(130); !strings.HasSuffix(row, "貼りました (たった今)。まだ受け取られていません") {
+		t.Errorf("row = %q", row)
+	}
+}
+
+// On a screen too low for all of the window y is not offered, and the window says what to do.
+func TestNudgeWindowTooLow(t *testing.T) {
+	t.Parallel()
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		f := newNudgeFix(t, l, 60, nil, agentPane("w3:p1", "w3:t1", ""))
+		f.gn()
+		f.m.height = 10
+		wantOnScreen(t, screenOf(f.m), strings.Fields(tNudgeLow.In(l))[0])
+		if _, keys := f.foot(); strings.Contains(keys, tNudgeKeyYes.In(l)) {
+			t.Errorf("%s: y is offered: %q", l, keys)
+		}
+		if pumpKeys(f.m, "y"); len(f.term.put()) != 0 {
+			t.Errorf("%s: put %q", l, f.term.put())
+		}
+		f.m.height = 30
+		f.clock.add(5 * time.Second)
+		if pumpKeys(f.m, "y"); len(f.term.put()) != 1 {
+			t.Errorf("%s: with room, put %q", l, f.term.put())
+		}
+	}
+}
+
+// @ on the screen of stacking again puts nothing by itself (design.md 2 章).
+func TestNudgeNotAfterRestack(t *testing.T) {
+	t.Parallel()
+	m, v := restackModel(t, 120, ovStackOpt{}, nil)
+	w := &askWrites{}
+	m.opt.Review, m.opt.Nudge = w, NewNudge(app.NewNudgeDesk(app.NudgeDeskOptions{Missing: app.NudgeNoTerminal}), "")
+	m.opt.NudgeRepo = &NudgeRepo{Request: func(context.Context, string) (app.NudgeAsk, error) {
+		t.Error("the request was given to the desk")
+		return app.NudgeAsk{}, errors.New("no")
+	}}
+	navPump(m, v.key(m, "@"))
+	askRun(m, m.confirmKey("y"))
+	if len(w.asked) != 1 {
+		t.Fatalf("%d requests", len(w.asked))
 	}
 }
 

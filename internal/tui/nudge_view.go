@@ -175,9 +175,19 @@ func (v *nudgeWin) at() int {
 	return slices.IndexFunc(v.ch.Panes, func(p app.NudgePane) bool { return p.Terminal == v.cur })
 }
 
-// ready reports whether y puts the line now.
-func (v *nudgeWin) ready() bool {
+// can reports whether there is a line to put, and a screen that takes it.
+func (v *nudgeWin) can() bool {
 	return !v.busy && !v.picking && v.left && v.view != nil && v.view.Why == app.NudgeReady
+}
+
+// ready reports whether y puts the line now: only with all of the window in sight, the line
+// and what is to be known before y.
+func (v *nudgeWin) ready(m *Model) bool { return v.can() && !v.low(m) }
+
+// low reports whether the screen is too low for all of the window (renderView's room; the
+// keys take one line).
+func (v *nudgeWin) low(m *Model) bool {
+	return len(v.tellLines(m, panelInner(max(m.width, 20)))) > m.frameRoom("y")-2
 }
 
 // waiting is until when the desk waits by itself to put the line of the change (ok false: it
@@ -211,7 +221,8 @@ func (v *nudgeWin) keys(m *Model) string {
 	}
 	_, waits := v.waiting(m)
 	var ks []i18n.Text
-	if v.ready() {
+	ready := v.ready(m)
+	if ready {
 		switch {
 		case v.view.Enter:
 			ks = append(ks, tNudgeKeyEnter)
@@ -225,10 +236,10 @@ func (v *nudgeWin) keys(m *Model) string {
 		ks = append(ks, tNudgeKeyStop)
 	}
 	ks = append(ks, tNudgeKeyOther)
-	if v.view.Pane.Picked {
+	if v.view.Pane.Picked && !waits { // (no room for it beside n: it is in ?)
 		ks = append(ks, tNudgeKeyForget)
 	}
-	if !v.ready() {
+	if !ready {
 		ks = append(ks, tNudgeKeyReread)
 	}
 	return hintJoin(m.lang, append(ks, tNudgeKeyClose)...)
@@ -293,7 +304,7 @@ func (v *nudgeWin) key(m *Model, s string) tea.Cmd {
 			}
 		})
 	case "y":
-		if !v.ready() || m.confirmHeld(s, "y") {
+		if !v.ready(m) || m.confirmHeld(s, "y") {
 			return nil
 		}
 		return v.put(m)
@@ -405,6 +416,9 @@ func (v *nudgeWin) lines(m *Model, w, room int) []string {
 		body = v.pickLines(m, inner, most)
 	} else {
 		body = v.tellLines(m, inner)
+		if v.can() && len(body) > most {
+			body = append(nudgeWarn(tNudgeLow.In(m.lang), " ", inner), body...)
+		}
 	}
 	if len(body) > most {
 		body = body[:most]
@@ -420,6 +434,18 @@ func nudgeWarn(s, indent string, w int) []string {
 	out := wrap(s, indent, w)
 	for i := range out {
 		out[i] = stWarn.Render(out[i])
+	}
+	return out
+}
+
+// nudgeMarked is nudgeWarn with the warning's mark before its first line, the rest under it.
+func nudgeMarked(s string, w int) []string {
+	out := wrap(s, "   ", w)
+	for i := range out {
+		if i == 0 {
+			out[i] = " ⚠ " + strings.TrimPrefix(out[i], "   ")
+		}
+		out[i] = stWarn.Render(cut(out[i], w))
 	}
 	return out
 }
@@ -486,7 +512,7 @@ func (v *nudgeWin) tellLines(m *Model, w int) []string {
 		out = append(out, lead+s)
 	}
 	if x.Unsure {
-		out = append(out, nudgeWarn("⚠ "+tNudgeUnsure1.In(l), " ", w)...)
+		out = append(out, nudgeMarked(tNudgeUnsure1.In(l), w)...)
 		out = append(out, nudgeWarn(tNudgeUnsure2.In(l), "   ", w)...)
 	}
 	if left, ok := v.waiting(m); ok && left != "" {
@@ -535,7 +561,7 @@ func (v *nudgeWin) pickLines(m *Model, w, room int) []string {
 		}
 	}
 	if v.view != nil && v.view.Why == app.NudgeGone && v.view.Pane.Picked {
-		top = append(top, nudgeWarn("⚠ "+tNudgePickGone.F(l, nudgeWho(v.view.Pane)), " ", w)...)
+		top = append(top, nudgeMarked(tNudgePickGone.F(l, nudgeWho(v.view.Pane)), w)...)
 	}
 	if v.note != "" {
 		top = append(top, nudgeWarn(v.note, " ", w)...)

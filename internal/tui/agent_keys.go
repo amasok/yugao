@@ -180,6 +180,11 @@ func (m *Model) agentHasTo() bool {
 	if m.ov != nil && m.ov.Turn == "agent" {
 		return true
 	}
+	return m.requestQueued()
+}
+
+// requestQueued reports whether the open change has a request no agent has taken.
+func (m *Model) requestQueued() bool {
 	return m.convHere() && slices.ContainsFunc(m.conv.reqs, func(r readmodel.Request) bool {
 		return r.State == string(review.RequestQueued)
 	})

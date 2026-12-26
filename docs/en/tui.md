@@ -532,7 +532,7 @@ With `[agent] notify` set, yugao pastes a line in the input box of an agent in t
 ```
 
 - What became of it is on the line at the bottom after handing over. When nothing was pasted, it says why and which key to press next. It goes on when you move to another change or to the list, where the change is named.
-- `gn` opens a window with the screen it goes to, why that one, and the line. It works on every tab of an open change. `gn` itself pastes nothing.
+- `gn` opens a window with the screen it goes to, why that one, and the line. It works on every tab of an open change. `gn` itself pastes nothing. What you ask with `@` on the screen of stacking again (`b`) is not pasted by itself: use `gn`.
 
 ```
 ╭─ tell the agent ─────────────────────────────────────────────────────────────╮
@@ -542,12 +542,12 @@ With `[agent] notify` set, yugao pastes a line in the input box of an agent in t
 │ line   Take the review from yugao with wait_for_review and address it: …     │
 │ pasted by itself when it is free (28 min left)                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- y paste now  n stop waiting  t choose another  esc close  ? all
+ y paste now  n stop waiting  t choose another  esc close  ? all keys
 ```
 
-- `y` pastes when all is still as shown; when something changed, nothing is pasted and what it is now is shown. `n` stops waiting for the agent to be free (only while it waits). `ctrl+r` reads again.
+- `y` pastes when all is still as shown; when something changed, nothing is pasted and what it is now is shown. When an agent has it already, the window says so and pastes nothing. While the screen is too low to show all of the window, `y` does nothing. `n` stops waiting for the agent to be free (only while it waits). `ctrl+r` reads again.
 - `t` opens the window to choose. `j`/`k` move and `enter` chooses (nothing is pasted yet). `a` shows other workspaces and screens not known to be an agent's too. None is chosen at first (but the agent that says it took the change before, if there is one). `x` forgets the one chosen.
-- The agent tab shows under the line of watching where the line goes and what became of the last (`pasted 3 min ago; not taken yet`).
+- The agent tab shows under the line of watching where the line goes and what became of the last (`pasted 3 min ago; not taken yet`, or why nothing was pasted).
 - With no terminal, `c` instead of `gn` copies the line to paste to the agent (once copied, `c` is what it was).
 
 ### Asking the agent (`@`)

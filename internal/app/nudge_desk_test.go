@@ -580,6 +580,11 @@ func TestNudgePicked(t *testing.T) {
 }
 
 // The user's y: what may be put, and nothing when it is not what was shown.
+// tookIt is a wait that was given what nudgeHanded handed over, by its record.
+func tookIt(f *deskFix) {
+	f.watches = []Watch{waits(WatchViaReview, nudgeAt(-30), func(w *Watch) { w.Got = f.clock.Now() })}
+}
+
 func TestNudgePasteByHand(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -603,6 +608,9 @@ func TestNudgePasteByHand(t *testing.T) {
 		"a shell":                  {p: pane("w1:t1p1"), before: func(f *deskFix) { f.panes.fronts["term-w1-t1p1"] = PaneFront{Group: 100, Shell: true} }, view: NudgeReady, want: NudgeShell},
 		"the TUI ended":            {p: pane("w1:t1p1"), before: func(f *deskFix) { f.Stop() }, view: NudgeReady, want: NudgeChanged},
 		"it fails":                 {p: pane("w1:t1p1"), before: func(f *deskFix) { f.panes.putErr = ErrPaneGone }, view: NudgeReady, want: NudgeGone},
+		// The round is still open (see says nothing): only the waits' record has it.
+		"taken by a wait":                  {p: pane("w1:t1p1"), before: tookIt, view: NudgeReady, want: NudgeReceived},
+		"taken by a wait at the last look": {p: pane("w1:t1p1"), before: func(f *deskFix) { f.panes.onLook = func() { tookIt(f) } }, view: NudgeReady, want: NudgeReceived},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -622,6 +630,12 @@ func TestNudgePasteByHand(t *testing.T) {
 				t.Errorf("put %q", f.panes.puts)
 			}
 		})
+	}
+	// Taken before the window opened: y is not offered at all.
+	g := newDesk(t, nil, pane("w1:t1p1"))
+	tookIt(g)
+	if v := g.View(ctx, nudgeHanded()); v.Why != NudgeReceived {
+		t.Errorf("the view of one taken: %s", v.Why)
 	}
 	// It ends what was under way for the same.
 	f := newDesk(t, nil, pane("w1:t1p1", status(PaneWorking)))

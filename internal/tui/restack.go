@@ -516,12 +516,10 @@ func (v *restackView) askAgent(m *Model) tea.Cmd {
 	m.ask(tRestackAskQ.In(m.lang), func() tea.Cmd {
 		v.busy = true
 		m.setStatus(tAskSending.In(m.lang))
-		rv, ctx, tell := m.opt.Review, m.ctx, m.nudgeStarter()
+		rv, ctx := m.opt.Review, m.ctx
 		return m.track(func() tea.Msg {
-			r, err := rv.Request(ctx, me, in)
-			if err == nil {
-				tell(ctx, r.ID)
-			}
+			// (told to no agent's terminal by itself: agent-nudge design.md 2 章. gn does it)
+			_, err := rv.Request(ctx, me, in)
 			return restackAskedMsg{v: v, err: err}
 		})
 	})
@@ -537,7 +535,6 @@ func (m *Model) gotRestackAsked(msg restackAskedMsg) tea.Cmd {
 	}
 	m.drop(msg.v)
 	m.setStatus(tRestackAsked.In(m.lang))
-	m.nudgeAgain(msg.v.change)
 	return m.reload()
 }
 
