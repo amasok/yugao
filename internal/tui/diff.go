@@ -66,6 +66,7 @@ type diffView struct {
 	// the cursor on (diff_stack.go).
 	marks marksState
 	came  *cameFrom
+	space spaceState // the changes of spaces hidden (w, diff_space.go)
 }
 
 func newDiffView() *diffView {
@@ -163,7 +164,7 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey())
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey())
 	if key == d.built {
 		return
 	}
@@ -202,12 +203,12 @@ func (d *diffState) build(m *Model) {
 		}
 		return
 	}
-	d.keepCursor(cur)
+	d.keepCursor(d.heirOf(f, cur))
 	if d.anchor < 0 {
 		return
 	}
 	d.anchor = -1
-	if i := d.find(anc); sameDiff && i >= 0 {
+	if i := d.find(d.heirOf(f, anc)); sameDiff && i >= 0 && d.rows[i].kind == rowLine {
 		d.anchor = i
 	} else {
 		m.setStatus(tDiffRangeDropped.In(m.lang))
@@ -514,6 +515,16 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	case m.inRange():
 		rk = []i18n.Text{tKeyWholeRange}
 	}
+	if m.spacesOn() {
+		rk = []i18n.Text{tKeySpaceBack} // (R waits in ?)
+		if r != nil && r.kind == rowSpace {
+			out := []i18n.Text{tKeySpaceOpen}
+			if m.seenTakes() {
+				out = append(out, m.seenKeyHint())
+			}
+			return append(out, tKeyFiles, tKeySpaceBack)
+		}
+	}
 	comment := line && m.canLineComment()
 	// p works on any row of a Markdown file: it takes n/N's place.
 	files := tKeyFiles
@@ -732,7 +743,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
 		// With the keys on the file tree, its cursor is the one shown (#205).
 		s := renderRowIn(r, i == d.cursor && !d.treeFocus, inCard, sel, dw)
-		if r.pointed && len(r.found) == 0 { // (with matches, renderRowIn puts the ground around them)
+		if r.pointed && len(r.found) == 0 && !r.coded { // (with matches or the code's colours, renderRowIn puts the ground around them)
 			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
 		}
 		if d.sentRow(d.rows[i]) {
@@ -774,6 +785,28 @@ func (d *diffView) sentRow(r row) bool {
 	return d.fromSend != nil && r.inThread() && d.fromSend.threads[r.thread]
 }
 
+// lineNums are the numbers of the line r on both sides, in their columns, and its sign.
+func lineNums(r row) (nums, sign string) {
+	nw := max(r.numW, 4)
+	num := func(n int) string {
+		if n == 0 {
+			return strings.Repeat(" ", nw)
+		}
+		return fmt.Sprintf("%*d", nw, n)
+	}
+	sign = " "
+	switch r.line.Kind {
+	case "add":
+		sign = "+"
+		if isPair(r.line) {
+			sign = "~"
+		}
+	case "del":
+		sign = "-"
+	}
+	return num(r.line.Old) + " " + num(r.line.New), sign
+}
+
 func renderRow(r row, cursor, selected bool, w int) string {
 	return renderRowIn(r, cursor, false, selected, w)
 }
@@ -781,6 +814,9 @@ func renderRow(r row, cursor, selected bool, w int) string {
 // renderRowIn is renderRow with the mark of the frame the cursor is in (inCard): its rows
 // have the cursor's bar, dim, in the mark's column (design-diff.md 2.1).
 func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
+	if look := th().code; look != nil && r.coded {
+		return look.row(r, cursor, selected, w) // (diff_color.go)
+	}
 	mark := " "
 	if cursor || inCard {
 		mark = gl().Bar
@@ -788,26 +824,15 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 	var s, tail string
 	switch r.kind {
 	case rowLine:
-		nw := max(r.numW, 4)
-		num := func(n int) string {
-			if n == 0 {
-				return strings.Repeat(" ", nw)
-			}
-			return fmt.Sprintf("%*d", nw, n)
-		}
-		sign := " "
-		switch r.line.Kind {
-		case "add":
-			sign = "+"
-		case "del":
-			sign = "-"
-		}
+		nums, sign := lineNums(r)
 		style := func(t string) string {
 			switch {
 			case selected:
 				return stSelect.Render(t)
 			case r.pointed:
 				return stAgentLine.Render(t)
+			case isPair(r.line): // (changed in spaces only: no color)
+				return t
 			case r.line.Kind == "add":
 				return stAdd.Render(t)
 			case r.line.Kind == "del":
@@ -815,7 +840,6 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			}
 			return t
 		}
-		nums := num(r.line.Old) + " " + num(r.line.New)
 		rest := sign + " " + expandTabs(r.line.Text)
 		// A layer's mark at the right end: the line's text is cut for it, never the mark
 		// (design-tui.md 5 章), unless the row is too narrow for both.
@@ -940,6 +964,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		return m.toggleSeen(d.file, true)
+	case "w": // the changes of spaces hidden or not (diff_space.go)
+		return m.toggleSpaces()
 	case "]v", "[v":
 		if i := m.stepUnseen(d.file, s); i >= 0 {
 			m.gotoFile(i)
@@ -1162,6 +1188,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		case rowLarge:
 			d.openLarge(m)
 			d.build(m)
+		case rowSpace:
+			d.openHunk(m, r.hunk)
 		}
 	}
 	return nil

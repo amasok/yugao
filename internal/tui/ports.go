@@ -133,6 +133,8 @@ type Reads interface {
 	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
 	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	// DiffSpaces is what changed in spaces only in a diff read (diff_space.go).
+	DiffSpaces(ctx context.Context, viewer actor.Actor, in app.DiffSpacesInput) (readmodel.DiffSpaces, error)
 	// FileSeen are the files of the change marked seen (file_seen.go).
 	FileSeen(ctx context.Context, viewer actor.Actor, changeRef string) (map[[32]byte][32]byte, error)
 	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).
@@ -146,6 +148,8 @@ type Reads interface {
 	BaseChoices(ctx context.Context, viewer actor.Actor, changeRef string, sizes bool) (readmodel.BaseChoices, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	// FileText is the whole of one file of a diff, for its code's colours (diff_color.go).
+	FileText(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.FileText, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)

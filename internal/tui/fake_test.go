@@ -43,9 +43,11 @@ import (
 // name), and the cross-repo view (the registration, the stores and their versions).
 type fakeQuery struct {
 	Reads
-	mu      sync.Mutex
-	changes []*fakeChange
-	version atomic.Int64
+	// fileText is what FileText gives (nil: neither side read, of no commits).
+	fileText func(context.Context, app.DiffInput) (readmodel.FileText, error)
+	mu       sync.Mutex
+	changes  []*fakeChange
+	version  atomic.Int64
 	// refsCalls counts fakeReview.SetRefs's calls.
 	refsCalls int
 	// restackEdit changes what Restack gives (restack_test.go), restackErr is its error,
@@ -109,6 +111,11 @@ type fakeChange struct {
 	// (file_seen_test.go).
 	fileSeen    map[[32]byte][32]byte
 	fileSeenErr error
+
+	// spaceReads is how often DiffSpaces was asked, spaceErr what it fails with
+	// (diff_space_test.go).
+	spaceReads int
+	spaceErr   error
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {
@@ -502,6 +509,17 @@ func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.Fi
 // codeErr. Each read is counted in codeReads.
 func (q *fakeQuery) OriginCode(_ context.Context, _ actor.Actor, id string) (readmodel.OriginCode, error) {
 	return q.code("origin/" + id)
+}
+
+// FileText is what fileText gives.
+func (q *fakeQuery) FileText(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.FileText, error) {
+	if viewer != me {
+		return readmodel.FileText{}, fmt.Errorf("a file read as %s", viewer)
+	}
+	if q.fileText == nil {
+		return readmodel.FileText{}, nil
+	}
+	return q.fileText(ctx, in)
 }
 
 // HeadCode is OriginCode's of the head ("head/<id>").

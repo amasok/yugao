@@ -672,10 +672,15 @@ func waitingProposal(th readmodel.Thread) bool {
 // and a mark when a proposal waits. The head of the first comment takes the room the rest
 // leaves, so that the state is not cut away.
 func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
+	return cardFoldedAt(l, th, cardWhere(l, th), w)
+}
+
+// cardFoldedAt is cardFolded with at for its line.
+func cardFoldedAt(l i18n.Lang, th readmodel.Thread, at string, w int) string {
 	sep := tSep.In(l)
 	n := wordCount(th)
 	state := headState(l, th)
-	head := short(th.ID) + sep + cardWhere(l, th) + sep
+	head := short(th.ID) + sep + at + sep
 	if waitingProposal(th) {
 		// Before the words that may be cut off: a proposal waits for the user.
 		head += tCardProposal.In(l) + sep

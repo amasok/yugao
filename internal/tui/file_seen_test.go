@@ -447,6 +447,10 @@ func hintCasesSeen() []hintCase {
 		{"seen: Markdown", on([]readmodel.DiffFile{md}, nil, three), []string{"c", "V", "v", "p", "R", "?"}, nil},
 		{"seen: big file", on([]readmodel.DiffFile{big}, nil, func(r row) bool { return r.kind == rowLarge }), []string{"enter", "v", "n/N", "?"}, nil},
 		{"seen: binary", on([]readmodel.DiffFile{{Path: "b.png", Status: "added", Binary: true}}, nil, nil), []string{"v", "n/N", "?"}, nil},
+		{"spaces hidden: line", on(sample, spacesHidden, three), []string{"c", "V", "v", "n/N", "w", "?"}, []i18n.Text{tKeySpaceBack}},
+		{"spaces hidden: theirs, line", on(sample, func(m *Model) { m.ov.Role = "theirs"; spacesHidden(m) }, three), []string{"c", "i", "V", "v", "w", "?"}, nil},
+		{"spaces hidden: a hunk folded", on([]readmodel.DiffFile{spaceFile("a.go", spaceHunkOf(1, 1, "-three", "+\tthree"))}, spacesHidden,
+			func(r row) bool { return r.kind == rowSpace }), []string{"enter", "v", "n/N", "w", "?"}, []i18n.Text{tKeySpaceOpen}},
 		{"seen: hunk's heading", on(sample, nil, func(r row) bool { return r.kind == rowHunk }), []string{"v", "}/{", "n/N", "R", "?"}, nil},
 		{"seen: file tree", on(sample, func(m *Model) { m.dview.treeFocus = true }, nil), []string{"enter", "v", "l", "?"}, nil},
 		{"seen: file list", func(t *testing.T, l i18n.Lang, w, h int) *Model {

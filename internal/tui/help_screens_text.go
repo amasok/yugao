@@ -24,6 +24,8 @@ var (
 		"            v このファイルの「見た」を付ける / 外す (木の中でも)\n"+
 		"            ]v/[v 次・前の見ていないファイル\n"+
 		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)\n"+
+		"            w 空白だけの変更を隠す / 戻す (木の中でも。隠している間は push を見たことにしない)\n"+
+		"            ~ 空白だけが変わった行 (番号は元と新しい行)  ⋯ 空白だけの変更を畳んだ所 (enter で開く)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
@@ -43,6 +45,8 @@ var (
 			"            v mark this file seen or not (in the tree too)\n"+
 			"            ]v/[v next/prev file not seen\n"+
 			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)\n"+
+			"            w hide or show space-only changes (in the tree too; hidden, the push is not seen)\n"+
+			"            ~ only spaces changed (old and new line numbers)  ⋯ such changes folded (enter opens)\n"+
 			"            / search every file's lines (a capital minds case; not threads or names)  esc end search\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
 			"            p Markdown preview (on .md)  f file list (with no tree shown)  t file tree (narrower than 100)\n"+
@@ -59,9 +63,11 @@ var (
 			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
 
 	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ  v 「見た」を付ける / 外す  ]v/[v 次・前の見ていないファイル\n"+
-		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)",
+		"            ✓ 見た  ↻ 見たあとに変わった (読むときの手元の目印。「送るもの」の「見た」とは別で、GitHub にも送らない)\n"+
+		"            w 空白だけの変更を隠す / 戻す (「空白」: 空白だけが変わったファイル)",
 		" Files      enter to the file's diff  v mark seen or not  ]v/[v next/prev file not seen\n"+
-			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)")
+			"            ✓ seen  ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)\n"+
+			"            w hide or show space-only changes (\"spaces\": a file with only those)")
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+

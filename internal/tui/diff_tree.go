@@ -211,10 +211,18 @@ func questionMark(l i18n.Lang, th readmodel.Thread, whole bool) string {
 // words of its fix (the + stays), how many comments, and the end of the words that tell a
 // question only thread.
 func threadHead(l i18n.Lang, th readmodel.Thread, w int) string {
+	return threadHeadAt(l, th, "", w)
+}
+
+// threadHeadAt is threadHead with at for its line, which then stays however narrow ("": its
+// own words of it).
+func threadHeadAt(l i18n.Lang, th readmodel.Thread, at string, w int) string {
 	n := wordCount(th)
 	form := func(where, count bool, state string) string {
 		parts := []string{short(th.ID)}
-		if where || isOutdated(th) {
+		if at != "" {
+			parts = append(parts, at)
+		} else if where || isOutdated(th) {
 			parts = append(parts, cardWhere(l, th))
 		}
 		if r := roleWord(l, th.Role); r != "" && th.Talk == nil {
@@ -367,6 +375,9 @@ func (m *Model) diffPanelTitle(w int) string {
 		}
 	}
 	title := name + tail
+	if s := m.spaceTitle(); s != "" {
+		title = m.fitSpaceTitle(f, s, w)
+	}
 	if f.Commit == nil {
 		return title
 	}
@@ -497,7 +508,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 	dir := ""
 	cur := 0
 	// The fix commits' diff has no threads: its files have the lines added and removed.
-	fixes := m.ownFixRange()
+	fixes, sp := m.ownFixRange(), m.spaces()
 	var stats []string
 	if fixes {
 		stats = m.fixStats()
@@ -530,6 +541,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		if sm := m.fileStackMark(&sd.Files[i]); sm != "" {
 			marks = strings.TrimSpace(marks + " " + sm)
 		}
+		marks = m.withSpaceMark(sp, i, marks, w-cellWidth(name)-2)
 		rows = append(rows, treeRow{text: spread(name, marks, w), file: i})
 	}
 	// The change's other files, which the range does not have, after them (openspec/changes/
@@ -730,6 +742,8 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 		d.treeCur = n - 1
 	case "v":
 		return m.toggleSeen(min(d.treeCur, n-1), false), true
+	case "w":
+		return m.toggleSpaces(), true
 	case "]v", "[v":
 		if i := m.stepUnseen(d.treeCur, s); i >= 0 {
 			d.treeCur = i

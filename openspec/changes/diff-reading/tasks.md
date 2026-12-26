@@ -25,28 +25,28 @@
 
 ## 2. 空白だけの変更を隠す (design-space.md。中)
 
-- [ ] 2.1 `internal/domain/anchor/space.go` (新): `Spaces(File) SpaceView` (対・hunk ごとの「全部空白だけ」・隠さなかった数・上限)、言語の表。行を番号に置き換え、頭と終わりの一致を除いてから LCS
-- [ ] 2.2 `internal/gitrepo/diff.go` と `anchor.Line` の `NoEOL` (段 1 が先なら済み)
-- [ ] 2.3 `internal/app/diff.go`: `DiffSpaces(ctx, viewer, DiffInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
-- [ ] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
-- [ ] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
-- [ ] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`key_table.go`・`help_text.go`
-- [ ] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
-- [ ] 2.8 テスト: design-space.md 6 章
-- [ ] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
+- [x] 2.1 `internal/domain/anchor/space.go` (新): `Spaces([]File) []SpaceView` (対・hunk ごとの「全部空白だけ」・隠さなかった数・上限)、言語の表。行を番号に置き換え、頭と終わりの一致を除いてから LCS
+- [x] 2.2 `internal/gitrepo/diff.go` と `anchor.Line` の `NoEOL` (段 1 が先なら済み)
+- [x] 2.3 `internal/app/diff_space.go` (新): `DiffSpaces(ctx, viewer, DiffSpacesInput)` (base と head の oid が画面のものと違えば断る)。`internal/readmodel` に行の番号だけの写し
+- [x] 2.4 TUI: `internal/tui/diff_space.go` (新) に状態・裏の計算 (`late`。新しい `…Msg` は `late_msgs_test.go` の表に)・`w`。`hintItems` に `w 空白を戻す`。`diff_rows.go` の `rowMaker.hunks` で対と「⋯」の行、`lineThreads.under`・`between` で両側のスレッド。`diff.go` の `build` の key・`idOf`・`keepCursor`・`renderRowIn` の `~`・`enter`、`pickLines`・`lineTarget`
+- [x] 2.5 `diff_search.go` の `hits`・`nextHit`・`toHit`・`searchRow` (対の両側を 1 つの行として数える)、`motion.go` の `:行`、コメントの一覧からの移動: 移動先の hunk を開く
+- [x] 2.6 `diff_tree.go` の `treeRows`・`diffPanelTitle`、`files_view.go`: 「空白」と隠し中の数。`help_screens_text.go`
+- [x] 2.7 `send-all` の push の見た記録を付ける所: 差分全体のどこかに隠した行がある間は付けない (その段が main にあるとき。無ければ `send-all` の tasks に書き足す)
+- [x] 2.8 テスト: design-space.md 6 章
+- [x] 2.9 文書: `docs/guide/keys.md`・`docs/tui.md` と英語版
 
 終わり: 字下げだけが変わった Go のファイルが「⋯」の案内だけになり、同じ変更の Python のファイルは全部出る。
 
 ## 3. 差分のタブの色 (design-color.md。中〜大)
 
-- [ ] 3.1 `go.mod` で chroma を直接の依存に (版は同じ)。`internal/archtest/rules_test.go` の `layers`・`external` と、ADR 0004 の表
-- [ ] 3.2 `internal/codelex/codelex.go` (新): `Lines`・種類の表・許可する言語の表・上限・期限・panic の受け止め・行の一致の確かめ。`TestMain` の `testguard`、CLAUDE.md のパッケージの表
-- [ ] 3.3 `internal/app/filetext.go` (新): `Query.FileText(ctx, viewer, changeRef, rng, path)`。差分にあるパスの base 側と head 側だけを読み、`VisibleText` を通す。512 KiB まで
-- [ ] 3.4 `internal/tui/theme.go`: `palette` の 7 色と、24 ビットのときだけの明るい表の Add・Del、`makeTheme`・`setStyles`。`tui.go` の `Update` で `tea.ColorProfileMsg`
-- [ ] 3.5 `internal/tui/diff_color.go` (新): 裏の読みと字句分け (`late`・`late_msgs_test.go` の表・`context`・控え 8 つ・置き去りの数)、行に色を付ける関数 (地の順は design.md 4 章)
-- [ ] 3.6 `internal/tui/diff.go` の `renderRowIn` と `diffView.lines` (agent が指した行の `ansi.Strip`)、`diff_search.go` の `paintFound`、段の印の色
-- [ ] 3.7 テスト: design-color.md 7 章。1,000 行の画面の描画のベンチマークを足す
-- [ ] 3.8 文書: `docs/tui.md` の色の表と英語版
+- [x] 3.1 `go.mod` で chroma を直接の依存に (版は同じ)。`internal/archtest/rules_test.go` の `layers`・`external` と、ADR 0004 の表
+- [x] 3.2 `internal/codelex/codelex.go` (新): `Lines`・種類の表・許可する言語の表・上限・期限・panic の受け止め・行の一致の確かめ。`TestMain` の `testguard`、CLAUDE.md のパッケージの表
+- [x] 3.3 `internal/app/filetext.go` (新): `Query.FileText(ctx, viewer, changeRef, rng, path)`。差分にあるパスの base 側と head 側だけを読み、`VisibleText` を通す。512 KiB まで
+- [x] 3.4 `internal/tui/theme.go`: `palette` の 7 色と、24 ビットのときだけの明るい表の Add・Del、`makeTheme`・`setStyles`。`tui.go` の `Update` で `tea.ColorProfileMsg`
+- [x] 3.5 `internal/tui/diff_color.go` (新): 裏の読みと字句分け (`late`・`late_msgs_test.go` の表・`context`・控え 8 つ・置き去りの数)、行に色を付ける関数 (地の順は design.md 4 章)
+- [x] 3.6 `internal/tui/diff.go` の `renderRowIn` と `diffView.lines` (agent が指した行の `ansi.Strip`)、`diff_search.go` の `paintFound`、段の印の色
+- [x] 3.7 テスト: design-color.md 7 章。1,000 行の画面の描画のベンチマークを足す
+- [x] 3.8 文書: `docs/tui.md` の色の表と英語版
 
 終わり: 行をまたぐコメントのある Go の差分が正しい色で出て、NO_COLOR と 256 色の描画は今と 1 文字も変わらない。
 

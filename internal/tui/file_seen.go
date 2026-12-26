@@ -236,6 +236,9 @@ func (m *Model) seenSaid(msg fileSeenMsg) string {
 	l, name := m.lang, cut(msg.name, 30)
 	all, left, _ := m.seenCount()
 	part := m.inRange()
+	if n := m.hiddenIn(msg.key); msg.seen && n > 0 && all > 0 && msg.mode == m.dview.rng.mode {
+		return m.seenHiding(msg, name, all, left, n)
+	}
 	switch {
 	case all == 0 || msg.mode != m.dview.rng.mode:
 		// The range was changed meanwhile: its files are not those v was pressed among.

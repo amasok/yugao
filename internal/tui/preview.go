@@ -171,8 +171,13 @@ func (m *Model) openPreview() tea.Cmd {
 		return nil
 	}
 	line := 0
-	if d := m.dview; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
-		line = d.rows[d.cursor].line.New
+	if d := m.dview; d.cursor < len(d.rows) {
+		switch r := d.rows[d.cursor]; r.kind {
+		case rowLine:
+			line = r.line.New
+		case rowSpace:
+			line = f.Hunks[r.hunk].NewStart
+		}
 	}
 	var cmd tea.Cmd
 	p := m.pview
@@ -816,6 +821,7 @@ func (p *previewView) backToDiff(m *Model) {
 		return
 	}
 	b := p.doc.Blocks[p.block]
+	d.openIn(m, b.StartLine, b.EndLine)
 	for i, r := range d.rows {
 		if r.kind == rowLine && r.line.Kind != "del" && r.line.New >= b.StartLine && r.line.New <= b.EndLine {
 			d.cursor, d.anchor = i, -1

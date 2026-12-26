@@ -40,6 +40,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/usercmd` | 利用者の設定 `[open] command` のコマンドを動かす (シェルも端末も渡さず、止めない)。import は `cmd/yugao` だけ | `openspec/changes/archive/2026-12-25-open-command/` |
 | `internal/config` / `internal/settings` | `config.toml` の読み込みと、設定の型 | |
 | `internal/mdrender` | Markdown を端末に描く | ADR 0107 |
+| `internal/codelex` | 差分のコードを字句 (キーワード・文字列など) に分ける。chroma を使うのはここだけ。文は変えず、上限と期限を超えたら色なし | `openspec/changes/diff-reading/design-color.md` |
 | `internal/termsafe` | 端末の制御文字などを取り除く。通した文の型 `Text` | `docs/design/termsafe-text.md` |
 | `internal/textfit` | 安全にした後の文を 1 行に・n 文字までにする | |
 | `internal/ratewindow` / `internal/strictjson` | 回数の上限 / JSON を厳しく読む (`json.NewDecoder` の代わり) | |

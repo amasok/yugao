@@ -48,6 +48,12 @@ type palette struct {
 	Agent  color.Color // what an agent wrote, its proposal
 	Line   color.Color // the ground of a diff's line an agent pointed at
 	Sent   color.Color // the ground of a comment the screen to send had selected
+
+	// The diff's code, on a terminal of 24 bits of colour (diff_color.go): the grounds of the
+	// lines added and removed, and the letters by what they are, read on every ground a line
+	// may have (a contrast of 4.5 or more).
+	AddBg, DelBg                           color.Color
+	Keyword, String, Number, Comment, Name color.Color
 }
 
 // The tables (the dark one is the sample's, issue #209's plan A).
@@ -60,6 +66,9 @@ var (
 		Hunk: lipgloss.Color("#7FB4FF"), Author: lipgloss.Color("#C79BFF"), Agent: lipgloss.Color("#6FD3E0"),
 		Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
 		Stripe: lipgloss.Color("#282535"),
+		AddBg:  lipgloss.Color("#1A3328"), DelBg: lipgloss.Color("#40222C"),
+		Keyword: lipgloss.Color("#C4A7FF"), String: lipgloss.Color("#E6C08A"), Number: lipgloss.Color("#F0A8C8"),
+		Comment: lipgloss.Color("#A29DB5"), Name: lipgloss.Color("#8FBCFF"),
 	}
 	// The light one's text colours are read on Select too (a contrast of 4.5 or more, #363).
 	lightPalette = palette{
@@ -70,7 +79,13 @@ var (
 		Hunk: lipgloss.Color("#2961B7"), Author: lipgloss.Color("#7C47BB"), Agent: lipgloss.Color("#126C78"),
 		Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
 		Stripe: lipgloss.Color("#EAE6F2"),
+		AddBg:  lipgloss.Color("#D9F0E1"), DelBg: lipgloss.Color("#FADFE2"),
+		Keyword: lipgloss.Color("#6A3FC0"), String: lipgloss.Color("#7A4A00"), Number: lipgloss.Color("#9A2A68"),
+		Comment: lipgloss.Color("#5F5972"), Name: lipgloss.Color("#1F55A8"),
 	}
+	// The light one's Add and Del with 24 bits of colour: a little darker, to be read on the
+	// grounds of the lines. Fewer colours would make the Del a grey.
+	lightAdd, lightDel = lipgloss.Color("#17683C"), lipgloss.Color("#A92C3C")
 )
 
 // Colors is how the TUI colours its screens: for a light background or a dark one, and
@@ -78,6 +93,8 @@ var (
 type Colors struct {
 	Light   bool
 	NoColor bool
+	// TrueColor: the terminal is known to draw 24 bits of colour (useColorDepth).
+	TrueColor bool
 }
 
 // ColorsFor is the colours for the Markdown's theme (ThemeFor) and the environment's
@@ -94,8 +111,10 @@ func ColorsFor(t mdrender.Theme, e env.Env) Colors {
 
 // theme is the styles made from one table.
 type theme struct {
+	from    Colors // what it was made for
 	noColor bool
 	pal     palette
+	code    *codeLook // the diff's code's colours (nil: a terminal of fewer colours)
 
 	// panelOn is the escape sequence that sets a panel's ground ("" with no colours).
 	panelOn string
@@ -121,7 +140,14 @@ func makeTheme(c Colors) *theme {
 	if c.Light {
 		p = lightPalette
 	}
-	t := &theme{noColor: c.NoColor, pal: p, inks: map[string]color.Color{}}
+	deep := c.TrueColor && !c.NoColor
+	if deep && c.Light {
+		p.Add, p.Del = lightAdd, lightDel
+	}
+	t := &theme{from: c, noColor: c.NoColor, pal: p, inks: map[string]color.Color{}}
+	if deep {
+		t.code = newCodeLook(p)
+	}
 	for _, c := range []color.Color{p.Accent, p.Mark, p.Add, p.Del, p.Warn, p.Hunk, p.Author, p.Agent} {
 		r, g, b, _ := c.RGBA()
 		t.inks[itoa(int(r>>8))+";"+itoa(int(g>>8))+";"+itoa(int(b>>8))] = c
@@ -166,9 +192,9 @@ func init() {
 func th() *theme { return themeNow.Load() }
 
 // useColors puts the colours of c in use: the theme and the styles of the screens made
-// from it. It is called once before the program runs (Run, RunCross), never while a screen
-// is drawn: it writes package variables, so a test that calls it is in archtest's
-// serialTests.
+// from it. It is called before the program runs (Run, RunCross) and when the terminal tells
+// its number of colours (useColorDepth), never while a screen is drawn: it writes package
+// variables, so a test that calls it is in archtest's serialTests.
 func useColors(c Colors) {
 	t := makeTheme(c)
 	themeNow.Store(t)
