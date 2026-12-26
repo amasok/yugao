@@ -61,8 +61,8 @@ func TestActivityRows(t *testing.T) {
 		"to leave the inner one":     {inner(func(m *Model) { m.moveOut = true }), activityBusy},
 		"the preview writes":         {peek(func(m *Model) { m.inflight = 1 }), activityBusy},
 		"the own PRs' sync":          {func(c *CrossModel) { c.syncBusy = true }, activityBusy},
-		"X":                          {func(c *CrossModel) { c.leftBusy = true }, activityBusy},
-		"moving":                     {func(c *CrossModel) { c.moving = true }, activityBusy},
+		"X":                          {func(c *CrossModel) { c.after.busy = true }, activityBusy},
+		"moving":                     {func(c *CrossModel) { c.after.moving = true }, activityBusy},
 		"a write of the view":        {func(c *CrossModel) { c.writes = 1 }, activityBusy},
 		"an approval's to open":      {func(c *CrossModel) { c.start = &StartAt{remote: true, Approval: true} }, activityBusy},
 		"an approval's inside":       {inner(func(m *Model) { m.outside = &asked{band: "acme/api:x"} }), activityBusy},
@@ -292,12 +292,12 @@ func TestActivityNoted(t *testing.T) {
 	}
 	// A key dropped just after going to a place (Update's early way out).
 	c.given.settleUntil = k.Now().Add(time.Second)
-	c.leftBusy = true
+	c.after.busy = true
 	press2(c, "j")
 	if got := r.Activity(); got != activityBusy {
 		t.Errorf("after a key dropped: %s", got)
 	}
-	c.leftBusy, c.given.settleUntil = false, time.Time{}
+	c.after.busy, c.given.settleUntil = false, time.Time{}
 	c.Update(crossWatchMsg{})
 	c.mu.Lock() // (the view is in the middle of a message)
 	if got := r.Activity(); got != activityIdle {

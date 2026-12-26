@@ -47,7 +47,7 @@ func (m *Model) unsaved() bool {
 // screen asked for from outside that has not opened yet.
 func (c *CrossModel) underway() bool {
 	switch {
-	case c.onTheWay(), c.writes > 0, c.syncBusy, c.leftBusy, c.moving, c.approvalDue(),
+	case c.onTheWay(), c.writes > 0, c.syncBusy, c.after.underway(), c.approvalDue(),
 		c.inner != nil && c.inner.outsideDue():
 		return true
 	}

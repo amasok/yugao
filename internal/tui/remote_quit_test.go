@@ -64,8 +64,8 @@ func TestQuitIdle(t *testing.T) {
 	t.Parallel()
 	c, r, k := quitModel(t)
 	a, cmd := askQuit(c, k.Now().Add(time.Second))
-	if a == nil || !a.closing || a.why != "" || !quits(cmd) || !c.quitting || c.moving {
-		t.Fatalf("answer %+v, quitting %v, moving %v", a, c.quitting, c.moving)
+	if a == nil || !a.closing || a.why != "" || !quits(cmd) || !c.quitting || c.after.moving {
+		t.Fatalf("answer %+v, quitting %v, moving %v", a, c.quitting, c.after.moving)
 	}
 	// Every request after it is answered closing, with the word busy too (closed already).
 	c.Close()
@@ -128,8 +128,8 @@ func TestQuitStays(t *testing.T) {
 		if a == nil || a.closing || a.why != tc.want {
 			t.Errorf("%s: %+v, want %s", name, a, tc.want)
 		}
-		if c.quitting || c.moving || r.isEnding() || c.given.kept != nil || c.given.ask != nil || c.status != status {
-			t.Errorf("%s: changed: quitting %v, moving %v, arrived %v, status %q", name, c.quitting, c.moving, c.given.kept, c.status)
+		if c.quitting || c.after.moving || r.isEnding() || c.given.kept != nil || c.given.ask != nil || c.status != status {
+			t.Errorf("%s: changed: quitting %v, moving %v, arrived %v, status %q", name, c.quitting, c.after.moving, c.given.kept, c.status)
 		}
 		if after := c.render(); after != before {
 			t.Errorf("%s: the screen changed\n%s\n---\n%s", name, before, after)
@@ -156,8 +156,8 @@ func TestQuitDropsWhatComesAfter(t *testing.T) {
 		t.Errorf("after the decision: %s, %v, %v", c.activity(), c.given.kept, c.start)
 	}
 	behind(c).moveOut = true
-	if _, cmd := c.Update(crossWatchMsg{}); cmd != nil || c.moving {
-		t.Errorf("it moves: %v", c.moving)
+	if _, cmd := c.Update(crossWatchMsg{}); cmd != nil || c.after.moving {
+		t.Errorf("it moves: %v", c.after.moving)
 	}
 }
 
@@ -312,8 +312,8 @@ func TestQuitProgram(t *testing.T) {
 	}
 	select {
 	case err := <-done:
-		if err != nil || c.moving {
-			t.Errorf("ended with %v, moving %v", err, c.moving)
+		if err != nil || c.after.moving {
+			t.Errorf("ended with %v, moving %v", err, c.after.moving)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("did not end")

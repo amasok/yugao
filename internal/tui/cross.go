@@ -198,7 +198,7 @@ func RunCross(ctx context.Context, opt CrossOptions) error {
 	c := NewCross(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(c, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	c.Close()
-	if err == nil && c.moving {
+	if err == nil && c.after.moving {
 		return ErrMove
 	}
 	return err
@@ -353,20 +353,7 @@ type CrossModel struct {
 	hereNote    string
 	hereNoteErr bool
 
-	// The TUI leaves the work tree a merge's cleanup removes (merge_cleanup.go): the program
-	// ends for it; what is said after it.
-	moving bool
-	moved  []movedLine
-
-	// After a merge (dash_merged.go): card is the one just made; leftWhy how the steps of
-	// the cleanups run here went, by change and step; leftSeq which X is waited for (a key
-	// ends it); leftBusy while what is left is removed, with leftRun held (Close waits for
-	// it, so that a worktree goes whole and is recorded).
-	card     *mergeCard
-	leftWhy  map[string]readmodel.CleanupDone
-	leftSeq  int
-	leftBusy bool
-	leftRun  sync.Mutex
+	after afterMerge // what is shown and cleaned up after a merge (dash_merged.go)
 
 	// writes counts the view's own writes running (track, remote_activity.go); closed:
 	// Close was called.
@@ -504,8 +491,8 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 // started in (its store is the caller's to close).
 func (c *CrossModel) Close() {
 	defer func() {
-		c.leftRun.Lock()
-		defer c.leftRun.Unlock()
+		c.after.run.Lock()
+		defer c.after.run.Unlock()
 	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1342,7 +1329,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	in.width, in.height, in.unlooked = c.width, c.height, c.given.unlooked
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
 	c.innerRepo, c.innerWT = req.name, req.wt
-	c.status, c.moved = "", nil
+	c.status, c.after.said = "", nil
 	cmds := []tea.Cmd{in.Init()}
 	switch {
 	case req.at != nil:

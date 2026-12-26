@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,6 +78,48 @@ type mergeCard struct {
 	where string                // where the TUI went, after leaving the worktree removed
 	also  []string              // what else the send said went wrong
 	at    time.Time             // shown since, or last changed
+}
+
+// afterMerge is what the view knows of the merges sent here and of their cleanups. It is
+// never copied nor cleared as a whole (run): each part ends on its own.
+type afterMerge struct {
+	// card is the merge just made: from takeCard (or goOn) till a key is pressed.
+	card *mergeCard
+	// said is said on top of the dashboard: after a work tree was left (gotMoved) or a stack
+	// was merged on after it was (gotFollowLeft), till a repository is gone into.
+	said []movedLine
+	// moving: the TUI leaves the work tree a cleanup removes, and the program ends for it
+	// (moveDue; never put down).
+	moving bool
+	// why is how the steps of the cleanups run here went, by change and step: till the TUI
+	// ends.
+	why map[string]readmodel.CleanupDone
+	// X on a row of what is left: seq is which one is waited for (a key ends it), busy while
+	// what is left is removed, with run held (Close waits for it, so that a worktree goes
+	// whole and is recorded).
+	seq  int
+	busy bool
+	run  sync.Mutex
+}
+
+// keyed follows a key on the view: the card is read, and what X was reading is not asked
+// about.
+func (a *afterMerge) keyed() {
+	a.card = nil
+	a.seq++
+}
+
+// underway reports whether what is left is being removed, or a work tree is being left.
+func (a *afterMerge) underway() bool { return a.busy || a.moving }
+
+// noteLeft keeps how the steps of ch went.
+func (a *afterMerge) noteLeft(ch readmodel.CleanupChange) {
+	if a.why == nil {
+		a.why = map[string]readmodel.CleanupDone{}
+	}
+	for _, s := range ch.Steps {
+		a.why[string(ch.ChangeID)+"\x00"+string(s.Step)] = s
+	}
 }
 
 // cardStep is a step of the cleanup of change (a layer's, of a stack).
@@ -215,7 +258,7 @@ func (k *mergeCard) progress() []readmodel.CleanupDone {
 // cleanup goes on behind), from another's once its work is done. While something is typed
 // or asked, or another change is looked at, it waits (leave takes it then).
 func (c *CrossModel) cardDue() tea.Cmd {
-	if c.moving {
+	if c.after.moving {
 		return nil
 	}
 	for _, m := range []*Model{c.here, c.inner} {
@@ -252,7 +295,7 @@ func (c *CrossModel) takeCard(m *Model) bool {
 	}
 	k.repo = oneLine(c.repoLabel(key, m.repoShort()))
 	k.at = c.opt.Now()
-	c.card = k
+	c.after.card = k
 	if m == c.here {
 		c.hereNote = "" // (the card says it)
 	}
@@ -261,7 +304,7 @@ func (c *CrossModel) takeCard(m *Model) bool {
 
 // cardStored takes from the stores how the card's steps went that another process did.
 func (c *CrossModel) cardStored() {
-	k := c.card
+	k := c.after.card
 	if k == nil {
 		return
 	}
@@ -315,11 +358,11 @@ func (c *CrossModel) movedOn(k *mergeCard) bool {
 // cardSays reports whether the card says all of msg, a message of a screen's cleanup.
 func (c *CrossModel) cardSays(msg tea.Msg) bool {
 	d, ok := msg.(cleanedMsg)
-	if !ok || c.card == nil || d.err != nil || c.page != pageDash {
+	if !ok || c.after.card == nil || d.err != nil || c.page != pageDash {
 		return false
 	}
 	for _, ch := range d.res.Changes {
-		if !c.card.of(string(ch.ChangeID)) {
+		if !c.after.card.of(string(ch.ChangeID)) {
 			return false
 		}
 	}
@@ -331,20 +374,11 @@ func (c *CrossModel) cardSays(msg tea.Msg) bool {
 func (c *CrossModel) noteCleaned(m *Model) {
 	for _, ch := range m.cleaned {
 		if !m.card.note(ch, c.opt.Now()) {
-			c.card.note(ch, c.opt.Now())
+			c.after.card.note(ch, c.opt.Now())
 		}
-		c.noteLeft(ch)
+		c.after.noteLeft(ch)
 	}
 	m.cleaned = nil
-}
-
-func (c *CrossModel) noteLeft(ch readmodel.CleanupChange) {
-	if c.leftWhy == nil {
-		c.leftWhy = map[string]readmodel.CleanupDone{}
-	}
-	for _, s := range ch.Steps {
-		c.leftWhy[string(ch.ChangeID)+"\x00"+string(s.Step)] = s
-	}
 }
 
 // repoShort is the name of the screen's repository ("" when not known).
@@ -384,7 +418,7 @@ func (c *CrossModel) toDashMine() {
 // cardLines are the card, w cells wide, in at most room lines: in a green frame when there
 // is room for it; none a minute after it was last changed.
 func (c *CrossModel) cardLines(w, room int) []string {
-	k := c.card
+	k := c.after.card
 	if k == nil || room < 1 || c.opt.Now().Sub(k.at) >= cardFor {
 		return nil
 	}
@@ -578,7 +612,7 @@ func (c *CrossModel) leftOf(r readmodel.DashRow, now time.Time) (out []leftWord)
 	for _, s := range m.Left(now) {
 		what, why := readmodel.LeftWords(c.lang, s, m.Gone[review.CleanupWorktree])
 		// Tried in this process and not changed since: with the names of the files.
-		if d, ok := c.leftWhy[r.ChangeID+"\x00"+string(s.Step)]; ok && d.State == s.State && d.Reason == s.Reason && why != "" &&
+		if d, ok := c.after.why[r.ChangeID+"\x00"+string(s.Step)]; ok && d.State == s.State && d.Reason == s.Reason && why != "" &&
 			(s.Step != review.CleanupBranch || !m.Gone[review.CleanupWorktree]) {
 			why = d.Why
 		}
@@ -680,7 +714,7 @@ func (c *CrossModel) mergedLines(r readmodel.DashRow, w int, now time.Time) []st
 
 type (
 	leftAskMsg = late.Reply[leftTicket, leftRead]
-	leftTicket int // which reading (CrossModel.leftSeq): a key pressed since is another
+	leftTicket int // which reading (afterMerge.seq): a key pressed since is another
 	leftRead   struct {
 		key  string
 		plan readmodel.RetryPlan
@@ -756,12 +790,12 @@ func (c *CrossModel) dashClean(r readmodel.DashRow) tea.Cmd {
 	case len(r.Merged.Left(c.opt.Now())) == 0:
 		c.setStatus(tLeftGHKeys.In(c.lang))
 		return nil
-	case c.leftBusy:
+	case c.after.busy:
 		c.setStatus(tLeftBusy.In(c.lang))
 		return nil
 	}
-	c.leftSeq++
-	at, key, id := leftTicket(c.leftSeq), r.Key, r.ChangeID
+	c.after.seq++
+	at, key, id := leftTicket(c.after.seq), r.Key, r.ChangeID
 	c.setStatus(tLeftLooking.In(c.lang))
 	read := leftRead{key: key}
 	run := c.withCleaner(key, func(ctx context.Context, cl Cleaner) error {
@@ -778,7 +812,7 @@ func (c *CrossModel) dashClean(r readmodel.DashRow) tea.Cmd {
 // gotLeftAsk asks about what the approval names. A key pressed since X, or another screen,
 // drops it: the user looks elsewhere.
 func (c *CrossModel) gotLeftAsk(msg leftAskMsg) tea.Cmd {
-	read, ok := msg.Take(late.At(leftTicket(c.leftSeq)).If(c.inner == nil && c.page == pageDash && !c.typing()))
+	read, ok := msg.Take(late.At(leftTicket(c.after.seq)).If(c.inner == nil && c.page == pageDash && !c.typing()))
 	if !ok {
 		return nil
 	}
@@ -788,7 +822,7 @@ func (c *CrossModel) gotLeftAsk(msg leftAskMsg) tea.Cmd {
 		return c.loadReg() // (it may be gone, or done elsewhere)
 	}
 	c.confirm = &confirmState{text: c.leftAsk(read.plan, max(c.width, 20)-1-c.markWidth()), yes: func() tea.Cmd {
-		c.leftBusy = true
+		c.after.busy = true
 		c.setStatus(tLeftRemoving.In(c.lang))
 		done := leftDoneMsg{key: read.key, plan: read.plan}
 		run := c.withCleaner(read.key, func(ctx context.Context, cl Cleaner) error {
@@ -797,8 +831,8 @@ func (c *CrossModel) gotLeftAsk(msg leftAskMsg) tea.Cmd {
 			return err
 		})
 		return func() tea.Msg {
-			c.leftRun.Lock()
-			defer c.leftRun.Unlock()
+			c.after.run.Lock()
+			defer c.after.run.Unlock()
 			done.err = run()
 			return done
 		}
@@ -854,9 +888,9 @@ func midPath(p string, head int) string {
 }
 
 func (c *CrossModel) gotLeftDone(msg leftDoneMsg) tea.Cmd {
-	c.leftBusy = false
+	c.after.busy = false
 	for _, ch := range msg.res.Changes {
-		c.noteLeft(ch)
+		c.after.noteLeft(ch)
 	}
 	line, bad := msg.res.Line(c.lang)
 	if msg.res.Move && msg.err == nil && c.here != nil && c.isHere(msg.key) {

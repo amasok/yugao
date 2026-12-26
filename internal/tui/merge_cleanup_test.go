@@ -335,12 +335,12 @@ func TestHereLeavesTheWorktree(t *testing.T) {
 	c.here.opt.Cleanup = cl
 	c.confirm = &confirmState{text: "?"}
 	_, cmd := c.Update(hereMsg{msg: cleanedMsg{res: readmodel.CleanupResult{Move: true, Left: true}}})
-	if c.moving || quits(cmd) {
+	if c.after.moving || quits(cmd) {
 		t.Fatal("left while a question was asked")
 	}
 	c.confirm = nil
 	_, cmd = c.Update(crossWatchMsg{})
-	if !c.moving || !quits(cmd) {
+	if !c.after.moving || !quits(cmd) {
 		t.Fatal("did not leave")
 	}
 	if cl.said() != "" {
@@ -413,8 +413,8 @@ func TestInnerLeavesTheWorktree(t *testing.T) {
 	c.leaving = true // asked to go back meanwhile
 	cl.results = []readmodel.CleanupResult{cleanedResult()}
 	_, cmd := giveInner(c, cleanedMsg{res: readmodel.CleanupResult{Move: true, Left: true}})
-	if c.inner != nil || c.moving {
-		t.Fatalf("inner %v, moving %v", c.inner != nil, c.moving)
+	if c.inner != nil || c.after.moving {
+		t.Fatalf("inner %v, moving %v", c.inner != nil, c.after.moving)
 	}
 	runAll(c, cmd)
 	if cl.said() != "left run closed" {

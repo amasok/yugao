@@ -157,7 +157,7 @@ func TestMergeCardOfAStack(t *testing.T) {
 	cr := c.repos["tasknote"]
 	cr.Rows = []readmodel.CrossRow{left}
 	c.repos["tasknote"] = cr
-	c.card = stackCard(c.opt.Now())
+	c.after.card = stackCard(c.opt.Now())
 	done := func(id string, steps ...review.CleanupStep) {
 		ch := readmodel.CleanupChange{ChangeID: review.ChangeID(id)}
 		for _, s := range steps {
@@ -167,7 +167,7 @@ func TestMergeCardOfAStack(t *testing.T) {
 			}
 			ch.Steps = append(ch.Steps, d)
 		}
-		c.card.note(ch, c.opt.Now())
+		c.after.card.note(ch, c.opt.Now())
 	}
 	s := drawn(c)
 	mustHave(t, s, "✓ tasknote #364 と #366 を merge しました (squash → main 3e8a1f0)", "変更を 2 つ閉じました", "残り 1 枚: #368",
@@ -186,8 +186,8 @@ func TestMergeCardOfAStack(t *testing.T) {
 	mustHave(t, s, "残り 1 枚: #368 ・ GitHub が main の上に積み直しました", "merge ✓ → GitHub のブランチ ✓ → main を早送り ✓ → worktree ✓ → ローカルのブランチ ✓")
 
 	// One layer's trouble is said with its number, and is the step's.
-	c.card = stackCard(c.opt.Now())
-	c.card.note(readmodel.CleanupChange{ChangeID: "chg_364", Steps: []readmodel.CleanupDone{{Step: review.CleanupWorktree, State: review.CleanupKept, Reason: review.KeptDirty, Why: "notes.md"}}}, c.opt.Now())
+	c.after.card = stackCard(c.opt.Now())
+	c.after.card.note(readmodel.CleanupChange{ChangeID: "chg_364", Steps: []readmodel.CleanupDone{{Step: review.CleanupWorktree, State: review.CleanupKept, Reason: review.KeptDirty, Why: "notes.md"}}}, c.opt.Now())
 	done("chg_x", review.CleanupWorktree)
 	mustHave(t, drawn(c), "worktree ─ 残した", "#364: ⚠ worktree を残しました: notes.md")
 }
@@ -213,8 +213,8 @@ func TestLeaveCleansUpAfterTheMerge(t *testing.T) {
 	if closed != "left run" || rec.sent != 1 || !slices.Equal(sync.ids, []string{"chg_368"}) {
 		t.Errorf("closed after %q, sent %d, synced %v", closed, rec.sent, sync.ids)
 	}
-	if !strings.Contains(c.status, "#364 と #366 を merge しました ・ 残り 1 枚: #368") || len(c.moved) != 1 || !strings.Contains(c.moved[0].text, "worktree ✓") {
-		t.Errorf("%q, %+v", c.status, c.moved)
+	if !strings.Contains(c.status, "#364 と #366 を merge しました ・ 残り 1 枚: #368") || len(c.after.said) != 1 || !strings.Contains(c.after.said[0].text, "worktree ✓") {
+		t.Errorf("%q, %+v", c.status, c.after.said)
 	}
 }
 
@@ -242,7 +242,7 @@ func TestDashAfterAStacksMerge(t *testing.T) {
 	c := startModel(t, reposOpts(), 120, 30, regOf("tasknote"), map[string]readmodel.CrossRepo{"tasknote": tn})
 	giveView(c, othersRead{others: readmodel.Others{ReadAt: reposNow}})
 	rpress(c, "2")
-	c.card = stackCard(c.opt.Now())
+	c.after.card = stackCard(c.opt.Now())
 	s := drawn(c)
 	t.Logf("\n%s", s)
 	mustHave(t, s, "┌ #368", "└ #364", "⚠ base")
