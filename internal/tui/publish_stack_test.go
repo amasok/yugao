@@ -408,7 +408,9 @@ func TestPublishLayersOverview(t *testing.T) {
 	m.ov.Outbox = []readmodel.PublishOp{{Approval: string(outbox.ApprovalPublishStack), Kind: "publish_stack", State: "failed", Message: "feat/due-list: だめ"}}
 	s := strings.Join(m.overviewOutbox(100), "\n")
 	hasAllOf(t, s, "PR をまとめて出す", "✗ 失敗", "feat/due-list: だめ", "x 捨てる (出した PR はそのままです)")
-	hasNoneOf(t, s, "承認し直す")
+	hasNoneOf(t, s, "承認し直す", "レビューの依頼")
+	m.ov.Outbox[0].Unasked = []termsafe.Text{"octocat"}
+	hasAllOf(t, strings.Join(m.overviewOutbox(100), "\n"), "⚠ レビューの依頼 (octocat) もまだです", "x 捨てる (出した PR はそのままです)")
 	m.ov.State, m.ov.PRNumber = "open", 0
 	hasAllOf(t, strings.Join(m.overviewOutbox(100), "\n"), "P 承認し直す")
 }

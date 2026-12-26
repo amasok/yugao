@@ -396,12 +396,32 @@ func TestToSendSeveralLayers(t *testing.T) {
 
 type layersPub struct {
 	*fakeSend
-	made int
+	made  int
+	alone bool // one layer is left when the screen is read
 }
 
 func (p *layersPub) Prepare(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.PublishPreview, error) {
 	p.made++
-	return readmodel.PublishPreview{ChangeID: id, Repo: "acme/api"}, nil
+	pv := readmodel.PublishPreview{ChangeID: id, Repo: "acme/api"}
+	if p.alone {
+		p.err = nil // (the list has it now)
+		return pv, nil
+	}
+	pv.Stack = &readmodel.PublishStack{Layers: []readmodel.PublishPreview{{ChangeID: "chg_low"}, pv}}
+	return pv, nil
+}
+
+// The layers under it got their pull requests while the screen of several was read: the one
+// left is on the list, where y takes it, and not on a screen that refuses it.
+func TestToSendSeveralLayersOneLeft(t *testing.T) {
+	t.Parallel()
+	m, _, f, _ := sceneAt(t, 120, 34, i18n.Ja, beforeScene, nil)
+	p := &layersPub{fakeSend: f, alone: true}
+	f.err, m.opt.Publish = app.ErrSeveralLayers, p
+	typ(m, "S")
+	if toSendOf(m) == nil || p.made != 1 || !strings.Contains(m.status, "この 1 枚は「送るもの」から送ります") {
+		t.Errorf("on %T (%q), %d made", m.top(), m.status, p.made)
+	}
 }
 
 // The review goes with its line comments: out, they are, and come back with it. v and the

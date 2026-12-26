@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 var (
@@ -56,6 +57,7 @@ var (
 	tToSendStackLeftMade = i18n.New("出した %d 枚を stack にする", "make the %d opened a stack")
 	tToSendStackAgain    = i18n.New("y もう一度 (PR は作り直しません)", "y again (the pull request is not made anew)")
 	tToSendStackGiveUp   = i18n.New("x やめる (PR は base でつながったままです)", "x give up (the pull request stays joined by its base)")
+	tToSendStackUnasked  = i18n.New("レビューの依頼 (%s) もまだです。やめると (x)、依頼も送りません", "the review request (%s) is not sent yet either: x gives it up too")
 	tToSendStackMerge    = i18n.New("stack の行を送るか、x でやめたあと", "once the row of the stack is sent, or given up with x")
 	tToSendStackDone     = i18n.New("GitHub の stack に入れました", "put in the GitHub stack")
 	tToSendStackFailed   = i18n.New("stack はもう一度送れませんでした (ほかは承認しました): %s", "the stack could not be sent again (the rest is approved): %s")
@@ -118,8 +120,32 @@ func stackLeftWhat(l i18n.Lang, s *readmodel.SendStack) string {
 	return tToSendStackLeftNew.F(l, s.Of)
 }
 
+// stackUnasked says of the stack left whose reviews are not asked for yet either: they go, or
+// are given up, with it ("": none is).
+func stackUnasked(l i18n.Lang, r readmodel.SendRow) string {
+	if r.Op == nil || r.Op.Stack == nil {
+		return ""
+	}
+	return unaskedWarning(l, r.Op.Stack.Unasked)
+}
+
+// unaskedWarning says that names, the reviewers of a stack left, are not asked yet ("": none).
+func unaskedWarning(l i18n.Lang, names []termsafe.Text) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return "⚠ " + tToSendStackUnasked.F(l, oneLine(strings.Join(textStrings(names), ", ")))
+}
+
 // stackUnder are the lines under the row: what comes of it, whole.
 func (v *sendView) stackUnder(l i18n.Lang, r readmodel.SendRow, w int) []string {
+	if s := stackUnasked(l, r); s != "" {
+		var out []string
+		for _, x := range wrap(s, "", max(w-5, 10)) {
+			out = append(out, stWarn.Render(cut("     "+x, w)))
+		}
+		return out
+	}
 	st := v.newStack(r)
 	if st == nil {
 		return nil
@@ -217,6 +243,9 @@ func (v *sendView) stackBody(r readmodel.SendRow, l i18n.Lang, w int) rowText {
 	if r.Op != nil {
 		add("")
 		add(opWhyWhole(l, *r.Op, w)...)
+		if s := stackUnasked(l, r); s != "" {
+			add(warnLines(hang(" "+s, w))...)
+		}
 		add("")
 		if r.Why == nil {
 			add(wrap(tToSendStackAgain.In(l), " ", w)...)
@@ -312,6 +341,26 @@ func approveAll(ctx context.Context, p Publisher, sel app.SendSelection, again [
 
 // errOneLayer is a screen of several layers read as one of a single pull request.
 var errOneLayer = errors.New("tui: one layer left")
+
+// prepareSeveral is prepare for a change to be published with the layers under it. Should
+// they have got their pull requests before the screen is read, the change is alone, and the
+// screen of one pull request takes no y: the list of what to send has it (oneLayer).
+func (m *Model) prepareSeveral(again bool, note string) tea.Cmd {
+	if m.opt.Publish == nil || m.ov == nil {
+		return nil
+	}
+	return m.askConfirm(readmodel.ScreenPublish, confirmAsk{again: again, note: note,
+		prepare: func(ctx context.Context, m *Model, change string) (readmodel.Screen, error) {
+			pv, err := m.opt.Publish.Prepare(ctx, me, change, again)
+			switch {
+			case err != nil:
+				return nil, err
+			case pv.Stack == nil:
+				return nil, errOneLayer
+			}
+			return pv, nil
+		}})
+}
 
 // oneLayer goes from the screen of several layers (old, nil: not opened yet) to the list of
 // what to send, which has the one left.

@@ -337,7 +337,7 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 		return nil
 	case errors.Is(got.err, app.ErrSeveralLayers):
 		// Published with the layers under it, on the screen of the layers.
-		return m.askedFrom(msg.at, func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, msg.note) })
+		return m.askedFrom(msg.at, func(m *Model) tea.Cmd { return m.prepareSeveral(m.stuck(), msg.note) })
 	case got.err != nil:
 		m.setErr(got.err)
 		return m.reload()

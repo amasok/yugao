@@ -1182,6 +1182,9 @@ func (m *Model) overviewOutbox(w int) []string {
 	case m.stuck() && m.merging() && ov.State == "closed":
 		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
 	case m.stuck() && layers:
+		if s := unaskedWarning(l, ov.Outbox[0].Unasked); s != "" {
+			out = append(out, warnLines(wrap(s, "   ", w))...)
+		}
 		out = append(out, stWarn.Render(cut(tOutboxStuckLayers.In(l), w)))
 	case m.stuck() && m.sendLeft():
 		out = append(out, stWarn.Render(cut(tOutboxLeft.In(l), w)))
