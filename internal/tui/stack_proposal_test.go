@@ -186,6 +186,9 @@ func TestPublishLayersProposedNone(t *testing.T) {
 		s := screenOf(m)
 		t.Logf("%d wide:\n%s", w, s)
 		hasAllOf(t, s, "[ ] GitHub の stack にする (#364 と合わせて 3 枚)", "外すと、base でつなぐだけになります", "agent の案: stack にしない")
+		if pubOf(m).choices().hadStack {
+			t.Error("what the proposal chose is kept as the user's")
+		}
 		see(m, "s")
 		if !pubOf(m).chosenStack().Stack {
 			t.Error("s does not put them in")
@@ -193,10 +196,6 @@ func TestPublishLayersProposedNone(t *testing.T) {
 		// Read again, the user's choice stays; one not made is the screen's own.
 		if k := pubOf(m).choices(); !k.hadStack || !k.stack {
 			t.Errorf("the choice kept is %+v", k)
-		}
-		see(m, "s")
-		if pubOf(m).choices().hadStack {
-			t.Error("what the proposal chose is kept as the user's")
 		}
 	}
 	rec := &layersRec{edit: func(pv *readmodel.PublishPreview) {
