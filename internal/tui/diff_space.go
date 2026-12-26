@@ -141,6 +141,9 @@ func (m *Model) toggleSpaces() tea.Cmd {
 
 // spaceCmd starts the read of what w hides on the diff on the screen, once a diff.
 func (m *Model) spaceCmd() tea.Cmd {
+	if m.dview == nil {
+		return nil // (a test's model with no diff)
+	}
 	m.spacesDue()
 	q, s := m.opt.Query, &m.dview.space
 	if q == nil || !m.spacesOn() || !onTop[*diffView](m) && !onTop[*filesView](m) {
