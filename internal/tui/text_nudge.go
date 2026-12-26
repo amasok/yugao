@@ -48,11 +48,19 @@ var (
 	tNudgeReceived   = i18n.New("もう受け取られています", "an agent has it already")
 	tNudgeStopped    = i18n.New("待つのをやめました", "stopped waiting")
 
+	// With "submit" nothing is put by itself: the user is told when the turn comes.
+	tNudgeSoonTell      = i18n.New("また待ちに来なければ %s以内に知らせます", "you are told within %s unless it waits again")
+	tNudgeCanSend       = i18n.New("%s に送れます", "it can be sent to %s")
+	tNudgeWorkingTell   = i18n.New("%s は作業中 ・ 手がすいたら知らせます", "%s is working · you are told when it is free")
+	tNudgeQueuedTell    = i18n.New("%s は前の一言をまだ受け取っていません ・ 受け取ったら知らせます", "%s has not taken the line before · you are told once it has")
+	tNudgeBlockedOnTell = i18n.New("%s が確認待ち ・ 答えて作業が終わったら知らせます", "%s waits for an answer · you are told once you answer and it is done")
+
 	// Its ends: what the user can do.
 	tNudgeDoNow    = i18n.New("gn 今すぐ", "gn now")
 	tNudgeDoNowEnd = i18n.New("gn 今すぐ・やめる", "gn now or stop")
 	tNudgeDo       = i18n.New("gn", "gn")
 	tNudgeDoPaste  = i18n.New("gn で貼る", "gn pastes it")
+	tNudgeDoSend   = i18n.New("gn で送る", "gn sends it")
 	tNudgeDoPick   = i18n.New("gn で選ぶ", "gn to choose")
 	tNudgeDoRepick = i18n.New("gn で選び直す", "gn to choose again")
 	tNudgeDoCheck  = i18n.New("gn で確かめる", "gn to check")
@@ -82,6 +90,7 @@ var (
 	tNudgeRowSent   = i18n.New("送りました (%s)", "sent %s")
 	tNudgeRowOpen   = i18n.New("。まだ受け取られていません", "; not taken yet")
 	tNudgeRowWait   = i18n.New("手がすいたら貼ります (あと %s)", "pasted when it is free (%s left)")
+	tNudgeRowTell   = i18n.New("手がすいたら知らせます (あと %s)", "you are told when it is free (%s left)")
 
 	// Where a screen is, and how its agent is.
 	tNudgeInTab     = i18n.New("同じタブ", "this tab")
@@ -105,11 +114,14 @@ var (
 	tNudgeNothing   = i18n.New("渡したものがありません。s で渡します", "nothing is handed over; s hands it over")
 	tNudgeWaitLeft  = i18n.New("手がすいたら自動で貼ります (あと %s)", "pasted by itself when it is free (%s left)")
 	tNudgeWaitStop  = i18n.New("途中で確認待ちになったら、答えて作業が終わるまで貼りません", "if it comes to wait for an answer, not until you answer and it is done")
+	tNudgeTellLeft  = i18n.New("手がすいたら知らせます。自動では送りません (あと %s)", "you are told when it is free; nothing is sent by itself (%s left)")
+	tNudgeTellStop  = i18n.New("途中で確認待ちになったら、答えて作業が終わってから知らせます", "if it comes to wait for an answer, once you answer and it is done")
 	tNudgeUnsure1   = i18n.New("確認待ちかどうか分かりません。確認の画面なら、この文字が答えになります", "not known whether it waits for an answer: a dialog would take this text as its answer")
 	tNudgeUnsure2   = i18n.New("入力欄が出ているのを見てから y を押してください。Enter は押しません", "press y once you see its input box; Enter is not pressed")
 	tNudgeReading   = i18n.New("様子を読んでいます…", "reading how it is…")
 	tNudgePutting   = i18n.New("貼っています…", "pasting…")
 	tNudgeLow       = i18n.New("画面が低くて全部は出せません。高くすると y で貼れます", "the screen is too low to show it all; make it taller and y pastes")
+	tNudgeLowSend   = i18n.New("画面が低くて全部は出せません。高くすると y で送れます", "the screen is too low to show it all; make it taller and y sends")
 	tNudgeBefore    = i18n.New("前の画面 (%s) に貼った文は残っています", "the line pasted on the screen before (%s) is still there")
 
 	tNudgeKeyYes    = i18n.New("y 貼る", "y paste")
@@ -126,6 +138,7 @@ var (
 	// The window to choose.
 	tNudgePickTitle  = i18n.New("貼る先を選ぶ ・ この変更 (%s) だけで使います", "choose where to paste · for this change (%s) only")
 	tNudgePickOut    = i18n.New("yugao が %s の外で動いているので、1 人でも選びます。次からは自動で貼ります", "yugao runs outside %s, so you choose even one; from then on it pastes by itself")
+	tNudgePickOutBy  = i18n.New("yugao が %s の外で動いているので、1 人でも選びます。次からは選んだ相手に gn で送れます", "yugao runs outside %s, so you choose even one; from then on gn sends to the one chosen")
 	tNudgePickGone   = i18n.New("選んであった %s は、もう同じエージェントではありません", "%s, chosen before, is not the same agent any more")
 	tNudgeHeadTab    = i18n.New("このタブ", "this tab")
 	tNudgeHeadWs     = i18n.New("この workspace のほかのタブ", "other tabs of this workspace")

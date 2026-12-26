@@ -72,13 +72,14 @@ func TestNudgeReachesTheAgent(t *testing.T) {
 	for name, tc := range map[string]struct {
 		mode  string
 		alone bool
-		put   []string // the words before the screen's id
-		why   app.NudgeWhy
+		put   []string     // the words before the screen's id, by itself or by the user's y
+		why   app.NudgeWhy // NudgeByHand: nothing before y
 	}{
-		"paste":          {"paste", true, []string{"pane", "send-text"}, app.NudgePasted},
-		"submit":         {"submit", true, []string{"agent", "prompt"}, app.NudgeSent},
-		"by hand only":   {"paste", false, nil, app.NudgeByHand},
-		"as it is built": {"submit", app.NudgeAlone, []string{"agent", "prompt"}, app.NudgeSent},
+		"paste":                  {"paste", true, []string{"pane", "send-text"}, app.NudgePasted},
+		"submit":                 {"submit", true, []string{"agent", "prompt"}, app.NudgeByHand},
+		"by hand only":           {"paste", false, []string{"pane", "send-text"}, app.NudgeByHand},
+		"as it is built, paste":  {"paste", app.NudgeAlone, []string{"pane", "send-text"}, app.NudgePasted},
+		"as it is built, submit": {"submit", app.NudgeAlone, []string{"agent", "prompt"}, app.NudgeByHand},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -105,21 +106,24 @@ func TestNudgeReachesTheAgent(t *testing.T) {
 			if len(news) != 1 || news[0].Why != tc.why || news[0].Pane.ID.String() != "w1:p2" {
 				t.Fatalf("news = %+v", news)
 			}
-			var put [][]string
-			for _, call := range herdr.Calls() {
-				if len(call.Args) == 4 && (call.Args[1] == "send-text" || call.Args[1] == "prompt") {
-					put = append(put, call.Args)
+			puts := func() (put [][]string) {
+				for _, call := range herdr.Calls() {
+					if len(call.Args) == 4 && (call.Args[1] == "send-text" || call.Args[1] == "prompt") {
+						put = append(put, call.Args)
+					}
+					if !slices.Contains(call.Env, "HERDR_SOCKET_PATH="+herdrSocket) {
+						t.Errorf("%q was run on another server: %q", call.Args, call.Env)
+					}
 				}
-				if !slices.Contains(call.Env, "HERDR_SOCKET_PATH="+herdrSocket) {
-					t.Errorf("%q was run on another server: %q", call.Args, call.Env)
-				}
+				return put
 			}
-			if tc.put == nil {
-				if len(put) != 0 {
-					t.Errorf("put %q", put)
+			if tc.why == app.NudgeByHand {
+				if got := puts(); len(got) != 0 {
+					t.Fatalf("put with no y: %q", got)
 				}
-				return
+				desk.Paste(ctx, desk.View(ctx, ask), s.Query.NudgeLook) // (gn, y)
 			}
+			put := puts()
 			line := "レビューの指摘を yugao の wait_for_review で受け取って対応して: 変更 " + string(c.ID)
 			if tc.mode == "paste" {
 				line += " "

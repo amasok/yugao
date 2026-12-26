@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Telling an agent in its terminal (nudge.go, nudge_view.go; #433). The desk is app's own; the
@@ -443,6 +444,96 @@ func TestNudgeWaits(t *testing.T) {
 	}
 	if len(f.term.put()) != 1 {
 		t.Errorf("put by itself after y: %q", f.term.put())
+	}
+}
+
+func nudgeSubmit(o *app.NudgeDeskOptions) { o.Enter = true }
+
+// With "submit" nothing is sent by itself, and no line says it will be: the user is told when
+// the turn comes, and gn, y sends it once.
+func TestNudgeSubmitByHand(t *testing.T) {
+	t.Parallel()
+	free := func(f *nudgeFix) { f.term.edit("w3:p1", func(p *app.Pane) { p.Status = app.PaneIdle }) }
+	busy := agentPane("w3:p1", "w3:t1", "")
+	busy.Status = app.PaneWorking
+
+	f := newNudgeFix(t, i18n.Ja, 120, nudgeSubmit, busy)
+	pumpKeys(f.m, "s", "y")
+	f.look(0)
+	f.wantStatus(t, "エージェントに渡しました ・ claude (w3:p1) は作業中 ・ 手がすいたら知らせます ・ gn 今すぐ・やめる")
+	if row := f.m.nudgeRow(130); !strings.Contains(row, "手がすいたら知らせます (あと ") {
+		t.Errorf("the agent tab's row = %q", row)
+	}
+	f.gn()
+	wantOnScreen(t, screenOf(f.m), "手がすいたら知らせます。自動では送りません (あと ", "途中で確認待ちになったら、答えて作業が終わってから知らせます",
+		"y 貼って Enter を押す", "n 待つのをやめる")
+	pumpKeys(f.m, "esc")
+	free(f)
+	for range 30 {
+		f.look(time.Second)
+	}
+	f.wantStatus(t, "エージェントに渡しました ・ claude (w3:p1) に送れます ・ gn で送る")
+	if row := f.m.nudgeRow(130); !strings.HasSuffix(row, "claude (w3:p1) に送れます") {
+		t.Errorf("the agent tab's row = %q", row)
+	}
+	if len(f.term.put()) != 0 {
+		t.Fatalf("sent by itself: %q", f.term.put())
+	}
+	f.gn()
+	pumpKeys(f.m, "y")
+	f.look(time.Hour)
+	if got := f.term.put(); len(got) != 1 || !strings.HasPrefix(got[0], "w3:p1 submit ") {
+		t.Errorf("after gn, y: %q", got)
+	}
+	f.wantStatus(t, "claude (w3:p1) に一言を送りました")
+
+	f = newNudgeFix(t, i18n.Ja, 80, nudgeSubmit, busy)
+	pumpKeys(f.m, "s", "y")
+	f.look(0)
+	f.gn()
+	pumpKeys(f.m, "n")
+	f.wantStatus(t, "待つのをやめました ・ gn で送る")
+
+	// Outside the terminal the one chosen is not sent to by itself either.
+	f = newNudgeFix(t, i18n.Ja, 120, func(o *app.NudgeDeskOptions) { nudgeSubmit(o); o.Self = app.NudgeSelf{} }, agentPane("w3:p1", "w3:t1", ""))
+	f.gn()
+	wantOnScreen(t, screenOf(f.m), "次からは選んだ相手に gn で送れます")
+}
+
+// Every line of "submit" says what happens then, with what the user can do kept at the end
+// at 60 and 80 cells.
+func TestNudgeSubmitWords(t *testing.T) {
+	t.Parallel()
+	p := app.NudgePane{Agent: "claude"}
+	for _, r := range []string{"w3:p1", "block:01a2afed-985d-7900-93f7-44a834981f3c"} {
+		p.ID = termsafe.TextOf(r)
+		for _, tc := range []struct {
+			why  app.NudgeWhy
+			done bool
+			tail i18n.Text
+		}{
+			{app.NudgeSoon, false, tNudgeDoNow},
+			{app.NudgeByHand, true, tNudgeDoSend},
+			{app.NudgeWorking, false, tNudgeDoNowEnd},
+			{app.NudgeQueued, false, tNudgeDoNowEnd},
+			{app.NudgeBlocked, false, tNudgeDoNow},
+			{app.NudgeFocused, true, tNudgeDoSend},
+		} {
+			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+				f := newNudgeFix(t, l, 80, nudgeSubmit)
+				x := app.NudgeNews{Ask: app.NudgeAsk{Kind: app.NudgeHandOff, Change: nudgeTestID}, Why: tc.why, Done: tc.done, Pane: p}
+				said := f.n.line(l, x, true, false)
+				t.Logf("%s", said.whole())
+				if paste, _, _ := nudgeWords(l, x, "herdr"); tc.why != app.NudgeFocused && said.body == paste {
+					t.Errorf("%s %s: said as with paste: %q", tc.why, l, said.body)
+				}
+				for _, w := range []int{60, 80} {
+					if s := said.fit(w); cellWidth(s) > w || !strings.HasSuffix(s, tSep.In(l)+tc.tail.In(l)) {
+						t.Errorf("%s %s %d: %q has lost %q", tc.why, l, w, s, tc.tail.In(l))
+					}
+				}
+			}
+		}
 	}
 }
 

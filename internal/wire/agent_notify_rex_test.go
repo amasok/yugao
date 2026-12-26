@@ -118,8 +118,8 @@ func TestNudgeReachesTheAgentInRex(t *testing.T) {
 		why         app.NudgeWhy
 	}{
 		"paste":          {"paste", "idle", true, []string{"api", "call", "-s", rexID("block", 2), "block.event"}, app.NudgePasted},
-		"submit":         {"submit", "done", true, []string{"block", "call", "-b", rexID("block", 2), "input"}, app.NudgeSent},
-		"by hand only":   {"paste", "idle", false, nil, app.NudgeByHand},
+		"submit":         {"submit", "done", true, []string{"block", "call", "-b", rexID("block", 2), "input"}, app.NudgeByHand},
+		"by hand only":   {"paste", "idle", false, []string{"api", "call", "-s", rexID("block", 2), "block.event"}, app.NudgeByHand},
 		"no state told":  {"paste", "", true, nil, app.NudgeUnknown},
 		"it waits":       {"paste", "blocked", true, nil, app.NudgeBlocked},
 		"it works":       {"paste", "working", true, nil, app.NudgeWorking},
@@ -150,6 +150,12 @@ func TestNudgeReachesTheAgentInRex(t *testing.T) {
 			news := desk.Tick(ctx)
 			if len(news) != 1 || news[0].Why != tc.why || news[0].Pane.ID.String() != rexID("block", 2) {
 				t.Fatalf("news = %+v", news)
+			}
+			if tc.why == app.NudgeByHand {
+				if puts := rexPuts(f); len(puts) != 0 {
+					t.Fatalf("put with no y: %q", puts)
+				}
+				desk.Paste(ctx, desk.View(ctx, ask), s.Query.NudgeLook) // (gn, y)
 			}
 			for _, call := range f.Calls() {
 				if call.Args[0] != "--autostart=false" || call.Args[1] != "--server="+rexAddress {

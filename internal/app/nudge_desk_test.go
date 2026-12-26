@@ -277,8 +277,8 @@ func TestNudgeAim(t *testing.T) {
 	}
 }
 
-// NudgeAlone is true, as the user chose: whoever turns it off has to change this test, and
-// the documents (docs/agents.md, design-checked.md 2 章).
+// NudgeAlone is true, as the user chose for "paste": whoever turns it off has to change this
+// test, and the documents (docs/agents.md, design-checked.md 2 章).
 func TestNudgeAloneIsOn(t *testing.T) {
 	t.Parallel()
 	if !NudgeAlone {
@@ -286,12 +286,22 @@ func TestNudgeAloneIsOn(t *testing.T) {
 	}
 }
 
+// With "submit" the line is put by the user's y alone, once, and Enter pressed.
 func TestNudgeSubmit(t *testing.T) {
 	t.Parallel()
-	enter := func(o *NudgeDeskOptions) { o.Enter = true }
+	enter := func(o *NudgeDeskOptions) { o.Alone, o.Enter = true, true }
 	f := newDesk(t, enter, pane("w1:t1p1"))
 	f.Start(requested(), f.see)
-	f.want("news", f.tick(0), "sent w1:t1p1")
+	f.want("news", f.tick(0), "by_hand w1:t1p1")
+	f.want("later", f.tick(time.Hour), "")
+	if len(f.panes.puts) != 0 {
+		t.Fatalf("put with no y: %q", f.panes.puts)
+	}
+	shown := f.View(context.Background(), requested())
+	if n, _ := f.Paste(context.Background(), shown, f.see); !shown.Enter || n.Why != NudgeSent {
+		t.Errorf("y: %+v, shown %+v", n, shown)
+	}
+	f.want("after y", f.tick(time.Hour), "")
 	if len(f.panes.puts) != 1 || !strings.HasPrefix(f.panes.puts[0], "submit ") || !strings.HasSuffix(f.panes.puts[0], "PR 42") {
 		t.Errorf("put %q", f.panes.puts)
 	}

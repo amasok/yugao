@@ -524,10 +524,16 @@ Shows whether an agent waits for the conversation or the requests (`wait_for_req
 
 ### Telling the agent (`gn`)
 
-With `[agent] notify` set, yugao pastes a line in the input box of an agent in the terminal herdr or rex when none waits for what you handed over (`s`) or asked (`@`). How the agent is chosen and what to be careful of are in [agents.md](agents.md#pasting-a-line-to-an-agent-in-a-terminal-notify). Without the setting nothing of this section is shown.
+With `[agent] notify` set, yugao pastes a line in the input box of an agent in the terminal herdr or rex when none waits for what you handed over (`s`) or asked (`@`). With `"submit"` it pastes nothing by itself: it tells you when the turn comes, and `gn` → `y` sends the line (Enter pressed too). How the agent is chosen and what to be careful of are in [agents.md](agents.md#pasting-a-line-to-an-agent-in-a-terminal-notify). Without the setting nothing of this section is shown.
 
 ```
  handed to the agent · pasted into claude (w3:p1); press Enter on that screen
+```
+
+With `"submit"`:
+
+```
+ handed to the agent · it can be sent to claude (w3:p1) · gn sends it
 ```
 
 - What became of it is on the line at the bottom after handing over. When nothing was pasted, it says why and which key to press next. It goes on when you move to another change or to the list, where the change is named.
@@ -543,6 +549,8 @@ With `[agent] notify` set, yugao pastes a line in the input box of an agent in t
 ╰──────────────────────────────────────────────────────────────────────────────╯
  y paste now  n stop waiting  t choose another  esc close  ? all keys
 ```
+
+With `"submit"` it says "you are told when it is free; nothing is sent by itself (28 min left)", and the key is `y paste and press Enter`.
 
 - `y` pastes when all is still as shown; when something changed, nothing is pasted and what it is now is shown. When an agent has it already, the window says so and pastes nothing. While the screen is too low to show all of the window, `y` does nothing. `n` stops waiting for the agent to be free (only while it waits). `ctrl+r` reads again.
 - `t` opens the window to choose. `j`/`k` move and `enter` chooses (nothing is pasted yet). `a` shows other workspaces and screens not known to be an agent's too. None is chosen at first (but the agent that says it took the change before, if there is one). `x` forgets the one chosen.

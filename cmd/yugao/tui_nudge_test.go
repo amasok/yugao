@@ -48,6 +48,7 @@ func herdrWith(t *testing.T, e env.Env, dir string) (*fakeherdr.Fake, env.Env) {
 	f.Answer("pane process-info --pane w1:p1", front(syscall.Getpgrp()))
 	f.Answer("pane process-info --pane w1:p2", front(4242))
 	f.Answer("pane send-text", fakeherdr.Answer{})
+	f.Answer("agent prompt", ok(`{"type":"agent_prompted"}`))
 	return f, env.Map(vars)
 }
 
@@ -55,7 +56,7 @@ func herdrWith(t *testing.T, e env.Env, dir string) (*fakeherdr.Fake, env.Env) {
 func put(f *fakeherdr.Fake) []string {
 	var out []string
 	for _, c := range f.Calls() {
-		if len(c.Args) > 1 && c.Args[1] == "send-text" {
+		if len(c.Args) > 1 && (c.Args[1] == "send-text" || c.Args[1] == "prompt") {
 			out = append(out, strings.Join(c.Args, " "))
 		}
 	}
@@ -123,6 +124,43 @@ func TestNudgeEndToEnd(t *testing.T) {
 	r.stop()
 	if got := put(herdr); len(got) != 1 {
 		t.Errorf("put again: %q", got)
+	}
+}
+
+// With "submit" the line, and Enter with it, reaches herdr only once y is pressed in gn's
+// window.
+func TestNudgeSubmitEndToEnd(t *testing.T) {
+	cliInLang(t, i18n.Ja)
+	x := newE2E(t)
+	x.cli(t, "review", "start", "--title", "two を直す", "--body", "a.go の 2 行")
+	s := x.open(t, false)
+	ov, err := s.Query.Overview(context.Background(), actor.UserTUI, "feat/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Review.StartThread(context.Background(), actor.UserTUI, app.CommentInput{Change: ov.ID, Body: "直して"}); err != nil {
+		t.Fatal(err)
+	}
+	theme, herdr := nudgeTheme(t, x, "[agent]\nnotify = \"submit\"\n")
+	r := x.startTUIWith(t, s, theme)
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("P PR を出す")
+	r.key("s")
+	r.waitFor("(y/N)")
+	r.key("y")
+	r.waitFor("エージェントに渡しました ・ claude (w1:p2) に送れます ・ gn で送る")
+	if got := put(herdr); len(got) != 0 {
+		t.Fatalf("put with no y in the window: %q", got)
+	}
+	r.key("g", "n")
+	r.waitFor("y 貼って Enter を押す")
+	r.key("y")
+	r.waitFor("claude (w1:p2) に一言を送りました")
+	r.stop()
+	want := "agent prompt w1:p2 レビューの指摘を yugao の wait_for_review で受け取って対応して: 変更 " + ov.ID
+	if got := put(herdr); len(got) != 1 || got[0] != want {
+		t.Errorf("put %q, want %q", got, want)
 	}
 }
 
