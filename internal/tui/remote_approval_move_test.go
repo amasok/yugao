@@ -192,7 +192,7 @@ func TestRemoteApprovalOfListedReview(t *testing.T) {
 	c.opt.Enter = (&enterLog{}).enter
 	c.dashTo(readmodel.DashApprovals)
 	got, cmd := approve(c, "acme/tasknote#42", "cli")
-	if got.state != remoteOpened || cmd == nil || c.enterThen == nil {
+	if got.state != remoteOpened || cmd == nil || c.want.then == nil {
 		t.Fatalf("%+v, cmd %v, status %q", got, cmd != nil, c.status)
 	}
 	onSection4(t, c, mark42)
@@ -278,7 +278,7 @@ func TestRemoteApprovalHeldOnTogether(t *testing.T) {
 		m, _, _, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
 		v := sendTop(t, m)
 		picks := partPicks(v)
-		c.inner, c.innerCancel = m, func() {}
+		c.inner, c.into.cancel = m, func() {}
 		c.gen++
 		if got := give(c); got.state != remoteHeld || got.why != remoteWhyApproval {
 			t.Fatalf("%s: %+v", name, got)
@@ -531,7 +531,7 @@ func TestRemoteApprovalWaitsWrite(t *testing.T) {
 	}
 	c.regBusy = 0
 	c.Update(tea.FocusMsg{})
-	if c.peek.m != pm || pm.ctx.Err() != nil || c.inner != nil || c.opening != "" || c.start != nil || c.given.kept == nil {
+	if c.peek.m != pm || pm.ctx.Err() != nil || c.inner != nil || c.way.line != "" || c.start != nil || c.given.kept == nil {
 		t.Errorf("the write was stopped, or the place opened: kept %v", c.given.kept != nil)
 	}
 	peekPump(c, write, 0)

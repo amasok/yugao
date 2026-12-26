@@ -398,8 +398,8 @@ func TestMergeCardWaitsForTheDashboard(t *testing.T) {
 		t.Fatal("the card was taken where it is not drawn")
 	}
 	c.Update(hereMsg{msg: cleanedMsg{res: cleaned31(review.CleanupKept, "notes.md")}})
-	if !strings.Contains(c.hereNote, "notes.md") {
-		t.Errorf("the result is not said: %q", c.hereNote)
+	if !strings.Contains(c.hereNote.text, "notes.md") {
+		t.Errorf("the result is not said: %q", c.hereNote.text)
 	}
 	c.toPage(pageDash)
 	c.Update(crossWatchMsg{})

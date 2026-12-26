@@ -131,7 +131,7 @@ func TestAutoMigrateOnOpening(t *testing.T) {
 	f := newAutoFake([]string{"api", "web", "docs"}, "api", "docs")
 	var lines []string
 	var c *CrossModel
-	f.during = func(string) { lines = append(lines, c.opening) }
+	f.during = func(string) { lines = append(lines, c.way.line) }
 	c = NewCross(context.Background(), f.options())
 	pumpCross(c, c.Init())
 	if got := f.called(); got != "api,docs" {
@@ -147,8 +147,8 @@ func TestAutoMigrateOnOpening(t *testing.T) {
 	if c.status != "2 個の store を移しました (写しは各リポジトリの .git/yugao/backups/)" || c.isErr {
 		t.Errorf("status = %q (err %v)", c.status, c.isErr)
 	}
-	if c.opening != "" || c.migrating || c.auto != nil {
-		t.Errorf("still migrating: opening %q, migrating %v, auto %v", c.opening, c.migrating, c.auto)
+	if c.way.line != "" || c.way.migrating || c.auto != nil {
+		t.Errorf("still migrating: opening %q, migrating %v, auto %v", c.way.line, c.way.migrating, c.auto)
 	}
 	for _, n := range []string{"api", "docs"} {
 		if s := c.repos[n].Status; s != readmodel.CrossOK {
@@ -164,8 +164,8 @@ func TestAutoMigrateNotWithoutTheSetting(t *testing.T) {
 	opt := f.options()
 	opt.AutoMigrate = nil
 	c := f.open(t, opt)
-	if len(f.calls) != 0 || c.opening != "" || c.status != "" {
-		t.Errorf("calls %v, opening %q, status %q", f.calls, c.opening, c.status)
+	if len(f.calls) != 0 || c.way.line != "" || c.status != "" {
+		t.Errorf("calls %v, opening %q, status %q", f.calls, c.way.line, c.status)
 	}
 	if s := c.repos["api"].Status; s != readmodel.CrossOlder {
 		t.Errorf("api is read as %q", s)
@@ -227,7 +227,7 @@ func TestAutoMigrateLeavesWhatFails(t *testing.T) {
 	n := len(f.calls)
 	_, cmd := c.Update(keyMsg("ctrl+r"))
 	pumpCross(c, cmd)
-	if len(f.calls) != n || c.opening != "" {
+	if len(f.calls) != n || c.way.line != "" {
 		t.Errorf("tried again on ctrl+r: %v", f.calls[n:])
 	}
 	if !strings.Contains(crossScreen(c), whys[0]) {
@@ -289,8 +289,8 @@ func TestAutoMigrateKeysMeanwhile(t *testing.T) {
 		if _, cmd := c.Update(keyMsg("ctrl+c")); cmd != nil {
 			t.Error("ctrl+c ended the TUI before the store was migrated")
 		}
-		if !strings.Contains(c.opening, "これが終わったら終了します") {
-			t.Errorf("line after ctrl+c = %q", c.opening)
+		if !strings.Contains(c.way.line, "これが終わったら終了します") {
+			t.Errorf("line after ctrl+c = %q", c.way.line)
 		}
 	}
 	c = NewCross(context.Background(), f.options())
@@ -388,7 +388,7 @@ func TestAutoMigrateNotAfterGoingIn(t *testing.T) {
 	t.Parallel()
 	f := newAutoFake([]string{"api", "web"}, "web")
 	c := NewCross(context.Background(), f.options())
-	c.inner, c.innerCancel = diffModel(nil), func() {}
+	c.inner, c.into.cancel = diffModel(nil), func() {}
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 40}) // (a message while inside)
 	if c.auto == nil || !c.auto.skip {
 		t.Fatalf("auto = %+v, want given up for this run", c.auto)
@@ -414,8 +414,8 @@ func TestAutoMigrateWaitsForTyping(t *testing.T) {
 		t.Fatal("/ did not open the filter")
 	}
 	pumpCross(c, c.loadReg())
-	if len(f.calls) != 0 || c.opening != "" {
-		t.Fatalf("began while typing: %v, %q", f.calls, c.opening)
+	if len(f.calls) != 0 || c.way.line != "" {
+		t.Fatalf("began while typing: %v, %q", f.calls, c.way.line)
 	}
 	c.Update(keyMsg("w"))
 	if c.filter != "w" || len(f.calls) != 0 {

@@ -63,7 +63,7 @@ func TestLateAskWaitsForChoice(t *testing.T) {
 func TestLateAskWaitsForTheViewsQuestion(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
-	c.inner, c.innerCancel = New(context.Background(), Options{Poll: -1, Now: k.Now}), func() {}
+	c.inner, c.into.cancel = New(context.Background(), Options{Poll: -1, Now: k.Now}), func() {}
 	c.given.ask = &remoteAskState{text: "?", since: k.Now()}
 	k.add(time.Second)
 	giveInner(c, lateMsgs(c.inner)["settings"])
@@ -102,7 +102,7 @@ func TestColonOffersNoHelp(t *testing.T) {
 func TestRemoteKeptUnderHelpInside(t *testing.T) {
 	t.Parallel()
 	c, log, k := remoteModel(t, nil)
-	c.inner, c.innerCancel = New(context.Background(), Options{Poll: -1, Now: k.Now}), func() {}
+	c.inner, c.into.cancel = New(context.Background(), Options{Poll: -1, Now: k.Now}), func() {}
 	press2(c, "?")
 	k.add(3 * time.Second)
 	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteHeld || got.why != remoteWhyUnfinished {
@@ -266,7 +266,7 @@ func TestViewPasteUnderOthers(t *testing.T) {
 		"web keys":        func(c *CrossModel) { c.wk = &webKeys{} },
 		"keys' list":      func(c *CrossModel) { c.help = true },
 		"worktree":        func(c *CrossModel) { c.wtPick = &wtPick{} },
-		"on the way":      func(c *CrossModel) { c.opening = "…" },
+		"on the way":      func(c *CrossModel) { c.way.line = "…" },
 		"a screen inside": func(c *CrossModel) { c.inner = New(context.Background(), Options{}) },
 	} {
 		c, _, _ := remoteModel(t, nil)

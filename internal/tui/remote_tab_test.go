@@ -33,14 +33,14 @@ func TestRemoteTabOpens(t *testing.T) {
 	if got.state != remoteOpened || cmd == nil {
 		t.Fatalf("answer %+v", got)
 	}
-	if c.enterTab != tabAgent {
-		t.Errorf("the tab asked for = %v, want the agent tab", c.enterTab)
+	if c.want.tab != tabAgent {
+		t.Errorf("the tab asked for = %v, want the agent tab", c.want.tab)
 	}
 
 	// Without a tab: its overview, as before.
 	c, _, _ = remoteModel(t, nil)
 	giveTab(c, remoteChange, "", "cli")
-	if c.enterTab == tabAgent {
+	if c.want.tab == tabAgent {
 		t.Errorf("no tab opened the agent tab")
 	}
 }
@@ -62,8 +62,8 @@ func TestRemoteTabHeldAndCtrlO(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("ctrl+o: no command")
 	}
-	if c.enterTab != tabAgent {
-		t.Errorf("ctrl+o's tab = %v, want the agent tab", c.enterTab)
+	if c.want.tab != tabAgent {
+		t.Errorf("ctrl+o's tab = %v, want the agent tab", c.want.tab)
 	}
 	runAll(c, cmd)
 	if got := log.got(); len(got) != 1 || got[0] != "api" {

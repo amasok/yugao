@@ -102,10 +102,10 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 	if c.reg.Refused != "" {
 		add(stWarn.Render(" "+oneLine(termsafe.Visible(termsafe.String(c.reg.Refused)))), nil)
 	}
-	if c.regErr != "" {
-		add(stErr.Render(tCrossRegErr.F(c.lang, oneLine(termsafe.Visible(termsafe.String(c.regErr))))), nil)
+	if c.reg.err != "" {
+		add(stErr.Render(tCrossRegErr.F(c.lang, oneLine(termsafe.Visible(termsafe.String(c.reg.err))))), nil)
 	}
-	if c.regOK && c.reg.FromFolders {
+	if c.reg.ok && c.reg.FromFolders {
 		if c.reg.Unmovable.Unusable != "" {
 			add(stWarn.Render(" "+tRegFoldersUnusable.F(c.lang, oneLine(termsafe.Visible(termsafe.String(c.reg.Unmovable.Unusable))))), nil)
 		} else if len(c.reg.Repos) > 0 {
@@ -122,7 +122,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		}
 		add(stWarn.Render(" "+tRegSkipped.N(c.lang, c.reg.Skipped, c.reg.Skipped, file)), nil)
 	}
-	if !c.regOK && c.regErr == "" {
+	if !c.reg.ok && c.reg.err == "" {
 		add(tListLoading.In(c.lang), nil)
 		return items, lines
 	}
@@ -144,12 +144,12 @@ func sameRegistered(a, b app.RegisteredRepo) bool { return reflect.DeepEqual(a, 
 // repoLabels returns the cached display name per registration key, recomputing when
 // c.reg.Repos changes.
 func (c *CrossModel) repoLabels() map[string]string {
-	if c.labels != nil && slices.EqualFunc(c.labelsFor, c.reg.Repos, sameRegistered) {
-		return c.labels
+	if c.reg.labels != nil && slices.EqualFunc(c.reg.labelsFor, c.reg.Repos, sameRegistered) {
+		return c.reg.labels
 	}
-	c.labels = c.computeRepoLabels()
-	c.labelsFor = slices.Clone(c.reg.Repos)
-	return c.labels
+	c.reg.labels = c.computeRepoLabels()
+	c.reg.labelsFor = slices.Clone(c.reg.Repos)
+	return c.reg.labels
 }
 
 // computeRepoLabels computes the display name per registration key, disambiguating
@@ -431,7 +431,7 @@ func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
 		return hintJoin(c.lang, tKeySet, tKeyClearIt)
-	case !c.regOK || len(c.reg.Repos) == 0:
+	case !c.reg.ok || len(c.reg.Repos) == 0:
 		return tCrossKeysEmpty.In(c.lang)
 	}
 	return hintJoin(c.lang, tKeyOpenLarge, tReposKeyFilter, tReposKeyAdd, tReposKeyDrop, tReposKeyPlace)
@@ -463,10 +463,7 @@ func (c *CrossModel) keyLines(keys string) []string {
 // and dashKeyMsg (dash.go) take a key, none of what comes before the page's ? is open.
 func (c *CrossModel) helpReachable() bool {
 	switch {
-	case c.opening != "", c.wk != nil, c.confirm != nil, c.help,
-		c.mig != nil, c.wtPick != nil, c.planAsk != nil, c.mineAsk != nil,
-		c.place != nil, c.places != nil, c.getAsk != nil,
-		c.ghReg != nil && !c.ghReg.away, c.pick != nil, c.filtering, c.peekTyping():
+	case c.way.line != "", c.help, c.windowOpen(), c.ghReg != nil && !c.ghReg.away:
 		return false
 	case c.page == pageDash && c.dash != nil:
 		return c.dash.pick == nil && !c.dash.typing
@@ -494,8 +491,8 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 	}
 	var left string
 	switch {
-	case c.opening != "":
-		left = stWarn.Render(cut(" "+c.opening, lw))
+	case c.way.line != "":
+		left = stWarn.Render(cut(" "+c.way.line, lw))
 	case c.given.ask != nil:
 		left = stWarn.Render(cut(" "+c.given.ask.text, lw))
 	case c.confirm != nil && c.confirmNote != "":

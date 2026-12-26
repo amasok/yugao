@@ -449,7 +449,7 @@ func TestLateReadsOfTheView(t *testing.T) {
 			}
 		}},
 		{"gone in and back", func(c *CrossModel) { c.gen++ }},
-		{"inside", func(c *CrossModel) { c.inner, c.innerCancel = diffModel(nil), func() {} }},
+		{"inside", func(c *CrossModel) { c.inner, c.into.cancel = diffModel(nil), func() {} }},
 	}
 	two := readmodel.RepoWorktrees{Rows: []readmodel.WorktreeRow{wtRow("a"), wtRow("b")}}
 	for _, tc := range moves {
@@ -474,8 +474,8 @@ func TestLateReadsOfTheView(t *testing.T) {
 		f := &fakeRepoReg{fetchPath: "web"}
 		c := missingModel(f, &ran, readmodel.CrossRepo{})
 		c.opt.Cross = lateCross{peekOnly{repo: readmodel.CrossRepo{Key: "web", Name: "web", Status: readmodel.CrossNoData}}}
-		c.fetchQ, c.fetchFollow = []app.RepoGet{{GitHub: "acme/web"}}, &fetchFollow{}
-		fetched := msgsOf(c.gotGetRan(getRanMsg{g: c.fetchQ[0], ran: true}))
+		c.fetch.q, c.fetch.follow = []app.RepoGet{{GitHub: "acme/web"}}, &fetchFollow{}
+		fetched := msgsOf(c.gotGetRan(getRanMsg{g: c.fetch.q[0], ran: true}))
 		_, cmd := c.updateMsg(fetched[0])
 		tc.move(c)
 		var peek []tea.Msg

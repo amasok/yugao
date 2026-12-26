@@ -41,7 +41,7 @@ type (
 // autoLinkMine looks at the changes the last reading of the viewer's pull requests has a
 // candidate for, one repository at a time.
 func (c *CrossModel) autoLinkMine() tea.Cmd {
-	if c.opt.AutoLink == nil || c.linkBusy || c.others == nil || c.inner != nil || c.waitIn != nil || c.opening != "" ||
+	if c.opt.AutoLink == nil || c.linkBusy || c.others == nil || c.inner != nil || c.way.on() ||
 		c.auto != nil && c.auto.running {
 		return nil
 	}

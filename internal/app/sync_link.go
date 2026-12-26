@@ -119,7 +119,7 @@ func (s *Sync) FindLink(ctx context.Context, by actor.Actor, changeRef string) (
 	out = LinkChoices{ChangeID: id, Repo: m.Repo(), Head: c.HeadBranch, Base: c.BaseBranch, LocalOID: s.branchOID(ctx, c.HeadBranch),
 		Published: c.State == review.StatePublished, Complete: heads.Complete}
 	for _, read := range heads.PRs {
-		f := autoFacts{review.AutoLinkFacts{Target: target, Heads: heads, Read: read, LocalOID: out.LocalOID}}
+		f := autoFacts{AutoLinkFacts: review.AutoLinkFacts{Target: target, Heads: heads, Read: read, LocalOID: out.LocalOID}}
 		f.setStore(st)
 		if err := s.store.View(ctx, func(tx ReadTx) error { return f.setElsewhere(tx) }); err != nil {
 			return LinkChoices{}, err

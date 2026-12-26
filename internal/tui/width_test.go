@@ -151,8 +151,8 @@ func TestEnglishCrossScreens(t *testing.T) {
 	})
 	t.Cleanup(c.Close)
 	c.width, c.height = 80, 24
-	c.regOK = true
-	c.reg = app.Registration{Repos: []app.RegisteredRepo{{Key: "/work/web", Name: "web", GitHub: "acme/web", Path: "/work/web"}}}
+	c.reg.ok = true
+	c.reg.Registration = app.Registration{Repos: []app.RegisteredRepo{{Key: "/work/web", Name: "web", GitHub: "acme/web", Path: "/work/web"}}}
 	c.repos["/work/web"] = readmodel.CrossRepo{Key: "/work/web", Name: "web", GitHub: "acme/web", Status: readmodel.CrossNoData, ReadAt: now}
 	c.clamp()
 	englishScreen(t, "cross", crossScreen(c), 80, true)

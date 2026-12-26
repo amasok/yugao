@@ -313,7 +313,7 @@ type Model struct {
 	askFrom   *asked
 	waits     map[view]time.Time
 	failedScr *failedScreen // the screen to close once the name typed on it is done
-	outAsk    bool          // the view asks over this screen whether to go to a place given (remoteAsk)
+	outAsk    bool          // the view asks over this screen whether to go to a place given (givenPlace.ask)
 	wk        *webKeys      // the key screen of the browser's approvals (W)
 	help      bool
 	status    string
@@ -720,8 +720,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotArtifactEdit(msg)
 	case headMsg:
 		return m, m.gotHead(msg)
-	case plannedStartedMsg:
-		return m, m.gotPlannedStarted(msg)
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case marksMsg:
@@ -737,10 +735,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotSpaces(msg)
 	case gitMsg:
 		return m, m.gotGit(msg)
-	case cleanedMsg:
-		return m, m.gotCleaned(msg)
-	case cleanTickMsg:
-		return m, tea.Batch(m.clean(), m.cleanTick())
 	case fixDiffMsg:
 		return m, m.gotFixDiff(msg)
 	case originMsg:

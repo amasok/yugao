@@ -23,7 +23,7 @@ func userRow(repo, id string) readmodel.CrossRow {
 }
 
 // goingOpts are options whose way into a repository fails, so that a try is seen on
-// c.opening (the keys' commands are not run by rpress).
+// c.way.line (the keys' commands are not run by rpress).
 func goingOpts() CrossOptions {
 	opt := reposOpts()
 	opt.Enter = func(context.Context, string, bool, int) (Options, func() error, error) {
@@ -154,11 +154,11 @@ func TestCrossReposAttackFoldBoundary(t *testing.T) {
 		t.Errorf("cursor after unfolding: %q", k)
 	}
 	rpress(c, "enter")
-	if c.page != pageRepos || c.opening == "" {
-		t.Errorf("second enter did not go into the repository: page %v opening %q", c.page, c.opening)
+	if c.page != pageRepos || c.way.line == "" {
+		t.Errorf("second enter did not go into the repository: page %v opening %q", c.page, c.way.line)
 	}
-	if k := cursorKey(t, c); !strings.Contains(c.opening, k[2:]) {
-		t.Errorf("went into %q, the cursor was on %q", c.opening, k)
+	if k := cursorKey(t, c); !strings.Contains(c.way.line, k[2:]) {
+		t.Errorf("went into %q, the cursor was on %q", c.way.line, k)
 	}
 }
 
@@ -203,8 +203,8 @@ func TestCrossReposAttackFilterFindsFolded(t *testing.T) {
 		t.Errorf("upper-case filter: %s", got)
 	}
 	rpress(c, "enter", "enter")
-	if c.page != pageRepos || !strings.Contains(c.opening, "a7") {
-		t.Errorf("page %v opening %q, want going into a7", c.page, c.opening)
+	if c.page != pageRepos || !strings.Contains(c.way.line, "a7") {
+		t.Errorf("page %v opening %q, want going into a7", c.page, c.way.line)
 	}
 	// owner/name is looked at too.
 	c = reposModel(t, reposOpts(), 100, 30, regOf("a1", "a2", "a3", "a4", "a5", "a6", "a7"), nil)
@@ -300,8 +300,8 @@ func TestCrossReposAttackEmpty(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 80, 24, nil, nil)
 	rpress(c, "enter", "x", "p", "j", "k", "G", "home", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b", "z", "r", "u", "/", "a", "enter", "esc", "?", "esc")
-	if c.page != pageRepos || c.opening != "" || c.confirm != nil {
-		t.Errorf("page %v opening %q", c.page, c.opening)
+	if c.page != pageRepos || c.way.line != "" || c.confirm != nil {
+		t.Errorf("page %v opening %q", c.page, c.way.line)
 	}
 	// Back on the dashboard with nothing registered: it says how to register, and its keys
 	// act on nothing.
@@ -313,8 +313,8 @@ func TestCrossReposAttackEmpty(t *testing.T) {
 		t.Errorf("no word on how to register:\n%s", s)
 	}
 	rpress(c, "enter", "j", "k", "G", "home", "ctrl+d", "ctrl+u", "1", "2", "3", "h", "l", "s", "p", "a", "z", "?", "esc")
-	if c.page != pageDash || c.opening != "" || c.inner != nil {
-		t.Errorf("page %v opening %q", c.page, c.opening)
+	if c.page != pageDash || c.way.line != "" || c.inner != nil {
+		t.Errorf("page %v opening %q", c.page, c.way.line)
 	}
 }
 

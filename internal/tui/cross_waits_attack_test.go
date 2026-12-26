@@ -225,11 +225,11 @@ func TestWaitsRandomKeys(t *testing.T) {
 				default:
 					k := waitsFuzzKeys[rnd.IntN(len(waitsFuzzKeys))]
 					c := v.c
-					if (k == "esc" || k == "H") && c.inner == nil && c.onWaits() && c.opening == "" && c.back.at != nil &&
+					if (k == "esc" || k == "H") && c.inner == nil && c.onWaits() && c.way.line == "" && c.waits.back.at != nil &&
 						!c.help && c.confirm == nil && !c.filtering && !c.dash.typing && c.wk == nil {
-						want, name := c.back.at.change, c.back.repo
+						want, name := c.waits.back.at.change, c.waits.back.repo
 						f.press(k)
-						if c.opening != "" || c.inner != nil {
+						if c.way.line != "" || c.inner != nil {
 							f.drain()
 							if c.inner != nil && c.inner.changeID != want {
 								t.Fatalf("seed %d: back to %q of %s, want %q\nkeys %s", seed, c.inner.changeID, name, want, strings.Join(f.log, " "))

@@ -137,7 +137,7 @@ func TestAttackAutoMigrateRunsOnce(t *testing.T) {
 			pumpCross(c, cmd)
 		}
 	}
-	c.inner, c.innerCancel = diffModel(nil), func() {}
+	c.inner, c.into.cancel = diffModel(nil), func() {}
 	c.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 	c.inner = nil
 	pumpCross(c, c.loadReg())
@@ -194,8 +194,8 @@ func TestAttackAutoMigrateWaitsForWhatIsOpen(t *testing.T) {
 			c.width, c.height = 140, 40
 			open(c)
 			pumpCross(c, c.loadReg())
-			if len(f.calls) != 0 || c.opening != "" {
-				t.Fatalf("began over it: %v %q", f.calls, c.opening)
+			if len(f.calls) != 0 || c.way.line != "" {
+				t.Fatalf("began over it: %v %q", f.calls, c.way.line)
 			}
 			c.help, c.confirm, c.after.busy, c.writes = false, nil, false, 0
 			_, cmd := c.Update(tea.WindowSizeMsg{Width: 140, Height: 40})

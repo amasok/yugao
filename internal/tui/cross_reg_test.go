@@ -15,7 +15,7 @@ func TestCrossRegisteringReadsOthersAgain(t *testing.T) {
 	t.Parallel()
 	c := newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
 	t.Cleanup(c.Close)
-	c.regOK = true
+	c.reg.ok = true
 	empty := readmodel.Others{PRs: []readmodel.OtherPR{}}
 	c.others = &empty
 

@@ -424,12 +424,12 @@ func (c *CrossModel) dashFixKey(r readmodel.DashRow, s string) tea.Cmd {
 			c.setStatus(tDashReqNoRow.In(c.lang))
 			return nil
 		}
-		c.enterThen = func(m *Model) tea.Cmd { return m.openAskFix() }
+		c.want.then = func(m *Model) tea.Cmd { return m.openAskFix() }
 		sel := c.dash.sel[c.dash.sec]
 		cmd := c.dashEnterOn(under, tabOverview)
 		c.dash.sel[c.dash.sec] = sel
 		if cmd == nil {
-			c.enterThen = nil
+			c.want.then = nil
 		}
 		return cmd
 	}
@@ -492,7 +492,7 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 	}
 	thread, lang := r.Result.Thread, c.lang
 	if thread != "" {
-		c.enterThen = func(m *Model) tea.Cmd {
+		c.want.then = func(m *Model) tea.Cmd {
 			if m.findThread(thread) == nil {
 				m.setStatus(tDashResNoThread.In(lang))
 				return nil
@@ -503,7 +503,7 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 	cmd := c.dashEnterOn(under, tabComments)
 	c.dash.sel[c.dash.sec] = r.ID()
 	if cmd == nil {
-		c.enterThen = nil
+		c.want.then = nil
 	}
 	return cmd
 }
@@ -527,8 +527,8 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	case !dashSendable(under):
 		return nil
 	}
-	c.enterBand, c.enterHome = band, true
-	c.enterThen = func(m *Model) tea.Cmd {
+	c.want.band, c.want.home = band, true
+	c.want.then = func(m *Model) tea.Cmd {
 		m.remoteConfirm = band
 		cmd := m.oview.key(m, "S")
 		if cmd == nil {
@@ -540,7 +540,7 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	cmd := c.dashEnterOn(under, tabOverview)
 	c.dash.sel[c.dash.sec] = sel
 	if cmd == nil {
-		c.enterThen, c.enterHome = nil, false
+		c.want.then, c.want.home = nil, false
 	}
 	return cmd
 }

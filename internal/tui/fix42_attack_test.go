@@ -92,7 +92,7 @@ func newRegCross(t *testing.T) *CrossModel {
 	t.Helper()
 	c := newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
 	t.Cleanup(c.Close)
-	c.regOK = true
+	c.reg.ok = true
 	empty := readmodel.Others{PRs: []readmodel.OtherPR{}}
 	c.others = &empty
 	return c
@@ -118,7 +118,7 @@ func TestAttackRegistrationChangeKinds(t *testing.T) {
 		{"swapped", reg(api), reg(app.RegisteredRepo{Name: "web", GitHub: "acme/web"}), true},
 	} {
 		c := newRegCross(t)
-		c.reg = tc.from
+		c.reg.Registration = tc.from
 		giveView(c, regRead{reg: tc.to})
 		if c.othBusy != tc.wantRead {
 			t.Errorf("%s: read = %v, want %v", tc.name, c.othBusy, tc.wantRead)
@@ -131,14 +131,14 @@ func TestAttackRegistrationNoReadWhenOff(t *testing.T) {
 	t.Parallel()
 	api := reg(app.RegisteredRepo{Name: "api", GitHub: "acme/api"})
 	c := newRegCross(t)
-	c.regOK = false
+	c.reg.ok = false
 	giveView(c, regRead{reg: api})
 	if c.othBusy {
 		t.Error("the first registration read the others")
 	}
 	c = newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: -1})
 	t.Cleanup(c.Close)
-	c.regOK = true
+	c.reg.ok = true
 	giveView(c, regRead{reg: api})
 	if c.othBusy {
 		t.Error("a view with no automatic reading read the others")

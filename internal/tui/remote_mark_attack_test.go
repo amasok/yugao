@@ -25,7 +25,7 @@ func innerInput(t *testing.T, action string) (*CrossModel, *enterLog, *remoteClo
 	c, log, k := remoteModel(t, nil)
 	m, edits := keysInput(t, i18n.Ja, map[string][]string{action: {"ctrl+o"}})
 	c.inner = m
-	c.innerCancel = func() {}
+	c.into.cancel = func() {}
 	c.gen++
 	return c, log, k, m, edits
 }
@@ -107,7 +107,7 @@ func TestRemoteAttackCtrlOInInputPlain(t *testing.T) {
 	t.Parallel()
 	c, log, k := remoteModel(t, nil)
 	m, _ := keysInput(t, i18n.Ja, map[string][]string{settings.InputSave: {"ctrl+x"}})
-	c.inner, c.innerCancel = m, func() {}
+	c.inner, c.into.cancel = m, func() {}
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")

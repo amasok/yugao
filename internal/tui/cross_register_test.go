@@ -94,7 +94,7 @@ func regModel(f *fakeRepoReg, ran *[]string, runErr error) *CrossModel {
 			return func() tea.Msg { return done(true, runErr) }
 		}})
 
-	c.regOK = true
+	c.reg.ok = true
 	return c
 }
 
@@ -258,8 +258,8 @@ func TestRegisterMissingYFetches(t *testing.T) {
 	if len(f.written) != 1 || len(ran) != 1 || ran[0] != "acme/web" {
 		t.Fatalf("y: written %v ran %v", f.written, ran)
 	}
-	if !strings.Contains(c.status, "acme/web を取ってきました") || c.opening != "" {
-		t.Fatalf("status %q opening %q", c.status, c.opening)
+	if !strings.Contains(c.status, "acme/web を取ってきました") || c.way.line != "" {
+		t.Fatalf("status %q opening %q", c.status, c.way.line)
 	}
 }
 
@@ -457,7 +457,7 @@ func TestCrossMissingRowFetchesThenAsksNoData(t *testing.T) {
 		t.Fatalf("no confirmation of the data after fetching: %+v (status %q)", c.confirm, c.status)
 	}
 	c.Update(keyMsg("n"))
-	if c.inner != nil || c.opening != "" {
+	if c.inner != nil || c.way.line != "" {
 		t.Fatal("n went into the repository")
 	}
 }

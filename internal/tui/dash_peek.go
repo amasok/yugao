@@ -80,7 +80,7 @@ func (p *dashPeek) ticket() peekTicket { return peekTicket(p.gen) }
 // request, which shows its peekStat), of a change in a store that can be opened.
 func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	d := c.dash
-	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || d.pick != nil {
+	if d == nil || c.page != pageDash || c.inner != nil || c.way.line != "" || d.pick != nil {
 		return readmodel.DashRow{}, false
 	}
 	rows := c.dashRows()
@@ -429,7 +429,7 @@ func (c *CrossModel) dashOpenProposal(r readmodel.DashRow, p readmodel.DraftItem
 		c.setStatus(tDashReqNoRow.In(c.lang))
 		return nil
 	}
-	c.enterThen = func(m *Model) tea.Cmd {
+	c.want.then = func(m *Model) tea.Cmd {
 		t, ok := topAs[*tabsView](m)
 		if !ok {
 			return nil
@@ -453,7 +453,7 @@ func (c *CrossModel) dashOpenProposal(r readmodel.DashRow, p readmodel.DraftItem
 	cmd := c.dashEnterOn(under, tabAgent)
 	c.dash.sel[c.dash.sec] = r.ID()
 	if cmd == nil {
-		c.enterThen = nil
+		c.want.then = nil
 	}
 	return cmd
 }

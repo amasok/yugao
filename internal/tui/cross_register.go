@@ -135,6 +135,7 @@ type getPlan struct {
 	// row: the enter on a registered row (no r; nothing more is registered).
 	row    bool
 	follow *fetchFollow
+	unmov  error // what would be left of folders.toml (withLeave), set as it is asked (askGet)
 	leave  bool
 }
 
@@ -158,6 +159,14 @@ type fetchFollow struct {
 	pr     int
 	label  string
 	expect string
+}
+
+// fetchRun is ghq get run for one repository after another: from startFetch till the last is
+// here or one failed (endFetch), and then cleared as a whole.
+type fetchRun struct {
+	q      []app.RepoGet // those to run, the one running first (none: no fetch runs)
+	follow *fetchFollow  // what is done once all are here (nil: nothing)
+	done   []string      // those here already, as shown
 }
 
 // placePick is the choice of one of the places a repository was found in (design-tui.md
@@ -560,13 +569,13 @@ func (c *CrossModel) gotRegWritten(got regWrittenMsg) tea.Cmd {
 
 // askGet shows the confirmation before ghq get (design-github.md 3 章).
 func (c *CrossModel) askGet(p *getPlan, unmov error) {
+	p.unmov = unmov
 	c.getAsk = p
-	c.getUnmov = unmov
 }
 
 // getKey is a key on the confirmation before ghq get.
 func (c *CrossModel) getKey(s string) tea.Cmd {
-	p, unmov := c.getAsk, c.getUnmov
+	p := c.getAsk
 	switch s {
 	case "y", "Y":
 		for _, r := range p.rows {
@@ -579,7 +588,7 @@ func (c *CrossModel) getKey(s string) tea.Cmd {
 				return nil
 			}
 		}
-		c.getAsk, c.getUnmov = nil, nil
+		c.getAsk = nil
 		var big []app.RepoGet
 		for _, r := range p.rows {
 			if r.fetch && r.plan.BigConfirmation {
@@ -594,7 +603,7 @@ func (c *CrossModel) getKey(s string) tea.Cmd {
 				}
 				return c.startFetch(gets, p.follow)
 			}
-			return c.withLeave(unmov, func(leave bool) tea.Cmd {
+			return c.withLeave(p.unmov, func(leave bool) tea.Cmd {
 				p.leave = leave
 				return c.writeRegister(p, true)
 			})
@@ -603,13 +612,13 @@ func (c *CrossModel) getKey(s string) tea.Cmd {
 		if p.row {
 			return nil
 		}
-		c.getAsk, c.getUnmov = nil, nil
-		return c.withLeave(unmov, func(leave bool) tea.Cmd {
+		c.getAsk = nil
+		return c.withLeave(p.unmov, func(leave bool) tea.Cmd {
 			p.leave = leave
 			return c.writeRegister(p, false)
 		})
 	case "n", "N", "esc", "q":
-		c.getAsk, c.getUnmov = nil, nil
+		c.getAsk = nil
 		c.cancelRegister()
 	}
 	return nil
@@ -640,18 +649,18 @@ func (c *CrossModel) startFetch(gets []app.RepoGet, follow *fetchFollow) tea.Cmd
 		c.status, c.isErr = tGetNoRun.In(c.lang), true
 		return c.loadReg()
 	}
-	c.fetchQ, c.fetchFollow, c.fetchDone = gets, follow, nil
+	c.fetch = fetchRun{q: gets, follow: follow}
 	return c.runNextGet()
 }
 
 func (c *CrossModel) runNextGet() tea.Cmd {
-	g := c.fetchQ[0]
-	c.opening = tGetRunning.F(c.lang, termsafe.Visible(g.GitHub))
+	g := c.fetch.q[0]
+	c.way.line = tGetRunning.F(c.lang, termsafe.Visible(g.GitHub))
 	return c.opt.RunGet(c.ctx, g, func(ran bool, err error) tea.Msg { return getRanMsg{g: g, ran: ran, err: err} })
 }
 
 func (c *CrossModel) gotGetRan(msg getRanMsg) tea.Cmd {
-	if len(c.fetchQ) == 0 {
+	if len(c.fetch.q) == 0 {
 		return nil
 	}
 	if !msg.ran {
@@ -665,18 +674,18 @@ func (c *CrossModel) gotGetRan(msg getRanMsg) tea.Cmd {
 }
 
 func (c *CrossModel) gotFetched(msg fetchedMsg) tea.Cmd {
-	if len(c.fetchQ) == 0 {
+	if len(c.fetch.q) == 0 {
 		return nil
 	}
 	if msg.err != nil {
 		return c.endFetch(msg.err)
 	}
-	c.fetchQ = c.fetchQ[1:]
-	c.fetchDone = append(c.fetchDone, termsafe.Visible(msg.g.GitHub))
-	if len(c.fetchQ) > 0 {
+	c.fetch.q = c.fetch.q[1:]
+	c.fetch.done = append(c.fetch.done, termsafe.Visible(msg.g.GitHub))
+	if len(c.fetch.q) > 0 {
 		return c.runNextGet()
 	}
-	follow := c.fetchFollow
+	follow := c.fetch.follow
 	cmd := c.endFetch(nil)
 	if follow != nil {
 		spot, at, key, ctx, cross := c.spot(), c.ticket(), msg.path, c.bg, c.opt.Cross
@@ -690,9 +699,9 @@ func (c *CrossModel) gotFetched(msg fetchedMsg) tea.Cmd {
 // endFetch ends the fetch (err: why it stopped), leaves the registration screen and reads
 // everything again.
 func (c *CrossModel) endFetch(err error) tea.Cmd {
-	c.opening = ""
-	done := c.fetchDone
-	c.fetchQ, c.fetchFollow, c.fetchDone = nil, nil, nil
+	c.way.line = ""
+	done := c.fetch.done
+	c.fetch = fetchRun{}
 	c.closeRegister()
 	var ge *app.GetFailedError
 	switch {

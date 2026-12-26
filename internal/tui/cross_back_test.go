@@ -80,7 +80,7 @@ func TestCrossBackFromOverviewWhileSending(t *testing.T) {
 	c.inner.sending = true
 	for _, k := range []string{"esc", "q"} {
 		crossPress(c, k)
-		if c.inner == nil || c.leaving {
+		if c.inner == nil || c.into.leaving {
 			t.Fatalf("%s went back while sending", k)
 		}
 	}
@@ -90,8 +90,8 @@ func TestCrossBackFromOverviewWhileSending(t *testing.T) {
 	c.inner.sending = false
 	c.inner.inflight++
 	crossPress(c, "esc")
-	if c.inner == nil || !c.leaving {
-		t.Fatalf("esc did not wait for the write: inner %v leaving %v", c.inner, c.leaving)
+	if c.inner == nil || !c.into.leaving {
+		t.Fatalf("esc did not wait for the write: inner %v leaving %v", c.inner, c.into.leaving)
 	}
 	c.inner.inflight--
 	c.forward(nil)

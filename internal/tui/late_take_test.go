@@ -59,7 +59,7 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 	}{
 		{name: "regMsg", set: func(c *CrossModel) { c.regBusy = 1 },
 			msg:   func(at crossTicket) tea.Msg { return late.Of(at, regRead{err: err}) },
-			took:  func(c *CrossModel) bool { return strings.Contains(c.regErr, word) },
+			took:  func(c *CrossModel) bool { return strings.Contains(c.reg.err, word) },
 			after: func(c *CrossModel) bool { return c.regBusy == 0 }},
 		{name: "peekMsg", set: func(c *CrossModel) { c.peeking["api"] = true },
 			msg:   peekOf{name: "api", repo: readmodel.CrossRepo{Status: readmodel.CrossMissing}}.at,
@@ -94,13 +94,13 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 			},
 			took:  said,
 			after: func(c *CrossModel) bool { return c.ghReg == nil }},
-		{name: "enteredMsg", set: func(c *CrossModel) { c.opening, closed = "api", 0 },
+		{name: "enteredMsg", set: func(c *CrossModel) { c.way.line, closed = "api", 0 },
 			msg: func(at crossTicket) tea.Msg {
 				return late.Of(at, enteredRepo{req: enterReq{name: "web"}, close: func() error { closed++; return nil }})
 			},
 			// Not taken, its store is closed at once.
 			took:  func(*CrossModel) bool { return closed == 0 },
-			after: func(c *CrossModel) bool { return c.opening == "" }},
+			after: func(c *CrossModel) bool { return c.way.line == "" }},
 		{name: "regWrittenMsg", inside: true,
 			msg:  func(at crossTicket) tea.Msg { return regWrittenMsg{Reply: late.Of(at, regWritten{status: word})} },
 			took: said},

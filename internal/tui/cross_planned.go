@@ -116,7 +116,7 @@ func (c *CrossModel) askRepoPlace(key string) tea.Cmd {
 		c.status, c.isErr = c.reg.Refused, true
 		return nil
 	}
-	if !c.regOK {
+	if !c.reg.ok {
 		return nil
 	}
 	for _, r := range c.reg.Repos {
@@ -260,11 +260,11 @@ func (c *CrossModel) plannedTick() tea.Cmd {
 // readPlanned reads the planned branches again, when the folder has a place for them (none
 // is read, and none shown, without one). One asked for while one runs follows it.
 func (c *CrossModel) readPlanned() tea.Cmd {
-	if !c.regOK || !c.reg.HasPlanned() || c.reg.Refused != "" {
+	if !c.reg.ok || !c.reg.HasPlanned() || c.reg.Refused != "" {
 		c.planned = nil
 		return nil
 	}
-	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Cross == nil {
+	if c.inner != nil || c.way.on() || c.opt.Cross == nil {
 		return nil
 	}
 	if c.planBusy {
@@ -488,7 +488,7 @@ func (c *CrossModel) askPlace() tea.Cmd {
 		c.status, c.isErr = c.reg.Refused, true
 		return nil
 	}
-	if !c.regOK {
+	if !c.reg.ok {
 		return nil
 	}
 	if c.reg.Worktrees == "" {
@@ -617,6 +617,8 @@ func (m *Model) startPlannedOn(head, base termsafe.Text, lower []readmodel.BaseC
 		return plannedStartedMsg{head: head, lower: started, err: err, Reply: late.Of(at, id)}
 	})
 }
+
+func (msg plannedStartedMsg) apply(m *Model) tea.Cmd { return m.gotPlannedStarted(msg) }
 
 func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	var ex *app.ExistsError
