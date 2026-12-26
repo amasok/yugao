@@ -106,6 +106,29 @@ func TestNudgeAttackLateEndsAndTwoY(t *testing.T) {
 	f.wantStatus(t, "claude (w3:p1) に貼りました。その画面で Enter を押してください")
 }
 
+// A reading left by esc (t, then esc) and ending while the paste runs does not end the
+// paste's wait: the window takes no key until the paste itself has ended.
+func TestNudgeAttackStaleReadDuringPaste(t *testing.T) {
+	t.Parallel()
+	f := newNudgeFix(t, i18n.Ja, 120, nil, agentPane("w3:p1", "w3:t1", ""))
+	f.gn()
+	list := keyCmd(f.m, "t")
+	pumpKeys(f.m, "esc")
+	paste := keyCmd(f.m, "y")
+	if paste == nil {
+		t.Fatal("y did nothing")
+	}
+	f.m.Update(list())
+	v, ok := f.m.top().(*nudgeWin)
+	if !ok || !v.busy || v.ready() {
+		t.Error("the older reading ended the paste's wait")
+	}
+	navPump(f.m, paste)
+	if got := f.term.put(); len(got) != 1 {
+		t.Errorf("put %q", got)
+	}
+}
+
 // The line was put by itself while the window was open: the y that follows puts nothing, and
 // the window says the line before is not taken.
 func TestNudgeAttackAutoThenY(t *testing.T) {
