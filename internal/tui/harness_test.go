@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -86,12 +85,11 @@ func (f *fixture) options() Options {
 // screen (the renderer writes only what changed to the terminal).
 type probe struct {
 	m      *Model
-	screen *atomic.Value   // the screen without colors
-	raw    *atomic.Value   // the screen as drawn
-	cmds   *sync.WaitGroup // the commands the model returned that have not finished
-	ovRead *atomic.Int64   // when the reading of the overview shown began (Model.ovRead)
-	syncs  *atomic.Int64   // the ticks of the syncs the model runs by itself (syncTickMsg) handled
-	work   *work           // the commands that have not ended, for settle
+	screen *atomic.Value // the screen without colors
+	raw    *atomic.Value // the screen as drawn
+	ovRead *atomic.Int64 // when the reading of the overview shown began (Model.ovRead)
+	syncs  *atomic.Int64 // the ticks of the syncs the model runs by itself (syncTickMsg) handled
+	work   *work         // the commands that have not ended, for settle
 }
 
 func (p probe) Init() tea.Cmd { return p.work.keep(p.m.Init()) }
@@ -110,15 +108,7 @@ func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if _, ok := msg.(syncTickMsg); ok {
 		p.syncs.Add(1)
 	}
-	if cmd == nil {
-		return p, nil
-	}
-	cmd = p.work.keep(cmd)
-	p.cmds.Add(1)
-	return p, func() tea.Msg {
-		defer p.cmds.Done()
-		return cmd()
-	}
+	return p, p.work.keep(cmd)
 }
 
 func (p probe) View() tea.View {
@@ -141,7 +131,7 @@ func start(t *testing.T, opt Options) *run {
 	ctx, cancel := context.WithCancel(context.Background())
 	clk := newAheadClock(opt.Now)
 	opt.Now = clk.Now
-	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}, ovRead: &atomic.Int64{},
+	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, ovRead: &atomic.Int64{},
 		syncs: &atomic.Int64{}, work: newWork()}
 	// The tests that count reads of data_version (shownSoon) bound the time by it only if
 	// the TUI reads it every second, as it does by default (design.md: 1 秒ごとに見て).
@@ -150,25 +140,9 @@ func start(t *testing.T, opt Options) *run {
 	}
 	p.screen.Store("")
 	p.raw.Store("")
-	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(120, 40))
-	p.work.runs(tm)
-	r := &run{t: t, tm: tm, p: p, clk: clk}
-	// The model's background commands (sync, refresh) write under .git/yugao, so they must
-	// be over before the temporary directories are removed (cleanups run last-in first-out).
-	// Quit, cancel what they wait on, then wait for the program and for the commands.
-	t.Cleanup(func() {
-		_ = tm.Quit()
-		cancel()
-		tm.WaitFinished(t, teatest.WithFinalTimeout(slow(10*time.Second)))
-		done := make(chan struct{})
-		go func() { p.cmds.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(slow(10 * time.Second)):
-			t.Error("the model's commands did not finish after the program quit")
-		}
-	})
-	return r
+	tm := p.work.start(t, p, 120, 40)
+	t.Cleanup(func() { p.work.quit(t, tm, cancel, nil) })
+	return &run{t: t, tm: tm, p: p, clk: clk}
 }
 
 func (r *run) screen() string { return r.p.screen.Load().(string) }

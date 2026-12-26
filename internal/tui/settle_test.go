@@ -30,6 +30,7 @@ type work struct {
 	ready chan struct{} // closed once prog is known
 	prog  *tea.Program
 	ended chan struct{} // closed when the program ended
+	all   *await.Program
 
 	mu   sync.Mutex
 	last int
@@ -43,11 +44,34 @@ func newWork() *work {
 	return &work{ready: make(chan struct{}), ended: make(chan struct{}), left: map[int]string{}}
 }
 
-// runs tells w its program, once it runs.
-func (w *work) runs(tm *teatest.TestModel) {
+// start runs m, whose commands w keeps, on a terminal of width x height.
+func (w *work) start(t *testing.T, m tea.Model, width, height int) (tm *teatest.TestModel) {
+	t.Helper()
+	w.all = await.StartProgram(func() { tm = teatest.NewTestModel(t, m, teatest.WithInitialTermSize(width, height)) })
 	w.prog = tm.GetProgram()
 	close(w.ready)
 	go func() { w.prog.Wait(); close(w.ended) }()
+	return tm
+}
+
+// quit ends the program, for a test's cleanup, and comes back once all it began has ended:
+// its commands (sync, refresh, git) write under .git/yugao, so they must be over before the
+// temporary folders are removed (cleanups run last-in first-out). cancel stops what they
+// wait on; closed is run between the program's end and the wait for the commands (nil: none).
+func (w *work) quit(t *testing.T, tm *teatest.TestModel, cancel, closed func()) {
+	t.Helper()
+	go func() { _ = tm.Quit() }() // (it does not come back from a program that is stuck)
+	cancel()
+	select {
+	case <-w.ended:
+	case <-time.After(screenWait):
+		t.Errorf("the program did not end in %v", screenWait)
+		return
+	}
+	if closed != nil {
+		closed()
+	}
+	w.all.WaitGone(t, screenWait)
 }
 
 // answered reports whether msg was the marker, and answers it.
@@ -221,8 +245,7 @@ func (s stepModel) heldBack(next tea.Cmd) tea.Cmd {
 func TestSettleWaitsForEveryCommand(t *testing.T) {
 	t.Parallel()
 	s := stepModel{work: newWork(), hold: make(chan struct{}), done: &atomic.Int32{}}
-	tm := teatest.NewTestModel(t, s)
-	s.runs(tm)
+	tm := s.start(t, s, 80, 24)
 	none := func() string { return "" }
 	for range 20 {
 		s.done.Store(0)

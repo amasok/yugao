@@ -81,11 +81,11 @@ type frameRun struct {
 
 func startFrames(t *testing.T, opt Options, w, h int) *frameRun {
 	t.Helper()
-	p := frames{m: New(context.Background(), opt), mu: &sync.Mutex{}, all: &[]string{}, screen: &atomic.Value{}, work: newWork()}
+	ctx, cancel := context.WithCancel(context.Background())
+	p := frames{m: New(ctx, opt), mu: &sync.Mutex{}, all: &[]string{}, screen: &atomic.Value{}, work: newWork()}
 	p.screen.Store("")
-	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(w, h))
-	p.work.runs(tm)
-	t.Cleanup(func() { _ = tm.Quit() })
+	tm := p.work.start(t, p, w, h)
+	t.Cleanup(func() { p.work.quit(t, tm, cancel, nil) })
 	return &frameRun{t: t, tm: tm, p: p}
 }
 
