@@ -131,7 +131,18 @@ var (
 	ErrNotFound = i18n.Errorf(tNotFound)
 	// ErrChangeExists is why a second live change of the same head branch is refused.
 	ErrChangeExists = i18n.Errorf(tChangeExists)
+	// ErrBadBranch is why a branch name that is not safe to use is refused.
+	ErrBadBranch = i18n.Errorf(tBadBranch)
 )
+
+// NoBranchError is that the repository has no branch Name. A git that failed or was
+// stopped is another error: it says nothing of the branch.
+type NoBranchError struct{ Name string }
+
+func (e *NoBranchError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *NoBranchError) Localize(l i18n.Lang) string { return tNoBranch.F(l, e.Name) }
 
 // ClosedByGitHub is the closer of a change whose pull request was merged on GitHub (the
 // sync copied GitHub's state; no one's "close").

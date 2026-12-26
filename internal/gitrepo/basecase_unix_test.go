@@ -1,0 +1,51 @@
+//go:build unix
+
+package gitrepo
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
+)
+
+// failingGit is the repository at dir with a git that fails for the calls whose arguments
+// match the shell pattern.
+func failingGit(t *testing.T, dir, pattern string) *Repo {
+	t.Helper()
+	bin := t.TempDir()
+	testenv.WriteScript(t, filepath.Join(bin, "git"),
+		"#!/bin/sh\ncase \"$*\" in "+pattern+") echo 'fatal: failed' >&2; exit 128;; esac\nexec '"+filepath.Join(realGitDir(t), "git")+"' \"$@\"\n")
+	repo, err := Open(ctx, mapEnv(t, map[string]string{"PATH": bin + ":/usr/bin:/bin"}), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+// A git that fails is not taken for a branch that is not there: neither BranchOID says so,
+// nor does MergeBase read the local branch instead of the remote's.
+func TestFailedGitIsNotAMissingBranch(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	r.Git("update-ref", "refs/remotes/origin/main", r.Head())
+	head := r.Feature("work", "a.txt", "a\n")
+
+	var none *review.NoBranchError
+	if _, err := failingGit(t, r.Dir, "*rev-parse*refs/heads/work^*").BranchOID(ctx, "work"); err == nil || errors.As(err, &none) {
+		t.Errorf("BranchOID with a git that fails = %v", err)
+	}
+	if mb, err := failingGit(t, r.Dir, "*rev-parse*refs/remotes/origin/main^*").MergeBase(ctx, "origin", "main", head); err == nil {
+		t.Errorf("MergeBase read %s though the remote's branch could not be read", mb)
+	}
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.BranchOID(ctx, "nope"); !errors.As(err, &none) || none.Name != "nope" {
+		t.Errorf("BranchOID of a missing branch = %v", err)
+	}
+}
