@@ -31,6 +31,11 @@ func (e *HeadHasPRError) Localize(l i18n.Lang) string { return tHeadHasPR.F(l, e
 // is the Why of its list.
 func (p *Publish) SendTogether(ctx context.Context, by actor.Actor, changeRef, group string) (readmodel.SendTogether, error) {
 	var out readmodel.SendTogether
+	if gone, err := p.groupGone(ctx, group); err != nil {
+		return out, err
+	} else if gone {
+		group = "" // (thrown away elsewhere meanwhile: another one the change waits in comes next)
+	}
 	first, err := p.sendList(ctx, by, changeRef, review.GroupID(group))
 	if err != nil {
 		return out, err
@@ -74,6 +79,24 @@ func (p *Publish) SendTogether(ctx context.Context, by actor.Actor, changeRef, g
 	return out, nil
 }
 
+// groupGone reports whether group ("": none) is not there, or discarded.
+func (p *Publish) groupGone(ctx context.Context, group string) (bool, error) {
+	if group == "" {
+		return false, nil
+	}
+	gid, err := review.ParseGroupID(group)
+	if err != nil {
+		return false, inputErr("group", err)
+	}
+	gone := false
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		gr, ok, err := tx.Group(gid)
+		gone = !ok || gr.Discarded()
+		return err
+	})
+	return gone, err
+}
+
 // shownTogether reports whether the change of an item of state s is listed with the others.
 func shownTogether(s review.GroupItemState) bool {
 	return s != review.GroupExcluded && s != review.GroupGone
@@ -86,8 +109,8 @@ func (p *Publish) otherList(ctx context.Context, by actor.Actor, it readmodel.Gr
 		return readmodel.SendList{}, err
 	}
 	c, m, _, err := p.local().load(ctx, id)
-	if err != nil {
-		return readmodel.SendList{}, err
+	if err != nil { // (the others are listed all the same)
+		return readmodel.SendList{ChangeID: it.ChangeID, Title: termsafe.TextOf(it.ChangeID), Why: err}, ctx.Err()
 	}
 	bare := readmodel.SendList{ChangeID: it.ChangeID, Repo: termsafe.TextOf(m.Repo()), Number: c.PRNumber, Title: termsafe.TextOf(c.Title),
 		Head: termsafe.TextOf(c.HeadLabel()), Base: termsafe.TextOf(c.BaseBranch)}

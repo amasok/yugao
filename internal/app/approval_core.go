@@ -133,7 +133,14 @@ func (a approvalCore) approveItems(ctx context.Context, tx Tx, ids []review.Chan
 					items[i].Label = ""
 				}
 			}
-			marks, err := itemPlans(items, plans)
+			here, err := a.asAsked(ctx, tx, items, plans)
+			if err != nil {
+				return err
+			}
+			marks, err := itemPlans(items, here)
+			if errors.Is(err, ErrLabelSplit) {
+				return i18n.Errorf(tLabelSplitOwn, err)
+			}
 			if err != nil {
 				return err
 			}
@@ -150,6 +157,29 @@ func (a approvalCore) approveItems(ctx context.Context, tx Tx, ids []review.Chan
 		}
 	}
 	return nil
+}
+
+// asAsked are those of plans whose item of items, if any, is of the contents asked for: one
+// whose contents changed since is not in the group any more, and is not written approved.
+func (a approvalCore) asAsked(ctx context.Context, tx Tx, items []review.GroupItem, plans []groupPlan) ([]groupPlan, error) {
+	var out []groupPlan
+	for _, gp := range plans {
+		same := true
+		for _, it := range items {
+			if it.Change != gp.change || it.Kind != gp.kind || it.Excluded() || it.Approved() {
+				continue
+			}
+			c, err := tx.Change(gp.change)
+			if err != nil {
+				return nil, err
+			}
+			same = groupDigestSame(ctx, tx, a.git, c, it)
+		}
+		if same {
+			out = append(out, gp)
+		}
+	}
+	return out, nil
 }
 
 // approveOnce is what is approved at once, at one time (queueAll). ops[i] is what plans' i

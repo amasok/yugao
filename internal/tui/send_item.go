@@ -504,7 +504,10 @@ func (v *sendView) discard(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tReadingAgain.In(l))
 		return nil
 	}
-	into := v.into(m)
+	into, ok := v.into(m)
+	if !ok {
+		return nil
+	}
 	gone := func(m *Model) {
 		v.stale = true
 		if v.item != nil {

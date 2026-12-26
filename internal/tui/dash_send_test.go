@@ -96,7 +96,28 @@ func TestDashSendRows(t *testing.T) {
 	c.dash.sel[c.dash.sec] = approvalID(t, c, sendsMine)
 	crossScreen(c)
 	r := c.dashRows()[slices.IndexFunc(c.dashRows(), func(r readmodel.DashRow) bool { return r.ChangeID == sendsMine })]
-	hasLines(t, ansi.Strip(strings.Join(c.dashSendsPreview(r, 50), "\n")), "push      1", "題と本文  1  見ていない", "返信      4  見ていない 1", "解決      1")
+	hasLines(t, ansi.Strip(strings.Join(c.dashSendsPreview(r, 50), "\n")), "push", "題と本文  1  見ていない", "返信      4  見ていない 1", "解決      1")
+}
+
+// That others were asked for together with it is said of every row: of one only to merge, and
+// on a low screen, where the numbers give way to it.
+func TestDashSendTogetherMark(t *testing.T) {
+	t.Parallel()
+	c := sendsModel(t, 120, 30)
+	for _, r := range c.dashRows() {
+		r.Together = 2
+		for _, tall := range []bool{true, false} {
+			for _, w := range []int{40, 60, 80, 120} {
+				s := ansi.Strip(strings.Join(c.dashApprovalLines(r, w, reposNow, tall), "\n"))
+				if !strings.Contains(s, "まとめて 2") {
+					t.Errorf("#%d at %d, tall %v: no mark:\n%s", r.Number, w, tall, s)
+				}
+			}
+		}
+		if s := ansi.Strip(strings.Join(c.dashSendsPreview(r, 50), "\n")); !strings.Contains(s, "まとめて 2 つの PR") {
+			t.Errorf("#%d: the preview has no mark:\n%s", r.Number, s)
+		}
+	}
 }
 
 // No line of section 4 is wider than the terminal, in both languages.

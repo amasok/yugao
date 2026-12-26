@@ -152,9 +152,15 @@ func (m *Model) readToSend(id, group string) sendListRead {
 
 // into makes the pull request of the cursor the change open, for a key that works on that
 // one (its threads, its merge, its texts). Leaving the screen goes back to where S was.
-func (v *sendView) into(m *Model) tea.Cmd {
-	if m.changeID == v.change || v.ov == nil {
-		return nil
+// false: that change was not read, which is said, and the key does nothing (the change open
+// is another one).
+func (v *sendView) into(m *Model) (tea.Cmd, bool) {
+	switch {
+	case m.changeID == v.change:
+		return nil, true
+	case v.ov == nil:
+		m.status, m.isErr = tToSendPartUnread.F(m.lang, v.partName()), true
+		return nil, false
 	}
 	if p := v.part(m.changeID); p != nil && m.ov != nil {
 		p.ov = m.ov
@@ -163,7 +169,7 @@ func (v *sendView) into(m *Model) tea.Cmd {
 	ov := v.ov
 	cmd := m.enter(v.change)
 	m.ov = ov
-	return cmd
+	return cmd, true
 }
 
 // mates are the items asked for as one with the row r of the cursor's pull request.
@@ -179,31 +185,54 @@ func (p *sendPart) ofItem(r readmodel.SendRow, it readmodel.GroupItemView) bool 
 	return p.change == it.ChangeID && p.list.Kind(r) == it.Kind
 }
 
-// mateWhy is why r cannot go, whatever is picked of its own pull request: what was asked for
-// as one with it has nothing that may ("": nothing is in the way).
+// unreadMate reports whether x, asked for as one with another row, is still to be looked at:
+// of a link no record is kept, so that it is looked at here each time.
+func (v *sendView) unreadMate(m *Model, x readmodel.SendRow) bool {
+	return !x.AllSeen() || x.Kind == readmodel.SendRowLink && !v.done(m, &x)
+}
+
+// byHand reports whether x is put in only by the user's own key on it: one with a warning,
+// one given up, an offer, whom to ask for a review.
+func (v *sendView) byHand(x readmodel.SendRow) bool {
+	return x.GivenUp || x.Offer || x.Kind == readmodel.SendRowRequest || v.warned(x)
+}
+
+// mateWhy is why r cannot go, or not by the key on it alone, whatever is picked of its own
+// pull request: what was asked for as one with it has nothing in, and nothing that comes
+// with r ("": nothing is in the way).
 func (v *sendView) mateWhy(m *Model, r readmodel.SendRow) string {
-	l := m.lang
+	l, t := m.lang, v.together()
 	for _, it := range v.mates(r) {
 		name := v.mateName(l, it)
 		p := v.part(it.ChangeID)
 		switch {
+		case t.Goes(it):
+			continue
 		case it.Kind == readmodel.ScreenMerge:
 			return tToSendMateMerge.F(l, name)
 		case p == nil:
 			return tToSendMateGone.F(l, name)
 		}
-		can, unread := false, false
+		can, unread, hand := false, false, false
+		pv := v.as(p)
 		for _, x := range p.list.Rows {
-			if !p.ofItem(x, it) || x.Memo || x.Why != nil {
-				continue
+			switch {
+			case !p.ofItem(x, it) || x.Memo || x.Why != nil:
+			case pv.unreadMate(m, x):
+				unread = true
+			case pv.cannot(m, x) != "":
+			case pv.byHand(x):
+				hand = true
+			default:
+				can = true
 			}
-			can = can || v.as(p).cannot(m, x) == ""
-			unread = unread || !x.AllSeen()
 		}
 		switch {
 		case can:
 		case unread:
 			return tToSendMateUnseen.F(l, name)
+		case hand:
+			return tToSendMateByHand.F(l, name)
 		default:
 			return tToSendMateGone.F(l, name)
 		}
@@ -222,7 +251,7 @@ func (v *sendView) withMates(m *Model, r readmodel.SendRow) {
 		}
 		pv := v.as(p)
 		for _, x := range p.list.Rows {
-			if p.ofItem(x, it) && !x.Memo && !x.GivenUp && !x.Offer && x.Kind != readmodel.SendRowRequest && !pv.warned(x) && pv.cannot(m, x) == "" {
+			if p.ofItem(x, it) && !x.Memo && !pv.unreadMate(m, x) && !pv.byHand(x) && pv.cannot(m, x) == "" {
 				m.picks().set(p.change, x, true, false)
 			}
 		}
@@ -260,12 +289,22 @@ func (v *sendView) mateName(l i18n.Lang, it readmodel.GroupItemView) string {
 }
 
 // mateLines are the lines under the last row of an item that was asked for as one with
-// others: what it goes with, and why it cannot now.
+// others (those who are asked for a review after it do not count, when there is another):
+// what it goes with, and why it cannot now.
 func (v *sendView) mateLines(m *Model, i int, w int) []string {
 	rows := v.shown()
 	r := *rows[i]
 	its := v.mates(r)
-	if len(its) == 0 || slices.ContainsFunc(rows[i+1:], func(x *readmodel.SendRow) bool { return v.list.Kind(*x) == v.list.Kind(r) }) {
+	if len(its) == 0 {
+		return nil
+	}
+	last := -1
+	for j, x := range rows {
+		if v.list.Kind(*x) == v.list.Kind(r) && (last < 0 || x.Kind != readmodel.SendRowRequest || rows[last].Kind == readmodel.SendRowRequest) {
+			last = j
+		}
+	}
+	if last != i {
 		return nil
 	}
 	names := make([]string, len(its))
@@ -320,6 +359,9 @@ func (v *sendView) partLines(m *Model, w int) (t itemLines, cur int) {
 			t.addHead(s)
 		}
 		rows := pv.shown()
+		if p.list.Offline != nil && !v.allAway() {
+			t.addHead(stWarn.Render(cut(" "+tToSendAway.In(m.lang), w)))
+		}
 		if why := p.list.Why; why != nil && p.list.Offline == nil {
 			t.addHead(warnLines(hang(" "+readmodel.MessageText(m.lang, why).String(), w))...)
 		} else if len(rows) == 0 {
@@ -417,7 +459,7 @@ func reasonBox(l i18n.Lang, by, reason termsafe.Text, w, most int) []string {
 	}
 	e := gl().Square
 	w = max(w, 8)
-	says, out := tReasonHead.F(l, oneLine(by)), []string(nil)
+	says, out := gl().Agent+" "+tReasonHead.F(l, oneLine(by)), []string(nil)
 	head := " " + e.TopLeft
 	if one := head + " " + says + " "; cellWidth(one) < w {
 		head = one
@@ -447,6 +489,12 @@ func reasonBox(l i18n.Lang, by, reason termsafe.Text, w, most int) []string {
 // shortChange is the beginning of a change's id, of one that is not on the screen.
 func shortChange(id string) string { return id[:min(len(id), 12)] }
 
+// allAway reports whether GitHub was read for none of the pull requests (one it was not read
+// for says so under its own heading).
+func (v *sendView) allAway() bool {
+	return !slices.ContainsFunc(v.parts, func(p *sendPart) bool { return p.list.Offline == nil })
+}
+
 // partsSays is how much y sends of the pull requests together, and what it does not.
 func (v *sendView) partsSays(m *Model, w int) string {
 	l := m.lang
@@ -454,7 +502,7 @@ func (v *sendView) partsSays(m *Model, w int) string {
 	if n.Active {
 		return tToSendRunning.F(l, n.Done, n.All)
 	}
-	if slices.ContainsFunc(v.parts, func(p *sendPart) bool { return p.list.Offline != nil }) {
+	if v.allAway() {
 		return tToSendAway.In(l)
 	}
 	says := tToSendPickedShort.F(l, picked)
@@ -583,6 +631,8 @@ var (
 	tToSendMateOf     = i18n.New("%[1]s の%[2]s", "the %[2]s of %[1]s")
 	tToSendMateWith   = i18n.New("%sと一緒に送ります (片方だけは送れません)", "goes with %s (not one without the other)")
 	tToSendMateUnseen = i18n.New("一緒に送る %sをまだ見ていません。読んで space で入れると、両方入ります", "%s, which goes with it, is not read yet: read it and put it in with space, and both are in")
+	tToSendMateByHand = i18n.New("一緒に送る %sは、注意があるか、あなたが選ぶものです。その行で space を押すと、両方入ります", "%s, which goes with it, has a warning or is yours to choose: space on its row puts in both")
+	tToSendPartUnread = i18n.New("%s の変更を読めませんでした。ctrl+r で読み直してください", "the change of %s could not be read; ctrl+r reads it again")
 	tToSendMateGone   = i18n.New("一緒に送る %sに、いま送れるものがありません。X でまとめての依頼を捨てると、別々に送れます", "%s, which goes with it, has nothing that can go now: X discards the request to do them together, and each goes by itself")
 	tToSendMateMerge  = i18n.New("%s と一緒に頼まれています。merge は M で 1 つずつです。X でまとめての依頼を捨てると、これだけを送れます", "it was asked for with %s, and a merge is made by itself (M): X discards the request to do them together, and this goes by itself")
 	tToSendLinkAlone  = i18n.New("PR を結ぶのは単独です。結んだあとに、ほかの行を送れます", "the link goes by itself: once linked, the other rows can be sent")

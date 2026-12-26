@@ -230,12 +230,13 @@ func (m *Model) mergeKey() tea.Cmd {
 // openBefore is S and P (sel: the row of the pull request) on a change without a pull
 // request: a head that has one is linked to it, or said to have one, first (auto_link.go).
 func (m *Model) openBefore(sel string) tea.Cmd {
-	if m.linkProposed() {
-		m.setStatus(tPubLinkWait.In(m.lang))
-		return nil
-	}
 	if v := m.toSendView(); v != nil && v.has(m.ov.ID) {
 		return m.askToSend(sel, "")
+	}
+	if m.linkProposed() {
+		// The list has the link when it was asked for together with others, and says to
+		// approve it with B when not.
+		return m.openToSend(sel, "")
 	}
 	return m.autoFirst(func(m *Model) tea.Cmd {
 		note := ""
@@ -968,7 +969,10 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	case "M":
-		into := v.into(m)
+		into, ok := v.into(m)
+		if !ok {
+			return nil
+		}
 		return tea.Batch(into, m.mergeKey())
 	case "o":
 		cmd, _ := m.publishOverviewKey("o") // (a pull request made says this key)
@@ -1207,8 +1211,11 @@ func (v *sendView) threads(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tToSendNoThreads.In(m.lang))
 		return nil
 	}
+	cmd, ok := v.into(m)
+	if !ok {
+		return nil
+	}
 	v.stale = true
-	cmd := v.into(m)
 	m.openBody("")
 	return cmd
 }
@@ -1226,7 +1233,10 @@ func (v *sendView) edit(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tToSendNoEdit.In(m.lang))
 		return nil
 	}
-	into := v.into(m)
+	into, ok := v.into(m)
+	if !ok {
+		return nil
+	}
 	return tea.Batch(into, v.editRow(m, r))
 }
 

@@ -68,6 +68,7 @@ var (
 	tDashSendsNoPR    = i18n.New("PR はまだ", "no PR yet")
 	tDashSendsWhose   = i18n.New("@%s の PR", "@%s's PR")
 	tDashSendsWith    = i18n.New("まとめて %d つの PR", "%d PRs together")
+	tDashSendsWithIn  = i18n.New("(まとめて %d)", "(%d together)")
 	tDashSendsMerge   = i18n.New("merge できる PR: %s", "ready to merge: %s")
 	tDashSendsMergeM  = i18n.New("(enter → M)", "(enter, then M)")
 	tDashSendsKind    = i18n.New("見ていない", "not read")
@@ -282,7 +283,11 @@ func (c *CrossModel) dashApprovalLines(r readmodel.DashRow, w int, now time.Time
 		where += " #" + itoa(r.Number)
 	}
 	if r.ToSend.OnlyMerge() {
-		return []string{spreadCut(" "+tDashSendsMerge.F(l, where+"  "+oneLine(r.Title)), tDashSendsMergeM.In(l), w)}
+		right := tDashSendsMergeM.In(l)
+		if r.Together > 1 {
+			right = stProposal.Render(tDashSendsWithIn.F(l, r.Together)) + " " + right
+		}
+		return []string{spreadStyled(" "+tDashSendsMerge.F(l, where+"  "+oneLine(r.Title)), right, w)}
 	}
 	head := " " + where + "  " + oneLine(r.Title)
 	if c.dash.laneCol {
@@ -298,18 +303,23 @@ func (c *CrossModel) dashApprovalLines(r readmodel.DashRow, w int, now time.Time
 		with = stProposal.Render(tDashSendsWith.F(l, r.Together))
 	}
 	if !tall {
+		if r.Together > 1 {
+			with = stProposal.Render(tDashSendsWithIn.F(l, r.Together))
+			if sends == "" || cellWidth(sends)+cellWidth(with)+15 > w {
+				sends = with // (of the two, that others go with it is said nowhere else)
+			} else {
+				sends = with + " " + sends
+			}
+		}
 		return []string{spreadStyled(head, sends, w)}
 	}
 	if m := r.Review; m != nil && r.ToSend == nil && m.Mark == readmodel.MarkUser {
 		sends = "" // (the marks say as much, and need the room)
 	}
-	if with != "" {
-		if sends != "" {
-			sends += tSep.In(l)
-		}
-		sends += with
+	indent := "    "
+	if with != "" { // (first: it stays when the rest goes for want of room)
+		indent += with + tSep.In(l)
 	}
-	const indent = "    "
 	whose := ""
 	if r.Kind == readmodel.DashTheirs && r.Author != "" {
 		whose = tDashSendsWhose.F(l, oneLine(r.Author))
@@ -342,12 +352,16 @@ func (c *CrossModel) dashSendsPreview(r readmodel.DashRow, w int) []string {
 	if n == nil {
 		return []string{line(c.dashSends(r))}
 	}
+	head := c.dashSends(r)
 	if n.OnlyMerge() {
-		return []string{line(tDashSendsMergeIt.In(l))}
+		head = tDashSendsMergeIt.In(l)
 	}
-	out := []string{line(c.dashSends(r))}
+	out := []string{line(head)}
 	if r.Together > 1 {
 		out = append(out, line(stProposal.Render(tDashSendsWith.F(l, r.Together))))
+	}
+	if n.OnlyMerge() {
+		return out
 	}
 	out = append(out, "")
 	kw := 0
@@ -356,6 +370,9 @@ func (c *CrossModel) dashSendsPreview(r readmodel.DashRow, w int) []string {
 	}
 	for _, k := range n.Kinds {
 		s := fit(sendKindWord(k.Kind).In(l), kw) + "  " + itoa(k.N)
+		if k.Kind == readmodel.SendRowPush {
+			s = sendKindWord(k.Kind).In(l) // (1 would read as its commits, which git counts)
+		}
 		switch {
 		case k.Unseen > 0 && k.N > 1:
 			s += "  " + stThread.Render(tDashSendsKindN.F(l, k.Unseen))

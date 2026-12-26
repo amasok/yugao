@@ -3,9 +3,11 @@ package wire
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -31,6 +33,42 @@ func TestSendTogetherHeadHasPR(t *testing.T) {
 		}
 	}
 	noMutation(t, w.fake)
+}
+
+// Layers asked for together are published on their own screen, which writes their items
+// approved: not that of a layer whose text changed since it was asked for, and none when one
+// asked for as a pair with a layer is left out, which the user is told the way out of.
+func TestPublishLayersInAGroup(t *testing.T) {
+	t.Parallel()
+	const approved = `SELECT count(*) FROM approval_group_items WHERE approved_at IS NOT NULL`
+	grouped := func(label string, layers ...int) *layersFixture {
+		f := newLayers(t)
+		var in app.GroupInput
+		for _, n := range layers {
+			in.Items = append(in.Items, review.GroupItemIn{Change: f.ids[n-1], Kind: readmodel.ScreenPublish, Label: label})
+		}
+		if _, err := f.s.Review.GroupApprovals(ctx, agent, in); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	f := grouped("", 1, 2)
+	f.approveLayers(t, 2, nil)
+	if n := f.count(t, approved); n != 2 {
+		t.Errorf("%d items approved, want 2", n)
+	}
+	f = grouped("", 1, 2)
+	f.exec(t, `UPDATE changes SET title = 'another title' WHERE id = '`+f.ids[1]+`'`)
+	f.approveLayers(t, 2, nil)
+	if n := f.count(t, approved+` AND change_id = '`+f.ids[0]+`'`); n != 1 || f.count(t, approved) != 1 {
+		t.Errorf("%d items approved, want the one as it was asked for", f.count(t, approved))
+	}
+	f = grouped("a", 1, 3)
+	_, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, false)))
+	if !errors.Is(err, app.ErrLabelSplit) || !strings.Contains(err.Error(), "X でまとめての依頼を捨てる") {
+		t.Errorf("one of a pair: %v", err)
+	}
+	f.nothingApproved(t, "one of a pair")
 }
 
 // The dashboard's section 4 as the store has it: a row for each change of the group, with
