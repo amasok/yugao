@@ -463,10 +463,7 @@ func (c *CrossModel) keyLines(keys string) []string {
 // and dashKeyMsg (dash.go) take a key, none of what comes before the page's ? is open.
 func (c *CrossModel) helpReachable() bool {
 	switch {
-	case c.way.line != "", c.wk != nil, c.confirm != nil, c.help,
-		c.mig != nil, c.wtPick != nil, c.planAsk != nil, c.mineAsk != nil,
-		c.place != nil, c.places != nil, c.getAsk != nil,
-		c.ghReg != nil && !c.ghReg.away, c.pick != nil, c.filtering, c.peekTyping():
+	case c.way.line != "", c.help, c.windowOpen(), c.ghReg != nil && !c.ghReg.away:
 		return false
 	case c.page == pageDash && c.dash != nil:
 		return c.dash.pick == nil && !c.dash.typing

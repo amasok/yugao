@@ -134,9 +134,8 @@ func (c *CrossModel) spot() *crossSpot {
 
 // lettersTaken is Model.lettersTaken of the view itself.
 func (c *CrossModel) lettersTaken() bool {
-	switch {
-	case c.question() != nil, c.given.ask != nil, c.wk != nil, c.help, c.place != nil, c.ghReg != nil, c.pick != nil,
-		c.filtering, c.peekTyping():
+	// (question: also of the screen gone into)
+	if c.windowOpen() || c.question() != nil || c.given.ask != nil || c.help || c.ghReg != nil {
 		return true
 	}
 	return c.page == pageDash && c.dash != nil && (c.dash.typing || c.dash.pick != nil)

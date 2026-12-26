@@ -633,15 +633,19 @@ func (c *CrossModel) onTheWay() bool { return c.way.on() || c.into.leaving }
 // unfinished reports whether something the user has to close is open on the view: an
 // input, a question or a choice.
 func (c *CrossModel) unfinished() bool {
-	switch {
-	case c.confirm != nil, c.mig != nil, c.wk != nil, c.planAsk != nil, c.mineAsk != nil, c.getAsk != nil,
-		c.wtPick != nil, c.place != nil, c.places != nil, c.ghReg != nil && !c.ghReg.away, c.pick != nil,
-		c.filtering, c.editorOpen, c.peekTyping(), c.given.ask != nil:
-		return true
-	case c.dash != nil && (c.dash.typing || c.dash.pick != nil):
-		return true
-	}
-	return false
+	return c.windowOpen() || c.ghReg != nil && !c.ghReg.away || c.editorOpen || c.given.ask != nil ||
+		c.dash != nil && (c.dash.typing || c.dash.pick != nil)
+}
+
+// windowOpen reports whether a question, a choice, a screen or an input that takes the keys
+// before the page does is open on the view. A new one is added here, for unfinished,
+// helpReachable and lettersTaken; what they do not agree on (the key list, the
+// registration's GitHub tab while it is away, a place given, the editor, the dashboard's
+// own) each says itself.
+func (c *CrossModel) windowOpen() bool {
+	return c.confirm != nil || c.mig != nil || c.wk != nil || c.planAsk != nil || c.mineAsk != nil ||
+		c.getAsk != nil || c.wtPick != nil || c.place != nil || c.places != nil || c.pick != nil ||
+		c.filtering || c.peekTyping()
 }
 
 // typing reports whether the screen takes letters as input, asks, or is in the middle of
