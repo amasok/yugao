@@ -23,8 +23,6 @@ var keysBeforeHints2 = []struct {
 	{"openspec", &openspecTab{}, "j/k 動く  enter 開く  tab 木・中身  m 原文  d 差分へ  esc 戻る"},
 	{"publish", &pubView{}, "y 承認して送る  e 題と本文を直す  D draft  t Asana  r レビュアー  a 足す  d 未レビューの差分  m 整形 / 生  j/k スクロール  esc やめる"},
 	{"publish, reviewers", &pubView{}, "j/k 動く  space 入れる / 外す  a 足す  r/esc 段から出る"},
-	{"send", &sendAllView{}, "y 承認して送る  p 送り方  v 種類  space 入れる/外す  + 全部  - 全部外す  t 解決も  a レビュアーを足す  d 未レビューの差分  tab 全文へ  enter 差分のその行へ  e 直す  m 原文/整形  ctrl+d/ctrl+u 全文  esc やめる"}, // (ctrl+d/u: the vim part's)
-	{"edit", &editView{}, "y 承認して送る  e 直す  d 差分/全文  x 案を捨てる  j/k スクロール  esc 戻る"},
 	{"link", &linkView{}, "y 承認して結ぶ  d 案を捨てる  j/k スクロール  esc 戻る"},
 	{"merge", &mergeView{}, "y 承認して merge する  1/2/3 方法  esc やめる"},
 	{"fast-forward", &ffView{}, "y 取り込む  j/k スクロール  esc やめる"},
@@ -102,8 +100,6 @@ var keyRoots2 = []struct {
 	{"overviewView.key", newOverviewView(), nil},
 	{"openspecTab.key", &openspecTab{}, nil},
 	{"pubView.key", &pubView{}, nil},
-	{"sendAllView.key", &sendAllView{}, nil},
-	{"editView.key", &editView{}, nil},
 	{"linkView.key", &linkView{}, nil},
 	{"linkPickView.key", &linkPickView{}, nil},
 	{"linkedView.key", &linkedView{}, nil},

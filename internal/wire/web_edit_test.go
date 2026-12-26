@@ -83,7 +83,7 @@ func TestWebApprovesARewrite(t *testing.T) {
 	}
 	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	// The TUI's call refuses the browser's user.
-	if _, err := f.s.Publish.ApproveEdit(ctx, web, pv); err == nil {
+	if _, err := f.s.approveScreen(ctx, web, pv); err == nil {
 		t.Fatal("ApproveEdit by user:web was not refused")
 	}
 	proof, items := webApprove(t, f, newSoftKey(t), pv.Repo, pv)

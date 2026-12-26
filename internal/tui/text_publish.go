@@ -116,8 +116,8 @@ var (
 	tNextDash    = i18n.New("ダッシュボードでは 2 自分の PR に出ます。", "The dashboard has it under 2 my PRs.")
 	tNextComment = i18n.New("レビューのコメントが届くと、2 コメントと、差分の行の下に出ます。",
 		"Review comments, once they come, show in 2 Comments and under the diff's lines.")
-	tNextReply = i18n.New("返事は agent と相談して決め、S (送る前の確認) でまとめて送ります。",
-		"Work the replies out with the agent, and send them together with S (the check before sending).")
+	tNextReply = i18n.New("返事は agent と相談して決め、S (送るもの) でまとめて送ります。",
+		"Work the replies out with the agent, and send them together with S (what to send).")
 	tPubNotOpen    = i18n.New("この変更は開いていません", "this change is not open")
 	tSendingWait   = i18n.New("送っている途中です。終わってから開いてください", "sending; open it once that is over")
 	tPubEditOnly   = i18n.New("PR を出した後の自分の変更だけ書き換えられます", "only one's own change with a pull request can be edited")
@@ -128,7 +128,6 @@ var (
 	tNoPRYet       = i18n.New("まだ PR がありません", "no pull request yet")
 	tBadPRURL      = i18n.New("PR の URL が思った形ではないので開きません: %s", "not opened: the pull request's URL is not of the expected form: %s")
 	tOpenedBrowser = i18n.New("ブラウザで開きました", "opened in the browser")
-	tSendUnread    = i18n.New("送る画面を読み直せませんでした: %s", "could not read the screen to send again: %s")
 	tReadingAgain  = i18n.New("読み直しています。新しい内容が出てから y で承認してください", "reading again; approve with y once the new content shows")
 	tPullingGitHub = i18n.New("GitHub から取り込んでいます…", "pulling in from GitHub…")
 	tEventApprove  = i18n.New("承認 (Approve)", "Approve")

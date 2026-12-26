@@ -15,6 +15,7 @@ store (リポジトリごとの SQLite、ADR 0106) の中の集約:
 | スレッド | スレッド (`th_…`) | 位置 (元と今)、状態、コメントの列、修正コミットの結び付け、GitHub の写し (`GHThread`: node id・返事がまだ・渡さない)、返信の下書き (`gh_replies`) | `review.Thread`・`Comment`・`FixLink` (thread.go・addressed.go・fixlink.go・github.go・reply.go) | `AddComment`、`Reply`、`MarkAddressed`、`Resolve`、`WriteDraft`、`SetHold` |
 | PR の写し | 変更 (`pr_snapshots` は変更ごとに 1 行) | PR の状態・draft・head・レビュー・checks。取り込みの休み (`gh_backoff`) は store に 1 行だけで、変更をまたぐ | `review.PRSnapshot` (github.go) | `SyncPR` の反映 (スレッドと一緒に書く) |
 | 承認と送り出しの操作 | 承認 (`approval_id`) と、その中の outbox の行 (`op_…`) | 承認の種類 (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`)、操作の種類・payload・状態・印・試した回数・結果、承認の署名、Web の承認の記録 (`web_approvals`) | `outbox.Op`・`Approval`・`New*Approval` (outbox.go・respond.go・review.go・merge.go・request.go・fastforward.go・tasklink.go・webapproval.go) | `Approve` (積む)、`BeginSend`、`Succeed`・`NotReached`・`Unknown`・`Refuse`・`Hold`、`Recover`・`FoundSent`、`Retry`、`Discard` |
+| 送るものの「見た」 | 変更と、送るもの 1 件の名前 (`send_seen`) | 見た中身の指紋・見た時刻・署名 (`mac`) | 名前は `review.SendItemName`、確かめは `app.Publish.allSeen` と `internal/app/seen_proof.go` | `MarkSendSeen`、`ApproveAll` (いま送る中身と比べて読む)。署名が合わない行は無いものとして扱う。変更を消すと消える |
 
 store の外 (ホストの設定と状態のフォルダ) の持ち物。リポジトリをまたぐので store のトランザクションには入らず、ファイルのロック (`internal/filelock`) で守る:
 

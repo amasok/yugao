@@ -76,7 +76,7 @@ func TestResolveOwnThread(t *testing.T) {
 	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || !pv.Resolves[0].CanSend || !pv.Resolves[0].Mine {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)
@@ -129,7 +129,7 @@ func TestAttackResolveOthersThreadWrittenInStore(t *testing.T) {
 				}
 			}
 			if tc.reply {
-				if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+				if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 					t.Fatal(err)
 				}
 				f.send(t)

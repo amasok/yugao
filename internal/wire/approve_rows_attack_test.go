@@ -122,7 +122,7 @@ func TestAttackRespondApproveRowChangedAfterOpening(t *testing.T) {
 	rowEditCases(t, f, func(t *testing.T, write func()) error {
 		pv := f.prepareRespond(t)
 		write()
-		_, err := f.s.Publish.ApproveRespond(ctx, user, pv)
+		_, err := f.s.approveScreen(ctx, user, pv)
 		return err
 	})
 }

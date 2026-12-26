@@ -259,29 +259,6 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenPublish, err: err})
 			},
 			func(v view) bool { return v.(*pubView).busy }},
-		"review": {func() view {
-			return &sendAllView{confirmBase: confirmBase{busy: true}, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
-		},
-			func(m *Model, id string, err error) {
-				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenReview, err: err})
-			},
-			func(v view) bool { return v.(*sendAllView).busy }},
-		"respond": {func() view {
-			return &sendAllView{confirmBase: confirmBase{busy: true}, resp: &readmodel.RespondPreview{ChangeID: "chg_x"}}
-		},
-			func(m *Model, id string, err error) {
-				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenRespond, err: err})
-			},
-			func(v view) bool { return v.(*sendAllView).busy }},
-		"edit": {func() view {
-			ev := &editView{confirmBase: confirmBase{busy: true}}
-			ev.pv.ChangeID = "chg_x"
-			return ev
-		},
-			func(m *Model, id string, err error) {
-				m.gotConfirmDone(confirmDoneMsg{id: id, kind: readmodel.ScreenEdit, err: err})
-			},
-			func(v view) bool { return v.(*editView).busy }},
 		"merge": {func() view {
 			ms := &mergeView{confirmBase: confirmBase{busy: true}}
 			ms.pv.ChangeID = "chg_x"
@@ -306,17 +283,17 @@ func TestApprovalResultOfAnotherChange(t *testing.T) {
 			m := diffModel([]readmodel.DiffFile{sampleFile()})
 			v := s.v()
 			m.pushView(v)
-			kept := &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
-			m.sendKept = kept
+			kept := newSendView("chg_x")
+			m.toSendKept = kept
 			s.got(m, "chg_other", err)
-			if m.top() != v || !s.busy(v) || m.sendKept != kept || m.merged != nil {
+			if m.top() != v || !s.busy(v) || m.toSendKept != kept || m.merged != nil {
 				t.Errorf("%s, %v: the result of another change touched the screen", name, err)
 			}
 			if err != nil && !m.isErr {
 				t.Errorf("%s, %v: not said: %q", name, err, m.status)
 			}
 			if err == app.ErrChanged {
-				continue // (publish and send read the screen again)
+				continue // (publish reads the screen again)
 			}
 			s.got(m, "chg_x", err)
 			if m.top() == v {

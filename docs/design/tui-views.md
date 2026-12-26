@@ -23,15 +23,31 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 |---|---|---|
 | `mdView` | Markdown を描く (`showsMD`)。出ている間だけ描画を頼む | 概要・差分・スレッド・対応・確認の画面など |
 | `hidesView` | `mdView` のうち、HTML のコメントを隠して数を出し、長い URL を縮める (`hidesMD`)。`m` で原文を見せられる画面だけが名乗る。名乗らない画面は何も隠さない | 概要・差分・コメント・スレッド・対応 |
-| `draftView` | 入力欄が GitHub の下書きを保存したら読み直す (`drafted`) | まとめて送る画面 (`sendAllView`) |
+| `draftView` | 入力欄が GitHub の下書きを保存したら読み直す (`drafted`) | 送るもの (`sendView`) と、その 1 件の中身 (`sendItemView`) |
 | `underView` | 開いた入力欄の上に、自分の行を出し続ける (`under`) | 差分・プレビュー・スレッド・対応・題と本文・書き換えの確認 |
 | `rowsView` | `underView` のうち、行のあいだにスレッドを挟む (`list`・`build`)。行やスレッドに書く入力欄は、その行の下に開く (`underAt`) | 差分 (`diffView`)・題と本文 (`bodyView`) |
 | `grabView` | 文字を打っている間 (`grabbing`)、`?`・`ctrl+r` より先にキーを受ける (`grab`)。その間は、外から来た開く先に移らず、取っておくだけ | 一覧の絞り込み・頼みごとの欄 (`askView`)・外の参照 (`refsView`)・確認の画面のレビュアーの入力 |
 | `agentView` | `A` で agent との会話を開ける。ヘルプに `A` の行を出す | 概要・差分・スレッド・対応 |
-| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`)、組に返す選び (`chosen`)、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。その件が承認の組に入っていれば、上に組の帯が出る (`group_band.go`)。組の画面から開いたときは、選びを組の承認に渡す。種類ごとの違い (組の行の語・準備・1 行のまとめ) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。まとめて送る画面は、`y` と結果だけがこの流れを通る (`sendall.go` の `sendFlow`)。読む側は、差分へ移る間の持ち越し (`Model.sendKept`) があるので、自分の道 (`prepareReview`・`prepareRespond`・`sendall.go` の `gotSendPrep`) のまま | PR を出す (下の段もいっしょに出すときも)・書き換え・結び付け・base を合わせる・artifact を付ける・merge (GitHub の stack も)・まとめて送る |
+| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`)、組に返す選び (`chosen`)、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。その件が承認の組に入っていれば、上に組の帯が出る (`group_band.go`)。組の画面から開いたときは、選びを組の承認に渡す。種類ごとの違い (組の行の語・準備・1 行のまとめ) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。1 枚の PR で送るものは、すべて「送るもの」(`sendView`、下の節) で承認し、ここには専用の画面が要るものだけが残る | PR を 2 枚以上まとめて出す・結び付け・base を合わせる・merge (GitHub の stack も) |
 | `busyView` (`busy.go`) | 承認したことが動いている間 (`approving`) は、`esc` と画面を移るキー (`H`・`L`・`gh`) を受けない | `confirmScreen` の画面と早送り (`ffView`) |
 
 タブの画面 `tabsView` は、`mdView`・`hidesView`・`underView` をタブの中の画面に聞いて答える。`agentView` は、どのタブでも名乗る。
+
+## 送るもの (`sendView`)
+
+1 つの変更が GitHub に送るものを、種類を分けずに 1 枚に並べる画面 (`S`・`P`・`E`、#419)。`confirmScreen` ではなく、自分の `y` を持つ。承認は `app.Publish.ApproveAll` だけで、行ごとの「見た」の記録 (署名つき) が、いま送る中身と合うものだけが積まれる。
+
+| ファイル | 置くもの |
+|---|---|
+| `send.go` | 一覧の読み込み・行・選び・`y` と、その結果 |
+| `send_item.go` | 1 件の中身の画面 (`sendItemView`)。中身をぜんぶ出すと「見た」を記録する |
+| `send_keys.go` | 一覧と中身のキーと、キーの案内 |
+| `send_scenes.go` | PR を出す前と、他人の PR のときだけの行 |
+| `send_together.go` | エージェントがまとめて頼んだ、ほかの PR の分 |
+| `send_progress.go` | 一覧の描き方と、送った結果 |
+| `send_jump.go` | 行から差分へ移ったときの見せ方 |
+
+差分へ移るあいだ、画面は `Model.toSendKept` に取っておき、`H`・`esc` で戻す。
 
 ## 積んだ PR (重なり) のファイル
 

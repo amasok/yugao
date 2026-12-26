@@ -262,7 +262,7 @@ func TestOverviewJustSent(t *testing.T) {
 		s := overviewText(m)
 		flat := strings.Join(strings.Fields(strings.ReplaceAll(s, gl().Sep, " ")), "")
 		for _, want := range []string{"yugaoapprovalshowで見られます", "未解決1(PRには載せていません)・解決2",
-			"ダッシュボードでは2自分のPRに出ます。", "S(送る前の確認)でまとめて送ります。"} {
+			"ダッシュボードでは2自分のPRに出ます。", "S(送るもの)でまとめて送ります。"} {
 			if w < navWide && !strings.Contains(flat, want) {
 				t.Errorf("width %d lacks %q:\n%s", w, want, s)
 			}

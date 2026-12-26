@@ -16,7 +16,7 @@ var (
 	tPlaceDiff     = i18n.New("差分", "diff")
 	tPlaceBody     = i18n.New("題と本文", "title and body")
 	tPlacePreview  = i18n.New("プレビュー", "preview")
-	tPlaceSend     = i18n.New("送る前の確認", "before sending")
+	tPlaceSend     = i18n.New("送るもの", "to send")
 
 	tHistoryTitle = i18n.New("移動の履歴 (%d)", "history (%d)")
 	tHistoryKeys  = i18n.New("enter 移る", "enter go")

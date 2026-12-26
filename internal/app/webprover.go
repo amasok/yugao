@@ -76,8 +76,9 @@ func (w *WebProver) NewChallengeInput(parts map[string][]ChallengeItem) (Challen
 // count is saved first, once for the whole challenge (WebCredentials.RaiseSignCount, under
 // the file's lock): when that fails (the key was removed meanwhile, or another approval
 // with the same count went first) there is no proof and nothing is approved. A challenge
-// makes one proof.
-func (w *WebProver) NewWebProof(result webauthn.Result, input ChallengeInput) (*WebProof, error) {
+// makes one proof. seen are the screens the page that approves was given whole: the proof
+// approves no other (ErrNotSeen).
+func (w *WebProver) NewWebProof(result webauthn.Result, input ChallengeInput, seen WebSeen) (*WebProof, error) {
 	if !result.OK() {
 		return nil, ErrWebProof
 	}
@@ -103,5 +104,5 @@ func (w *WebProver) NewWebProof(result webauthn.Result, input ChallengeInput) (*
 	if err := w.creds.RaiseSignCount(result.CredentialID(), result.SignCount()); err != nil {
 		return nil, err
 	}
-	return &WebProof{input: input, result: result, json: b, used: map[[2]string]bool{}}, nil
+	return &WebProof{input: input, result: result, json: b, seen: seen, used: map[[2]string]bool{}}, nil
 }

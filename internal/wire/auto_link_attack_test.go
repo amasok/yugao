@@ -85,7 +85,7 @@ func TestAttackAutoLinkOldScreenAfterRelink(t *testing.T) {
 
 	refused := func(when string) {
 		t.Helper()
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, old); err == nil {
+		if _, err := f.s.approveScreen(ctx, user, old); err == nil {
 			t.Errorf("%s: the old screen was approved", when)
 		}
 		f.send(t)
@@ -144,7 +144,7 @@ func TestAttackUnlinkRefusedOnOldScreen(t *testing.T) {
 			t.Fatalf("%s: taken off", when)
 		}
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, f.prepareRespond(t)); err != nil {
 		t.Fatal(err)
 	}
 	blocked("approved", review.UnlinkUnfinished)

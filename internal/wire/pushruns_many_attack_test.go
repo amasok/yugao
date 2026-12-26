@@ -37,7 +37,7 @@ func TestAttackTooManyPushRuns(t *testing.T) {
 	if !strings.Contains(joinTexts(p.Warnings, "\n"), "出しきれません") {
 		t.Errorf("warnings = %q", p.Warnings)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); !errors.Is(err, app.ErrTooManyPushRuns) {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); !errors.Is(err, app.ErrTooManyPushRuns) {
 		t.Errorf("Approve = %v", err)
 	}
 	f.send(t)

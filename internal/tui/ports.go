@@ -180,7 +180,8 @@ type Reads interface {
 // the outbox's retry and discard.
 type PRPublisher interface {
 	Prepare(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.PublishPreview, error)
-	Approve(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error)
+	// ApproveLayers approves the layers of a stack published together (publish_stack.go).
+	ApproveLayers(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
 	Retry(ctx context.Context, by actor.Actor, changeRef string) error
 	Discard(ctx context.Context, by actor.Actor, changeRef string) error
@@ -190,31 +191,12 @@ type PRPublisher interface {
 	FixDiff(ctx context.Context, changeRef string) (readmodel.Diff, error)
 }
 
-// ReviewSender is the review's confirmation screen (review_send.go).
-type ReviewSender interface {
-	PrepareReview(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.ReviewPreview, error)
-	ApproveReview(ctx context.Context, by actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error)
-}
-
-// Responder is the replies' confirmation screen (respond.go).
-type Responder interface {
-	PrepareRespond(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.RespondPreview, error)
-	ApproveRespond(ctx context.Context, by actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error)
-}
-
 // Merger is the merge's confirmation screen (merge.go).
 type Merger interface {
 	PrepareMerge(ctx context.Context, by actor.Actor, changeRef string) (readmodel.MergePreview, error)
 	ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error)
 	// FollowMerges waits for the merges of a GitHub stack that GitHub is at (merge_stack.go).
 	FollowMerges(ctx context.Context) (readmodel.SendResult, error)
-}
-
-// Rewriter is the screen of rewriting a published pull request's title and body (edit.go,
-// openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.2).
-type Rewriter interface {
-	PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error)
-	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)
 }
 
 // BaseAligner is the screen of taking the base GitHub changed as the change's
@@ -228,10 +210,7 @@ type BaseAligner interface {
 type Publisher interface {
 	PRPublisher
 	BaseAligner
-	ReviewSender
-	Responder
 	Merger
-	Rewriter
 	ArtifactPutter
 	SendLister
 }

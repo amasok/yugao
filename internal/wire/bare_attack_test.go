@@ -181,7 +181,7 @@ func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
 	if p.HeadOID != head || p.Repo != "octo/hello" || len(p.Commits) != 1 {
 		t.Fatalf("preview = %+v", p)
 	}
-	if _, err := s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	res, err := s.Publish.Send(ctx)

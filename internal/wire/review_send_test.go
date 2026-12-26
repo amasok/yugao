@@ -81,8 +81,8 @@ func TestReviewSubmittedOnce(t *testing.T) {
 		t.Errorf("event at first = %q", pv.Event)
 	}
 	pv.Lines[0].Selected = true
-	pv.Event = readmodel.ReviewRequestChanges
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	pv.Event, pv.EventPicked = readmodel.ReviewRequestChanges, true
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	res := w.send(t)

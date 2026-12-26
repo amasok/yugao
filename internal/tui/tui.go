@@ -165,12 +165,9 @@ type Model struct {
 	height int
 	stack  []view   // the screens open, the one on show last (view.go)
 	nav    navStack // the places moved to (nav.go)
-	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
-	// it back as it was (nav.go's navSend).
-	sendKept *sendAllView
-	// toSendKept is the list of what to send left for its line on the diff (send.go), as
-	// sendKept; sendCount what the last list opened counted, and pushSeen the push whose diff
-	// was marked seen from the diff's tab.
+	// toSendKept is the list of what to send left for its line on the diff (send.go): H
+	// brings it back as it was (nav.go's navSend); sendCount what the last list opened
+	// counted, and pushSeen the push whose diff was marked seen from the diff's tab.
 	toSendKept *sendView
 	sendCount  sendCounted
 	pushSeen   string
@@ -688,8 +685,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case trackedMsg:
 		m.inflight--
 		return m.update(msg.msg)
-	case withdrewMsg:
-		return m, m.withdrewOnSend(msg.change, msg.told, msg.err)
 	case sendListMsg:
 		m.outsideRead(msg.at)
 		return m, m.gotSendList(msg)
@@ -941,17 +936,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotCleaned(msg)
 	case cleanTickMsg:
 		return m, tea.Batch(m.clean(), m.cleanTick())
-	case respPrepMsg:
-		m.outsideRead(msg.at)
-		return m, m.gotRespPrep(msg)
 	case revLookupMsg:
 		m.gotLookup(msg)
-		return m, nil
-	case reviewPrepMsg:
-		m.outsideRead(msg.at)
-		return m, m.gotReviewPrep(msg)
-	case respDiffMsg:
-		m.gotRespDiff(msg)
 		return m, nil
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)

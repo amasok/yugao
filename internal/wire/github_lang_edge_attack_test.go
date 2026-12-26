@@ -29,7 +29,7 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 		if p.TaskLink != "" || p.BodyWithTask != "" {
 			t.Fatalf("unexpected task link: %+v", p)
 		}
-		ops, err := f.s.Publish.Approve(ctx, user, approveInput(p))
+		ops, err := f.s.approvePublish(ctx, user, approveInput(p))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 			t.Fatal(err)
 		}
 		pv := f.preparePending(t, false)
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 			t.Fatal(err)
 		}
 		var nLang int
@@ -123,7 +123,7 @@ func TestAttackGitHubLangPendingRespondJaToEnAndCollate(t *testing.T) {
 			t.Fatal(err)
 		}
 		pv := f.preparePending(t, false)
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 			t.Fatal(err)
 		}
 		if a := showApproval(t, f.repo.Dir, "feat/x"); a.Recorded == nil || a.Recorded.Lang != "ja" {
@@ -156,7 +156,7 @@ func TestAttackGitHubLangPendingRespondJaToEnAndCollate(t *testing.T) {
 	t.Run("pending reply lost answer approved in Ja collated in En", func(t *testing.T) {
 		f, line, _ := fixed(t)
 		pv := f.preparePending(t, false)
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 			t.Fatal(err)
 		}
 		f.fake.CutAfter("AddThreadReply", 1)
@@ -196,7 +196,7 @@ func TestAttackGitHubLangPublishWithReviewersJaToEn(t *testing.T) {
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
 		in.Reviewers = p.Reviewers
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		if a := showApproval(t, f.repo.Dir, "feat/x"); a.Recorded == nil || a.Recorded.Lang != "ja" {
@@ -260,7 +260,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 		p := f.prepare(t)
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		f.pulls.SetViewer("U_other", "other")
@@ -277,7 +277,7 @@ func TestAttackGitHubLangReapproveWithoutTaskAndFullEnToJa(t *testing.T) {
 		}
 		in2 := approveInput(again)
 		in2.TaskLink = again.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in2); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in2); err != nil {
 			t.Fatal(err)
 		}
 		r := f.send(t)
@@ -305,7 +305,7 @@ func TestAttackGitHubLangTamperedEdgeValuesInDBAndShow(t *testing.T) {
 		p := f.prepare(t)
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.rawDB(t).Exec(`UPDATE outbox SET payload = json_set(payload, '$.lang', ?) WHERE kind = 'create_pr'`, "ja\n"); err != nil {
@@ -376,7 +376,7 @@ func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {
 			t.Fatal(err)
 		}
 		pv := f.prepareRespond(t)
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 			t.Fatal(err)
 		}
 
@@ -412,7 +412,7 @@ func TestAttackGitHubLangConcurrentSendInEnAfterJaApproval(t *testing.T) {
 		p := f.prepare(t)
 		in := approveInput(p)
 		in.TaskLink = p.TaskLink
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 

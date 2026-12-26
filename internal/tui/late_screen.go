@@ -51,10 +51,9 @@ func (at *asked) bandOf(a *asked) string {
 	return a.due
 }
 
-// opensOnS reports whether t is a screen S opens: which of the two is not known where the
-// change is not read yet.
+// opensOnS reports whether t is the screen S opens.
 func opensOnS(t reflect.Type) bool {
-	return t == reflect.TypeFor[*sendView]() || t == reflect.TypeFor[*sendAllView]()
+	return t == reflect.TypeFor[*sendView]()
 }
 
 // askedFor is askedHere for a confirmation screen T.
@@ -268,7 +267,7 @@ func (m *Model) failedDue() {
 // it is on show with nothing over it.
 func (m *Model) holdY(v view) {
 	for old := range m.waits {
-		if !slices.Contains(m.stack, old) && old != viewOrNil(m.sendKept) && old != viewOrNil(m.toSendKept) {
+		if !slices.Contains(m.stack, old) && old != viewOrNil(m.toSendKept) {
 			delete(m.waits, old)
 		}
 	}
@@ -287,14 +286,4 @@ func (m *Model) holdDue() {
 	if t, ok := m.waits[m.top()]; ok && t.IsZero() {
 		m.waits[m.top()] = m.opt.Now().Add(remoteWaitY)
 	}
-}
-
-// confirmOn is the topmost confirmation screen T of change id on the stack (the zero T:
-// none).
-func confirmOn[T interface {
-	confirmScreen
-	comparable
-}](m *Model, id string) T {
-	v, _ := m.confirmOfType(reflect.TypeFor[T](), id).(T)
-	return v
 }

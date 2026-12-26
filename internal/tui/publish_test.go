@@ -83,7 +83,7 @@ func (f *pubFixture) client(context.Context) (*github.Client, error) {
 
 func (f *pubFixture) options() Options {
 	o := f.fixture.options()
-	o.Publish, o.Seen = f.tui.Publish, f.tui.Review
+	o.Publish, o.Seen = aloneToo{f.tui.Publish, f.tui.Review}, f.tui.Review
 	o.OpenURL = func(u string) error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -310,16 +310,7 @@ func TestPublishNotLoggedIn(t *testing.T) {
 func TestPublishHeldAndApproveAgain(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	ctx := context.Background()
-	p, err := f.tui.Publish.Prepare(ctx, me, f.change, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.tui.Publish.Approve(ctx, me, app.ApproveInput{Change: p.ChangeID, Repo: string(p.Repo), Head: string(p.Head), Base: string(p.Base), PushURL: string(p.PushURL), BaseOID: p.BaseOID,
-		HeadOID: p.HeadOID, Title: string(p.Title), Body: string(p.Body), ViewerID: p.ViewerID, Viewer: string(p.Viewer), RepoID: p.RepoID,
-		PushRuns: p.PushRunsOf}); err != nil {
-		t.Fatal(err)
-	}
+	approvePR(t, f.tui, f.change)
 	f.repo.Switch("feat/x")
 	f.repo.Write("b.go", "b\n")
 	f.repo.Commit("more")

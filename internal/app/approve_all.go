@@ -44,10 +44,12 @@ type SendSelection struct {
 	GroupRev int
 }
 
-// NotSeen is a thing to send the user has not seen.
+// NotSeen is a thing to send the user has not seen: Digest is of what would have been sent
+// (review.SeenDigest).
 type NotSeen struct {
 	Change review.ChangeID
 	Item   review.SendItemName
+	Digest string
 }
 
 // NotSeenError is ErrNotSeen with every thing not seen.
@@ -194,9 +196,7 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 			}
 			return plans, nil
 		},
-		built: func(tx Tx, ops [][]outbox.Op) error {
-			return p.allSeen(ctx, tx, sel.Screens, kinds, plans, ops)
-		},
+		seen: p.recorded(sel.Screens, kinds),
 		queued: func(tx Tx, ops [][]outbox.Op) error {
 			for i, gp := range plans {
 				if id := approvalOf(ops[i]); id != "" {
@@ -373,7 +373,7 @@ func (p *Publish) allSeen(ctx context.Context, tx ReadTx, screens []readmodel.Sc
 		}
 		for _, it := range items {
 			if !seen[it.Name()] {
-				missing = append(missing, NotSeen{Change: gp.change, Item: it.Name()})
+				missing = append(missing, NotSeen{Change: gp.change, Item: it.Name(), Digest: review.SeenDigest(it)})
 			}
 		}
 	}

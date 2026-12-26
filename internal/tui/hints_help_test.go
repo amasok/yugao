@@ -18,7 +18,7 @@ var keysBeforeHints = []struct {
 	{"diff", &diffView{}, "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  h/f ファイルの木  f ファイル一覧  z スレッドを畳む・開く  Z 全部  p プレビュー  A agent との会話  q 戻る"},
 	{"diff with the pane", &diffView{}, "i 今の行について書く  a/e/x 提案"},
 	{"fix commits' diff", &diffView{}, "j/k 行  n/N ファイル  R 全体に"},
-	{"diff from sending", &diffView{}, "H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"},
+	{"diff from sending", &diffView{}, "H/esc 送るものに戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"},
 	{"file tree", &diffView{}, "j/k 動く  enter そのファイルへ  l/esc 差分へ戻る  q 戻る"},
 	{"files", &filesView{}, "j/k 動く  enter そのファイルへ  q 戻る"},
 	{"preview", &previewView{}, "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"},

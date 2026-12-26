@@ -4,7 +4,7 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the reviews received: the pull request's side of the overview
 // (github.go), the screen to respond to a thread (response.go), the comments
-// (comments.go) and the screen to send (sendall.go).
+// (comments.go) and what to send (send.go).
 var (
 	// The pull request's side of the overview (github.go).
 	tSyncJust        = i18n.New("取り込んだばかりです", "pulled in a moment ago")
@@ -241,45 +241,14 @@ var (
 	tRespBadURL        = i18n.New("コメントの URL が思った形ではないので開きません: %s", "not opened: the comment's URL is not of the expected form: %s")
 	tRespNoURL         = i18n.New("開ける GitHub の URL がありません", "no GitHub URL to open")
 
-	// The screen to send (sendall.go).
-	tSendRequested = i18n.New("頼み済みです", "already requested")
-	// The items of its keys' line (openspec key-hints design-screens.md 2.6).
-	tSendKeysDiff         = i18n.New("d 戻る  esc やめる", "d back  esc cancel")
-	tSendKeysY            = i18n.New("y 承認して送る", "y approve and send")
-	tSendKeysYStack       = i18n.New("y 承認して積む", "y approve and stack")
-	tSendKeysWay          = i18n.New("p 送り方", "p way")
-	tSendKeysKind         = i18n.New("v 種類", "v kind")
-	tSendKeysPick         = i18n.New("space 入れる/外す", "space in/out")
-	tSendWay              = i18n.New("送り方", "way")
-	tSendWayPending       = i18n.New("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え", "◉ stack on the pending review   ○ send now   p toggles")
-	tSendWayNow           = i18n.New("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え", "○ stack on the pending review   ◉ send now   p toggles")
-	tSendPendingNone      = i18n.New("GitHub の下書きのレビュー: なし (作ります)", "pending review on GitHub: none (made)")
-	tSendPendingAt        = i18n.New("GitHub の下書きのレビュー: あり (コメント %d 件) → %s", "pending review on GitHub: there (%d comments) → %s")
-	tSendPendingAtOf      = i18n.New("GitHub の下書きのレビュー: あり (コメント %d 件、コミット %s のもの) → %s", "pending review on GitHub: there (%d comments, of commit %s) → %s")
-	tSendPendingAdd       = i18n.New("足します", "added to")
-	tSendPendingAddSubmit = i18n.New("足します。Submit は GitHub で", "added to; submit it on GitHub")
-	tSendKindOnSubmit     = i18n.New("GitHub で Submit するときに選びます", "chosen when submitting on GitHub")
-	tSendKindToggle       = i18n.New("   v で切り替え", "   v toggles")
-	tSendAs               = i18n.New("@%s として送る", "sent as @%s")
-	tSendPush             = i18n.NewN("%s  GitHub %s → 手元 %s (%d コミット、fast-forward)", "%s  GitHub %s → here %s (%d commit, fast-forward)", "%s  GitHub %s → here %s (%d commits, fast-forward)")
-	tSendNoPush           = i18n.New("なし (GitHub と手元が同じ %s)", "none (GitHub and here agree at %s)")
-	tSendRequestedRow     = i18n.New("頼み済み", "requested")
-	tSendRequestedName    = i18n.New("頼み済みです: %s", "already requested: %s")
-	tSendNowKind          = i18n.New("すぐ送ります (種類は v で)", "sent now (v picks the kind)")
-	tSendNow              = i18n.New("すぐ送ります", "sent now")
-	tSendStack            = i18n.New("GitHub の下書きのレビューに積みます", "stacked on the pending review on GitHub")
-	tSendKindPending      = i18n.New("下書きのレビューに積むときは、種類を GitHub の Submit で選びます", "when stacking on the pending review, the kind is chosen at submit on GitHub")
-	tSendKindIs           = i18n.New("種類: %s", "kind: %s")
-	tSendResolveWhere     = i18n.New("送れる返信の行で、解決もするかを切り替えます", "t toggles resolving on a reply row that can be sent")
-	tSendMovedResolve     = i18n.New("送るときに解決もするのは t です", "t resolves the thread too on sending")
-	tSendCannotResolve    = i18n.New("GitHub でこのスレッドを解決できません", "this thread cannot be resolved on GitHub")
-	tSendEditWhere        = i18n.New("直せるのは下書きの文です (下書きの行で e)", "only a draft can be edited (e on a draft row)")
-	tSendDraftHeader      = i18n.New("GitHub に送る下書き (承認するまで送りません)", "draft to send to GitHub (not sent until approved)")
-	tSendLeftOut          = i18n.NewN("未対応が %d 件残るので、初めは選びません", "%d open thread is left: not chosen at first", "%d open threads are left: not chosen at first")
-	tSendNoteResolveNow   = i18n.New("解決は下書きのレビューに積まず、すぐ届きます", "resolves are not stacked on the pending review: they reach at once")
-	tSendNoteNoReview     = i18n.New("本文と行のコメントがないので、レビューは作らずに返信と解決だけを送ります", "no body nor line comments: only the replies and resolves are sent, no review is made")
-	tSendNoteUnseen       = i18n.New("相手には GitHub で Submit するまで見えません", "the author does not see it until it is submitted on GitHub")
-	tSendNoteFinal        = i18n.New("%s のレビューとして送ります。送ったら取り消せません", "sent as a review of %s; once sent it cannot be taken back")
-	tSendNoteNow          = i18n.New("%s (いま %d)", "%s (now %d)")
-	tSendNoteRespPending  = i18n.New("解決とレビューの依頼はすぐ届きます。返信は GitHub で Submit するまで相手に見えません", "resolves and review requests reach at once; replies are not seen until submitted on GitHub")
+	// What to send (send.go, send_scenes.go).
+	tSendKindOnSubmit   = i18n.New("GitHub で Submit するときに選びます", "chosen when submitting on GitHub")
+	tSendNow            = i18n.New("すぐ送ります", "sent now")
+	tSendStack          = i18n.New("GitHub の下書きのレビューに積みます", "stacked on the pending review on GitHub")
+	tSendKindPending    = i18n.New("下書きのレビューに積むときは、種類を GitHub の Submit で選びます", "when stacking on the pending review, the kind is chosen at submit on GitHub")
+	tSendKindIs         = i18n.New("種類: %s", "kind: %s")
+	tSendMovedResolve   = i18n.New("送るときに解決もするのは t です", "t resolves the thread too on sending")
+	tSendCannotResolve  = i18n.New("GitHub でこのスレッドを解決できません", "this thread cannot be resolved on GitHub")
+	tSendDraftHeader    = i18n.New("GitHub に送る下書き (承認するまで送りません)", "draft to send to GitHub (not sent until approved)")
+	tSendNoteResolveNow = i18n.New("解決は下書きのレビューに積まず、すぐ届きます", "resolves are not stacked on the pending review: they reach at once")
 )

@@ -358,9 +358,7 @@ func TestEditGitHubChangedAfterBeginStopsTheSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.otherText()
-	if _, err := f.s.Publish.ApproveEdit(bg, actor.UserTUI, pv); err != nil {
-		t.Fatal(err)
-	}
+	f.approveInTUI(pv)
 	res, err := f.s.Publish.Send(bg)
 	if err != nil || res.Stopped == "" {
 		t.Fatalf("send = %+v, %v", res, err)

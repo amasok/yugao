@@ -46,7 +46,7 @@ func (f *pubFixture) approveAsking(t *testing.T, names ...string) readmodel.Publ
 	p := f.prepare(t)
 	in := approveInput(p)
 	in.Reviewers = p.Reviewers
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -304,7 +304,7 @@ func TestAttackLookupLiarIsGray(t *testing.T) {
 			in.Reviewers[i].Selected, in.Reviewers[i].ID, in.Reviewers[i].Why = true, "U_liar", ""
 		}
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrPickedUnknown) {
+	if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrPickedUnknown) {
 		t.Errorf("approve = %v", err)
 	}
 }

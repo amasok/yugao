@@ -18,7 +18,7 @@ import (
 // Putting an artifact a change proposes on its own pull request (#387, openspec/changes/archive/
 // 2026-12-25-pr-artifacts design-write.md 4〜7 章), as edit.go rewrites a title and body: the
 // confirmation screen of one proposal (PrepareArtifact) reads the pull request and the
-// viewer's artifacts on GitHub; the user's approval (ApproveArtifact) is checked against
+// viewer's artifacts on GitHub; the user's approval (ApproveAll) is checked against
 // the proposal as it is in the transaction; and the send (sendArtifact, from Send) reads
 // GitHub again and puts it only when it is as it was approved. An approval held or failed is
 // sent again (RetryArtifact) or thrown away (DiscardArtifact) from the artifacts' screen
@@ -280,21 +280,6 @@ func artifactPreview(c review.Change, m review.RepoMeta, s opsState, d review.Ar
 	}
 	pv.Confirm = cf
 	return pv, nil
-}
-
-// ApproveArtifact records the user's approval of the screen pv: the proposal, the link and
-// the head are compared with the store as it is now, and ErrChanged is returned when one
-// differs. An earlier approval of the same name held or failed is discarded; another
-// name's, or another kind's, is not touched. Only the TUI's user approves.
-func (p *Publish) ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveArtifact); err != nil {
-		return nil, err
-	}
-	pl, err := p.planArtifact(ctx, pv, planIn{now: p.now()})
-	if err != nil {
-		return nil, err
-	}
-	return p.core().queue(ctx, by, pl, nil)
 }
 
 // artifactPlan is an approval to put an artifact, checked before its transaction.

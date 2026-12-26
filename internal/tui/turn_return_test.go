@@ -114,8 +114,8 @@ func asState(role, state string) func(*fakeChange) {
 func TestAskTakeBack(t *testing.T) {
 	t.Parallel()
 	const (
-		jaP = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、PR を出す確認の画面を開きますか (y/N)"
-		jaS = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送る確認の画面を開きますか (y/N)"
+		jaP = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送るもの (PR を出す) を開きますか (y/N)"
+		jaS = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送るものを開きますか (y/N)"
 	)
 	for _, tc := range []struct {
 		name, key, ask, screen string
@@ -124,9 +124,9 @@ func TestAskTakeBack(t *testing.T) {
 	}{
 		{"publish", "P", jaP, "send", i18n.Ja, nil},
 		{"publish S", "S", jaP, "send", i18n.Ja, nil},
-		{"publish en", "P", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open the screen to publish? (y/N)", "send", i18n.En, nil},
+		{"publish en", "P", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open what to send (the pull request)? (y/N)", "send", i18n.En, nil},
 		{"replies", "S", jaS, "send", i18n.Ja, asState("mine", "published")},
-		{"replies en", "S", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open the screen to send? (y/N)", "send", i18n.En, asState("mine", "published")},
+		{"replies en", "S", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open what to send? (y/N)", "send", i18n.En, asState("mine", "published")},
 		{"review", "S", jaS, "send", i18n.Ja, asState("theirs", "open")},
 	} {
 		for _, yes := range []string{"y", "Y"} {
@@ -348,7 +348,7 @@ func TestAskTakeBackNoScreen(t *testing.T) {
 func TestAskTakeBackNoTime(t *testing.T) {
 	t.Parallel()
 	for key, want := range map[string]string{
-		"P": "エージェントの番です (返事待ち 1)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
+		"P": "エージェントの番です (返事待ち 1)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
 		"s": "エージェントの番です。取り戻して、エージェントの返事を待つスレッド 1 件を渡し直しますか (y/N)",
 	} {
 		f := newTurnFix(t, i18n.Ja, nil)

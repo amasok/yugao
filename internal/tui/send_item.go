@@ -466,7 +466,7 @@ func (v *sendView) jump(m *Model, r *readmodel.SendRow) tea.Cmd {
 	m.toSendKept = v
 	m.syncNav() // the screen as it is now is the place H comes back to
 	cmd := m.restore(navPlace{kind: navDiff, change: v.change, file: termsafe.PathText(path), line: max(line, 1)})
-	m.dview.fromSend = &sendJump{threads: sending, thread: r.Thread, nth: nth, of: len(v.shown()), list: true}
+	m.dview.fromSend = &sendJump{threads: sending, thread: r.Thread, nth: nth, of: len(v.shown())}
 	return cmd
 }
 

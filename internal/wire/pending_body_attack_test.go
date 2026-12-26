@@ -72,7 +72,7 @@ func TestAttackTheirsBodyGoesWithThePendingMake(t *testing.T) {
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.send(t)
@@ -98,7 +98,7 @@ func TestAttackTheirsBodyLostMakeAnswer(t *testing.T) {
 	w, id, pv := stackedWithBody(t)
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.fake.CutAfter("AddPendingReview", 1)
@@ -131,7 +131,7 @@ func TestAttackTheirsBodyBlockedOnEmptyPending(t *testing.T) {
 	if !pv.BodyBlocked() || pv.BodyWhy() != outbox.ErrPendingNoBody.In(i18n.Ja) {
 		t.Fatalf("blocked %v why %q", pv.BodyBlocked(), pv.BodyWhy())
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); !errors.Is(err, app.ErrPendingNoBody) {
+	if _, err := w.s.approveScreen(ctx, user, pv); !errors.Is(err, app.ErrPendingNoBody) {
 		t.Fatalf("approve = %v", err)
 	}
 	w.send(t)
@@ -151,7 +151,7 @@ func TestAttackTheirsBodyBlockedOnPendingWithBody(t *testing.T) {
 	if !pv.BodyBlocked() || pv.BodyWhy() != readmodel.PendingBodyWhy(&readmodel.RespondPending{HasBody: true}) {
 		t.Fatalf("why %q", pv.BodyWhy())
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); !errors.Is(err, app.ErrPendingHasBody) {
+	if _, err := w.s.approveScreen(ctx, user, pv); !errors.Is(err, app.ErrPendingHasBody) {
 		t.Fatalf("approve = %v", err)
 	}
 }
@@ -164,7 +164,7 @@ func TestAttackTheirsBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})
@@ -190,7 +190,7 @@ func TestTheirsBodyChangedAfterApprovalSaysSo(t *testing.T) {
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	r, err := w.rawDB(t).ExecContext(ctx, `UPDATE gh_replies SET body = '書き直した感想です' WHERE body = '全体の感想です' AND state = 'draft'`)
@@ -226,7 +226,7 @@ func TestAttackTheirsReplyStackedByLatePending(t *testing.T) {
 	if pv.SubmitBlocked() {
 		t.Fatal("blocked with no pending")
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})
@@ -259,7 +259,7 @@ func TestAttackTheirsReplyRefusedWithPendingOnScreen(t *testing.T) {
 	if !pv.SubmitBlocked() {
 		t.Fatal("not blocked")
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err == nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err == nil {
 		t.Error("approved")
 	}
 	if n := len(w.pulls.Writes()); n != 0 {

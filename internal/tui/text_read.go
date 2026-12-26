@@ -101,14 +101,14 @@ var (
 	// The question before taking the turn back to go on (P, S and s on the agent's turn;
 	// openspec/changes/archive/2026-12-24-turn-return design.md 1.2). The ones without the
 	// time are for a change whose hand-off's time is not known.
-	tTakeBackPublish = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
-		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to publish? (y/N)")
-	tTakeBackPublishNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
-		"it is the agent's turn (%d awaiting). Take it back and open the screen to publish? (y/N)")
-	tTakeBackSend = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
-		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to send? (y/N)")
-	tTakeBackSendNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
-		"it is the agent's turn (%d awaiting). Take it back and open the screen to send? (y/N)")
+	tTakeBackPublish = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open what to send (the pull request)? (y/N)")
+	tTakeBackPublishNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open what to send (the pull request)? (y/N)")
+	tTakeBackSend = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送るものを開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open what to send? (y/N)")
+	tTakeBackSendNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送るものを開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open what to send? (y/N)")
 	tHandAgain = i18n.New("エージェントの番です (%sに渡した)。取り戻して、%sを渡し直しますか (y/N)",
 		"it is the agent's turn (handed over %s). Take it back and hand over %s again? (y/N)")
 	tHandAgainNoTime = i18n.New("エージェントの番です。取り戻して、%sを渡し直しますか (y/N)",

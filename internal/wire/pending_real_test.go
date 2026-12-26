@@ -61,7 +61,7 @@ func TestSubmitRefusedWithPendingOnScreen(t *testing.T) {
 	if pv.IsPending() || !pv.SubmitBlocked() {
 		t.Fatalf("mode %q, pending = %+v", pv.SendMode, pv.PendingReview)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); !errors.Is(err, app.ErrPendingExists) {
+	if _, err := f.s.approveScreen(ctx, user, pv); !errors.Is(err, app.ErrPendingExists) {
 		t.Fatalf("approve = %v", err)
 	}
 	if ws := f.pulls.Writes(); len(ws) != 0 {
@@ -74,7 +74,7 @@ func TestSubmitRefusedWithPendingOnScreen(t *testing.T) {
 func TestSubmitStackedFoundByTheLook(t *testing.T) {
 	t.Parallel()
 	f, line, _ := fixed(t)
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.prepareRespond(t)); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, f.prepareRespond(t)); err != nil {
 		t.Fatal(err)
 	}
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})
@@ -100,7 +100,7 @@ func TestSubmitStackedByAPendingAfterApproval(t *testing.T) {
 	if pv.SubmitBlocked() {
 		t.Fatal("blocked with no pending review")
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_b"})

@@ -256,7 +256,7 @@ func TestDashResultsSend(t *testing.T) {
 	hv, _ = hereResults(t, 120, 30, "agent")
 	c = hv.c
 	press2(c, "S")
-	if c.inner != c.here || hv.send.preps.Load() != 0 || c.inner.confirm == nil || !strings.Contains(c.inner.confirm.text, "取り戻して、送る確認の画面を開きますか") {
+	if c.inner != c.here || hv.send.preps.Load() != 0 || c.inner.confirm == nil || !strings.Contains(c.inner.confirm.text, "取り戻して、送るものを開きますか") {
 		t.Fatalf("S on the agent's turn: inner %v, prepared %d (status %q)", c.inner != nil, hv.send.preps.Load(), c.status)
 	}
 	press2(c, "n")

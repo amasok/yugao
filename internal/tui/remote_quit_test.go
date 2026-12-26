@@ -328,7 +328,8 @@ func TestActivityKeptBehind(t *testing.T) {
 	c, id := h.c, "c1"
 	c.opt.Remote = NewRemote()
 	c.here.opt.Publish = &fakeSender{}
-	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: id, Title: "題"}})
+	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: id, Title: "題", State: "published", Role: "mine", PRNumber: 7,
+		Threads: []readmodel.Thread{fakeLineThread("t1", "a.go", "RIGHT", 3, 3, fakeComment("q1", "github:rev", "?"))}}})
 	enter := func() {
 		t.Helper()
 		givePeek(c, peekOf{name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
@@ -340,17 +341,17 @@ func TestActivityKeptBehind(t *testing.T) {
 	}
 	send := func() {
 		t.Helper()
-		runAll(c, c.wrapHere(c.here.prepareRespond(false, "")))
-		if !onTop[*sendAllView](c.here) {
+		press2(c, "S")
+		if !onTop[*sendView](c.here) {
 			t.Fatalf("no screen to send: %T (%q)", c.here.top(), c.here.status)
 		}
 	}
 	enter()
 	send()
-	ss := viewOf[*sendAllView](c.here)
-	ss.resp.Replies[0].Selected = false // (what the user chose)
-	runAll(c, c.wrapHere(ss.jump(c.here, sendRow{kind: sendLine, item: &readmodel.ReviewItem{Path: "a.go", Line: 3}})))
-	if c.here.sendKept != ss {
+	ss := toSendOf(c.here)
+	c.here.picks().set(id, ss.list.Rows[0], false, false) // (what the user chose)
+	runAll(c, c.wrapHere(ss.jump(c.here, &ss.list.Rows[0])))
+	if c.here.toSendKept != ss {
 		t.Fatalf("not left for the diff: %T", c.here.top())
 	}
 	for i := 0; i < 5 && c.inner != nil; i++ {
@@ -368,7 +369,7 @@ func TestActivityKeptBehind(t *testing.T) {
 	// Gone back: the choice is there, and closing the screen loses it by the user's own key.
 	enter()
 	send()
-	if viewOf[*sendAllView](c.here).resp.Replies[0].Selected {
+	if toSendOf(c.here).list.Rows[0].Picked {
 		t.Error("the choice was lost")
 	}
 	press2(c, "esc")

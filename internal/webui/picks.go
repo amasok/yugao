@@ -130,6 +130,10 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 	// A challenge made before is of the picks before: whatever screens it is of, it is
 	// dropped (design-web.md 3 章の 1).
 	s.setSessionLocked(nil)
+	// The page is given the screen whole again: one it had open stays open, with the pick.
+	if p := s.pageLocked(r); p != nil && p.has(b) {
+		s.giveLocked(p, nb)
+	}
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, pickResponse{Screen: screenJSONOf(nb, secSet)})
 }

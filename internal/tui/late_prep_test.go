@@ -17,7 +17,7 @@ import (
 // When a reading of a confirmation screen is taken (late_msgs_test.go): the messages are
 // those the commands make, given back with the model moved on.
 
-// screensOf are the screens of k's type on the stack, the kept screen to send too.
+// screensOf are the screens of k's type on the stack.
 func screensOf(m *Model, k lateKind) (out []view) {
 	for _, v := range m.stack {
 		one := &Model{stack: []view{v}}
@@ -149,46 +149,6 @@ func TestLatePrepAgainOfAnother(t *testing.T) {
 	})
 }
 
-// The screen to send left for the diff: what is read again for it stays with it, and one
-// more than were asked for, or another change's, does not touch it.
-func TestLatePrepKept(t *testing.T) {
-	t.Parallel()
-	for _, k := range lateKinds()[1:3] {
-		for _, name := range []string{"asked", "failed", "one too many", "another change's kept"} {
-			m, p, _ := lateModel(t)
-			hand(m, msgsOf(k.ask(m)))
-			ss := m.top().(*sendAllView)
-			if name == "failed" {
-				p.err = errors.New("offline")
-			}
-			got := msgsOf(lateAgain()[k.name](m))
-			m.drop(ss)
-			m.sendKept = ss
-			switch name {
-			case "one too many":
-				ss.reads = 0
-			case "another change's kept":
-				if ss.rev != nil {
-					ss.rev.ChangeID = "chg_other"
-				} else {
-					ss.resp.ChangeID = "chg_other"
-				}
-			}
-			m.setStatus("before")
-			hand(m, got)
-			if said := m.status != "before"; k.on(m) || said != (name == "failed") {
-				t.Errorf("%s, %s: opened %v, said %q", k.name, name, k.on(m), m.status)
-			}
-			if want := name == "asked"; m.sendKept == nil || (m.sendKept != ss) != want {
-				t.Errorf("%s, %s: read again %v", k.name, name, !want)
-			}
-			if name == "failed" && (ss.loading || ss.reads != 0) {
-				t.Errorf("%s: still being read", k.name)
-			}
-		}
-	}
-}
-
 // lookups is lateApprovals whose names are found.
 type lookups struct{ *lateApprovals }
 
@@ -200,106 +160,59 @@ func (p lookups) LookupReviewer(_ context.Context, _ actor.Actor, _, name string
 // another change open meanwhile: gone back to, the line takes keys again (#347).
 func TestLateLookup(t *testing.T) {
 	t.Parallel()
-	for i, name := range []string{"P", "S mine"} {
-		for _, tc := range []struct {
-			name string
-			move func(m *Model, v view)
-			took bool
-		}{
-			{"here", func(*Model, view) {}, true},
-			{"another screen above", func(m *Model, _ view) { newRefsOver(m) }, true},
-			{"another change", func(m *Model, _ view) { m.changeID = "chg_other" }, true},
-			{"another change's screen above", func(m *Model, v view) {
-				m.changeID = "chg_other"
-				if _, ok := v.(*pubView); ok {
-					m.pushView(&pubView{pv: readmodel.PublishPreview{ChangeID: "chg_other"}, add: &nameInput{busy: true}})
-				} else {
-					m.pushView(&sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_other"}, add: &nameInput{busy: true}})
-				}
-			}, true},
-			{"left for the diff", func(m *Model, v view) {
-				if ss, ok := v.(*sendAllView); ok {
-					m.drop(ss)
-					m.sendKept = ss
-				}
-			}, true},
-			{"another name typed since", func(_ *Model, v view) {
-				if ps, ok := v.(*pubView); ok {
-					ps.add = &nameInput{busy: true}
-				} else {
-					v.(*sendAllView).add = &nameInput{busy: true}
-				}
-			}, false},
-			{"another change's screen", func(m *Model, v view) {
-				if ps, ok := v.(*pubView); ok {
-					ps.pv.ChangeID = "chg_other"
-				} else {
-					v.(*sendAllView).resp.ChangeID = "chg_other"
-				}
-			}, false},
-			{"closed", func(m *Model, v view) { m.drop(v) }, false},
-			{"the line closed", func(_ *Model, v view) {
-				if ps, ok := v.(*pubView); ok {
-					ps.add = nil
-				} else {
-					v.(*sendAllView).add = nil
-				}
-			}, false},
-		} {
-			for _, fail := range []bool{false, true} {
-				k := lateKinds()[i]
-				m, p, _ := lateModel(t)
-				m.opt.Publish = lookups{p}
-				hand(m, msgsOf(k.ask(m)))
-				v := m.top()
-				if name == "P" {
-					press(m, "r")
-				}
-				press(m, "a", "k", "i", "t", "e")
-				if fail {
-					p.err = errors.New("no such name")
-				}
-				_, cmd := m.Update(keyMsg("enter"))
-				got := msgsOf(cmd)
-				if len(got) == 0 {
-					t.Fatalf("%s: nothing looked up", name)
-				}
-				tc.move(m, v)
-				m.setStatus("before")
-				hand(m, got)
-				// Added to its screen; said only with its change open, not on another's.
-				if want := tc.took && !fail && m.changeID != "chg_other"; (m.status != "before") != want {
-					t.Errorf("%s, %s, fail %v: said %q", name, tc.name, fail, m.status)
-				}
-				if o, ok := m.top().(*sendAllView); ok && view(o) != v && (o.add == nil || !o.add.busy) {
-					t.Errorf("%s, %s, fail %v: the other screen's name taken", name, tc.name, fail)
-				}
-				if o, ok := m.top().(*pubView); ok && view(o) != v && (o.add == nil || !o.add.busy) {
-					t.Errorf("%s, %s, fail %v: the other screen's name taken", name, tc.name, fail)
-				}
-				var in *nameInput
-				var names []string
-				if ps, ok := v.(*pubView); ok {
-					in = ps.add
-					for _, r := range ps.pv.Reviewers {
-						names = append(names, r.Name.String())
-					}
-				} else {
-					ss := v.(*sendAllView)
-					in = ss.add
-					for _, r := range ss.resp.Reviewers {
-						names = append(names, r.Login.String())
-					}
-				}
-				if want := tc.took && !fail; slices.Contains(names, "kite") != want {
-					t.Errorf("%s, %s, fail %v: added %v", name, tc.name, fail, !want)
-				}
-				if want := tc.took && fail; (in != nil && strings.Contains(in.err, "no such name")) != want {
-					t.Errorf("%s, %s, fail %v: why said %v", name, tc.name, fail, !want)
-				}
-				if in != nil && in.busy == tc.took {
-					t.Errorf("%s, %s, fail %v: still looked up %v", name, tc.name, fail, in.busy)
-				}
+	for _, tc := range []struct {
+		name string
+		move func(m *Model, v *pubView)
+		took bool
+	}{
+		{"here", func(*Model, *pubView) {}, true},
+		{"another screen above", func(m *Model, _ *pubView) { newRefsOver(m) }, true},
+		{"another change", func(m *Model, _ *pubView) { m.changeID = "chg_other" }, true},
+		{"another change's screen above", func(m *Model, _ *pubView) {
+			m.changeID = "chg_other"
+			m.pushView(&pubView{pv: readmodel.PublishPreview{ChangeID: "chg_other"}, add: &nameInput{busy: true}})
+		}, true},
+		{"another name typed since", func(_ *Model, v *pubView) { v.add = &nameInput{busy: true} }, false},
+		{"another change's screen", func(_ *Model, v *pubView) { v.pv.ChangeID = "chg_other" }, false},
+		{"closed", func(m *Model, v *pubView) { m.drop(v) }, false},
+		{"the line closed", func(_ *Model, v *pubView) { v.add = nil }, false},
+	} {
+		for _, fail := range []bool{false, true} {
+			m, p, _ := lateModel(t)
+			m.opt.Publish = lookups{p}
+			hand(m, msgsOf(lateKinds()[0].ask(m)))
+			v := m.top().(*pubView)
+			press(m, "r", "a", "k", "i", "t", "e")
+			if fail {
+				p.err = errors.New("no such name")
+			}
+			_, cmd := m.Update(keyMsg("enter"))
+			got := msgsOf(cmd)
+			if len(got) == 0 {
+				t.Fatal("nothing looked up")
+			}
+			tc.move(m, v)
+			m.setStatus("before")
+			hand(m, got)
+			// Added to its screen; said only with its change open, not on another's.
+			if want := tc.took && !fail && m.changeID != "chg_other"; (m.status != "before") != want {
+				t.Errorf("%s, fail %v: said %q", tc.name, fail, m.status)
+			}
+			if o, ok := m.top().(*pubView); ok && o != v && (o.add == nil || !o.add.busy) {
+				t.Errorf("%s, fail %v: the other screen's name taken", tc.name, fail)
+			}
+			var names []string
+			for _, r := range v.pv.Reviewers {
+				names = append(names, r.Name.String())
+			}
+			if want := tc.took && !fail; slices.Contains(names, "kite") != want {
+				t.Errorf("%s, fail %v: added %v", tc.name, fail, !want)
+			}
+			if want := tc.took && fail; (v.add != nil && strings.Contains(v.add.err, "no such name")) != want {
+				t.Errorf("%s, fail %v: why said %v", tc.name, fail, !want)
+			}
+			if v.add != nil && v.add.busy == tc.took {
+				t.Errorf("%s, fail %v: still looked up %v", tc.name, fail, v.add.busy)
 			}
 		}
 	}
@@ -319,10 +232,6 @@ func TestLateConfirmDiffPlace(t *testing.T) {
 			{"another screen above", func(m *Model, _ view) { newRefsOver(m) }, true},
 			{"another change", func(m *Model, _ view) { m.changeID = "chg_b" }, true},
 			{"closed", func(m *Model, v view) { m.drop(v) }, false},
-			{"left for the diff", func(m *Model, v view) {
-				m.drop(v)
-				m.sendKept, _ = v.(*sendAllView)
-			}, name != "publish"},
 		} {
 			m := diffModel(nil)
 			m.changeID, m.opt.Publish = "chg_a", &oidDiffs{base: base, head: head}

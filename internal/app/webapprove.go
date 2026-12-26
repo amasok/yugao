@@ -29,7 +29,7 @@ import (
 // fingerprint made again in the approval's transaction is the one it names.
 
 var (
-	// ErrWebApproveNeedsProof is why the approvals of the TUI (Approve, ApproveRespond, ...)
+	// ErrWebApproveNeedsProof is why the approvals of the TUI (ApproveMerge, ApproveLayers, ...)
 	// refuse user:web (actor.OpApproveInTUI).
 	ErrWebApproveNeedsProof = actor.ErrWebApproveNeedsProof
 	// ErrWebOnly: ApproveVerified is the browser's approval (user:web) only.
@@ -86,7 +86,9 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 			// The last of an approval that stopped, put in no stack: a publish_pr.
 			l := s.Layers[0]
 			l.Stack = nil
-			return ApproveInputOf(l)
+			last := ApproveInputOf(l)
+			last.lastLayer = true
+			return last
 		}
 		for _, l := range s.Layers {
 			l.Stack = nil
@@ -167,18 +169,18 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview r
 	if err != nil {
 		return ChallengeItem{}, err
 	}
-	id, kind := provenScreen(plan, preview)
+	id, kind := provenScreen(plan)
 	return ChallengeItem{Change: id, Kind: kind, Fingerprint: fp}, nil
 }
 
-// provenScreen is the change and the kind a passkey's challenge names plan, of preview, by:
+// provenScreen is the change and the kind a passkey's challenge names plan by:
 // the operation's change, but for the merge of a stack the one its screen was opened on
 // (the operation is the topmost layer's that goes in, which the user's pick moves; the
 // fingerprint has every layer).
-func provenScreen(plan approvalPlan, preview readmodel.Screen) (change, kind string) {
+func provenScreen(plan approvalPlan) (change, kind string) {
 	id, kind := plan.screen()
-	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil {
-		return pv.ChangeID, kind
+	if m, ok := plan.(*mergePlan); ok && m.pv.Stack != nil {
+		return m.pv.ChangeID, kind
 	}
 	return string(id), kind
 }
@@ -327,14 +329,17 @@ func (in ChallengeInput) Challenge() ([]byte, error) {
 type WebProof struct {
 	input  ChallengeInput
 	result webauthn.Result
-	json   []byte // the whole T
+	json   []byte  // the whole T
+	seen   WebSeen // what the page that approves was given whole (seen_proof.go)
 
 	mu   sync.Mutex
 	used map[[2]string]bool // by (scope without case, change)
 }
 
 // take is the item of change and kind in scope's part of the proof's challenge, used up
-// with the part's JSON: a second take of (scope, change) fails.
+// with the part's JSON: a second take of (scope, change) fails. One the page was not given
+// whole is ErrNotSeen: every approval in the browser takes its item here, those that queue
+// nothing too.
 func (w *WebProof) take(scope, change, kind string) (ChallengeItem, []byte, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -345,6 +350,9 @@ func (w *WebProof) take(scope, change, kind string) (ChallengeItem, []byte, erro
 	key := [2]string{strings.ToLower(pt.scope), change}
 	for _, it := range pt.items {
 		if it.Change == change && it.Kind == kind && !w.used[key] {
+			if !w.seen.has(pt.scope, it) {
+				return ChallengeItem{}, nil, ErrNotSeen
+			}
 			b, err := pt.json()
 			if err != nil {
 				return ChallengeItem{}, nil, err
@@ -379,7 +387,8 @@ func partIn(whole, part []byte) bool {
 // the store and git as they are, is the one P_s names for the screen's change and kind
 // (ErrChangedSinceProof otherwise). The operations are recorded approved by user:web,
 // signed with the approval key as the TUI's are, and the passkey's result goes in
-// web_approvals in the same transaction, with T and P_s (design.md 7.3).
+// web_approvals in the same transaction, with T and P_s (design.md 7.3). A screen the page
+// that approves was not given whole (proof's WebSeen) is ErrNotSeen.
 func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview readmodel.Screen, proof *WebProof) ([]outbox.Op, error) {
 	op, err := opOf(preview, approvedIn{web: true})
 	if err != nil {
@@ -402,12 +411,12 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview r
 	if err != nil {
 		return nil, err
 	}
-	change, kind := provenScreen(plan, preview)
+	change, kind := provenScreen(plan)
 	item, rec, err := webTake(proof, whole, scope, change, kind)
 	if err != nil {
 		return nil, err
 	}
-	return p.core().queue(ctx, by, plan, webCheck(proof, scope, item, rec, plan.at()))
+	return p.core().queue(ctx, by, plan, proof.given(scope), webCheck(proof, scope, item, rec, plan.at()))
 }
 
 // webProof checks by and proof for an approval in the browser: by is user:web, and proof

@@ -68,7 +68,7 @@ func TestAttackSubmitNeverReached(t *testing.T) {
 	t.Parallel()
 	w, id := bigTheirs(t, 5)
 	pv := preparedLines(t, w, id, 1)
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.fake.Fail("SubmitReview", 502, "bad gateway")
@@ -98,7 +98,7 @@ func TestAttackPendingGoesOldAfterApproval(t *testing.T) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.pulls.SetPending(2, &fakegithub.Pending{Body: "", Commit: strings.Repeat("d", 40)})

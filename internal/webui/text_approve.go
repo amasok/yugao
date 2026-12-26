@@ -31,6 +31,12 @@ var (
 	// process with the page's cookie).
 	msgPicked = i18n.New("選びが変わりました。見直してください", "the picks changed; look it over again")
 
+	// What the page was not given whole, as it is now, is not approved (opened.go).
+	msgNotOpened = i18n.New("このページでまだ開いていない画面があるので、何も承認していません: %s。開いて中身を確かめてから、選び直してください",
+		"nothing was approved, as not every screen has been opened on this page: %s. Open it, look it over, and choose again")
+	msgNotGiven = i18n.New("このページで開いて確かめた中身ではありません。開き直してください", "it is not what was opened on this page; open it again")
+	msgPageGone = i18n.New("このページは古くなりました。ページを読み直して、画面を開き直してください", "this page is out of date; reload it, and open the screens again")
+
 	// The words of a section whose version changed (design.md 2.1).
 	msgOlder = i18n.New("store の版が古いです。TUI で開いて移してください", "the store is of an older version; open it in the TUI to migrate it")
 	msgNewer = i18n.New("この yugao より新しい store です。yugao web を止めて、新しい yugao で起動し直してください", "the store is newer than this yugao; stop yugao web and start it again with the newer yugao")

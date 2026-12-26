@@ -53,7 +53,7 @@ func stackedLine(t *testing.T) (*theirsFixture, string, string) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	if res := w.send(t); !res.Stacked {
@@ -122,7 +122,7 @@ func TestFix43AttackBodyStaysWhilePendingThere(t *testing.T) {
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.send(t)

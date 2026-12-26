@@ -64,7 +64,7 @@ func TestPublishLayersInAGroup(t *testing.T) {
 		t.Errorf("%d items approved, want the one as it was asked for", f.count(t, approved))
 	}
 	f = grouped("a", 1, 3)
-	_, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, false)))
+	_, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, false)))
 	if !errors.Is(err, app.ErrLabelSplit) || !strings.Contains(err.Error(), "X でまとめての依頼を捨てる") {
 		t.Errorf("one of a pair: %v", err)
 	}

@@ -42,13 +42,14 @@ var selectorRules = []selectorRule{
 		why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "internal/gitrepo", names: []string{"Push", "SetUpstream"}, allowed: []string{"internal/gitrepo", "internal/ghsync"},
 		why: "only the sender (internal/ghsync) pushes"},
-	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/outbox"},
-		why: "only the TUI approves (the user)"},
+	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/domain/outbox", "internal/app"},
+		why: "the use cases approve an operation"},
+	// openspec/changes/send-all design-approve.md 3 章: the screen of several layers.
+	{pkg: "", names: []string{"ApproveLayers"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves layers together (the user)"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
 	{pkg: "internal/github", names: []string{"AddThreadReply", "AddPRComment", "ResolveThread", "RequestReviews", "MergePullRequest", "DeleteBranch", "AskMerge", "MakeStack", "AddToStack"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
-	{pkg: "", names: []string{"ApproveRespond"}, allowed: []string{"internal/tui", "internal/app"},
-		why: "only the TUI approves sending the replies (the user)"},
 	// openspec/changes/archive/2026-12-07-web-approval design.md 7 章: the browser's server makes the same
 	// confirmation screens (it approves them only through ApproveVerified).
 	{pkg: "", names: []string{"PrepareRespond", "PrepareMerge", "PrepareReview", "ReadForSend"},
@@ -58,29 +59,24 @@ var selectorRules = []selectorRule{
 	{pkg: "", names: []string{"ApproveMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
 	// openspec/changes/archive/2026-12-15-pr-edit design.md 4〜6 章: only the sender rewrites a pull request's
-	// title and body, only the user's entry points open its screen, and only the TUI
-	// approves it here (the browser through ApproveVerified).
+	// title and body, and only the user's entry points open its screen.
 	{pkg: "internal/github", names: []string{"UpdatePullRequest", "PullRequestText"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "", names: []string{"UpdatePullRequest"}, allowed: []string{"internal/github", "internal/ghsync", "internal/app"},
 		why: "only the sending parts rewrite a pull request's title and body"},
 	{pkg: "", names: []string{"PrepareEdit"}, allowed: []string{"internal/tui", "internal/webui", "internal/app"},
 		why: "only the user's entry points (the TUI, the browser's server) make the confirmation screens"},
-	{pkg: "", names: []string{"ApproveEdit"}, allowed: []string{"internal/tui", "internal/app"},
-		why: "only the TUI approves a rewrite (the user)"},
 	// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜6 章: only the sender puts an artifact,
 	// and only the TUI opens its screen, approves it, sends it again and throws it away.
 	{pkg: "internal/github", names: []string{"PutArtifact", "ArtifactPull"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
 	{pkg: "", names: []string{"PutArtifact"}, allowed: []string{"internal/github", "internal/ghsync", "internal/app"},
 		why: "only the sending parts put an artifact"},
-	{pkg: "", names: []string{"PrepareArtifact", "ApproveArtifact", "RetryArtifact", "DiscardArtifact"},
+	{pkg: "", names: []string{"PrepareArtifact", "RetryArtifact", "DiscardArtifact"},
 		allowed: []string{"internal/tui", "internal/app"}, why: "only the TUI puts an artifact (the user)"},
 	// openspec/changes/archive/2026-12-06-review-others design.md 0 章の 2, design-review.md 2・3 章.
 	{pkg: "internal/github", names: []string{"SubmitReview", "AddReviewThread", "AddPendingReview"},
 		allowed: []string{"internal/github", "internal/ghsync"}, why: "only the sender (internal/ghsync) writes to GitHub"},
-	{pkg: "", names: []string{"ApproveReview"}, allowed: []string{"internal/tui", "internal/app"},
-		why: "only the TUI approves sending a review, and only the user picks its kind"},
 	{pkg: "", names: []string{"WithResponding"}, allowed: []string{"internal/wire", "internal/app"},
 		why: "the sender of replies is built for the TUI only"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 9 章.
@@ -415,9 +411,9 @@ func TestSelectorRulesCatchViolations(t *testing.T) {
 		want           int
 	}{
 		{"cli approves", "internal/cli", `package cli
-func f(p interface{ Approve() }) { p.Approve() }`, 1},
+func f(p interface{ ApproveAll() }) { p.ApproveAll() }`, 1},
 		{"tui approves", "internal/tui", `package tui
-func f(p interface{ Approve() }) { p.Approve() }`, 0},
+func f(p interface{ ApproveAll(); ApproveLayers(); ApproveMerge() }) { p.ApproveAll(); p.ApproveLayers(); p.ApproveMerge() }`, 0},
 		{"wire pushes", "internal/wire", `package wire
 import "github.com/amasok/yugao/internal/gitrepo"
 func f(r *gitrepo.Repo) { r.Push(nil, "", "", ""); gitrepo.Push(nil, nil, "", "", "", "") }`, 2},
@@ -445,8 +441,8 @@ func f(p interface{ Prepare(); PrepareRespond(); PrepareMerge(); PrepareReview()
 		{"webui signs", "internal/webui", `package webui
 func f(p interface{ WithSigner(); WithResponding() }) { p.WithSigner(); p.WithResponding() }`, 2},
 		{"webui approves as the tui", "internal/webui", `package webui
-func f(p interface{ Approve(); ApproveRespond(); ApproveMerge(); ApproveReview() }) {
-	p.Approve(); p.ApproveRespond(); p.ApproveMerge(); p.ApproveReview() }`, 4},
+func f(p interface{ Approve(); ApproveAll(); ApproveMerge(); ApproveLayers() }) {
+	p.Approve(); p.ApproveAll(); p.ApproveMerge(); p.ApproveLayers() }`, 4},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", tc.src, parser.SkipObjectResolution)

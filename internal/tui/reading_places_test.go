@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -90,12 +91,11 @@ func placesWhole(t *testing.T, w int, body string) map[string]*Model {
 	pv.Body, pv.TaskLink = termsafe.TextOf(body), ""
 	pub.pushView(&pubView{pv: pv})
 
-	send, _ := viewModel(t, nil)
-	rp := respPV("chg_x")
-	rp.Replies[0].Body = termsafe.TextOf(body)
-	sv := respSend(rp)
-	sv.drawn = true
-	send.pushView(sv)
+	send, _, _ := sceneOpened(t, w, 200, i18n.Ja, theirsScene, func(f *fakeSend) {
+		f.list.Review.Lines[1].Body = termsafe.TextOf(body)
+	})
+	onSendRow(t, send, "thread:th_b")
+	typ(send, "enter", "m") // (raw as it opens)
 
 	input := theirsModel(w, 200, "説明")
 	input.openInput(inputState{title: "x", initial: body, preview: true})
@@ -132,7 +132,7 @@ func placesWhole(t *testing.T, w int, body string) map[string]*Model {
 
 	out := map[string]*Model{
 		"the PR's confirmation":  pub,
-		"the screen to send":     send,
+		"what to send":           send,
 		"the input's preview":    input,
 		"the agent's tab":        agent,
 		"the title and body":     about,
@@ -146,9 +146,6 @@ func placesWhole(t *testing.T, w int, body string) map[string]*Model {
 		"a reply stacked":        threadScreen(w, replyThread(readmodel.ReplyDraft{AuthorKind: "user", State: "posted", OnPending: true}, body)),
 		"a reply lost":           threadScreen(w, replyThread(readmodel.ReplyDraft{AuthorKind: "user", State: "posted", PendingGone: true}, body)),
 		"a plan waiting":         threadScreen(w, planThread("th_place000001", planOf("waiting", 1, body))),
-	}
-	if w < 100 {
-		delete(out, "the screen to send") // (the text is on the right of the wide screen)
 	}
 	for _, m := range out {
 		m.width, m.height = w, 200

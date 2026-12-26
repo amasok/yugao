@@ -205,6 +205,7 @@ type Server struct {
 	lastBegin    time.Time // the last begin that got past the choices' checks
 	lastFreed    time.Time // the last cancel that let the begin's gap go
 	session      *session
+	pages        []*page // the pages served, the one used last at the end (opened.go)
 	busy         bool
 	results      map[string]*outcome
 	resultOrder  []string
@@ -257,7 +258,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	}
 	s.mergeLocked()
 	s.gate = newGate(port, opt.Lang, s.logf)
-	s.gate.now, s.gate.used = opt.Now, s.touch
+	s.gate.now, s.gate.used, s.gate.newPage = opt.Now, s.touch, s.newPage
 	if opt.NoStartToken {
 		s.gate.token = ""
 	}

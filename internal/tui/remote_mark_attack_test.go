@@ -481,35 +481,20 @@ func TestRemoteAttackConfirmScreenKeys(t *testing.T) {
 	now := reposNow
 	m := New(context.Background(), Options{Now: func() time.Time { return now }})
 	m.width, m.height = 100, 30
-	ss := reviewSend(sendAllPV("c1"))
+	pv := pubPV("c1")
+	pv.Reviewers = []readmodel.PublishReviewer{{ID: "U_1", Name: "hubot", Source: "settings", Selected: true}}
+	ps := &pubView{pv: pv, revOn: true}
 	m.changeID = "c1"
-	m.pushView(ss)
+	m.pushView(ps)
 	m.remoteConfirm = "外から開きました"
-	m.openedFromOutside(nil, ss)
+	m.openedFromOutside(nil, ps)
 
-	rev := func() []bool {
-		var o []bool
-		for _, l := range ss.rev.Lines {
-			o = append(o, l.Selected)
-		}
-		return o
-	}
-	before := rev()
-	for _, k := range []string{"space", " ", "-", "+", "a", "t", "y"} {
+	for _, k := range []string{"space", " ", "a", "t", "D", "y"} {
 		now = reposNow.Add(999 * time.Millisecond)
 		m.status = ""
-		ss.sel = 0
-		ss.key(m, k)
-		if got := rev(); strings.Join(strings.Fields(strings.Trim(strings.Repeat("0", 0), "")), "") != "" || len(got) != len(before) {
-			t.Fatal("rows changed length")
-		}
-		for i := range before {
-			if rev()[i] != before[i] {
-				t.Errorf("%q at 0.999s changed row %d", k, i)
-			}
-		}
-		if ss.add != nil || ss.busy {
-			t.Errorf("%q at 0.999s took effect (add %v busy %v)", k, ss.add != nil, ss.busy)
+		ps.key(m, k)
+		if !ps.pv.Reviewers[0].Selected || ps.add != nil || ps.busy || ps.draft || ps.taskOff {
+			t.Errorf("%q at 0.999s took effect: %+v", k, ps)
 		}
 		if !strings.Contains(m.status, "1 秒待ってから") {
 			t.Errorf("%q at 0.999s: status %q", k, m.status)
@@ -521,23 +506,20 @@ func TestRemoteAttackConfirmScreenKeys(t *testing.T) {
 	// "j"/"k"/"m"/"esc" are not held.
 	now = reposNow.Add(100 * time.Millisecond)
 	m.status = ""
-	ss.key(m, "j")
-	ss.key(m, "m")
+	ps.key(m, "j")
+	ps.key(m, "m")
 	if strings.Contains(m.status, "1 秒待ってから") {
 		t.Error("j or m was held")
 	}
 	// At exactly 1 second: taken.
 	now = reposNow.Add(time.Second)
 	m.status = ""
-	ss.sel = 0
-	ss.key(m, "-")
-	for i, l := range ss.rev.Lines {
-		if l.Selected {
-			t.Errorf("- at 1.0s did not work (row %d)", i)
-		}
+	ps.key(m, "space")
+	if ps.pv.Reviewers[0].Selected {
+		t.Error("space at 1.0s did not work")
 	}
 	m.status = ""
-	ss.key(m, "a")
+	ps.key(m, "a")
 	if strings.Contains(m.status, "1 秒待ってから") {
 		t.Errorf("a at 1.0s was held (status %q)", m.status)
 	}
@@ -550,7 +532,7 @@ func TestRemoteAttackHandOpenedAfterOutside(t *testing.T) {
 	now := reposNow
 	m := New(context.Background(), Options{Now: func() time.Time { return now }})
 	m.width, m.height = 100, 30
-	ss := reviewSend(sendAllPV("c1"))
+	ss := newSendView("c1")
 	m.changeID = "c1"
 	m.pushView(ss)
 	m.remoteConfirm = "外から開きました"
@@ -597,7 +579,7 @@ func TestRemoteAttackHandOpenedAfterOutside(t *testing.T) {
 // kept, not gone to; from section 4 only looked at, it goes.
 func TestRemoteAttackApprovalHeldOnApproval(t *testing.T) {
 	t.Parallel()
-	for name, v := range map[string]view{"sendAll": reviewSend(sendAllPV("c1")), "publish": &pubView{}} {
+	for name, v := range map[string]view{"what to send": newSendView("c1"), "publish": &pubView{}} {
 		c, log, _ := remoteModel(t, nil)
 		c.inner = New(context.Background(), Options{})
 		c.inner.pushView(v)

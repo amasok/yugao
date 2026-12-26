@@ -28,7 +28,7 @@ func TestPendingAttackForeignAuthorIgnored(t *testing.T) {
 	if pv.PendingReview != nil {
 		t.Fatalf("a stranger's pending review is shown: %+v", pv.PendingReview)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)
@@ -244,7 +244,7 @@ func TestPendingAttackUnknownSendMode(t *testing.T) {
 	if d.PR != nil && d.PR.SendMode != "" && d.PR.SendMode != "submit" {
 		t.Errorf("get_review shows send mode %q", d.PR.SendMode)
 	}
-	ops, err := f.s.Publish.ApproveRespond(ctx, user, pv)
+	ops, err := f.s.approveScreen(ctx, user, pv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestPendingAttackAgentCannotApprove(t *testing.T) {
 	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.preparePending(t, false)
-	if _, err := f.s.Publish.ApproveRespond(ctx, mcp, pv); err == nil {
+	if _, err := f.s.approveScreen(ctx, mcp, pv); err == nil {
 		t.Fatal("an agent approved to stack")
 	}
 	if len(f.pulls.Writes()) != 0 {

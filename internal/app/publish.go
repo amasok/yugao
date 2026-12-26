@@ -17,9 +17,10 @@ import (
 )
 
 // Making the pull request (design.md 3.7 and 7 章, spec pr-publish): the confirmation
-// screen's values (Prepare), the user's approval of them (Approve), and sending what was
-// approved (Send), with the user's ways out of a held or failed operation (Retry, Discard,
-// and Approve again). Nothing reaches GitHub but an approved operation (ADR 0100).
+// screen's values (Prepare), the user's approval of them (ApproveAll, and ApproveLayers
+// of several layers), and sending what was approved (Send), with the user's ways out of a
+// held or failed operation (Retry, Discard, and approving again). Nothing reaches GitHub but
+// an approved operation (ADR 0100).
 
 // RemoteReader is what the confirmation screens, and the sender's checks, read of GitHub
 // and of the remote pushed to (ghsync.Sender). Nothing in it sends (#338).
@@ -790,14 +791,19 @@ type ApproveInput struct {
 	Stack  bool
 	AddTo  int
 	With   []readmodel.PublishWith
+
+	// lastLayer: the last layer of an approval of several that stopped, approved on the
+	// layers' own screen (ApproveInputOf).
+	lastLayer bool
 }
 
-// Approve queues the push and the making of the pull request the user approved (spec: 承認は
-// 内容に結ぶ): in one transaction, the values shown are compared with the change and git
-// as they are now (ErrChanged when one differs), and the two operations go in with the
-// values' digest. Only the TUI's user approves (ADR 0101; archtest checks that only the TUI
-// calls it).
-func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) ([]outbox.Op, error) {
+// ApproveLayers queues the publishing of several layers together, as their own screen in the
+// TUI showed them (spec: 承認は内容に結ぶ): in one transaction, the values shown are compared
+// with the changes and git as they are now (ErrChanged when one differs), and what is queued
+// goes in with the values' digest. Only the TUI's user approves (ADR 0101; archtest checks
+// that only the TUI calls it). A pull request alone is ApproveAll's: it is refused here
+// (ErrNotSeen).
+func (p *Publish) ApproveLayers(ctx context.Context, by actor.Actor, in ApproveInput) ([]outbox.Op, error) {
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
 	}
@@ -805,7 +811,7 @@ func (p *Publish) Approve(ctx context.Context, by actor.Actor, in ApproveInput) 
 	if err != nil {
 		return nil, err
 	}
-	return p.core().queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, onOwnScreen(by), nil)
 }
 
 // planPublishing is planPublish, or of several layers planLayers.
@@ -821,7 +827,7 @@ func (p *Publish) planPublishing(ctx context.Context, in ApproveInput, how planI
 }
 
 // publishPlan is an approval to publish, checked before its transaction: what build makes
-// its operations of (the same for Approve, ApproveVerified and ApprovalDigests).
+// its operations of (the same for ApproveAll, ApproveVerified and ApprovalDigests).
 type publishPlan struct {
 	p      *Publish
 	in     ApproveInput
@@ -968,6 +974,9 @@ func (p *Publish) asShown(ctx context.Context, loc approvalLocal, c review.Chang
 func (pl *publishPlan) at() time.Time { return pl.now }
 
 func (pl *publishPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenPublish }
+
+// alone: only the last layer of an approval of several that stopped (shownAlone).
+func (pl *publishPlan) alone() bool { return pl.in.lastLayer }
 
 // tokenChars are the marker's characters.
 const tokenChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

@@ -91,7 +91,7 @@ func TestPageNarrowsByLane(t *testing.T) {
 		// changes; a screen is pushed to the history only when pressed.
 		`pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);`,
 		`if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }`,
-		`if (byUser && own && location.pathname !== own)`, `show(sc, true)`, `history.replaceState(`,
+		`if (byUser && own && location.pathname !== own)`, `openScreen(sc, true)`, `history.replaceState(`,
 		`el("span", sc.lane, "lane")`, `t("lane_in_title", sc.lane)`, `(g.lane ? g.lane + "  " : "")`,
 		// While an approval runs the lane is not changed: its controls are not pressable,
 		// setLane does nothing, and back or forward puts the path back.

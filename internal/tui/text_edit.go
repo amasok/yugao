@@ -2,37 +2,10 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of the screen rewriting a published pull request's title and body (edit.go).
+// The texts of rewriting a published pull request's title and body (edit.go, send_item.go).
 var (
-	tEditReading      = i18n.New("GitHub から題と本文を読んでいます…", "reading the title and body on GitHub…")
-	tEditTitleBlocked = i18n.New("題と本文の書き換えを開けません ─ %s", "the rewrite of the title and body cannot open ─ %s")
-	tEditTitleAgain   = i18n.New("題と本文の書き換え (承認し直す) ─ %s", "rewrite of the title and body (approve again) ─ %s")
-	tEditTitle        = i18n.New("題と本文の書き換え ─ %s", "rewrite of the title and body ─ %s")
-	// The keys' lines (openspec key-hints design-screens.md 2.6).
-	tEditKeysMoved   = i18n.New("e 今の GitHub で書き直す", "e rewrite from GitHub")
-	tEditKeys        = i18n.New("y 承認して送る  e 直す  c 本文に書く  d 差分/全文  x 案を捨てる", "y approve and send  e edit  c comment  d diff/whole  x drop it")
-	tEditNoProposal  = i18n.New("なし (e で書けます)", "none (e writes one)")
-	tEditYours       = i18n.New("  あなたの案です (エージェントは直せません)", "  your proposal (the agent cannot change it)")
-	tEditProposal    = i18n.New("案", "proposal")
-	tEditReadAt      = i18n.New("   GitHub を読んだ: %s", "   read on GitHub: %s")
-	tEditAs          = i18n.New("@%s として書き換える%s", "rewritten as @%s%s")
-	tEditTitleLabel  = i18n.New("題", "title")
-	tEditBodyLabel   = i18n.New("本文", "body")
-	tEditRewrite     = i18n.New("(書き換える)", "(rewritten)")
-	tEditKeep        = i18n.New("(変えない) %s", "(kept) %s")
-	tEditBodyWhole   = i18n.New("書き換えた後の本文 (全文、そのままの行。d で差分)", "the body after (whole, lines as they are; d shows the diff)")
-	tEditBodyRule    = i18n.New("本文 (置き換える)  +%d −%d 行", "body (replaced)  +%d −%d lines")
-	tEditBodyKeep    = i18n.New("(変えない)  d で全文", "(kept)  d shows it whole")
 	tEditMarkers     = i18n.NewN(" ⓘ yugao の印 %d つを引き継ぎます", " ⓘ %d yugao marker is kept", " ⓘ %d yugao markers are kept")
 	tEditCRLF        = i18n.New(" ⓘ GitHub の本文の改行 (CRLF) は LF で送ります", " ⓘ the body's line ends on GitHub (CRLF) are sent as LF")
-	tEditUnchanged   = i18n.New(" 変わっていません (e で題と本文を書くと、案になります)", " nothing changed (e writes the title and body as a proposal)")
-	tEditReason      = i18n.New("・%s", "- %s")
-	tEditProposedAt  = i18n.New("、案を書いたのは %s", ", written at %s")
-	tEditProposedBy  = i18n.New("  (案: %s%s)", "  (proposal: %s%s)")
-	tEditNowToProp   = i18n.New("今の GitHub → 案", "GitHub now → proposal")
-	tEditTitleDel    = i18n.New(" 題 − %s", " title − %s")
-	tEditTitleAdd    = i18n.New(" 題 + %s", " title + %s")
-	tEditNoDiscard   = i18n.New("捨てる案がありません", "no proposal to discard")
 	tEditDiscardAsk  = i18n.New("題と本文の書き換えの案を捨てます。よろしいですか (y/N)", "discard the proposal rewriting the title and body? (y/N)")
 	tEditDiscarded   = i18n.New("書き換えの案を捨てました", "the proposal was discarded")
 	tEditRereading   = i18n.New("GitHub の題と本文を読み直しています。少し待ってから、もう一度押してください", "reading the title and body on GitHub again; press it again in a moment")
@@ -41,8 +14,6 @@ var (
 	tEditInputHeader = i18n.New("書き換えの案 (保存するとあなたの案になり、エージェントは直せません。y で承認するまで GitHub に送りません)", "the proposal of a rewrite (saved, it is yours and the agent cannot change it; nothing goes to GitHub until y approves)")
 	tEditSame        = i18n.New("GitHub の題と本文と同じです。案は作りませんでした", "the same as the title and body on GitHub; no proposal made")
 	tEditWritten     = i18n.New("書き換えの案を書きました (あなたの案です。エージェントは直せません)", "the proposal was written (yours; the agent cannot change it)")
-	tEditChanged     = i18n.New("%s。E で開き直してください", "%s; open it again with E")
-	tEditApproved    = i18n.New("承認しました。題と本文を書き換えています…", "approved; rewriting the title and body…")
 	tEditLineYours   = i18n.New("、あなたの案。エージェントは直せません", ", your proposal; the agent cannot change it")
 	tEditLineAgo     = i18n.New("、%s", ", %s")
 	tEditLine        = i18n.New(" ✎ 書き換えの案があります (%s)", " ✎ a proposal of a rewrite (%s)")
