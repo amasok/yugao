@@ -91,6 +91,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Reopen":            func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
 		"ReviewMarkSeen":    func() error { return rv.MarkSeen(ctx, by, "t") },
 		"MarkSendSeen":      func() error { return rv.MarkSendSeen(ctx, by, "c", review.SendPush, "d") },
+		"MarkFileSeen":      func() error { return rv.MarkFileSeen(ctx, by, FileSeenInput{Change: "c", Seen: true}) },
 		"MarkHeadSeen":      func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
 		"Close":             func() error { return rv.Close(ctx, by, "c") },
 		"UpdateDescription": func() error { _, err := rv.UpdateDescription(ctx, by, "", "c", nil, nil); return err },

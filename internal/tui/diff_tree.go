@@ -211,10 +211,18 @@ func questionMark(l i18n.Lang, th readmodel.Thread, whole bool) string {
 // words of its fix (the + stays), how many comments, and the end of the words that tell a
 // question only thread.
 func threadHead(l i18n.Lang, th readmodel.Thread, w int) string {
+	return threadHeadAt(l, th, "", w)
+}
+
+// threadHeadAt is threadHead with at for its line, which then stays however narrow ("": its
+// own words of it).
+func threadHeadAt(l i18n.Lang, th readmodel.Thread, at string, w int) string {
 	n := wordCount(th)
 	form := func(where, count bool, state string) string {
 		parts := []string{short(th.ID)}
-		if where || isOutdated(th) {
+		if at != "" {
+			parts = append(parts, at)
+		} else if where || isOutdated(th) {
 			parts = append(parts, cardWhere(l, th))
 		}
 		if r := roleWord(l, th.Role); r != "" && th.Talk == nil {
@@ -346,7 +354,30 @@ func (m *Model) diffPanelTitle(w int) string {
 	if f == nil {
 		return ""
 	}
-	title := oneLine(f.Path) + " (" + itoa(m.dview.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
+	name, tail := oneLine(f.Path), " ("+itoa(m.dview.file+1)+"/"+itoa(len(m.shown().Files))+")"
+	if m.width < navWide {
+		name = path.Base(name) // (the screen's heading has the whole path)
+	}
+	if m.seenShown() {
+		// How many are left where no tree says it, and whether this one is seen: before the
+		// commit, and the path cut for them (openspec/changes/diff-reading design.md 2 章).
+		if _, left, _ := m.seenCount(); left > 0 && m.dview.treeW == 0 {
+			tail += tSep.In(m.lang) + tPanelLeft.F(m.lang, left)
+		}
+		switch s, _ := m.seenOf(f); s {
+		case readmodel.FileSeen:
+			tail += tSep.In(m.lang) + tPanelSeen.In(m.lang)
+		case readmodel.FileChanged:
+			tail += tSep.In(m.lang) + tPanelChanged.In(m.lang)
+		}
+		if room := w - cellWidth(tail); cellWidth(name) > room {
+			name = cutFront(name, max(room, 1))
+		}
+	}
+	title := name + tail
+	if s := m.spaceTitle(); s != "" {
+		title = m.fitSpaceTitle(f, s, w)
+	}
 	if f.Commit == nil {
 		return title
 	}
@@ -382,19 +413,17 @@ func (m *Model) framedDiff(body []string, w, room int) []string {
 	if tw == 0 {
 		return diff
 	}
-	return besides(panel(m.treeTitle(), m.treeRows(panelInner(tw), h-2, false), tw, h, m.dview.treeFocus), diff)
+	return besides(panel(m.treeTitle(tw-6), m.treeRows(panelInner(tw), h-2, false), tw, h, m.dview.treeFocus), diff)
 }
 
-// treeTitle is the file tree's title: its files' number, marked while the keys are on it.
-func (m *Model) treeTitle() string {
+// treeTitle is the file tree's title in w cells: its files' number and those left to see
+// (file_seen.go), marked while the keys are on it.
+func (m *Model) treeTitle(w int) string {
 	n := 0
 	if sd := m.shown(); sd != nil {
 		n = len(sd.Files)
 	}
-	if m.dview.treeFocus {
-		return tTreeFocused.F(m.lang, n)
-	}
-	return tTreeTitle.F(m.lang, n)
+	return m.seenTitle(n, w)
 }
 
 // fileMarks are the marks of the threads on a file: ✎ the user's drafts, ● GitHub's
@@ -467,13 +496,10 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 	// With the keys on the tree (#205) its title says so, its cursor is the cursor, and the
 	// file on the diff is marked on a grey ground.
 	focus := m.dview.treeFocus
-	title := " " + tTreeTitle.F(m.lang, len(sd.Files))
-	if focus {
-		title = " " + tTreeFocused.F(m.lang, len(sd.Files))
-	}
+	marked := m.seenShown()
 	var rows []treeRow
 	if titled {
-		rows = append(rows, treeRow{text: title, file: -1})
+		rows = append(rows, treeRow{text: " " + m.treeTitle(w-1), file: -1})
 	}
 	at := m.dview.file
 	if focus {
@@ -482,7 +508,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 	dir := ""
 	cur := 0
 	// The fix commits' diff has no threads: its files have the lines added and removed.
-	fixes := m.ownFixRange()
+	fixes, sp := m.ownFixRange(), m.spaces()
 	var stats []string
 	if fixes {
 		stats = m.fixStats()
@@ -506,11 +532,16 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 			rows = append(rows, treeRow{text: spreadCut(name, stats[i], w), file: i})
 			continue
 		}
+		if marked {
+			// The mark of seen at the left end, the letters in one column (file_seen.go).
+			name = " " + m.seenMark(&f) + " " + m.seenName(&f, statusLetter(f.Status)+" "+base)
+		}
 		marks := m.fileMarks(f)
 		// A layer's mark after them (diff_stack.go): ↑, or the layer under that changed it.
 		if sm := m.fileStackMark(&sd.Files[i]); sm != "" {
 			marks = strings.TrimSpace(marks + " " + sm)
 		}
+		marks = m.withSpaceMark(sp, i, marks, w-cellWidth(name)-2)
 		rows = append(rows, treeRow{text: spread(name, marks, w), file: i})
 	}
 	// The change's other files, which the range does not have, after them (openspec/changes/
@@ -681,9 +712,10 @@ func (d *diffState) focusTree(files int) bool {
 }
 
 // treeKey takes the keys while they are on the file tree (#205): j/k move its cursor,
-// enter shows the file under it on the diff, l and esc go back to the diff without
-// choosing. q, t, R and A are the diff's as before; the others do nothing here, so that
-// a key meant for the diff's lines (c, V…) does not act on a line out of sight.
+// enter shows the file under it on the diff, v marks it seen, ]v and [v go over those not
+// seen (file_seen.go), l and esc go back to the diff without choosing. q, t, R and A are the
+// diff's as before; the others do nothing here, so that a key meant for the diff's lines
+// (c, V…) does not act on a line out of sight.
 func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 	if !d.treeFocus {
 		return nil, false
@@ -708,6 +740,14 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 		d.treeCur = 0
 	case "G", "end":
 		d.treeCur = n - 1
+	case "v":
+		return m.toggleSeen(min(d.treeCur, n-1), false), true
+	case "w":
+		return m.toggleSpaces(), true
+	case "]v", "[v":
+		if i := m.stepUnseen(d.treeCur, s); i >= 0 {
+			d.treeCur = i
+		}
 	case "enter":
 		d.treeFocus = false
 		if i := max(min(d.treeCur, n-1), 0); i != d.file {

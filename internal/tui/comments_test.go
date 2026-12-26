@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -96,6 +97,10 @@ func (s *fakeSeen) MarkHeadSeen(_ context.Context, by actor.Actor, ref string) (
 	defer s.mu.Unlock()
 	s.heads = append(s.heads, ref)
 	return "", nil
+}
+
+func (s *fakeSeen) MarkFileSeen(_ context.Context, by actor.Actor, in app.FileSeenInput) error {
+	return s.q.markFileSeen(by, in)
 }
 
 func (s *fakeSeen) MarkSendSeen(_ context.Context, by actor.Actor, _ string, _ review.SendItemName, _ string) error {

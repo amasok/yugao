@@ -1306,6 +1306,17 @@ CREATE INDEX auto_follows_change ON auto_follows(change_id, id);`,
   PRIMARY KEY (change_id, pr_node_id)
 );
 CREATE INDEX auto_links_pr ON auto_links(pr_node_id) WHERE undone_at IS NOT NULL;`,
+
+	// 46: the files of a change's diff the user marked seen (#432, openspec/changes/diff-reading
+	// design-seen.md 4 章): the SHA-256 of the path and the digest of the file's diff then
+	// (anchor.FileDigest). A bookmark for reading: it guards nothing, and is not what was seen
+	// of what is to be sent (send_seen). Only a new table.
+	`CREATE TABLE file_seen (
+  change_id TEXT NOT NULL REFERENCES changes(id),
+  path_key  BLOB NOT NULL CHECK (typeof(path_key) = 'blob' AND length(path_key) = 32),
+  digest    BLOB NOT NULL CHECK (typeof(digest) = 'blob' AND length(digest) = 32),
+  PRIMARY KEY (change_id, path_key)
+) WITHOUT ROWID;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

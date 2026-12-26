@@ -63,6 +63,11 @@ var layers = map[string]layer{
 	// ghq root --all (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 5 章): only the wiring
 	// imports it.
 	"internal/ghq": layerAdapter,
+	// The herdr program (#433, openspec/changes/agent-nudge design.md 5 章): only the wiring
+	// imports it.
+	"internal/herdr": layerAdapter,
+	// The same of the rex program (design-rex.md).
+	"internal/rex": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
 	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),
@@ -109,6 +114,9 @@ var layers = map[string]layer{
 	"internal/chromehost": layerEntry,
 
 	"internal/mdrender": layerEntryCommon,
+	// Code told apart into its words for the TUI's colours (openspec/changes/diff-reading
+	// design-color.md): chroma, and nothing of this module.
+	"internal/codelex": layerEntryCommon,
 	// The replies of the TUI's readings, read only at the place they were asked for (Issue
 	// #344): the standard library only.
 	"internal/tui/late": layerEntryCommon,
@@ -162,13 +170,16 @@ var external = map[string][]string{
 	"charm.land/glamour/v2":           {"internal/mdrender"},
 	"github.com/yuin/goldmark":        {"internal/mdrender"},
 	"github.com/yuin/goldmark-emoji":  {"internal/mdrender"}, // GitHub's names of emoji (#313)
+	"github.com/alecthomas/chroma/v2": {"internal/codelex"},  // the words of code (#432); glamour has it already
 	// The TUI. cmd/yugao runs the editor with tea.ExecProcess (the TUI may not use os/exec).
 	"charm.land/bubbletea/v2":         {"internal/tui", "cmd/yugao"},
 	"charm.land/bubbles/v2":           {"internal/tui"},
 	"charm.land/lipgloss/v2":          {"internal/tui"},
 	"github.com/charmbracelet/x/ansi": {"internal/tui", "internal/cli", "internal/mdrender"}, // the CLI's columns (status --reviews); a long URL cut by cells (#313)
 	"github.com/charmbracelet/x/term": {"cmd/yugao"},                                         // is it a terminal, before the TUI opens the store
-	"github.com/mattn/go-runewidth":   {"internal/tui"},                                      // which glyphs are of ambiguous width (#208)
+	// The terminal's number of colours, as Bubble Tea tells it (tea.ColorProfileMsg, #432).
+	"github.com/charmbracelet/colorprofile": {"internal/tui"},
+	"github.com/mattn/go-runewidth":         {"internal/tui"}, // which glyphs are of ambiguous width (#208)
 	// The MCP server and the output schemas of its tools.
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
 	"github.com/google/jsonschema-go":        {"internal/mcpserver"},

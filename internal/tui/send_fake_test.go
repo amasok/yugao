@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -138,6 +139,10 @@ func (f *fakeSend) MarkSendSeen(_ context.Context, by actor.Actor, id string, it
 }
 
 func (f *fakeSend) MarkHeadSeen(context.Context, actor.Actor, string) (string, error) { return "", nil }
+
+func (f *fakeSend) MarkFileSeen(context.Context, actor.Actor, app.FileSeenInput) error {
+	return errors.New("no file of the diff is marked seen from the screen to send")
+}
 
 // pickedOf are the things of sel approved, in its order.
 func pickedOf(sel app.SendSelection) []string {

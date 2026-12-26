@@ -192,7 +192,7 @@ func (m *Model) noteNav(before navPlace, hadBefore bool) {
 // moved, even in the same file. (n and N are the search's here; on files, the file changes.
 // ]u, [u, ]r and [r do nothing on the diff now; they are here for when they do.)
 var jumpKeys = map[string]bool{"home": true, "G": true, "end": true, "}": true, "{": true,
-	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true}
+	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true, "]v": true, "[v": true}
 
 // noteJump is noteNav after a jump on the diff: before is a place of its own when the
 // cursor moved in the same file. On the diff opened from the screen to send it is not: H and
@@ -458,6 +458,7 @@ func (m *Model) applyDiffWant() {
 		d.build(m)
 	}
 	d.cursor, d.off = 0, p.scroll
+	p.row = d.heirOf(&sd.Files[file], p.row)
 	if i := d.placeRow(*p); i >= 0 {
 		d.cursor, d.off = i, max(p.scroll+i-p.cursor, 0)
 	}

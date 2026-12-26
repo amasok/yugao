@@ -417,6 +417,8 @@ func (p *glyphProbe) Init() tea.Cmd {
 
 func (p *glyphProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.ColorProfileMsg:
+		useColorDepth(msg) // (here for both screens there are to run, diff_color.go)
 	case glyphAskMsg:
 		if p.asked {
 			return p, nil

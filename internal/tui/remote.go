@@ -573,6 +573,12 @@ func (c *CrossModel) watchEditor(opt Options) Options {
 	if opt.SendPicks == nil {
 		opt.SendPicks = &c.sendPicks // (one for the whole TUI, send.go)
 	}
+	if c.codeLexer == nil {
+		c.codeLexer = newCodeLexer()
+	}
+	if opt.codeLexer == nil {
+		opt.codeLexer = c.codeLexer // (one for the whole TUI, code_lexer.go)
+	}
 	run := opt.RunEditor
 	if run == nil {
 		return opt

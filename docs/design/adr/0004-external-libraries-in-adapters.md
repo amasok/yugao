@@ -20,6 +20,8 @@
    | github.com/spf13/cobra | `cmd/yugao`、`internal/cli` |
    | charm.land/glamour/v2・github.com/yuin/goldmark | `internal/mdrender` |
    | github.com/yuin/goldmark-emoji (GitHub の絵文字の名前の表。glamour が既に使っている) | `internal/mdrender` |
+   | github.com/alecthomas/chroma/v2 (差分のコードの字句分け。glamour が既に使っている) | `internal/codelex` |
+   | github.com/charmbracelet/colorprofile (端末の色の数の型。bubbletea が知らせる) | `internal/tui` |
    | github.com/charmbracelet/x/ansi (桁の数え方) | `internal/tui`、`internal/cli`、`internal/mdrender` |
 
    表に載せられるのは adapter と入り口 (入り口の共通を含む) と組み立てだけ。新しいライブラリは、使うパッケージと一緒に表に足す。もう使っていない行があるとテストが落ちる。

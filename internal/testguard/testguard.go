@@ -33,6 +33,12 @@ var Vars = []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"
 // RuntimeVar is $XDG_RUNTIME_DIR, unset by Setup.
 const RuntimeVar = "XDG_RUNTIME_DIR"
 
+// HerdrPrefix begins the variables herdr gives the programs in its screens, unset by Setup.
+const HerdrPrefix = "HERDR_"
+
+// RexPrefix is the same of rex.
+const RexPrefix = "REX_"
+
 // EnvDir names the private directory in the environment, for the processes a test starts
 // from its own binary (helper processes, `os.Args[0] -test.run=...`): they inherit HOME and
 // the XDG folders the test chose, which Setup keeps (see inherited).
@@ -111,6 +117,16 @@ func Setup() error {
 	if err := os.Unsetenv(RuntimeVar); err != nil {
 		os.RemoveAll(tmp)
 		return err
+	}
+	// Nor is the terminal the tests are run in (#433): nothing a test does may reach the
+	// user's own screens of herdr or rex.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, HerdrPrefix) || strings.HasPrefix(k, RexPrefix) {
+			if err := os.Unsetenv(k); err != nil {
+				os.RemoveAll(tmp)
+				return err
+			}
+		}
 	}
 	if err := os.Setenv(EnvDir, tmp); err != nil {
 		os.RemoveAll(tmp)

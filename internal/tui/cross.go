@@ -210,7 +210,8 @@ type CrossModel struct {
 	// sendPicks are what was put in and taken out of what to send, for every screen gone
 	// into (Options.SendPicks).
 	sendPicks SendPicks
-	lang      i18n.Lang // opt.Lang
+	codeLexer *codeLexer // the same (Options.codeLexer)
+	lang      i18n.Lang  // opt.Lang
 	ctx       context.Context
 	home      string
 	realHome  string
