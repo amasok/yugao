@@ -168,6 +168,32 @@ func TestMineStartRefusalsAfterConfirm(t *testing.T) {
 	})
 }
 
+// Started without asking (Auto), a git that failed is told from a missing branch too.
+func TestMineStartAutoTellsAFailedGit(t *testing.T) {
+	t.Parallel()
+	stopped := errors.New("git was stopped")
+	f := newSyncFix(t)
+	f.branchY()
+	reg := &regBox{}
+	reg.set("octo/hello")
+	f.sync.WithRegisteredRepo(reg)
+	start := func(head string) error {
+		f.offer(mine(6, head, "main", "y"))
+		_, _, err := f.sync.StartMine(context.Background(), pubUser, StartMineInput{Number: 6, Head: head, Base: "main", Auto: true})
+		return err
+	}
+	mineReason(t, start("remote-only"), MineNoBranch)
+	var me *MineStartError
+	f.git.oidErr = map[string]error{"feat/y": stopped}
+	if err := start("feat/y"); !errors.Is(err, stopped) || errors.As(err, &me) {
+		t.Errorf("BranchOID's git stopped: %v", err)
+	}
+	f.git.oidErr, f.git.branchErr = nil, map[string]error{"feat/y": stopped}
+	if err := start("feat/y"); !errors.Is(err, stopped) || errors.As(err, &me) {
+		t.Errorf("CheckBranch's git stopped: %v", err)
+	}
+}
+
 // An agent's proposal tells a git that failed from a branch that is not here, or whose
 // name cannot be used.
 func TestProposeLinkTellsAFailedGitFromAMissingBranch(t *testing.T) {

@@ -265,6 +265,8 @@ func (s *Sync) startMineAuto(ctx context.Context, by actor.Actor, in StartMineIn
 	case res.Number != in.Number && !missed(res.Misses, review.MissMany), missed(res.Misses, review.MissBase), missed(res.Misses, review.MissNotYours):
 		// Not the one the view read: the user's yes could not start it either.
 		return fail(&MineStartError{Reason: MineChanged, Number: in.Number, Head: in.Head})
+	case f.localErr != nil:
+		return fail(f.localErr)
 	case f.LocalOID == "":
 		return fail(&MineStartError{Reason: MineNoBranch, Number: in.Number, Head: in.Head})
 	case len(res.Misses) > 0:
@@ -289,7 +291,10 @@ func openPROf(r review.LinkRead) review.OpenPR {
 }
 
 // autoFacts are the facts judged, and how the store's part of them is filled in.
-type autoFacts struct{ review.AutoLinkFacts }
+type autoFacts struct {
+	review.AutoLinkFacts
+	localErr error // why git could not tell LocalOID ("" then too)
+}
 
 func (f *autoFacts) setStore(st autoStore) {
 	f.Change, f.Meta, f.Proposal, f.Unfinished = st.c, st.m, st.proposal, st.unfinished
@@ -324,14 +329,26 @@ func (f *autoFacts) setElsewhere(tx ReadTx) error {
 // branchOID is the commit of branch here ("" when there is none, or it cannot be read: then
 // it is no pull request's).
 func (s *Sync) branchOID(ctx context.Context, branch string) string {
-	if s.git.CheckBranch(ctx, branch) != nil {
-		return ""
-	}
-	oid, err := s.git.BranchOID(ctx, branch)
-	if err != nil {
-		return ""
-	}
+	oid, _ := s.branchHere(ctx, branch)
 	return oid
+}
+
+// branchHere is the commit of branch here, "" when there is none (or git refuses its name),
+// or the error of a git that failed, which does not say the branch is not here.
+func (s *Sync) branchHere(ctx context.Context, branch string) (string, error) {
+	err := s.git.CheckBranch(ctx, branch)
+	var oid string
+	if err == nil {
+		oid, err = s.git.BranchOID(ctx, branch)
+	}
+	var gone *review.NoBranchError
+	if errors.Is(err, review.ErrBadBranch) || errors.As(err, &gone) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return oid, nil
 }
 
 // readAutoFacts reads the open pull requests of st's head in target (registered), judges
@@ -353,7 +370,7 @@ func (s *Sync) readAutoFacts(ctx context.Context, target string, st autoStore) (
 	f.setStore(st)
 	judge := func(read review.LinkRead) error {
 		f.Read = read
-		f.LocalOID = s.branchOID(ctx, st.c.HeadBranch)
+		f.LocalOID, f.localErr = s.branchHere(ctx, st.c.HeadBranch)
 		if err := s.store.View(ctx, func(tx ReadTx) error { return f.setElsewhere(tx) }); err != nil {
 			return err
 		}
