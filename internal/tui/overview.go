@@ -53,6 +53,15 @@ type overviewView struct {
 
 	side ovSide     // the columns shown (z, overview_split.go)
 	kept *splitKept // the place to keep while the split moved is drawn (nil: none)
+	// back is where it was scrolled to when it was left with ! (cross_waits.go), kept till a
+	// key or the commits and the diff are read: shorter before, it would be scrolled up.
+	back *ovBack
+}
+
+// ovBack is overviewView's scroll, and whether its selection took the keys.
+type ovBack struct {
+	off   int
+	selOn bool
 }
 
 // listsThreads reports whether the overview of ov lists its threads over the whole width,
@@ -843,6 +852,12 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 			o.off = l - room + 1
 		}
 	}
+	if b := o.back; b != nil {
+		o.off, o.selOn = b.off, b.selOn
+		if m.diff != nil || m.gitErr != "" {
+			o.back = nil
+		}
+	}
 	o.off = max(min(o.off, len(lines)-room), 0)
 	o.from, o.to = o.off, o.off+room
 	if listsThreads(m.ov) && isTheirs(m.ov.BoardItem) {
@@ -858,6 +873,7 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 }
 
 func (o *overviewView) key(m *Model, s string) tea.Cmd {
+	o.back = nil
 	switch s {
 	case "<", ">", "=": // (pressed again before the drawing: the place is still the first one's)
 	default:

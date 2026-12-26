@@ -90,6 +90,8 @@ The first screen `yugao` shows.
 | `2` | the section of my PRs |
 | `3` | the section of local changes (no PR yet) |
 | `4` | the section of approvals |
+| `!` | what waits for you (as 4) |
+| `esc` / `H` | come with ! from another screen: back to it |
 | `s` | change the order (3: newest update / your turn first) |
 | `p` | show/hide the preview |
 | `enter` | open the review |
@@ -663,6 +665,7 @@ Tab `5`, or `A`.
 | `ctrl+f` / `ctrl+b` | a screen down / up |
 | `enter` | open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones) |
 | `esc` / `d` / `R` | back to the dashboard (to review, my PRs and local changes in one table) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
 | `/` | filter by name and owner/name (esc clears) |
 | `a` | register |
 | `x` | unregister the row (its data stays) |

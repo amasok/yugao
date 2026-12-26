@@ -41,6 +41,8 @@ The dashboard has four sections. Go to one with its number.
 | `3` | Local changes (before the PR) |
 | `4` | Approvals (what waits for you to look and send) |
 
+`!` opens the approvals from any other screen, too.
+
 `enter` opens a row, and `esc` goes back.
 
 ## 3. Narrow it

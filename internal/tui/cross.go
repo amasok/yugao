@@ -335,6 +335,11 @@ type CrossModel struct {
 	innerCancel context.CancelFunc
 	innerClose  func() error
 	leaving     bool // going back once the screen's syncs end
+	// The repository's key and, for a bare one, the worktree it was gone into by. back is
+	// where ! was pressed (section 4's esc), goWaits it while the screen is being left
+	// (cross_waits.go).
+	innerRepo, innerWT string
+	back, goWaits      *waitsFrom
 
 	// The screen of the repository the TUI started in (opt.Here, cross_here.go): run
 	// behind screen 2, its notices shown on top of it (hereNote).
@@ -437,6 +442,8 @@ type enterReq struct {
 	// stay: the store is only migrated, and the view stays on screen 2 (the state row,
 	// cross-repo-first design.md 3.2).
 	stay bool
+	// at: back to the screens ! was pressed on (cross_waits.go).
+	at *screenPlace
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -1181,6 +1188,9 @@ func (c *CrossModel) watch() tea.Cmd {
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.enterPressed, c.unsaid = c.pressed, unsaid{}
+	if c.goWaits = nil; !c.onWaits() {
+		c.back = nil // (from elsewhere than what waits: the place of the ! before is left)
+	}
 	// The preview's screen is closed first: the screen gone into opens its own store.
 	c.peekCloseNow()
 	if c.isHere(req.name) {
@@ -1329,6 +1339,9 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	// (design.md 4 章).
 	req := msg.req
 	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	if req.at != nil {
+		opt.BackFromOverview = req.at.home
+	}
 	if opt.InputKeys == nil {
 		opt.InputKeys = c.opt.InputKeys
 	}
@@ -1340,9 +1353,12 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	in := New(ictx, c.watchEditor(opt))
 	in.width, in.height, in.unlooked = c.width, c.height, c.unlooked
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
+	c.innerRepo, c.innerWT = req.name, req.wt
 	c.status, c.moved = "", nil
 	cmds := []tea.Cmd{in.Init()}
 	switch {
+	case req.at != nil:
+		cmds = append(cmds, in.putBack(req.at))
 	case msg.req.change != "":
 		cmds = append(cmds, c.openAt(in, msg.req.change))
 	case msg.req.pr > 0:
@@ -1357,6 +1373,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 
 // leave closes the repository's screen and goes back to the view, read again.
 func (c *CrossModel) leave() tea.Cmd {
+	defer c.waitsDue() // (last: ! goes to section 4, whatever else is shown after leaving)
 	if c.takeCard(c.inner) {
 		defer c.toDashMine() // the merge just sent from it (dash_merged.go)
 	}

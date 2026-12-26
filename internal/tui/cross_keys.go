@@ -332,7 +332,14 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 		// opened from it goes back to it, as from any list (design.md 4 章).
 		in.opt.BackFromOverview = false
 	}
-	return c.forward(k)
+	cmd := c.forward(k)
+	if in.waitsAsked {
+		in.waitsAsked = false
+		if c.inner == in {
+			return tea.Batch(cmd, c.toWaits())
+		}
+	}
+	return cmd
 }
 
 // backOut goes back from the screen gone into to the view, once nothing is being sent and

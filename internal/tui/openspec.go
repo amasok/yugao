@@ -101,7 +101,7 @@ func (m *Model) gotSpec(msg specMsg) tea.Cmd {
 		return nil
 	}
 	m.spec.res = &read.res
-	return nil
+	return m.reopenSpec()
 }
 
 // specFound is how many changes the tab shows found (-1: not read yet).
@@ -144,6 +144,40 @@ type openspecTab struct {
 	// bodyRoom is how many lines of the file were last shown, under its heading: the paging
 	// keys move half of it (#270).
 	bodyRoom int
+	// again is the file opened when the tab was left with ! (cross_waits.go), opened again
+	// and scrolled to where it was once the changes are read (nil: none).
+	again *specAgain
+}
+
+// specAgain is openspecTab's file opened: its row's key, whether it has the keys, and its
+// scroll.
+type specAgain struct {
+	key   string
+	focus bool
+	coff  int
+}
+
+// reopenSpec opens the file of again, on the tabs of the stack, once the changes are read.
+func (m *Model) reopenSpec() tea.Cmd {
+	t := m.tabsOnStack()
+	if t == nil || t.spec.again == nil {
+		return nil
+	}
+	if r, ok := t.spec.selected(m); !ok || r.key() != t.spec.again.key {
+		t.spec.again = nil // (it is gone)
+		return nil
+	}
+	return t.spec.openFile(m)
+}
+
+// tabsOnStack is the review screen on the stack (nil: none).
+func (m *Model) tabsOnStack() *tabsView {
+	for i := len(m.stack) - 1; i >= 0; i-- {
+		if t, ok := m.stack[i].(*tabsView); ok {
+			return t
+		}
+	}
+	return nil
 }
 
 func (t *openspecTab) rows(m *Model) []specRow {
@@ -454,9 +488,13 @@ func (m *Model) gotSpecFile(msg specFileMsg) {
 		return
 	}
 	m.spec.file = &read.res
+	if t := m.tabsOnStack(); t != nil && t.spec.again != nil && t.spec.again.key == m.spec.fileKey {
+		t.spec.focus, t.spec.coff, t.spec.again = t.spec.again.focus, t.spec.again.coff, nil
+	}
 }
 
 func (t *openspecTab) key(m *Model, s string) tea.Cmd {
+	t.again = nil
 	rows := t.rows(m)
 	t.settle(rows)
 	move := func(d int) {

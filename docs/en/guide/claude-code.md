@@ -46,8 +46,9 @@ If the change shows in yugao's "3 local changes", it is connected. Go on with [R
 
 ## Asking the agent from the screen
 
-- **Give it work**: `@` on the overview. Choose a review, fixes, replies or a request in a line, and press `ctrl+s`.
-- **Ask a question**: `A` on the diff opens a chat beside it. `i` writes about the line you are on.
+- **Ask a question**: `@` on a thread or a line of the diff. The question is already picked: write it and press `ctrl+s`.
+- **Give it work**: in the same `@` window, choose a review, fixes, replies or a request in a line, and press `ctrl+s`. It opens on any screen.
+- **See what waits for you**: `!`. `esc` goes back to where you were.
 
 Both arrive when the agent is waiting. Before asking, tell it to "wait for my requests in yugao".
 

@@ -137,6 +137,7 @@ func (m *Model) gotRange(msg rangeMsg) tea.Cmd {
 			break
 		}
 	}
+	m.applyDiffWant() // (gone back to with this range, cross_waits.go)
 	m.dview.clamp(m)
 	return nil
 }

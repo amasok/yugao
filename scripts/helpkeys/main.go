@@ -56,7 +56,7 @@ var screens = []screen{
 	{title: pair{"入力欄", "Text input"}, open: pair{"コメントなどを書いているとき。キーは設定の `[keys]` で変えられます。", "While you type a comment and the like. `[keys]` in the settings changes the keys."},
 		texts: []string{"tHelpInput"}, label: pair{"入力欄", "Entries"}},
 	{title: pair{"ダッシュボード", "Dashboard"}, open: pair{"`yugao` を開くと、初めに出る画面です。", "The first screen `yugao` shows."},
-		texts: []string{"tCrossHelpAnywhere", "tDashHelpVim", "tDashHelpVim2", "tDashHelp1", "tDashHelp3", "tDashHelpCopy", "tDashHelpFilter", "tDashHelpMarks", "tDashHelpReviewed", "tDashHelpLane", "tDashHelpTabs", "tDashHelpLeft", "tDashHelpLeftX", "tDashHelpSend", "tDashHelpSec4", "tDashHelpSec4Keys", "tDashHelp5", "tDashHelp4", "tDashHelp6"},
+		texts: []string{"tCrossHelpAnywhere", "tDashHelpVim", "tDashHelpVim2", "tDashHelp1", "tDashHelpWaits", "tDashHelp3", "tDashHelpCopy", "tDashHelpFilter", "tDashHelpMarks", "tDashHelpReviewed", "tDashHelpLane", "tDashHelpTabs", "tDashHelpLeft", "tDashHelpLeftX", "tDashHelpSend", "tDashHelpSec4", "tDashHelpSec4Keys", "tDashHelp5", "tDashHelp4", "tDashHelp6"},
 		label: pair{"ダッシュボード", "Dashboard"},
 		under: map[string]pair{"tDashHelpSec4": sec4, "tDashHelpSec4Keys": sec4},
 		subs:  []sub{{name: pair{"⚠ の行", "a ⚠ row"}}}},

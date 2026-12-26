@@ -116,6 +116,9 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
 	in.opt.Scope = c.scopeOf(c.opt.Here.Key)
 	in.opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	if req.at != nil {
+		in.opt.BackFromOverview = req.at.home
+	}
 	if in.opt.BackFromOverview {
 		// A new way in from the dashboard, as another repository's screen is made anew: the
 		// place before is the dashboard (H, external-tools design-tui.md 1.2), not the
@@ -132,8 +135,11 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 		in.setStatus(withStartNotes(in.lang, in.status, c.opt.StartNotes))
 		c.notesIn = false
 	}
+	c.innerRepo, c.innerWT = c.opt.Here.Key, ""
 	cmds := []tea.Cmd{in.reload()}
 	switch {
+	case req.at != nil:
+		cmds = append(cmds, in.putBack(req.at))
 	case req.change != "":
 		cmds = append(cmds, c.openAt(in, req.change))
 	case req.pr > 0:

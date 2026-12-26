@@ -104,15 +104,19 @@ func (c *CrossModel) dashKeys() string {
 		return hintJoin(c.lang, tKeySet, tKeyCancel)
 	}
 	rows := c.dashRows()
+	var back []i18n.Text
+	if c.onWaits() {
+		back = []i18n.Text{tWaitsKeyBack} // (opened with !, cross_waits.go)
+	}
 	if len(rows) == 0 {
 		if !d.filters[d.sec].empty() {
-			return hintJoin(c.lang, tKeyUnfilter, tDashKeyRepos, tDashKeyGitHub) // the filter left none
+			back = append(back, tKeyUnfilter) // the filter left none
 		}
-		return hintJoin(c.lang, tDashKeyRepos, tDashKeyGitHub)
+		return hintJoin(c.lang, append(back, tDashKeyRepos, tDashKeyGitHub)...)
 	}
 	r := rows[d.cursor(rows)]
 	if d.sec == readmodel.DashApprovals {
-		return hintJoin(c.lang, c.dashKeys4(r)...)
+		return hintJoin(c.lang, append(c.dashKeys4(r), back...)...)
 	}
 	filter := tKeyFilter
 	if !d.filters[d.sec].empty() {
