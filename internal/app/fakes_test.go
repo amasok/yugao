@@ -92,6 +92,7 @@ type fakeGit struct {
 	branches  map[string]string // local branch → oid
 	branchErr map[string]error  // CheckBranch and BranchOID of a branch fail so
 	oidErr    map[string]error  // BranchOID alone fails so (a branch whose ref cannot be read)
+	baseErr   map[string]error  // CheckBase of a base fails so (one in another case than its branch)
 	tracking  map[string]string // "<remote>/<branch>" → oid
 	localBase bool              // LocalBase's answer
 	commits   map[string]fakeCommit
@@ -295,6 +296,12 @@ func (g *fakeGit) BranchOID(_ context.Context, name string) (string, error) {
 		return oid, nil
 	}
 	return "", errors.New("no branch " + name)
+}
+
+// CheckBase refuses only those of baseErr: a base that is not here is MergeBase's to refuse.
+func (g *fakeGit) CheckBase(_ context.Context, _, base string) error {
+	g.call()
+	return g.baseErr[base]
 }
 
 // MergeBase is the merge base of head and remote/base (the local base without it), as

@@ -155,7 +155,7 @@ func (s *Sync) prepareLinkStart(ctx context.Context, by actor.Actor, number int,
 	if review.ValidateTitle(title) != nil {
 		title = fmt.Sprintf("PR #%d", number)
 	}
-	c, _, err := s.prepareStart(ctx, by, StartInput{Head: head, Base: base, Title: title})
+	c, _, err := s.prepareStart(ctx, by, StartInput{Head: head, Base: base, Title: title, githubBase: true})
 	var ie *InputError
 	if errors.As(err, &ie) || errors.Is(err, review.ErrNoCommits) {
 		return c, review.LinkCannotStart(number, head, err)
