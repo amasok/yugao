@@ -119,7 +119,7 @@ func (c *CrossModel) autoDue() tea.Cmd {
 		}
 		return nil
 	}
-	if c.unfinished() || c.late != nil || c.lettersTaken() || c.writes > 0 || c.leftBusy || c.moving {
+	if c.unfinished() || c.asks.late != nil || c.lettersTaken() || c.writes > 0 || c.leftBusy || c.moving {
 		return nil // (once what is typed, asked or written is done)
 	}
 	// The view's work is stopped and waited for, as on the way into a repository.

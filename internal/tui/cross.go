@@ -379,36 +379,18 @@ type CrossModel struct {
 	// start is what `yugao tui` was pointed at, till it is opened once (start.go).
 	start *StartAt
 
-	// The places given through the socket (remote.go): the one kept (held), when a key
-	// was last pressed, when the view last went to one (and till when keys are dropped
-	// after it), whether $EDITOR runs, and why the name was let go ("" not).
-	arrived     *remoteArrived
-	lastKey     time.Time
-	movedAt     time.Time
-	settleUntil time.Time
-	editorOpen  bool
-	remoteGone  string
-	// The closing from outside (remote_quit.go): when the user last did something, and
-	// whether the view decided to close (every message after it is dropped).
-	lastUse  time.Time
+	given givenPlace // the places given through the socket (remote.go)
+	used  lastUsed   // when the user last did something (remote_quit.go)
+	asks  crossAsks  // the questions no key of the user's brought up at once (late_ask.go)
+	// editorOpen: $EDITOR runs (watchEditor).
+	editorOpen bool
+	// remoteGone is why the socket's name was let go ("" not): said till the TUI ends.
+	remoteGone string
+	// quitting: the view decided to close (remote_quit.go, cross_automig.go): every message
+	// after it is dropped.
 	quitting bool
-	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
-	// before a y/N's text (a key refused); a y/N not brought up at once by a key of the
-	// user's takes no y till askAfter (guardAsk; 5 章の 7).
-	remoteAsk   *remoteAskState
+	// confirmNote is what is said before confirm's text (a key refused), till the next key.
 	confirmNote string
-	askAfter    time.Time
-	// goneNow: the message being handled went to a place given (remoteGo); lateNow: it
-	// brought up what waited (lateDue, startDue).
-	goneNow, lateNow bool
-	// late is the question waiting till the typing ends; lateQ is the one on show that came
-	// late, and lateKey the repository it is about (late_ask.go).
-	late    *crossLate
-	lateQ   any
-	lateKey string
-	// unlooked: the view went to a place given by itself, and no key was pressed since: the
-	// screen gone into marks nothing read (Model.unlooked, #255).
-	unlooked bool
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -819,13 +801,13 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if c.inner != nil {
-		c.inner.outAsk = c.remoteAsk != nil
+		c.inner.outAsk = c.given.ask != nil
 	}
 	if c.noteInput(msg) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil
 	}
-	c.goneNow, c.lateNow = false, false
+	c.asks.goneNow, c.asks.lateNow = false, false
 	q0 := c.question()
 	seen := c.looked(msg)
 	cmd := tea.Batch(seen, c.update(msg))
@@ -1357,7 +1339,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 		opt.StartNotes, c.notesIn = c.opt.StartNotes, false
 	}
 	in := New(ictx, c.watchEditor(opt))
-	in.width, in.height, in.unlooked = c.width, c.height, c.unlooked
+	in.width, in.height, in.unlooked = c.width, c.height, c.given.unlooked
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
 	c.innerRepo, c.innerWT = req.name, req.wt
 	c.status, c.moved = "", nil

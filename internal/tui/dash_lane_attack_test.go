@@ -231,7 +231,7 @@ func TestAttackRemoteApprovalsForms(t *testing.T) {
 			if r.refusal != remoteBadTarget || r.state != "" {
 				t.Errorf("%s %+v: %+v", from, m, r)
 			}
-			if c.arrived != nil || c.dash.sec != sec || !reflect.DeepEqual(c.dash.filters[readmodel.DashApprovals], f) {
+			if c.given.kept != nil || c.dash.sec != sec || !reflect.DeepEqual(c.dash.filters[readmodel.DashApprovals], f) {
 				t.Errorf("%s %+v moved or kept something", from, m)
 			}
 		}
@@ -283,8 +283,8 @@ func TestAttackRemoteApprovalsHeldWhileBusy(t *testing.T) {
 	if r := giveApprovals(c, "prj-b", "cli"); r.state != remoteHeld {
 		t.Fatalf("second: %+v", r)
 	}
-	if c.arrived == nil || c.arrived.at.ApprovalsLane != "prj-b" {
-		t.Errorf("arrived %+v", c.arrived)
+	if c.given.kept == nil || c.given.kept.at.ApprovalsLane != "prj-b" {
+		t.Errorf("arrived %+v", c.given.kept)
 	}
 	rpress(c, "esc")
 

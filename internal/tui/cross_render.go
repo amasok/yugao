@@ -496,8 +496,8 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 	switch {
 	case c.opening != "":
 		left = stWarn.Render(cut(" "+c.opening, lw))
-	case c.remoteAsk != nil:
-		left = stWarn.Render(cut(" "+c.remoteAsk.text, lw))
+	case c.given.ask != nil:
+		left = stWarn.Render(cut(" "+c.given.ask.text, lw))
 	case c.confirm != nil && c.confirmNote != "":
 		left = stWarn.Render(cut(" "+c.confirmNote+"  "+c.confirm.text, lw))
 	case c.confirm != nil:
@@ -539,7 +539,7 @@ func (c *CrossModel) View() tea.View {
 	if c.inner != nil {
 		// The mark and the y/N of a place given, on the screen's own line below (remote.go).
 		c.inner.remote = remoteLine{mark: c.remoteMark()}
-		if q := c.remoteAsk; q != nil {
+		if q := c.given.ask; q != nil {
 			c.inner.remote.ask = q.text
 		}
 		v = c.inner.View()

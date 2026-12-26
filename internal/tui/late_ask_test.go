@@ -163,7 +163,7 @@ func TestLateAskLeftBeforeItCame(t *testing.T) {
 				c.Update(msg)
 			}
 			c.Update(crossWatchMsg{})
-			if c.question() != nil || c.late != nil {
+			if c.question() != nil || c.asks.late != nil {
 				t.Errorf("%s, waiting %v: asked", name, typed)
 			}
 		}
@@ -398,7 +398,7 @@ func TestLateAskOnTheView(t *testing.T) {
 		c.Update(msgs(c)[name])
 		q = c.question()
 		c.Update(msgs(c)[name])
-		if q == nil || c.question() != q || c.late != nil {
+		if q == nil || c.question() != q || c.asks.late != nil {
 			t.Errorf("%s: asked twice", name)
 		}
 		c.Update(keyMsg("y"))
@@ -412,7 +412,7 @@ func TestLateAskOnTheView(t *testing.T) {
 		c.Update(msgs(c)[name])
 		c.toPage(pageRepos)
 		c.Update(crossWatchMsg{})
-		if c.question() != nil || c.late != nil {
+		if c.question() != nil || c.asks.late != nil {
 			t.Errorf("%s: asked on another page", name)
 		}
 	}

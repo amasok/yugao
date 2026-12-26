@@ -144,7 +144,7 @@ func (c *CrossModel) staysFor(q quitMsg, now time.Time) string {
 		return quitWhyMute
 	case a != activityIdle:
 		return a
-	case !c.lastUse.IsZero() && now.Sub(c.lastUse) < remoteBusy:
+	case justAt(c.used.any, now, remoteBusy):
 		return quitWhyInput
 	}
 	return ""
@@ -153,11 +153,22 @@ func (c *CrossModel) staysFor(q quitMsg, now time.Time) string {
 // end notes that the view decided to close.
 func (r *Remote) end() { r.endOnce.Do(func() { close(r.ending) }) }
 
+// lastUsed is when the user last did something (zero: not yet), noted at each message
+// (noteInput) and never cleared: what comes from outside right after it waits (remoteHeldFor,
+// staysFor).
+type lastUsed struct {
+	key time.Time // a key was pressed
+	any time.Time // a key, a paste, a click or the wheel (noteUse)
+}
+
+// justAt reports whether at is noted and less than d before now.
+func justAt(at, now time.Time, d time.Duration) bool { return !at.IsZero() && now.Sub(at) < d }
+
 // noteUse notes when the user last did something: a key, a paste, a click or the wheel (not
 // the terminal's focus).
 func (c *CrossModel) noteUse(msg tea.Msg) {
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.PasteStartMsg, tea.PasteMsg, tea.PasteEndMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
-		c.lastUse = c.opt.Now()
+		c.used.any = c.opt.Now()
 	}
 }

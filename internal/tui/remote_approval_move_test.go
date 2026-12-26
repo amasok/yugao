@@ -234,7 +234,7 @@ func TestRemoteApprovalHeldFor(t *testing.T) {
 		{"preview sends", peek(func(m *Model) { m.sending = true }), remoteWhyBusy, remoteOpened},
 		{"preview syncs", peek(func(m *Model) { m.gh.syncing = map[string]bool{"c": true} }), remoteWhyBusy, remoteOpened},
 		{"a key 1.9s ago", func(c *CrossModel, k *remoteClock) { press2(c, "j"); k.add(1900 * time.Millisecond) }, remoteWhyKey, remoteHeld},
-		{"gone to 0.9s ago", func(c *CrossModel, k *remoteClock) { c.movedAt = k.Now(); k.add(900 * time.Millisecond) }, remoteWhyMoved, remoteHeld},
+		{"gone to 0.9s ago", func(c *CrossModel, k *remoteClock) { c.given.movedAt = k.Now(); k.add(900 * time.Millisecond) }, remoteWhyMoved, remoteHeld},
 		{"a filter typed just now", func(c *CrossModel, _ *remoteClock) { press2(c, "/", "a") }, remoteWhyUnfinished, remoteHeld},
 		{"writes, a key just now", func(c *CrossModel, k *remoteClock) {
 			press2(c, "j")
@@ -247,7 +247,7 @@ func TestRemoteApprovalHeldFor(t *testing.T) {
 		if got := give(c, remoteChange, "cli", true, time.Time{}); got.state != remoteHeld || got.why != tc.why || len(log.got()) != 0 {
 			t.Errorf("%s: %+v went %v, want held %s", tc.name, got, log.got(), tc.why)
 		}
-		if c.arrived == nil || !strings.Contains(c.remoteMark(), "↪") {
+		if c.given.kept == nil || !strings.Contains(c.remoteMark(), "↪") {
 			t.Errorf("%s: no mark", tc.name)
 		}
 		c, _, k = remoteModel(t, nil)
@@ -283,8 +283,8 @@ func TestRemoteApprovalHeldOnTogether(t *testing.T) {
 		if got := give(c); got.state != remoteHeld || got.why != remoteWhyApproval {
 			t.Fatalf("%s: %+v", name, got)
 		}
-		if c.inner != m || m.top() != view(v) || c.arrived == nil || partPicks(v) != picks {
-			t.Fatalf("%s: left the list, or its picks: %+v", name, c.arrived)
+		if c.inner != m || m.top() != view(v) || c.given.kept == nil || partPicks(v) != picks {
+			t.Fatalf("%s: left the list, or its picks: %+v", name, c.given.kept)
 		}
 	}
 	// Under another screen the confirmation still counts.
@@ -312,7 +312,7 @@ func TestRemoteApprovalAskedAfterConfirm(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	pressCross(c, "esc")
-	if c.remoteAsk == nil || !strings.Contains(crossScreen(c), moveTarget+" の承認の確認画面へ移りますか (y/N)") {
+	if c.given.ask == nil || !strings.Contains(crossScreen(c), moveTarget+" の承認の確認画面へ移りますか (y/N)") {
 		t.Fatalf("not asked:\n%s", crossScreen(c))
 	}
 	k.add(time.Second)
@@ -384,8 +384,8 @@ func TestRemoteApprovalWaits(t *testing.T) {
 	if c.inner == nil || c.inner.changeID != readChange {
 		t.Errorf("the first was not opened")
 	}
-	if c.arrived == nil || c.arrived.at.Change != moveOther {
-		t.Errorf("the next is not kept: %+v", c.arrived)
+	if c.given.kept == nil || c.given.kept.at.Change != moveOther {
+		t.Errorf("the next is not kept: %+v", c.given.kept)
 	}
 }
 
@@ -446,8 +446,8 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 		if c.inner == nil || c.inner.changeID != readChange || onTop[*sendView](c.inner) == fails {
 			t.Errorf("fails %v: the first is not the one gone to:\n%s", fails, crossScreen(c))
 		}
-		if c.arrived == nil || c.arrived.at.Change != moveOther {
-			t.Errorf("the next is not kept: %+v", c.arrived)
+		if c.given.kept == nil || c.given.kept.at.Change != moveOther {
+			t.Errorf("the next is not kept: %+v", c.given.kept)
 		}
 		if c.inner.outsideDue() {
 			t.Errorf("fails %v: still on its way", fails)
@@ -470,8 +470,8 @@ func TestRemoteApprovalWaitsKey(t *testing.T) {
 		k.add(after)
 		c.Update(keyMsg("k"))
 		read(c)
-		if c.inner != nil || c.start != nil || c.arrived == nil || c.arrived.ask || c.arrived.at.Change != readChange || c.remoteAsk != nil {
-			t.Fatalf("a key after %v: inner %v start %v kept %+v", after, c.inner != nil, c.start != nil, c.arrived)
+		if c.inner != nil || c.start != nil || c.given.kept == nil || c.given.kept.ask || c.given.kept.at.Change != readChange || c.given.ask != nil {
+			t.Fatalf("a key after %v: inner %v start %v kept %+v", after, c.inner != nil, c.start != nil, c.given.kept)
 		}
 		if !strings.Contains(crossScreen(c), "↪ 開く先が届きました (ctrl+o)") {
 			t.Errorf("no mark:\n%s", crossScreen(c))
@@ -488,8 +488,8 @@ func TestRemoteApprovalWaitsKey(t *testing.T) {
 	approve(c, "acme/api:"+moveOther, "mcp:claude")
 	c.Update(keyMsg("k"))
 	read(c)
-	if c.inner != nil || c.start != nil || c.arrived == nil || c.arrived.from != "mcp:claude" {
-		t.Errorf("kept %+v", c.arrived)
+	if c.inner != nil || c.start != nil || c.given.kept == nil || c.given.kept.from != "mcp:claude" {
+		t.Errorf("kept %+v", c.given.kept)
 	}
 	// ctrl+o while the dashboard reads: that key is the move's own.
 	c, k = moveModel(t)
@@ -531,8 +531,8 @@ func TestRemoteApprovalWaitsWrite(t *testing.T) {
 	}
 	c.regBusy = 0
 	c.Update(tea.FocusMsg{})
-	if c.peek.m != pm || pm.ctx.Err() != nil || c.inner != nil || c.opening != "" || c.start != nil || c.arrived == nil {
-		t.Errorf("the write was stopped, or the place opened: kept %v", c.arrived != nil)
+	if c.peek.m != pm || pm.ctx.Err() != nil || c.inner != nil || c.opening != "" || c.start != nil || c.given.kept == nil {
+		t.Errorf("the write was stopped, or the place opened: kept %v", c.given.kept != nil)
 	}
 	peekPump(c, write, 0)
 	if got := wr.got(); got != "accept user:tui th_wait" {

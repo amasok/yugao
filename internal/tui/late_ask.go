@@ -91,6 +91,24 @@ func (m *Model) runLate(run func() tea.Cmd) tea.Cmd {
 	return run()
 }
 
+// crossAsks is what the view knows of the questions that no key of the user's brought up at
+// once: work behind it did, or a place given from outside.
+type crossAsks struct {
+	// late is the question waiting: from askLate till the typing ends or its place is left
+	// (lateDue), or another comes.
+	late *crossLate
+	// shown is the question on show that came late or from outside, and noYTill till when it
+	// takes no y: from guardAsk till another question is on show (shown also till none is).
+	shown   any
+	noYTill time.Time
+	// key is the repository the last question of askLate is about (never cleared: read with
+	// shown).
+	key string
+	// Of the message being handled, put down at the next (Update). goneNow: it went to a
+	// place given (remoteGo); lateNow: it brought up what waited (lateDue, startDue).
+	goneNow, lateNow bool
+}
+
 // crossLate is lateAsk of the view itself.
 type crossLate struct {
 	run func() tea.Cmd
@@ -117,7 +135,7 @@ func (c *CrossModel) spot() *crossSpot {
 // lettersTaken is Model.lettersTaken of the view itself.
 func (c *CrossModel) lettersTaken() bool {
 	switch {
-	case c.question() != nil, c.remoteAsk != nil, c.wk != nil, c.help, c.place != nil, c.ghReg != nil, c.pick != nil,
+	case c.question() != nil, c.given.ask != nil, c.wk != nil, c.help, c.place != nil, c.ghReg != nil, c.pick != nil,
 		c.filtering, c.peekTyping():
 		return true
 	}
@@ -131,32 +149,32 @@ func (c *CrossModel) askLate(key string, at *crossSpot, run func() tea.Cmd) tea.
 	if c.inner != nil || at != nil && *at != *c.spot() {
 		return nil
 	}
-	if q := c.question(); q != nil && q == c.lateQ && key == c.lateKey {
+	if q := c.question(); q != nil && q == c.asks.shown && key == c.asks.key {
 		return nil
 	}
 	if c.lettersTaken() {
-		c.late = &crossLate{run: run, key: key, at: *c.spot()}
+		c.asks.late = &crossLate{run: run, key: key, at: *c.spot()}
 		return nil
 	}
-	c.late, c.lateKey = nil, key
+	c.asks.late, c.asks.key = nil, key
 	return run()
 }
 
 // lateDue is Model.lateDue of the view itself (run drops what came before a repository was
 // gone into).
 func (c *CrossModel) lateDue() tea.Cmd {
-	l := c.late
+	l := c.asks.late
 	switch {
 	case l == nil:
 		return nil
 	case c.inner != nil, *c.spot() != l.at:
-		c.late = nil
+		c.asks.late = nil
 		return nil
 	case c.lettersTaken():
 		return nil
 	}
-	c.late = nil
-	c.lateNow, c.lateKey = true, l.key
+	c.asks.late = nil
+	c.asks.lateNow, c.asks.key = true, l.key
 	return l.run()
 }
 
@@ -165,7 +183,7 @@ func (c *CrossModel) lateDue() tea.Cmd {
 func (c *CrossModel) guardAsk(msg tea.Msg, q0 any) {
 	q := c.question()
 	if q == nil {
-		c.lateQ = nil
+		c.asks.shown = nil
 		return
 	}
 	if q == q0 {
@@ -173,9 +191,9 @@ func (c *CrossModel) guardAsk(msg tea.Msg, q0 any) {
 	}
 	_, key := msg.(tea.KeyPressMsg)
 	cf, ok := q.(*confirmState)
-	if key && !c.goneNow && !c.lateNow && !(ok && cf.late) {
-		c.askAfter, c.lateQ = time.Time{}, nil
+	if key && !c.asks.goneNow && !c.asks.lateNow && !(ok && cf.late) {
+		c.asks.noYTill, c.asks.shown = time.Time{}, nil
 		return
 	}
-	c.askAfter, c.lateQ = c.opt.Now().Add(remoteWaitY), q
+	c.asks.noYTill, c.asks.shown = c.opt.Now().Add(remoteWaitY), q
 }

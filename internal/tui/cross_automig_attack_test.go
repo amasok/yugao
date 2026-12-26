@@ -107,11 +107,11 @@ func TestAttackAutoMigrateKeepsPlaceGivenBefore(t *testing.T) {
 				t.Fatalf("answered %+v (start %v), want opened and to be gone to", r, c.start)
 			}
 			var during bool
-			f.during = func(string) { during = c.start != nil || c.arrived != nil }
+			f.during = func(string) { during = c.start != nil || c.given.kept != nil }
 			pumpCross(c, c.loadReg())
 			said := strings.Contains(c.status, "という変更がありません")
-			if for_ := c.arrived != nil || during; !said && !for_ {
-				t.Errorf("the place given is gone: status %q, start %v, kept %v", c.status, c.start, c.arrived)
+			if for_ := c.given.kept != nil || during; !said && !for_ {
+				t.Errorf("the place given is gone: status %q, start %v, kept %v", c.status, c.start, c.given.kept)
 			}
 		})
 	}

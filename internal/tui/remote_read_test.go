@@ -151,7 +151,7 @@ func TestRemoteReadsHere(t *testing.T) {
 	if c.inner != c.here || len(seen.reads) != 0 || len(seen.heads) != 0 {
 		t.Fatalf("here %v: marked before a key: read %v, heads %v", c.inner == c.here, seen.reads, seen.heads)
 	}
-	c.settleUntil = time.Time{}
+	c.given.settleUntil = time.Time{}
 	pressCross(c, "esc")
 	if len(seen.reads) != 1 || len(seen.heads) != 1 {
 		t.Errorf("after a key: read %v, heads %v", seen.reads, seen.heads)
@@ -171,11 +171,11 @@ func TestRemoteUnlookedCtrlO(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	_, cmd := c.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
-	if c.arrived != nil {
+	if c.given.kept != nil {
 		t.Fatal("ctrl+o did not go to the place kept")
 	}
 	pumpCross(c, cmd)
-	if c.unlooked || c.inner == nil || c.inner.unlooked {
+	if c.given.unlooked || c.inner == nil || c.inner.unlooked {
 		t.Error("gone to by the user's key, but not taken as looked at")
 	}
 }
@@ -197,7 +197,7 @@ func TestRemoteUnlookedOtherKeys(t *testing.T) {
 	openRead(t, c, "agent")
 	k.add(3 * time.Second)
 	in := c.inner
-	c.remoteAsk = &remoteAskState{a: remoteArrived{at: StartAt{Approvals: true}, when: k.Now()}, since: k.Now().Add(-time.Second)}
+	c.given.ask = &remoteAskState{a: remoteArrived{at: StartAt{Approvals: true}, when: k.Now()}, since: k.Now().Add(-time.Second)}
 	c.Update(keyMsg("y"))
 	if c.inner != nil || in.inflight != 0 {
 		t.Errorf("y: left %v with %d writes running", c.inner == nil, in.inflight)

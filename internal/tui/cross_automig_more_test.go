@@ -72,7 +72,7 @@ func TestAttackAutoMigrateQuitKeptForOtherWork(t *testing.T) {
 	}{
 		"a write of the view": {func(c *CrossModel) { c.writes = 1 }, time.Hour, activityBusy},
 		"a cleanup":           {func(c *CrossModel) { c.leftBusy = true }, time.Hour, activityBusy},
-		"a question waiting":  {func(c *CrossModel) { c.late = &crossLate{} }, time.Hour, activityWriting},
+		"a question waiting":  {func(c *CrossModel) { c.asks.late = &crossLate{} }, time.Hour, activityWriting},
 		"asked too long ago":  {func(*CrossModel) {}, 0, quitWhyMute},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -88,7 +88,7 @@ func TestAttackAutoMigrateQuitKeptForOtherWork(t *testing.T) {
 				q := quitMsg{until: reposNow.Add(tc.until), state: new(atomic.Int32), reply: make(chan quitReply, 1)}
 				c.Update(q)
 				reply = <-q.reply
-				c.writes, c.leftBusy, c.late = 0, false, nil
+				c.writes, c.leftBusy, c.asks.late = 0, false, nil
 			}
 			opt := f.options()
 			opt.Remote = NewRemote()

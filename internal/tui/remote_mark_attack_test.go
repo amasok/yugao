@@ -38,7 +38,7 @@ func TestRemoteAttackCtrlOInInputPreview(t *testing.T) {
 	t.Parallel()
 	c, log, k, m, _ := innerInput(t, settings.InputPreview)
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
-	if c.arrived == nil {
+	if c.given.kept == nil {
 		t.Fatal("not kept")
 	}
 	k.add(3 * time.Second)
@@ -46,8 +46,8 @@ func TestRemoteAttackCtrlOInInputPreview(t *testing.T) {
 		t.Errorf("mark in the input:\n%s", s)
 	}
 	press2(c, "ctrl+o")
-	if c.inner == nil || len(log.got()) != 0 || c.arrived == nil {
-		t.Fatalf("ctrl+o in the input moved: inner %v arrived %v", c.inner != nil, c.arrived != nil)
+	if c.inner == nil || len(log.got()) != 0 || c.given.kept == nil {
+		t.Fatalf("ctrl+o in the input moved: inner %v arrived %v", c.inner != nil, c.given.kept != nil)
 	}
 	if m.input == nil || !m.input.preview {
 		t.Errorf("ctrl+o did not reach the input: %+v", m.input)
@@ -65,8 +65,8 @@ func TestRemoteAttackCtrlOInInputPreview(t *testing.T) {
 		t.Errorf("mark after closing:\n%s", s)
 	}
 	c.Update(keyMsg("ctrl+o")) // (the commands that read again are not run)
-	if c.inner != nil || c.arrived != nil || c.start == nil || c.start.by != "claude" {
-		t.Errorf("ctrl+o after the input closed: inner %v arrived %v start %+v", c.inner != nil, c.arrived != nil, c.start)
+	if c.inner != nil || c.given.kept != nil || c.start == nil || c.start.by != "claude" {
+		t.Errorf("ctrl+o after the input closed: inner %v arrived %v start %+v", c.inner != nil, c.given.kept != nil, c.start)
 	}
 }
 
@@ -85,7 +85,7 @@ func TestRemoteAttackCtrlOInAskView(t *testing.T) {
 		t.Errorf("mark on @'s screen:\n%s", s)
 	}
 	press2(c, "ctrl+o")
-	if c.inner == nil || len(log.got()) != 0 || c.arrived == nil {
+	if c.inner == nil || len(log.got()) != 0 || c.given.kept == nil {
 		t.Errorf("ctrl+o on @'s screen moved: inner %v", c.inner != nil)
 	}
 }
@@ -97,8 +97,8 @@ func TestRemoteAttackCtrlOInInputEditor(t *testing.T) {
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")
-	if *edits != 1 || c.inner == nil || c.arrived == nil {
-		t.Errorf("editor runs %d, inner %v, arrived %v", *edits, c.inner != nil, c.arrived != nil)
+	if *edits != 1 || c.inner == nil || c.given.kept == nil {
+		t.Errorf("editor runs %d, inner %v, arrived %v", *edits, c.inner != nil, c.given.kept != nil)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestRemoteAttackCtrlOInInputPlain(t *testing.T) {
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")
-	if c.inner == nil || len(log.got()) != 0 || c.arrived == nil {
+	if c.inner == nil || len(log.got()) != 0 || c.given.kept == nil {
 		t.Errorf("ctrl+o in the input moved")
 	}
 }
@@ -125,8 +125,8 @@ func TestRemoteAttackCtrlOOnInnerConfirm(t *testing.T) {
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")
-	if c.inner == nil || c.arrived == nil || !strings.Contains(markLine(c), "書きかけを閉じてから ctrl+o で移ります") {
-		t.Errorf("inner %v arrived %v\n%s", c.inner != nil, c.arrived != nil, markLine(c))
+	if c.inner == nil || c.given.kept == nil || !strings.Contains(markLine(c), "書きかけを閉じてから ctrl+o で移ります") {
+		t.Errorf("inner %v arrived %v\n%s", c.inner != nil, c.given.kept != nil, markLine(c))
 	}
 }
 
@@ -152,13 +152,13 @@ func TestRemoteAttackCtrlOInPeekInput(t *testing.T) {
 		t.Skip("no preview input on this fixture")
 	}
 	_, _ = c.Update(remoteMsg{target: remoteChange, from: "mcp:claude", at: c.opt.Now(), reply: make(chan remoteReply, 1)})
-	if c.arrived == nil {
+	if c.given.kept == nil {
 		t.Fatal("not kept")
 	}
 	before := c.page
 	peekPress(c, "ctrl+o")
-	if edits != 1 || c.arrived == nil || c.page != before || c.start != nil {
-		t.Errorf("edits %d arrived %v start %v", edits, c.arrived != nil, c.start)
+	if edits != 1 || c.given.kept == nil || c.page != before || c.start != nil {
+		t.Errorf("edits %d arrived %v start %v", edits, c.given.kept != nil, c.start)
 	}
 }
 
@@ -169,8 +169,8 @@ func TestRemoteAttackSecondReplacesFirst(t *testing.T) {
 	give(c, "acme/web#3", "mcp:a", false, time.Time{})
 	k.add(time.Second)
 	give(c, remoteChange, "mcp:b", false, time.Time{})
-	if c.arrived == nil || c.arrived.at.by != "b" || c.arrived.at.Change == "" {
-		t.Fatalf("kept %+v", c.arrived)
+	if c.given.kept == nil || c.given.kept.at.by != "b" || c.given.kept.at.Change == "" {
+		t.Fatalf("kept %+v", c.given.kept)
 	}
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")
@@ -199,7 +199,7 @@ func TestRemoteAttackKeepCountsFromLast(t *testing.T) {
 	give(c, remoteChange, "mcp:a", false, time.Time{})
 	k.add(remoteKeep)
 	press2(c, "ctrl+o")
-	if len(log.got()) != 0 || c.arrived != nil {
+	if len(log.got()) != 0 || c.given.kept != nil {
 		t.Errorf("ctrl+o at 10 minutes: %v", log.got())
 	}
 }
@@ -213,7 +213,7 @@ func TestRemoteAttackNoAskAfterKeepEnds(t *testing.T) {
 	k.add(remoteKeep + time.Second)
 	c.dash.typing = false
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if c.remoteAsk != nil {
+	if c.given.ask != nil {
 		t.Errorf("asked of a place 10 minutes old")
 	}
 }
@@ -228,14 +228,14 @@ func TestRemoteAttackAskDeclines(t *testing.T) {
 		give(c, remoteChange, "cli", false, time.Time{})
 		c.dash.typing = false
 		c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-		if c.remoteAsk == nil {
+		if c.given.ask == nil {
 			t.Fatalf("%s: not asked", key)
 		}
 		k.add(500 * time.Millisecond)
 		page := c.page
 		press2(c, key)
-		if c.remoteAsk != nil || len(log.got()) != 0 || c.arrived == nil || c.page != page || c.start != nil {
-			t.Errorf("%s: asked %v went %v kept %v", key, c.remoteAsk != nil, log.got(), c.arrived != nil)
+		if c.given.ask != nil || len(log.got()) != 0 || c.given.kept == nil || c.page != page || c.start != nil {
+			t.Errorf("%s: asked %v went %v kept %v", key, c.given.ask != nil, log.got(), c.given.kept != nil)
 		}
 	}
 	c, _, k := remoteModel(t, nil)
@@ -275,24 +275,24 @@ func TestRemoteAttackAskInsideInput(t *testing.T) {
 	t.Parallel()
 	c, log, k, m, _ := innerInput(t, settings.InputPreview)
 	give(c, remoteChange, "cli", false, time.Time{})
-	if c.remoteAsk != nil || c.arrived == nil || !c.arrived.ask {
-		t.Fatalf("typed inside: asked %v kept %+v", c.remoteAsk != nil, c.arrived)
+	if c.given.ask != nil || c.given.kept == nil || !c.given.kept.ask {
+		t.Fatalf("typed inside: asked %v kept %+v", c.given.ask != nil, c.given.kept)
 	}
 	k.add(time.Second)
 	m.input.ta.SetValue("")
 	press2(c, "esc") // the input closes
-	if m.input != nil || c.remoteAsk == nil {
-		t.Fatalf("input %v asked %v", m.input != nil, c.remoteAsk != nil)
+	if m.input != nil || c.given.ask == nil {
+		t.Fatalf("input %v asked %v", m.input != nil, c.given.ask != nil)
 	}
 	if s := markLine(c); !strings.Contains(s, "開く先が届いています: acme/api:chg_start000000000000000001 へ移りますか (y/N)") {
 		t.Errorf("not asked on the screen's own line:\n%s", s)
 	}
 	// A second one while asked: mark only, the asked text stays.
-	text := c.remoteAsk.text
+	text := c.given.ask.text
 	k.add(time.Second)
 	give(c, "acme/web#9", "cli", false, time.Time{})
-	if c.remoteAsk == nil || c.remoteAsk.text != text || c.arrived == nil || c.arrived.ask {
-		t.Fatalf("a place given while asked: %+v / %+v", c.remoteAsk, c.arrived)
+	if c.given.ask == nil || c.given.ask.text != text || c.given.kept == nil || c.given.kept.ask {
+		t.Fatalf("a place given while asked: %+v / %+v", c.given.ask, c.given.kept)
 	}
 	k.add(time.Second)
 	c.Update(keyMsg("y"))
@@ -302,9 +302,9 @@ func TestRemoteAttackAskInsideInput(t *testing.T) {
 	if c.start == nil || c.start.Change != "chg_start000000000000000001" {
 		t.Errorf("y started %+v", c.start)
 	}
-	if c.arrived != nil {
+	if c.given.kept != nil {
 		// remoteGo drops everything kept: the later one is gone too.
-		t.Logf("the later place is still kept after y: %+v", c.arrived.at)
+		t.Logf("the later place is still kept after y: %+v", c.given.kept.at)
 	}
 }
 
@@ -317,7 +317,7 @@ func TestRemoteAttackAgentNeverAsked(t *testing.T) {
 	c.dash.typing = false
 	k.add(time.Second)
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if c.remoteAsk != nil {
+	if c.given.ask != nil {
 		t.Error("asked of an agent's place")
 	}
 }
@@ -330,8 +330,8 @@ func TestRemoteAttackAskApprovalText(t *testing.T) {
 	give(c, remoteChange, "cli", true, time.Time{})
 	c.dash.typing = false
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if c.remoteAsk == nil || !strings.Contains(c.remoteAsk.text, "承認の確認画面へ移りますか") {
-		t.Errorf("asked %+v", c.remoteAsk)
+	if c.given.ask == nil || !strings.Contains(c.given.ask.text, "承認の確認画面へ移りますか") {
+		t.Errorf("asked %+v", c.given.ask)
 	}
 }
 
@@ -358,10 +358,10 @@ func TestRemoteAttackAgentNameSafe(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
 	give(c, remoteChange, "mcp:\x1b[31mabcdefghijklmnopqrstuvwxyz\x07", false, time.Time{})
-	if c.arrived == nil {
+	if c.given.kept == nil {
 		t.Fatal("not kept")
 	}
-	by := c.arrived.at.by
+	by := c.given.kept.at.by
 	if strings.ContainsAny(by, "\x1b\x07") || len([]rune(by)) > remoteByMax {
 		t.Errorf("by = %q", by)
 	}
@@ -373,7 +373,7 @@ func TestRemoteAttackAgentNameSafe(t *testing.T) {
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	giveView(c, regRead{reg: app.Registration{Repos: regOf("api", "web")}})
 	_ = k
-	if c.arrived != nil {
+	if c.given.kept != nil {
 		t.Errorf("still kept after ctrl+o")
 	}
 }
@@ -416,7 +416,7 @@ func TestRemoteAttackQuestionKinds(t *testing.T) {
 	yes := 0
 	c.mig = &migState{}
 	c.guardAsk(nil, q0)
-	if !c.askAfter.After(c.opt.Now()) {
+	if !c.asks.noYTill.After(c.opt.Now()) {
 		t.Fatalf("c.mig was not guarded")
 	}
 	k.add(500 * time.Millisecond)
@@ -584,7 +584,7 @@ func TestRemoteAttackApprovalHeldOnApproval(t *testing.T) {
 		c.inner = New(context.Background(), Options{})
 		c.inner.pushView(v)
 		got := give(c, remoteChange, "cli", true, time.Time{})
-		if got.state != remoteHeld || got.why != remoteWhyApproval || len(log.got()) != 0 || c.arrived == nil {
+		if got.state != remoteHeld || got.why != remoteWhyApproval || len(log.got()) != 0 || c.given.kept == nil {
 			t.Errorf("%s: %+v went %v", name, got, log.got())
 		}
 	}

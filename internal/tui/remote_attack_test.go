@@ -105,11 +105,11 @@ func TestAttackRemoteDroppedKeyCounts(t *testing.T) {
 	give(c, remoteChange, "cli", false, time.Time{})
 	c.opt.Remote = r // (after: with a socket the view's commands wait for its places)
 	k.add(100 * time.Millisecond)
-	before := c.lastKey
+	before := c.used.key
 	if !c.noteInput(tea.KeyPressMsg{Code: 'j', Text: "j"}) {
 		t.Fatal("not dropped")
 	}
-	if !c.lastKey.After(before) {
+	if !c.used.key.After(before) {
 		t.Error("a dropped key was not counted as the last key")
 	}
 	if _, _, last := r.Info(); last.IsZero() {
@@ -136,7 +136,7 @@ func TestAttackRemoteRefusesWhileBusy(t *testing.T) {
 		if got := give(c, target, "cli", false, time.Time{}); got.refusal != want || got.state != "" {
 			t.Errorf("%q = %+v, want %s", target, got, want)
 		}
-		if c.arrived != nil {
+		if c.given.kept != nil {
 			t.Errorf("%q was kept", target)
 		}
 	}
@@ -150,22 +150,22 @@ func TestAttackRemoteKept(t *testing.T) {
 	if got := give(c, remoteChange, "mcp:a", false, time.Time{}); got.state != remoteHeld {
 		t.Fatalf("%+v", got)
 	}
-	first := c.arrived
+	first := c.given.kept
 	if first == nil || first.from != "mcp:a" {
 		t.Fatalf("kept %+v", first)
 	}
 	if got := give(c, "acme/zzz#1", "cli", false, time.Time{}); got.refusal != remoteNotRegistered {
 		t.Fatalf("%+v", got)
 	}
-	if c.arrived != first {
+	if c.given.kept != first {
 		t.Error("a refusal changed what was kept")
 	}
 	k.add(time.Second)
 	if got := give(c, "acme/api#7", "mcp:b", false, time.Time{}); got.state != remoteHeld {
 		t.Fatalf("%+v", got)
 	}
-	if c.arrived == first || c.arrived.from != "mcp:b" || c.arrived.at.Number != 7 {
-		t.Errorf("the last was not the one kept: %+v", c.arrived)
+	if c.given.kept == first || c.given.kept.from != "mcp:b" || c.given.kept.at.Number != 7 {
+		t.Errorf("the last was not the one kept: %+v", c.given.kept)
 	}
 	if len(log.got()) != 0 {
 		t.Errorf("went into %v", log.got())
@@ -174,8 +174,8 @@ func TestAttackRemoteKept(t *testing.T) {
 	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteOpened {
 		t.Errorf("after kept ones = %+v", got)
 	}
-	if c.arrived != nil {
-		t.Errorf("what was kept stays after going to a place: %+v", c.arrived)
+	if c.given.kept != nil {
+		t.Errorf("what was kept stays after going to a place: %+v", c.given.kept)
 	}
 }
 
@@ -303,7 +303,7 @@ func TestAttackRemoteLateReply(t *testing.T) {
 	case <-time.After(slow(5 * time.Second)):
 		t.Fatal("the view blocked on a reply nobody waits for")
 	}
-	if c.movedAt.IsZero() {
+	if c.given.movedAt.IsZero() {
 		t.Errorf("a fresh place that was queued was not gone to (entered %v)", log.got())
 	}
 }

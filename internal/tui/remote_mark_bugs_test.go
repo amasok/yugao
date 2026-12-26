@@ -32,7 +32,7 @@ func TestRemoteBugPeekInputMark(t *testing.T) {
 		t.Skip("no preview input on this fixture")
 	}
 	c.Update(remoteMsg{target: remoteChange, from: "mcp:claude", at: c.opt.Now(), reply: make(chan remoteReply, 1)})
-	if c.arrived == nil {
+	if c.given.kept == nil {
 		t.Fatal("not kept")
 	}
 	if !strings.Contains(crossScreen(c), "入力欄を閉じてから ctrl+o") {
