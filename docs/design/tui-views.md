@@ -11,7 +11,7 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 - 画面の仕事が終わったとき (承認した・取り込んだ) は `m.drop(v)` で閉じる。間に別の画面が上に開いていても、その画面だけを積み上げから外す。
 - 画面を読み直したとき (入力欄で直した・承認が変更を見て断られた) は `reopen(m, old, v)` で新しい値に入れ替える。古い画面が上にあればその場で、別の画面の下にあれば `drop` で外して新しい画面を上に積む (古い画面を読み込み中のまま残さない)。
 - 裏で読んだ結果は、頼んだ場所と合う画面にだけ渡す (`internal/tui/late`、#344)。
-- Markdown の整形と原文の切り替え (`m`、`toggleRaw`) はプロセスで 1 つ (`Model.raw`)。送る前の確認の画面だけは、自分の選びを持つ。
+- Markdown の整形と原文の切り替え (`m`、`toggleRaw`) はプロセスで 1 つ (`Model.raw`)。PR を出す専用の画面 (`pubView`) だけは、自分の選びを持つ。
 - `render` と `key` は、上の画面に任せる。重ねて出るもの (入力欄・確認・ヘルプ・`W`・PR の選び) と、どの画面でも効くキー (`?`・`ctrl+r`) は、`Model` が先に受ける。
 - 画面の値だけを作って `lines`・`keys`・`title` を確かめ、`Model` (偽 `fake_test.go` の上) で `key` と遷移を確かめる (`view_test.go`)。
 
@@ -21,14 +21,14 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 
 | interface | 意味 | 画面 |
 |---|---|---|
-| `mdView` | Markdown を描く (`showsMD`)。出ている間だけ描画を頼む | 概要・差分・スレッド・対応・確認の画面など |
+| `mdView` | Markdown を描く (`showsMD`)。出ている間だけ描画を頼む | 概要・差分・スレッド・対応・プレビュー・送るもの・PR を出す専用の画面など |
 | `hidesView` | `mdView` のうち、HTML のコメントを隠して数を出し、長い URL を縮める (`hidesMD`)。`m` で原文を見せられる画面だけが名乗る。名乗らない画面は何も隠さない | 概要・差分・コメント・スレッド・対応 |
 | `draftView` | 入力欄が GitHub の下書きを保存したら読み直す (`drafted`) | 送るもの (`sendView`) と、その 1 件の中身 (`sendItemView`) |
-| `underView` | 開いた入力欄の上に、自分の行を出し続ける (`under`) | 差分・プレビュー・スレッド・対応・題と本文・書き換えの確認 |
+| `underView` | 開いた入力欄の上に、自分の行を出し続ける (`under`) | 差分・プレビュー・スレッド・対応・題と本文 |
 | `rowsView` | `underView` のうち、行のあいだにスレッドを挟む (`list`・`build`)。行やスレッドに書く入力欄は、その行の下に開く (`underAt`) | 差分 (`diffView`)・題と本文 (`bodyView`) |
-| `grabView` | 文字を打っている間 (`grabbing`)、`?`・`ctrl+r` より先にキーを受ける (`grab`)。その間は、外から来た開く先に移らず、取っておくだけ | 一覧の絞り込み・頼みごとの欄 (`askView`)・外の参照 (`refsView`)・確認の画面のレビュアーの入力 |
+| `grabView` | 文字を打っている間 (`grabbing`)、`?`・`ctrl+r` より先にキーを受ける (`grab`)。その間は、外から来た開く先に移らず、取っておくだけ | 一覧の絞り込み・頼みごとの欄 (`askView`)・外の参照 (`refsView`)・artifact の名前・「送るもの」と PR を出す専用の画面のレビュアーの入力 |
 | `agentView` | `A` で agent との会話を開ける。ヘルプに `A` の行を出す | 概要・差分・スレッド・対応 |
-| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`)、組に返す選び (`chosen`)、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。その件が承認の組に入っていれば、上に組の帯が出る (`group_band.go`)。組の画面から開いたときは、選びを組の承認に渡す。種類ごとの違い (組の行の語・準備・1 行のまとめ) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。1 枚の PR で送るものは、すべて「送るもの」(`sendView`、下の節) で承認し、ここには専用の画面が要るものだけが残る | PR を 2 枚以上まとめて出す・結び付け・base を合わせる・merge (GitHub の stack も) |
+| `confirmScreen` (`confirm.go`) | 1 つの承認の確認の画面。変更と種類 (`screenOf`) と、`y` を止める状態 (`base` の `confirmBase`: 承認中・読み直し中) を答える。種類ごとの違い (種類の語・準備) は `confirm_kinds.go` の表、読む → 開くか差し替える → `y` → 結果の流れは `confirm_flow.go` (`askConfirm`・`gotConfirmRead`・`confirmYes`・`gotConfirmDone`) で、種類ごとの動きは表の `flow` 欄 (`confirmFlow`) に置く。1 枚の PR で送るものは、すべて「送るもの」(`sendView`、下の節) で承認し、ここには専用の画面が要るものだけが残る | PR を 2 枚以上まとめて出す・PR をつなぐ・base を合わせる・merge (GitHub の stack も) |
 | `busyView` (`busy.go`) | 承認したことが動いている間 (`approving`) は、`esc` と画面を移るキー (`H`・`L`・`gh`) を受けない | `confirmScreen` の画面と早送り (`ffView`) |
 
 タブの画面 `tabsView` は、`mdView`・`hidesView`・`underView` をタブの中の画面に聞いて答える。`agentView` は、どのタブでも名乗る。
@@ -51,7 +51,7 @@ TUI の画面は、`internal/tui/view.go` の interface `view` を満たす値�
 
 ## 積んだ PR (重なり) のファイル
 
-重なりは、画面を別に作らず、今の画面に足す。型は `readmodel.Stack` 1 つで、どの画面も「次にすること」を同じ値から文にする。承認の要らない新しい画面 (`view`) は、積み直しと base を変える画面の 2 つ。base を合わせる画面は、PR との結び付きに署名し直すので `confirmScreen`。
+重なりは、画面を別に作らず、今の画面に足す。型は `readmodel.Stack` 1 つで、どの画面も「次にすること」を同じ値から文にする。承認の要らない新しい画面 (`view`) は、積み直しと base を変える画面の 2 つ。base を合わせる画面は、PR とのつながりに署名し直すので `confirmScreen`。
 
 | ファイル | 置くもの |
 |---|---|

@@ -3,9 +3,8 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the screens of one's own pull request: the confirmation to publish
-// (publish.go), the reviewers' section (reviewers.go), the review to send
-// (review_send.go), merge (merge.go), fast-forward (fastforward.go) and the keys of
-// the web approval (webkeys.go).
+// (publish.go), the reviewers' section (reviewers.go), merge (merge.go), fast-forward
+// (fastforward.go) and the keys of the web approval (webkeys.go).
 var (
 	// The confirmation screen to publish.
 	tPubAsking    = i18n.New("GitHub に問い合わせています…", "asking GitHub…")
