@@ -666,7 +666,99 @@ const cases = {
     assert.ok(!page.pressable(page.$("approve")), "a screen is picked by a link");
     assert.equal(page.entries.length, 1);
   },
+
+  // ---- one pull request over one of the user's own, and GitHub's stack ----
+
+  async "one pull request says of the stack in its screen and in the confirmation"() {
+    const stacked = "GitHub の stack に足す (#12 の上。全部で 3 枚)";
+    const plain = "GitHub の stack にはしません (base でつなぐだけ)";
+    for (const [name, set, inBody, inDialog, not] of [
+      ["in", {}, [stacked, "PR ができたあと"], [stacked], ["agent の案", plain]],
+      ["out", { stack: false }, [stacked, "いまは入れません"], [plain], ["agent の案"]],
+      ["proposed", { advice: { choice: "add" } }, [stacked + "  [agent の案]"], [stacked + "  [agent の案]"], [plain]],
+      ["proposed, taken out", { stack: false, advice: { choice: "add" } }, [stacked + "  [agent の案]"], [plain, "agent の案: stack に足す"], []],
+      ["proposed none", { stack: false, advice: { choice: "none" } }, ["agent の案: stack にしない"], [plain, "agent の案: stack にしない"], ["[agent の案]"]],
+      ["kept", { advice: { choice: "none", kept: true } }, ["前の承認の選びのままにしました (agent の案: stack にしない)"],
+        [stacked, "前の承認の選びのままにしました (agent の案: stack にしない)"], ["[agent の案]"]],
+      ["not used", { advice: { choice: "new", why: "#12 はもう stack に入っています" } }, ["agent の案は使いません: #12 はもう stack に入っています"],
+        [stacked, "agent の案は使いません: #12 はもう stack に入っています"], ["[agent の案]"]],
+      ["a new one", { add_to: undefined, size: 2, advice: { choice: "new" } }, ["新しい GitHub の stack を作る (#12 と合わせて 2 枚)  [agent の案]"],
+        ["新しい GitHub の stack を作る (#12 と合わせて 2 枚)  [agent の案]"], []],
+      ["with others", { with: [12, 13], size: 4 }, ["GitHub の stack に足す (#12 の上。#13 も足す。全部で 4 枚)"],
+        ["GitHub の stack に足す (#12 の上。#13 も足す。全部で 4 枚)"], []],
+      ["cannot", { stack: false, can_stack: false, why: "WHY" }, ["GitHub の stack には入れられません", "WHY", "PR は出せます"], [plain, "WHY"], []],
+      ["cannot, proposed", { stack: false, can_stack: false, why: "WHY", advice: { choice: "add", why: "WHY" } }, ["agent の案は使いません: WHY"],
+        [plain, "agent の案は使いません: WHY"], ["[agent の案]"]],
+    ]) {
+      const { page, sc } = await openOne(set);
+      const body = page.$("detail-body").textContent;
+      for (const w of inBody) assert.ok(body.includes(w), name + ": the screen has no " + w + ": " + body);
+      for (const w of ["PR of feat-y", "PR #12 (もうある)", "main"]) assert.ok(body.includes(w), name + ": the screen has no " + w + ": " + body);
+      assert.ok(!body.includes("下から順に"), name + ": told as several");
+      assert.ok(body.split("WHY").length <= 2, name + ": why is told twice");
+      const cb = stackBox(page);
+      assert.equal(cb.checked, sc.screen.choices.publish_stack.stack, name);
+      assert.equal(page.pressable(cb), sc.screen.choices.publish_stack.can_stack, name);
+      await askOne(page);
+      const dialog = page.$("confirm-list").textContent;
+      for (const w of [...inDialog, "出す PR:"]) assert.ok(dialog.includes(w), name + ": the dialog has no " + w + ": " + dialog);
+      for (const w of not) assert.ok(!dialog.includes(w), name + ": the dialog has " + w + ": " + dialog);
+      assert.ok(page.pressable(page.$("confirm-ok")), name + ": cannot be approved: " + dialog);
+    }
+  },
+
+  async "the stack is picked of the screen, the draft of its layer"() {
+    const { page, sc } = await openOne();
+    page.on("POST /api/screens/pick", { screen: sc });
+    await page.click(stackBox(page));
+    const draft = page.$("detail-body").querySelectorAll(".picks input")[1];
+    assert.ok(draft, "no draft to pick");
+    await page.click(draft);
+    assert.deepEqual(page.sent("/api/screens/pick").map((q) => q.body.pick),
+      [{ what: "stack", on: false }, { layer: sc.change, what: "draft", on: true }]);
+  },
+
+  async "a stack in the answer other than the page's is not approved"() {
+    for (const other of [{ stack: false }, { advice: { choice: "add" } }, { with: [12, 13] }, { size: 4 }]) {
+      const { page } = await openOne({}, other);
+      await askOne(page);
+      assert.ok(page.$("confirm").open);
+      assert.ok(!page.pressable(page.$("confirm-ok")), "approved with " + JSON.stringify(other));
+    }
+  },
+
+  async "why there is no stack is text"() {
+    const evil = "<img src=x onerror=alert(1)>";
+    const { page } = await openOne({ stack: false, can_stack: false, why: "a" + evil, trunk: "t" + evil, under: [{ number: 12, head: "u" + evil, mine: true }],
+      advice: { choice: "add", why: "b" + evil } });
+    for (const w of ["a", "b", "t", "u"]) assert.ok(page.$("detail-body").textContent.includes(w + evil), w);
+    await askOne(page);
+    for (const w of ["a", "b"]) assert.ok(page.$("confirm-list").textContent.includes(w + evil), w);
+  },
 };
+
+// openOne is the page with the pull request published alone (input.one) open, its stack with
+// set; the begin answers the same with other too.
+async function openOne(set = {}, other = {}) {
+  const sc = copy(input.one), data = list();
+  Object.assign(sc.screen.choices.publish_stack, set);
+  data.screens = [sc];
+  data.groups = [];
+  const page = await open({ data });
+  const it = { ...copy(input.one_begin), publish_stack: { ...copy(sc.screen.choices.publish_stack), ...other } };
+  page.on("POST /api/approve/begin", { ...copy(input.begin), items: [it] });
+  await page.click(row(page, sc));
+  return { page, sc };
+}
+const stackBox = (page) => {
+  const cb = page.$("detail-body").querySelectorAll(".picks input")[0];
+  assert.ok(cb, "no box of the stack");
+  return cb;
+};
+async function askOne(page) {
+  await page.click(page.$("detail-pick"));
+  await page.click(page.$("approve"));
+}
 
 // beginOf is the server's begin of the screens scs.
 const beginOf = (...scs) => ({ ...copy(input.begin), items: input.begin.items.filter((it) => scs.some((sc) => sc.id === it.id)) });

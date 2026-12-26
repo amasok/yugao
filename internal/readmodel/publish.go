@@ -476,6 +476,9 @@ type SendResult struct {
 	Published []PublishMade `json:"-"`
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
+	// StackLeft: the pull requests of an approval are all made, and putting them in the stack
+	// did not go through (the page's, not in JSON).
+	StackLeft bool `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
 	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): looked at again by the next send.
 	Waiting []string `json:"waiting,omitempty"`

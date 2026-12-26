@@ -136,7 +136,7 @@ To send with the current content, press `S` on the overview (`M` for merge), loo
 
 ### The PR was made but is not in the GitHub stack
 
-It says "the pull requests are published; only putting them in a GitHub stack is left". The PR is there, joined by its base only. Press `S` on the overview and settle the row `stack`.
+It says "the pull requests are published; only putting them in a GitHub stack is left". The PR is there, joined by its base only. Press `S` on the TUI's overview and settle the row `stack`, also when you approved in the browser.
 
 - `y`: asks again. The PR is not made again. If the stack changed, such as another PR added on the one below, it is refused again.
 - `x`: gives it up. The PR stays joined by its base.

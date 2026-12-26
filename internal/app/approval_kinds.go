@@ -216,7 +216,7 @@ func (k screenKind) opIn(preview readmodel.Screen, in approvedIn) (actor.Op, err
 	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil && in.group {
 		return "", ErrStackAlone
 	}
-	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && (in.group || in.together && len(pv.Stack.Layers) != 1) {
+	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && (in.group || in.together) && len(pv.Stack.Layers) != 1 {
 		return "", ErrLayersAlone
 	}
 	return k.op, nil
@@ -247,7 +247,9 @@ type screenFlow struct {
 func (p *Publish) screenFlow(kind string) (screenFlow, bool) {
 	switch kind {
 	case readmodel.ScreenPublish:
-		return screenFlow{prepareWith(p.Prepare),
+		return screenFlow{prepareWith(func(ctx context.Context, by actor.Actor, change string, again bool) (readmodel.PublishPreview, error) {
+			return p.preparePublish(ctx, by, change, again, true)
+		}),
 			planWith(func(ctx context.Context, pv readmodel.PublishPreview, in planIn) (approvalPlan, error) {
 				return p.planPublishing(ctx, ApproveInputOf(pv), in)
 			})}, true

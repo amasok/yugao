@@ -22,7 +22,40 @@ var (
 	tAskUnderMoved = i18n.New("案のあとに下の変更が変わりました", "the change below changed after it was proposed")
 	tAskInNone     = i18n.New("#%d は stack に入っていません", "#%d is in no stack")
 	tAskInOne      = i18n.New("#%d はもう stack に入っています", "#%d is in a stack already")
+
+	// What approval show says of the stack (stackNote).
+	tNoteStack     = i18n.New("GitHub の stack に足すかは、承認の画面で選びます", "whether it is added to a GitHub stack is chosen on the screen that approves it")
+	tNoteStackAdd  = i18n.New("agent の案: GitHub の stack に足す (使うかは承認の画面で決まります)", "the agent proposes to add it to the GitHub stack (whether that is used is decided on the screen that approves it)")
+	tNoteStackNew  = i18n.New("agent の案: 新しい GitHub の stack を作る (使うかは承認の画面で決まります)", "the agent proposes a new GitHub stack (whether that is used is decided on the screen that approves it)")
+	tNoteStackNone = i18n.New("agent の案: GitHub の stack にしない (使うかは承認の画面で決まります)", "the agent proposes no GitHub stack (whether that is used is decided on the screen that approves it)")
 )
+
+// stackNote is what approval show says of the stack on the screen to publish change id, on
+// under: where the user has it to choose, or an agent's proposal has something to say there
+// ("": neither). It is of this repository's store alone: whether GitHub has a stack to add to
+// is not known, and not said.
+func (p approvalLocal) stackNote(ctx context.Context, id review.ChangeID, under layersUnder, now time.Time) (termsafe.Text, error) {
+	ask, err := p.stackAsk(ctx, id, now)
+	if err != nil {
+		return "", err
+	}
+	below := len(under.ids) == 0 && len(under.under) > 0 && under.under[0].Section == readmodel.StackSectionMine && under.under[0].Number > 0 &&
+		under.under[0].State != readmodel.StackMerged && under.under[0].State != readmodel.StackClosed
+	var t i18n.Text
+	switch {
+	case ask.choice == review.StackNone && (below || len(under.ids) > 0):
+		t = tNoteStackNone
+	case ask.choice == review.StackAdd && len(under.ids) == 0:
+		t = tNoteStackAdd
+	case ask.choice == review.StackNew && len(under.ids) == 0:
+		t = tNoteStackNew
+	case below:
+		t = tNoteStack
+	default:
+		return "", nil
+	}
+	return termsafe.TextOf(t.In(i18n.Default())), nil
+}
 
 // ProposeStackInput is a proposal of the stack: Choice is one of review.StackAdd, StackNew,
 // StackNone and StackClear. Title and Body, when given, are written with it: all or nothing.

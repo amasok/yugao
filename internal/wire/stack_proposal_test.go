@@ -269,8 +269,8 @@ func TestSetBaseUnsees(t *testing.T) {
 	}
 }
 
-// Several layers are made a stack from the first: only none says more, and it is on their own
-// screen in the TUI, not in the browser's.
+// Several layers are made a stack from the first: only none says more, on their own screen
+// in the TUI and in the browser alike.
 func TestStackProposalOfLayers(t *testing.T) {
 	t.Parallel()
 	f := newLayers(t)
@@ -291,7 +291,7 @@ func TestStackProposalOfLayers(t *testing.T) {
 		t.Errorf("of the one below: %+v", st)
 	}
 	f.ask(t, 3, "none")
-	if pv, err := f.s.Publish.Prepare(ctx, actor.UserWeb, f.ids[2], false); err != nil || !pv.Stack.Stack || pv.Stack.Advice.Used() {
+	if pv, err := f.s.Publish.Prepare(ctx, actor.UserWeb, f.ids[2], false); err != nil || pv.Stack.Stack || !pv.Stack.Advice.Used() {
 		t.Errorf("in the browser: %+v, %v", pv.Stack, err)
 	}
 	f.approveLayers(t, 3, nil)
@@ -300,5 +300,51 @@ func TestStackProposalOfLayers(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM stack_proposals`); n != 0 {
 		t.Errorf("%d proposals left", n)
+	}
+}
+
+// approval show says where the stack is chosen, and the proposal there is, from the store
+// alone; with nothing of one's own below and no proposal it says nothing.
+func TestApprovalShowSaysOfTheStack(t *testing.T) {
+	t.Parallel()
+	one := func(t *testing.T) *layersFixture { return layersOn(t, published(t)) }
+	const chosen, asked = "GitHub の stack に足すかは、承認の画面で選びます", "agent の案: "
+	for name, tc := range map[string]struct {
+		f    func(t *testing.T) *layersFixture
+		n    int
+		set  func(t *testing.T, f *layersFixture)
+		want string // how the one warning of the stack begins ("": there is none)
+	}{
+		"over a pull request":  {f: one, n: 2, want: chosen},
+		"add":                  {f: one, n: 2, set: func(t *testing.T, f *layersFixture) { f.ask(t, 2, "add") }, want: asked + "GitHub の stack に足す"},
+		"new":                  {f: one, n: 2, set: func(t *testing.T, f *layersFixture) { f.ask(t, 2, "new") }, want: asked + "新しい GitHub の stack を作る"},
+		"none":                 {f: one, n: 2, set: func(t *testing.T, f *layersFixture) { f.ask(t, 2, "none") }, want: asked + "GitHub の stack にしない"},
+		"several":              {f: one, n: 3},
+		"several, none":        {f: one, n: 3, set: func(t *testing.T, f *layersFixture) { f.ask(t, 3, "none") }, want: asked + "GitHub の stack にしない"},
+		"nothing below":        {f: newLayers, n: 1},
+		"nothing below, none":  {f: newLayers, n: 1, set: func(t *testing.T, f *layersFixture) { f.ask(t, 1, "none") }},
+		"moved, still told of": {f: one, n: 2, set: func(t *testing.T, f *layersFixture) { f.ask(t, 2, "add"); f.setBase(t, 2, "main") }, want: asked + "GitHub の stack に足す"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := tc.f(t)
+			if tc.set != nil {
+				tc.set(t, f)
+			}
+			from := len(f.fake.Queries())
+			s := screenOf(t, showApproval(t, f.repo.Dir, f.ids[tc.n-1]), readmodel.ScreenPublish)
+			if ops, _ := queriesOf(f.pubFixture, from); len(ops) != 0 {
+				t.Errorf("GitHub was asked: %v", ops)
+			}
+			var got []string
+			for _, w := range s.Warnings {
+				if strings.Contains(w.String(), "GitHub の stack") {
+					got = append(got, w.String())
+				}
+			}
+			if !s.Opens || tc.want == "" && len(got) != 0 || tc.want != "" && (len(got) != 1 || !strings.HasPrefix(got[0], tc.want)) {
+				t.Errorf("warnings = %q (opens %v, %v)", got, s.Opens, s.WhyNot)
+			}
+		})
 	}
 }

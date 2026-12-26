@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -53,7 +54,8 @@ type WebChoices struct {
 	Publish *WebPublishStack `json:"publish_stack,omitempty"`
 }
 
-// WebPublishStack are the layers of a PublishStack for the browser.
+// WebPublishStack are the layers of a PublishStack for the browser: several published at once,
+// or one alone over a pull request of the user's own, to put in a stack with it or not.
 type WebPublishStack struct {
 	Layers []WebPublishLayer `json:"layers"` // from the bottom
 	Under  []WebPublishUnder `json:"under"`
@@ -66,6 +68,18 @@ type WebPublishStack struct {
 	AddTo    int           `json:"add_to,omitempty"`
 	With     []int         `json:"with,omitempty"`
 	Size     int           `json:"size,omitempty"`
+	// Advice is what came of an agent's proposal of the stack (nil: there is none).
+	Advice *WebStackAdvice `json:"advice,omitempty"`
+}
+
+// WebStackAdvice is a StackAdvice for the browser: words beside the choice, none of them the
+// agent's.
+type WebStackAdvice struct {
+	Choice string `json:"choice"` // review.StackAdd | StackNew | StackNone
+	// Why it is not used ("": it fits). Kept: it fits, but the user's choice at the approval
+	// before stays.
+	Why  termsafe.Text `json:"why,omitempty"`
+	Kept bool          `json:"kept,omitempty"`
 }
 
 // WebPublishLayer is one layer: the screen to publish it, as it would be alone.
@@ -448,6 +462,10 @@ func webPublishStack(s *PublishStack, visible map[string]bool) *WebPublishStack 
 	}
 	for _, x := range s.With {
 		out.With = append(out.With, x.Number)
+	}
+	if s.Advice.Choice != "" {
+		out.Advice = &WebStackAdvice{Choice: oneOf(s.Advice.Choice, false, review.StackAdd, review.StackNew, review.StackNone),
+			Why: clipText(s.Advice.Why, maxApprovalNote), Kept: s.Advice.Kept}
 	}
 	return out
 }

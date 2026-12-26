@@ -1,0 +1,276 @@
+package webui
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+)
+
+// One pull request over one of the user's own in the browser, put in a stack of GitHub's with
+// it or not (openspec/changes/stack-add-one design.md 6 章), through the real store and git
+// and the fake GitHub.
+
+// oneWeb is layeredWeb with feat/x published as #1; stacked: it is the stack 9.
+func oneWeb(t *testing.T, stacked bool) *layersWeb {
+	t.Helper()
+	f := layeredWeb(t)
+	id := ""
+	for _, s := range f.screens().Screens {
+		if s.Change == f.ids[0] && s.Screen.Kind == readmodel.ScreenPublish {
+			id = s.ID
+		}
+	}
+	f.approveAt(readmodel.ScreenPublish, id, 0)
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.HeadOID = f.repo.OID("feat/x") })
+	if stacked {
+		f.pulls.SetStack(1, &fakegithub.Stack{Number: 9, Size: 1, Position: 1, Base: "main"})
+	}
+	f.hcRefresh()
+	return f
+}
+
+// one is the screen's stack, of one layer.
+func (f *layersWeb) one() *readmodel.WebPublishStack {
+	f.t.Helper()
+	sc := f.screen()
+	if !sc.WebApprovable || sc.Screen.Choices == nil || sc.Screen.Choices.Publish == nil || len(sc.Screen.Choices.Publish.Layers) != 1 {
+		f.t.Fatalf("screen = %+v", sc)
+	}
+	return sc.Screen.Choices.Publish
+}
+
+func (f *layersWeb) ask(choice string) {
+	f.t.Helper()
+	if _, err := f.s.Review.ProposeStack(bg, actor.AgentCLI, "", f.ids[1], app.ProposeStackInput{Choice: choice}); err != nil {
+		f.t.Fatal(err)
+	}
+	f.hcRefresh()
+}
+
+// approveOne approves the screen at its picks: the dialog's answer and the result.
+func (f *layersWeb) approveOne() (beginItem, result) {
+	f.t.Helper()
+	b := f.beginNow(f.screen())
+	if b.Items[0].Publish == nil {
+		f.t.Fatalf("the dialog has no stack: %+v", b.Items[0])
+	}
+	code, out := f.finish(b)
+	if code != http.StatusOK || len(out.Results) != 1 || !out.Results[0].Approved {
+		f.t.Fatalf("finish = %d %+v", code, out)
+	}
+	return b.Items[0], out.Results[0]
+}
+
+// In at first on top of a stack and out where one would be made, as in the TUI; the dialog
+// and what GitHub is asked for are as picked.
+func TestPublishOneInThePage(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		stacked, in, pick bool // GitHub has a stack; in at first; the user turns it
+		sent              string
+		asks              []fakegithub.StackMake
+	}{
+		"added":         {true, true, false, "送りました (PR #2。GitHub の stack にしました)", []fakegithub.StackMake{{AddTo: 9, Pulls: []int{2}}}},
+		"taken out":     {true, true, true, "送りました (PR #2)", nil},
+		"no new one":    {false, false, false, "送りました (PR #2)", nil},
+		"a new one put": {false, false, true, "送りました (PR #2。GitHub の stack にしました)", []fakegithub.StackMake{{Pulls: []int{1, 2}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := oneWeb(t, tc.stacked)
+			ps := f.one()
+			if !ps.CanStack || ps.Stack != tc.in || ps.AddTo > 0 != tc.stacked || !slices.Equal(ps.With, []int{1}) || ps.Size != 2 || ps.Advice != nil {
+				t.Fatalf("stack = %+v", ps)
+			}
+			want := tc.in
+			if tc.pick {
+				want = !want
+				before := f.screen()
+				if code, out := f.pick(before.ID, before.Rev, map[string]any{"what": "stack", "on": want}); code != http.StatusOK || out.Screen.ApprovalFP == before.ApprovalFP {
+					t.Fatalf("pick = %d %+v", code, out)
+				}
+			}
+			it, r := f.approveOne()
+			if it.Publish.Stack != want || it.Sends != 2 || !strings.Contains(r.Message, tc.sent) {
+				t.Errorf("dialog %+v, result %+v", it.Publish, r)
+			}
+			asks := f.hub.Asks()
+			if !slices.EqualFunc(asks, tc.asks, func(a, b fakegithub.StackMake) bool { return a.AddTo == b.AddTo && slices.Equal(a.Pulls, b.Pulls) }) {
+				t.Errorf("asked %+v", asks)
+			}
+			if prs := f.pulls.List(); len(prs) != 2 || prs[1].Base != "feat/x" {
+				t.Errorf("made %+v", prs)
+			}
+		})
+	}
+}
+
+// An agent's proposal is the choice at first where it fits, and says why where it does not;
+// the dialog has the same.
+func TestPublishOneAsProposed(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		stacked  bool
+		choice   string
+		in, used bool
+	}{
+		"new":           {false, review.StackNew, true, true},
+		"none":          {true, review.StackNone, false, true},
+		"add":           {true, review.StackAdd, true, true},
+		"add to none":   {false, review.StackAdd, false, false},
+		"new where one": {true, review.StackNew, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := oneWeb(t, tc.stacked)
+			f.ask(tc.choice)
+			ps := f.one()
+			if a := ps.Advice; a == nil || a.Choice != tc.choice || (a.Why == "") != tc.used || a.Kept || ps.Stack != tc.in {
+				t.Fatalf("stack = %+v, advice %+v", ps, ps.Advice)
+			}
+			it, _ := f.approveOne()
+			if a := it.Publish.Advice; a == nil || *a != *ps.Advice || it.Publish.Stack != tc.in {
+				t.Errorf("dialog = %+v, %+v", it.Publish, a)
+			}
+			if n := len(f.hub.Asks()); (n == 1) != tc.in {
+				t.Errorf("asked %d", n)
+			}
+		})
+	}
+}
+
+// A proposal put, or a stack changed on GitHub, after the page drew the screen: what the user
+// did not see is not approved.
+func TestPublishOneChangedSinceShown(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(f *layersWeb){
+		"a proposal": func(f *layersWeb) {
+			if _, err := f.s.Review.ProposeStack(bg, actor.AgentCLI, "", f.ids[1], app.ProposeStackInput{Choice: review.StackNone}); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+		// (of a choice the screen has already: only the words differ)
+		"a proposal of the same": func(f *layersWeb) {
+			if _, err := f.s.Review.ProposeStack(bg, actor.AgentCLI, "", f.ids[1], app.ProposeStackInput{Choice: review.StackAdd}); err != nil {
+				f.t.Fatal(err)
+			}
+		},
+		"the stack": func(f *layersWeb) { f.pulls.SetStack(1, nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := oneWeb(t, true)
+			sc := f.screen()
+			change(f)
+			f.now.add(RefreshGap)
+			if _, b, body := f.beginAt(sc.Rev, sc.ID); b.Session != "" || len(b.Excluded) != 1 {
+				t.Errorf("begin = %s", body)
+			}
+			if len(f.pulls.List()) != 1 || len(f.hub.Asks()) != 0 {
+				t.Error("sent")
+			}
+		})
+	}
+}
+
+// GitHub does not tell of the stack, in other words each time: the pull request is made all
+// the same, and the screen says why it is not in one.
+func TestPublishOneStackUnread(t *testing.T) {
+	t.Parallel()
+	f := oneWeb(t, true)
+	f.fake.Fail("StackPulls", http.StatusBadGateway, "boom 1")
+	f.hcRefresh()
+	if ps := f.one(); ps.CanStack || ps.Stack || ps.Why.String() != "下の #1 の stack を GitHub から読めません" {
+		t.Fatalf("stack = %+v", ps)
+	}
+	f.fake.Fail("StackPulls", http.StatusBadGateway, "boom 2")
+	it, r := f.approveOne()
+	if it.Publish.Stack || !strings.Contains(r.Message, "送りました (PR #2)") || len(f.pulls.List()) != 2 || len(f.hub.Asks()) != 0 {
+		t.Errorf("dialog %+v, result %+v", it.Publish, r)
+	}
+}
+
+// Such a pull request is approved with others in a group, with its stack in the dialog.
+func TestPublishOneInAGroup(t *testing.T) {
+	t.Parallel()
+	f := oneWeb(t, true)
+	f.repo.Feature("feat/w", "w.go", "x\n")
+	f.repo.Git("checkout", "-q", "main")
+	w, err := f.s.Review.StartReview(bg, actor.AgentCLI, app.StartInput{Head: "feat/w", Title: "w の題", Body: "本文"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := f.s.Review.GroupApprovals(bg, actor.AgentCLI, app.GroupInput{Reason: "2 つです",
+		Items: []review.GroupItemIn{{Change: f.ids[1], Kind: readmodel.ScreenPublish}, {Change: string(w.ID), Kind: readmodel.ScreenPublish}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.hcRefresh()
+	sj := f.screens()
+	code, b := (&groupFixture{fixture: f.fixture}).beginGroup(g.GroupID, 0, screenOf(t, sj, f.ids[1]).ID, screenOf(t, sj, string(w.ID)).ID)
+	if code != http.StatusOK || len(b.Items) != 2 || len(b.Excluded) != 0 {
+		t.Fatalf("begin = %d %+v", code, b)
+	}
+	at := slices.IndexFunc(b.Items, func(it beginItem) bool { return it.Change == f.ids[1] })
+	if at < 0 || b.Items[at].Publish == nil || !b.Items[at].Publish.Stack {
+		t.Fatalf("the dialog does not say of the stack: %+v", b.Items)
+	}
+	code, out := f.finish(b)
+	if code != http.StatusOK || len(out.Results) != 2 || !out.Results[0].Approved || !out.Results[1].Approved {
+		t.Fatalf("finish = %d %+v", code, out)
+	}
+	if asks := f.hub.Asks(); len(f.pulls.List()) != 3 || len(asks) != 1 || asks[0].AddTo != 9 {
+		t.Errorf("made %+v, asked %+v", f.pulls.List(), asks)
+	}
+}
+
+// Only the stack failed: the result says where it is decided, and approving another screen of
+// the change in the browser neither waits for it nor throws it away.
+func TestPublishOneStackLeft(t *testing.T) {
+	t.Parallel()
+	f := oneWeb(t, true)
+	f.hub.Next(fakegithub.StackFault{Status: 422, Message: "no"})
+	_, r := f.approveOne()
+	if r.SentState != "stopped" || !strings.Contains(r.Message, "PR #2 は出しました") || !strings.Contains(r.Message, "TUI でその変更の S を開き") {
+		t.Fatalf("result = %+v", r)
+	}
+	left := func() bool {
+		// (as the TUI's S has it)
+		l, err := f.s.Publish.SendList(bg, actor.UserTUI, f.ids[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(l.Rows, func(r readmodel.SendRow) bool { return r.Kind == readmodel.SendRowStack && r.Op != nil })
+	}
+	if !left() {
+		t.Fatal("nothing is left")
+	}
+	f.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.HeadOID = f.repo.OID("feat/y") })
+	f.repo.Git("checkout", "-q", "feat/y")
+	f.repo.Write("fix.txt", "b\n")
+	f.repo.Commit("fix")
+	f.repo.Git("checkout", "-q", "main")
+	f.sync(f.ids[1])
+	f.hcRefresh()
+	for _, s := range f.screens().Screens {
+		if s.Change != f.ids[1] || s.Screen.Kind != readmodel.ScreenRespond {
+			continue
+		}
+		if !s.WebApprovable {
+			t.Fatalf("respond = %+v", s)
+		}
+		f.approveAt(readmodel.ScreenRespond, s.ID, s.Rev)
+		if !left() {
+			t.Error("what was left of the stack is gone")
+		}
+		return
+	}
+	t.Fatalf("no screen to respond: %+v", f.screens())
+}

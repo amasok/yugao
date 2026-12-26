@@ -401,6 +401,13 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 	if n := len(under.ids); n > 0 {
 		pv.Warnings = append(pv.Warnings, termsafe.TextOf(tAlsoLayers.N(i18n.Default(), n, n, joined(under.heads))))
 	}
+	note, err := l.stackNote(ctx, c.ID, under, a.clock.Now())
+	if err != nil {
+		return in, err
+	}
+	if note != "" {
+		pv.Warnings = append(pv.Warnings, note)
+	}
 	if pl.reapprove {
 		cur := pl.cur
 		cur.ViewerID = pl.earlier.ViewerID

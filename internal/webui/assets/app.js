@@ -190,6 +190,21 @@
       rv_pub: "出す PR (下から順に):",
       rv_pub_layer: "{0} → {1}  {2}  commit {3} 個",
       rv_pub_no_stack: "GitHub の stack にはしません (base でつなぐだけ)",
+      rv_pub_one: "出す PR:",
+      pub_stack_also: "GitHub の stack に足す (#{0} の上。{1} も足す。全部で {2} 枚)",
+      pub_stack_new: "新しい GitHub の stack を作る ({0} と合わせて {1} 枚)",
+      pub_stack_cannot: "GitHub の stack には入れられません",
+      pub_one_in: "PR ができたあと、GitHub の stack に入れます。外すと、base でつなぐだけになります",
+      pub_one_out: "いまは入れません。PR は出して、base でつなぐだけです",
+      pub_one_keeps: "stack に入れられなかったときも、PR は残ります",
+      pub_one_plain: "PR は出せます。base でつなぐだけになります",
+      pub_this: "この PR",
+      stack_add: "stack に足す",
+      stack_new: "新しい stack を作る",
+      stack_none: "stack にしない",
+      ask_says: "agent の案: {0}",
+      ask_kept: "前の承認の選びのままにしました (agent の案: {0})",
+      ask_not: "agent の案は使いません: {0}",
       cleanup: "merge したあとの片付け",
       step_worktree: "worktree を消す",
       step_branch: "ローカルのブランチを消す",
@@ -468,6 +483,21 @@
       rv_pub: "the pull requests to make (from the bottom):",
       rv_pub_layer: "{0} → {1}  {2}  commits: {3}",
       rv_pub_no_stack: "not made a GitHub stack (only joined by their bases)",
+      rv_pub_one: "the pull request to make:",
+      pub_stack_also: "add to the GitHub stack (on #{0}, with {1} too, {2} in all)",
+      pub_stack_new: "make a new GitHub stack ({1} with {0})",
+      pub_stack_cannot: "cannot be put in a GitHub stack",
+      pub_one_in: "put in the GitHub stack once the pull request is made; without it, only joined by its base",
+      pub_one_out: "out now: the pull request is made and only joined by its base",
+      pub_one_keeps: "the pull request stays even when it cannot be put in the stack",
+      pub_one_plain: "the pull request can be made: it is only joined by its base",
+      pub_this: "this pull request",
+      stack_add: "add to the stack",
+      stack_new: "make a new stack",
+      stack_none: "no stack",
+      ask_says: "the agent proposes: {0}",
+      ask_kept: "as you chose at the approval before (the agent proposes: {0})",
+      ask_not: "the agent's proposal is not used: {0}",
       cleanup: "Cleanup after the merge",
       step_worktree: "remove the worktree",
       step_branch: "delete the local branch",
@@ -679,6 +709,7 @@
     if (s.link) parts.push(t("sum_link", s.pr_number || "?", s.link.head, s.link.base));
     if (s.align) parts.push(t("sum_align", s.align.from, s.align.to));
     const ps = s.choices && s.choices.publish_stack;
+    if (ps && ps.layers.length === 1) return summary(ps.layers[0]) + (ps.stack ? t("join") + stackWords(ps) : "");
     if (ps) return t("pub_order", ps.layers.length) + ": " + ps.layers.map((x) => x.head).join(" → ");
     if (s.push) parts.push(t("sum_push", (s.push.commits || []).length, s.push.base || ""));
     for (const sd of s.sends || []) parts.push(sd.label);
@@ -1242,9 +1273,55 @@
   // stackWords are how the layers published at once are joined when they are made a stack.
   function stackWords(ps) {
     const has = ps.with || [];
+    if (ps.add_to && has.length > 1) return t("pub_stack_also", has[0], has.slice(1).map((n) => "#" + n).join(", "), ps.size);
     if (ps.add_to) return t("pub_stack_on", has.length ? has[0] : "?", ps.size);
+    if (ps.layers.length === 1) return has.length ? t("pub_stack_new", has.map((n) => "#" + n).join(", "), ps.size) : t("pub_stack_cannot");
     if (has.length) return t("pub_stack_with", has.map((n) => "#" + n).join(", "), ps.size);
     return t("pub_stack", ps.size || ps.layers.length);
+  }
+
+  // askMark is the mark beside the stack an agent proposed, while the proposal fits: of whose
+  // idea it is, whether it is in or not.
+  function askMark(ps) {
+    const a = ps.advice;
+    return a && !a.why && !a.kept && a.choice !== "none" ? t("agent_mark") : "";
+  }
+  // askWords are what came of an agent's proposal of the stack, where askMark does not tell.
+  function askWords(ps) {
+    const a = ps.advice;
+    if (!a || askMark(ps)) return "";
+    if (a.why) return t("ask_not", a.why);
+    return t(a.kept ? "ask_kept" : "ask_says", word("stack_", a.choice));
+  }
+  // stackWhy is why the layers cannot be a stack ("": askWords has it, or they can).
+  function stackWhy(ps) {
+    return ps.can_stack || (ps.advice && ps.advice.why === ps.why) ? "" : ps.why || "";
+  }
+
+  // showPublishOne draws a pull request published alone over one of the user's own
+  // (openspec/changes/stack-add-one design.md 6 章): whether it goes in a GitHub stack with
+  // it, then what it sends.
+  function showPublishOne(body, sc, ps) {
+    const x = ps.layers[0];
+    const box = el("div", undefined, "picks");
+    const how = el("div", undefined, "pick-items");
+    const line = el("div");
+    checkbox(line, ps.can_stack ? stackWords(ps) : t("pub_stack_cannot"), ps.stack, !ps.can_stack, (on) => choose(sc, { what: "stack", on: on }));
+    if (askMark(ps)) line.appendChild(el("span", askMark(ps)));
+    how.appendChild(line);
+    if (askWords(ps)) how.appendChild(el("div", askWords(ps), ps.advice.why ? "why" : "ext"));
+    if (stackWhy(ps)) how.appendChild(el("div", stackWhy(ps), "why"));
+    how.appendChild(el("div", ps.can_stack ? t(ps.stack ? "pub_one_in" : "pub_one_out") : t("pub_one_plain"), "ext"));
+    if (ps.can_stack) how.appendChild(el("div", t("pub_one_keeps"), "ext"));
+    how.appendChild(el("div", "▌ " + x.head + "  " + t("pub_this"), "layer-in"));
+    for (const u of ps.under || []) how.appendChild(el("div", "   " + u.head + "  " + t("pub_there", u.number)));
+    how.appendChild(el("div", "   " + ps.trunk));
+    row(box, t("pub_how")).appendChild(how);
+    body.appendChild(box);
+    if (x.screen.choices) body.appendChild(picksBox(sc, x.screen, x.change));
+    const d = el("dl");
+    facts(d, sc, x.screen);
+    body.appendChild(d);
   }
 
   // showPublishStack draws the several layers published by one approval (openspec/changes/archive/
@@ -1260,6 +1337,7 @@
     const how = el("div", undefined, "pick-items");
     checkbox(how, stackWords(ps), ps.stack, !ps.can_stack, (on) => choose(sc, { what: "stack", on: on }));
     how.appendChild(ps.can_stack ? el("div", t("pub_off"), "ext") : el("div", ps.why || "", "why"));
+    if (askWords(ps)) how.appendChild(el("div", askWords(ps), ps.advice.why ? "why" : "ext"));
     row(box, t("pub_how")).appendChild(how);
     box.appendChild(el("p", t("pub_stops"), "ext"));
     body.appendChild(box);
@@ -1638,7 +1716,8 @@
     if (!ps) facts(d, sc, s);
     if (s.choices && !ps) body.appendChild(picksBox(sc, s));
     body.appendChild(d);
-    if (ps) showPublishStack(body, sc, ps);
+    if (ps && ps.layers.length === 1) showPublishOne(body, sc, ps);
+    else if (ps) showPublishStack(body, sc, ps);
     const pickBox = $("detail-pick");
     pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
     pickBox.checked = picked.get(pickKey(sc)) === sc.id;
@@ -1778,7 +1857,7 @@
       }
       if (it.publish_stack) {
         const ps = it.publish_stack;
-        li.appendChild(el("div", t("rv_pub")));
+        li.appendChild(el("div", ps.layers.length === 1 ? t("rv_pub_one") : t("rv_pub")));
         const ll = el("ul", undefined, "points");
         for (const x of ps.layers) {
           const e = expectScreen(x.screen), p = x.screen.push || {};
@@ -1788,7 +1867,11 @@
           ll.appendChild(el("li", w.join("  ")));
         }
         li.appendChild(ll);
-        li.appendChild(el("div", ps.stack ? stackWords(ps) : t("rv_pub_no_stack")));
+        li.appendChild(el("div", ps.stack ? stackWords(ps) + askMark(ps) : t("rv_pub_no_stack")));
+        // Taken out, the mark has no words of the stack to be beside.
+        const asked = askWords(ps) || (askMark(ps) && !ps.stack ? t("ask_says", word("stack_", ps.advice.choice)) : "");
+        if (asked) li.appendChild(el("div", asked));
+        if (stackWhy(ps)) li.appendChild(el("div", stackWhy(ps)));
       }
       if (it.kind === "merge_pr") {
         li.appendChild(el("div", (it.cleanup || []).length ? t("rv_clean") : t("rv_no_clean")));

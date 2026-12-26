@@ -673,8 +673,8 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	return p.preparePublish(ctx, by, changeRef, again, false)
 }
 
-// preparePublish is Prepare. one: the list of what to send asks, which has a row of the
-// stack for a change published alone too (stackOne).
+// preparePublish is Prepare. one: the list of what to send or the browser asks, which show
+// whether a change published alone goes in a stack too (stackOne).
 func (p *Publish) preparePublish(ctx context.Context, by actor.Actor, changeRef string, again, one bool) (readmodel.PublishPreview, error) {
 	var out readmodel.PublishPreview
 	if err := actor.Check(by, actor.OpPrepare); err != nil {

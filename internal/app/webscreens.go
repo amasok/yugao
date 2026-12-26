@@ -325,12 +325,12 @@ func editScreenFor(tx ReadTx, c review.Change) (bool, error) {
 
 // latestOf are the operations of the latest approval a screen of kind would discard: the
 // rewrites' for edit_pr, every other approval's for the others (againOf); never one that
-// puts an artifact (not in s.all).
+// puts an artifact (not in s.all), nor what is left of a stack (stackLeft).
 func latestOf(s opsState, kind string) []outbox.Op {
 	edit := kind == readmodel.ScreenEdit
 	var latest string
 	for _, o := range s.all {
-		if (o.ApprovalKind == outbox.ApprovalEdit) == edit {
+		if (o.ApprovalKind == outbox.ApprovalEdit) == edit && !stackLeft(o) {
 			latest = o.ApprovalID
 		}
 	}

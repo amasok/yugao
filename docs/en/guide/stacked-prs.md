@@ -63,7 +63,7 @@ You can also have your agent propose which.
 
 The proposal is only how the row starts: change it with `space`, and nothing is sent until your `y`.
 
-Without it, they are only joined by their bases.
+Without it, they are only joined by their bases. Approving in the [browser](../web.md) has the same check.
 
 ## 4. Stack again when a layer below changed
 

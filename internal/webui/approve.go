@@ -422,7 +422,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: errWords(l, app.ErrStackAlone)})
 			continue
 		}
-		if gv != nil && b.in.Screen.Choices != nil && b.in.Screen.Choices.Publish != nil {
+		if gv != nil && b.in.Screen.Choices != nil && b.in.Screen.Choices.Publish != nil && len(b.in.Screen.Choices.Publish.Layers) != 1 {
 			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: errWords(l, app.ErrLayersAlone)})
 			continue
 		}
@@ -886,6 +886,8 @@ func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult,
 	case err != nil:
 		s.logT(tLogSend, err)
 		return res, "queued", tQueuedFailed.F(l, errWords(l, err))
+	case res.Stopped != "" && res.StackLeft && len(res.Published) > 0:
+		return res, "stopped", tSentStackLeft.F(l, madeNumbers(res), termsafe.String(res.Stopped))
 	case res.Stopped != "" && len(res.Published) > 0:
 		return res, "stopped", tSentSomePRs.F(l, madeNumbers(res), termsafe.String(res.Stopped))
 	case res.Stopped != "":
