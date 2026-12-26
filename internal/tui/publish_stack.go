@@ -436,6 +436,9 @@ func (ps *pubView) stackLeft(l i18n.Lang, w int) []string {
 	}
 	if st.pv.CanStack {
 		out = append(out, wrap(stDim.Render(tPubStackOff.In(l)), "     ", w)...)
+		if asked := stackAsked(l, st.pv.Advice); asked != "" {
+			out = append(out, wrap(stDim.Render(asked), "     ", w)...)
+		}
 	}
 
 	out = append(out, rule(tPubSends.In(l), w))

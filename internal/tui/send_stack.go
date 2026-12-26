@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -37,7 +38,17 @@ var (
 	tToSendStackOut     = i18n.New("外すと、PR は出して base でつなぐだけです。", "Taken out, the pull request is made and only joined by its base.")
 	tToSendStackIn      = i18n.New("いまは入れません。PR は出して、base でつなぐだけです (space で入れる)。", "It is out: the pull request is made and only joined by its base (space puts it in).")
 	tToSendStackKeeps   = i18n.New("足せなかったときも、PR は残ります。", "The pull request stays even when it cannot be added.")
+	tToSendStackKeepsN  = i18n.New("作れなかったときも、PR は残ります。", "The pull request stays even when the stack cannot be made.")
 	tToSendStackPlain   = i18n.New("PR は出せます。base でつなぐだけになります。", "The pull request can be made: it is only joined by its base.")
+
+	// An agent's proposal of it (design-agent.md 3 章): never a word of the agent's own.
+	tStackAsked     = i18n.New("agent の案", "the agent's proposal")
+	tStackAskedSays = i18n.New("agent の案 ・ %s", "the agent's proposal · %s")
+	tStackAskedNone = i18n.New("agent の案: stack にしない", "the agent proposes no stack")
+	tStackAskedNot  = i18n.New("agent の案は使いません: %s", "the agent's proposal is not used: %s")
+	tStackAskedAdd  = i18n.New("前の承認の選びのままにしました (agent の案: stack に足す)", "as you chose at the approval before (the agent proposes to add it to the stack)")
+	tStackAskedNew  = i18n.New("前の承認の選びのままにしました (agent の案: 新しい stack を作る)", "as you chose at the approval before (the agent proposes a new stack)")
+	tStackAskedOut  = i18n.New("前の承認の選びのままにしました (agent の案: stack にしない)", "as you chose at the approval before (the agent proposes no stack)")
 
 	// Only the stack is left.
 	tToSendStackLeftAdd  = i18n.New("#%d の stack に足す", "add to the stack of #%d")
@@ -113,7 +124,7 @@ func (v *sendView) stackUnder(l i18n.Lang, r readmodel.SendRow, w int) []string 
 	if st == nil {
 		return nil
 	}
-	says := tToSendStackAfter.In(l)
+	says, asked := tToSendStackAfter.In(l), stackAsked(l, r.Advice)
 	switch {
 	case r.Why != nil:
 		says = oneLine(readmodel.MessageText(l, r.Why))
@@ -122,16 +133,68 @@ func (v *sendView) stackUnder(l i18n.Lang, r readmodel.SendRow, w int) []string 
 	case st.AddTo > 0 && len(st.With) > 1:
 		says = tToSendStackAlso.F(l, withNumbers(l, st.With[1:]))
 	case st.AddTo > 0:
-	case len(st.With) > 1:
+	case len(st.With) > 1, len(st.With) == 1 && r.Agent && r.Picked:
 		says = tToSendStackAll.F(l, withNumbers(l, st.With))
 	case len(st.With) == 1:
 		says = tToSendStackFresh.F(l, st.With[0].Number)
 	}
+	lines := []string{says}
+	switch {
+	case asked == "":
+	case r.Why != nil:
+		if r.Advice.Why == "" {
+			break // (none is proposed, and none can be)
+		}
+		if asked == tStackAskedNot.F(l, says) {
+			lines = nil // (one reason, once)
+		}
+		lines = append(lines, asked)
+	case r.Agent:
+		lines = []string{tStackAskedSays.F(l, says)}
+	case r.Advice.Used() && !r.Picked:
+		lines = []string{asked}
+	default:
+		lines = append(lines, asked)
+	}
 	var out []string
-	for _, s := range wrap(says, "", max(w-5, 10)) {
-		out = append(out, stDim.Render(cut("     "+s, w)))
+	for _, x := range lines {
+		for _, s := range wrap(x, "", max(w-5, 10)) {
+			out = append(out, stDim.Render(cut("     "+s, w)))
+		}
 	}
 	return out
+}
+
+// stackAsked is what came of an agent's proposal of the stack, in words ("": there is none).
+func stackAsked(l i18n.Lang, a readmodel.StackAdvice) string {
+	switch {
+	case a.Choice == "":
+		return ""
+	case a.Why != "":
+		return tStackAskedNot.F(l, oneLine(a.Why))
+	case a.Kept && a.Choice == review.StackAdd:
+		return tStackAskedAdd.In(l)
+	case a.Kept && a.Choice == review.StackNew:
+		return tStackAskedNew.In(l)
+	case a.Kept:
+		return tStackAskedOut.In(l)
+	case a.Choice == review.StackNone:
+		return tStackAskedNone.In(l)
+	}
+	return tStackAsked.In(l)
+}
+
+// stackAskedLines are what came of the proposal over the contents of the row: beside why the
+// row cannot be picked, which is said there too.
+func stackAskedLines(l i18n.Lang, r readmodel.SendRow, w int) []string {
+	asked := stackAsked(l, r.Advice)
+	switch {
+	case asked == "", r.Why != nil && (r.Advice.Why == "" || readmodel.MessageText(l, r.Why) == r.Advice.Why):
+		return nil
+	case r.Agent:
+		asked = gl().Agent + " " + asked
+	}
+	return hangStyled(stDim.Render, " "+asked, w)
 }
 
 // stackHead is the row of the stack over its contents.
@@ -193,7 +256,11 @@ func (v *sendView) stackBody(r readmodel.SendRow, l i18n.Lang, w int) rowText {
 		return b
 	}
 	add(wrap(tToSendStackOut.In(l), " ", w)...)
-	add(wrap(tToSendStackKeeps.In(l), " ", w)...)
+	keeps := tToSendStackKeepsN
+	if st.AddTo > 0 {
+		keeps = tToSendStackKeeps
+	}
+	add(wrap(keeps.In(l), " ", w)...)
 	return b
 }
 
