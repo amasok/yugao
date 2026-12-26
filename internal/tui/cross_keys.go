@@ -84,8 +84,8 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		return c.filterKey(k)
 	}
 	// The merge's card is read, and what X was reading is not asked about (dash_merged.go).
-	c.status, c.hereNote, c.card = "", "", nil
-	c.leftSeq++
+	c.status, c.hereNote = "", ""
+	c.after.keyed()
 	if c.peekTyping() {
 		// The input of e on the preview's agent tab takes the keys till it is closed.
 		return c.peekForward(k)

@@ -80,17 +80,17 @@ func (c *CrossModel) startDue() tea.Cmd {
 	if s == nil {
 		return nil
 	}
-	if c.approvalDue() && c.lastKey.After(c.movedAt) {
+	if c.approvalDue() && c.used.key.After(c.given.movedAt) {
 		// A key since the view set out for an approval's screen: the user is doing something
 		// (a write of the preview's, maybe), so it is only kept (open-approval-move design.md
 		// 3.1). One kept meanwhile is newer, and stays.
 		c.start = nil
-		if now := c.opt.Now(); c.held(now) == nil {
+		if now := c.opt.Now(); c.given.held(now) == nil {
 			from := "cli"
 			if s.by != "" {
 				from = "mcp:" + s.by
 			}
-			c.arrived = &remoteArrived{at: *s, from: from, when: now}
+			c.given.kept = &remoteArrived{at: *s, from: from, when: now}
 		}
 		return nil
 	}
@@ -105,7 +105,7 @@ func (c *CrossModel) startDue() tea.Cmd {
 	if !c.settled() || c.lettersTaken() {
 		return nil // (what is being typed or asked is done first: late_ask.go)
 	}
-	c.lateNow = true
+	c.asks.lateNow = true
 	cmd, done := c.resolveStart(*s)
 	if done {
 		c.start = nil

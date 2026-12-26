@@ -32,7 +32,7 @@ func (c *CrossModel) activity() string {
 // screen to send (toSendKept), or an input opened by a key right after the one that left it, is
 // there when the user goes back.
 func (c *CrossModel) writing() bool {
-	return c.unfinished() || c.late != nil || c.inner != nil && c.inner.unsaved() || c.here != nil && c.here.unsaved()
+	return c.unfinished() || c.asks.late != nil || c.inner != nil && c.inner.unsaved() || c.here != nil && c.here.unsaved()
 }
 
 // unsaved is writing of the screen gone into: also the screen to send left for the diff (H
@@ -47,7 +47,7 @@ func (m *Model) unsaved() bool {
 // screen asked for from outside that has not opened yet.
 func (c *CrossModel) underway() bool {
 	switch {
-	case c.onTheWay(), c.writes > 0, c.syncBusy, c.leftBusy, c.moving, c.approvalDue(),
+	case c.onTheWay(), c.writes > 0, c.syncBusy, c.after.underway(), c.approvalDue(),
 		c.inner != nil && c.inner.outsideDue():
 		return true
 	}

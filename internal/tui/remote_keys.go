@@ -14,27 +14,27 @@ import (
 // outside waits before it takes a y.
 
 // held is the place kept, dropped once remoteKeep passed.
-func (c *CrossModel) held(now time.Time) *remoteArrived {
-	if a := c.arrived; a != nil && now.Sub(a.when) >= remoteKeep {
-		c.arrived = nil
+func (g *givenPlace) held(now time.Time) *remoteArrived {
+	if a := g.kept; a != nil && now.Sub(a.when) >= remoteKeep {
+		g.kept = nil
 	}
-	return c.arrived
+	return g.kept
 }
 
 // remoteMark is the mark of the place kept ("" none): "close the input first" while one
 // of the inputs that take ctrl+o is open.
 func (c *CrossModel) remoteMark() string {
-	if c.arrived == nil || c.held(c.opt.Now()) == nil {
+	if c.given.kept == nil || c.given.held(c.opt.Now()) == nil {
 		return ""
 	}
 	if c.inInput() {
 		return tRemoteMarkInput.In(c.lang)
 	}
-	if a := c.arrived; a.at.Approvals {
+	if a := c.given.kept; a.at.Approvals {
 		// ↪ 承認待ち (<lane>) (approval-lane design-ui.md 2.1).
 		return "↪ " + a.at.Typed
 	}
-	if c.arrived.at.agentTab {
+	if c.given.kept.at.agentTab {
 		// (agent): ctrl+o opens it on the agent tab (agent-watch design-status.md 12.3).
 		return tRemoteMarkAgent.In(c.lang)
 	}
@@ -121,12 +121,12 @@ func (c *CrossModel) question() any {
 // remoteAfter follows a message: the place kept is asked of once what was being written
 // closed.
 func (c *CrossModel) remoteAfter() {
-	if c.arrived == nil {
+	if c.given.kept == nil {
 		return
 	}
 	now := c.opt.Now()
-	a := c.held(now)
-	if a == nil || !a.ask || c.remoteAsk != nil || c.typing() {
+	a := c.given.held(now)
+	if a == nil || !a.ask || c.given.ask != nil || c.typing() {
 		return
 	}
 	a.ask = false
@@ -134,7 +134,7 @@ func (c *CrossModel) remoteAfter() {
 	if a.at.Approval {
 		text = tRemoteAskApproval
 	}
-	c.remoteAsk = &remoteAskState{a: *a, text: text.F(c.lang, startTyped(a.at.Typed)), since: now}
+	c.given.ask = &remoteAskState{a: *a, text: text.F(c.lang, startTyped(a.at.Typed)), since: now}
 }
 
 // remoteKey takes the keys of a place given before the view and the screen gone into do
@@ -146,31 +146,31 @@ func (c *CrossModel) remoteKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if c.inner != nil {
 		c.inner.confirmNote = ""
 	}
-	if c.remoteAsk == nil && c.askAfter.IsZero() && s != "ctrl+o" {
+	if c.given.ask == nil && c.asks.noYTill.IsZero() && s != "ctrl+o" {
 		return nil, false
 	}
 	now := c.opt.Now()
-	if q := c.remoteAsk; q != nil {
+	if q := c.given.ask; q != nil {
 		if s == "ctrl+c" {
 			return tea.Quit, true
 		}
 		if now.Sub(q.since) < remoteQuiet {
 			return nil, true // (a key typed on after what closed it: not an answer)
 		}
-		c.remoteAsk = nil
+		c.given.ask = nil
 		if s == "y" || s == "Y" {
 			return c.goArrived(q.a, now), true
 		}
 		return nil, true // not gone; the key does nothing else, the mark stays
 	}
-	if (s == "y" || s == "Y") && now.Before(c.askAfter) && c.question() != nil {
+	if (s == "y" || s == "Y") && now.Before(c.asks.noYTill) && c.question() != nil {
 		c.say(tConfirmWait.In(c.lang))
 		return nil, true
 	}
 	if s != "ctrl+o" || c.inInput() {
 		return nil, false
 	}
-	a := c.held(now)
+	a := c.given.held(now)
 	switch {
 	case a == nil:
 		return nil, true
@@ -211,12 +211,12 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 	case c.regOK && c.startKey(s) == "":
 		why = tStartNotReg.F(c.lang, startTyped(s.Scope))
 	}
-	newer := c.arrived
+	newer := c.given.kept
 	if newer != nil && newer.when.Equal(a.when) && newer.at == a.at {
 		newer = nil
 	}
 	if why != "" {
-		c.arrived = newer
+		c.given.kept = newer
 		text := c.remotePrefix(s, why)
 		if in := c.inner; in != nil {
 			in.status, in.isErr = text, true
@@ -226,7 +226,7 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 		return nil
 	}
 	cmd := c.remoteGo(s, now)
-	c.arrived = newer
+	c.given.kept = newer
 	return cmd
 }
 

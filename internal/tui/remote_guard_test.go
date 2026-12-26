@@ -17,8 +17,8 @@ func TestRemoteGuardsMoreQuestionsAndKeys(t *testing.T) {
 	q0 := c.question()
 	c.getAsk = &getPlan{}
 	c.guardAsk(remoteMsg{}, q0)
-	if c.question() == nil || c.askAfter.IsZero() || !k.Now().Before(c.askAfter) {
-		t.Errorf("ghq get's question not guarded: %v", c.askAfter)
+	if c.question() == nil || c.asks.noYTill.IsZero() || !k.Now().Before(c.asks.noYTill) {
+		t.Errorf("ghq get's question not guarded: %v", c.asks.noYTill)
 	}
 
 	now := reposNow

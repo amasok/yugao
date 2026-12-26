@@ -116,7 +116,7 @@ func (m *Model) pasted(msg tea.PasteMsg) tea.Cmd {
 func (c *CrossModel) pasted(msg tea.PasteMsg) tea.Cmd {
 	s := msg.Content
 	switch g, p, d := c.ghReg, c.pick, c.dash; {
-	case c.opening != "", c.remoteAsk != nil, c.question() != nil, c.wk != nil, c.help:
+	case c.opening != "", c.given.ask != nil, c.question() != nil, c.wk != nil, c.help:
 		// (they take the keys)
 	case c.place != nil:
 		c.place.entry().add(&c.place.text, s)

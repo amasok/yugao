@@ -119,7 +119,7 @@ func (c *CrossModel) autoDue() tea.Cmd {
 		}
 		return nil
 	}
-	if c.unfinished() || c.late != nil || c.lettersTaken() || c.writes > 0 || c.leftBusy || c.moving {
+	if c.unfinished() || c.asks.late != nil || c.lettersTaken() || c.writes > 0 || c.after.underway() {
 		return nil // (once what is typed, asked or written is done)
 	}
 	// The view's work is stopped and waited for, as on the way into a repository.
@@ -196,7 +196,7 @@ func (c *CrossModel) autoQuit() tea.Cmd {
 // the TUI (the screen of the repository started in works behind the view). The view's own
 // readings and sync are not looked at: the migration stopped them.
 func (c *CrossModel) autoAlone() bool {
-	if c.writing() || c.approvalDue() || c.writes > 0 || c.leftBusy || c.moving {
+	if c.writing() || c.approvalDue() || c.writes > 0 || c.after.underway() {
 		return false
 	}
 	if m := c.here; m != nil && (m.running() || m.moveOut) {

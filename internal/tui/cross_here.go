@@ -126,9 +126,9 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 		in.nav = navStack{}
 	}
 	in.width, in.height = c.width, c.height
-	in.unlooked, in.headLater = c.unlooked, "" // (what a former visit left is dropped)
+	in.unlooked, in.headLater = c.given.unlooked, "" // (what a former visit left is dropped)
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
-	c.status, c.hereNote, c.moved = "", "", nil
+	c.status, c.hereNote, c.after.said = "", "", nil
 	if c.notesIn {
 		// Gone into at once on starting (yugao tui <change> inside it): the notes of [keys]
 		// the view's line had (input-keys design.md 3.1).

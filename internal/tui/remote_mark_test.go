@@ -33,13 +33,13 @@ func TestRemoteMarkAndCtrlO(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
-	if c.arrived == nil || c.arrived.at.Change != "chg_start000000000000000001" || c.arrived.at.by != "claude" {
-		t.Fatalf("kept %+v", c.arrived)
+	if c.given.kept == nil || c.given.kept.at.Change != "chg_start000000000000000001" || c.given.kept.at.by != "claude" {
+		t.Fatalf("kept %+v", c.given.kept)
 	}
 	if l := bottomLine(c); !strings.HasSuffix(strings.TrimRight(l, " "), "↪ 開く先が届きました (ctrl+o)") {
 		t.Errorf("the mark: %q", l)
 	}
-	if c.remoteAsk != nil {
+	if c.given.ask != nil {
 		t.Error("an agent's place was asked of")
 	}
 	k.add(3 * time.Second)
@@ -47,7 +47,7 @@ func TestRemoteMarkAndCtrlO(t *testing.T) {
 	if got := log.got(); len(got) != 1 || got[0] != "api" {
 		t.Errorf("ctrl+o went into %v", got)
 	}
-	if c.arrived != nil || strings.Contains(bottomLine(c), "↪") {
+	if c.given.kept != nil || strings.Contains(bottomLine(c), "↪") {
 		t.Errorf("the mark stayed: %q", bottomLine(c))
 	}
 
@@ -87,23 +87,23 @@ func TestRemoteAskOnceClosed(t *testing.T) {
 	t.Parallel()
 	c, log, k := remoteModel(t, nil)
 	c.dash.typing = true
-	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteHeld || c.remoteAsk != nil {
-		t.Fatalf("%+v asked %v", got, c.remoteAsk != nil)
+	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteHeld || c.given.ask != nil {
+		t.Fatalf("%+v asked %v", got, c.given.ask != nil)
 	}
 	c.dash.typing = false
 	c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	if c.remoteAsk == nil || !strings.Contains(bottomLine(c), "開く先が届いています: acme/api:chg_start000000000000000001 へ移りますか (y/N)") {
+	if c.given.ask == nil || !strings.Contains(bottomLine(c), "開く先が届いています: acme/api:chg_start000000000000000001 へ移りますか (y/N)") {
 		t.Fatalf("not asked: %q", bottomLine(c))
 	}
 	k.add(300 * time.Millisecond)
 	press2(c, "y")
-	if c.remoteAsk == nil || len(log.got()) != 0 {
+	if c.given.ask == nil || len(log.got()) != 0 {
 		t.Fatalf("a y 0.3s after asking answered: %v", log.got())
 	}
 	k.add(200 * time.Millisecond)
 	press2(c, "n")
-	if c.remoteAsk != nil || len(log.got()) != 0 || c.arrived == nil {
-		t.Fatalf("n: asked %v went %v kept %v", c.remoteAsk != nil, log.got(), c.arrived != nil)
+	if c.given.ask != nil || len(log.got()) != 0 || c.given.kept == nil {
+		t.Fatalf("n: asked %v went %v kept %v", c.given.ask != nil, log.got(), c.given.kept != nil)
 	}
 	k.add(3 * time.Second)
 	press2(c, "ctrl+o")

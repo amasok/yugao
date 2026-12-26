@@ -64,14 +64,14 @@ func TestLateAskWaitsForTheViewsQuestion(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
 	c.inner, c.innerCancel = New(context.Background(), Options{Poll: -1, Now: k.Now}), func() {}
-	c.remoteAsk = &remoteAskState{text: "?", since: k.Now()}
+	c.given.ask = &remoteAskState{text: "?", since: k.Now()}
 	k.add(time.Second)
 	giveInner(c, lateMsgs(c.inner)["settings"])
 	if c.inner.confirm != nil {
 		t.Fatal("asked under the view's question")
 	}
 	c.Update(keyMsg("n"))
-	if c.remoteAsk != nil || c.inner.confirm != nil {
+	if c.given.ask != nil || c.inner.confirm != nil {
 		t.Fatal("n did not only answer the view's question")
 	}
 	giveInner(c, tickMsg{})
@@ -108,12 +108,12 @@ func TestRemoteKeptUnderHelpInside(t *testing.T) {
 	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteHeld || got.why != remoteWhyUnfinished {
 		t.Fatalf("given under the keys' list: %+v", got)
 	}
-	if c.inner == nil || !c.inner.help || len(log.got()) != 0 || c.remoteAsk != nil {
+	if c.inner == nil || !c.inner.help || len(log.got()) != 0 || c.given.ask != nil {
 		t.Fatal("the keys' list did not stay")
 	}
 	c.Update(keyMsg("j"))
-	if c.inner.help || c.remoteAsk == nil {
-		t.Errorf("closed: help %v, asked %v", c.inner.help, c.remoteAsk != nil)
+	if c.inner.help || c.given.ask == nil {
+		t.Errorf("closed: help %v, asked %v", c.inner.help, c.given.ask != nil)
 	}
 }
 
@@ -262,7 +262,7 @@ func TestViewPasteUnderOthers(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]func(*CrossModel){
 		"question":        func(c *CrossModel) { c.confirm = &confirmState{} },
-		"place's":         func(c *CrossModel) { c.remoteAsk = &remoteAskState{} },
+		"place's":         func(c *CrossModel) { c.given.ask = &remoteAskState{} },
 		"web keys":        func(c *CrossModel) { c.wk = &webKeys{} },
 		"keys' list":      func(c *CrossModel) { c.help = true },
 		"worktree":        func(c *CrossModel) { c.wtPick = &wtPick{} },

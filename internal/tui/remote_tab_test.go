@@ -51,8 +51,8 @@ func TestRemoteTabHeldAndCtrlO(t *testing.T) {
 	if got, _ := giveTab(c, remoteChange, "agent", "mcp:claude"); got.state != remoteHeld {
 		t.Fatalf("%+v", got)
 	}
-	if c.arrived == nil || !c.arrived.at.agentTab {
-		t.Fatalf("kept %+v", c.arrived)
+	if c.given.kept == nil || !c.given.kept.at.agentTab {
+		t.Fatalf("kept %+v", c.given.kept)
 	}
 	if l := bottomLine(c); !strings.HasSuffix(strings.TrimRight(l, " "), "↪ 開く先が届きました (agent) (ctrl+o)") {
 		t.Errorf("the mark: %q", l)
@@ -101,7 +101,7 @@ func TestRemoteTabRefused(t *testing.T) {
 			t.Errorf("%+v = %+v, want %s", tc.msg, got, tc.want)
 		}
 	}
-	if len(log.got()) != 0 || crossScreen(c) != before || c.arrived != nil {
+	if len(log.got()) != 0 || crossScreen(c) != before || c.given.kept != nil {
 		t.Errorf("a refused tab changed the view")
 	}
 }

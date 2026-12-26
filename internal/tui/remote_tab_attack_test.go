@@ -34,7 +34,7 @@ func TestRemoteTabAttack(t *testing.T) {
 	if got := <-reply; got.state != "" || got.refusal == "" {
 		t.Errorf("no target = %+v", got)
 	}
-	if len(log.got()) != 0 || crossScreen(c) != before || c.arrived != nil {
+	if len(log.got()) != 0 || crossScreen(c) != before || c.given.kept != nil {
 		t.Errorf("a refused tab changed the view")
 	}
 }
@@ -51,8 +51,8 @@ func TestRemoteTabHeldReplaced(t *testing.T) {
 	if got, _ := giveTab(c, remoteChange, "", "mcp:claude"); got.state != remoteHeld {
 		t.Fatalf("second: %+v", got)
 	}
-	if c.arrived == nil || c.arrived.at.agentTab {
-		t.Fatalf("kept %+v", c.arrived)
+	if c.given.kept == nil || c.given.kept.at.agentTab {
+		t.Fatalf("kept %+v", c.given.kept)
 	}
 	if l := bottomLine(c); strings.Contains(l, "(agent)") {
 		t.Errorf("stale mark: %q", l)

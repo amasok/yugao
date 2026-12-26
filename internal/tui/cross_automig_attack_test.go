@@ -107,11 +107,11 @@ func TestAttackAutoMigrateKeepsPlaceGivenBefore(t *testing.T) {
 				t.Fatalf("answered %+v (start %v), want opened and to be gone to", r, c.start)
 			}
 			var during bool
-			f.during = func(string) { during = c.start != nil || c.arrived != nil }
+			f.during = func(string) { during = c.start != nil || c.given.kept != nil }
 			pumpCross(c, c.loadReg())
 			said := strings.Contains(c.status, "という変更がありません")
-			if for_ := c.arrived != nil || during; !said && !for_ {
-				t.Errorf("the place given is gone: status %q, start %v, kept %v", c.status, c.start, c.arrived)
+			if for_ := c.given.kept != nil || during; !said && !for_ {
+				t.Errorf("the place given is gone: status %q, start %v, kept %v", c.status, c.start, c.given.kept)
 			}
 		})
 	}
@@ -184,7 +184,7 @@ func TestAttackAutoMigrateWaitsForWhatIsOpen(t *testing.T) {
 	for name, open := range map[string]func(c *CrossModel){
 		"help":     func(c *CrossModel) { c.help = true },
 		"question": func(c *CrossModel) { c.confirm = &confirmState{yes: func() tea.Cmd { return nil }} },
-		"X":        func(c *CrossModel) { c.leftBusy = true },
+		"X":        func(c *CrossModel) { c.after.busy = true },
 		"a write":  func(c *CrossModel) { c.writes = 1 },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -197,7 +197,7 @@ func TestAttackAutoMigrateWaitsForWhatIsOpen(t *testing.T) {
 			if len(f.calls) != 0 || c.opening != "" {
 				t.Fatalf("began over it: %v %q", f.calls, c.opening)
 			}
-			c.help, c.confirm, c.leftBusy, c.writes = false, nil, false, 0
+			c.help, c.confirm, c.after.busy, c.writes = false, nil, false, 0
 			_, cmd := c.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 			pumpCross(c, cmd)
 			if f.called() != "api" {
