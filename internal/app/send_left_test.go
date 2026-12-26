@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What is left of a y and sent again with another (openspec/changes/send-all design.md 2.4,
+// What is left of a y and sent again with another (openspec/changes/archive/2026-12-26-send-all design.md 2.4,
 // design-approve.md 4 章), on the hub's fake GitHub and the real store.
 
 // The push of a y refused, its rewrite is held behind it too. The push taken out, what links

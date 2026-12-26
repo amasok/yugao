@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Everything the user sends approved by one y (#419, openspec/changes/send-all
+// Everything the user sends approved by one y (#419, openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 2 章): the screens of one or more changes, with the user's choices, in
 // one transaction (approvalCore.queueAll), all or none. Each is approved as its own kind is
 // alone (its plan, fingerprint and signature are the same); what ApproveAll adds is that

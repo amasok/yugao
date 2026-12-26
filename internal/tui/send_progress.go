@@ -1,7 +1,7 @@
 package tui
 
 // How the list of what to send is drawn, and what became of the last y
-// (openspec/changes/send-all design.md 2.1・2.4): while it is sent the rows are its
+// (openspec/changes/archive/2026-12-26-send-all design.md 2.1・2.4): while it is sent the rows are its
 // operations; what was held or failed stays as a row to approve again, with why.
 
 import (

@@ -89,7 +89,7 @@ func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan
 }
 
 // ownScreen is a plan the TUI approves on a screen of its own though it waits in a group
-// (openspec/changes/send-all design-approve.md 5 章): a merge, and the publishing of several
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 5 章): a merge, and the publishing of several
 // layers, which ApproveAll takes none of.
 type ownScreen interface {
 	approves() []review.ChangeID // nil: it is not one
@@ -197,7 +197,7 @@ type approveOnce struct {
 	queued func(tx Tx, ops [][]outbox.Op) error
 }
 
-// queueAll is the one way approvals go into the store (openspec/changes/send-all
+// queueAll is the one way approvals go into the store (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 2.1): in one transaction, every plan is built and checked first; then
 // what they take the place of (held, failed, pending) is discarded, each operation once,
 // the screens' choices of the drafts written, and the new operations signed and put.

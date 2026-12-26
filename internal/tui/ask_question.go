@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The question on the screen of asking the agent (openspec/changes/send-all design-entry.md
+// The question on the screen of asking the agent (openspec/changes/archive/2026-12-26-send-all design-entry.md
 // 6 章): @ opens the same screen everywhere, on what the cursor is on (askSpot), and "i 質問
 // する" at its top says what is written to the agent there, as i does without the screen:
 // the same confirmations, the same refusals, the same use cases. GitHub gets nothing.

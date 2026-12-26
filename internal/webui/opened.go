@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// What each page was given (openspec/changes/send-all design-approve.md 4.3): a page
+// What each page was given (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.3): a page
 // approves only the screens the server gave it whole (POST /api/screens/open), as they were
 // given. The connection is one load of the page: every index.html served carries a new id,
 // which its POSTs send back, so a page loaded again, another tab and another browser start

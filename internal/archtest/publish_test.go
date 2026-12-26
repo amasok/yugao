@@ -44,7 +44,7 @@ var selectorRules = []selectorRule{
 		why: "only the sender (internal/ghsync) pushes"},
 	{pkg: "", names: []string{"Approve"}, allowed: []string{"internal/domain/outbox", "internal/app"},
 		why: "the use cases approve an operation"},
-	// openspec/changes/send-all design-approve.md 3 章: the screen of several layers.
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 3 章: the screen of several layers.
 	{pkg: "", names: []string{"ApproveLayers"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves layers together (the user)"},
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.4, 6 章.
@@ -90,7 +90,7 @@ var selectorRules = []selectorRule{
 	// the passkey's check, and only the Web server makes that check's proof.
 	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves with the passkey's check (user:web)"},
-	// openspec/changes/send-all design-approve.md 2 章: everything at once is the TUI's only.
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 2 章: everything at once is the TUI's only.
 	{pkg: "", names: []string{"ApproveAll", "PrepareTogether"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves everything at once (the user)"},
 	{pkg: "", names: []string{"WithSeenVerifier"}, allowed: []string{"internal/wire", "internal/app"},
@@ -120,7 +120,7 @@ var selectorRules = []selectorRule{
 		why: "only the user's entry points make the screen to align a base (the browser's through WebScreens)"},
 	{pkg: "", names: []string{"ApproveAlignBase"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves aligning a base: the link is signed again (the browser through ApproveVerified)"},
-	// openspec/changes/send-all design-follow.md 1 章: the base aligned with no one asked, the
+	// openspec/changes/archive/2026-12-26-send-all design-follow.md 1 章: the base aligned with no one asked, the
 	// link signed again (the TUI's user alone).
 	{pkg: "", names: []string{"AutoFollow"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI aligns a base by itself: the link is signed again"},
@@ -132,7 +132,7 @@ var selectorRules = []selectorRule{
 		why: "only the approval of a link records it in the store"},
 	{pkg: "", names: []string{"WithSigner", "WithLinkSigner", "SignLink"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs is built for the TUI only"},
-	// openspec/changes/send-all design-approve.md 1 章: what was seen is recorded for the
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 1 章: what was seen is recorded for the
 	// TUI's user only, and the wiring alone gives the key that signs it.
 	{pkg: "", names: []string{"WithSendSeen", "SignSeen"}, allowed: []string{"internal/wire", "internal/app", "internal/approvalkey"},
 		why: "the key that signs what was seen is built for the TUI only"},

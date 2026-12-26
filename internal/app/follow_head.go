@@ -15,7 +15,7 @@ import (
 )
 
 // Bringing the local branch to GitHub's head with no one asked, after "Update branch" was
-// pressed there (#419, openspec/changes/send-all design-follow.md 3・4 章): only for a change
+// pressed there (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md 3・4 章): only for a change
 // the user has just opened or asked to read again, only when every commit new on GitHub is
 // a merge of the pull request's base (gitrepo.Repo.FollowPRHead), and only while nothing of
 // the user's or the agent's is under way. It is the fast-forward (fastforward.go) without

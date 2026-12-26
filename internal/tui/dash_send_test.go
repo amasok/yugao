@@ -15,7 +15,7 @@ import (
 )
 
 // Section 4 is a row a pull request with how much it has to send, and every row of a change
-// opens the one screen that sends it (openspec/changes/send-all design-entry.md 3 章).
+// opens the one screen that sends it (openspec/changes/archive/2026-12-26-send-all design-entry.md 3 章).
 
 const (
 	sendsMine  = "chg_sends000000000000000000042"

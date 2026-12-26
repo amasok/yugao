@@ -72,7 +72,7 @@
 - [x] 7.2b 「PR をつなぐ」の文 (design-entry.md 5 章)
 - [x] 7.3 使わなくなった文・キー・承認の口 (TUI の種類ごとの Approve) を消し、残る口 (ブラウザ) も `SeenProof` 無しでは積めないようにする。`internal/archtest` で確かめる。`docs/design/tui-views.md`
 - [x] 7.4 `docs/tui.md`・`docs/guide/` (早見表は `go run -C scripts/helpkeys .`)・`docs/cli.md`・`docs/mcp.md`・ADR 0100 と英語版。版を上げた直後に下書きが 1 回「見ていない」になることを書く
-- [ ] 7.5 全体のセキュリティの見直しを 1 回
+- [x] 7.5 全体のセキュリティの見直しを 1 回
 
 終わり: 文書と画面の言葉がそろい、開いていない画面はブラウザでも承認できない。
 

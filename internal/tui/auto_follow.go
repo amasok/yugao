@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Following GitHub with no one asked (#419, openspec/changes/send-all design-follow.md
+// Following GitHub with no one asked (#419, openspec/changes/archive/2026-12-26-send-all design-follow.md
 // 1・2・4〜6 章): after a sync finds the base of a change moved, the base is aligned by itself
 // (app.Sync.AutoFollow) unless an approval would be thrown away, said in one line, and
 // listed on the overview.

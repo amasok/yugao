@@ -256,7 +256,7 @@ type GitHubConfig struct {
 	// false asks nothing and shows no artifacts anywhere.
 	Artifacts *bool `toml:"artifacts"`
 	// FollowBranch is whether the TUI fast-forwards the local branch by itself when only
-	// the base was merged into it on GitHub (openspec/changes/send-all design-follow.md 3・7
+	// the base was merged into it on GitHub (openspec/changes/archive/2026-12-26-send-all design-follow.md 3・7
 	// 章). nil (not set) is true; false only says that GitHub is ahead (F takes it in).
 	FollowBranch *bool `toml:"follow_branch"`
 }

@@ -16,7 +16,7 @@ import (
 )
 
 // @ opens the same window everywhere, and the question at its top goes where i's goes
-// (openspec/changes/send-all design-entry.md 6 章).
+// (openspec/changes/archive/2026-12-26-send-all design-entry.md 6 章).
 
 // askWindow presses @ and gives the window it opened.
 func askWindow(t *testing.T, m *Model) *askView {

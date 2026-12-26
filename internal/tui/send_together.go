@@ -1,7 +1,7 @@
 package tui
 
 // The pull requests an agent asked for together on the list of what to send
-// (openspec/changes/send-all design-approve.md 5 章): each under its heading, in the order
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 5 章): each under its heading, in the order
 // asked, with the agent's reason on the right. y sends what is picked of all of them at once,
 // and the rest waits; what is asked for as a pair goes together or not at all.
 

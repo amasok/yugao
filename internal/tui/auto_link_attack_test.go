@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/tui/late"
 )
 
-// Attacks on the screens of linking without asking (#419, openspec/changes/send-all
+// Attacks on the screens of linking without asking (#419, openspec/changes/archive/2026-12-26-send-all
 // design-link.md 2 章, 5 章): a reading that comes late, or fails.
 
 // unlinkedModel is a model on a change of one's own that has no pull request.

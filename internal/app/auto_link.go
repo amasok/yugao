@@ -14,7 +14,7 @@ import (
 )
 
 // Linking a change to the user's own pull request without asking (#419,
-// openspec/changes/send-all design-link.md). The caller says only which change to look at:
+// openspec/changes/archive/2026-12-26-send-all design-link.md). The caller says only which change to look at:
 // the pull request is what the conditions (review.AutoLinkMisses) decide, on GitHub's
 // reading of the registered repository, git and the store. It is the TUI's alone: it signs
 // with the approvals' key. Nothing is written on GitHub.

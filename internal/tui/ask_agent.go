@@ -298,7 +298,7 @@ func (v *askView) fillKinds(m *Model) {
 	v.kind, v.noPR = review.RequestReply, askNoPR(m.ov)
 	if v.want == "" && !askNoPR(m.ov) && !isTheirs(m.ov.BoardItem) && m.headApart() && v.ta.Value() == "" {
 		// Diverged from GitHub's: stacking it again is what there is to ask first
-		// (openspec/changes/send-all design-follow.md 3.4). It is the user who asks. With a
+		// (openspec/changes/archive/2026-12-26-send-all design-follow.md 3.4). It is the user who asks. With a
 		// thread or a line to ask about, it is put in when a is picked.
 		v.made = tAskStackAgain.F(m.lang, shortOID(m.ov.PR.GitHubHeadOID))
 		if !v.spot.on() {

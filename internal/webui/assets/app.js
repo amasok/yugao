@@ -1584,7 +1584,7 @@
   }
 
   // openScreen asks the server for sc whole and draws what it gives: only a screen opened so
-  // is chosen and approved (openspec/changes/send-all design-approve.md 4.3). An answer that
+  // is chosen and approved (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.3). An answer that
   // comes after another screen was opened, or this one closed, is not drawn.
   let opening = 0;
   async function openScreen(sc, byUser) {

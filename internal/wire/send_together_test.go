@@ -12,7 +12,7 @@ import (
 )
 
 // What an agent asked for together, through the real store, git and the fake GitHub
-// (openspec/changes/send-all design-approve.md 5 章, design-entry.md 3 章).
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 5 章, design-entry.md 3 章).
 
 // The other change's list is not opened to make a second pull request of a head that has
 // one, as P and S refuse it: no row of it is there to approve, and why is.

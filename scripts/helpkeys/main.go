@@ -134,7 +134,7 @@ var notKeys = map[string]bool{
 	"tHelpTitle": true, "tDashTypeHelp": true, "tDashHelpTitle": true, "tDashHelpBack": true, "tReposHelpTitle": true, "tReposHelp": true,
 	// (the keys of the question: those of tAskKeys)
 	"tAskQuestionKeys": true,
-	// (of screens nothing opens any more, till they go: openspec/changes/send-all tasks.md 7.3)
+	// (of screens nothing opens any more, till they go: openspec/changes/archive/2026-12-26-send-all tasks.md 7.3)
 	"tSendAllHelp": true, "tEditHelp": true,
 }
 

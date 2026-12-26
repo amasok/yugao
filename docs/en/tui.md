@@ -915,7 +915,7 @@ Connecting tells yugao that this is the PR of the open change. Once connected, t
 
 PRs created outside yugao (in the browser or with `gh pr create`) can be handled too. Nothing is written to GitHub.
 
-**Connected automatically**: in a registered repository, the TUI connects an open change and its PR by itself (the design is `openspec/changes/send-all/design-link.md`). It checks when you open the change, on `ctrl+r`, on `P`, when the dashboard reads your PRs, and when an agent's proposal to connect one is found; except for `ctrl+r` and `P`, at most once every 5 minutes for one change.
+**Connected automatically**: in a registered repository, the TUI connects an open change and its PR by itself (the design is `openspec/changes/archive/2026-12-26-send-all/design-link.md`). It checks when you open the change, on `ctrl+r`, on `P`, when the dashboard reads your PRs, and when an agent's proposal to connect one is found; except for `ctrl+r` and `P`, at most once every 5 minutes for one change.
 
 - It connects only when all of these hold: an open PR of the registered repository, not from a fork, up to 1,000 commits, made by you, with the change's head and base, whose head commit is the one here; no other open PR of that head; no other change connected to it or with a proposal of it; nothing still being sent; and not a PR you took off before.
 - It then says "✓ connected to PR #42 "title" · same branch and commit · B if that is wrong" and pulls it in at once. As before, only `y` on what to send and the like sends anything to GitHub.

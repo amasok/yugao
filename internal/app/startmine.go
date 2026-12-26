@@ -35,7 +35,7 @@ type StartMineInput struct {
 	Expect string
 	// Auto: the user only opened it, and was not asked: it is started only when every
 	// condition of linking without asking holds (*AutoLinkMissError when not;
-	// openspec/changes/send-all design-link.md 1 章).
+	// openspec/changes/archive/2026-12-26-send-all design-link.md 1 章).
 	Auto bool
 }
 

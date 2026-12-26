@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The list before the pull request is made, and of another person's (openspec/changes/send-all
+// The list before the pull request is made, and of another person's (openspec/changes/archive/2026-12-26-send-all
 // design.md 2.2・3.3 章), on the hub's fake GitHub and the real store.
 
 func (f *sendFix) listOf(t *testing.T, id string) readmodel.SendList {

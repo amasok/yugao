@@ -39,7 +39,7 @@ type LinkPreview struct {
 }
 
 // AutoLinked is a change's link to its pull request made without asking (#419,
-// openspec/changes/send-all design-link.md 5 章), for the user's screens only: an agent's
+// openspec/changes/archive/2026-12-26-send-all design-link.md 5 章), for the user's screens only: an agent's
 // output does not have it.
 type AutoLinked struct {
 	Number int

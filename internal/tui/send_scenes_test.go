@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// S before the pull request is made and on another person's (openspec/changes/send-all
+// S before the pull request is made and on another person's (openspec/changes/archive/2026-12-26-send-all
 // design.md 2.2・2.7・3.3・3.4, specs/pr-publish, specs/review-tui), and M while it cannot be
 // merged.
 

@@ -10,7 +10,7 @@ import (
 )
 
 // seenProof shows, in an approval's transaction, that the user saw what its operations send
-// (openspec/changes/send-all design-approve.md 2.2・4.3): ErrNotSeen when something was not.
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 2.2・4.3): ErrNotSeen when something was not.
 // ops[i] are plans' i's. approvalCore.queueAll takes no approval without one, and there are
 // three (archtest/send_seen_test.go):
 //

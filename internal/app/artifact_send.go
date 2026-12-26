@@ -289,7 +289,7 @@ type artifactPlan struct {
 	id         review.ChangeID
 	apID, opID string
 	// pushed is the head a push approved with it sends ("": none is): the artifact is bound
-	// to it, not to GitHub's head now (#419, openspec/changes/send-all design-approve.md 4.1).
+	// to it, not to GitHub's head now (#419, openspec/changes/archive/2026-12-26-send-all design-approve.md 4.1).
 	pushed string
 	planIn
 }

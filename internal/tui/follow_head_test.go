@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Bringing the branch here to GitHub's head, on the fakes (#419, openspec/changes/send-all
+// Bringing the branch here to GitHub's head, on the fakes (#419, openspec/changes/archive/2026-12-26-send-all
 // design-follow.md 3・4 章). The way through the store and git is tested in internal/wire.
 
 // touchModel is followModel with chg_1 on the list, linked.

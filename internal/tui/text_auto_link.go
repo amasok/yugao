@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of linking a change to the user's own pull request without asking (auto_link.go,
-// link_pick.go; openspec/changes/send-all design-link.md 5 章, design-entry.md 5 章).
+// link_pick.go; openspec/changes/archive/2026-12-26-send-all design-link.md 5 章, design-entry.md 5 章).
 var (
 	tAutoLinked  = i18n.New("PR #%d「%s」とつなぎました ・ ブランチとコミットが同じです ・ 違うときは B", "connected to PR #%d \"%s\" · same branch and commit · B if that is wrong")
 	tAutoLinkedN = i18n.NewN("PR %d 件とつなぎました", "connected to %d pull request", "connected to %d pull requests")

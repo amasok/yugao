@@ -11,7 +11,7 @@ import (
 )
 
 // aloneScreens are the kinds of confirmation screens approved from their own screen only
-// (openspec/changes/send-all design-approve.md 3 章): ApproveAll takes none of them, and so
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 3 章): ApproveAll takes none of them, and so
 // nothing says what the user must have seen of one.
 var aloneScreens = []string{"MergePreview", "AlignBasePreview"}
 

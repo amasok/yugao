@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// What the user has seen of what is to be sent to GitHub (openspec/changes/send-all
+// What the user has seen of what is to be sent to GitHub (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 1 章): one record a thing (send_seen), of the digest of its content
 // (SeenDigest), signed with a key of its own (SeenMessage). What a screen shows and what an
 // approval sends both go through SendItem and SeenDigest, so that a record stands only for

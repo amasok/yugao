@@ -1,6 +1,6 @@
 package tui
 
-// The screen of everything a change sends (#419, openspec/changes/send-all design.md 2・3 章,
+// The screen of everything a change sends (#419, openspec/changes/archive/2026-12-26-send-all design.md 2・3 章,
 // design-entry.md 1 章): S opens it from any tab and screen of the change, one's own with a
 // pull request or before it, and another person's (what those two have of their own:
 // send_scenes.go).

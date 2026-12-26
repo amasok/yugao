@@ -28,7 +28,7 @@ var (
 	tHelpSend = i18n.New(" 送る       S 送るもの (どのタブ・画面からも開き、esc で元の場所へ)  M merge の画面",
 		" Sending    S what to send (on any tab or screen, esc comes back)  M merge")
 	// tHelpAt and tHelpWaits are the keys the same on every screen of a change, as asagao has
-	// them (openspec/changes/send-all design-entry.md 6 章).
+	// them (openspec/changes/archive/2026-12-26-send-all design-entry.md 6 章).
 	tHelpAt = i18n.New(" agent に   @ 聞く・頼む (どの画面でも同じ窓。スレッドと差分の行の上では、そこについて聞く)",
 		" The agent  @ ask it (the same window everywhere; on a thread or a line, about it)")
 	tHelpWaits = i18n.New(" 待ち       ! 待っているもの (ダッシュボードの 4 承認待ち。esc・H で元の場所へ)",

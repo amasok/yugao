@@ -216,7 +216,7 @@ type Publisher interface {
 }
 
 // SendLister is the screen of everything one's own pull request sends (send.go, #419,
-// openspec/changes/send-all design.md 2・3 章): the list, what one y approves of it, and how
+// openspec/changes/archive/2026-12-26-send-all design.md 2・3 章): the list, what one y approves of it, and how
 // that stands.
 type SendLister interface {
 	// SendTogether is the list of the change, and of those an agent asked for together with

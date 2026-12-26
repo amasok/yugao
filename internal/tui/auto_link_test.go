@@ -16,7 +16,7 @@ import (
 )
 
 // The screens of linking the user's own pull request without asking (#419,
-// openspec/changes/send-all design-link.md 2 章, 5 章). The whole way is
+// openspec/changes/archive/2026-12-26-send-all design-link.md 2 章, 5 章). The whole way is
 // TestAutoLinkOnScreen.
 
 // Taking a pull request off asks first when it discards something, and N keeps it.

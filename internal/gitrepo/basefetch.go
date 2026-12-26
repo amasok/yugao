@@ -13,7 +13,7 @@ import (
 )
 
 // Fetching the base GitHub changed a pull request to, with no one asked
-// (openspec/changes/send-all design-follow.md 2 章): as FetchPR does (pullfetch.go), and the
+// (openspec/changes/archive/2026-12-26-send-all design-follow.md 2 章): as FetchPR does (pullfetch.go), and the
 // one ref written is the remote-tracking one of the base, forward only, compared with what
 // it was. No branch of the user's, nor the work tree, moves.
 

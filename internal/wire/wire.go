@@ -338,7 +338,7 @@ func WithArtifacts(on bool) Option {
 	return func(o *options) { o.noArtifacts = !on }
 }
 
-// WithFollowBranch is the settings' [github] follow_branch (openspec/changes/send-all
+// WithFollowBranch is the settings' [github] follow_branch (openspec/changes/archive/2026-12-26-send-all
 // design-follow.md 7 章): false never moves a local branch with no one asked. Without the
 // option it is as when the settings say nothing: true.
 func WithFollowBranch(on bool) Option {

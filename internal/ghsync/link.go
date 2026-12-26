@@ -47,7 +47,7 @@ func linkReadOf(got github.LinkPull) (review.LinkRead, error) {
 }
 
 // OpenPRsOfHead reads the open pull requests, into any base, whose head is branch head of
-// owner/name itself (#419, openspec/changes/send-all design-link.md 1 章): one query, each
+// owner/name itself (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 1 章): one query, each
 // value checked for its form, and whether all of them were read. Its errors are
 // ReadLinkPR's.
 func (i *Importer) OpenPRsOfHead(ctx context.Context, owner, name, head string) (review.HeadPRs, Rate, error) {

@@ -99,7 +99,7 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 	}
 	if !a.create {
 		// Started without asking when it is sure to be the branch's; the repository's screen
-		// asks when it is not (#419, openspec/changes/send-all design-link.md 1 章).
+		// asks when it is not (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 1 章).
 		return c.enter(a.enterReq(true))
 	}
 	c.mineAsk = a

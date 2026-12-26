@@ -18,7 +18,7 @@ import (
 )
 
 // Taking the base GitHub changed as the change's with no one asked (#419,
-// openspec/changes/send-all design-follow.md 1・2・4 章): after a sync of the TUI's found
+// openspec/changes/archive/2026-12-26-send-all design-follow.md 1・2・4 章): after a sync of the TUI's found
 // the base moved. It goes the whole way of align_base (align_base.go) — the link signed
 // before checked, the registered repository, GitHub read again just before the write, the
 // same transaction — with one thing more in the place of the user's y: no approval is

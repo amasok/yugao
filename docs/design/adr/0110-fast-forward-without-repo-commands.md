@@ -14,7 +14,7 @@
 ## 決めたこと
 
 1. **早送りはユーザーが確かめてからだけ**。TUI の `F` で確認の画面 (取り込むコミット・ブランチと作業ツリー・取り先・動くもの) を出し、`y` で進める。エージェントの入り口には出さない。GitHub には書かないので、送り出しの操作にはしないが、送り出しのロックを持つ。
-   - **例外 (2026-12-26、#419)**: 自分の PR で、GitHub で増えたのが base を取り込んだ merge だけのときは、ユーザーが変更を開くか `ctrl+r` を押したときに、`y` なしで進める (`Sync.FollowHeads`)。見分けは一時のリポジトリで、コミットの形と `git merge-tree` のやり直しだけで行う。`F` の画面なら人に見せるもの (リポジトリの中の設定・足されるパスのファイルなど) が 1 つでもあれば、動かさず `F` に案内する。設定 `[github] follow_branch = false` で止める。設計は `openspec/changes/send-all/design-follow.md` の 3 章。
+   - **例外 (2026-12-26、#419)**: 自分の PR で、GitHub で増えたのが base を取り込んだ merge だけのときは、ユーザーが変更を開くか `ctrl+r` を押したときに、`y` なしで進める (`Sync.FollowHeads`)。見分けは一時のリポジトリで、コミットの形と `git merge-tree` のやり直しだけで行う。`F` の画面なら人に見せるもの (リポジトリの中の設定・足されるパスのファイルなど) が 1 つでもあれば、動かさず `F` に案内する。設定 `[github] follow_branch = false` で止める。設計は `openspec/changes/archive/2026-12-26-send-all/design-follow.md` の 3 章。
 2. **通信はリポジトリの外の一時のリポジトリでだけ行う**。yugao が作った bare リポジトリ (手元の object を alternates で借りる) で fetch する。手元のリポジトリでは `git fetch` を動かさない (ローカルのパスにもリポジトリの中の `url.*.insteadOf` が効き、`core.sshCommand`・`credential.helper`・`ext::` に向けられるため)。一時のリポジトリで作った pack を手元の `index-pack` に流し、ref は確かめた oid を名指しして書く。取り先の URL は、署名を確かめた PR の結び付き (ADR 0108 の 7) から yugao が作り、書き換えたあとの URL も確かめる。
 3. **設定の扱いは第 1 段階の push にそろえる**。値が 1 つの通信の設定は `-c` で固定し、リポジトリの中のものは確認の画面に「⚠ リポジトリの中」で出してから使う (ユーザーごとの鍵の指定などに要るため)。`-c` に付けるのは画面を開いたときの値だけで、動かす前に読み直して違えば開き直す。値が複数の設定 (`credential.helper`・`url.*.insteadOf`) は、リポジトリの外のものだけを使う。
 4. **フックはどの手順でも動かさない**。`core.hooksPath` を yugao の空のフォルダにする (`post-merge`・`post-checkout`・`reference-transaction`・`pre-auto-gc` など)。コマンドを名指すほかの設定 (`core.fsmonitor`・`core.alternateRefsCommand`・自動の maintenance・署名の確かめ) も `-c` で止める。

@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The words of the screen of everything one's own pull request sends (send.go, send_item.go,
-// send_progress.go; openspec/changes/send-all design.md 2・3 章).
+// send_progress.go; openspec/changes/archive/2026-12-26-send-all design.md 2・3 章).
 var (
 	tToSendTitle   = i18n.New("送るもの", "To send")
 	tToSendReading = i18n.New("GitHub の PR を読んで、送るものを並べています…", "reading the pull request on GitHub to list what there is to send…")

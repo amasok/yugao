@@ -46,7 +46,7 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 	r.waitFor("スレッド (2)")
 	r.key("enter") // the line thread: the conversation (on no line) is last
 	r.waitFor("行のコメントの下書き (未送信)")
-	r.waitFor("(S のレビューの確認の画面で、送るに入れて送ります)")
+	r.waitFor("(S の送るものに入れて送ります)")
 	r.waitFor("ここは nil を見ていません")
 	assertNoControls(t, r.raw())
 }

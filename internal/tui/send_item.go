@@ -1,6 +1,6 @@
 package tui
 
-// The contents of a row of what to send (openspec/changes/send-all design.md 2.3・3 章): on
+// The contents of a row of what to send (openspec/changes/archive/2026-12-26-send-all design.md 2.3・3 章): on
 // the right of the list, or over the screen (enter). A text not read yet goes in only by a
 // space pressed once its end was on show for a moment, so that nothing is sent unread; what
 // is recorded is the digest of what was shown.

@@ -14,7 +14,7 @@ import (
 )
 
 // Attacks on linking without asking and on taking the link off (#419,
-// openspec/changes/send-all design-link.md 6 章).
+// openspec/changes/archive/2026-12-26-send-all design-link.md 6 章).
 
 // autoReviewed is ownFixture linked without asking to #3, whose review (a line thread and
 // the conversation) was synced and handed to the agent, with a reply drafted and picked and

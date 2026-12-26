@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What the user saw of what is to be sent (send_seen, migration 43, openspec/changes/send-all
+// What the user saw of what is to be sent (send_seen, migration 43, openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 1 章): one row an item of a change, the last. Anyone who can write the
 // .git directory can write a row: it says nothing until its signature is checked (app's
 // sendSeenOf), so a row is read as it is, whatever it holds.

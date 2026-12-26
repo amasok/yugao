@@ -33,7 +33,7 @@ type RespondPreview struct {
 	// but by PushOff: the replies link to its commits).
 	Push bool `json:"push"`
 	// PushOff is the user's taking the push out of the list of what to send (#419,
-	// openspec/changes/send-all design-approve.md 4.1): the rest goes without it. Refused on
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 4.1): the rest goes without it. Refused on
 	// the screen approved alone.
 	PushOff      bool              `json:"-"`
 	Commits      []PublishCommit   `json:"commits"`
