@@ -73,6 +73,9 @@ func (r *Review) setBase(ctx context.Context, by actor.Actor, id review.ChangeID
 	if c.BaseBranch == base {
 		return c, nil
 	}
+	if err := r.git.CheckBase(ctx, remote, base); err != nil {
+		return review.Change{}, inputErr("base", err)
+	}
 	p, err := refreshPlanOn(ctx, r.store, r.git, remote, id, nil, base)
 	if err != nil {
 		return review.Change{}, err

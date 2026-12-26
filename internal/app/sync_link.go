@@ -363,7 +363,7 @@ func (s *Sync) startFromPR(ctx context.Context, by actor.Actor, pr review.OpenPR
 	if review.ValidateTitle(title) != nil {
 		title = fmt.Sprintf("PR #%d", pr.Number)
 	}
-	c, meta, err := s.prepareStart(ctx, by, StartInput{Title: title, Head: pr.Head, Base: pr.Base})
+	c, meta, err := s.prepareStart(ctx, by, StartInput{Title: title, Head: pr.Head, Base: pr.Base, githubBase: true})
 	if err != nil {
 		return review.Change{}, readmodel.SyncResult{}, err
 	}

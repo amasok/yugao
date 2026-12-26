@@ -29,6 +29,8 @@ func (NoGit) IsAncestor(context.Context, string, string) (bool, error) { return 
 func (NoGit) HasCommit(context.Context, string) (bool, error)          { return false, ErrNoGit }
 func (NoGit) ResolveCommit(context.Context, string) (string, error)    { return "", ErrNoGit }
 
+func (NoGit) CheckBase(context.Context, string, string) error { return ErrNoGit }
+
 func (NoGit) MergeBase(context.Context, string, string, string) (string, error) {
 	return "", ErrNoGit
 }

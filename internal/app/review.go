@@ -19,6 +19,9 @@ type StartInput struct {
 	Head, Base string
 	Title      string
 	Body       string
+	// githubBase: Base is as GitHub names it, so its spelling is not checked against the
+	// refs here (Git.CheckBase).
+	githubBase bool
 }
 
 // StartReview starts the review of a branch (spec local-review: 変更のレビューを始める): the
@@ -101,7 +104,7 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 	if err != nil {
 		return review.Change{}, err
 	}
-	base, headOID, baseOID, err := checkBranches(ctx, r.git, remote, head, in.Base)
+	base, headOID, baseOID, err := checkBranches(ctx, r.git, remote, head, in.Base, !in.githubBase)
 	if err != nil {
 		return review.Change{}, err
 	}
@@ -119,8 +122,9 @@ func (r *deps) newChange(ctx context.Context, by actor.Actor, in StartInput) (re
 
 // checkBranches checks head and base (the default branch of remote when "") as a new
 // change takes them, reading git only: both branches there, not the same, and head with
-// commits base has not. It is the base and the oids of head and of their merge base.
-func checkBranches(ctx context.Context, git Git, remote, head, base string) (string, string, string, error) {
+// commits base has not. With spelling, base must be in its branch's own spelling. It is
+// the base and the oids of head and of their merge base.
+func checkBranches(ctx context.Context, git Git, remote, head, base string, spelling bool) (string, string, string, error) {
 	if err := git.CheckBranch(ctx, head); err != nil {
 		return "", "", "", inputErr("head", err)
 	}
@@ -137,6 +141,11 @@ func checkBranches(ctx context.Context, git Git, remote, head, base string) (str
 	if err != nil {
 		return "", "", "", inputErr("head", err)
 	}
+	if spelling {
+		if err := git.CheckBase(ctx, remote, base); err != nil {
+			return "", "", "", inputErr("base", err)
+		}
+	}
 	baseOID, err := git.MergeBase(ctx, remote, base, headOID)
 	if err != nil {
 		return "", "", "", inputErr("base", err)
@@ -151,13 +160,14 @@ func checkBranches(ctx context.Context, git Git, remote, head, base string) (str
 // may be started on base (the repository's default branch when "": openspec/changes/
 // cross-planned design.md 4.2 の 2; a pull request's own base: cross-organize
 // design-read.md 8 章): the part of starting one that touches no store. The remote is the
-// one git says to push to (a store's recorded one is checked again by StartReview).
+// one git says to push to (a store's recorded one is checked again by StartReview, and so
+// is the spelling of a base that is not GitHub's).
 func CheckStart(ctx context.Context, git Git, head, base string) error {
 	remote, err := git.DefaultRemote(ctx)
 	if err != nil {
 		return err
 	}
-	_, _, _, err = checkBranches(ctx, git, remote, head, base)
+	_, _, _, err = checkBranches(ctx, git, remote, head, base, false)
 	return err
 }
 
