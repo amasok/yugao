@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -54,8 +57,8 @@ func (p *Publish) listScene(ctx context.Context, by actor.Actor, id review.Chang
 		}
 	default:
 		var pv readmodel.PublishPreview
-		if pv, why = p.Prepare(ctx, by, string(id), again); why == nil {
-			if pv.Stack != nil {
+		if pv, why = p.preparePublish(ctx, by, string(id), again, true); why == nil {
+			if pv.Stack != nil && len(pv.Stack.Layers) > 1 {
 				return out, ErrSeveralLayers // (a layer came under it meanwhile)
 			}
 			out.Publish, out.Viewer, out.Title, out.Draft = &pv, pv.Viewer, pv.Title, pv.Draft
@@ -131,6 +134,23 @@ func (l *listing) publish(ctx context.Context) {
 		}
 		l.add(row, nil)
 	}
+	if st := pv.Stack; st != nil {
+		row := readmodel.SendRow{Kind: readmodel.SendRowStack, Key: keyStack, At: -1, Digest: stackDigest(*st)}
+		if !st.CanStack {
+			row.Why = whyText(st.Why)
+		}
+		l.add(row, nil)
+	}
+}
+
+// stackDigest tells what the row of stack st puts the pull request in from another.
+func stackDigest(st readmodel.PublishStack) string {
+	b, err := json.Marshal([]any{st.CanStack, st.AddTo, st.With, st.Size})
+	if err != nil {
+		panic("app: " + err.Error()) // (plain values)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // review are the rows of the screen to review another person's pull request.
@@ -256,6 +276,8 @@ func (l *listing) pickScene() {
 			r.Picked = true
 		case readmodel.SendRowResolve:
 			r.Picked = !aside[r.Thread]
+		case readmodel.SendRowStack:
+			r.Picked = l.out.Publish != nil && l.out.Publish.Stack.Stack
 		case readmodel.SendRowRequest:
 			x := l.out.Publish.Reviewers[r.At]
 			switch {

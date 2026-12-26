@@ -157,6 +157,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SendProgress":    func() error { _, err := pb.SendProgress(ctx, by, "c"); return err },
 		"PushDiff":        func() error { _, err := pb.PushDiff(ctx, by, "c", "a", "b"); return err },
 		"StopSending":     func() error { _, err := pb.StopSending(ctx, by, "c", "op"); return err },
+		"RetryStack":      func() error { return pb.RetryStack(ctx, by, "c", "op") },
 		"Create":          func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {

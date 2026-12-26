@@ -47,6 +47,7 @@ var sendHolders = map[string]string{
 	"layersSend.belowOpen":  "a step of it: the pull request under a layer is open (a look)",
 	"layersSend.asApproved": "a step of it: a layer is as approved",
 	"layersSend.write":      "a step of it: how far it went",
+	"layersSend.allMade":    "a step of it: how far it went, once all are made",
 	"layersSend.link":       "a step of it: a layer's link",
 	"layersSend.request":    "a step of it: a layer's reviewers",
 	"layersSend.stack":      "a step of it: the stack of the pull requests made",

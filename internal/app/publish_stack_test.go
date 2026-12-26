@@ -85,3 +85,58 @@ func TestKeepsStack(t *testing.T) {
 		}
 	}
 }
+
+// Whether the row of the stack is in at first (openspec/changes/stack-add-one design.md 2.3).
+func TestStackFirst(t *testing.T) {
+	t.Parallel()
+	stopped := func(stack bool) outbox.Op {
+		return outbox.Op{ApprovalKind: outbox.ApprovalPublishStack, PublishStack: &outbox.PublishStackPayload{Stack: stack, Layers: []outbox.PublishLayer{{ChangeID: "chg_a"}}}}
+	}
+	plain := outbox.Op{ApprovalKind: outbox.ApprovalPublish, Kind: outbox.KindCreatePR}
+	with := func(n int) []readmodel.PublishWith { return make([]readmodel.PublishWith, n) }
+	for name, tc := range map[string]struct {
+		st    readmodel.PublishStack
+		stuck []outbox.Op
+		want  bool
+	}{
+		"on the top":                      {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, want: true},
+		"on one further down":             {st: readmodel.PublishStack{AddTo: 9, With: with(2)}},
+		"a new one":                       {st: readmodel.PublishStack{With: with(1)}},
+		"a new one, stopped with it":      {st: readmodel.PublishStack{With: with(1)}, stuck: []outbox.Op{stopped(true)}, want: true},
+		"on the top, stopped without":     {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, stuck: []outbox.Op{stopped(false)}},
+		"on the top, stopped as one":      {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, stuck: []outbox.Op{plain}},
+		"the last that stopped is asked":  {st: readmodel.PublishStack{With: with(1)}, stuck: []outbox.Op{plain, stopped(true)}, want: true},
+		"one stopped of another's layers": {st: readmodel.PublishStack{AddTo: 9, With: with(1)}, stuck: []outbox.Op{{PublishStack: &outbox.PublishStackPayload{}}}, want: true},
+	} {
+		if got := stackFirst(tc.st, "chg_a", tc.stuck); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// Only what stopped with its stack alone left is out of an answer's way: one on its way, or
+// tried again by itself, is still waited for (design.md 5.3).
+func TestForRespond(t *testing.T) {
+	t.Parallel()
+	op := func(state outbox.State, made int, stack bool) outbox.Op {
+		return outbox.Op{ID: "op_a", ApprovalID: "ap_a", ApprovalKind: outbox.ApprovalPublishStack, State: state, Result: outbox.Result{Made: made},
+			PublishStack: &outbox.PublishStackPayload{Stack: stack, Layers: make([]outbox.PublishLayer, 2)}}
+	}
+	for name, tc := range map[string]struct {
+		o   outbox.Op
+		out bool
+	}{
+		"failed":                {op(outbox.Failed, 2, true), true},
+		"held":                  {op(outbox.Held, 2, true), true},
+		"to be sent":            {op(outbox.Pending, 2, true), false},
+		"being sent":            {op(outbox.Sending, 2, true), false},
+		"a layer not made":      {op(outbox.Failed, 1, true), false},
+		"not asked for a stack": {op(outbox.Failed, 2, false), false},
+	} {
+		s := opsStateOf([]outbox.Op{tc.o})
+		got := s.forRespond()
+		if (len(got.all) == 0) != tc.out || got.blocking != s.blocking {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}

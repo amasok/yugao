@@ -126,8 +126,8 @@ func screenOr[T readmodel.Screen](pv T, err error) (readmodel.Screen, error) {
 // (ErrStillSending), when a screen is not what is there now (ErrChanged and each kind's own),
 // when something it would send was not seen (*NotSeenError), when a screen waits in a group
 // that is not sel's (review.ErrInGroup), and when it takes one item of a group's label
-// without the others (ErrLabelSplit). A merge, an alignment of the base and
-// several layers at once are approved on their own screens only. The operations queued are
+// without the others (ErrLabelSplit). A merge, an alignment of the base and several layers
+// at once (two and more) are approved on their own screens only. The operations queued are
 // given; the changes link_pr linked are synced after the transaction, and a sync that fails
 // is a *LinkedSyncError (the approval stands).
 func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelection) ([]outbox.Op, error) {
@@ -410,6 +410,21 @@ func seeOps[T readmodel.Screen](ctx context.Context, in seeing, _ T, ops []outbo
 // of are seeOps' of one operation.
 func (in seeing) of(ctx context.Context, o outbox.Op) ([]review.SendItem, error) {
 	switch {
+	case o.Kind == outbox.KindPublishStack && o.PublishStack != nil && len(o.PublishStack.Layers) == 1:
+		// What publishing it alone asks: that it goes in a stack, the screen's row says whole.
+		var out []review.SendItem
+		for _, k := range []outbox.Kind{outbox.KindPush, outbox.KindCreatePR} {
+			x, ok := o.PublishLayer(0, k)
+			if !ok || x.ChangeID != string(in.change) {
+				return nil, ErrChanged
+			}
+			items, err := in.of(ctx, x)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, items...)
+		}
+		return out, nil
 	case o.Kind == outbox.KindPush && o.Push != nil:
 		c, err := in.tx.Change(in.change)
 		if err != nil {

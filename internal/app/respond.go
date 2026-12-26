@@ -91,8 +91,10 @@ func (p *Publish) WithResponding(sync *Sync) *Publish {
 }
 
 // canRespond is nil when the change may get an approval to respond: published, the user's
-// turn, and no operation unfinished (or, approving again, none being sent).
+// turn, and no operation unfinished (or, approving again, none being sent). What stopped
+// with only its stack left stays beside it (opsState.forRespond).
 func canRespond(c review.Change, s opsState, again bool) error {
+	s = s.forRespond()
 	if err := c.CheckOp(actor.OpApproveRespond); err != nil {
 		return err
 	}
@@ -656,6 +658,7 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 				return err
 			}
 		}
+		s = s.forRespond() // (what it has is thrown away: not what is left of a stack)
 		if err := canRespond(c, s, pv.Reapprove); err != nil {
 			return err
 		}

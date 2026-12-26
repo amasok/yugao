@@ -73,7 +73,7 @@ func (p *Publish) sendList(ctx context.Context, by actor.Actor, changeRef string
 		if err != nil {
 			return out, err
 		}
-		if len(under.ids) > 0 || keepsStack(s, id) && len(under.under) > 0 {
+		if len(under.ids) > 0 {
 			return out, ErrSeveralLayers
 		}
 	}
@@ -110,12 +110,13 @@ func (p *Publish) sendList(ctx context.Context, by actor.Actor, changeRef string
 // listAway is the list when GitHub was not read, for why: what an approval has left, or, with
 // nothing left, the error.
 func (p *Publish) listAway(ctx context.Context, c review.Change, s opsState, out readmodel.SendList, why error) (readmodel.SendList, error) {
-	if !hasStuck(s) || ctx.Err() != nil {
+	stuck := stuckOps(s, c.ID)
+	if len(stuck) == 0 || ctx.Err() != nil {
 		return out, why
 	}
 	out.Offline = why
-	for _, o := range stuckOps(s) {
-		out.Rows = append(out.Rows, leftRow(sendOpOf(o, nil)))
+	for _, o := range stuck {
+		out.Rows = append(out.Rows, leftRow(rowOpOf(o, nil)))
 	}
 	return out, p.nameLeft(ctx, c, &out)
 }
@@ -248,7 +249,7 @@ func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PR
 func sendRowOrder(k readmodel.SendKind) int {
 	return slices.Index([]readmodel.SendKind{readmodel.SendRowLink, readmodel.SendRowPush, readmodel.SendRowPublish, readmodel.SendRowEdit, readmodel.SendRowReview,
 		readmodel.SendRowLine, readmodel.SendRowReply, readmodel.SendRowComment, readmodel.SendRowResolve, readmodel.SendRowRequest,
-		readmodel.SendRowArtifact, readmodel.SendRowOther}, k)
+		readmodel.SendRowStack, readmodel.SendRowArtifact, readmodel.SendRowOther}, k)
 }
 
 // listing makes the rows of out in one transaction, after the screens were read.
@@ -293,6 +294,7 @@ const (
 	keyThread   = "thread:"
 	keyResolve  = "resolve:"
 	keyRequest  = "request:"
+	keyStack    = "stack"
 	keyArtifact = "artifact:"
 	keyLink     = "link"
 	keyOther    = "op:"
@@ -528,7 +530,7 @@ func (l *listing) ops() error {
 	last := map[string]outbox.Op{}
 	var keys []string
 	for _, o := range allOps(s) {
-		if !outbox.InOrder(o.ApprovalKind) {
+		if !onList(o, l.c.ID) {
 			continue
 		}
 		for _, k := range opKeys(o) {
@@ -541,7 +543,7 @@ func (l *listing) ops() error {
 	left := map[string]bool{}
 	for _, k := range keys {
 		o := last[k]
-		op := sendOpOf(o, l.v)
+		op := rowOpOf(o, l.v)
 		op.Replaced = replaced(s, o)
 		if o.State == outbox.Discarded && !op.Replaced {
 			l.gaveUp(k, o)
@@ -558,7 +560,14 @@ func (l *listing) ops() error {
 			l.out.Rows[i].Op = &op
 		case !ok && !op.Replaced && !left[o.ID]:
 			left[o.ID] = true
-			l.out.Rows = append(l.out.Rows, leftRow(op))
+			row := leftRow(op)
+			if op.Kind == readmodel.SendRowStack {
+				row.Key = keyStack
+				if o.State == outbox.Failed {
+					row.Why = nil // sent again as it was approved (RetryStack)
+				}
+			}
+			l.out.Rows = append(l.out.Rows, row)
 		}
 	}
 	return nil
@@ -575,6 +584,9 @@ func (l *listing) gaveUp(k string, o outbox.Op) {
 	r := l.out.Rows[i]
 	if r.Wrote.After(o.UpdatedAt) {
 		return
+	}
+	if o.PublishStack != nil {
+		o, _ = o.PublishLayer(len(o.PublishStack.Layers)-1, outbox.KindCreatePR) // (the change's own is the last)
 	}
 	switch pv := l.out.Publish; {
 	case k == keyPush && l.out.Respond != nil && (o.Respond == nil || o.Respond.HeadOID != l.out.Respond.LocalOID),
@@ -601,19 +613,29 @@ func allOps(s opsState) []outbox.Op {
 	return out
 }
 
-// stuckOps are the operations held or failed the list shows: not a merge's, whose screen is
-// its own.
-func stuckOps(s opsState) []outbox.Op {
+// onList reports whether the list of change id shows o: not a merge's, whose screen is its
+// own, and layers published together on the list of the topmost only (every layer's change
+// has the operation).
+func onList(o outbox.Op, id review.ChangeID) bool {
+	return outbox.InOrder(o.ApprovalKind) || o.ApprovalKind == outbox.ApprovalPublishStack && o.ChangeID == string(id)
+}
+
+// stuckOps are the operations held or failed the list of change id shows.
+func stuckOps(s opsState, id review.ChangeID) []outbox.Op {
 	return slices.DeleteFunc(allOps(s), func(o outbox.Op) bool {
-		return !outbox.InOrder(o.ApprovalKind) || o.State != outbox.Held && o.State != outbox.Failed
+		return !onList(o, id) || o.State != outbox.Held && o.State != outbox.Failed
 	})
 }
 
-func hasStuck(s opsState) bool { return len(stuckOps(s)) > 0 }
-
-// opKeys are the keys of the rows o sends: one, but a review request's.
+// opKeys are the keys of the rows o sends: one, but a review request's. That of a publishing
+// with a stack is the pull request's until it is made, then the stack's.
 func opKeys(o outbox.Op) []string {
 	switch o.Kind {
+	case outbox.KindPublishStack:
+		if stackedAll(o) {
+			return []string{keyStack}
+		}
+		return []string{keyPublish}
 	case outbox.KindPush:
 		return []string{keyPush}
 	case outbox.KindCreatePR:
@@ -645,6 +667,65 @@ func opKeys(o outbox.Op) []string {
 		return out
 	}
 	return []string{keyOther + string(o.Kind)}
+}
+
+// sendOpsOf are o as the list of change id shows it while it is sent: one, but a publishing
+// with a stack is two, the pull request (with its push and its requests) and the stack. The
+// stack has its own only while it may still be reached, or once the pull request is made.
+func sendOpsOf(o outbox.Op, v *changeView, id review.ChangeID) []readmodel.SendOp {
+	if o.Kind != outbox.KindPublishStack || o.ChangeID != string(id) {
+		return []readmodel.SendOp{sendOpOf(o, v)}
+	}
+	pr := publishOpOf(o)
+	switch {
+	case !o.PublishStack.Stack:
+		return []readmodel.SendOp{pr}
+	case !stackedAll(o):
+		if pr.Stuck() || o.State.Finished() {
+			return []readmodel.SendOp{pr}
+		}
+		later := stackOpOf(o)
+		later.State, later.Verify, later.Message = string(outbox.Pending), false, ""
+		return []readmodel.SendOp{pr, later}
+	}
+	pr.State, pr.Verify, pr.Message = string(outbox.Done), false, ""
+	return []readmodel.SendOp{pr, stackOpOf(o)}
+}
+
+// rowOpOf is o as the row it is of shows it (opKeys).
+func rowOpOf(o outbox.Op, v *changeView) readmodel.SendOp {
+	switch {
+	case o.Kind != outbox.KindPublishStack || o.PublishStack == nil:
+		return sendOpOf(o, v)
+	case stackedAll(o):
+		return stackOpOf(o)
+	}
+	return publishOpOf(o)
+}
+
+// publishOpOf is the making of the pull request of o, a publishing of several, whose change is
+// the topmost's.
+func publishOpOf(o outbox.Op) readmodel.SendOp {
+	out := sendOpOf(o, nil)
+	out.Kind, out.Asks, out.Warning = readmodel.SendRowPublish, string(outbox.KindCreatePR), termsafe.TextOf(o.Result.Warning)
+	if ls := o.PublishStack.Layers; len(ls) > 0 {
+		out.Name = termsafe.TextOf(ls[len(ls)-1].Title)
+	}
+	return out
+}
+
+// stackOpOf is the putting in a stack of o.
+func stackOpOf(o outbox.Op) readmodel.SendOp {
+	p, out := o.PublishStack, sendOpOf(o, nil)
+	out.Kind, out.Stack = readmodel.SendRowStack, &readmodel.SendStack{Adds: p.AddTo > 0, Layers: len(p.Layers)}
+	switch n := len(p.With); {
+	case n == 0:
+	case p.AddTo > 0:
+		out.Stack.Of = p.With[0].Number // (With is from the bottom: what is over it is added too)
+	default:
+		out.Stack.Of = p.With[n-1].Number
+	}
+	return out
 }
 
 // sendOpOf is o as the list shows it; v (nil: not read) names its thread.
@@ -720,7 +801,7 @@ func (p *Publish) nameLeft(ctx context.Context, c review.Change, out *readmodel.
 		}
 		for i := range out.Rows {
 			if o, ok := byID[out.Rows[i].Op.ID]; ok {
-				out.Rows[i].Name = sendOpOf(o, v).Name
+				out.Rows[i].Name = rowOpOf(o, v).Name
 			}
 		}
 		return nil
@@ -750,7 +831,7 @@ func (l *listing) pick() {
 			r.Picked = !pv.BlockedBody(pv.Replies[r.At])
 		case readmodel.SendRowResolve:
 			r.Picked = !aside[r.Thread] // (its answer was set aside: not resolved without one unasked)
-		case readmodel.SendRowArtifact:
+		case readmodel.SendRowArtifact, readmodel.SendRowStack:
 			r.Picked = true
 		}
 	}
@@ -829,15 +910,16 @@ func (l *listing) kept() {
 // finished.
 func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgress, error) {
 	out := readmodel.SendProgress{Active: s.blocking || s.counted}
-	ops := allOps(s)
+	// (What is left of a stack is told by the topmost layer's change only.)
+	ops := slices.DeleteFunc(allOps(s), func(o outbox.Op) bool { return stackLeft(o) && !onList(o, c.ID) })
 	for _, o := range ops {
-		if (outbox.InOrder(o.ApprovalKind) || !o.State.Finished()) && o.ApprovedAt.After(out.At) {
+		if (onList(o, c.ID) || !o.State.Finished()) && o.ApprovedAt.After(out.At) {
 			out.At = o.ApprovedAt
 		}
 	}
 	var v *changeView
 	for _, o := range ops {
-		if !o.ApprovedAt.Equal(out.At) && o.State.Finished() || !outbox.InOrder(o.ApprovalKind) && o.State.Finished() {
+		if !o.ApprovedAt.Equal(out.At) && o.State.Finished() || !onList(o, c.ID) && o.State.Finished() {
 			continue
 		}
 		if op := sendOpOf(o, nil); o.Kind == outbox.KindPendingReview && !op.Stuck() {
@@ -849,9 +931,10 @@ func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgres
 				return out, err
 			}
 		}
-		op := sendOpOf(o, v)
-		op.Earlier = !o.ApprovedAt.Equal(out.At)
-		out.Ops = append(out.Ops, op)
+		for _, op := range sendOpsOf(o, v, c.ID) {
+			op.Earlier = !o.ApprovedAt.Equal(out.At)
+			out.Ops = append(out.Ops, op)
+		}
 	}
 	slices.SortStableFunc(out.Ops, func(a, b readmodel.SendOp) int { return sendRowOrder(a.Kind) - sendRowOrder(b.Kind) })
 	return out, nil
@@ -951,7 +1034,7 @@ func (p *Publish) StopSending(ctx context.Context, by actor.Actor, changeRef, op
 		}
 		ops := allOps(s)
 		i := slices.IndexFunc(ops, func(o outbox.Op) bool { return o.ID == op })
-		if i < 0 || !outbox.InOrder(ops[i].ApprovalKind) {
+		if i < 0 || !onList(ops[i], id) {
 			return ErrNothingToDiscard
 		}
 		o, drop := ops[i], []outbox.Op{ops[i]}
@@ -970,7 +1053,7 @@ func (p *Publish) StopSending(ctx context.Context, by actor.Actor, changeRef, op
 			}
 		case outbox.Pending:
 			drop = slices.DeleteFunc(slices.Clone(ops), func(x outbox.Op) bool {
-				return !outbox.InOrder(x.ApprovalKind) || !x.ApprovedAt.Equal(o.ApprovedAt) || x.State.Finished() || x.State == outbox.Sending
+				return !onList(x, id) || !x.ApprovedAt.Equal(o.ApprovedAt) || x.State.Finished() || x.State == outbox.Sending
 			})
 		case outbox.Sending, outbox.Waiting:
 			return outbox.ErrSending
@@ -1027,7 +1110,10 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		out.Done, out.All = prog.Count()
 		return out, nil
 	}
-	for _, o := range stuckOps(s) {
+	for _, o := range stuckOps(s, c.ID) {
+		if stackLeft(o) {
+			out.Add(readmodel.SendRowStack, false)
+		}
 		if o.State == outbox.Held {
 			out.Held++
 		} else {

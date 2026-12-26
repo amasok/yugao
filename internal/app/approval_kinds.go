@@ -216,7 +216,7 @@ func (k screenKind) opIn(preview readmodel.Screen, in approvedIn) (actor.Op, err
 	if pv, ok := preview.(readmodel.MergePreview); ok && pv.Stack != nil && in.group {
 		return "", ErrStackAlone
 	}
-	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && (in.group || in.together) {
+	if pv, ok := preview.(readmodel.PublishPreview); ok && pv.Stack != nil && (in.group || in.together && len(pv.Stack.Layers) != 1) {
 		return "", ErrLayersAlone
 	}
 	return k.op, nil

@@ -83,12 +83,10 @@ func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 		Reviewers: slices.Clone(pv.Reviewers)}
 	if s := pv.Stack; s != nil {
 		if len(s.Layers) == 1 && !(s.Stack && s.CanStack) {
-			// The last of an approval that stopped, put in no stack: a publish_pr.
+			// One alone, put in no stack: a publish_pr.
 			l := s.Layers[0]
 			l.Stack = nil
-			last := ApproveInputOf(l)
-			last.lastLayer = true
-			return last
+			return ApproveInputOf(l)
 		}
 		for _, l := range s.Layers {
 			l.Stack = nil

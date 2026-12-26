@@ -43,6 +43,9 @@ var (
 	tNoStackOthers     = i18n.New("下の #%d がほかの人の PR なので、GitHub の stack にはしません", "not put in a GitHub stack: #%d below is another person's pull request")
 	tNoStackMiddle     = i18n.New("下の #%d が GitHub の stack のいちばん上ではないので、stack には足しません", "not added to the GitHub stack: #%d below is not its top")
 	tNoStackUnverified = i18n.New("下の #%d を確かめられないので、GitHub の stack にはしません", "not put in a GitHub stack: #%d below could not be checked")
+	tNoStackUnread     = i18n.New("下の #%[1]d の stack を GitHub から読めません: %[2]s", "the stack of #%[1]d below could not be read from GitHub: %[2]s")
+	tNoStackOff        = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (b)",
+		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b)")
 
 	tStackLeft  = i18n.New("PR は出しました。GitHub の stack にする所だけ残っています: %s", "the pull requests are published; only putting them in a GitHub stack is left: %s")
 	tStackBusy  = i18n.New("GitHub が、ほかの依頼でこの stack を書き換えています", "GitHub is changing this stack for another request")
@@ -86,6 +89,9 @@ type layersUnder struct {
 	heads []string
 	// stale is why the change, or one of ids over the bottom, is not on the one below it.
 	stale error
+	// off: with no ids, the change is not on the head this repository knows of the layer right
+	// below it, one with a pull request (what a sync or a commit here moved it to).
+	off bool
 	// under are the layers under those, from the one right below; trunk is under them all.
 	under []readmodel.StackLayer
 	trunk termsafe.Text
@@ -117,6 +123,7 @@ func (p approvalLocal) layersUnder(ctx context.Context, id review.ChangeID, now 
 		lid, err := review.ParseChangeID(l.ChangeID)
 		if err != nil || l.Section != readmodel.StackSectionLocal || l.State != readmodel.StackBeforePR {
 			out.under = layers[1+i:]
+			out.off = i == 0 && upper.Stale != ""
 			break
 		}
 		if upper.Stale != "" {
@@ -190,8 +197,78 @@ func keepsStack(s opsState, id review.ChangeID) bool {
 	return slices.ContainsFunc(s.stuck, func(o outbox.Op) bool { return o.PublishStack != nil && o.PublishStack.Stack && layerOf(o, id) >= 0 })
 }
 
-// prepareLayers is the screen to publish change id with the layers under it.
-func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.ChangeID, under layersUnder, again bool) (readmodel.PublishPreview, error) {
+// stackedAll reports whether o, a publishing with a stack, has the pull requests of all its
+// layers made: only putting them in the stack is left of it, or it is done.
+func stackedAll(o outbox.Op) bool {
+	return o.PublishStack != nil && o.PublishStack.Stack && o.Result.Made >= len(o.PublishStack.Layers)
+}
+
+// stackLeft reports whether o stopped (held or failed) with only the stack left. An approval
+// to respond neither waits for it nor throws it away: only the user does
+// (openspec/changes/stack-add-one design.md 5.3).
+func stackLeft(o outbox.Op) bool {
+	return stackedAll(o) && (o.State == outbox.Held || o.State == outbox.Failed)
+}
+
+// forRespond is s as an approval to respond looks at it: without what is left of a stack.
+func (s opsState) forRespond() opsState {
+	if !slices.ContainsFunc(s.all, stackLeft) {
+		return s
+	}
+	out := opsStateOf(slices.DeleteFunc(slices.Clone(s.all), stackLeft))
+	out.blocking, out.artifacts, out.newest, out.byApprov = s.blocking, s.artifacts, s.newest, s.byApprov
+	out.counted, out.linkAwaiting = s.counted, s.linkAwaiting
+	return out
+}
+
+// stackOne puts in out, the screen of change id published alone, whether it may go in a
+// stack with the pull request right below it (design.md 2.3): no Stack when there is nothing
+// of the user's own to stack on, and Why when it cannot be. Nothing here keeps the pull
+// request from being made: what GitHub did not tell is a Why too.
+func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st *readmodel.PublishStack, id review.ChangeID, under layersUnder, stuck []outbox.Op) (readmodel.PublishPreview, error) {
+	lo, l := under.under[0], i18n.Default()
+	if lo.Section != readmodel.StackSectionMine || lo.Number <= 0 {
+		return out, nil
+	}
+	switch {
+	case lo.State == readmodel.StackMerged:
+		out.Warnings = append(slices.Clone(out.Warnings), termsafe.TextOf(tBelowMerged.F(l, lo.Number)))
+		return out, nil
+	case lo.State == readmodel.StackClosed:
+		out.Warnings = append(slices.Clone(out.Warnings), termsafe.TextOf(tBelowClosed.F(l, lo.Number)))
+		return out, nil
+	case under.off:
+		st.Why = termsafe.TextOf(tNoStackOff.F(l, lo.Number))
+	default:
+		if err := p.stackWith(ctx, st, under.under); ctx.Err() != nil {
+			return out, ctx.Err()
+		} else if err != nil {
+			st.CanStack, st.Why = false, termsafe.TextOf(tNoStackUnread.F(l, lo.Number, termsafe.ErrorText(err)))
+		}
+	}
+	st.Stack = st.CanStack && stackFirst(*st, id, stuck)
+	out.Stack = st
+	return out, nil
+}
+
+// stackFirst is whether change id, published alone, goes in the stack st when the user chose
+// nothing on the screen: as the approval that stopped had it, else on top of the stack the
+// pull request right below is in, and not to make a new one.
+func stackFirst(st readmodel.PublishStack, id review.ChangeID, stuck []outbox.Op) bool {
+	for i := len(stuck) - 1; i >= 0; i-- {
+		switch o := stuck[i]; {
+		case o.PublishStack != nil && layerOf(o, id) >= 0:
+			return o.PublishStack.Stack
+		case o.ApprovalKind == outbox.ApprovalPublish:
+			return false
+		}
+	}
+	return st.AddTo > 0 && len(st.With) == 1
+}
+
+// prepareLayers is the screen to publish change id with the layers under it; one: as a row of
+// the list of what to send when it is alone (stackOne).
+func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.ChangeID, under layersUnder, again, one bool) (readmodel.PublishPreview, error) {
 	var none readmodel.PublishPreview
 	if len(under.ids)+1 > outbox.MaxPublishLayers {
 		return none, i18n.Errorf(tTooManyLayers, outbox.MaxPublishLayers)
@@ -217,6 +294,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	var below *layerBelow
 	st := &readmodel.PublishStack{Trunk: under.trunk}
 	stack := true
+	var stuck []outbox.Op // of change id
 	for i, x := range append(slices.Clone(under.ids), id) {
 		pv, s, err := p.prepareOne(ctx, by, x, below, again && x == id, func(m review.RepoMeta) (outbox.Viewer, string, error) {
 			if repoID != "" {
@@ -234,6 +312,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 		}
 		st.Layers = append(st.Layers, pv)
 		below = &layerBelow{branch: pv.Head.String(), oid: pv.HeadOID}
+		stuck = s.stuck
 		// Approved again, whether GitHub makes them a stack stays as it was chosen.
 		for _, o := range s.stuck {
 			if x == id && o.PublishStack != nil && layerOf(o, id) == len(o.PublishStack.Layers)-1 {
@@ -246,11 +325,17 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 			st.Under = append(st.Under, readmodel.PublishUnder{Number: l.Number, Head: l.Head, Mine: l.Section == readmodel.StackSectionMine})
 		}
 	}
+	out := st.Layers[len(st.Layers)-1]
+	if one && len(st.Layers) == 1 {
+		if len(under.under) == 0 {
+			return out, nil // (what was under it went meanwhile)
+		}
+		return p.stackOne(ctx, out, st, id, under, stuck)
+	}
 	if err := p.stackWith(ctx, st, under.under); err != nil {
 		return none, err
 	}
 	st.Stack = st.CanStack && stack
-	out := st.Layers[len(st.Layers)-1]
 	if len(st.Layers) == 1 && (!st.CanStack || len(st.With) == 0) {
 		// The last of what stopped, as a pull request of its own: it says why.
 		why := st.Why
@@ -481,8 +566,9 @@ func (pl *layersPlan) screen() (review.ChangeID, string) { return pl.id, readmod
 
 func (pl *layersPlan) approves() []review.ChangeID { return pl.layers }
 
-// alone: several layers are approved on a screen of their own (shownAlone).
-func (pl *layersPlan) alone() bool { return true }
+// alone: several layers are approved on a screen of their own (shownAlone); one is a row of
+// the list, whose push and texts ApproveAll asks to have been seen.
+func (pl *layersPlan) alone() bool { return len(pl.layers) > 1 }
 
 // build compares what the screen showed of each layer, from the bottom, with the changes and
 // git as they are now, and makes the one operation of them all, writing nothing.
@@ -650,6 +736,9 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 			return r, nil
 		}
 	}
+	if err := s.allMade(ctx); err != nil {
+		return outbox.Report{}, err
+	}
 	r := outbox.Report{Outcome: outbox.Sent}
 	if s.pay.Stack {
 		r = s.stack(ctx)
@@ -662,6 +751,18 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 	r.Result.Through, r.Result.Made = len(s.pay.Layers), len(s.pay.Layers)
 	r.Result.Warning = s.warning()
 	return r, nil
+}
+
+// allMade records that every layer has its pull request, one linked by another way than this
+// send too: that only the stack is left is told by it (stackLeft). Only once all are there:
+// what is kept to look for a pull request that may have been made is dropped with it.
+func (s *layersSend) allMade(ctx context.Context) error {
+	n := len(s.pay.Layers)
+	if s.o.Result.Made >= n {
+		return nil
+	}
+	now := s.p.now()
+	return s.write(ctx, func(_ Tx, o *outbox.Op) error { o.LayerMade(n, now); return nil })
 }
 
 // layer sends layer i: stop, the operation ends with r.
@@ -1057,6 +1158,36 @@ func stackTold(st outbox.StackState, of string, c review.Change) (ref review.Sta
 		return review.StackRefOf(st.Number, st.Pulls[i].Position, st.Size), true
 	}
 	return ref, st.Whole && c.Stack.Number == st.Number
+}
+
+// RetryStack sends again operation op of change changeRef, one the user approved before and is
+// shown on the list: a failed one with only the stack left. Nothing of it changes, its
+// signature neither, and no pull request is made again. ErrNothingToRetry when op is not such
+// a one now.
+func (p *Publish) RetryStack(ctx context.Context, by actor.Actor, changeRef, op string) error {
+	if err := actor.Check(by, actor.OpRetry); err != nil {
+		return err
+	}
+	id, err := p.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	now := p.now()
+	return p.store.Update(ctx, func(tx Tx) error {
+		s, err := readOps(tx, id)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(s.all, func(o outbox.Op) bool { return o.ID == op })
+		if i < 0 || s.all[i].ChangeID != string(id) || !stackLeft(s.all[i]) || s.all[i].State != outbox.Failed {
+			return ErrNothingToRetry
+		}
+		o := s.all[i]
+		if err := o.Retry(now); err != nil {
+			return err
+		}
+		return tx.UpdateOp(o)
+	})
 }
 
 // finishLayers: the approval is through (each layer was recorded as it was made).
