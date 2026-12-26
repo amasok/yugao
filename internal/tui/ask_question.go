@@ -231,9 +231,9 @@ func (v *askView) say(m *Model, q question, body string) tea.Cmd {
 	})
 }
 
-// gotAskSaid ends a question: the screen closes when it was said, and stays with its text
+// apply ends a question: the screen closes when it was said, and stays with its text
 // when it was refused.
-func (m *Model) gotAskSaid(msg askSaidMsg) tea.Cmd {
+func (msg askSaidMsg) apply(m *Model) tea.Cmd {
 	msg.v.busy = false
 	if msg.err != nil {
 		m.setErr(msg.err)

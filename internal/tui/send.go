@@ -328,8 +328,9 @@ func (m *Model) askToSend(sel, note string) tea.Cmd {
 	}
 }
 
-// gotSendList opens the screen with the list read for it.
-func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
+// apply opens the screen with the list read for it.
+func (msg sendListMsg) apply(m *Model) tea.Cmd {
+	m.outsideRead(msg.at)
 	got, ok := msg.Take(m.changeSlot())
 	switch {
 	case !ok:
@@ -1354,9 +1355,9 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 	})
 }
 
-// gotSendAll follows y. The user may be elsewhere by now: what was approved is sent all the
+// apply follows y. The user may be elsewhere by now: what was approved is sent all the
 // same.
-func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
+func (msg sendAllMsg) apply(m *Model) tea.Cmd {
 	v, l := msg.v, m.lang
 	v.busy = false
 	here := m.toSendView() == v

@@ -209,6 +209,11 @@ type askIgnoredMsg struct {
 	not bool
 }
 
+func (msg askIgnoredMsg) apply(*Model) tea.Cmd {
+	msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
+	return nil
+}
+
 // pick makes kind the request's kind: a fix reads once whether .worktrees/ is ignored.
 func (v *askView) pick(m *Model, kind review.RequestKind) tea.Cmd {
 	v.kind = kind
@@ -725,9 +730,9 @@ func (v *askView) send(m *Model, in app.RequestInput) tea.Cmd {
 	})
 }
 
-// gotAsk ends a request: the screen closes when it was queued, and stays to be changed
+// apply ends a request: the screen closes when it was queued, and stays to be changed
 // when it was refused.
-func (m *Model) gotAsk(msg askDoneMsg) tea.Cmd {
+func (msg askDoneMsg) apply(m *Model) tea.Cmd {
 	msg.v.busy = false
 	if msg.err != nil {
 		m.setErr(msg.err)

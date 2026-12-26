@@ -114,6 +114,8 @@ func (m *Model) autoFirst(then func(*Model) tea.Cmd) tea.Cmd {
 	return m.autoLook(autoLinkMsg{id: m.ov.ID, at: m.askedHere(), then: then}, true)
 }
 
+func (msg autoLinkMsg) apply(m *Model) tea.Cmd { return m.gotAutoLink(msg) }
+
 func (m *Model) gotAutoLink(msg autoLinkMsg) tea.Cmd {
 	if msg.auto {
 		m.auto.busy = false

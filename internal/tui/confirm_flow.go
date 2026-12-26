@@ -110,6 +110,8 @@ func (m *Model) askConfirm(kind string, q confirmAsk) tea.Cmd {
 	}
 }
 
+func (msg confirmReadMsg) apply(m *Model) tea.Cmd { return m.gotConfirmRead(msg) }
+
 // gotConfirmRead opens the screen read, or puts it in place of the one it was read again
 // for.
 func (m *Model) gotConfirmRead(msg confirmReadMsg) tea.Cmd {
@@ -194,6 +196,8 @@ func (m *Model) confirmYes(v confirmScreen) tea.Cmd {
 	}
 	return yes()
 }
+
+func (msg confirmDoneMsg) apply(m *Model) tea.Cmd { return m.gotConfirmDone(msg) }
 
 // gotConfirmDone ends the approval of the change msg is of. The user may be on another by
 // now: only the approval's own screen is touched, and its end is said without one too.

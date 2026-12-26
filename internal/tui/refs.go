@@ -338,9 +338,9 @@ func (v *refsView) save(m *Model) tea.Cmd {
 	})
 }
 
-// gotRefs ends the band's write: it closes once written, and stays with the error under it
+// apply ends the band's write: it closes once written, and stays with the error under it
 // when refused.
-func (m *Model) gotRefs(msg refsDoneMsg) tea.Cmd {
+func (msg refsDoneMsg) apply(m *Model) tea.Cmd {
 	msg.v.busy = false
 	if msg.err != nil {
 		m.status, m.isErr = "", false

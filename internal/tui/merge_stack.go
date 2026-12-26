@@ -76,6 +76,11 @@ var (
 // followTickMsg has the merges GitHub is at looked at again, a minute later.
 type followTickMsg struct{}
 
+func (followTickMsg) apply(m *Model) tea.Cmd {
+	m.followDue = false
+	return m.send()
+}
+
 // followEvery is how often a merge GitHub is at is looked at once waiting for it was given
 // up (app.Publish.FollowMerges waits for two minutes).
 const followEvery = time.Minute
