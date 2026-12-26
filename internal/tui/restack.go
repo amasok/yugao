@@ -518,6 +518,7 @@ func (v *restackView) askAgent(m *Model) tea.Cmd {
 		m.setStatus(tAskSending.In(m.lang))
 		rv, ctx := m.opt.Review, m.ctx
 		return m.track(func() tea.Msg {
+			// (told to no agent's terminal by itself: agent-nudge design.md 2 章. gn does it)
 			_, err := rv.Request(ctx, me, in)
 			return restackAskedMsg{v: v, err: err}
 		})

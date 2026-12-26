@@ -132,7 +132,7 @@ func LoadFile(path string) (Config, error) {
 	// mistake in its form is not an error of the settings (the TUI opens, and says why).
 	checkOpenCommand(&cfg, path, fi)
 	// [agent] notify puts text in the input box of an agent's terminal (#433,
-	// openspec/changes/agent-nudge design.md 1 章): the same guards.
+	// openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章): the same guards.
 	checkNotify(&cfg, path, fi)
 	return cfg, nil
 }

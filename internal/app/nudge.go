@@ -13,18 +13,19 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Telling an agent that waits no more (#433, openspec/changes/agent-nudge): when what the
+// Telling an agent that waits no more (#433, openspec/changes/archive/2026-12-26-agent-nudge): when what the
 // user handed over or asked is taken by no wait, one line is put in the input box of the
 // agent's terminal. This file is what is decided without a terminal: whether the agent has
 // it, and the line. nudge_target.go decides whose terminal, and nudge_desk.go keeps what is
 // under way.
 
-// NudgeAlone is whether yugao puts the line by itself when its turn comes. While it is
-// false, all is decided as if it did, and then the user is told to do it (NudgeByHand):
-// the line arrives as typed characters, and it has not been seen that a dialog of the agent's
-// that asks for a permission does not take one of them as its answer (design-checked.md 2
-// 章). This is the one place that turns it on; internal/wire gives it to the desk.
-const NudgeAlone = false
+// NudgeAlone is whether yugao puts the line by itself when its turn comes: the user chose
+// that it does, knowing what is left (design-checked.md 2 章). The line arrives as typed
+// characters, and a dialog of the agent's that comes up at that very moment may take one of
+// them as its answer; nothing is put while the agent is known to wait for one, or its state
+// is not known. False: all is decided as if it did, and then the user is told to do it
+// (NudgeByHand). This is the one place that turns it on; internal/wire gives it to the desk.
+const NudgeAlone = true
 
 // The bounds of design.md 2 章 and design-agents.md 2 章.
 const (
@@ -108,6 +109,45 @@ func (q *Query) NudgeRequest(ctx context.Context, id string) (NudgeAsk, error) {
 		return nil
 	})
 	return out, err
+}
+
+// NudgeLatest is what the change has left for an agent, the later of the review handed over
+// and the last request not taken. left is false when there is neither: out is then of the
+// change alone, enough to choose a screen for it.
+func (q *Query) NudgeLatest(ctx context.Context, changeRef string) (out NudgeAsk, left bool, err error) {
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return NudgeAsk{}, false, err
+	}
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		if out, err = nudgeAsk(tx, id); err != nil {
+			return err
+		}
+		out.Kind = NudgeHandOff
+		c, err := tx.Change(id)
+		if err != nil || c.State == review.StateClosed {
+			return err
+		}
+		r, ok, err := tx.OpenRound(id)
+		if err != nil {
+			return err
+		}
+		if ok {
+			out.Round, out.At, left = r.Number, r.HandedOffAt, true
+		}
+		reqs, err := tx.Requests(id)
+		if err != nil {
+			return err
+		}
+		for _, r := range reqs {
+			if r.State == review.RequestQueued && r.TakenBy == "" && (!left || r.CreatedAt.After(out.At)) {
+				out.Kind, out.Round, out.Request, out.At, left = NudgeRequest, 0, r.ID, r.CreatedAt, true
+			}
+		}
+		return nil
+	})
+	return out, left, err
 }
 
 func nudgeAsk(tx ReadTx, id review.ChangeID) (NudgeAsk, error) {
@@ -241,6 +281,18 @@ func NudgeTaken(ask NudgeAsk, ws []Watch, now time.Time) bool {
 func nudgeWatch(ask NudgeAsk, w Watch) bool {
 	return SameScope(w.Scope, ask.Scope) && WatchCovers(w, ask.Change, ask.Lane) &&
 		(ask.Kind == NudgeRequest || w.Via == WatchViaReview)
+}
+
+// nudgeWaiter is the writer of the newest wait that may give an agent what ask tells of ("":
+// none): its own word, to be shown only.
+func nudgeWaiter(ask NudgeAsk, ws []Watch, now time.Time) termsafe.Text {
+	var on Watch
+	for _, w := range ws {
+		if nudgeWatch(ask, w) && WatchState(w, now) == readmodel.WatchStateWatching && !w.Since.Before(on.Since) {
+			on = w
+		}
+	}
+	return termsafe.VisibleText(termsafe.Clip(on.Writer, 80))
 }
 
 // ErrNudgeText is an ask no line can be made of: nothing is put.

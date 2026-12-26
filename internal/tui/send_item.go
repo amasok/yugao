@@ -68,6 +68,7 @@ type pushRead struct {
 type pushMade struct {
 	diff   *readmodel.Diff
 	w      int
+	code   codeStamp // the colours of its code (code_piece.go)
 	lines  []string
 	starts []int // each file's first of lines
 	files  []int // each file's first line of the contents on show
@@ -886,12 +887,13 @@ func (v *sendView) pushBody(m *Model, r readmodel.SendRow, w int, full bool) row
 		add(stDim.Render(cut(" "+tToSendPushDiffWait.In(l), w)))
 		return b
 	}
-	if v.made.diff != d || v.made.w != w {
-		v.made = pushMade{diff: d, w: w}
-		for _, f := range d.Files {
+	if v.made.diff != d || v.made.w != w || v.made.code != m.codeStamp() {
+		v.made = pushMade{diff: d, w: w, code: m.codeStamp()}
+		code := m.pushCode(d)
+		for i, f := range d.Files {
 			v.made.starts = append(v.made.starts, len(v.made.lines))
 			one := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Files: []readmodel.DiffFile{f}}
-			v.made.lines = append(v.made.lines, unreviewedLines(l, d.BaseOID, &one, "", w)[1:]...)
+			v.made.lines = append(v.made.lines, unreviewedLinesIn(l, d.BaseOID, &one, "", w, m.look(), func(int) codeSpans { return code(i) })[1:]...)
 		}
 	}
 	n := len(b.lines)

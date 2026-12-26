@@ -560,6 +560,9 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		left += cut(says, lw-cellWidth(left))
 	case m.status != "":
 		left = cut(" "+m.status, lw)
+		if line, ok := m.nudge.drawn(m.status, m.isErr, lw-1); ok {
+			left = " " + line // (its end, what the user can do, is kept)
+		}
 	}
 	if hw > 0 {
 		left += strings.Repeat(" ", max(w-cellWidth(left)-hw, 1)) + hintSt.Render(hint)
@@ -703,6 +706,9 @@ func helpLines(m *Model, v view, ask string) []string {
 		screen = append(screen, tHelpAt.In(m.lang), tHelpWaits.In(m.lang))
 	case *listView:
 		screen = append(screen, tHelpWaits.In(m.lang))
+	}
+	if m.nudgeKeyHere() {
+		screen = append(screen, tHelpNudge.In(m.lang))
 	}
 	return helpSections(m.lang, anywhere, vim, screen)
 }

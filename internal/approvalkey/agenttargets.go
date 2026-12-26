@@ -17,7 +17,7 @@ import (
 
 // AgentTargetsFile is the file, in yugao's state folder, that keeps which terminal screen
 // the user chose for each change, to tell its agent of what was handed over (#433,
-// openspec/changes/agent-nudge design.md 4.2). Only the TUI writes and reads it. An agent
+// openspec/changes/archive/2026-12-26-agent-nudge design.md 4.2). Only the TUI writes and reads it. An agent
 // running as the same user outside a sandbox can write it too: what it says is checked
 // against the terminal before anything is put there, and is no proof of who chose it.
 const AgentTargetsFile = "agent-targets.json"

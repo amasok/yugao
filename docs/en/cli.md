@@ -325,7 +325,7 @@ With `--json`, `watchers` is added outside (no key without the flag; `[]` with n
   "lane":"prj-a","change":"","state":"watching","since":"…","until":"…"}]
 ```
 
-The record is for display only; nothing is decided by it. When it cannot be written, the waiting commands answer the same.
+The record is only shown, and holds back the line pasted in a terminal ([agents.md](agents.md#pasting-a-line-to-an-agent-in-a-terminal-notify)). When it cannot be written, the waiting commands answer the same.
 
 ### `--repo` and `--author` (filters)
 

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// [agent] notify and terminal (#433, openspec/changes/agent-nudge design.md 1 章).
+// [agent] notify and terminal (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章).
 
 func TestNotifyValues(t *testing.T) {
 	path := filepath.Join(realDir(t), "config.toml")

@@ -164,7 +164,8 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey())
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
+		m.look(), m.code.pieces.gen)
 	if key == d.built {
 		return
 	}
@@ -564,7 +565,7 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	}
 	if m.seenTakes() {
 		// v in the place of }/{, which waits in ?, but where R does nothing
-		// (openspec/changes/diff-reading design.md 2 章).
+		// (openspec/changes/archive/2026-12-26-diff-reading design.md 2 章).
 		v, last := m.seenKeyHint(), rk
 		if len(last) == 0 {
 			last = []i18n.Text{tKeyThreads}

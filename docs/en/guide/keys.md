@@ -158,6 +158,7 @@ The five tabs an open change has.
 | `!` | what waits for you (4, approvals; esc or H comes back) |
 | `S` | what to send (on any tab or screen, esc comes back) |
 | `M` | merge |
+| `gn` | paste a line in the agent's terminal ([agent] notify), shown first |
 
 ## Overview
 
@@ -365,6 +366,31 @@ Tab `5`, or `A`.
 | `ctrl+s` | ask |
 | `esc` | cancel |
 | `i` / `v` / `a` | on another person's PR, pick what to ask: `i` a question, `v` review the whole PR, `a` ask in one line |
+
+## Tell the agent
+
+`gn` on a change's screens, only with `[agent] notify` set.
+
+| Key | What it does |
+|---|---|
+| `y` | paste |
+| `t` | choose another |
+| `x` | forget the choice |
+| `n` | stop waiting |
+| `ctrl+r` | read again |
+| `esc` | close |
+
+## Choose where to paste
+
+`t` in the window to tell the agent. `gn` opens this one when yugao cannot tell which agent.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` | move |
+| `enter` | choose (nothing is pasted) |
+| `a` | other screens too |
+| `ctrl+r` | read again |
+| `esc` | cancel |
 
 ## Artifacts (documents on a pull request)
 

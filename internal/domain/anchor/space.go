@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The changes of spaces alone (#432, openspec/changes/diff-reading design-space.md): the
+// The changes of spaces alone (#432, openspec/changes/archive/2026-12-26-diff-reading design-space.md): the
 // removed and the added lines of a diff that are the same but for spaces are paired, for a
 // screen to show each pair as one line. The diff is not read again another way (git diff -w):
 // its hunks, its lines and their numbers stay as they are, and so does where a comment goes.

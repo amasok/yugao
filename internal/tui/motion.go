@@ -54,7 +54,11 @@ func (m *Model) motionLine() string {
 		if onTop[*diffView](m) || onTop[*filesView](m) {
 			hints = diffMotionHints
 		}
-		return m.mo.prefix + own("…  ") + hints[m.mo.prefix].In(m.lang)
+		hint := hints[m.mo.prefix]
+		if m.mo.prefix == "g" && m.nudgeKeyHere() {
+			hint = tHintGNudge
+		}
+		return m.mo.prefix + own("…  ") + hint.In(m.lang)
 	}
 	return ""
 }
@@ -139,6 +143,15 @@ func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 			return m.screenKey(s), true
 		}
 		return nil, true
+	case "gn":
+		// The window to tell the agent (nudge_view.go). In it, n alone is a key of its own:
+		// nothing is stopped by gn pressed once more.
+		if m.nudgeKeyHere() {
+			return m.openNudge(), true
+		}
+		if onTop[*nudgeWin](m) {
+			return nil, true
+		}
 	case "]v", "[v":
 		// The next file not seen (file_seen.go); elsewhere v is a key of its own.
 		if onTop[*diffView](m) || onTop[*filesView](m) {

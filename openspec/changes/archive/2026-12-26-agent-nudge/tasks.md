@@ -22,13 +22,13 @@
 
 ## 2. 画面と文書 (design.md 6 章、design-agents.md 1.4・2.1。中)
 
-- [ ] 2.1 `internal/tui/nudge.go` (新): 渡した・頼んだあとの待ち ・貼る・結果。待ちは `cross.go` の `CrossModel` が持ち、`leave` のあとは `Peek` と `Watches` で読む。`overview.go` の `askHandOff`、`ask_agent.go` の `gotAsk` から呼ぶ。新しい `…Msg` を `late_msgs_test.go` の表に
-- [ ] 2.2 `internal/tui/nudge_view.go` (新): `gn` の窓と選ぶ窓。`text_nudge.go` (新)。`motion.go` の `twoKeys` に `gn`、`help_text.go`・`key_table.go`
-- [ ] 2.3 `internal/tui/watch.go` と agent のタブ: 貼る先と最後の結果の行。`overview.go` の `m.paste`: 貼る手段が無いときは、公開の前の変更でも写せるように。`@` は `ask_agent.go` の `gotAsk` から、頼んだときの文で
-- [ ] 2.4 `cmd/yugao`・`internal/wire`: TUI に口と設定を渡す。断ったわけを起動のときの 1 行に
-- [ ] 2.5 テスト: design.md 9 章の「画面」
-- [ ] 2.6 文書: 「記録は表示のためだけ」を直す (`docs/agents.md`・`docs/mcp.md`、`watch.go`・`agentwatch.go` のコメント)。`docs/agents.md` (設定・`HERDR_AGENT`・`/usr/bin/script`・`sbx`・相手の決め方・端末の外・Codex の `env_vars`・残る危なさ・限界)・`docs/tui.md`・`go run -C scripts/helpkeys .` と英語版
-- [ ] 2.7 使い捨ての herdr のセッションで、貼る・送る・確認待ち・画面が変わったときを通しで確かめる。カンプと照合する。**rex でも、使い捨ての session で `gn` からの通しを確かめる** (段 3 は画面より先に作ったので、口だけを確かめた)
+- [x] 2.1 `internal/tui/nudge.go` (新): 渡した・頼んだあとの待ち ・貼る・結果。待ちは `cross.go` の `CrossModel` が持ち、`leave` のあとは `Peek` と `Watches` で読む。`overview.go` の `askHandOff`、`ask_agent.go` の `gotAsk` から呼ぶ。新しい `…Msg` を `late_msgs_test.go` の表に
+- [x] 2.2 `internal/tui/nudge_view.go` (新): `gn` の窓と選ぶ窓。`text_nudge.go` (新)。`motion.go` の `twoKeys` に `gn`、`help_text.go`・`key_table.go`
+- [x] 2.3 `internal/tui/watch.go` と agent のタブ: 貼る先と最後の結果の行。`overview.go` の `m.paste`: 貼る手段が無いときは、公開の前の変更でも写せるように。`@` は `ask_agent.go` の `gotAsk` から、頼んだときの文で
+- [x] 2.4 `cmd/yugao`・`internal/wire`: TUI に口と設定を渡す。断ったわけを起動のときの 1 行に
+- [x] 2.5 テスト: design.md 9 章の「画面」
+- [x] 2.6 文書: 「記録は表示のためだけ」を直す (`docs/agents.md`・`docs/mcp.md`、`watch.go`・`agentwatch.go` のコメント)。`docs/agents.md` (設定・`HERDR_AGENT`・`/usr/bin/script`・`sbx`・相手の決め方・端末の外・Codex の `env_vars`・残る危なさ・限界)・`docs/tui.md`・`go run -C scripts/helpkeys .` と英語版
+- [x] 2.7 使い捨ての herdr のセッションで、貼る・送る・確認待ち・画面が変わったときを通しで確かめる。カンプと照合する。**rex でも、使い捨ての session で `gn` からの通しを確かめる** (段 3 は画面より先に作ったので、口だけを確かめた)
 
 終わり: 待っているエージェントがいないとき、`s` → `y` のあと、近くのエージェントの入力欄に一言が入る。設定を書かない人の画面は変わらない。
 

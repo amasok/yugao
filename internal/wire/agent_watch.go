@@ -66,7 +66,7 @@ func storeScopeOf(common repopath.Common) func(context.Context) string {
 }
 
 // agentWatchLog makes approvalkey's record an app.WatchLog. pane and socket are the herdr or
-// rex screen this process runs in, as its environment says (#433, openspec/changes/agent-nudge
+// rex screen this process runs in, as its environment says (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design-agents.md 1.3; "" for none): written with its waits, only a mark on the screens.
 type agentWatchLog struct {
 	a            *approvalkey.AgentWatches

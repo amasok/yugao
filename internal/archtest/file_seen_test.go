@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// fileSeenNames are where the files marked seen (openspec/changes/diff-reading
+// fileSeenNames are where the files marked seen (openspec/changes/archive/2026-12-26-diff-reading
 // design-seen.md 4 章) are named, the only files: a bookmark, which no approval, sending or
 // turn may come to read.
 var fileSeenNames = map[string][]string{

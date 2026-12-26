@@ -21,7 +21,7 @@ func PathKey(path string) [32]byte { return sha256.Sum256([]byte(path)) }
 // no text after the second @@ and no commits are in it. Of a file whose content the diff
 // does not show (a binary file, a submodule), the object ids are. The texts are the bytes git
 // gave, before anything is taken out to show them
-// (openspec/changes/diff-reading design-seen.md 1 章).
+// (openspec/changes/archive/2026-12-26-diff-reading design-seen.md 1 章).
 func FileDigest(files ...File) [32]byte {
 	h := sha256.New()
 	buf := make([]byte, 0, 8<<10)

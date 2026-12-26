@@ -168,7 +168,7 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 			}
 			return whole(append(append(items, diff...), tKeyOpenPR))
 		case ov.Turn == "agent":
-			return whole(append(append([]i18n.Text{tKeyTakeBack, tKeyOpenThread}, diff...), tKeyOpenPR))
+			return m.withNudge(whole(append(append([]i18n.Text{tKeyTakeBack, tKeyOpenThread}, diff...), tKeyOpenPR)))
 		}
 		if m.opt.Publish != nil && m.stuck() {
 			switch {
@@ -217,10 +217,13 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		case m.opt.Sync != nil:
 			items = append(items, tKeyNewPush)
 		}
+		if ov.Turn == "agent" {
+			return m.withNudge(items)
+		}
 		return items
 	}
 	if ov.Turn == "agent" {
-		return append(append([]i18n.Text{tKeyTakeBack}, diff...), tKeyWholeComment)
+		return m.withNudge(append(append([]i18n.Text{tKeyTakeBack}, diff...), tKeyWholeComment))
 	}
 	var items []i18n.Text
 	if m.opt.Publish != nil {
@@ -1143,12 +1146,16 @@ func (m *Model) askHandOff() tea.Cmd {
 	id, round, published := ov.ID, ov.Round, ov.State == "published"
 	line := pasteLine(l, ov)
 	m.ask(text, func() tea.Cmd {
+		tell := m.nudgeStarter()
 		return m.write(tHandedOff.In(l), func(ctx context.Context) error {
 			var err error
 			if again {
 				_, err = m.opt.Review.HandOffAgain(ctx, me, id, round)
 			} else {
 				_, err = m.opt.Review.HandOff(ctx, me, id)
+			}
+			if err == nil {
+				tell(ctx, "")
 			}
 			return err
 		}, func(m *Model) {
@@ -1158,7 +1165,9 @@ func (m *Model) askHandOff() tea.Cmd {
 					m.paste = map[string]string{}
 				}
 				m.paste[id] = line
+				delete(m.pasteAsk, id)
 			}
+			m.nudgeAgain(id)
 		})
 	})
 	return nil

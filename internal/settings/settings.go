@@ -135,7 +135,7 @@ type AgentConfig struct {
 	// design-respond.md 2 章): "off" (or "") nothing, "reply" for reply drafts.
 	AutoRequest string `toml:"auto_request"`
 	// Notify is how the agent is told of what the user handed over or asked (#433,
-	// openspec/changes/agent-nudge design.md 1 章): "wait" (or "") waits for it to come,
+	// openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章): "wait" (or "") waits for it to come,
 	// "paste" puts one line in its terminal's input box when none is waiting, "submit" puts
 	// it and presses Enter. Only the TUI reads it.
 	Notify string `toml:"notify"`

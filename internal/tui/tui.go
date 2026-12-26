@@ -132,6 +132,14 @@ type Options struct {
 	// OpenCommand is the user's command the overview's O hands the pull request to ([open]
 	// command, opencmd.go; nil: none, O does nothing). One for all the screens of a TUI.
 	OpenCommand *OpenCommand
+	// Nudge puts a line in the agents' terminals ([agent] notify, nudge.go; nil: none, and
+	// nothing of it is seen), one for all the screens of a TUI, and NudgeRepo what it reads
+	// of this repository.
+	Nudge     *Nudge
+	NudgeRepo *NudgeRepo
+	// NudgeAlone: this screen looks at the desk itself, having no view over it that does
+	// (Run sets it).
+	NudgeAlone bool
 	// SendPicks are what the user put in and took out of what there is to send (send.go),
 	// kept while the TUI runs: one for all its screens.
 	SendPicks *SendPicks
@@ -217,6 +225,10 @@ type Model struct {
 	// handedOff is the status the last hand-off (h) put, as it was put: the agent's turn
 	// coming back clears it only while it is still that one (never by its words).
 	handedOff string
+	// nudge is the last news of an agent's terminal said on the status line (nudge.go).
+	nudge nudgeNow
+	// pasteAsk: the change's line in paste is of a request, not of a hand-off (nudge.go).
+	pasteAsk map[string]bool
 
 	// The screens' state (the list's is the bottom of the stack, theList).
 	//
@@ -372,6 +384,7 @@ func New(ctx context.Context, opt Options) *Model {
 // Run runs the TUI on the terminal until the user quits.
 func Run(ctx context.Context, opt Options) error {
 	useColors(opt.Colors)
+	opt.NudgeAlone = true
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(m, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	m.closeWebKeys()
@@ -456,6 +469,9 @@ func (m *Model) Init() tea.Cmd {
 		clean = m.clean() // what a process that stopped left to clean up
 	}
 	clean = tea.Batch(clean, m.cleanTick())
+	if m.opt.NudgeAlone {
+		clean = tea.Batch(clean, m.opt.Nudge.tick(m.ctx))
+	}
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
 		return tea.Batch(m.loadBoard(), m.send(), m.syncTick(), clean)
 	}
@@ -643,6 +659,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cc := m.codeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
+	if cc := m.codePieceCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
 	if sc := m.spaceCmd(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
@@ -692,6 +711,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case motionExpiredMsg:
 		m.expired(msg)
 		return m, nil
+	case nudgeTickMsg:
+		return m, m.gotNudge()
+	case nudgeWinMsg:
+		return m, m.gotNudgeWin(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
@@ -812,6 +835,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case codeSpansMsg:
 		m.gotCodeSpans(msg)
+		return m, nil
+	case codePiecesMsg:
+		m.gotCodePieces(msg)
 		return m, nil
 	case spaceMsg:
 		return m, m.gotSpaces(msg)
@@ -1108,6 +1134,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+r":
 		if onTop[*sendView](m) || onTop[*sendItemView](m) {
 			return m.screenKey(s) // (its own reading of GitHub)
+		}
+		if onTop[*nudgeWin](m) {
+			return m.screenKey(s) // (the terminal's screens)
 		}
 		if ms, ok := m.top().(*mergeView); ok && ms.blocked != nil {
 			return m.screenKey(s)

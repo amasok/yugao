@@ -506,6 +506,9 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 		left = stErr.Render(cut(" "+c.status, lw))
 	case c.status != "":
 		left = cut(" "+c.status, lw)
+		if line, ok := c.nudge.drawn(c.status, c.isErr, lw-1); ok {
+			left = " " + line
+		}
 	case c.remoteGone != "":
 		// The name was let go (remote.go): said till the TUI ends.
 		left = stErr.Render(cut(" "+c.remoteGone, lw))

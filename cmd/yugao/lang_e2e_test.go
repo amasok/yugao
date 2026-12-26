@@ -174,7 +174,14 @@ func (s screens) View() tea.View {
 // (repoOptions), with no syncs of its own and no browser.
 func (x *e2e) startTUI(t *testing.T, s *wire.Services, l i18n.Lang) *screens {
 	t.Helper()
-	o := repoOptions(s, screenOptions{env: x.env, lang: l, theme: tui.ThemeFor("")})
+	return x.startTUIWith(t, s, screenOptions{env: x.env, lang: l, theme: tui.ThemeFor("")})
+}
+
+// startTUIWith is startTUI with what every screen of the TUI is given.
+func (x *e2e) startTUIWith(t *testing.T, s *wire.Services, theme screenOptions) *screens {
+	t.Helper()
+	o := repoOptions(s, theme)
+	o.NudgeAlone = true // (as tui.Run, with no view over it)
 	o.SyncPoll = -1
 	o.OpenURL = func(string) error { return nil }
 	o.RunEditor = nil

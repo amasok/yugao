@@ -1094,6 +1094,12 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		// Before the pull request: its title and body to be, to write on (body-threads
 		// design-screens.md 3 章). After it, the line to paste.
 		if beforePR(ov) {
+			if line := m.paste[ov.ID]; line != "" {
+				// There is no terminal to paste it in (nudge.go): once copied, c writes again.
+				delete(m.paste, ov.ID)
+				m.setStatus(tGhCopied.In(m.lang))
+				return tea.SetClipboard(line), true
+			}
 			m.openBody("")
 			return nil, true
 		}
