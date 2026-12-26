@@ -39,26 +39,53 @@ func (f *othersFix) editAfterF(fn func(r *review.PRRead)) {
 	})
 }
 
-// The author pushes again between F's reading and the sync's: the head F fetched is not
-// GitHub's now, so the follow must not take the new head without a confirmation.
-func TestAttackConfirmedFetchAuthorPushesAgainMovesNothing(t *testing.T) {
+// The author pushes again between F's reading and the sync's: the change moves to the head
+// F fetched (#128), never to the newer one, which needs a confirmation of its own.
+func TestAttackConfirmedFetchAuthorPushesAgainMovesToTheFetchedHead(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	c := f.startC(t)
-	first := f.head
 	f.rgit.setRuns(inRepoSetting)
-	f.push(addedFile("b.go", 2))
+	fetched := f.push(addedFile("b.go", 2))
 	newer := f.git.commit("pr2", "Again")
 	f.editAfterF(func(r *review.PRRead) { r.Snapshot.HeadOID = newer })
 	warn, head := confirmedF(t, f, c)
-	if head != first {
-		t.Errorf("the change's head moved to %s with a head F never fetched", head)
+	if head != fetched {
+		t.Errorf("the change's head = %s, want %s, the one F fetched (the newer one is %s)", head, fetched, newer)
 	}
 	if len(warn) == 0 {
 		t.Error("no warning for the head that needs a confirmation")
 	}
 	if got := f.rgit.head(2); got == newer {
 		t.Errorf("ref = the unfetched head %s", got)
+	}
+}
+
+// The author pushes again, and the refs or the base are not what F fetched: nothing moves.
+func TestAttackConfirmedFetchPushedAgainAndNotAsFetchedMovesNothing(t *testing.T) {
+	t.Parallel()
+	for name, also := range map[string]func(f *othersFix, r *review.PRRead){
+		"head ref rewritten": func(f *othersFix, _ *review.PRRead) { f.rgit.lie(2, f.git.oid("main"), "") },
+		"base ref rewritten": func(f *othersFix, _ *review.PRRead) { f.rgit.lie(2, "", f.head) },
+		"base moved":         func(f *othersFix, r *review.PRRead) { r.Theirs.BaseOID = f.git.commit("main2", "Other base") },
+		"closed":             func(_ *othersFix, r *review.PRRead) { r.Snapshot.State = review.PRClosed },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newOthersFix(t)
+			c := f.startC(t)
+			first := f.head
+			f.rgit.setRuns(inRepoSetting)
+			f.push(addedFile("b.go", 2))
+			newer := f.git.commit("pr2", "Again")
+			f.editAfterF(func(r *review.PRRead) {
+				r.Snapshot.HeadOID = newer
+				also(f, r)
+			})
+			if _, head := confirmedF(t, f, c); head != first {
+				t.Errorf("the change's head moved to %s", head)
+			}
+		})
 	}
 }
 
