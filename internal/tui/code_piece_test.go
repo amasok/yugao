@@ -370,7 +370,7 @@ func TestCodePiecesBounded(t *testing.T) {
 	useColors(Colors{TrueColor: true})
 	defer useColors(Colors{})
 	m := diffModel([]readmodel.DiffFile{commentFile()})
-	x := newCodeLexer()
+	x := patientLexer()
 	x.lines = func(_ context.Context, _, text string) ([][]codelex.Span, error) {
 		return make([][]codelex.Span, strings.Count(text, "\n")+1), nil
 	}

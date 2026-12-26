@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -14,6 +15,7 @@ import (
 // diffModel is a model showing diff on the diff screen, with threads, without a store.
 func diffModel(files []readmodel.DiffFile, threads ...readmodel.Thread) *Model {
 	m := New(context.Background(), Options{Poll: -1})
+	m.opt.codeLexer = patientLexer()
 	m.width, m.height = 100, 40
 	m.changeID = "chg_x"
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", State: "open", Turn: "user"}},
@@ -23,6 +25,14 @@ func diffModel(files []readmodel.DiffFile, threads ...readmodel.Thread) *Model {
 	m.pushView(m.dview)
 	m.dview.clamp(m)
 	return m
+}
+
+// patientLexer reads a file's colours however long it takes: on a slow machine the clock of
+// newCodeLexer would leave them out.
+func patientLexer() *codeLexer {
+	x := newCodeLexer()
+	x.timer = func() (<-chan time.Time, func()) { return nil, func() {} }
+	return x
 }
 
 func screenOf(m *Model) string { return ansi.Strip(m.render()) }
