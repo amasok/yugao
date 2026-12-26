@@ -293,12 +293,12 @@ func (t agentTargets) Target(change review.ChangeID) (app.NudgeTarget, bool, err
 	if err != nil {
 		return app.NudgeTarget{}, false, err
 	}
-	r, ok := a.Target(string(change))
-	if !ok {
-		return app.NudgeTarget{}, false, nil
+	r, ok, err := a.Target(string(change))
+	if err != nil || !ok {
+		return app.NudgeTarget{}, false, err
 	}
 	n, err := targetOf(r)
-	return n, err == nil, nil
+	return n, err == nil, err
 }
 
 func (t agentTargets) All() []app.NudgeTarget {

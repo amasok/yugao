@@ -366,13 +366,13 @@ func notStarted(err error) error {
 	return &Failure{Message: termsafe.TextOf(termsafe.Clip(err.Error(), maxMessage))}
 }
 
-// childEnv is environ with PWD made home, and of the HERDR_ variables only
-// HERDR_CONFIG_PATH and the socket ("" for none).
+// childEnv is environ with PWD made home, without GitHub's tokens, and of the HERDR_
+// variables only HERDR_CONFIG_PATH and the socket ("" for none).
 func childEnv(environ []string, home, socket string) []string {
 	out := make([]string, 0, len(environ)+2)
 	for _, kv := range environ {
 		k, _, _ := strings.Cut(kv, "=")
-		if k == "PWD" || strings.HasPrefix(k, "HERDR_") && k != "HERDR_CONFIG_PATH" {
+		if k == "PWD" || k == "GH_TOKEN" || k == "GITHUB_TOKEN" || strings.HasPrefix(k, "HERDR_") && k != "HERDR_CONFIG_PATH" {
 			continue
 		}
 		out = append(out, kv)

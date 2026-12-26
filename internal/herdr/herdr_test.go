@@ -28,6 +28,7 @@ func client(t *testing.T) (*Client, *fakeherdr.Fake, string) {
 	vars := f.Env(testenv.Vars(t))
 	vars["HERDR_ENV"], vars["HERDR_PANE_ID"], vars["HERDR_SOCKET_PATH"] = "1", "w9:p9", "/other.sock"
 	vars["HERDR_CONFIG_PATH"], vars["HERDR_SESSION"] = "/conf/herdr.toml", "other"
+	vars["GH_TOKEN"], vars["GITHUB_TOKEN"] = "not-for-herdr", "not-for-herdr"
 	return New(env.Map(vars), vars["HOME"]), f, vars["HOME"]
 }
 

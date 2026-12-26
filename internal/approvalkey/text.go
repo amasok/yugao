@@ -47,6 +47,7 @@ var (
 	tTargetsInRepo = i18n.New("貼る先のファイル (%s) がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", "the file of the chosen screens (%s) is inside the repository, so it is not used; set XDG_STATE_HOME outside the repository")
 	tTargetsWhat   = i18n.New("貼る先のファイル", "the file of the chosen screens")
 	tTargetsBusy   = i18n.New("貼る先のファイルを、ほかのプロセスが使っています", "another process is using the file of the chosen screens")
+	tTargetsBroken = i18n.New("貼る先のファイルが読めません。貼る先を選び直すと、作り直します", "the file of the chosen screens cannot be read; choose the screen again to write it anew")
 	tOthersBroken  = i18n.New("読んだ時刻のファイルが壊れていたので、空にしました。次から読めます", "the file of the reading times was broken, so it was emptied; it can be read from the next time")
 
 	// webcreds.go

@@ -32,7 +32,7 @@ func aTarget(n int) AgentTarget {
 func TestAgentTargets(t *testing.T) {
 	t.Parallel()
 	a, p := newTargets(t)
-	if _, ok := a.Target(changeID(1)); ok {
+	if _, ok, _ := a.Target(changeID(1)); ok {
 		t.Error("a target of no file")
 	}
 	if err := a.Forget(changeID(1)); err != nil {
@@ -54,16 +54,16 @@ func TestAgentTargets(t *testing.T) {
 	if err := a.Set(one); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := a.Target(changeID(1)); !ok || got != one {
+	if got, ok, _ := a.Target(changeID(1)); !ok || got != one {
 		t.Errorf("target = %+v, %v", got, ok)
 	}
-	if got, ok := a.Target(changeID(2)); !ok || got != two {
+	if got, ok, _ := a.Target(changeID(2)); !ok || got != two {
 		t.Errorf("another change's = %+v, %v", got, ok)
 	}
 	if err := a.Forget(changeID(1)); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := a.Target(changeID(1)); ok {
+	if _, ok, _ := a.Target(changeID(1)); ok {
 		t.Error("still there after it was forgotten")
 	}
 }
@@ -86,14 +86,14 @@ func TestAgentTargetsKeepsTheNewest(t *testing.T) {
 	if err := a.Set(aTarget(MaxAgentTargets)); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(a.read()); n != MaxAgentTargets {
+	if n := len(a.All()); n != MaxAgentTargets {
 		t.Errorf("%d targets, want %d", n, MaxAgentTargets)
 	}
-	if _, ok := a.Target(changeID(0)); ok {
+	if _, ok, _ := a.Target(changeID(0)); ok {
 		t.Error("the oldest is still there")
 	}
 	for _, n := range []int{1, MaxAgentTargets} {
-		if _, ok := a.Target(changeID(n)); !ok {
+		if _, ok, _ := a.Target(changeID(n)); !ok {
 			t.Errorf("target %d is gone", n)
 		}
 	}
@@ -108,7 +108,7 @@ func TestAgentTargetsKeepsTheNewest(t *testing.T) {
 	if fi, err := os.Lstat(p); err != nil || fi.Size() > maxAgentTargetsDoc {
 		t.Errorf("file: %v %v", fi, err)
 	}
-	if _, ok := a.Target(changeID(1079)); !ok {
+	if _, ok, _ := a.Target(changeID(1079)); !ok {
 		t.Error("the newest is gone")
 	}
 }
@@ -157,15 +157,18 @@ func TestAttackAgentTargetsBadFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustWrite(t, p, good(), 0o600)
-			if _, ok := a.Target(changeID(1)); !ok {
+			if _, ok, _ := a.Target(changeID(1)); !ok {
 				t.Fatal("the good file is not read")
 			}
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}
 			write(t, p)
-			if got, ok := a.Target(changeID(1)); ok {
-				t.Errorf("read %+v", got)
+			// Only one line not of its form is as if it were not there: of the rest it is not
+			// known what was chosen.
+			line := map[string]bool{"an option": true, "a relative socket": true, "another terminal": true, "no group": true}[name]
+			if got, ok, err := a.Target(changeID(1)); ok || (err == nil) != line {
+				t.Errorf("read %+v, %v", got, err)
 			}
 			// It is written anew, a link replaced and not followed.
 			if err := a.Set(aTarget(2)); err != nil {
@@ -174,7 +177,7 @@ func TestAttackAgentTargetsBadFiles(t *testing.T) {
 			if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
 				t.Errorf("file now: %v %v", fi, err)
 			}
-			if _, ok := a.Target(changeID(2)); !ok {
+			if _, ok, _ := a.Target(changeID(2)); !ok {
 				t.Error("not kept")
 			}
 		})
@@ -208,7 +211,7 @@ func TestAttackAgentTargetsSetRefused(t *testing.T) {
 	if err := NewAgentTargets(in.path, NoRepo()).Set(aTarget(1)); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := in.Target(changeID(1)); ok || len(in.All()) != 0 {
+	if _, ok, err := in.Target(changeID(1)); ok || err == nil || len(in.All()) != 0 {
 		t.Error("read inside a repository")
 	}
 }
@@ -243,7 +246,7 @@ func TestAgentTargetsReadWhileWritten(t *testing.T) {
 	}
 	wg.Wait()
 	for n := range 8 {
-		if _, ok := a.Target(changeID(n)); ok {
+		if _, ok, _ := a.Target(changeID(n)); ok {
 			t.Errorf("%d is not forgotten", n)
 		}
 	}
@@ -264,7 +267,7 @@ func TestAgentTargetsConcurrent(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if n := len(NewAgentTargets(p, NoRepo()).read()); n != 8 {
+	if n := len(NewAgentTargets(p, NoRepo()).All()); n != 8 {
 		t.Errorf("%d targets, want 8", n)
 	}
 }

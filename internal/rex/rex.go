@@ -570,12 +570,13 @@ func notStarted(err error) error {
 	return &Failure{Message: termsafe.TextOf(termsafe.Clip(err.Error(), maxMessage))}
 }
 
-// childEnv is environ with PWD made home, and of the REX_ variables only REX_CONFIG.
+// childEnv is environ with PWD made home, without GitHub's tokens, and of the REX_ variables
+// only REX_CONFIG.
 func childEnv(environ []string, home string) []string {
 	out := make([]string, 0, len(environ)+1)
 	for _, kv := range environ {
 		k, _, _ := strings.Cut(kv, "=")
-		if k == "PWD" || strings.HasPrefix(k, "REX_") && k != "REX_CONFIG" {
+		if k == "PWD" || k == "GH_TOKEN" || k == "GITHUB_TOKEN" || strings.HasPrefix(k, "REX_") && k != "REX_CONFIG" {
 			continue
 		}
 		out = append(out, kv)
