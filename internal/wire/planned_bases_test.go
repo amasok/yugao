@@ -44,6 +44,12 @@ func TestPlannedBasesAndStart(t *testing.T) {
 	if _, err := cs.OpenPlannedOn(ctx, web, ".worktrees/up", "feat/up", "no/such", true); err == nil {
 		t.Error("started on a base that is nowhere")
 	}
+	// So is one in another case than its branch, which starting the review would refuse.
+	if s, err := cs.OpenPlannedOn(ctx, web, ".worktrees/up", "feat/up", "feat/SEARCH", true); err == nil {
+		s.Close()
+		t.Error("opened to start on a base in another case")
+	}
+	assertNoYugaoDir(t, web)
 
 	s, err := cs.OpenPlannedOn(ctx, web, ".worktrees/up", "feat/up", "feat/search", true)
 	if err != nil {
