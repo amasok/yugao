@@ -1,6 +1,6 @@
 package tui
 
-// The colours of the diff's code (#432, openspec/changes/diff-reading design-color.md), on a
+// The colours of the diff's code (#432, openspec/changes/archive/2026-12-26-diff-reading design-color.md), on a
 // terminal of 24 bits of colour alone: a line added or removed is told by its ground, its
 // letters by what they are in the code. On every other terminal a line is drawn as
 // renderRowIn always did, to the byte.
@@ -34,6 +34,8 @@ type codeState struct {
 	busy codeTicket // the reading that runs (its key "": none)
 	n    int64      // counts the readings
 	stop context.CancelFunc
+
+	pieces codePieces // those of the other screens (code_piece.go)
 }
 
 // codeKept are the colours of the file key (spans nil: it took too long).
@@ -248,6 +250,9 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 			on = on.Foreground(l.fg).Background(c)
 		}
 		mark = on.Render(gl().Bar)
+	}
+	if r.kind == rowInfo { // (a line outside the hunks, diff_code.go: in the cells it has with no colours)
+		return mark + l.line("context", " "+headLead(r.line.New, r.numW)+" ", "  ", r.line.Text, r.spans, w-1)
 	}
 	nums, sign := lineNums(r)
 	ink := inkText // the numbers' and the sign's

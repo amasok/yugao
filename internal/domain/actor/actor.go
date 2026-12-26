@@ -307,7 +307,7 @@ const (
 	// TUI's user only, as it signs the link again.
 	OpAutoFollow Op = "auto_follow"
 	// OpMarkFileSeen marks a file of a change's diff seen, or takes the mark off (#432,
-	// openspec/changes/diff-reading design-seen.md 5 章): the TUI's user only. It is a bookmark
+	// openspec/changes/archive/2026-12-26-diff-reading design-seen.md 5 章): the TUI's user only. It is a bookmark
 	// for reading: not OpMarkSendSeen, and no approval asks for it.
 	OpMarkFileSeen Op = "mark_file_seen"
 )

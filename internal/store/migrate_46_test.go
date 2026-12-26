@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 46 (#432, openspec/changes/diff-reading design-seen.md 4 章): the table file_seen,
+// Migration 46 (#432, openspec/changes/archive/2026-12-26-diff-reading design-seen.md 4 章): the table file_seen,
 // empty, and no other table changed.
 func TestMigration46AddsFileSeen(t *testing.T) {
 	t.Parallel()

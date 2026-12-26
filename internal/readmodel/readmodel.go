@@ -576,7 +576,7 @@ type DiffFile struct {
 	Layer int `json:"layer,omitempty"`
 	// Seen is, in the diff of the whole change, whether the user marked the file seen while
 	// reading: FileSeen, FileChanged when its diff is another now, "" for neither. A bookmark:
-	// no approval (openspec/changes/diff-reading design-seen.md 5 章).
+	// no approval (openspec/changes/archive/2026-12-26-diff-reading design-seen.md 5 章).
 	Seen string `json:"seen,omitempty"`
 	// PathKey and Digest are what a mark of seen is kept by (anchor.PathKey, and
 	// anchor.FileDigest of the path's files): never shown. The two files of a path whose type

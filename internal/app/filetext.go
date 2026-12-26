@@ -15,7 +15,7 @@ const MaxFileText = 512 << 10
 
 // FileText is the whole of the file in.Path of the diff DiffRange gives for in, on the
 // diff's base and on its head: what its lines' colours are told from
-// (openspec/changes/diff-reading design-color.md 2 章). Only a file of that diff is read, by
+// (openspec/changes/archive/2026-12-26-diff-reading design-color.md 2 章). Only a file of that diff is read, by
 // the path the diff has for it on each side, and never one whose path is shown other than it
 // is. Each line went through termsafe as the diff's lines do, so that the two compare. A side
 // that is not there, not read, too large or binary is not Read: no error, its lines are then

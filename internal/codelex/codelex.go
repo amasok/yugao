@@ -1,5 +1,5 @@
 // Package codelex tells the words of a file's code apart: which bytes of each line are a
-// keyword, a string, a number, a comment or a name (openspec/changes/diff-reading
+// keyword, a string, a number, a comment or a name (openspec/changes/archive/2026-12-26-diff-reading
 // design-color.md). It gives places and kinds only, never text nor colours: what is drawn is
 // the caller's own line, so nothing in the code can add to it or take from it.
 //
