@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Whose terminal, whether now, and the waiting (#433, openspec/changes/agent-nudge design.md
+// Whose terminal, whether now, and the waiting (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md
 // 4.3, design-agents.md). The terminal is fakePanes, and the clock is the test's.
 
 type fakePanes struct {

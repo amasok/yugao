@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of telling an agent in its terminal (nudge.go, nudge_view.go; #433,
-// openspec/changes/agent-nudge design.md 6 章, design-agents.md).
+// openspec/changes/archive/2026-12-26-agent-nudge design.md 6 章, design-agents.md).
 var (
 	// The heads of the line below: with room, with less.
 	tNudgeHanded      = i18n.New("エージェントに渡しました", "handed to the agent")

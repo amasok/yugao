@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Whether an agent is to be told, and the line (#433, openspec/changes/agent-nudge design.md
+// Whether an agent is to be told, and the line (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md
 // 2 章・3 章).
 
 const (

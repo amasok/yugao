@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The bounds of waiting for a working agent (openspec/changes/agent-nudge design-agents.md
+// The bounds of waiting for a working agent (openspec/changes/archive/2026-12-26-agent-nudge design-agents.md
 // 2 章).
 const (
 	nudgeLookEvery = 5 * time.Second

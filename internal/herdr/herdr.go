@@ -1,5 +1,5 @@
 // Package herdr runs the herdr program, a terminal workspace manager for coding agents, to
-// put one line in the input box of an agent's screen (#433, openspec/changes/agent-nudge
+// put one line in the input box of an agent's screen (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design.md 5 章). Only internal/wire imports it.
 //
 // It runs eight commands and no other. Each runs without a shell and without a terminal, in

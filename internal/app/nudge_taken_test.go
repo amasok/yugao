@@ -10,7 +10,7 @@ import (
 )
 
 // What a line put before stands for, yugao's own screen, and what comes in between
-// (#433, openspec/changes/agent-nudge design-agents.md 1 章・2 章).
+// (#433, openspec/changes/archive/2026-12-26-agent-nudge design-agents.md 1 章・2 章).
 
 // A line is taken when a later ask of the same is: it told the agent of that too.
 func TestNudgeLineTakenWithALaterAsk(t *testing.T) {

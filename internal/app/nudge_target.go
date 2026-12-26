@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Whose terminal the line of nudge.go goes to (#433, openspec/changes/agent-nudge
+// Whose terminal the line of nudge.go goes to (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design-agents.md 1 章), and whether it may be put there as it is now (design.md 4.3).
 
 // Pane is one screen of a terminal program with several, as it tells. Everything in it is

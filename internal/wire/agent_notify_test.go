@@ -23,7 +23,7 @@ import (
 )
 
 // [agent] notify through the real config.toml, store and a fake herdr (#433,
-// openspec/changes/agent-nudge design.md 1 章・4 章・5 章).
+// openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章・4 章・5 章).
 
 const herdrSocket = "/run/herdr/test.sock"
 

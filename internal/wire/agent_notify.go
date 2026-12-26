@@ -17,7 +17,7 @@ import (
 )
 
 // NudgeDesk is what puts the line in an agent's terminal for a TUI started in dir, as cfg's
-// [agent] notify and terminal say (#433, openspec/changes/agent-nudge design.md 1 章): nil
+// [agent] notify and terminal say (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md 1 章): nil
 // when notify is "wait", or is not used. refused is a whole line to show, "" for none: why
 // the setting is not used.
 //

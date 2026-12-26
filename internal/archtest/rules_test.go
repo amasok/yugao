@@ -63,7 +63,7 @@ var layers = map[string]layer{
 	// ghq root --all (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 5 章): only the wiring
 	// imports it.
 	"internal/ghq": layerAdapter,
-	// The herdr program (#433, openspec/changes/agent-nudge design.md 5 章): only the wiring
+	// The herdr program (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md 5 章): only the wiring
 	// imports it.
 	"internal/herdr": layerAdapter,
 	// The same of the rex program (design-rex.md).

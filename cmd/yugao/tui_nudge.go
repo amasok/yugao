@@ -10,7 +10,7 @@ import (
 )
 
 // newNudge is what puts a line in an agent's terminal ([agent] notify, #433,
-// openspec/changes/agent-nudge), one for every screen of this process: nil when the setting
+// openspec/changes/archive/2026-12-26-agent-nudge), one for every screen of this process: nil when the setting
 // is "wait" or is not used, and refused why it is not. stop ends it: nothing is put after.
 func newNudge(ctx context.Context, e env.Env, dir string, cfg settings.Config) (n *tui.Nudge, stop func(), refused string) {
 	desk, refused := wire.NudgeDesk(ctx, dir, cfg, wire.WithEnv(e))

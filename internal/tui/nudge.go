@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Telling an agent that waits no more, in its terminal (#433, openspec/changes/agent-nudge
+// Telling an agent that waits no more, in its terminal (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design.md 6 章): what was handed over or asked is given to app.NudgeDesk, which decides all,
 // and what became of it is said on the line below. gn's window is nudge_view.go. With no
 // setting ([agent] notify = "wait") there is no Nudge, and nothing here is seen.

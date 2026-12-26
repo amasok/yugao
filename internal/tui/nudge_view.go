@@ -15,7 +15,7 @@ import (
 )
 
 // nudgeWin is gn's window at the foot of the screen it was opened on (Model.renderView): the
-// screen and the line are shown, and y puts it (openspec/changes/agent-nudge design.md 6.2);
+// screen and the line are shown, and y puts it (openspec/changes/archive/2026-12-26-agent-nudge design.md 6.2);
 // or the screens to choose from (design-agents.md 1.4). What reads the terminal runs off the
 // UI's goroutine, one at a time; until it ended, no key but esc does anything.
 type nudgeWin struct {

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// A wait's record by its way and its terminal (#433, openspec/changes/agent-nudge design.md 2
+// A wait's record by its way and its terminal (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md 2
 // 章, design-agents.md 1.3).
 
 // Another way of waiting, and another screen, does not wipe a record.

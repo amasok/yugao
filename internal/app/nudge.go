@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Telling an agent that waits no more (#433, openspec/changes/agent-nudge): when what the
+// Telling an agent that waits no more (#433, openspec/changes/archive/2026-12-26-agent-nudge): when what the
 // user handed over or asked is taken by no wait, one line is put in the input box of the
 // agent's terminal. This file is what is decided without a terminal: whether the agent has
 // it, and the line. nudge_target.go decides whose terminal, and nudge_desk.go keeps what is
