@@ -553,7 +553,17 @@ func TestCrossMineAttackConcurrentRace(t *testing.T) {
 	r.key(keys...)
 	// The dashboard was on show before the keys too: they are all taken first. (Not settle:
 	// at this PlannedPoll a busy machine always has a reading running.)
-	r.waitModel("having taken the keys", func(c *CrossModel) bool { return c.pressed >= want })
+	//
+	// Where the rows were when enter came, it may have gone into the repository to start the
+	// review; the n and esc after it are then dropped on the way in, and esc is pressed again.
+	var in bool
+	r.waitModel("having taken the keys, and not on the way in", func(c *CrossModel) bool {
+		in = c.inner != nil
+		return c.pressed >= want && !c.onTheWay()
+	})
+	if in {
+		r.key("esc")
+	}
 	r.waitFor("yugao ─ ダッシュボード")
 	noGitHubMutations(t, e.fake)
 }

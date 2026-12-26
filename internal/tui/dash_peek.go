@@ -450,11 +450,8 @@ func (c *CrossModel) dashOpenProposal(r readmodel.DashRow, p readmodel.DraftItem
 		m.setStatus(tPropOpened.In(m.lang))
 		return nil
 	}
-	cmd := c.dashEnterOn(under, tabAgent)
+	cmd := c.wantKept(c.dashEnterOn(under, tabAgent))
 	c.dash.sel[c.dash.sec] = r.ID()
-	if cmd == nil {
-		c.want.then = nil
-	}
 	return cmd
 }
 

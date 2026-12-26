@@ -248,6 +248,7 @@ func startMatches(r readmodel.DashRow, s StartAt) bool {
 // section 4, when on show, is what is come back to (open-approval-move design.md 3.3).
 func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	d := c.dash
+	c.want = openWant{} // (of a key before, whose change was not opened after all)
 	if s.Approval && d.sec == readmodel.DashApprovals {
 		d.live = false
 		c.approvalsCursor(r)
@@ -270,7 +271,7 @@ func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	}
 	r.Section = readmodel.DashApprovals // (refused, it says why)
 	cmd := c.dashSendFrom(r, band)
-	if cmd == nil && s.remote && c.status != "" {
+	if cmd == nil && c.way.wait == nil && s.remote && c.status != "" { // (waiting, it is of before)
 		c.status = c.remotePrefix(s, c.status)
 	}
 	return cmd

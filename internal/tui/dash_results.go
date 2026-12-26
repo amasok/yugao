@@ -426,11 +426,8 @@ func (c *CrossModel) dashFixKey(r readmodel.DashRow, s string) tea.Cmd {
 		}
 		c.want.then = func(m *Model) tea.Cmd { return m.openAskFix() }
 		sel := c.dash.sel[c.dash.sec]
-		cmd := c.dashEnterOn(under, tabOverview)
+		cmd := c.wantKept(c.dashEnterOn(under, tabOverview))
 		c.dash.sel[c.dash.sec] = sel
-		if cmd == nil {
-			c.want.then = nil
-		}
 		return cmd
 	}
 	pm := c.peekShown(r)
@@ -500,11 +497,8 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 			return m.openThread(thread)
 		}
 	}
-	cmd := c.dashEnterOn(under, tabComments)
+	cmd := c.wantKept(c.dashEnterOn(under, tabComments))
 	c.dash.sel[c.dash.sec] = r.ID()
-	if cmd == nil {
-		c.want.then = nil
-	}
 	return cmd
 }
 
@@ -537,11 +531,8 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 		return cmd
 	}
 	sel := c.dash.sel[c.dash.sec]
-	cmd := c.dashEnterOn(under, tabOverview)
+	cmd := c.wantKept(c.dashEnterOn(under, tabOverview))
 	c.dash.sel[c.dash.sec] = sel
-	if cmd == nil {
-		c.want.then, c.want.home = nil, false
-	}
 	return cmd
 }
 

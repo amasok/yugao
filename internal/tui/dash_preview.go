@@ -36,10 +36,12 @@ var (
 
 // openWant is what a key on the dashboard, or a place given, asked of the change it opens. It
 // is set just before the change's repository is gone into, and put down as a whole when the
-// change is opened (openAt), when the repository could not be (entered), and at the next key
-// on the dashboard (dashKey). When no command came back (refused, a question asked, or going
-// in waits for the view's work: way.wait), whoever asked takes back ask, then and home at
-// once; tab is set anew by each (dashEnterOn), and band read with then only.
+// change is opened (openAt), when the repository could not be (entered, next), at the next key
+// on the dashboard (dashKey) and before a place given is opened (startOpen). It stays while
+// going in waits for the view's work (way.wait); refused, or a question asked, with no
+// command, all but tab is taken back at once (wantKept), and given up later (a bare
+// repository's worktrees not read) by the next key or place. tab is set anew by each
+// (dashEnterOn).
 type openWant struct {
 	tab tabKind // the tab to open it on
 	ask bool    // the screen of asking the agent on top (@, ask_agent.go)
@@ -49,6 +51,16 @@ type openWant struct {
 	// was asked for from outside ("" none), and whether leaving it comes back to the dashboard.
 	band string
 	home bool
+}
+
+// wantKept is cmd, what dashEnterOn gave for the change c.want was asked of. With none, and
+// no way in that waits (way.wait), nothing is being opened: the next change opened does not
+// get what was asked.
+func (c *CrossModel) wantKept(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil && c.way.wait == nil {
+		c.want = openWant{tab: c.want.tab}
+	}
+	return cmd
 }
 
 // openAt opens change id on screen in, as the dashboard's key asked for (c.want, taken).

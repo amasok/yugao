@@ -429,11 +429,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			return nil
 		}
 		c.want.then = func(m *Model) tea.Cmd { return m.baseKey() }
-		cmd := c.dashEnterOn(rows[cur], tabOverview)
-		if cmd == nil {
-			c.want.then = nil
-		}
-		return cmd
+		return c.wantKept(c.dashEnterOn(rows[cur], tabOverview))
 	}
 	return nil
 }
