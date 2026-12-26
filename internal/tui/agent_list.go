@@ -709,7 +709,16 @@ func (m *Model) originLines(th readmodel.Thread, w int) []string {
 		return append(out, stDim.Render(cut(" "+tDiffOriginMissing.F(l, code.Missing), w)))
 	}
 	bar := threadShape(th).style().Render(gl().RangeBar)
-	for _, c := range code.Lines {
+	look, spans := m.look(), m.linesCode(a.Path, code.Lines)
+	for i, c := range code.Lines {
+		if look != nil {
+			mark := " "
+			if c.Target {
+				mark = bar
+			}
+			out = append(out, " "+mark+look.origin(c, "   ", spans.at(0, i), max(w-2, 1)))
+			continue
+		}
 		text := cut(fmtNum(c.N)+"   "+expandTabs(c.Text), max(w-2, 1))
 		if c.Target {
 			out = append(out, " "+bar+text)

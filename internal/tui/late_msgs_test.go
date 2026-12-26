@@ -47,6 +47,7 @@ var lateMsgs344 = map[string]struct {
 	"rangeMsg":        {byReply, "the key of the range shown, else read again"},
 	"marksMsg":        {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
 	"codeSpansMsg":    {byReply, "the last reading of colours asked for (its file and its number); kept by the file, so shown on no other"},
+	"codePiecesMsg":   {byReply, "the last reading of the pieces' colours asked for, its screen not left; kept by the piece"},
 	"spaceMsg":        {byReply, "the key of the diff shown (change, range, base, head) while w hides the spaces, else read again"},
 	"fixDiffMsg":      {byReply, "the response screens waiting for its key"},
 	"originMsg":       {byReply, "the response screens of its thread"},

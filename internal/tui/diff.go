@@ -164,7 +164,8 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey())
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
+		m.look(), m.code.pieces.gen)
 	if key == d.built {
 		return
 	}

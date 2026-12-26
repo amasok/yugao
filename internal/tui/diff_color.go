@@ -34,6 +34,8 @@ type codeState struct {
 	busy codeTicket // the reading that runs (its key "": none)
 	n    int64      // counts the readings
 	stop context.CancelFunc
+
+	pieces codePieces // those of the other screens (code_piece.go)
 }
 
 // codeKept are the colours of the file key (spans nil: it took too long).
@@ -248,6 +250,9 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 			on = on.Foreground(l.fg).Background(c)
 		}
 		mark = on.Render(gl().Bar)
+	}
+	if r.kind == rowInfo { // (a line outside the hunks, diff_code.go: in the cells it has with no colours)
+		return mark + l.line("context", " "+headLead(r.line.New, r.numW)+" ", "  ", r.line.Text, r.spans, w-1)
 	}
 	nums, sign := lineNums(r)
 	ink := inkText // the numbers' and the sign's

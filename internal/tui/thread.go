@@ -307,18 +307,28 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
 func (m *Model) codeLines(th readmodel.Thread, w int) []string {
+	return m.codeLinesIn(th, w, m.look())
+}
+
+// codeLinesIn is codeLines drawn with look (nil: the lines added and removed in their colours).
+func (m *Model) codeLinesIn(th readmodel.Thread, w int, look *codeLook) []string {
 	a := th.Anchor
 	if a == nil || a.Current == nil || m.diff == nil {
 		return nil
 	}
 	path := threadPath(th)
 	var out []string
-	for _, f := range m.diff.Files {
+	for fi := range m.diff.Files {
+		f := &m.diff.Files[fi]
 		if f.Path != path {
 			continue
 		}
-		for _, h := range f.Hunks {
-			for _, l := range h.Lines {
+		var spans codeSpans
+		if look != nil {
+			spans = m.fileCode(f)
+		}
+		for hi, h := range f.Hunks {
+			for li, l := range h.Lines {
 				n := l.New
 				if a.Side == "LEFT" {
 					if l.Kind == "add" {
@@ -341,6 +351,10 @@ func (m *Model) codeLines(th readmodel.Thread, w int) []string {
 					sign = "+"
 				case "del":
 					sign = "-"
+				}
+				if look != nil {
+					out = append(out, " "+look.line(l.Kind, mark+fmtNum(n)+" ", sign+" ", l.Text, spans.at(hi, li), w-1))
+					continue
 				}
 				text := cut(mark+fmtNum(n)+" "+sign+" "+expandTabs(l.Text), w-1)
 				switch l.Kind {
