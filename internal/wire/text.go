@@ -28,6 +28,10 @@ var (
 	tOlderOpenYugao  = i18n.New("版が違います (古い yugao のデータ)。yugao で開くと移せます", "another version (data of an older yugao); opening it in yugao migrates it")
 	tNewer           = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
 
+	// web.go (the cross-repo view's key screen)
+	tCrossKeysPlace = i18n.New("承認の鍵のフォルダがリポジトリの外にあると確かめられないので使いません。XDG_CONFIG_HOME をリポジトリの外にしてください", "the approval key's folder is not known to be outside the repositories, so it is not used; set XDG_CONFIG_HOME outside them")
+	tCrossKeysWhy   = i18n.New("%w (%s)", "%w (%s)")
+
 	// web_cross.go (openspec/changes/archive/2026-12-15-web-anywhere design.md 2・3 章)
 	tCrossWebRunning = i18n.New("ほかの yugao web (リポジトリの外で起動したもの) が動いています。その画面を使ってください", "another yugao web (one started outside a repository) is running; use its page")
 	tNoRunDir        = i18n.New("yugao web のロックを置くフォルダがありません (XDG_STATE_HOME か XDG_RUNTIME_DIR を確かめてください)", "there is no folder for yugao web's lock (check XDG_STATE_HOME or XDG_RUNTIME_DIR)")

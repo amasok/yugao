@@ -266,8 +266,7 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 }
 
 // StartCandidates are the open pull requests N may start from (design.md 2.5): the
-// viewer's, from a branch whose name may be used, linked to no change. Whether the branch
-// is here is checked when it is started from, not here.
+// viewer's, from a branch whose name may be used and that is here, linked to no change.
 func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.OpenPR, error) {
 	if err := actor.Check(by, actor.OpLinkPR); err != nil {
 		return nil, err
@@ -307,9 +306,12 @@ func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.Op
 		if err := s.git.CheckBranch(ctx, p.Head); err != nil {
 			continue
 		}
+		if _, err := s.git.BranchOID(ctx, p.Head); err != nil {
+			continue
+		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, ctx.Err() // a git stopped by ctx is not a branch that is not here
 }
 
 // identity is the repository's owner and name: the store's, or (before the first review)

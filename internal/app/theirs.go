@@ -595,7 +595,8 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 		res.Warnings = append(res.Warnings, tNewPushBaseMoved.In(i18n.Default()))
 		return c
 	}
-	if s.hasFetched(ctx, c.PRNumber, read, fetched) {
+	head := read.Snapshot.HeadOID
+	if fetched != nil && fetched.head == head && s.stillFetched(ctx, c.PRNumber, read, fetched) {
 		// F has just fetched this head with the user's confirmation (#138): nothing is
 		// fetched again (an unconfirmed fetch would stop on the setting it confirmed).
 	} else {
@@ -610,11 +611,16 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 			} else {
 				res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.ErrorText(err)))
 			}
-			return c
+			// The author pushed again after F's fetch (#128): the change moves to the head F
+			// fetched with the user's confirmation, the warning saying there is a newer one.
+			if fetched == nil || fetched.head == head || fetched.head == c.HeadOID || !s.stillFetched(ctx, c.PRNumber, read, fetched) {
+				return c
+			}
+			head = fetched.head
+		} else {
+			unlock()
 		}
-		unlock()
 	}
-	head := read.Snapshot.HeadOID
 	base, err := s.theirs.git.MergeBaseOf(ctx, read.Theirs.BaseOID, head)
 	if err != nil {
 		res.Warnings = append(res.Warnings, tNewPushNoBase.In(i18n.Default()))
@@ -702,13 +708,12 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 // refs/yugao/pr/<n>/.
 type fetchedPR struct{ head, base string }
 
-// hasFetched reports whether the follow may take read's head without fetching it: only
-// right after F fetched it (fetched), when GitHub still gives that head and base and
-// refs/yugao/pr/<n>/head and base, read with the send lock held, still point at them. Any
+// stillFetched reports whether the follow may take the head F has just fetched (fetched)
+// without fetching it: when GitHub still gives the base fetched with it, and
+// refs/yugao/pr/<n>/head and base, read with the send lock held, still point at the two. Any
 // other sync (L, the automatic one) has no fetched and fetches with no confirmation.
-func (s *Sync) hasFetched(ctx context.Context, number int, read review.PRRead, fetched *fetchedPR) bool {
-	if fetched == nil || read.Theirs == nil || !review.ValidOID(fetched.head) || !review.ValidOID(fetched.base) ||
-		read.Snapshot.HeadOID != fetched.head || read.Theirs.BaseOID != fetched.base {
+func (s *Sync) stillFetched(ctx context.Context, number int, read review.PRRead, fetched *fetchedPR) bool {
+	if !review.ValidOID(fetched.head) || !review.ValidOID(fetched.base) || read.Theirs.BaseOID != fetched.base {
 		return false
 	}
 	unlock, err := s.theirs.lock.LockSend(ctx)

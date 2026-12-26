@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/webauthn"
 )
 
 // `yugao web` (openspec/changes/archive/2026-12-07-web-approval design.md 1 章): the TUI's services of the
@@ -100,8 +102,65 @@ func (s *Services) WebCredentials() app.WebCredentials {
 }
 
 // WebCredentials are the passkeys' file for the cross-repo view's key screen. The approval
-// key is checked as anywhere else (a link, its owner, 0600); there is no repository the
-// view stands in to keep it out of.
-func (c *CrossServices) WebCredentials() app.WebCredentials {
-	return approvalkey.NewWebCredentials(approvalkey.NewOutsideRepo(filepath.Join(c.configDir, approvalkey.FileName)))
+// key is checked as anywhere else (a link, its owner, 0600), and at every call that it is
+// outside the repositories the view has then (crossCredentials).
+func (c *CrossServices) WebCredentials() app.WebCredentials { return crossCredentials{c} }
+
+// errCrossKeysPlace is the settings' folder (the approval key, the passkeys' file) not known
+// to be outside the repositories of the cross-repo view.
+var errCrossKeysPlace = i18n.Errorf(tCrossKeysPlace)
+
+// crossCredentials is the passkeys' file of the cross-repo view, not used while the
+// settings' folder is inside a repository an agent may write: a registered one (read again
+// at every call: the user registers while the view is open), or the one the TUI started in.
+// A registration that may not be used names no repositories to compare with, and refuses too.
+type crossCredentials struct{ c *CrossServices }
+
+func (w crossCredentials) file() (*approvalkey.WebCredentials, error) {
+	es, err := w.c.book.Load()
+	if err != nil {
+		return nil, err
+	}
+	if why := cmp.Or(es.Refused, es.Unmovable.Unusable); why != "" {
+		return nil, i18n.Errorf(tCrossKeysWhy, errCrossKeysPlace, why)
+	}
+	in := []string{w.c.configDir}
+	if es.Unmovable.Inside || insideRepos(in, es.Repos) ||
+		w.c.here != nil && insideAny(in, []string{w.c.here.path, w.c.here.common}) ||
+		w.c.started != nil && insideAny(in, []string{w.c.started.Path}) {
+		return nil, errCrossKeysPlace
+	}
+	return approvalkey.NewWebCredentials(approvalkey.NewOutsideRepo(filepath.Join(w.c.configDir, approvalkey.FileName))), nil
+}
+
+func (w crossCredentials) Load() ([]webauthn.Credential, error) {
+	f, err := w.file()
+	if err != nil {
+		return nil, err
+	}
+	return f.Load()
+}
+
+func (w crossCredentials) Add(c webauthn.Credential) error {
+	f, err := w.file()
+	if err != nil {
+		return err
+	}
+	return f.Add(c)
+}
+
+func (w crossCredentials) Remove(id []byte) error {
+	f, err := w.file()
+	if err != nil {
+		return err
+	}
+	return f.Remove(id)
+}
+
+func (w crossCredentials) RaiseSignCount(id []byte, count uint32) error {
+	f, err := w.file()
+	if err != nil {
+		return err
+	}
+	return f.RaiseSignCount(id, count)
 }

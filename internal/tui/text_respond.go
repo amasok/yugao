@@ -130,7 +130,7 @@ var (
 	tGhCloseDiscard   = i18n.New("%s。送れていない操作を捨てて、この変更を閉じます (y/N)", "%s; discard the operations not sent and close this change? (y/N)")
 	tGhCloseAsk       = i18n.New("%s。この変更を閉じます (y/N)", "%s; close this change? (y/N)")
 	tGhClosed         = i18n.New("閉じました", "closed")
-	tGhNoCandidates   = i18n.New("始められる PR がありません (あなたが作った、このリポジトリのブランチの、まだつないでいない開いた PR)", "no pull request to start from (an open one you made, of this repository's branch, not connected yet)")
+	tGhNoCandidates   = i18n.New("始められる PR がありません (あなたが作った、このリポジトリのブランチの、まだつないでいない開いた PR で、手元にそのブランチがあるもの)", "no pull request to start from (an open one you made, of this repository's branch, not connected yet, with the branch here)")
 	tGhStartAsk       = i18n.New("PR #%d「%s」(%s → %s) のレビューを始めて取り込みます (y/N)", "start the review of PR #%d \"%s\" (%s → %s) and pull it in? (y/N)")
 	tGhStarted        = i18n.New("PR #%d から始めました", "started from PR #%d")
 	tGhPickKeys       = i18n.New("enter 始める  esc やめる", "enter start  esc cancel")

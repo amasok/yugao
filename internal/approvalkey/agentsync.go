@@ -101,7 +101,7 @@ func (a *AgentSyncs) update(fn func(now time.Time, kept []time.Time, ahead bool)
 	defer func() { err = hidePath(err) }()
 	k := &Key{path: a.path, inside: a.inside, uid: a.uid}
 	if err := k.checkPlace(); err != nil {
-		return err
+		return i18n.Errorf(tOthersInRepo, shown(a.path))
 	}
 	dir := filepath.Dir(a.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -111,7 +111,7 @@ func (a *AgentSyncs) update(fn func(now time.Time, kept []time.Time, ahead bool)
 	if err != nil {
 		return err
 	}
-	if err := checkDir(dir, fi, a.uid); err != nil {
+	if err := checkDirAs(tCountWhat, dir, fi, a.uid); err != nil {
 		return err
 	}
 	unlock, err := lockFile(a.path + ".lock")
@@ -157,11 +157,11 @@ func (a *AgentSyncs) read() ([]time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFile(a.path, fi, a.uid); err != nil {
+	if err := checkFileAs(tCountWhat, a.path, fi, a.uid); err != nil {
 		return nil, err
 	}
-	b, err := readChecked(tKeyWhat, a.path, fi, a.uid, maxAgentSyncFile,
-		i18n.Errorf(tFileSwapped, tKeyWhat, shown(a.path)), i18n.Errorf(tFileTooLarge, shown(a.path)))
+	b, err := readChecked(tCountWhat, a.path, fi, a.uid, maxAgentSyncFile,
+		i18n.Errorf(tFileSwapped, tCountWhat, shown(a.path)), i18n.Errorf(tFileTooLarge, shown(a.path)))
 	if err != nil {
 		return nil, err
 	}

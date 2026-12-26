@@ -10,6 +10,7 @@ var (
 	tWebCredsWhat = i18n.New("本人確認の鍵のファイル", "the file of the identity check keys")
 	tOthersWhat   = i18n.New("読んだ時刻のファイル", "the file of the reading times")
 	tLayoutWhat   = i18n.New("幅を残すファイル", "the file of the split")
+	tCountWhat    = i18n.New("回数のファイル", "the file of the counts")
 
 	// approvalkey.go
 	tNoKey          = i18n.New("承認の鍵がありません", "there is no approval key")
