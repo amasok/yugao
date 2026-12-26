@@ -38,8 +38,10 @@ var (
 // is set just before the change's repository is gone into, and put down as a whole when the
 // change is opened (openAt), when the repository could not be (entered, next), at the next key
 // on the dashboard (dashKey) and before a place given is opened (startOpen). It stays while
-// going in waits for the view's work (way.wait); refused, or a question asked, all but tab is
-// taken back at once (wantKept). tab is set anew by each (dashEnterOn).
+// going in waits for the view's work (way.wait); refused, or a question asked, with no
+// command, all but tab is taken back at once (wantKept), and given up later (a bare
+// repository's worktrees not read) by the next key or place. tab is set anew by each
+// (dashEnterOn).
 type openWant struct {
 	tab tabKind // the tab to open it on
 	ask bool    // the screen of asking the agent on top (@, ask_agent.go)
