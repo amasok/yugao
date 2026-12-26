@@ -294,7 +294,8 @@ func insideAny(files, dirs []string) bool {
 		rd := realOrSelf(d)
 		fi, statErr := os.Stat(d)
 		for _, f := range files {
-			if safefile.Within(f, d) || safefile.Within(realOrSelf(f), rd) || (statErr == nil && safefile.Under(f, fi)) {
+			there, rest := realThere(f)
+			if safefile.Within(f, d) || safefile.Within(filepath.Join(there, rest), rd) || (statErr == nil && safefile.Under(there, fi)) {
 				return true
 			}
 		}
@@ -302,12 +303,23 @@ func insideAny(files, dirs []string) bool {
 	return false
 }
 
-// realOrSelf is p with its links resolved, or p when it does not resolve.
-func realOrSelf(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
+// realOrSelf is p with its links resolved as far as it is there, or p when nothing of it
+// resolves.
+func realOrSelf(p string) string { return filepath.Join(realThere(p)) }
+
+// realThere is the nearest of p and the folders it is in that is there, with its links
+// resolved, and the rest of p, not made yet (p itself and "" when none resolves).
+func realThere(p string) (there, rest string) {
+	for q := p; ; {
+		if r, err := filepath.EvalSymlinks(q); err == nil {
+			return r, rest
+		}
+		parent := filepath.Dir(q)
+		if parent == q {
+			return p, ""
+		}
+		q, rest = parent, filepath.Join(filepath.Base(q), rest)
 	}
-	return p
 }
 
 // Repos are the sections (design.md 2.1): the registration's repositories as `approval

@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -120,11 +121,11 @@ func (w crossCredentials) file() (*approvalkey.WebCredentials, error) {
 	if err != nil {
 		return nil, err
 	}
-	if es.Refused != "" {
-		return nil, i18n.Errorf(tCrossKeysWhy, errCrossKeysPlace, es.Refused)
+	if why := cmp.Or(es.Refused, es.Unmovable.Unusable); why != "" {
+		return nil, i18n.Errorf(tCrossKeysWhy, errCrossKeysPlace, why)
 	}
 	in := []string{w.c.configDir}
-	if insideRepos(in, es.Repos) ||
+	if es.Unmovable.Inside || insideRepos(in, es.Repos) ||
 		w.c.here != nil && insideAny(in, []string{w.c.here.path, w.c.here.common}) ||
 		w.c.started != nil && insideAny(in, []string{w.c.started.Path}) {
 		return nil, errCrossKeysPlace
