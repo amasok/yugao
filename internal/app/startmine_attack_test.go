@@ -225,7 +225,7 @@ func TestAttackStartMinePRAndStoreGuards(t *testing.T) {
 		changes: []review.Change{{ID: "chg_closed", State: review.StateClosed, PRNumber: 2}},
 	}
 	gNoBranch := mineGit("", "", "", map[string]string{"feat/y": strings.Repeat("a", 40)})
-	gNoBranch.oidErr = map[string]error{"feat/y": errors.New("no branch feat/y")}
+	gNoBranch.oidErr = map[string]error{"feat/y": &review.NoBranchError{Name: "feat/y"}}
 	sy = newAttackMineSync(stClosed, gNoBranch, rdLinked, true)
 	_, _, err = sy.StartMine(ctx, actor.UserTUI, in)
 	if !errors.As(err, &ms) || ms.Reason != MineNoBranch {

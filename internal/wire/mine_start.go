@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 )
@@ -39,8 +40,13 @@ func (c *CrossServices) OpenMine(ctx context.Context, key string, number int, he
 // started in repo.
 func mineCheck(ctx context.Context, repo *gitrepo.Repo, number int, head, base string) error {
 	if err := repo.CheckBranch(ctx, head); err == nil {
-		if _, err := repo.BranchOID(ctx, head); err != nil {
+		_, err := repo.BranchOID(ctx, head)
+		var gone *review.NoBranchError
+		if errors.As(err, &gone) {
 			return &app.MineStartError{Reason: app.MineNoBranch, Number: number, Head: head}
+		}
+		if err != nil {
+			return err // a git that failed does not say the branch is not here
 		}
 	}
 	return app.CheckStart(ctx, repo, head, base, false)
