@@ -29,7 +29,8 @@
 
 段 2 までの間、ブラウザは今のまま動く (1.2)。
 
-- [ ] 3.1 `internal/app/publish.go` の `Prepare` を、ブラウザでも 1 段で `prepareLayers` に通す。`internal/app/webpicks.go` (`applyPublishStack`)・`internal/app/webapprove.go` (`ApproveInputOf` の `lastLayer`)・`internal/webui/approve.go` (組から外すのは 2 段以上だけ)・`internal/webui/assets/app.js` (1 段の並び・選べないわけ・確認の一覧)
-- [ ] 3.2 `internal/app/approval_show.go` の `publish`: 注意を 1 行足す (案があれば案も。JSON のキーは増やさない)。ブラウザのチェックに「agent の案」を出す
-- [ ] 3.3 テスト: `internal/webui` (選ぶ・外す・組・選べないとき)、`internal/app` (`approval show` の注意。GitHub に問い合わせない)
-- [ ] 3.4 文書 `docs/web.md`・`docs/cli.md`・`docs/mcp.md` と英語版。archive と `npm run -s spec:validate`
+- [x] 3.1 `internal/app/approval_kinds.go` の `screenFlow` (ブラウザの画面を作る口) を、1 段でも `prepareLayers` に通す (`Prepare` は TUI の専用の画面と `PrepareTogether` も使うので変えない)。stack を GitHub から読めないわけは、ブラウザでは決まった文にする (承認の前に画面を作り直して比べるので、毎回違う文だと承認できない)。`internal/app/webpicks.go` (`applyPublishStack`)・`internal/app/webapprove.go` (`ApproveInputOf` の `lastLayer`)・`internal/webui/approve.go` (組から外すのは 2 段以上だけ)・`internal/webui/assets/app.js` (1 段の並び・選べないわけ・確認の一覧)
+- [x] 3.2 `internal/app/approval_show.go` の `publish`: 注意を 1 行足す (案があれば案も。JSON のキーは増やさない)。ブラウザのチェックに「agent の案」を出す
+- [x] 3.3 テスト: `internal/webui` (選ぶ・外す・組・選べないとき)、`internal/app` (`approval show` の注意。GitHub に問い合わせない)
+- [x] 3.4 文書 `docs/web.md`・`docs/cli.md`・`docs/mcp.md` と英語版。`npm run -s spec:validate`
+- [x] 3.5 archive

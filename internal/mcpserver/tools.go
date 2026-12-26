@@ -201,7 +201,7 @@ type UpdateDescriptionInput struct {
 	// Discard takes the proposal of rewriting the pull request away (openspec/changes/archive/2026-12-15-pr-edit
 	// design-ui.md 5 章): not with title, body or stack.
 	Discard bool `json:"discard,omitempty" jsonschema:"discard_edit"`
-	// Stack is what the change's pull request is to be in on GitHub (openspec/changes/stack-add-one
+	// Stack is what the change's pull request is to be in on GitHub (openspec/changes/archive/2026-12-26-stack-add-one
 	// design-agent.md 2 章): add, new, none, or clear to take the proposal away.
 	Stack *string `json:"stack,omitempty" jsonschema:"stack"`
 }

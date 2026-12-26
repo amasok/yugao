@@ -44,11 +44,14 @@ var (
 	tNoStackMiddle     = i18n.New("下の #%d が GitHub の stack のいちばん上ではないので、stack には足しません", "not added to the GitHub stack: #%d below is not its top")
 	tNoStackUnverified = i18n.New("下の #%d を確かめられないので、GitHub の stack にはしません", "not put in a GitHub stack: #%d below could not be checked")
 	tNoStackUnread     = i18n.New("下の #%[1]d の stack を GitHub から読めません: %[2]s", "the stack of #%[1]d below could not be read from GitHub: %[2]s")
-	tNoStackOff        = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (b)",
-		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b)")
+	// (the browser's: the screen made again for the approval is compared with the one shown,
+	// and GitHub's error may be in other words each time)
+	tNoStackUnreadWeb = i18n.New("下の #%d の stack を GitHub から読めません", "the stack of #%d below could not be read from GitHub")
+	tNoStackOff       = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (TUI の b)",
+		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b in the TUI)")
 
-	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。その変更の S で stack の行を送るか、x でやめてください",
-		"putting %s in its GitHub stack is left; send the row stack on that change's S, or give it up with x, first")
+	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。TUI のその変更の S で stack の行を送るか、x でやめてください",
+		"putting %s in its GitHub stack is left; send the row stack on that change's S in the TUI, or give it up with x, first")
 
 	tStackLeft  = i18n.New("PR は出しました。GitHub の stack にする所だけ残っています: %s", "the pull requests are published; only putting them in a GitHub stack is left: %s")
 	tStackBusy  = i18n.New("GitHub が、ほかの依頼でこの stack を書き換えています", "GitHub is changing this stack for another request")
@@ -208,7 +211,7 @@ func stackedAll(o outbox.Op) bool {
 
 // stackLeft reports whether o stopped (held or failed) with only the stack left. An approval
 // to respond neither waits for it nor throws it away: only the user does
-// (openspec/changes/stack-add-one design.md 5.3).
+// (openspec/changes/archive/2026-12-26-stack-add-one design.md 5.3).
 func stackLeft(o outbox.Op) bool {
 	return stackedAll(o) && (o.State == outbox.Held || o.State == outbox.Failed)
 }
@@ -247,7 +250,8 @@ func whyStackLeft(ops []outbox.Op, other error) error {
 // stack with the pull request right below it (design.md 2.3): no Stack when there is nothing
 // of the user's own to stack on, and Why when it cannot be. Nothing here keeps the pull
 // request from being made: what GitHub did not tell is a Why too.
-func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st *readmodel.PublishStack, id review.ChangeID, under layersUnder, stuck []outbox.Op) (readmodel.PublishPreview, error) {
+func (p *Publish) stackOne(ctx context.Context, by actor.Actor, out readmodel.PublishPreview, st *readmodel.PublishStack, id review.ChangeID, under layersUnder,
+	stuck []outbox.Op) (readmodel.PublishPreview, error) {
 	lo, l := under.under[0], i18n.Default()
 	ask, err := p.local().stackAsk(ctx, id, p.now())
 	if err != nil {
@@ -272,6 +276,9 @@ func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st
 			return out, ctx.Err()
 		} else if err != nil {
 			st.CanStack, st.Why = false, termsafe.TextOf(tNoStackUnread.F(l, lo.Number, termsafe.ErrorText(err)))
+			if by == actor.UserWeb {
+				st.Why = termsafe.TextOf(tNoStackUnreadWeb.F(l, lo.Number))
+			}
 		}
 	}
 	st.Advice = ask.on(*st)
@@ -282,8 +289,8 @@ func (p *Publish) stackOne(ctx context.Context, out readmodel.PublishPreview, st
 	return out, nil
 }
 
-// alone is out, the screen of change id with nothing of a stack under it, as a row of the
-// list of what to send (stackAsk.noStack).
+// alone is out, the screen of change id with nothing of a stack under it, as the list of what
+// to send and the browser show it (stackAsk.noStack).
 func (p *Publish) alone(ctx context.Context, out readmodel.PublishPreview, id review.ChangeID) (readmodel.PublishPreview, error) {
 	ask, err := p.local().stackAsk(ctx, id, p.now())
 	if err != nil {
@@ -311,8 +318,8 @@ func stackFirst(st readmodel.PublishStack, id review.ChangeID, stuck []outbox.Op
 	return st.AddTo > 0 && len(st.With) == 1, false
 }
 
-// prepareLayers is the screen to publish change id with the layers under it; one: as a row of
-// the list of what to send when it is alone (stackOne).
+// prepareLayers is the screen to publish change id with the layers under it; one: with whether
+// it goes in a stack when it is alone too (stackOne).
 func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.ChangeID, under layersUnder, again, one bool) (readmodel.PublishPreview, error) {
 	var none readmodel.PublishPreview
 	if len(under.ids)+1 > outbox.MaxPublishLayers {
@@ -375,14 +382,13 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 		if len(under.under) == 0 {
 			return p.alone(ctx, out, id) // (what was under it went meanwhile)
 		}
-		return p.stackOne(ctx, out, st, id, under, stuck)
+		return p.stackOne(ctx, by, out, st, id, under, stuck)
 	}
 	if err := p.stackWith(ctx, st, under.under); err != nil {
 		return none, err
 	}
-	if len(st.Layers) > 1 && by != actor.UserWeb {
-		// They are made a stack unless the user took it out: only a proposal of none says more
-		// (not in the browser, which does not show it).
+	if len(st.Layers) > 1 {
+		// They are made a stack unless the user took it out: only a proposal of none says more.
 		ask, err := p.local().stackAsk(ctx, id, p.now())
 		if err != nil {
 			return none, err

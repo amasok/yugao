@@ -1319,7 +1319,7 @@ CREATE INDEX auto_links_pr ON auto_links(pr_node_id) WHERE undone_at IS NOT NULL
 ) WITHOUT ROWID;`,
 
 	// 47: an agent's proposal of what becomes of GitHub's stack when a change's pull request
-	// is made (#413, openspec/changes/stack-add-one design-agent.md 5 章): one a change, with
+	// is made (#413, openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 5 章): one a change, with
 	// the base and the change below it when it was put. It decides only what is in at first on
 	// the list of what to send, and is read as none when not of its form. Only a new table.
 	`CREATE TABLE stack_proposals (

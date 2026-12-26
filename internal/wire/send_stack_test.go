@@ -15,7 +15,7 @@ import (
 )
 
 // One pull request put in a stack of GitHub's with those below it, from the list of what to
-// send (openspec/changes/stack-add-one design.md 2〜5 章), through the real store and git and
+// send (openspec/changes/archive/2026-12-26-stack-add-one design.md 2〜5 章), through the real store and git and
 // the fake GitHub.
 
 // onStack is a stack 9 of #40 and feat/x (#1), feat/y and feat/z on it without a pull request.
@@ -200,7 +200,7 @@ func TestSendListStackRows(t *testing.T) {
 			if _, err := f.s.Review.Refresh(ctx, user, f.ids[0]); err != nil {
 				t.Fatal(err)
 			}
-		}, row: true, why: "積み直してください (b)"},
+		}, row: true, why: "積み直してください (TUI の b)"},
 		"closed": {n: 2, set: func(t *testing.T, f *layersFixture) { t.Helper(); firstEnded(t, f, "CLOSED") }, warn: "#1 が閉じられています"},
 		"merged": {n: 2, set: func(t *testing.T, f *layersFixture) { t.Helper(); firstEnded(t, f, "MERGED") }, warn: "#1 は merge 済み"},
 	} {

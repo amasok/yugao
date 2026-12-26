@@ -162,7 +162,7 @@ func TestPageShowsThePublishStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"showPublishStack(body, sc, ps)", "facts(d, sc, x.screen)", "picksBox(sc, x.screen, x.change)", `what: "stack"`, "ps.why",
-		"it.publish_stack", "e.publish", `t("rv_pub")`, `t("rv_pub_no_stack")`} {
+		"it.publish_stack", "e.publish", `t("rv_pub")`, `t("rv_pub_no_stack")`, "showPublishOne(body, sc, ps)"} {
 		if !strings.Contains(string(js), key) {
 			t.Errorf("the page does not have %s", key)
 		}

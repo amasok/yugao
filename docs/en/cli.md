@@ -382,7 +382,7 @@ sequenceDiagram
 | What it reads | The store (opened read-only), git (read-only) and `config.toml`. It does not create, migrate or write the store. It does not ask GitHub (and does not run `gh`). It does not read the approval key (`approval.key`) |
 | Scope | One change of the repository it runs in. It refuses in a folder that is not a repository |
 | What it shows | Only what agents can see (threads handed over, the agent's drafts). The rest is only counted (`hidden_items`). The TUI shows everything |
-| Values GitHub decides | Not printed (only named in `left_to_tui`). Whether a screen opens is checked locally only; the TUI may still refuse with GitHub's values |
+| Values GitHub decides | Not printed (only named in `left_to_tui`). Whether a screen opens is checked locally only; the TUI may still refuse with GitHub's values. For a PR stacked on a PR of your own, `warnings` has one line saying that whether it is added to a GitHub stack is chosen on the approval screen (or the proposal of the stack, when there is one), not whether it can be |
 | Exit code | 0 when it could print (also when no screen opens or the store cannot be read; see `status` and `screens`). 1 when the change is not found, outside a repository, or when git fails |
 | Without `--json` | A few short lines per screen (a body's first line, up to 60 characters). A screen in an agent's group shows which item of the group it is, its state, the writer and the time, the reason whole (under a heading with the writer's name, each line headed with `│`) and the other items |
 

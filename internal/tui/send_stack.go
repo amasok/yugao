@@ -1,7 +1,7 @@
 package tui
 
 // The row of the list of what to send that puts the pull request made in a stack of GitHub's
-// with those below it (openspec/changes/stack-add-one design.md 2・5 章): beside the row of
+// with those below it (openspec/changes/archive/2026-12-26-stack-add-one design.md 2・5 章): beside the row of
 // the pull request, and by itself once that is made and only the stack is left.
 
 import (

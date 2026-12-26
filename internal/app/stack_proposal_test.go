@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// An agent's proposal of the stack (openspec/changes/stack-add-one design-agent.md 2 章), on
+// An agent's proposal of the stack (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 2 章), on
 // the real store: feat/y on feat/x, neither with a pull request.
 
 func (f *stackFix) proposeStack(id review.ChangeID, choice string, title *string) error {

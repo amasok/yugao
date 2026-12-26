@@ -141,6 +141,9 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		}
 		if msg != "" {
 			res.Stopped = msg
+			if res.StackLeft, err = p.stackStopped(ctx, *next); err != nil {
+				return res, err
+			}
 		}
 		if err := p.holdBehind(ctx, next.ChangeID); err != nil {
 			return res, err
@@ -155,6 +158,21 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		}
 	}
 	return res, nil
+}
+
+// stackStopped reports whether o, as it is after it was tried, stopped with only its stack
+// left (stackLeft): for the user to settle, and not one the next send looks at by itself.
+func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (bool, error) {
+	left := false
+	if o.PublishStack == nil {
+		return left, nil
+	}
+	err := p.store.View(ctx, func(tx ReadTx) error {
+		x, err := tx.Op(o.ID)
+		left = err == nil && stackLeft(x)
+		return err
+	})
+	return left, err
 }
 
 // sendJob is one operation to send, verified, with its handler and what was read for it.

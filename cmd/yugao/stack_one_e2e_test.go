@@ -43,7 +43,7 @@ func seenList(t *testing.T, s *wire.Services, head string) readmodel.SendList {
 }
 
 // One pull request put on top of a stack of GitHub's from the list of what to send, with the
-// real services under the TUI (openspec/changes/stack-add-one design.md 2.1): what the row
+// real services under the TUI (openspec/changes/archive/2026-12-26-stack-add-one design.md 2.1): what the row
 // says is what GitHub is asked for, and the stack refused, y asks for that alone again.
 func TestStackOneEndToEnd(t *testing.T) {
 	x := newE2E(t)

@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// An agent's proposal of the stack (openspec/changes/stack-add-one design-agent.md), put with
+// An agent's proposal of the stack (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md), put with
 // the CLI and with MCP: both have the same form, refuse the same, and send nothing; the user
 // sees it as the first check of the row in the TUI, and y sends what the row says.
 func TestStackProposalEndToEnd(t *testing.T) {

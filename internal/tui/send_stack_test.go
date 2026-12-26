@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The row of the stack on the list of what to send (openspec/changes/stack-add-one design.md
+// The row of the stack on the list of what to send (openspec/changes/archive/2026-12-26-stack-add-one design.md
 // 2・5 章).
 
 const stackRowKey = "stack"

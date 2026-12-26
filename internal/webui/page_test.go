@@ -82,7 +82,31 @@ func pageAnswers() map[string]any {
 			Event: readmodel.ReviewComment, SendMode: readmodel.SendSubmit, Sends: 1, Reviewers: []string{},
 		})
 	}
+	// A pull request published alone over #12, which is the top of a stack (put on the list by
+	// the cases of it).
+	no := false
+	publish := func(ps *readmodel.WebPublishStack) readmodel.WebScreen {
+		return readmodel.WebScreen{
+			ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenPublish, Opens: true, Repo: termsafe.TextOf(scope),
+				Push: &readmodel.ApprovalPush{Head: termsafe.TextOf("feat-y"), Base: termsafe.TextOf("feat-x"), HeadOID: strings.Repeat("a", 40),
+					Commits: []readmodel.ApprovalCommit{{}}},
+				Sends: []readmodel.ApprovalSend{{Op: "push_branch", Label: termsafe.TextOf("push of feat-y")},
+					{Op: "create_pr", Label: termsafe.TextOf("PR of feat-y"), Draft: &no}}},
+			Choices: &readmodel.WebChoices{Draft: &no, Publish: ps},
+		}
+	}
+	layer := publish(nil)
+	one := screenJSON{ID: "screen-6", Scope: scope, Change: "chg_" + strings.Repeat("6", 26), Head: "feat-y", Rev: 6, ApprovalFP: "f6", WebApprovable: true,
+		Screen: publish(&readmodel.WebPublishStack{
+			Layers: []readmodel.WebPublishLayer{{Change: "chg_" + strings.Repeat("6", 26), Head: termsafe.TextOf("feat-y"), Screen: layer}},
+			Under:  []readmodel.WebPublishUnder{{Number: 12, Head: termsafe.TextOf("feat-x"), Mine: true}}, Trunk: termsafe.TextOf("main"),
+			Stack: true, CanStack: true, AddTo: 9, With: []int{12}, Size: 3})}
+	one.Screen.Choices.Draft = nil
+
 	return map[string]any{
+		"one": one,
+		"one_begin": beginItem{ID: one.ID, Rev: one.Rev, Scope: scope, Change: one.Change, Head: one.Head, Kind: one.Screen.Kind, ApprovalFP: one.ApprovalFP,
+			Sends: 2, Reviewers: []string{}, Publish: one.Screen.Choices.Publish},
 		"list": screensJSON{
 			Lang: "ja", ReadAt: at, Cross: true, Screens: append(screens, inGroup), NotYourTurn: []string{},
 			Sections: []sectionJSON{{Scope: scope, Status: "ok", Approvals: 4, Open: true}},

@@ -82,9 +82,11 @@ var (
 	tSentPRs          = i18n.New("送りました (PR %s)", "sent (PRs %s)")
 	tSentPRsStacked   = i18n.New("送りました (PR %s。GitHub の stack にしました)", "sent (PRs %s, put in a GitHub stack)")
 	tSentSomePRs      = i18n.New("PR %s は出しました。途中で止まりました: %s", "PR %s is out; stopped partway: %s")
-	tSent             = i18n.New("送りました", "sent")
-	tCleanFailed      = i18n.New("片付けを終えられませんでした: %s", "the cleanup did not end: %s")
-	tCleanLeft        = i18n.New("残った片付けは、yugao web か TUI を開いている間 (merge から 10 分まで) にやり直します",
+	tSentStackLeft    = i18n.New("PR %s は出しました。途中で止まりました: %s。残った所は、TUI でその変更の S を開き、stack の行で決めます (y もう一度・x やめる)",
+		"PR %s is out; stopped partway: %s. What is left is decided in the TUI: open that change's S, on the row stack (y again, x give up)")
+	tSent        = i18n.New("送りました", "sent")
+	tCleanFailed = i18n.New("片付けを終えられませんでした: %s", "the cleanup did not end: %s")
+	tCleanLeft   = i18n.New("残った片付けは、yugao web か TUI を開いている間 (merge から 10 分まで) にやり直します",
 		"what is left of the cleanup is tried again while yugao web or the TUI is open (until ten minutes after the merge)")
 )
 

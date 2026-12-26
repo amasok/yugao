@@ -117,7 +117,7 @@ type PublishStack struct {
 }
 
 // StackAdvice is an agent's proposal of the stack on a screen
-// (openspec/changes/stack-add-one design-agent.md 3 章).
+// (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 3 章).
 type StackAdvice struct {
 	Choice string // review.StackAdd | StackNew | StackNone ("": there is none)
 	// Why it does not fit what is there now ("": it does). Kept: it fits, but the choice the
@@ -476,6 +476,9 @@ type SendResult struct {
 	Published []PublishMade `json:"-"`
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
+	// StackLeft: Stopped is of putting the pull requests, all made, in the stack, which waits
+	// for the user, and not for the next send (the page's, not in JSON).
+	StackLeft bool `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
 	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): looked at again by the next send.
 	Waiting []string `json:"waiting,omitempty"`
