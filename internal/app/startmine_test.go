@@ -153,15 +153,90 @@ func TestMineStartRefusalsAfterConfirm(t *testing.T) {
 			t.Errorf("err = %+v (%q)", me, me.Error())
 		}
 	})
-	t.Run("a branch whose ref cannot be read", func(t *testing.T) {
+	t.Run("a git that failed", func(t *testing.T) {
 		t.Parallel()
 		f := newSyncFix(t)
 		f.branchY()
-		f.git.oidErr = map[string]error{"feat/y": errors.New("bad ref")}
+		stopped := errors.New("git was stopped")
+		f.git.oidErr = map[string]error{"feat/y": stopped}
 		f.offer(mine(6, "feat/y", "main", "y"))
 		_, err := f.startMine(6, "feat/y", "main", "octo/hello")
-		mineReason(t, err, MineNoBranch)
+		var me *MineStartError
+		if !errors.Is(err, stopped) || errors.As(err, &me) {
+			t.Errorf("err = %v, want git's own", err)
+		}
 	})
+}
+
+// Started without asking (Auto), a git that failed is told from a missing branch too.
+func TestMineStartAutoTellsAFailedGit(t *testing.T) {
+	t.Parallel()
+	stopped := errors.New("git was stopped")
+	f := newSyncFix(t)
+	f.branchY()
+	reg := &regBox{}
+	reg.set("octo/hello")
+	f.sync.WithRegisteredRepo(reg)
+	start := func(head string) error {
+		f.offer(mine(6, head, "main", "y"))
+		_, _, err := f.sync.StartMine(context.Background(), pubUser, StartMineInput{Number: 6, Head: head, Base: "main", Auto: true})
+		return err
+	}
+	mineReason(t, start("remote-only"), MineNoBranch)
+	var me *MineStartError
+	f.git.oidErr = map[string]error{"feat/y": stopped}
+	if err := start("feat/y"); !errors.Is(err, stopped) || errors.As(err, &me) {
+		t.Errorf("BranchOID's git stopped: %v", err)
+	}
+	f.git.oidErr, f.git.branchErr = nil, map[string]error{"feat/y": stopped}
+	if err := start("feat/y"); !errors.Is(err, stopped) || errors.As(err, &me) {
+		t.Errorf("CheckBranch's git stopped: %v", err)
+	}
+}
+
+// An agent's proposal tells a git that failed from a branch that is not here, or whose
+// name cannot be used.
+func TestProposeLinkTellsAFailedGitFromAMissingBranch(t *testing.T) {
+	t.Parallel()
+	stopped := errors.New("git was stopped")
+	for name, tc := range map[string]struct {
+		head           string
+		oidErr, brnErr error
+		noBranch       bool
+	}{
+		"BranchOID's git stopped":   {head: "mine", oidErr: stopped},
+		"CheckBranch's git stopped": {head: "mine", brnErr: stopped},
+		"no local branch":           {head: "ghost", noBranch: true},
+		"a name git refuses":        {head: "mine", brnErr: review.ErrBadBranch, noBranch: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := readyForMCP(t)
+			f.reg.set("octo/hello")
+			f.git.setBranch("mine", f.git.oid("main"))
+			f.git.commit("mine", "mine")
+			f.reads.setEdit(func(r *review.PRRead) {
+				r.Theirs.ViewerDidAuthor = true
+				r.Theirs.HeadRepo = "octo/hello"
+				r.Theirs.HeadRef = tc.head
+			})
+			if tc.oidErr != nil {
+				f.git.oidErr = map[string]error{tc.head: tc.oidErr}
+			}
+			if tc.brnErr != nil {
+				f.git.branchErr = map[string]error{tc.head: tc.brnErr}
+			}
+			_, _, err := f.mcp(fakeLinks{}).StartTheirs(context.Background(), syncMCP, "", 2, nil)
+			if tc.noBranch {
+				mineReason(t, err, MineNoBranch)
+				return
+			}
+			var me *MineStartError
+			if !errors.Is(err, stopped) || errors.As(err, &me) {
+				t.Errorf("err = %v, want git's own", err)
+			}
+		})
+	}
 }
 
 // Remote vs repo_meta: StartMine trusts repo_meta over git's remote when there is one,

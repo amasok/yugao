@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -141,8 +142,13 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 		return fail(&MineStartError{Reason: MineLinked, Number: pr.Number, Head: pr.Head, ID: linked})
 	}
 	if err := s.git.CheckBranch(ctx, pr.Head); err == nil {
-		if _, err := s.git.BranchOID(ctx, pr.Head); err != nil {
+		_, err := s.git.BranchOID(ctx, pr.Head)
+		var gone *review.NoBranchError
+		if errors.As(err, &gone) {
 			return fail(&MineStartError{Reason: MineNoBranch, Number: pr.Number, Head: pr.Head})
+		}
+		if err != nil {
+			return fail(err) // a git that failed does not say the branch is not here
 		}
 	}
 	// A live change of the head that is not linked to this pull request is an ExistsError
