@@ -212,6 +212,9 @@ func TestSendListStackRows(t *testing.T) {
 			}
 			l := f.listOf(t, tc.n)
 			r := stackRow(l)
+			if l.Publish == nil {
+				t.Fatalf("the pull request cannot be made: %v", l.Why)
+			}
 			var said []string
 			for _, w := range l.Publish.Warnings {
 				said = append(said, w.String())
@@ -394,6 +397,69 @@ func TestSendListStackLeft(t *testing.T) {
 	}
 	if l := g.listOf(t, 2); stackRow(l) != nil || g.opOf(t, 2).State != "discarded" {
 		t.Errorf("after x: %+v", l.Rows)
+	}
+}
+
+// An answer that is lost, of the pull request or of the stack, is looked for on GitHub, and
+// neither is made twice.
+func TestSendListStackAnswerLost(t *testing.T) {
+	t.Parallel()
+	for name, cut := range map[string]func(f *layersFixture){
+		"of the pull request": func(f *layersFixture) { f.fake.CutAfter("CreatePullRequest", 1) },
+		"of the stack":        func(f *layersFixture) { f.hub.Next(fakegithub.StackFault{Cut: true}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := onStack(t)
+			l := f.listOf(t, 2)
+			cut(f)
+			f.yes(t, l)
+			f.send(t)
+			f.send(t)
+			if o := f.opOf(t, 2); o.State != "done" {
+				t.Errorf("op = %+v", o)
+			}
+			n := 0
+			for _, p := range f.pulls.List() {
+				if p.Head == "feat/y" && p.Stack != nil && p.Stack.Number == 9 && p.Stack.Position == 3 {
+					n++
+				}
+			}
+			if n != 1 || len(f.pulls.List()) != 3 || len(f.hub.Asks()) != 1 {
+				t.Errorf("made %s, asked %+v", f.made(), f.hub.Asks())
+			}
+		})
+	}
+}
+
+// Another pull request was put on the one below after the approval: this one is made, and is
+// put in no other stack than the one shown.
+func TestSendListStackTopMoved(t *testing.T) {
+	t.Parallel()
+	f := onStack(t)
+	f.yes(t, f.listOf(t, 2))
+	f.pulls.Add(fakegithub.PR{Number: 41, Head: "over", Base: "feat/x", Title: "over"})
+	f.pulls.SetStack(41, &fakegithub.Stack{Number: 9, Size: 3, Position: 3, Base: "main"})
+	f.send(t)
+	if len(f.pulls.Creates()) != 2 || len(f.hub.Asks()) != 0 {
+		t.Errorf("made %s, asked %+v", f.made(), f.hub.Asks())
+	}
+	if r := stackRow(f.listOf(t, 2)); r == nil || r.Op == nil || !r.Op.Stuck() {
+		t.Errorf("row = %+v", r)
+	}
+}
+
+// A layer linked to its pull request by another way than its own send counts as made too, or
+// what is left would ask for the pull request again.
+func TestSendListStackLeftOfLinked(t *testing.T) {
+	t.Parallel()
+	f := stackRefused(t)
+	f.rewrite(t, `UPDATE outbox SET state = 'pending', result = json_remove(result, '$.made', '$.through') WHERE kind = 'publish_stack'`)
+	f.s = f.open(t)
+	f.hub.Next(fakegithub.StackFault{Status: 422, Message: "no"})
+	f.send(t)
+	if r := stackRow(f.listOf(t, 2)); r == nil || r.Op == nil || r.Op.State != "failed" || len(f.pulls.Creates()) != 2 {
+		t.Errorf("row = %+v, made %s", r, f.made())
 	}
 }
 
