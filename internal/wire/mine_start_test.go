@@ -190,6 +190,23 @@ func TestMineStartOldPRWhen60Open(t *testing.T) {
 	noMutation(t, f.fake)
 }
 
+// N offers only the pull requests whose branch is here (#128, review-response design.md
+// 2.5): of the real git, whose CheckBranch looks at the name's form only.
+func TestStartCandidatesHaveTheirBranchHere(t *testing.T) {
+	t.Parallel()
+	f := newPubFixture(t)
+	f.repo.Feature("here", "here.go", "here\n")
+	f.pulls.Add(fakegithub.PR{Number: 7, Head: "here", Base: "main", Title: "Here"})
+	f.pulls.Add(fakegithub.PR{Number: 8, Head: "elsewhere", Base: "main", Title: "Of another computer"})
+	cands, err := f.s.Sync.StartCandidates(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cands) != 1 || cands[0].Number != 7 {
+		t.Errorf("candidates = %+v, want #7 alone", cands)
+	}
+}
+
 type midflightRT func(*http.Request) (*http.Response, error)
 
 func (f midflightRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
