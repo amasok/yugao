@@ -368,8 +368,8 @@ func TestRewriteFromTheDashboard(t *testing.T) {
 	}
 	for range 2 {
 		peekPress(c, "a")
-		if got := w.got(); got != "" || !strings.Contains(c.status, tPropOpened.In(c.lang)) && c.enterTab != tabAgent {
-			t.Errorf("a on the preview wrote %q (%q, tab %v)", got, c.status, c.enterTab)
+		if got := w.got(); got != "" || !strings.Contains(c.status, tPropOpened.In(c.lang)) && c.want.tab != tabAgent {
+			t.Errorf("a on the preview wrote %q (%q, tab %v)", got, c.status, c.want.tab)
 		}
 	}
 }

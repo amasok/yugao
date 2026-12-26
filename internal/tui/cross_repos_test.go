@@ -202,8 +202,8 @@ func TestCrossReposEnterVAndEsc(t *testing.T) {
 		t.Errorf("cursor %q, want %q", k, want)
 	}
 	rpress(c, "enter")
-	if c.page != pageRepos || !strings.Contains(c.opening, want[2:]) {
-		t.Errorf("enter: page %v opening %q, want going into %s", c.page, c.opening, want[2:])
+	if c.page != pageRepos || !strings.Contains(c.way.line, want[2:]) {
+		t.Errorf("enter: page %v opening %q, want going into %s", c.page, c.way.line, want[2:])
 	}
 }
 

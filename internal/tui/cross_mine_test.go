@@ -90,8 +90,8 @@ func TestCrossMineEnterAsksAndNDoesNothing(t *testing.T) {
 		}
 	}
 	cmd := c.key(keyMsg("n"))
-	if cmd != nil || c.mineAsk != nil || c.opening != "" || c.waitIn != nil || c.status != "やめました" {
-		t.Errorf("n: cmd=%v ask=%v opening=%q wait=%v status=%q", cmd != nil, c.mineAsk, c.opening, c.waitIn, c.status)
+	if cmd != nil || c.mineAsk != nil || c.way.line != "" || c.way.wait != nil || c.status != "やめました" {
+		t.Errorf("n: cmd=%v ask=%v opening=%q wait=%v status=%q", cmd != nil, c.mineAsk, c.way.line, c.way.wait, c.status)
 	}
 }
 
@@ -145,8 +145,8 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 	if cmd := c.key(keyMsg("enter")); cmd != nil {
 		t.Fatalf("went in at once while syncing")
 	}
-	if c.waitIn == nil || c.waitIn.mine != 9 || !c.waitIn.auto || c.waitIn.head != "import" || c.waitIn.base != "main" || c.waitIn.expect != "acme/api" || !strings.Contains(c.opening, "api を開いています") {
-		t.Fatalf("waitIn = %+v opening = %q", c.waitIn, c.opening)
+	if c.way.wait == nil || c.way.wait.mine != 9 || !c.way.wait.auto || c.way.wait.head != "import" || c.way.wait.base != "main" || c.way.wait.expect != "acme/api" || !strings.Contains(c.way.line, "api を開いています") {
+		t.Fatalf("waitIn = %+v opening = %q", c.way.wait, c.way.line)
 	}
 	// Another enter (and any key) does nothing while going in.
 	if cmd := c.key(keyMsg("enter")); cmd != nil || c.mineAsk != nil {
@@ -157,8 +157,8 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 	if cmd != nil {
 		cmd()
 	}
-	if c.waitIn != nil || c.opening != "" || !strings.Contains(c.status, "入れません") {
-		t.Errorf("after the sync: waitIn=%v opening=%q status=%q", c.waitIn, c.opening, c.status)
+	if c.way.wait != nil || c.way.line != "" || !strings.Contains(c.status, "入れません") {
+		t.Errorf("after the sync: waitIn=%v opening=%q status=%q", c.way.wait, c.way.line, c.status)
 	}
 }
 
@@ -781,8 +781,8 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	}
 	<-entered
 	crossPress(c, "esc")
-	if c.inner == nil || !c.leaving {
-		t.Fatalf("esc left while startMine was running: inner=%v leaving=%v", c.inner != nil, c.leaving)
+	if c.inner == nil || !c.into.leaving {
+		t.Fatalf("esc left while startMine was running: inner=%v leaving=%v", c.inner != nil, c.into.leaving)
 	}
 	close(release)
 	for range len(batch) {

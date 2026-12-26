@@ -15,9 +15,9 @@ import (
 // key handles a key of the view.
 func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
-	if c.opening != "" {
+	if c.way.line != "" {
 		// Nothing while going in; while migrating not even quitting (design.md 8.5).
-		if s == "ctrl+c" && !c.migrating {
+		if s == "ctrl+c" && !c.way.migrating {
 			return tea.Quit
 		}
 		if s == "ctrl+c" && c.autoRunning() {
@@ -84,7 +84,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		return c.filterKey(k)
 	}
 	// The merge's card is read, and what X was reading is not asked about (dash_merged.go).
-	c.status, c.hereNote = "", ""
+	c.status, c.hereNote = "", hereNote{}
 	c.after.keyed()
 	if c.peekTyping() {
 		// The input of e on the preview's agent tab takes the keys till it is closed.
@@ -306,7 +306,7 @@ func (c *CrossModel) migPeek(key string) tea.Cmd {
 func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 	in := c.inner
 	s := k.String()
-	if c.leaving {
+	if c.into.leaving {
 		if s == "ctrl+c" || s == "q" {
 			return tea.Quit
 		}
@@ -346,7 +346,7 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 // its syncs ended (esc, and H with no place before: nav.go's navOutMsg).
 func (c *CrossModel) backOut() tea.Cmd {
 	in := c.inner
-	if in == nil || c.leaving {
+	if in == nil || c.into.leaving {
 		return nil
 	}
 	if in == c.here {
@@ -359,7 +359,7 @@ func (c *CrossModel) backOut() tea.Cmd {
 		return nil
 	}
 	if in.syncingNow() || in.inflight > 0 {
-		c.leaving = true
+		c.into.leaving = true
 		in.stay++ // left: a review being started is not opened, only told on the view
 		in.setStatus(tCrossLeaveWait.In(c.lang))
 		return nil

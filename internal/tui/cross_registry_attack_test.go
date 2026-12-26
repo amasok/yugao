@@ -131,7 +131,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 			// 1. Missing status row enter: guidance only, no Enter call.
 			moveTo(t, c, "s\x00acme/ghost")
 			crossPress(c, "enter")
-			if c.inner != nil || c.opening != "" || c.confirm != nil {
+			if c.inner != nil || c.way.line != "" || c.confirm != nil {
 				t.Fatalf("missing enter opened screen/confirm")
 			}
 			wantMissing := "ghq get で取ってくる機能は次の版で入ります"
@@ -167,7 +167,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				c.clamp()
 				moveTo(t, c, "s\x00"+bare.Dir)
 				crossPress(c, "enter")
-				if c.inner != nil || c.mig != nil || c.opening != "" {
+				if c.inner != nil || c.mig != nil || c.way.line != "" {
 					t.Fatalf("bare (%s) enter opened screen/mig", st.status)
 				}
 				if !strings.Contains(crossScreen(c), wantBare) {

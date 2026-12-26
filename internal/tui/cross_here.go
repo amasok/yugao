@@ -39,6 +39,13 @@ var (
 // whatever time of the view it comes back.
 type hereMsg struct{ msg tea.Msg }
 
+// hereNote is what that screen said last behind screen 2 ("" text: nothing): till a key on
+// the view, the screen is gone into, or a merge's card says it (takeCard).
+type hereNote struct {
+	text  string
+	isErr bool
+}
+
 // isHere reports whether key is the repository the TUI started in.
 func (c *CrossModel) isHere(key string) bool {
 	return c.here != nil && key != "" && key == c.opt.Here.Key
@@ -99,10 +106,10 @@ func (c *CrossModel) forwardHere(msg tea.Msg) tea.Cmd {
 	if c.inner != in {
 		switch {
 		case in.banner != "" && in.banner != banner:
-			c.hereNote, c.hereNoteErr = in.banner, false
+			c.hereNote = hereNote{text: in.banner}
 		case c.cardSays(msg):
 		case in.status != "" && in.status != status:
-			c.hereNote, c.hereNoteErr = in.status, in.isErr
+			c.hereNote = hereNote{text: in.status, isErr: in.isErr}
 		}
 	}
 	return c.wrapHere(cmd)
@@ -112,7 +119,7 @@ func (c *CrossModel) forwardHere(msg tea.Msg) tea.Cmd {
 // 1 章): it is there already, its store open, so nothing is opened or waited for.
 func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in := c.here
-	c.opening, c.migrating, c.waitIn = "", false, nil
+	c.way = wayIn{}
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
 	in.opt.Scope = c.scopeOf(c.opt.Here.Key)
 	in.opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
@@ -127,15 +134,14 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	}
 	in.width, in.height = c.width, c.height
 	in.unlooked, in.headLater = c.given.unlooked, "" // (what a former visit left is dropped)
-	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
-	c.status, c.hereNote, c.after.said = "", "", nil
+	c.inner, c.into = in, goneInto{cancel: func() {}, repo: c.opt.Here.Key}
+	c.status, c.hereNote, c.after.said = "", hereNote{}, nil
 	if c.notesIn {
 		// Gone into at once on starting (yugao tui <change> inside it): the notes of [keys]
 		// the view's line had (input-keys design.md 3.1).
 		in.setStatus(withStartNotes(in.lang, in.status, c.opt.StartNotes))
 		c.notesIn = false
 	}
-	c.innerRepo, c.innerWT = c.opt.Here.Key, ""
 	cmds := []tea.Cmd{in.reload()}
 	switch {
 	case req.at != nil:
@@ -164,7 +170,8 @@ func (c *CrossModel) leaveHere() tea.Cmd {
 	in.afterOv, in.afterOvID, in.afterAt = nil, "", nil
 	in.late, in.lateScr, in.outside = nil, nil, nil
 	in.stay++
-	c.inner, c.innerClose, c.leaving = nil, nil, false
+	c.inner = nil
+	c.into.left()
 	c.gen++
 	c.resumeBG()
 	return c.loadReg()
@@ -214,12 +221,12 @@ func (c *CrossModel) hereLines(w int) []string {
 		return []string{stDim.Render(cut(" "+tHereOthersOnly.In(c.lang), w))}
 	}
 	var out []string
-	if c.hereNote != "" {
+	if c.hereNote.text != "" {
 		st := stBanner
-		if c.hereNoteErr {
+		if c.hereNote.isErr {
 			st = stErr
 		}
-		out = append(out, st.Render(cut(" "+oneLine(c.hereNote), w)))
+		out = append(out, st.Render(cut(" "+oneLine(c.hereNote.text), w)))
 	}
 	if c.reg.ok && !c.reg.here {
 		out = append(out, stDim.Render(cut(" "+tHereUnregistered.In(c.lang), w)))

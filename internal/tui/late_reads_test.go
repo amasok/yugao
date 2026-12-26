@@ -449,7 +449,7 @@ func TestLateReadsOfTheView(t *testing.T) {
 			}
 		}},
 		{"gone in and back", func(c *CrossModel) { c.gen++ }},
-		{"inside", func(c *CrossModel) { c.inner, c.innerCancel = diffModel(nil), func() {} }},
+		{"inside", func(c *CrossModel) { c.inner, c.into.cancel = diffModel(nil), func() {} }},
 	}
 	two := readmodel.RepoWorktrees{Rows: []readmodel.WorktreeRow{wtRow("a"), wtRow("b")}}
 	for _, tc := range moves {

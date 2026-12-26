@@ -447,8 +447,8 @@ func TestDashPreviewTabs(t *testing.T) {
 	}
 	c.opt.Enter = nil
 	c.dashKey("enter")
-	if c.enterTab != tabOverview {
-		t.Errorf("enter on a not-imported PR set the tab to %v", c.enterTab)
+	if c.want.tab != tabOverview {
+		t.Errorf("enter on a not-imported PR set the tab to %v", c.want.tab)
 	}
 	// Imported (#52): enter opens on the tab shown.
 	for _, r := range c.dashRows() {
@@ -458,8 +458,8 @@ func TestDashPreviewTabs(t *testing.T) {
 	}
 	c.dash.tab = tabDiff
 	c.dashKey("enter")
-	if c.enterTab != tabDiff {
-		t.Errorf("enter on an imported PR: enterTab = %v, want diff", c.enterTab)
+	if c.want.tab != tabDiff {
+		t.Errorf("enter on an imported PR: enterTab = %v, want diff", c.want.tab)
 	}
 	// Preview hidden: the review opens on its overview.
 	c = filterModel(t, reposOpts())
@@ -471,8 +471,8 @@ func TestDashPreviewTabs(t *testing.T) {
 	c.dash.tab = tabDiff
 	rpress(c, "p")
 	c.dashKey("enter")
-	if c.dashPreviewOn() || c.enterTab != tabOverview {
-		t.Errorf("preview off: enterTab = %v", c.enterTab)
+	if c.dashPreviewOn() || c.want.tab != tabOverview {
+		t.Errorf("preview off: enterTab = %v", c.want.tab)
 	}
 }
 

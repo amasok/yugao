@@ -432,8 +432,8 @@ func (c *CrossModel) moveDue() tea.Cmd {
 	}
 	if in := c.inner; in != nil && in != c.here && in.moveOut {
 		in.moveOut = false
-		cl, closing := in.opt.Cleanup, c.innerClose
-		c.innerClose = nil // (after the cleanup: its store is the screen's)
+		cl, closing := in.opt.Cleanup, c.into.close
+		c.into.close = nil // (after the cleanup: its store is the screen's)
 		cmd := c.leave()
 		ctx, gone := c.ctx, tCleanMovedDash.In(c.lang)
 		return tea.Batch(cmd, c.track(func() tea.Msg {

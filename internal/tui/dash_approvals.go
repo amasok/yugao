@@ -478,13 +478,13 @@ func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
 	sel := c.dash.sel[c.dash.sec]
 	// Set before entering: the repository opened in is entered at once (enterHere →
 	// openAt takes it); another is opened by a command, and openAt takes it then.
-	c.enterAsk = true
+	c.want.ask = true
 	cmd := c.dashEnterOn(r, tabOverview)
 	c.dash.sel[c.dash.sec] = sel
 	if cmd == nil {
 		// Nothing opened (refused, or a confirmation asked): the next change opened does
 		// not get the screen.
-		c.enterAsk = false
+		c.want.ask = false
 	}
 	return cmd
 }

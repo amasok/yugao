@@ -318,8 +318,8 @@ func TestAttackRegisterFailureStopsTheQueue(t *testing.T) {
 	if len(ran) != 1 {
 		t.Fatalf("ran %v: a failure did not stop the rest", ran)
 	}
-	if len(f.written) != 1 || !c.isErr || c.ghReg != nil || c.opening != "" {
-		t.Fatalf("written %v isErr %v ghReg %v opening %q status %q", f.written, c.isErr, c.ghReg, c.opening, c.status)
+	if len(f.written) != 1 || !c.isErr || c.ghReg != nil || c.way.line != "" {
+		t.Fatalf("written %v isErr %v ghReg %v opening %q status %q", f.written, c.isErr, c.ghReg, c.way.line, c.status)
 	}
 }
 

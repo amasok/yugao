@@ -34,38 +34,46 @@ var (
 	tDashPrevSpec     = i18n.New("openspec の変更は開いて探します", "the openspec change is looked for when opened")
 )
 
-// openAt opens change id on screen in, on the tab the dashboard's enter asked for
-// (c.enterTab, taken).
+// openWant is what a key on the dashboard, or a place given, asked of the change it opens. It
+// is set just before the change's repository is gone into, and put down as a whole when the
+// change is opened (openAt), when the repository could not be (entered), and at the next key
+// on the dashboard (dashKey). When nothing was gone into, whoever asked takes back ask, then
+// and home at once; tab is set anew by each (dashEnterOn), and band read with then only.
+type openWant struct {
+	tab tabKind // the tab to open it on
+	ask bool    // the screen of asking the agent on top (@, ask_agent.go)
+	// then is run once its overview is read (nil: nothing; dash_results.go).
+	then func(*Model) tea.Cmd
+	// Of the list then opens, and nothing without then (dashSendFrom): the band that says it
+	// was asked for from outside ("" none), and whether leaving it comes back to the dashboard.
+	band string
+	home bool
+}
+
+// openAt opens change id on screen in, as the dashboard's key asked for (c.want, taken).
 func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	cmd := in.open(id)
-	k := c.enterTab
-	c.enterTab = tabOverview
-	ask := c.enterAsk
-	c.enterAsk = false
+	want := c.want
+	c.want = openWant{}
 	// What the dashboard's row asked for once the change is read (a result's thread, S:
 	// dash_results.go); none, a former one left is dropped (an enter of its own).
-	in.afterOv, in.afterOvID = c.enterThen, id
-	if c.enterThen == nil {
+	in.afterOv, in.afterOvID = want.then, id
+	if want.then == nil {
 		in.afterOvID = ""
+		want.band, want.home = "", false
 	}
-	band := ""
-	if c.enterThen != nil {
-		band = c.enterBand
-	}
-	home := c.enterHome && c.enterThen != nil
-	c.enterThen, c.enterBand, c.enterHome = nil, "", false
-	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
-		cmd = tea.Batch(cmd, t.switchTo(in, k))
+	if t, ok := in.top().(*tabsView); ok && want.tab != tabOverview {
+		cmd = tea.Batch(cmd, t.switchTo(in, want.tab))
 	}
 	in.afterAt = in.askedHere()
-	in.afterAt.typed, in.afterAt.home = c.pressed != c.enterPressed, home
+	in.afterAt.typed, in.afterAt.home = c.pressed != c.enterPressed, want.home
 	in.outside = nil
-	if band != "" {
+	if want.band != "" {
 		// (dashSendFrom: what to send)
-		in.afterAt.due, in.afterAt.kind = band, reflect.TypeFor[*sendView]()
+		in.afterAt.due, in.afterAt.kind = want.band, reflect.TypeFor[*sendView]()
 		in.outside = in.afterAt
 	}
-	if ask {
+	if want.ask {
 		// @ on the dashboard's row (design-dashboard.md 1 章): the screen of asking the
 		// agent, on top of the change's.
 		cmd = tea.Batch(cmd, in.openAsk(""))

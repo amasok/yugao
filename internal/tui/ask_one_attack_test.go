@@ -304,7 +304,7 @@ func TestDashAskBeforeThePR(t *testing.T) {
 	if s := crossScreen(c); v.kind != review.RequestAsk || !strings.Contains(s, "PR の前") {
 		t.Errorf("kind %q:\n%s", v.kind, s)
 	}
-	if c.enterAsk {
+	if c.want.ask {
 		t.Error("the ask is left for the next change opened")
 	}
 }
@@ -321,8 +321,8 @@ func TestDashAskRowsRefused(t *testing.T) {
 		"mine PR not imported": {Section: readmodel.DashMine, Kind: readmodel.DashMinePR, Number: 3},
 	} {
 		c.status = ""
-		if cmd := c.dashAsk(r); cmd != nil || c.enterAsk || c.status == "" {
-			t.Errorf("%s: cmd %v, enterAsk %v, status %q", name, cmd != nil, c.enterAsk, c.status)
+		if cmd := c.dashAsk(r); cmd != nil || c.want.ask || c.status == "" {
+			t.Errorf("%s: cmd %v, enterAsk %v, status %q", name, cmd != nil, c.want.ask, c.status)
 		}
 	}
 }

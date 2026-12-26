@@ -409,8 +409,8 @@ func TestInnerLeavesTheWorktree(t *testing.T) {
 	h := newHere(t, true)
 	c, cl := h.c, &fakeCleaner{}
 	in := New(context.Background(), Options{Query: h.q, Review: noWrites{}, Cleanup: cl, Poll: -1, SyncPoll: -1})
-	c.inner, c.innerCancel, c.innerClose = in, func() {}, func() error { cl.note("closed"); return nil }
-	c.leaving = true // asked to go back meanwhile
+	c.inner, c.into.cancel, c.into.close = in, func() {}, func() error { cl.note("closed"); return nil }
+	c.into.leaving = true // asked to go back meanwhile
 	cl.results = []readmodel.CleanupResult{cleanedResult()}
 	_, cmd := giveInner(c, cleanedMsg{res: readmodel.CleanupResult{Move: true, Left: true}})
 	if c.inner != nil || c.after.moving {

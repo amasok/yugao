@@ -95,8 +95,8 @@ func TestDashEnterAttackStateConfirmations(t *testing.T) {
 		c := stateDash(t, opt)
 		toDashRepo(t, c, tc.name)
 		press2(c, "enter")
-		if c.page != pageDash || c.inner != nil || c.opening != "" {
-			t.Errorf("%s: page %v inner %v opening %q", tc.name, c.page, c.inner != nil, c.opening)
+		if c.page != pageDash || c.inner != nil || c.way.line != "" {
+			t.Errorf("%s: page %v inner %v opening %q", tc.name, c.page, c.inner != nil, c.way.line)
 		}
 		if !strings.Contains(c.status, tc.want) || !c.isErr {
 			t.Errorf("%s: status %q (err %v), want %q", tc.name, c.status, c.isErr, tc.want)
@@ -109,8 +109,8 @@ func TestDashEnterAttackStateConfirmations(t *testing.T) {
 	if cmd == nil {
 		t.Errorf("older: nothing was started (status %q)", c.status)
 	}
-	if c.page != pageDash || c.inner != nil || c.opening != "" {
-		t.Errorf("older: page %v inner %v opening %q", c.page, c.inner != nil, c.opening)
+	if c.page != pageDash || c.inner != nil || c.way.line != "" {
+		t.Errorf("older: page %v inner %v opening %q", c.page, c.inner != nil, c.way.line)
 	}
 }
 
@@ -134,8 +134,8 @@ func TestDashEnterAttackNoDataAndMissingAsk(t *testing.T) {
 		if c.confirm == nil && c.status == "" {
 			t.Errorf("%s: nothing was asked or said", name)
 		}
-		if c.inner != nil || c.opening != "" {
-			t.Errorf("%s: went in (opening %q)", name, c.opening)
+		if c.inner != nil || c.way.line != "" {
+			t.Errorf("%s: went in (opening %q)", name, c.way.line)
 		}
 		// esc answers no: still on the dashboard.
 		press2(c, "esc")

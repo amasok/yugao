@@ -226,7 +226,7 @@ func TestRemoteFromInside(t *testing.T) {
 	c, log, _ := remoteModel(t, nil)
 	cancelled := false
 	c.inner = New(context.Background(), Options{})
-	c.innerCancel = func() { cancelled = true }
+	c.into.cancel = func() { cancelled = true }
 	c.gen++
 	// (the commands are not run: the view here has no registration to read again)
 	reply := make(chan remoteReply, 1)
@@ -353,9 +353,9 @@ func TestRemoteTypingFields(t *testing.T) {
 		"ghReg":     func(c *CrossModel) { c.ghReg = &ghRegState{} },
 		"pick":      func(c *CrossModel) { c.pick = &regPickState{} },
 		"filtering": func(c *CrossModel) { c.filtering = true },
-		"opening":   func(c *CrossModel) { c.opening = "api" },
-		"waitIn":    func(c *CrossModel) { c.waitIn = &enterReq{} },
-		"leaving":   func(c *CrossModel) { c.leaving = true },
+		"opening":   func(c *CrossModel) { c.way.line = "api" },
+		"waitIn":    func(c *CrossModel) { c.way.wait = &enterReq{} },
+		"leaving":   func(c *CrossModel) { c.into.leaving = true },
 		"editor":    func(c *CrossModel) { c.editorOpen = true },
 		"dash /":    func(c *CrossModel) { c.dash.typing = true },
 		"dash f":    func(c *CrossModel) { c.dash.pick = &dashPick{} },

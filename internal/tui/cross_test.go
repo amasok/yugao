@@ -362,8 +362,8 @@ func TestCrossEscWaitsForAWrite(t *testing.T) {
 	release := make(chan struct{})
 	write := c.inner.write("書きました", func(context.Context) error { <-release; return nil }, nil)
 	crossPress(c, "esc")
-	if c.inner == nil || !c.leaving {
-		t.Fatalf("esc went back with a write running (inner %v, leaving %v)", c.inner != nil, c.leaving)
+	if c.inner == nil || !c.into.leaving {
+		t.Fatalf("esc went back with a write running (inner %v, leaving %v)", c.inner != nil, c.into.leaving)
 	}
 	if !strings.Contains(crossScreen(c), "書き込みが終わるのを待っています") {
 		t.Errorf("no word about waiting:\n%s", crossScreen(c))

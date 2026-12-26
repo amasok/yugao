@@ -655,7 +655,7 @@ func (c *CrossModel) startFetch(gets []app.RepoGet, follow *fetchFollow) tea.Cmd
 
 func (c *CrossModel) runNextGet() tea.Cmd {
 	g := c.fetch.q[0]
-	c.opening = tGetRunning.F(c.lang, termsafe.Visible(g.GitHub))
+	c.way.line = tGetRunning.F(c.lang, termsafe.Visible(g.GitHub))
 	return c.opt.RunGet(c.ctx, g, func(ran bool, err error) tea.Msg { return getRanMsg{g: g, ran: ran, err: err} })
 }
 
@@ -699,7 +699,7 @@ func (c *CrossModel) gotFetched(msg fetchedMsg) tea.Cmd {
 // endFetch ends the fetch (err: why it stopped), leaves the registration screen and reads
 // everything again.
 func (c *CrossModel) endFetch(err error) tea.Cmd {
-	c.opening = ""
+	c.way.line = ""
 	done := c.fetch.done
 	c.fetch = fetchRun{}
 	c.closeRegister()

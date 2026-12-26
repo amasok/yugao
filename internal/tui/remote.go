@@ -628,7 +628,7 @@ func (c *CrossModel) typing() bool {
 func (c *CrossModel) asking() bool { return c.unfinished() || c.onTheWay() }
 
 // onTheWay reports whether the view is going into a repository's screen or out of it.
-func (c *CrossModel) onTheWay() bool { return c.opening != "" || c.waitIn != nil || c.leaving }
+func (c *CrossModel) onTheWay() bool { return c.way.on() || c.into.leaving }
 
 // unfinished reports whether something the user has to close is open on the view: an
 // input, a question or a choice.

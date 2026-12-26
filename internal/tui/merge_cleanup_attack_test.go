@@ -43,7 +43,7 @@ func TestAttackHereStaysWhileInnerAsks(t *testing.T) {
 	c.here.opt.Cleanup = &fakeCleaner{}
 	c.here.moveOut = true
 	in := New(context.Background(), Options{Query: h.q, Review: noWrites{}, Poll: -1, SyncPoll: -1})
-	c.inner, c.innerCancel = in, func() {}
+	c.inner, c.into.cancel = in, func() {}
 	in.confirm = &confirmState{text: "?"}
 	if cmd := c.moveDue(); cmd != nil || c.after.moving {
 		t.Fatal("left while the screen gone into asked")

@@ -205,12 +205,12 @@ func TestHereAttackSendErrorShowsAndClears(t *testing.T) {
 	if s := c.render(); !strings.Contains(s, "503") {
 		t.Fatalf("the error is not shown:\n%s", s)
 	}
-	if !c.hereNoteErr {
+	if !c.hereNote.isErr {
 		t.Error("shown as a notice, not as an error")
 	}
 	press2(c, "j")
-	if c.hereNote != "" || strings.Contains(c.render(), "503") {
-		t.Errorf("not cleared by a key: %q", c.hereNote)
+	if c.hereNote.text != "" || strings.Contains(c.render(), "503") {
+		t.Errorf("not cleared by a key: %q", c.hereNote.text)
 	}
 }
 

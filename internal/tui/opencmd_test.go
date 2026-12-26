@@ -35,7 +35,7 @@ func openTheirs(t *testing.T, w int, scope string, oc *OpenCommand) (*CrossModel
 	c.width, c.height = w, 40
 	m := theirsModel(w, 40, "説明", sentThreads()...)
 	m.opt.Scope, m.opt.OpenCommand = scope, oc
-	c.inner, c.innerCancel = m, func() {}
+	c.inner, c.into.cancel = m, func() {}
 	return c, m
 }
 

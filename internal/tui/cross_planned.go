@@ -264,7 +264,7 @@ func (c *CrossModel) readPlanned() tea.Cmd {
 		c.planned = nil
 		return nil
 	}
-	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Cross == nil {
+	if c.inner != nil || c.way.on() || c.opt.Cross == nil {
 		return nil
 	}
 	if c.planBusy {

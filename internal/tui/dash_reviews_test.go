@@ -373,8 +373,8 @@ func TestDashReviewsSend(t *testing.T) {
 		if cmd == nil {
 			t.Fatalf("%s %s did nothing: %q", tc.sec, tc.key, c.status)
 		}
-		if msg, ok := enteredOf(cmd()); !ok || msg.req.change != tc.change || c.enterThen == nil || !c.enterHome {
-			t.Errorf("%s %s = %#v (then %v, home %v)", tc.sec, tc.key, msg.req, c.enterThen != nil, c.enterHome)
+		if msg, ok := enteredOf(cmd()); !ok || msg.req.change != tc.change || c.want.then == nil || !c.want.home {
+			t.Errorf("%s %s = %#v (then %v, home %v)", tc.sec, tc.key, msg.req, c.want.then != nil, c.want.home)
 		}
 	}
 }
