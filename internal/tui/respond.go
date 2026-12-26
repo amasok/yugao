@@ -150,6 +150,9 @@ func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 	case "update_pr":
 		return tOpEdit.In(l)
 	case "publish_stack":
+		if o.Layers == 1 {
+			return tToSendPublish.In(l)
+		}
 		return tOpPublishStack.In(l)
 	}
 	return o.Kind

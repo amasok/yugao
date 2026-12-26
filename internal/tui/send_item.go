@@ -662,7 +662,11 @@ func (v *sendView) itemHead(m *Model, r readmodel.SendRow, w int, full bool) []s
 		if len(v.parts) > 1 {
 			of += v.partName() + " "
 		}
-		out = append(out, stHeader.Render(cut(" "+sendKindWord(r.Kind).In(l)+of+v.what(m, r), w)))
+		what := v.what(m, r)
+		if r.Kind == readmodel.SendRowStack {
+			what = v.stackHead(l, r)
+		}
+		out = append(out, stHeader.Render(cut(" "+sendKindWord(r.Kind).In(l)+of+what, w)))
 	}
 	if by := v.wrote(m, r); by != "" {
 		out = append(out, cut(" "+by, w))
@@ -679,7 +683,7 @@ func (v *sendView) itemHead(m *Model, r readmodel.SendRow, w int, full bool) []s
 	if r.Why != nil && (r.Op == nil || !errors.Is(r.Why, app.ErrOnlyLeft)) {
 		out = append(out, warnLines(hang(" "+readmodel.MessageText(l, r.Why).String(), w))...)
 	}
-	if r.Op != nil {
+	if r.Op != nil && r.Kind != readmodel.SendRowStack { // (stackBody has it whole)
 		out = append(out, opWhyLines(l, *r.Op, w)...)
 	}
 	return out
@@ -713,6 +717,8 @@ func (v *sendView) body(m *Model, r readmodel.SendRow, w int, full bool) rowText
 		return v.publishBody(m, r, w)
 	case r.Kind == readmodel.SendRowLink && v.list.Link != nil:
 		return v.linkBody(m, r, w)
+	case r.Kind == readmodel.SendRowStack:
+		return v.stackBody(r, l, w)
 	case r.Kind == readmodel.SendRowReview && v.list.Review != nil:
 		return v.reviewBody(m, r, w)
 	case r.Kind == readmodel.SendRowLine && v.list.Review != nil:
@@ -923,6 +929,8 @@ func (iv *sendItemView) title(m *Model) string {
 			}
 			what += "   " + tToSendPushFiles.F(l, shortOID(pv.from), shortOID(pv.to), len(d.Files), add, del)
 		}
+	case r.Kind == readmodel.SendRowStack:
+		what += " " + v.stackWhat(l, *r)
 	case r.Kind != readmodel.SendRowEdit:
 		what += " " + oneLine(r.Name)
 	}

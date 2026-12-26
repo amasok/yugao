@@ -33,6 +33,7 @@ type fakeSend struct {
 	calls    []string // mark <item>, approve <keys>, stop <op>, send
 	approved []app.SendSelection
 	appErr   error
+	stackErr error // of RetryStack
 	// onApprove changes the list once approved (nil: all is sent).
 	onApprove func(l *readmodel.SendList)
 	progress  []readmodel.SendProgress // what SendProgress gives, one after the other, the last kept
@@ -182,6 +183,9 @@ func pickedOf(sel app.SendSelection) []string {
 			if pv.TaskOff {
 				what += " no-task"
 			}
+			if pv.Stack != nil {
+				what += fmt.Sprintf(" stack %d", pv.Stack.AddTo)
+			}
 			out = append(out, what)
 			for _, x := range pv.Reviewers {
 				if x.Selected {
@@ -266,6 +270,13 @@ func (f *fakeSend) StopSending(_ context.Context, by actor.Actor, _, op string) 
 		}
 	}
 	return 1, nil
+}
+
+func (f *fakeSend) RetryStack(_ context.Context, by actor.Actor, _, op string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, fmt.Sprintf("retry stack %s %s", by, op))
+	return f.stackErr
 }
 
 func (f *fakeSend) PushDiff(_ context.Context, by actor.Actor, _, from, to string) (readmodel.Diff, error) {
