@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -141,6 +142,26 @@ func TestCrossWebEvictsTheOldestUnpinned(t *testing.T) {
 	}
 	if !r.Closed() {
 		t.Error("the oldest unpinned was not let go")
+	}
+}
+
+// The settings' folder inside a repository registered in folders.toml, the registration
+// while there is no repos.toml: `yugao web` is not started (#128).
+func TestCrossWebRefusesKeysInARepositoryOfFoldersToml(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	mkRepo(t, filepath.Join(base, "repo"))
+	setVar(t, "XDG_CONFIG_HOME", filepath.Join(base, "repo", "conf"))
+	webKeyReady(t)
+	body := fmt.Sprintf("[[folder]]\npath = %q\n[[folder.repo]]\nname = \"repo\"\n", base)
+	if err := os.WriteFile(filepath.Join(xdg.ConfigDir(tenv(t)), workspace.FoldersFile), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckCrossWeb(ctx, WithEnv(tenv(t))); !errors.Is(err, ErrKeyInRegistered) {
+		t.Errorf("check = %v", err)
+	}
+	if _, err := OpenCrossWeb(ctx, WithEnv(tenv(t))); !errors.Is(err, ErrKeyInRegistered) {
+		t.Errorf("open = %v", err)
 	}
 }
 

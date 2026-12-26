@@ -261,7 +261,7 @@ func (c *CrossWeb) keyOutsideRegistry() error {
 	if err != nil {
 		return err
 	}
-	if insideRepos(c.guarded(), es.Repos) {
+	if es.Unmovable.Inside || insideRepos(c.guarded(), es.Repos) {
 		return ErrKeyInRegistered
 	}
 	return nil
