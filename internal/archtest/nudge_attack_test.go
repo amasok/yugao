@@ -14,19 +14,21 @@ import (
 
 // nudgeNames are the names that reach an agent's terminal (#433, openspec/changes/agent-nudge
 // design.md 9 章): what puts a line there, what keeps where, and what makes them.
-var nudgeNames = []string{"NudgeDesk", "NewNudgeDesk", "NudgeDeskOptions", "AgentPanes", "NudgeTargets", "NewAgentTargets", "AgentTargets", "NudgeAlone", "herdrPanes"}
+var nudgeNames = []string{"NudgeDesk", "NewNudgeDesk", "NudgeDeskOptions", "AgentPanes", "NudgeTargets", "NewAgentTargets", "AgentTargets", "NudgeAlone", "herdrPanes", "rexPanes"}
 
 // nudgeAllowed are the files (or folders, ending in /) that may name them, or import
-// internal/herdr: the TUI and what makes it.
-var nudgeAllowed = []string{"internal/app/nudge", "internal/approvalkey/agenttargets.go", "internal/herdr/", "internal/tui/", "internal/wire/agent_notify", "internal/wire/agent_places.go", "internal/wire/wire.go", "cmd/yugao/tui"}
+// internal/herdr or internal/rex: the TUI and what makes it.
+var nudgeAllowed = []string{"internal/app/nudge", "internal/approvalkey/agenttargets.go", "internal/herdr/", "internal/rex/", "internal/tui/", "internal/wire/agent_notify", "internal/wire/agent_places.go", "internal/wire/wire.go", "cmd/yugao/tui"}
 
 // nudgeUses are the breaks in the file rel: a name of nudgeNames, or an import of
-// internal/herdr anywhere but in internal/wire's agent_notify files.
+// internal/herdr or internal/rex anywhere but in internal/wire's agent_notify files.
 func nudgeUses(fset *token.FileSet, f *ast.File, rel string) []string {
 	var bad []string
 	for _, imp := range f.Imports {
-		if p, _ := strconv.Unquote(imp.Path.Value); p == modulePath+"/internal/herdr" && !strings.HasPrefix(rel, "internal/wire/agent_notify") {
-			bad = append(bad, rel+" imports internal/herdr")
+		p, _ := strconv.Unquote(imp.Path.Value)
+		p, _ = strings.CutPrefix(p, modulePath+"/")
+		if (p == "internal/herdr" || p == "internal/rex") && !strings.HasPrefix(rel, "internal/wire/agent_notify") {
+			bad = append(bad, rel+" imports "+p)
 		}
 	}
 	if slices.ContainsFunc(nudgeAllowed, func(a string) bool { return strings.HasPrefix(rel, a) }) {
@@ -84,12 +86,12 @@ func TestAttackNudgeIsTheTUIsAlone(t *testing.T) {
 
 func TestNudgeUses(t *testing.T) {
 	const src = `package p
-import ("` + modulePath + `/internal/herdr"; "` + modulePath + `/internal/app"; "` + modulePath + `/internal/wire")
+import ("` + modulePath + `/internal/herdr"; "` + modulePath + `/internal/rex"; "` + modulePath + `/internal/app"; "` + modulePath + `/internal/wire")
 type T struct { d *app.NudgeDesk }
-func f() { wire.NudgeDesk(nil, "", c); _ = herdr.New }`
+func f() { wire.NudgeDesk(nil, "", c); _ = herdr.New; _ = rex.New }`
 	for rel, want := range map[string]int{
-		"internal/mcpserver/x.go": 3, "internal/cli/x.go": 3, "internal/webui/x.go": 3, "internal/chromehost/x.go": 3, "internal/tuiopen/x.go": 3,
-		"cmd/yugao/mcp.go": 3, "cmd/yugao/tui_nudge.go": 1, "internal/tui/x.go": 1, "internal/wire/mcp_repos.go": 3, "internal/wire/agent_notify.go": 0,
+		"internal/mcpserver/x.go": 4, "internal/cli/x.go": 4, "internal/webui/x.go": 4, "internal/chromehost/x.go": 4, "internal/tuiopen/x.go": 4,
+		"cmd/yugao/mcp.go": 4, "cmd/yugao/tui_nudge.go": 2, "internal/tui/x.go": 2, "internal/wire/mcp_repos.go": 4, "internal/wire/agent_notify.go": 0,
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, "x.go", src, 0)

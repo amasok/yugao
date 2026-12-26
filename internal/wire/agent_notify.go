@@ -19,8 +19,7 @@ import (
 // NudgeDesk is what puts the line in an agent's terminal for a TUI started in dir, as cfg's
 // [agent] notify and terminal say (#433, openspec/changes/agent-nudge design.md 1 章): nil
 // when notify is "wait", or is not used. refused is a whole line to show, "" for none: why
-// the setting is not used, or that the terminal it names cannot be yet (the desk is then
-// one with no terminal).
+// the setting is not used.
 //
 // The setting is used only on the conditions of [open] command (OpenCommand): from a
 // config.toml that is the user's, no one else can write, and whose way passes no repository.
@@ -70,7 +69,10 @@ func NudgeDesk(ctx context.Context, dir string, cfg settings.Config, opts ...Opt
 	case at.missing != "":
 		d.Missing = at.missing
 	case at.kind == settings.TerminalRex:
-		d.Missing, refused = app.NudgeNoTerminal, tNotifyNoRex.In(l)
+		d.Kind = at.kind
+		r := rexPanesOf(o.env, o.home, at)
+		d.Panes = r
+		d.Self = app.NudgeSelf{Inside: at.inside, Pane: r.self, Group: ownGroup()}
 	default:
 		d.Kind = at.kind
 		d.Panes = herdrPanes{c: herdr.New(o.env, o.home), socket: at.socket}
@@ -89,7 +91,8 @@ func (s *Services) NudgeRepo() string { return s.common.String() }
 type terminalAt struct {
 	kind    string       // settings.TerminalHerdr or TerminalRex
 	inside  bool         // yugao runs in it
-	socket  string       // herdr's server yugao runs in ("" outside, or not of its form)
+	socket  string       // the server yugao runs in ("" outside herdr, or not of its form)
+	far     bool         // rex's server is not on this computer
 	missing app.NudgeWhy // why there is none ("" when there is)
 }
 
@@ -111,7 +114,10 @@ func terminalOf(e env.Env, set string) terminalAt {
 		}
 	}
 	at := terminalAt{kind: kind, inside: kind == settings.TerminalHerdr && inHerdr || kind == settings.TerminalRex && inRex}
-	if s := env.Get(e, "HERDR_SOCKET_PATH"); kind == settings.TerminalHerdr && inHerdr && herdr.ValidSocket(s) {
+	if kind == settings.TerminalRex {
+		// (a block's id is no other's, on any server: without REX_SERVER it is only not found)
+		_, at.socket, at.far = rexSelf(e)
+	} else if s := env.Get(e, "HERDR_SOCKET_PATH"); kind == settings.TerminalHerdr && inHerdr && herdr.ValidSocket(s) {
 		at.socket = s
 	} else if kind == settings.TerminalHerdr {
 		at.inside = false // (which server it is in is not known: the user chooses)

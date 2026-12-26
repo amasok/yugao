@@ -48,7 +48,7 @@ const (
 // record of an earlier yugao, which did not tell).
 //
 // Pane and Socket are the terminal the agent said it runs in (HERDR_PANE_ID and
-// HERDR_SOCKET_PATH, both or neither; #433, openspec/changes/agent-nudge design-agents.md
+// HERDR_SOCKET_PATH, or rex's REX_BLOCK and REX_SERVER, both or neither; #433, openspec/changes/agent-nudge design-agents.md
 // 1.3): the agent's word, so only a mark of the screens. Got is when a wait of the same key
 // last gave the agent something (zero: never, or not known); Mark keeps it.
 type WatchRecord struct {

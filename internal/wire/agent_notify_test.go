@@ -254,7 +254,7 @@ func TestNudgeDeskSetting(t *testing.T) {
 		"[agent]\nnotify = \"wait\"\n":  {},
 		"[agent]\nterminal = \"rex\"\n": {},
 		"[agent]\nnotify = \"paste\"\n": {desk: true},
-		"[agent]\nnotify = \"submit\"\nterminal = \"rex\"\n": {desk: true, refused: "rex はまだ使えません"},
+		"[agent]\nnotify = \"submit\"\nterminal = \"rex\"\n": {desk: true},
 	} {
 		writeConfig(t, body)
 		if d, refused := deskOf(t, api); (d != nil) != want.desk || refused != want.refused {
@@ -324,6 +324,9 @@ func TestTerminalOf(t *testing.T) {
 		{both, "rex", terminalAt{kind: "rex", inside: true}},
 		{nil, "herdr", terminalAt{kind: "herdr"}},
 		{rex, "herdr", terminalAt{kind: "herdr"}},
+		{map[string]string{"REX_BLOCK": "b", "REX_SERVER": "unix:///a%20b/s.sock"}, "", terminalAt{kind: "rex", inside: true, socket: "/a b/s.sock"}},
+		{map[string]string{"REX_SERVER": "ssh://devbox"}, "rex", terminalAt{kind: "rex", far: true}},
+		{map[string]string{"REX_SERVER": "devbox"}, "rex", terminalAt{kind: "rex", far: true}},
 		// A server that is not said, or not of its form: the user chooses.
 		{map[string]string{"HERDR_ENV": "1"}, "", terminalAt{kind: "herdr"}},
 		{map[string]string{"HERDR_ENV": "1", "HERDR_SOCKET_PATH": "herdr.sock"}, "", terminalAt{kind: "herdr"}},

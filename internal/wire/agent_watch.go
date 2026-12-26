@@ -31,6 +31,10 @@ func watchLogOf(o options, in []approvalkey.Inside) app.WatchLog {
 		return nil
 	}
 	pane, socket := approvalkey.WatchTerminal(env.Get(o.env, "HERDR_PANE_ID"), env.Get(o.env, "HERDR_SOCKET_PATH"))
+	if pane == "" {
+		block, at, _ := rexSelf(o.env)
+		pane, socket = approvalkey.WatchTerminal(block, at)
+	}
 	return agentWatchLog{a: approvalkey.NewAgentWatches(filepath.Join(state, approvalkey.AgentWatchFile), in), pane: pane, socket: socket}
 }
 
@@ -61,8 +65,8 @@ func storeScopeOf(common repopath.Common) func(context.Context) string {
 	}
 }
 
-// agentWatchLog makes approvalkey's record an app.WatchLog. pane and socket are the herdr
-// screen this process runs in, as its environment says (#433, openspec/changes/agent-nudge
+// agentWatchLog makes approvalkey's record an app.WatchLog. pane and socket are the herdr or
+// rex screen this process runs in, as its environment says (#433, openspec/changes/agent-nudge
 // design-agents.md 1.3; "" for none): written with its waits, only a mark on the screens.
 type agentWatchLog struct {
 	a            *approvalkey.AgentWatches
