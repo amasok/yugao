@@ -297,6 +297,8 @@ type opsState struct {
 	// own pull request (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.3): it is not published
 	// until the link is approved.
 	linkAwaiting bool
+	// left is what forRespond took out: what is left of a stack.
+	left []outbox.Op
 }
 
 func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {

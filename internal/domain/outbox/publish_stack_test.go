@@ -58,6 +58,7 @@ func TestUnaskedAndAgain(t *testing.T) {
 		if err := x.Retry(again); err != nil {
 			t.Fatal(err)
 		}
+		x.Result.Again = again
 		if err := end(&x); err != nil || x.State != Done || x.Result.Number != 3 || !x.Result.Again.Equal(again) || !x.ApprovedAt.Equal(o.ApprovedAt) {
 			t.Errorf("%s: %+v, %v", name, x.Result, err)
 		}

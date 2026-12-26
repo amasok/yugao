@@ -238,7 +238,6 @@ type respondLocal struct {
 func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m review.RepoMeta, s opsState, again bool,
 	read review.PRRead, gh remoteHead, hp *headPlan) (respondLocal, error) {
 	p.plan, c = hp, hp.on(c)
-	stuck := s.stuckGuide() // (F waits for what is left of a stack too)
 	s = s.forRespond()
 	var l respondLocal
 	if err := canRespond(c, s, again); err != nil {
@@ -293,8 +292,12 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 		}
 		if !ok {
 			// F refuses while held or failed operations are there: x first (#24).
-			if stuck != nil {
-				return l, &keyedError{ErrGitHubAhead, i18n.Errorf(tGitHubAheadStuck, stuck)}
+			g := s.stuckGuide()
+			if g == nil {
+				g = whyStackLeft(s.left, nil) // (F waits for that too)
+			}
+			if g != nil {
+				return l, &keyedError{ErrGitHubAhead, i18n.Errorf(tGitHubAheadStuck, g)}
 			}
 			return l, ErrGitHubAhead
 		}

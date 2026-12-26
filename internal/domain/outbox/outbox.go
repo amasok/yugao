@@ -374,8 +374,9 @@ type Result struct {
 	// (LayerMade): their heads reached GitHub, whatever became of the rest. Nothing is sent,
 	// or left out, by it.
 	Made int `json:"made,omitempty"`
-	// Again is when the user last had the operation, once failed, sent again (Retry). Only
-	// shown, with what was approved at that time: nothing is sent, or left out, by it.
+	// Again is when the y was that last sent what is left of a stack again (app.RetryStack):
+	// the approval's of what it approved too, if anything. It tells what the list shows, and
+	// stops, together: nothing is sent, or left out, by it.
 	Again time.Time `json:"again,omitzero"`
 }
 
@@ -714,7 +715,7 @@ func (o *Op) Retry(now time.Time) error {
 		return ErrNotFailed
 	}
 	o.State, o.Attempts = Pending, 0
-	o.Result.Message, o.Result.Again = "", now
+	o.Result.Message = ""
 	o.touch(now)
 	return nil
 }

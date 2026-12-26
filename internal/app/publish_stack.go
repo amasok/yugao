@@ -226,6 +226,7 @@ func (s opsState) forRespond() opsState {
 	out := opsStateOf(slices.DeleteFunc(slices.Clone(s.all), stackLeft))
 	out.blocking, out.artifacts, out.newest, out.byApprov = s.blocking, s.artifacts, s.newest, s.byApprov
 	out.counted, out.linkAwaiting = s.counted, s.linkAwaiting
+	out.left = slices.DeleteFunc(slices.Clone(s.all), func(o outbox.Op) bool { return !stackLeft(o) })
 	return out
 }
 
@@ -1268,6 +1269,7 @@ func (p *Publish) RetryStack(ctx context.Context, by actor.Actor, changeRef, op 
 		if err := o.Retry(now); err != nil {
 			return err
 		}
+		o.Result.Again = yNow(s, id, now)
 		return tx.UpdateOp(o)
 	})
 }

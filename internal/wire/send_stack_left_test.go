@@ -126,11 +126,61 @@ func TestSendProgressStackAgain(t *testing.T) {
 	if i < 0 {
 		t.Fatalf("ops = %+v", p.Ops)
 	}
-	if _, err := g.s.Publish.StopSending(ctx, user, g.ids[1], p.Ops[i].ID); err != nil {
-		t.Fatal(err)
+	waits := 0
+	for _, o := range p.Ops {
+		if o.State == "pending" {
+			waits++
+		}
+	}
+	if n, err := g.s.Publish.StopSending(ctx, user, g.ids[1], p.Ops[i].ID); err != nil || n != waits {
+		t.Fatalf("x: %d of %d, %v", n, waits, err)
 	}
 	if n := g.count(t, `SELECT count(*) FROM outbox WHERE state = 'pending'`); n != 0 {
 		t.Errorf("%d go still", n)
+	}
+}
+
+// The stack sent again by itself is a y of its own: an answer that failed before is of an
+// earlier one, and x on the stack leaves it.
+func TestSendProgressStackAgainAlone(t *testing.T) {
+	t.Parallel()
+	f := stackRefused(t)
+	f.fixOn(t, 2)
+	f.listOf(t, 2) // (GitHub knows the head)
+	pv, err := f.s.Publish.PrepareRespond(ctx, user, f.ids[1], false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.refusePush(t, "feat/y")
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
+		t.Fatal(err)
+	}
+	f.send(t)
+	op := stackRow(f.listOf(t, 2)).Op.ID
+	if err := f.s.Publish.RetryStack(ctx, user, f.ids[1], op); err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.s.Publish.SendProgress(ctx, user, f.ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := 0
+	for _, o := range p.Ops {
+		if o.State == "failed" {
+			failed++
+		}
+		if o.Earlier != (o.State == "failed") {
+			t.Errorf("op = %+v", o)
+		}
+	}
+	if failed == 0 {
+		t.Fatalf("no answer failed: %+v", p.Ops)
+	}
+	if n, err := f.s.Publish.StopSending(ctx, user, f.ids[1], op); err != nil || n != 1 {
+		t.Errorf("x: %d, %v", n, err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM outbox WHERE state = 'failed'`); n != failed {
+		t.Errorf("%d failed are left, not %d", n, failed)
 	}
 }
 
@@ -196,8 +246,15 @@ func TestStackLeftAndGitHubAhead(t *testing.T) {
 	if !errors.Is(err, app.ErrGitHubAhead) {
 		t.Fatalf("respond: %v", err)
 	}
-	if s := i18n.Message(i18n.Ja, err); !strings.Contains(s, "捨ててから F で取り込んでください") {
+	if s := i18n.Message(i18n.Ja, err); !strings.Contains(s, leftSays) {
 		t.Errorf("says %q", s)
+	}
+	l, err := f.s.Publish.SendList(ctx, user, f.ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := i18n.Message(i18n.Ja, l.Why); !errors.Is(l.Why, app.ErrGitHubAhead) || !strings.Contains(s, leftSays) {
+		t.Errorf("the list says %q", s)
 	}
 }
 
