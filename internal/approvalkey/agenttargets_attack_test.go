@@ -30,11 +30,11 @@ func TestAttackAgentTargetsOddPlaces(t *testing.T) {
 			if err := prepare(p); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := a.Target(changeID(1)); ok {
+			if _, ok, _ := a.Target(changeID(1)); ok {
 				t.Error("read a target")
 			}
 			err := a.Set(aTarget(1))
-			if _, ok := a.Target(changeID(1)); ok != (err == nil) {
+			if _, ok, _ := a.Target(changeID(1)); ok != (err == nil) {
 				t.Errorf("Set said %v, read back %v", err, ok)
 			}
 			if _, err := os.Lstat(filepath.Join(filepath.Dir(p), "elsewhere")); err == nil {
@@ -49,7 +49,7 @@ func TestAttackAgentTargetsOddPlaces(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := a.Target(changeID(1)); ok {
+	if _, ok, err := a.Target(changeID(1)); ok || err == nil {
 		t.Error("read from a folder others can write")
 	}
 	if err := a.Set(aTarget(2)); err == nil {

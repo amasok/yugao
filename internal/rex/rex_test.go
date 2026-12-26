@@ -42,6 +42,7 @@ func client(t *testing.T) (*Client, *fakeherdr.Fake, string) {
 	f := fakeherdr.NewRex(t)
 	vars := f.Env(testenv.Vars(t))
 	vars["REX_BLOCK"], vars["REX_SERVER"], vars["REX_CLIENT"], vars["REX_CONFIG"] = block2, "unix:///other.sock", "mac", "/conf/init.lua"
+	vars["GH_TOKEN"], vars["GITHUB_TOKEN"] = "not-for-rex", "not-for-rex"
 	f.Answer("whoami", whoami(address, instance))
 	return New(env.Map(vars), vars["HOME"]), f, vars["HOME"]
 }

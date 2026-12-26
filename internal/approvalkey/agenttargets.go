@@ -104,18 +104,24 @@ func NewAgentTargets(path string, in []Inside) *AgentTargets {
 	return &AgentTargets{path: k.path, inside: k.inside, uid: k.uid}
 }
 
-// All are the targets of the file, on Target's conditions.
-func (a *AgentTargets) All() []AgentTarget { return a.read() }
+// All are the targets of the file, none when it cannot be read.
+func (a *AgentTargets) All() []AgentTarget {
+	ts, _ := a.read()
+	return ts
+}
 
-// Target is the change's target; false when there is none, or the file is not to be trusted
-// or not of its form.
-func (a *AgentTargets) Target(change string) (AgentTarget, bool) {
-	ts := a.read()
+// Target is the change's target, false when there is none. An error: the file is there and
+// is not to be trusted or not of its form, so whether the user chose one is not known.
+func (a *AgentTargets) Target(change string) (AgentTarget, bool, error) {
+	ts, err := a.read()
+	if err != nil {
+		return AgentTarget{}, false, hidePath(err)
+	}
 	i := slices.IndexFunc(ts, func(t AgentTarget) bool { return t.Change == change })
 	if i < 0 {
-		return AgentTarget{}, false
+		return AgentTarget{}, false, nil
 	}
-	return ts[i], true
+	return ts[i], true, nil
 }
 
 // Set makes t its change's target, over the one before. The targets past MaxAgentTargets are
@@ -166,8 +172,9 @@ func (a *AgentTargets) change(fn func([]AgentTarget) ([]AgentTarget, bool)) (err
 		return err
 	}
 	defer unlock()
-	ts, changed := fn(a.read())
-	if !changed {
+	was, bad := a.read()
+	ts, changed := fn(was)
+	if !changed && bad == nil { // (one that cannot be read is written anew, forgetting too)
 		return nil
 	}
 	return a.write(ts)
@@ -202,11 +209,11 @@ func (a *AgentTargets) bytes() ([]byte, error) {
 }
 
 // read is the file's targets, those not of their form left out, one for each change; none
-// when the file is not there, inside a repository, a link, not the user's, writable by
-// others, too large or not of its form.
-func (a *AgentTargets) read() []AgentTarget {
+// when the file is not there. An error when it is inside a repository, a link, not the
+// user's, writable by others, too large or not of its form.
+func (a *AgentTargets) read() ([]AgentTarget, error) {
 	if (&Key{path: a.path, inside: a.inside, uid: a.uid}).checkPlace() != nil {
-		return nil
+		return nil, i18n.Errorf(tTargetsInRepo, shown(a.path))
 	}
 	b, err := a.bytes()
 	// A write puts another file in its place: read as none, the user's choice would give way
@@ -214,12 +221,17 @@ func (a *AgentTargets) read() []AgentTarget {
 	for n := 0; errors.Is(err, errTargetsSwapped) && n < maxTargetsAgain; n++ {
 		b, err = a.bytes()
 	}
-	if err != nil {
-		return nil
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case errors.Is(err, errTargetsLarge):
+		return nil, i18n.Errorf(tTargetsBroken)
+	case err != nil:
+		return nil, err
 	}
 	var d targetsDoc
 	if json.Unmarshal(b, &d) != nil || d.V != 1 {
-		return nil
+		return nil, i18n.Errorf(tTargetsBroken)
 	}
 	var out []AgentTarget
 	for _, l := range d.Targets {
@@ -232,7 +244,7 @@ func (a *AgentTargets) read() []AgentTarget {
 			break
 		}
 	}
-	return out
+	return out, nil
 }
 
 // write writes ts, the MaxAgentTargets newest (fewer when they would pass the file's bound),
