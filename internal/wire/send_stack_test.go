@@ -200,7 +200,7 @@ func TestSendListStackRows(t *testing.T) {
 			if _, err := f.s.Review.Refresh(ctx, user, f.ids[0]); err != nil {
 				t.Fatal(err)
 			}
-		}, row: true, why: "積み直してください (b)"},
+		}, row: true, why: "積み直してください (TUI の b)"},
 		"closed": {n: 2, set: func(t *testing.T, f *layersFixture) { t.Helper(); firstEnded(t, f, "CLOSED") }, warn: "#1 が閉じられています"},
 		"merged": {n: 2, set: func(t *testing.T, f *layersFixture) { t.Helper(); firstEnded(t, f, "MERGED") }, warn: "#1 は merge 済み"},
 	} {

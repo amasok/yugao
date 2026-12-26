@@ -47,8 +47,8 @@ var (
 	// (the browser's: the screen made again for the approval is compared with the one shown,
 	// and GitHub's error may be in other words each time)
 	tNoStackUnreadWeb = i18n.New("下の #%d の stack を GitHub から読めません", "the stack of #%d below could not be read from GitHub")
-	tNoStackOff       = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (b)",
-		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b)")
+	tNoStackOff       = i18n.New("このコミットが下の #%d の今の先頭の上に載っていません。stack に足すには、先に積み直してください (TUI の b)",
+		"these commits are not on the head of #%d below; to put them in its stack, stack them again first (b in the TUI)")
 
 	tWhyStackLeft = i18n.New("%s の GitHub の stack に入れる所が残っています。TUI のその変更の S で stack の行を送るか、x でやめてください",
 		"putting %s in its GitHub stack is left; send the row stack on that change's S in the TUI, or give it up with x, first")
@@ -807,7 +807,6 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 	if s.pay.Stack {
 		r = s.stack(ctx)
 		if r.Outcome != outbox.Sent {
-			s.res.StackLeft = true
 			r.Message = termsafe.String(tStackLeft.F(i18n.Default(), r.Message))
 			return r, nil
 		}

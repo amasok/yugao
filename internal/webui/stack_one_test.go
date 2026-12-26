@@ -231,6 +231,25 @@ func TestPublishOneInAGroup(t *testing.T) {
 	}
 }
 
+// GitHub is busy, or its answer was lost: the next send looks at it by itself, and the result
+// does not send the user to settle it.
+func TestPublishOneStackGoesOn(t *testing.T) {
+	t.Parallel()
+	f := oneWeb(t, true)
+	f.hub.Next(fakegithub.StackFault{Status: http.StatusBadGateway, Message: "bad gateway"})
+	_, r := f.approveOne()
+	if r.SentState != "stopped" || !strings.Contains(r.Message, "PR #2 は出しました") || strings.Contains(r.Message, "TUI") {
+		t.Errorf("result = %+v", r)
+	}
+	l, err := f.s.Publish.SendList(bg, actor.UserTUI, f.ids[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !l.Sending.Active || !slices.ContainsFunc(l.Sending.Ops, func(o readmodel.SendOp) bool { return o.Kind == readmodel.SendRowStack && o.State == "pending" }) {
+		t.Errorf("sending = %+v", l.Sending)
+	}
+}
+
 // Only the stack failed: the result says where it is decided, and approving another screen of
 // the change in the browser neither waits for it nor throws it away.
 func TestPublishOneStackLeft(t *testing.T) {
