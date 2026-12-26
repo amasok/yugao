@@ -36,7 +36,7 @@ func mineModel(opt CrossOptions) *CrossModel {
 	opt.Poll, opt.Auto, opt.PlannedPoll = -1, -1, -1
 	c := newCrossAll(context.Background(), opt)
 	c.width, c.height = 120, 40
-	c.regOK = true
+	c.reg.ok = true
 	c.reg.Repos = []app.RegisteredRepo{
 		{Name: "api", GitHub: "acme/api"},
 		{Name: "web", GitHub: "acme/web"},

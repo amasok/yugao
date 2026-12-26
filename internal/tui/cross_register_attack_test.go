@@ -536,7 +536,7 @@ func TestAttackRowLookLateAnswerDropped(t *testing.T) {
 func TestAttackNoReposOpensFolderTab(t *testing.T) {
 	t.Parallel()
 	c := newCrossAll(t.Context(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})
-	c.regOK = true
+	c.reg.ok = true
 	giveView(c, regRead{reg: app.Registration{Repos: []app.RegisteredRepo{
 		{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})
 	enterOnStatus(t, c)

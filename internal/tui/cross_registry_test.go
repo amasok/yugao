@@ -339,8 +339,8 @@ func TestCrossRegistryEnglish(t *testing.T) {
 
 	c.width, c.height = 120, 30
 	t.Cleanup(c.Close)
-	c.regOK = true
-	c.reg = app.Registration{
+	c.reg.ok = true
+	c.reg.Registration = app.Registration{
 		FromFolders: true,
 		Repos: []app.RegisteredRepo{
 			{Key: "acme/ghost", Name: "ghost", GitHub: "acme/ghost", Form: app.FormMissing},
@@ -395,8 +395,8 @@ func TestCrossRegistrySingleLineSanitizationAndLabelCache(t *testing.T) {
 
 	k1 := "/home/me/a\n/dup\t1"
 	k2 := "/home/me/b\n/dup\t2"
-	c.regOK = true
-	c.reg = app.Registration{
+	c.reg.ok = true
+	c.reg.Registration = app.Registration{
 		FromFolders: true,
 		Unmovable:   app.Unmovable{Unusable: "bad\nline\tentry"},
 		Repos: []app.RegisteredRepo{

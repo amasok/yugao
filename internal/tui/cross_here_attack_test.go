@@ -139,14 +139,14 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	}
 	_, cmd := c.Update(keyMsg("a")) // registered: the registration changes
 	runBounded(c, cmd)
-	if !c.hereReg {
+	if !c.reg.here {
 		t.Fatal("not registered")
 	}
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
-	giveView(c, regRead{reg: c.reg, hereReg: true})
+	giveView(c, regRead{reg: c.reg.Registration, hereReg: true})
 	c.toPage(pageRepos)
 	toRow(t, c, "R\x00")
 	for _, k := range []string{"enter", "esc"} {
@@ -228,12 +228,12 @@ func TestHereAttackRegisterFails(t *testing.T) {
 	if !c.isErr || !strings.Contains(c.status, "disk full") {
 		t.Errorf("status %q, err %v", c.status, c.isErr)
 	}
-	if c.hereReg || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+	if c.reg.here || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("registered after a failure:\n%s", c.render())
 	}
 	h.cross.failRegister = nil
 	press2(c, "a")
-	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+	if !c.reg.here || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("not registered by a second a:\n%s", c.render())
 	}
 }

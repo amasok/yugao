@@ -361,7 +361,7 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 	if agent {
 		s.by = termsafe.Clip(strings.TrimPrefix(msg.from, "mcp:"), remoteByMax)
 	}
-	if !s.Approvals && c.regOK && c.startKey(s) == "" {
+	if !s.Approvals && c.reg.ok && c.startKey(s) == "" {
 		answer("", remoteNotRegistered)
 		return nil
 	}

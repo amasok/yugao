@@ -209,7 +209,7 @@ func TestDashHereAttackRegisterOnce(t *testing.T) {
 	if len(adds) != 1 {
 		t.Errorf("registered %d times: %+v", len(adds), adds)
 	}
-	if !c.hereReg {
+	if !c.reg.here {
 		t.Errorf("not registered")
 	}
 }

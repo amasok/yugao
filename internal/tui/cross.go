@@ -234,11 +234,7 @@ type CrossModel struct {
 	watches []app.Watch // the agents' waits (watch.go)
 	// autoRequest is CrossOptions.AutoRequest as last read, with watches.
 	autoRequest bool
-	reg         app.Registration
-	regOK       bool
-	regErr      string
-	labels      map[string]string
-	labelsFor   []app.RegisteredRepo
+	reg         regState
 	repos       map[string]readmodel.CrossRepo // the last reading of each repository
 	stamps      map[string]string
 	queue       []string        // repositories to read
@@ -326,13 +322,10 @@ type CrossModel struct {
 	wtPick *wtPick
 	lastWT map[string]string
 	// The registration's GitHub tab and the fetch (cross_register.go).
-	ghReg       *ghRegState
-	places      *placePick
-	getAsk      *getPlan
-	getUnmov    error
-	fetchQ      []app.RepoGet
-	fetchFollow *fetchFollow
-	fetchDone   []string
+	ghReg  *ghRegState
+	places *placePick
+	getAsk *getPlan
+	fetch  fetchRun
 
 	// The repository's screen gone into.
 	inner       *Model
@@ -349,7 +342,6 @@ type CrossModel struct {
 	// behind screen 2, its notices shown on top of it (hereNote).
 	here        *Model
 	hereCancel  context.CancelFunc
-	hereReg     bool // opt.Here.Key is registered, as last read
 	hereNote    string
 	hereNoteErr bool
 
@@ -382,6 +374,20 @@ type CrossModel struct {
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
 	mu sync.Mutex
+}
+
+// regState is what the view knows of the registration, from the readings that came back while
+// no repository was gone into (regMsg).
+type regState struct {
+	// The registration, ok (it was read) and here (opt.Here.Key is in it) are of the last
+	// reading that worked, till the next that does; they are never cleared.
+	app.Registration
+	ok, here bool
+	err      string // why the last reading failed ("" it did not): till one works
+	// labels are the names shown, by registration key, as made for labelsFor: made again once
+	// Repos is no longer that (repoLabels).
+	labels    map[string]string
+	labelsFor []app.RegisteredRepo
 }
 
 // enterReq is a repository to go into: change's overview opened when it is not "".
@@ -888,13 +894,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return c, nil
 		}
 		if read.err != nil {
-			c.regErr = termsafe.ErrorText(read.err).String()
+			c.reg.err = termsafe.ErrorText(read.err).String()
 			return c, nil
 		}
 		// A repository registered (or removed) since: the others' pull requests are read
 		// again at once (#42), not at the next automatic reading.
 		var again tea.Cmd
-		if c.regOK && c.opt.Auto >= 0 && githubSet(c.reg) != githubSet(read.reg) {
+		if c.reg.ok && c.opt.Auto >= 0 && githubSet(c.reg.Registration) != githubSet(read.reg) {
 			again = c.readOthersAgain()
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
@@ -904,10 +910,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				goneDash[k] = c.repoLabel(k, "")
 			}
 		}
-		c.reg, c.regOK, c.regErr = read.reg, true, ""
-		c.hereReg = read.hereReg
-		c.labels = c.computeRepoLabels()
-		c.labelsFor = slices.Clone(c.reg.Repos)
+		c.reg.Registration, c.reg.ok, c.reg.err = read.reg, true, ""
+		c.reg.here = read.hereReg
+		c.reg.labels = c.computeRepoLabels()
+		c.reg.labelsFor = slices.Clone(c.reg.Repos)
 		keys := map[string]bool{}
 		for _, r := range read.reg.Repos {
 			keys[r.RepoKey()] = true
@@ -1143,7 +1149,7 @@ func (c *CrossModel) next() tea.Cmd {
 
 // watch reads again the repositories whose stores' stamps changed (design.md 8.3).
 func (c *CrossModel) watch() tea.Cmd {
-	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Stamp == nil || !c.regOK {
+	if c.inner != nil || c.waitIn != nil || c.opening != "" || c.opt.Stamp == nil || !c.reg.ok {
 		return nil
 	}
 	for _, r := range c.reg.Repos {

@@ -314,7 +314,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "a":
 		// The repository started in, not registered yet, is registered here as on its
 		// screen 2 (design-inrepo.md 4 章); the others are registered on R.
-		if c.opt.Here != nil && c.isHere(d.oneRepo()) && !c.hereReg {
+		if c.opt.Here != nil && c.isHere(d.oneRepo()) && !c.reg.here {
 			return c.registerHere()
 		}
 		c.setStatus(tDashUseR.In(c.lang))
@@ -771,7 +771,7 @@ func (c *CrossModel) renderDash() string {
 		}
 		switch {
 		case len(rows) > 0:
-		case c.regOK && len(c.reg.Repos) == 0:
+		case c.reg.ok && len(c.reg.Repos) == 0:
 			left = append(left, stDim.Render(tDashNoRepos.In(c.lang)))
 		case laneEmpty != "":
 			left = append(left, stDim.Render(cut(laneEmpty, lw)))

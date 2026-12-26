@@ -20,7 +20,7 @@ func backModel(t *testing.T) *CrossModel {
 	t.Helper()
 	c := NewCross(context.Background(), CrossOptions{})
 	c.width, c.height = 80, 24
-	c.regOK = true
+	c.reg.ok = true
 	c.reg.Repos = []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}
 	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOK}
 	return c

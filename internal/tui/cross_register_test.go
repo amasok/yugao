@@ -94,7 +94,7 @@ func regModel(f *fakeRepoReg, ran *[]string, runErr error) *CrossModel {
 			return func() tea.Msg { return done(true, runErr) }
 		}})
 
-	c.regOK = true
+	c.reg.ok = true
 	return c
 }
 

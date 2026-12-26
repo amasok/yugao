@@ -59,7 +59,7 @@ func TestViewTakesOnlyItsReplies(t *testing.T) {
 	}{
 		{name: "regMsg", set: func(c *CrossModel) { c.regBusy = 1 },
 			msg:   func(at crossTicket) tea.Msg { return late.Of(at, regRead{err: err}) },
-			took:  func(c *CrossModel) bool { return strings.Contains(c.regErr, word) },
+			took:  func(c *CrossModel) bool { return strings.Contains(c.reg.err, word) },
 			after: func(c *CrossModel) bool { return c.regBusy == 0 }},
 		{name: "peekMsg", set: func(c *CrossModel) { c.peeking["api"] = true },
 			msg:   peekOf{name: "api", repo: readmodel.CrossRepo{Status: readmodel.CrossMissing}}.at,

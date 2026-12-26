@@ -221,7 +221,7 @@ func (c *CrossModel) hereLines(w int) []string {
 		}
 		out = append(out, st.Render(cut(" "+oneLine(c.hereNote), w)))
 	}
-	if c.regOK && !c.hereReg {
+	if c.reg.ok && !c.reg.here {
 		out = append(out, stDim.Render(cut(" "+tHereUnregistered.In(c.lang), w)))
 	}
 	return out

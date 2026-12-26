@@ -158,7 +158,7 @@ func TestHereDashKeysNotRegistered(t *testing.T) {
 	if len(adds) != 1 || adds[0].Path != hereKeyAPI || adds[0].GitHub != "acme/api" {
 		t.Fatalf("registered %+v", adds)
 	}
-	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+	if !c.reg.here || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("still not registered:\n%s", c.render())
 	}
 	press2(c, "esc")
@@ -247,7 +247,7 @@ func TestHereScreen1UnregisterLeavesItsDashboard(t *testing.T) {
 	if h.cross.unregisters.Load() != 1 {
 		t.Fatalf("unregistered %d times (status %q)", h.cross.unregisters.Load(), c.status)
 	}
-	if c.hereReg {
+	if c.reg.here {
 		t.Errorf("still registered")
 	}
 	if c.page != pageDash {

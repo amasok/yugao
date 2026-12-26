@@ -116,7 +116,7 @@ func (c *CrossModel) askRepoPlace(key string) tea.Cmd {
 		c.status, c.isErr = c.reg.Refused, true
 		return nil
 	}
-	if !c.regOK {
+	if !c.reg.ok {
 		return nil
 	}
 	for _, r := range c.reg.Repos {
@@ -260,7 +260,7 @@ func (c *CrossModel) plannedTick() tea.Cmd {
 // readPlanned reads the planned branches again, when the folder has a place for them (none
 // is read, and none shown, without one). One asked for while one runs follows it.
 func (c *CrossModel) readPlanned() tea.Cmd {
-	if !c.regOK || !c.reg.HasPlanned() || c.reg.Refused != "" {
+	if !c.reg.ok || !c.reg.HasPlanned() || c.reg.Refused != "" {
 		c.planned = nil
 		return nil
 	}
@@ -488,7 +488,7 @@ func (c *CrossModel) askPlace() tea.Cmd {
 		c.status, c.isErr = c.reg.Refused, true
 		return nil
 	}
-	if !c.regOK {
+	if !c.reg.ok {
 		return nil
 	}
 	if c.reg.Worktrees == "" {

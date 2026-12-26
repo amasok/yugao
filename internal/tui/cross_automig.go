@@ -60,7 +60,7 @@ func (c *CrossModel) autoRunning() bool { return c.auto != nil && c.auto.running
 // storesRead reports whether every registered repository's store was read, none being
 // read now: the first reading, when the migration on opening is still to come.
 func (c *CrossModel) storesRead() bool {
-	if !c.regOK || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 {
+	if !c.reg.ok || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 {
 		return false
 	}
 	for _, r := range c.reg.Repos {

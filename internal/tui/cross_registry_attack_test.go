@@ -266,8 +266,8 @@ func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
 	k2 := "/tmp/evil2/" + evil + long
 	k3 := "evil\x1b[31morg\u202e/repo" + long
 
-	c.regOK = true
-	c.reg = app.Registration{
+	c.reg.ok = true
+	c.reg.Registration = app.Registration{
 		FromFolders: true,
 		Unmovable:   app.Unmovable{Unusable: "bad \x1b]52;c;x\x07\u202e" + long, Over: 3},
 		Repos: []app.RegisteredRepo{
@@ -328,8 +328,8 @@ func TestCrossRegistryAttackFoldersMigrationNotices(t *testing.T) {
 	c.width, c.height = 80, 24
 	t.Cleanup(c.Close)
 
-	c.regOK = true
-	c.reg = app.Registration{
+	c.reg.ok = true
+	c.reg.Registration = app.Registration{
 		FromFolders: true,
 		Unmovable: app.Unmovable{
 			Unusable: "cannot read \x1b]52;c;x\x07\u202e\nfile",
