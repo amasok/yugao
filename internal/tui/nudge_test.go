@@ -372,6 +372,21 @@ func (f *nudgeFix) wantFits(t *testing.T, name string) {
 	}
 }
 
+// The long id of rex's screens is shown by its end, so that what to do next stays in sight.
+func TestNudgeLongIDs(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{80, 120} {
+		f := newNudgeFix(t, i18n.Ja, w, nil, agentPane("block:01a2afed-985d-7900-93f7-44a834981f3c", "w3:t1", ""))
+		f.term.edit("block:01a2afed-985d-7900-93f7-44a834981f3c", func(p *app.Pane) { p.Workspace = "w3" })
+		pumpKeys(f.m, "s", "y")
+		f.look(0)
+		s, _ := f.foot()
+		if !strings.HasSuffix(strings.TrimSpace(s), "claude (…44a834981f3c) に貼りました。その画面で Enter を押してください") {
+			t.Errorf("%d: %q", w, s)
+		}
+	}
+}
+
 // While it waits for the agent to be free no key pastes, and gn's window says so: y pastes
 // now, n stops.
 func TestNudgeWaits(t *testing.T) {

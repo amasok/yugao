@@ -382,7 +382,7 @@ func (v *nudgeWin) pickKey(m *Model, s string) tea.Cmd {
 				}
 				v.note = ""
 				if before.ID != "" {
-					v.note = tNudgeBefore.F(m.lang, cut(before.ID, 40))
+					v.note = tNudgeBefore.F(m.lang, paneID(before.ID))
 				}
 				v.ch, v.cur, v.off = nil, "", 0
 				return v.read(m)
@@ -508,7 +508,7 @@ func (v *nudgeWin) paneLine(m *Model, p app.NudgePane, w int) string {
 	} else {
 		head += sep + nudgeState(l, p.Status)
 	}
-	tail := " (" + cut(p.ID, 40) + ")"
+	tail := " (" + paneID(p.ID) + ")"
 	room := max(w-cellWidth(head)-cellWidth(sep)-cellWidth(tail), 8)
 	return cut(head+sep+m.opt.Nudge.folder(p, room)+tail, w)
 }
@@ -600,7 +600,7 @@ func (v *nudgeWin) pickRow(m *Model, p app.NudgePane, on bool, w int) []string {
 		mark = "  " + tNudgePickedMore.F(l, m.nudgeChange(p.PickedFor[0]), n-1)
 	}
 	head := " " + fit(agent, 9) + fit(nudgeState(l, p.Status), 10)
-	tail := "  " + cut(p.ID, 20) + mark
+	tail := "  " + paneID(p.ID) + mark
 	name := oneLine(p.Name)
 	room := w - cellWidth(head) - cellWidth(tail)
 	line := cut(head+tail, w)

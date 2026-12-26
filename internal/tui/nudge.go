@@ -260,9 +260,17 @@ func (s nudgeSaid) fit(w int) string {
 	return cut(s.body, w)
 }
 
+// paneID is a screen's id as it is shown: a long one (rex's) by its end, which rex takes too.
+func paneID(id termsafe.Text) string {
+	if s := oneLine(id); cellWidth(s) > 16 {
+		return cutFront(s, 13)
+	}
+	return oneLine(id)
+}
+
 // nudgeWho is a screen in a line: "claude (w3:p1)".
 func nudgeWho(p app.NudgePane) string {
-	id := cut(p.ID, 40)
+	id := paneID(p.ID)
 	if p.Agent == "" {
 		return id
 	}
@@ -624,7 +632,7 @@ func (m *Model) nudgeRow(w int) string {
 		name = tNudgeNoAgentS.In(l)
 	}
 	name = cut(name, 24)
-	tail := " (" + cut(p.ID, 40) + ")"
+	tail := " (" + paneID(p.ID) + ")"
 	if len(rest) > 0 {
 		tail += sep + strings.Join(rest, sep)
 	}

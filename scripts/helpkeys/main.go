@@ -61,7 +61,7 @@ var screens = []screen{
 		under: map[string]pair{"tDashHelpSec4": sec4, "tDashHelpSec4Keys": sec4},
 		subs:  []sub{{name: pair{"⚠ の行", "a ⚠ row"}}}},
 	{title: pair{"レビューの画面のタブ", "Tabs of the review screen"}, open: pair{"変更を開くと出る 5 つのタブです。", "The five tabs an open change has."},
-		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk", "tHelpSend"}, label: pair{"タブ", "tabs"}},
+		texts: []string{"tTabsHelp", "tTabsHelpCopy", "tTabsHelpStack", "tHelpAsk", "tHelpSend", "tHelpNudge"}, label: pair{"タブ", "tabs"}},
 	{title: pair{"概要", "Overview"}, open: pair{"変更を `enter` で開くと出ます (タブ `1`)。", "Shown when `enter` opens a change (tab `1`)."},
 		texts: []string{"tOverviewHelp", "tOverviewOpenHelp"}, label: pair{"概要", "Overview"},
 		subs: []sub{{name: pair{"PR を出した変更", "With a PR"}, whole: true}, {name: pair{"ほかの人の PR", "Others' PRs"}, whole: true}}},
@@ -79,6 +79,10 @@ var screens = []screen{
 		texts: []string{"agentKeys"}},
 	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"概要かダッシュボードの行で `@`。", "`@` on the overview or on a row of the dashboard."},
 		texts: []string{"tAskKeys", "tAskKeysTheirs"}},
+	{title: pair{"agent に伝える", "Tell the agent"}, open: pair{"変更の画面で `gn`。設定 `[agent] notify` を書いたときだけです。", "`gn` on a change's screens, only with `[agent] notify` set."},
+		texts: []string{"tNudgeHelp"}, label: pair{"伝える", "Telling"}},
+	{title: pair{"貼る先を選ぶ", "Choose where to paste"}, open: pair{"agent に伝える窓で `t`。相手を決められないときは `gn` でこちらが出ます。", "`t` in the window to tell the agent. `gn` opens this one when yugao cannot tell which agent."},
+		texts: []string{"tNudgePickHelp"}, label: pair{"貼る先", "Where to"}},
 	{title: pair{"artifacts (PR に付いた文書)", "Artifacts (documents on a pull request)"}, open: pair{"PR のある変更の概要で `a`。", "`a` on the overview of a change with a pull request."},
 		texts: []string{"artifactsKeys"}},
 	{title: pair{"artifact の本文", "An artifact's body"}, open: pair{"artifacts の一覧で `enter`。", "`enter` on the list of artifacts."},
@@ -157,7 +161,7 @@ var sec4 = pair{"4 承認待ち", "Section 4, approvals"}
 var intro = []string{"セクション: ", "sections: "}
 
 // heads are items that only name what follows them.
-var heads = map[string]bool{"相談": true, "Agent": true, "送る": true, "Sending": true}
+var heads = map[string]bool{"相談": true, "Agent": true, "送る": true, "Sending": true, "伝える": true, "Telling": true}
 
 // clearer has what an item does in more words, where the key list, short of room, says it
 // in one. An item no longer in the list fails the run, so that none goes stale.
@@ -542,7 +546,7 @@ func items(line string) []string {
 }
 
 // oneKey is a key as the list writes it.
-var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@?<>=+/-])$`)
+var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gn|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@?<>=+/-])$`)
 
 // keyWord reports whether a word is keys: one, or some joined by ・ , or /.
 func keyWord(w string) bool {
