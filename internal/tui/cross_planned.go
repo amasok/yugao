@@ -618,6 +618,8 @@ func (m *Model) startPlannedOn(head, base termsafe.Text, lower []readmodel.BaseC
 	})
 }
 
+func (msg plannedStartedMsg) apply(m *Model) tea.Cmd { return m.gotPlannedStarted(msg) }
+
 func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	var ex *app.ExistsError
 	lower := termsafe.Visible(strings.Join(msg.lower, ", "))

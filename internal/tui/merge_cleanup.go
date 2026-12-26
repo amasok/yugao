@@ -127,6 +127,10 @@ func (m *Model) clean() tea.Cmd {
 	}
 }
 
+func (msg cleanedMsg) apply(m *Model) tea.Cmd { return m.gotCleaned(msg) }
+
+func (cleanTickMsg) apply(m *Model) tea.Cmd { return tea.Batch(m.clean(), m.cleanTick()) }
+
 func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 	m.cleaning = false
 	var more tea.Cmd
