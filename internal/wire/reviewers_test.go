@@ -34,7 +34,7 @@ func TestPublishAsksProposedReviewers(t *testing.T) {
 	}
 	in := approveInput(p)
 	in.Reviewers = p.Reviewers
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.send(t); r.Sent != 3 || r.PRNumber != 1 {

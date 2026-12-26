@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The list of what to send where one screen has all of it (openspec/changes/send-all
+// The list of what to send where one screen has all of it (openspec/changes/archive/2026-12-26-send-all
 // design.md 2.2): before the pull request is made (the push, the pull request with its title
 // and body, the requests to review), and of another person's (the review with its line
 // comments, the replies, the resolves).

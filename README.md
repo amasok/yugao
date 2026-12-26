@@ -15,14 +15,14 @@
 > [!NOTE]
 > The TUI, the CLI (its help too), the MCP server and the web approval page speak English or Japanese: Japanese when the locale is Japanese, English otherwise. To choose, write `[ui] language = "en"` or `"ja"` in the settings file, or set `YUGAO_LANG` ([Display language](docs/en/getting-started.md#display-language)). The [user guides](docs/en/README.md) are in English.
 
-When you hand implementation to Claude Code or another agent, you often end up going back and forth on GitHub many times after the PR is opened. yugao moves that back-and-forth to your terminal, and sends to GitHub only what you looked at and approved on a confirmation screen.
+When you hand implementation to Claude Code or another agent, you often end up going back and forth on GitHub many times after the PR is opened. yugao moves that back-and-forth to your terminal, and sends to GitHub only what you looked at and approved.
 
 ## What it does
 
 | You want to | With yugao | Way in |
 |---|---|---|
 | Read the agent's change before the PR | Comment on diff lines and hand them over with `s`. When the agent has fixed them, read only the diff "since last time". Threads stay only in `.git/yugao/yugao.db` and never appear on the PR | TUI (you), CLI / MCP (the agent) |
-| Send to GitHub only what you approve | Pushes, creating PRs, replies, resolving, review requests and merges are sent only when you look at the content on a confirmation screen (the commits to push, the hooks and git settings that run on push, the full body) and press `y` | TUI only (the agent's tools cannot write to GitHub) |
+| Send to GitHub only what you approve | Pushes, creating PRs, replies, resolving, review requests and merges are sent only when you look at the content on what to send (`S`) or on the merge's screen (the commits to push, the hooks and git settings that run on push, the full body) and press `y` | TUI only (the agent's tools cannot write to GitHub) |
 | Never send twice, even when unsure it was sent | When a response is cut off, yugao checks GitHub to reconcile; if it cannot tell, it holds the operation and checks again next time ([reconciling](docs/en/github.md#when-it-is-unclear-whether-it-was-sent-reconciling)) | (automatic) |
 | Respond to incoming reviews and merge | Pull in the PR's comments, choose the threads to hand over, read the replies the agent drafted before sending them, and merge when CI and approval are in place | TUI, CLI `thread draft-reply`, MCP `draft_reply` / `sync_reviews` |
 | Read other people's PRs | Fetch the head without checking it out, draft line comments and a body, and send an approval or a change request in one go | TUI `O`, MCP `start_review` with `pr` |
@@ -43,9 +43,9 @@ sequenceDiagram
     U->>Y: comment on the diff (the agent sees it at once), hand over with s
     A->>Y: receive with wait_for_review, fix, request_review
     U->>Y: read the diff since last time, resolve
-    U->>G: P → y on the confirmation screen (push and create the PR)
+    U->>G: P → y on what to send (push and create the PR)
     G-->>Y: pull in incoming reviews (read only)
-    U->>G: replies and the merge, also with y on a confirmation screen
+    U->>G: replies with S and the merge with M, also approved with y
 ```
 
 The author is decided by the way in (the TUI is `user:tui`, the CLI is `agent:cli`, MCP is `agent:mcp:<client name>`). The agent's ways in cannot write to GitHub and cannot see your drafts.
@@ -82,7 +82,7 @@ yugao
 |---|---|
 | In the list `enter` → `d` for the diff → `c` on a line, `ctrl+s` to save (the agent sees it at once) | |
 | `s` → `y` on the overview to hand it over | Receives it with `yugao review wait` (`wait_for_review`), fixes, then `yugao review request` (`request_review`) |
-| `R` in the diff to read "since last time"; when it looks good, `P` on the overview → `y` on the confirmation screen | |
+| `R` in the diff to read "since last time"; when it looks good, `P` on the overview → read it, `space` → `y` | |
 
 Trying it in a repository in a temporary folder is described in [Getting started](docs/en/getting-started.md), and what happens after the PR is opened, up to the merge, in [Workflow](docs/en/workflow.md).
 
@@ -90,10 +90,10 @@ Trying it in a repository in a temporary folder is described in [Getting started
 
 | | Used by | Good for | Start with | Docs |
 |---|---|---|---|---|
-| TUI | You | Reading diffs, commenting, handing over to the agent, approving on confirmation screens and sending to GitHub | `yugao` | [docs/en/tui.md](docs/en/tui.md) |
+| TUI | You | Reading diffs, commenting, handing over to the agent, approving on what to send and sending to GitHub | `yugao` | [docs/en/tui.md](docs/en/tui.md) |
 | CLI | Agents (and scripts) | Starting a review, waiting, answering threads, `--json`, the read-only `status` and `approval show` | `yugao --help` | [docs/en/cli.md](docs/en/cli.md) |
 | MCP | Claude Code and other agents | The same as the CLI, as tools (18), pulling in reviews (`sync_reviews`), starting a review of someone else's PR | `claude mcp add yugao -- yugao mcp` | [docs/en/mcp.md](docs/en/mcp.md) |
-| Web | You | Seeing the confirmation screens in your own browser and approving them with Touch ID (off by default) | `yugao web` | [docs/en/web.md](docs/en/web.md) |
+| Web | You | Seeing the contents of what to send in your own browser and approving them with Touch ID (off by default) | `yugao web` | [docs/en/web.md](docs/en/web.md) |
 
 ## Documentation
 

@@ -92,10 +92,10 @@ var screens = []screen{
 	{title: pair{"対応の画面", "Responses"}, open: pair{"PR に届いた GitHub のスレッドの上で `enter`。", "`enter` on a GitHub thread of the pull request."},
 		texts: []string{"tResponseHelp"}, label: pair{"対応の画面", "Responses"},
 		subs: []sub{{name: pair{"受け入れ待ちの案では", "on a proposal waiting:"}}}},
-	{title: pair{"題と本文", "Title and body"}, open: pair{"概要か PR を出す確認の画面で `c`。", "`c` on the overview or before opening the pull request."},
+	{title: pair{"題と本文", "Title and body"}, open: pair{"概要か、「送るもの」の題と本文の行で `c`。", "`c` on the overview, or on the row of the title and body of what to send."},
 		texts: []string{"tBodyHelp"}, label: pair{"題と本文", "Title/body"},
 		subs: []sub{{name: pair{"スレッドの上", "On a thread:"}}, {name: pair{"書き換え案の上", "On a rewrite:"}}}},
-	{title: pair{"PR を出す確認の画面", "Before opening the pull request"}, open: pair{"まだ PR のない段が下にあるときの、概要の `P`。", "`P` on the overview, with layers under it that have no pull request yet."},
+	{title: pair{"積んだ PR をまとめて出す画面", "Opening stacked pull requests together"}, open: pair{"まだ PR のない段が下にあるときの、概要の `P`。", "`P` on the overview, with layers under it that have no pull request yet."},
 		texts: []string{"tPubHelp"}, label: pair{"確認の画面", "Confirm"}},
 	{title: pair{"送るもの", "To send"}, open: pair{"変更のどのタブ・画面でも `S` (PR を出す前・自分の PR・ほかの人の PR)。push・PR・題と本文・レビュー・返信・解決・レビューの依頼・artifact を、1 つの一覧から `y` 1 回で送ります。概要の `P`・`E` でも、その行から開きます。", "`S` on any tab or screen of a change: before its pull request, with it, and on another's. One `y` sends the push, the pull request, the title and body, the review, replies, resolved threads, review requests and artifacts of one list. `P` and `E` on the overview open it on their row."},
 		texts: []string{"toSendKeys"}},
@@ -105,12 +105,12 @@ var screens = []screen{
 		texts: []string{"tMergeHelp"}, label: pair{"merge", "Merge"}},
 	{title: pair{"早送り", "Fast-forward"}, open: pair{"概要の `F`。", "`F` on the overview."},
 		texts: []string{"tFFHelp"}, label: pair{"早送り", "Fast-forward"}},
-	{title: pair{"PR を結ぶ (取り込みの案)", "Linking a pull request"}, open: pair{"エージェントの取り込みの案があるとき、概要の `B`。", "`B` on the overview, when an agent proposed the link."},
-		texts: []string{"tLinkHelp"}, label: pair{"取り込み", "Link"}},
-	{title: pair{"つなぐ PR を選ぶ", "Choosing the pull request to link"}, open: pair{"PR を出す前の自分の変更で、概要の `B` (取り込みの案が無いとき)。", "`B` on the overview of a change of your own before its pull request (with no proposal of a link)."},
-		texts: []string{"tLinkPickHelp"}, label: pair{"PR をつなぐ", "Link a PR"}},
-	{title: pair{"つないでいる PR", "The pull request linked automatically"}, open: pair{"自動でつないだ PR があるとき、概要の `B`。", "`B` on the overview, when the pull request was linked automatically."},
-		texts: []string{"tLinkedHelp"}, label: pair{"つないでいる PR", "Linked PR"}},
+	{title: pair{"PR をつなぐ (取り込みの案)", "Connecting a pull request"}, open: pair{"エージェントの取り込みの案があるとき、概要の `B`。", "`B` on the overview, when an agent proposed to connect one."},
+		texts: []string{"tLinkHelp"}, label: pair{"PR をつなぐ", "Connect"}},
+	{title: pair{"つなぐ PR を選ぶ", "Choosing the pull request to connect"}, open: pair{"PR を出す前の自分の変更で、概要の `B` (取り込みの案が無いとき)。", "`B` on the overview of a change of your own before its pull request (with no proposal to connect one)."},
+		texts: []string{"tLinkPickHelp"}, label: pair{"PR をつなぐ", "Connect a PR"}},
+	{title: pair{"つないでいる PR", "The pull request connected"}, open: pair{"自動でつないだ PR があるとき、概要の `B`。", "`B` on the overview, when the pull request was connected automatically."},
+		texts: []string{"tLinkedHelp"}, label: pair{"つないでいる PR", "Connected PR"}},
 	{title: pair{"base を合わせる", "Aligning the base"}, open: pair{"GitHub で PR の base が変わったとき、概要かダッシュボードの `b`。", "`b` on the overview or the dashboard, when GitHub changed the pull request's base."},
 		texts: []string{"tAlignHelp"}, label: pair{"base を合わせる", "Align the base"}},
 	{title: pair{"積み直し", "Stacking again"}, open: pair{"PR の重なりで下の段が変わったとき、自分の段の概要・差分かダッシュボードの `b`。読むだけの画面です。", "`b` on the overview, the diff or the dashboard of a layer of your own, when a lower layer of the stack changed. It only reads."},
@@ -134,7 +134,7 @@ var notKeys = map[string]bool{
 	"tHelpTitle": true, "tDashTypeHelp": true, "tDashHelpTitle": true, "tDashHelpBack": true, "tReposHelpTitle": true, "tReposHelp": true,
 	// (the keys of the question: those of tAskKeys)
 	"tAskQuestionKeys": true,
-	// (of screens nothing opens any more, till they go: openspec/changes/send-all tasks.md 7.3)
+	// (of screens nothing opens any more, till they go: openspec/changes/archive/2026-12-26-send-all tasks.md 7.3)
 	"tSendAllHelp": true, "tEditHelp": true,
 }
 

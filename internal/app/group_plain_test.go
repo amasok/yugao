@@ -26,5 +26,9 @@ func (p *Publish) approveGroupPlain(ctx context.Context, by actor.Actor, groupID
 		}
 		plans[i] = gp
 	}
-	return p.approveGroup(ctx, by, groupID, rev, plans, in.now)
+	ops, err := p.core().queueGroup(ctx, by, groupID, rev, plans, allShown, in.now)
+	if err != nil {
+		return nil, err
+	}
+	return ops, p.syncLinks(ctx, by, plans)
 }

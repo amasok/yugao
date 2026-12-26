@@ -101,8 +101,8 @@ var (
 	tReviewerNone     = i18n.New("--reviewer <名前> か --clear を指定してください", "give --reviewer <name> or --clear")
 	tReviewersCleared = i18n.New("レビュアーの案を消しました: %s", "Cleared the proposed reviewers: %s")
 	tReviewersSet     = i18n.New("レビュアーの案を置きました: %s (%s)", "Proposed reviewers: %s (%s)")
-	tReviewersNotSent = i18n.New("GitHub には送っていません。ユーザーが確認の画面で選んで承認したときに頼みます",
-		"Nothing was sent to GitHub: the reviewers are requested when the user picks and approves them on the confirmation screen")
+	tReviewersNotSent = i18n.New("GitHub には送っていません。ユーザーが TUI の S (送るもの) か yugao web で選んで承認したときに頼みます",
+		"Nothing was sent to GitHub: the reviewers are requested when the user picks and approves them in what to send (S in the TUI) or in yugao web")
 	tTitleNeeded   = i18n.New("--title が要ります", "--title is needed")
 	tReviewStarted = i18n.New("レビューを始めました: %s (%s → %s)", "Started a review: %s (%s → %s)")
 	tPRFromCLI     = i18n.New("GitHub から取ってくるのは TUI か MCP で", "fetching from GitHub is done in the TUI or with MCP")

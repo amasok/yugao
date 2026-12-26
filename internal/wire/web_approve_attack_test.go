@@ -45,7 +45,7 @@ func TestAttackDigestsMatchTheTUIApprovalOfEveryKind(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ops, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv))
+		ops, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestAttackDigestsMatchTheTUIApprovalOfEveryKind(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ops, err := f.s.Publish.ApproveRespond(ctx, user, pv)
+		ops, err := f.s.approveScreen(ctx, user, pv)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestAttackDigestsMatchTheTUIApprovalOfEveryKind(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ops, err := w.s.Publish.ApproveReview(ctx, user, pv)
+		ops, err := w.s.approveScreen(ctx, user, pv)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,19 +198,19 @@ func TestAttackTUIRefusalKeepsHeldOps(t *testing.T) {
 	}
 	in := app.ApproveInputOf(pv)
 	in.Title = "ちがう題" // not the title of the screen the store makes now
-	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+	if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 		t.Fatalf("approve = %v", err)
 	}
 	in = app.ApproveInputOf(pv)
 	in.HeadOID = strings.Repeat("c", 40)
-	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+	if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 		t.Fatalf("approve = %v", err)
 	}
 	if got := f.states(t); got != "held,held" {
 		t.Errorf("ops after refusals = %s", got)
 	}
 	// The right screen still approves.
-	if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 		t.Fatalf("approve again: %v", err)
 	}
 }
@@ -220,14 +220,14 @@ func TestAttackTUIRefusalKeepsHeldOpsMergeRespond(t *testing.T) {
 	t.Parallel()
 	f, _, _ := fixed(t)
 	pv := f.prepareRespond(t)
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	before := f.states(t)
 	// The agent drafts more; the screen already approved is stale, the store is not touched.
 	stale := pv
 	stale.LocalOID = strings.Repeat("d", 40)
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, stale); err == nil {
+	if _, err := f.s.approveScreen(ctx, user, stale); err == nil {
 		t.Error("a stale respond screen was approved")
 	}
 	if got := f.states(t); got != before {

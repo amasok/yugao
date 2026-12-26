@@ -36,10 +36,10 @@ func TestArtifactSentOnce(t *testing.T) {
 	if n := len(f.pulls.ArtifactPuts()); n != 0 {
 		t.Fatalf("%d puts before the approval", n)
 	}
-	if _, err := f.s.Publish.ApproveArtifact(ctx, mcp, pv); !errors.Is(err, actor.ErrUserOnly) {
+	if _, err := f.s.approveScreen(ctx, mcp, pv); !errors.Is(err, actor.ErrUserOnly) {
 		t.Fatalf("the agent's approval: %v", err)
 	}
-	if _, err := f.s.Publish.ApproveArtifact(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 2 {
@@ -80,7 +80,7 @@ func TestArtifactNotSentWhenTurnedOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Publish.ApproveArtifact(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.s.Publish.WithoutArtifacts()

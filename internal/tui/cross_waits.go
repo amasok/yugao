@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// ! (openspec/changes/send-all design-entry.md 6 章): what waits for the user, the
+// ! (openspec/changes/archive/2026-12-26-send-all design-entry.md 6 章): what waits for the user, the
 // dashboard's section 4, opened from any screen of a change, the list of changes and the
 // repositories. esc and H there come back to the place it was pressed on: the repository's
 // screen is closed on the way out, as on esc, so it is opened again and its screens put

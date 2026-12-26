@@ -90,7 +90,7 @@ Run `yugao chrome install` in your terminal again, then press "Check again". For
 
 - Handed over: take it back with `T` on the overview.
 - Want to delete a comment: open its thread with `enter`. `D` deletes a [draft](glossary.md#draft-reply) not sent yet. What you said to the agent cannot be deleted, so add to it with `r`.
-- Opened a confirmation screen: leave with `esc`. Nothing is sent.
+- Opened what to send or the merge's screen: leave with `esc`. Nothing is sent.
 - Want to drop the change itself (before its PR): close it with `X` on the overview. The branch stays.
 
 ## Still not working

@@ -23,7 +23,7 @@ func TestApprovalTextShowsTheLinkScreen(t *testing.T) {
 	var b strings.Builder
 	writeApproval(&b, i18n.Ja, a)
 	out := b.String()
-	for _, want := range []string{"B PR の取り込み", "の案の値で", "PR #42 fix-cache → main Fix cache (octocat、案: agent:mcp:claude-code)"} {
+	for _, want := range []string{"B PR をつなぐ", "の案の値で", "PR #42 fix-cache → main Fix cache (octocat、案: agent:mcp:claude-code)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
@@ -31,10 +31,10 @@ func TestApprovalTextShowsTheLinkScreen(t *testing.T) {
 	if strings.Contains(out, "取り込んだ値で") {
 		t.Errorf("the proposal's time is said as a sync's:\n%s", out)
 	}
-	if got := listScreenName(i18n.Ja, readmodel.ScreenLink); got != "PR の取り込み" {
+	if got := listScreenName(i18n.Ja, readmodel.ScreenLink); got != "PR をつなぐ" {
 		t.Errorf("list name = %q", got)
 	}
-	if got := listScreenName(i18n.En, readmodel.ScreenLink); got != "link PR" {
+	if got := listScreenName(i18n.En, readmodel.ScreenLink); got != "connect PR" {
 		t.Errorf("list name (en) = %q", got)
 	}
 }

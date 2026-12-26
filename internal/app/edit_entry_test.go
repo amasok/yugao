@@ -43,7 +43,7 @@ func TestDetailAndDescribeShowTheProposal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Edit == nil || res.NextAction == "" || !strings.Contains(res.NextAction, "E") {
+	if res.Edit == nil || res.NextAction == "" || !strings.Contains(res.NextAction, "S") {
 		t.Fatalf("describe = %+v", res)
 	}
 	if err := f.review.DiscardEdit(ctx, pubAgent, f.change); err != nil {

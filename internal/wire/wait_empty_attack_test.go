@@ -71,7 +71,7 @@ func TestAttackWaitPublishedEmptyThreads(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)

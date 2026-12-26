@@ -186,7 +186,7 @@ func TestEnglishPublishFlows(t *testing.T) {
 		f := newPubFixture(t)
 		p := f.prepare(t)
 		noJapanese(t, "preview warnings", joinTexts(p.Warnings, "\n"))
-		if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 			t.Fatal(err)
 		}
 		res := f.send(t)
@@ -196,10 +196,10 @@ func TestEnglishPublishFlows(t *testing.T) {
 	t.Run("approve twice", func(t *testing.T) {
 		f := newPubFixture(t)
 		in := approveInput(f.prepare(t))
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
-		_, err := f.s.Publish.Approve(ctx, user, in)
+		_, err := f.s.approvePublish(ctx, user, in)
 		if err == nil {
 			t.Fatal("approved twice")
 		}
@@ -213,7 +213,7 @@ func TestEnglishPublishFlows(t *testing.T) {
 	})
 	t.Run("approved by an agent", func(t *testing.T) {
 		f := newPubFixture(t)
-		_, err := f.s.Publish.Approve(ctx, agent, approveInput(f.prepare(t)))
+		_, err := f.s.approvePublish(ctx, agent, approveInput(f.prepare(t)))
 		if err == nil {
 			t.Fatal("an agent approved")
 		}

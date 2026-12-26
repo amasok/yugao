@@ -205,7 +205,7 @@ const openPullsOfHeadQuery = `query OpenPullsOfHead($o: String!, $n: String!, $h
 }`
 
 // OpenPullsOfHead reads the open pull requests, into any base, whose head is branch head of
-// repository owner/name itself (#419, openspec/changes/send-all design-link.md 1 章). They
+// repository owner/name itself (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 1 章). They
 // are asked of the repository's own ref, as PullRequestsOfHead's: a fork's branch of the
 // same name is not among them. A branch that is not there has none. It reads only.
 func (c *Client) OpenPullsOfHead(ctx context.Context, owner, name, head string) (HeadLinkPulls, error) {

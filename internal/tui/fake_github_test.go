@@ -442,7 +442,7 @@ func (p *fakePublish) SendTogether(_ context.Context, _ actor.Actor, id, _ strin
 const (
 	whyAgentTurnJA   = "エージェントの番です。取り戻してから"
 	whyGitHubAheadJA = "GitHub のブランチに手元にないコミットがあります。F で取り込んでから"
-	whyBaseMovedJA   = "PR の base が結び付けたときと違います"
+	whyBaseMovedJA   = "PR の base がつないだときと違います"
 	whyUnfinishedJA  = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
 	whyChangesJA     = "変更の依頼が残っています"
 	whyBlockedJA     = "保護のルールで止まっています (必須のレビュー・必須の check など)"

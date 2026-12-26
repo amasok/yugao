@@ -2,7 +2,7 @@ package tui
 
 // What is done to a proposal of an artifact from its list, its own screen and the list of
 // what to send (send.go), which approves it (openspec/changes/archive/2026-12-25-pr-artifacts
-// design-write.md 4 章, openspec/changes/send-all design.md 2 章).
+// design-write.md 4 章, openspec/changes/archive/2026-12-26-send-all design.md 2 章).
 
 import (
 	"context"

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 45 (#419, openspec/changes/send-all design-link.md 4 章): the table auto_links,
+// Migration 45 (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 4 章): the table auto_links,
 // empty, and no other table changed.
 func TestMigration45AddsAutoLinks(t *testing.T) {
 	t.Parallel()

@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Following GitHub with no one asked, on the fakes (#419, openspec/changes/send-all
+// Following GitHub with no one asked, on the fakes (#419, openspec/changes/archive/2026-12-26-send-all
 // design-follow.md 1・2・4〜6 章). The use case is tested in internal/app, and the way from
 // the store to these screens in internal/wire.
 

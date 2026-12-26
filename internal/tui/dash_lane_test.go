@@ -295,25 +295,21 @@ func TestTheirsGetsTheCrossLane(t *testing.T) {
 }
 
 // design.md 9 章 9 (3.4): a TUI of a lane hands it to what makes a change wait for approval
-// (E's rewrite here); the confirmation screen's heading shows the change's lane.
+// (E's rewrite here); a confirmation screen's heading shows the change's lane.
 func TestEditGivesTheTUILane(t *testing.T) {
 	t.Parallel()
 	rv := &fakeProposals{}
-	moved := &app.EditBlockedError{Reasons: []string{"案を作った後に GitHub で変わりました"}, Moved: true}
-	m := editModel(&fakeRewriter{err: moved}, rv)
+	m := editModel(rv)
 	m.opt.Lane = "prj-a"
 	m.ov.Lane = "prj-b"
-	m.ov.PR = &readmodel.PRState{External: true, Title: "T", Body: "GH body"}
-	m.ov.PREdit = &readmodel.PREditState{SetTitle: true, SetBody: true, Title: "agent T", Body: "agent body",
-		Author: "agent:cli", AuthorKind: "agent", UpdatedAt: editAt}
-	openEdit(t, m)
-	if s := ansi.Strip(m.laneTitle(editOf(m), editOf(m).title(m))); !strings.Contains(s, "レーン prj-b") {
+	agentEdit(m, true, true)
+	if s := ansi.Strip(m.laneTitle(newSendView("c1"), "x")); !strings.Contains(s, "レーン prj-b") {
 		t.Errorf("no lane in the heading: %q", s)
 	}
 	if s := m.laneTitle(m.oview, "x"); s != "x" {
 		t.Errorf("the overview's heading has the lane: %q", s)
 	}
-	editOf(m).key(m, "e")
+	m.rewriteOnGitHub()
 	if m.input == nil {
 		t.Fatal("no input")
 	}

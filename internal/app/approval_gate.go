@@ -67,7 +67,7 @@ type planIn struct {
 }
 
 // together is s as a screen of kind approved by ApproveAll looks at it (#419,
-// openspec/changes/send-all design-approve.md 3 章): anything on its way to GitHub still
+// openspec/changes/archive/2026-12-26-send-all design-approve.md 3 章): anything on its way to GitHub still
 // stops every screen (ErrStillSending), but what is held or failed stops, and is thrown away
 // by, an approval that takes its place only. A rewrite, an artifact (of its name) and a
 // merge are each on their own; the replies take the place of what is left of the others.

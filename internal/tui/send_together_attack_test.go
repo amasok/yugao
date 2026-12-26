@@ -50,7 +50,7 @@ func TestAttackTogetherLinkIsLookedAtFirst(t *testing.T) {
 	if got := partPicks(v); strings.Contains(got, "link") || strings.Contains(got, "th_a") {
 		t.Errorf("in, the link never looked at: %q", got)
 	}
-	hasAllOf(t, m.status, "#45 の結ぶをまだ見ていません")
+	hasAllOf(t, m.status, "#45 のつなぐをまだ見ていません")
 	onPartRow(t, m, togetherOther, "link")
 	screenOf(m) // (its end is on show, on the right)
 	clock.add(2 * time.Second)

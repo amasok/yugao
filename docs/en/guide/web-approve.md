@@ -35,7 +35,7 @@ For 10 seconds after the browser opens, `y` does nothing. It gives you time to n
    ```
 
    Outside a repository, it covers [every registered one](many-repos.md).
-2. Open a screen from the list and read it.
+2. Open a screen from the list and read it. A screen you have not opened cannot be approved.
 3. Choose what to approve, press "Approve the chosen screens with Touch ID", and touch Touch ID.
 
 It stops after 15 minutes of nothing, or with `ctrl+c`.
@@ -45,6 +45,7 @@ It stops after 15 minutes of nothing, or with `ctrl+c`.
 - **It says approving in the browser is off**: the setting of step 1 is missing. It is off, too, when other people can write to the settings file.
 - **It refuses because there is no key**: register one as in step 2.
 - **"a request broke into the registration"**: for example, you reloaded the page. Start again from `a`.
+- **It says not every screen has been opened on this page**: open the one it names, read it, and approve again. Open them again after you reload the page, too.
 - **Something is under "Approve in the TUI"**: it cannot be approved in the browser. Open it in `yugao`.
 
 In detail: [Approving in the browser](../web.md)

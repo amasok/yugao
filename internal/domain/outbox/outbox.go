@@ -775,7 +775,7 @@ type Report struct {
 	Result  Result // what was made (Sent)
 	Found   bool   // Sent: the pull request was found (an earlier send made it), not made now
 	// RemoteAway: NotSent because the git remote was not reached. GitHub's API may be: only
-	// what needs a push waits for it (openspec/changes/send-all design-approve.md 4.2).
+	// what needs a push waits for it (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.2).
 	RemoteAway bool
 	// Dropped: Refused because GitHub took a review request but dropped reviewers it will
 	// drop again (not collaborators, the author): asking again the same is no use.

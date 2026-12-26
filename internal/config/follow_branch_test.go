@@ -8,7 +8,7 @@ import (
 )
 
 // [github] follow_branch: the TUI follows "Update branch" unless it says false
-// (openspec/changes/send-all design-follow.md 7 章).
+// (openspec/changes/archive/2026-12-26-send-all design-follow.md 7 章).
 func TestGitHubFollowBranchSetting(t *testing.T) {
 	if !settings.Default().GitHub.FollowsBranch() {
 		t.Error("off by default")

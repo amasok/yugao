@@ -26,7 +26,7 @@ const (
 	navDiff                    // a change's diff, on a file
 	navPreview                 // a Markdown file's preview
 	navSpec                    // a change's openspec tab, on a file
-	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
+	navSend                    // what to send (send.go), kept as Model.toSendKept when left
 	navAgent                   // a change's agent tab (agent.go), on a proposal
 	navBody                    // a change's title and body (bodyview.go)
 )
@@ -134,8 +134,6 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
 		case *agentTab:
 			return navPlace{kind: navAgent, change: m.changeID, sel: v.sel, scroll: v.back}, true
-		case *sendAllView:
-			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
 		case *sendView: // (or its contents, over it)
 			return navPlace{kind: navSend, change: m.changeID}, true
 		case *threadView:
@@ -306,7 +304,7 @@ func (m *Model) navTo(i int) tea.Cmd {
 // first.
 func (m *Model) restore(p navPlace) tea.Cmd {
 	m.stack = m.stack[:1]
-	m.dview.fromSend = nil // the marks of the screen to send are its jump's only (sendall.go)
+	m.dview.fromSend = nil // the marks of what to send are its jump's only (send_item.go)
 	if p.kind == navList {
 		m.changeID, m.ov = "", nil
 		if l, ok := m.stack[0].(*listView); ok {
@@ -335,15 +333,10 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 		m.oview.off, m.oview.sel, m.oview.selMoved, m.oview.selOn = p.scroll, p.cursor, false, true
 		m.oview.kept, m.oview.back = nil, nil
 	case navSend:
-		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
-		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
-		// them (sendAllView.carry). So does the list of what to send (send.go).
+		// The list left for the diff comes back as it was: its choices, the row and the text's
+		// scroll; it is read again for the drafts written meanwhile, keeping them (send.go).
 		if v := m.toSendKept; v != nil && v.has(p.change) {
 			cmds = append(cmds, v.restored(m))
-		} else if ss := m.sendKept; ss != nil && ss.changeID() == p.change {
-			ss.sel, ss.toff = p.cursor, p.scroll
-			m.pushView(ss)
-			cmds = append(cmds, ss.again(m, ""))
 		}
 	case navThreads:
 		tabs.cur = tabComments

@@ -27,12 +27,12 @@ var (
 		"The replies go when the user approves them, at once or stacked on a pending review on GitHub (pr.send_mode of get_review is how they go at first).")
 	tSendNoteCLI = i18n.New("返信はユーザーが承認したときに、すぐか、GitHub の下書きのレビューに積まれます (yugao review show --json の pr.send_mode が初めの送り方)。",
 		"The replies go when the user approves them, at once or stacked on a pending review on GitHub (pr.send_mode of yugao review show --json is how they go at first).")
-	tProposeNote = i18n.New("GitHub でレビューを頼みたい人やチームがいれば propose_reviewers で案を置けます (置いても送られず、ユーザーが確認の画面で選んで承認したときに頼みます)",
-		"If there are people or teams to ask for a review on GitHub, propose them with propose_reviewers (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
-	tProposeNoteCLI = i18n.New("GitHub でレビューを頼みたい人やチームがいれば yugao review reviewers --reviewer <名前> で案を置けます (置いても送られず、ユーザーが確認の画面で選んで承認したときに頼みます)",
-		"If there are people or teams to ask for a review on GitHub, propose them with yugao review reviewers --reviewer <name> (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
+	tProposeNote = i18n.New("GitHub でレビューを頼みたい人やチームがいれば propose_reviewers で案を置けます (置いても送られず、ユーザーが TUI の S (送るもの) か yugao web で選んで承認したときに頼みます)",
+		"If there are people or teams to ask for a review on GitHub, propose them with propose_reviewers (nothing is sent; they are asked when the user picks and approves them in what to send, S in the TUI, or in yugao web)")
+	tProposeNoteCLI = i18n.New("GitHub でレビューを頼みたい人やチームがいれば yugao review reviewers --reviewer <名前> で案を置けます (置いても送られず、ユーザーが TUI の S (送るもの) か yugao web で選んで承認したときに頼みます)",
+		"If there are people or teams to ask for a review on GitHub, propose them with yugao review reviewers --reviewer <name> (nothing is sent; they are asked when the user picks and approves them in what to send, S in the TUI, or in yugao web)")
 	tNextLinkAwaiting = i18n.New("取り込みを待っています。TUI が条件を確かめ、そろえば自動でつなぎます。そろわなければ、ユーザーが TUI の B か yugao web で選びます。それまで GitHub の指摘は読めません。手元の差分は読めます",
-		"The link to the PR waits. The TUI checks the conditions and links it when they hold; when they do not, the user chooses with B in the TUI or in yugao web. Until then GitHub's comments cannot be read. The local diff can be read")
+		"The proposal to connect the PR waits. The TUI checks the conditions and connects it when they hold; when they do not, the user chooses with B in the TUI or in yugao web. Until then GitHub's comments cannot be read. The local diff can be read")
 	tNextTheirsUser = i18n.New("ユーザーがほかの人の PR を読んでいます。wait_for_review で待ってください。%s",
 		"The user is reading another person's PR. Wait with wait_for_review. %s")
 	tNextTheirsUserCLI = i18n.New("ユーザーがほかの人の PR を読んでいます。yugao review wait で待ってください。%s",
@@ -70,13 +70,13 @@ var (
 	tSchemaVersion = i18n.New("schema_version は 1・2・3 のどれかです", "schema_version is 1, 2 or 3")
 	// artifact_pr (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 8 章).
 	tLabelArtifact = i18n.New("artifact「%s」を付ける", "put the artifact \"%s\"")
-	tArtifactInTUI = i18n.New("確かめて送るのは TUI の a (artifacts) で。ブラウザと承認の組では承認できません",
-		"check and send them with a (artifacts) in the TUI; they cannot be approved in the browser nor in a group")
-	tNextEdit = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
-		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
+	tArtifactInTUI = i18n.New("確かめて送るのは TUI の S (送るもの) で。ブラウザと承認の組では承認できません",
+		"check and send them in what to send (S in the TUI); they cannot be approved in the browser nor in a group")
+	tNextEdit = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の S (送るもの) か yugao web で承認すると送られます",
+		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it in what to send (S in the TUI) or in yugao web")
 	// The proposal of an artifact (#387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 3.3).
-	tNextArtifact = i18n.New("artifact の案を置きました。GitHub にはまだ送っていません。送るのは、ユーザーが TUI の artifacts の画面で確かめて承認した後です",
-		"The proposal of the artifact is put; nothing is sent to GitHub yet. It is sent only after the user checks and approves it on the artifacts screen of the TUI")
+	tNextArtifact = i18n.New("artifact の案を置きました。GitHub にはまだ送っていません。送るのは、ユーザーが TUI の S (送るもの) で確かめて承認した後です",
+		"The proposal of the artifact is put; nothing is sent to GitHub yet. It is sent only after the user checks and approves it in what to send (S in the TUI)")
 	tNextArtifactGone = i18n.New("artifact の案を取り下げました。GitHub には何も送っていません", "The proposal of the artifact is withdrawn; nothing was sent to GitHub")
 	// The local threads, their talks with the agent with them (openspec/changes/archive/2026-12-22-review-layout
 	// design-local.md 7 章): how many, and how many of them are not resolved.

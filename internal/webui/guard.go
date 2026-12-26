@@ -62,6 +62,8 @@ type gate struct {
 	refused func(why string)
 	// used, when set, is told a token was used (the idle stop is put off).
 	used func()
+	// newPage, when set, gives the id of the index.html being served (opened.go).
+	newPage func() string
 }
 
 // tokenEntry is a token's path and when it is no longer good.
@@ -295,6 +297,9 @@ func (g *gate) serveAsset(w http.ResponseWriter, name string) {
 	if strings.HasSuffix(name, ".html") {
 		b = bytes.Replace(b, []byte(csrfPlaceholder), []byte(g.csrf), 1)
 	}
+	if name == "index.html" && g.newPage != nil {
+		b = bytes.Replace(b, []byte(pagePlaceholder), []byte(g.newPage()), 1)
+	}
 	w.Header().Set("Content-Type", ctype)
 	_, _ = w.Write(b)
 }
@@ -362,6 +367,7 @@ func (s *Server) routes() []route {
 			s.getResults(w, strings.TrimPrefix(r.URL.Path, "/api/results/"))
 		}},
 		{path: "/api/screens/refresh", method: post, touch: true, handler: s.postRefresh},
+		{path: "/api/screens/open", method: post, touch: true, handler: s.postOpenScreen},
 		{path: "/api/screens/pick", method: post, touch: true, handler: s.postPick},
 		{path: "/api/approve/begin", method: post, touch: true, handler: s.postBegin},
 		{path: "/api/approve/finish", method: post, touch: true, handler: s.postFinish},

@@ -7,7 +7,7 @@ import (
 )
 
 // The order a change's approved operations are sent in, and what each waits for
-// (openspec/changes/send-all design-approve.md 4.1). The order inside an approval is its
+// (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.1). The order inside an approval is its
 // operations' (Seq); this file adds the order among the approvals of a change, and lets the
 // replies of an approval to respond, and the approvals, go on without each other. What an
 // operation waits for follows from the kinds, the thread and the seq: the store has no column

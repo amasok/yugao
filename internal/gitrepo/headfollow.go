@@ -17,7 +17,7 @@ import (
 )
 
 // Bringing the local branch to GitHub's head after "Update branch", with no one asked
-// (openspec/changes/send-all design-follow.md 3 章): the fast-forward of fastforward.go,
+// (openspec/changes/archive/2026-12-26-send-all design-follow.md 3 章): the fast-forward of fastforward.go,
 // only when every commit new on GitHub's side of the branch is a merge of the base that git
 // makes again to the same content, and the work tree has nothing of the user's under way.
 

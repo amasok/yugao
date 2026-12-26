@@ -19,7 +19,7 @@ import (
 
 // Putting an artifact from the list of what to send, and what the artifacts' list does of an
 // approval not finished, on the fakes (openspec/changes/archive/2026-12-25-pr-artifacts
-// design-write.md 4・7 章, openspec/changes/send-all design.md 2 章).
+// design-write.md 4・7 章, openspec/changes/archive/2026-12-26-send-all design.md 2 章).
 
 // fakePutter is fakeSend for the artifacts: its list has the fake's proposals, and what it is
 // asked is in hand.calls.

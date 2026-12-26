@@ -57,7 +57,6 @@ var keysMoved = map[string][]string{
 	"responseView.key": {"Q"},
 	"threadView.key":   {"x"},
 	"commentsTab.key":  {"c"},
-	"sendAllView.key":  {"x"},
 	"pubView.key":      {"+"},
 	"sendView.key":     {"tab", "r", "u"},
 }

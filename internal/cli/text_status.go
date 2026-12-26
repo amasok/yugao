@@ -91,7 +91,7 @@ var (
 		{"waiting", tStateWaiting}, {"done", tStateDone},
 	}
 
-	tShowNoScreens  = i18n.New("開ける確認の画面はありません", "No confirmation screen opens")
+	tShowNoScreens  = i18n.New("いま承認できるものはありません", "Nothing can be approved now")
 	tShowNotOpen    = i18n.New("%s %s  開けません: %s", "%s %s  does not open: %s")
 	tShowWhySep     = i18n.New("。", "; ")
 	tShowReapprove  = i18n.New("承認し直す", "approve again")
@@ -101,7 +101,7 @@ var (
 	tShowHidden     = i18n.New("  ほかに TUI でだけ見える項目 %d 件", "  %d more items seen only in the TUI")
 	tShowLast       = i18n.New("最後の承認 (%s、%s)", "Last approval (%s, %s)")
 	tShowPrint      = i18n.New("  指紋 %s (署名は TUI が確かめます)", "  fingerprint %s (the TUI checks the signature)")
-	tShowFoot       = i18n.New("承認は yugao (TUI) で開きます。GitHub の値は開くときに確かめ、TUI の画面が正です", "Approvals open in yugao (the TUI). GitHub's values are checked when it opens, and the TUI's screen is what counts")
+	tShowFoot       = i18n.New("承認は yugao (TUI) の S で送るもの (マージは M) でします。GitHub の値は開くときに確かめ、TUI の画面が正です", "Approve them with S, what to send (the merge: M), in yugao (the TUI). GitHub's values are checked when it opens, and the TUI's screen is what counts")
 	tShowBodyInTUI  = i18n.New("(本文は TUI で)", "(body in the TUI)")
 	tShowCannotSend = i18n.New("(送れません: %s)", "(cannot send: %s)")
 	tShowNotPicked  = i18n.New("(選ばない)", "(not picked)")

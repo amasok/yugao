@@ -17,7 +17,7 @@ import (
 // on link_pr (linkApproval.apply: alone, or with a group of approvals), and by no other
 // function: an agent's way never reaches it (#169, openspec/changes/archive/2026-12-15-link-own-pr
 // design.md 6 章; #213). AutoLink signs without asking the user, when every condition of
-// review.AutoLinkMisses holds: the TUI's alone (#419, openspec/changes/send-all
+// review.AutoLinkMisses holds: the TUI's alone (#419, openspec/changes/archive/2026-12-26-send-all
 // design-link.md 3 章).
 var linkSigners = []string{"Sync.AutoLink", "Sync.LinkPR", "Sync.startFromPR", "linkApproval.apply"}
 

@@ -54,28 +54,11 @@ func TestEnglishWritingScreens(t *testing.T) {
 	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
 		w, h := sz[0], sz[1]
 		screens := map[string]view{
-			"publish":                  &pubView{pv: enPubPV("chg_x")},
-			"publish again":            &pubView{pv: func() readmodel.PublishPreview { p := enPubPV("chg_x"); p.Reapprove = true; return p }()},
-			"merge":                    &mergeView{pv: mergePreview("chg_x")},
-			"merge, the cleanup":       &mergeView{pv: readmodel.MergePreview{Repo: "acme/tasknote", Number: 31, Cleanup: cleanPlan(nil)}},
-			"fast-forward":             &ffView{pv: ffPreview("chg_x")},
-			"send the replies":         respSend(func() readmodel.RespondPreview { p := respPV("chg_x"); p.Replies[0].Body = "**fixed**"; return p }()),
-			"send the review":          reviewSend(reviewPV()),
-			"send the review, pending": reviewSend(func() readmodel.ReviewPreview { p := reviewPV(); p.SendMode = readmodel.SendPending; return p }()),
-			"send an approval": reviewSend(func() readmodel.ReviewPreview {
-				p := reviewPV()
-				p.Event = readmodel.ReviewApprove
-				return p
-			}()),
-			"send the replies, pending": respSend(func() readmodel.RespondPreview {
-				p := respPV("chg_x")
-				p.Replies[0].Body = "fixed"
-				p.SendMode = readmodel.SendPending
-				p.PendingReview = &readmodel.RespondPending{Comments: 2, CommitOID: "4444444444"}
-				p.Push, p.GitHubOID = true, "0000000000"
-				p.Commits = []readmodel.PublishCommit{{OID: "1111111111", Subject: "fix", Unreviewed: true}}
-				return p
-			}()),
+			"publish":            &pubView{pv: enPubPV("chg_x")},
+			"publish again":      &pubView{pv: func() readmodel.PublishPreview { p := enPubPV("chg_x"); p.Reapprove = true; return p }()},
+			"merge":              &mergeView{pv: mergePreview("chg_x")},
+			"merge, the cleanup": &mergeView{pv: readmodel.MergePreview{Repo: "acme/tasknote", Number: 31, Cleanup: cleanPlan(nil)}},
+			"fast-forward":       &ffView{pv: ffPreview("chg_x")},
 		}
 		for name, v := range screens {
 			m := enWriteModel(w, h)

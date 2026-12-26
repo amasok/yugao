@@ -43,7 +43,7 @@ func (f *pubFixture) resolveAlone(t *testing.T) (pv readmodel.RespondPreview, re
 		selected = selected || r.Selected
 	}
 	if selected {
-		if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+		if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 			t.Fatalf("approve: %v", err)
 		}
 		f.send(t)
@@ -98,7 +98,7 @@ func TestAttackResolveForgedPreview(t *testing.T) {
 	forged := pv
 	forged.Replies = append([]readmodel.RespondItem{}, pv.Replies...)
 	forged.Replies[0].Resolve, forged.Replies[0].CanResolve, forged.Replies[0].Mine = true, true, true
-	_, err := f.s.Publish.ApproveRespond(ctx, user, forged)
+	_, err := f.s.approveScreen(ctx, user, forged)
 	if err == nil {
 		f.send(t)
 	}
@@ -117,7 +117,7 @@ func TestAttackResolveForgedPreview(t *testing.T) {
 	}
 	pv2.Resolves = append([]readmodel.RespondItem{}, pv2.Resolves...)
 	pv2.Resolves[0].Selected, pv2.Resolves[0].CanSend, pv2.Resolves[0].CanResolve, pv2.Resolves[0].Mine = true, true, true, true
-	_, err = f2.s.Publish.ApproveRespond(ctx, user, pv2)
+	_, err = f2.s.approveScreen(ctx, user, pv2)
 	if err == nil {
 		f2.send(t)
 	}
@@ -132,7 +132,7 @@ func TestAttackResolveWrittenAfterApproval(t *testing.T) {
 	t.Parallel()
 	f, _ := othersReply(t)
 	pv := f.prepareRespond(t)
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	db := f.rawDB(t)
@@ -196,7 +196,7 @@ func TestAttackResolveOwnThreadStoreRewritten(t *testing.T) {
 	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || !pv.Resolves[0].Mine {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)

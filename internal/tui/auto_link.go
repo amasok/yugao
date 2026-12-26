@@ -13,7 +13,7 @@ import (
 )
 
 // Linking the user's own changes to their pull requests without asking (#419,
-// openspec/changes/send-all design-link.md 2 章): when the TUI looks (a change opened, an
+// openspec/changes/archive/2026-12-26-send-all design-link.md 2 章): when the TUI looks (a change opened, an
 // agent's proposal found, ctrl+r, P), and what the overview says of it. The conditions, and
 // how often GitHub is read, are app.Sync.AutoLink's.
 

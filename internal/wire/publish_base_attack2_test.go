@@ -58,7 +58,7 @@ func TestBarePublishAttackForgedHistoryClaimsBase(t *testing.T) {
 	p, err := s.Publish.Prepare(ctx, user, string(c.ID), false)
 	t.Logf("prepare: %v", err)
 	if err == nil {
-		if _, err := s.Publish.Approve(ctx, user, approveInput(p)); err == nil {
+		if _, err := s.approvePublish(ctx, user, approveInput(p)); err == nil {
 			res, err := s.Publish.Send(ctx)
 			t.Logf("send: %+v, %v", res, err)
 		}

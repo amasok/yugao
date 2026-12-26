@@ -8,8 +8,8 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The title and body's screen opened from the confirmation screens that send them (P's
-// pubView and E's editView; #253, openspec/changes/archive/2026-12-23-body-threads design-screens.md 4・5 章):
+// The title and body's screen opened from the confirmation screen that sends them (pubView;
+// #253, openspec/changes/archive/2026-12-23-body-threads design-screens.md 4・5 章):
 // c opens it, back from it the screen is read again whatever was done there, and while a
 // thread about them is not resolved y asks once more.
 
@@ -47,8 +47,6 @@ func (m *Model) rereadCmd() tea.Cmd {
 func (ps *pubView) reread(m *Model, note string) tea.Cmd {
 	return m.prepare(ps.pv.Reapprove, m.keepPub(), note)
 }
-
-func (ev *editView) reread(m *Model, note string) tea.Cmd { return m.prepareEdit(note) }
 
 // askUnresolved runs yes, asking first when n threads about the title or the body are not
 // resolved: only for v, the screen the question was asked on.

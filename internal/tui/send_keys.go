@@ -9,7 +9,7 @@ import (
 )
 
 // The keys of the list of what to send (send.go) and of a row's contents (send_item.go),
-// openspec/changes/send-all design-entry.md 4 章.
+// openspec/changes/archive/2026-12-26-send-all design-entry.md 4 章.
 
 // toSendPlace is what the list's keys' line depends on.
 type toSendPlace struct {

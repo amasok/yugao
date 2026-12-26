@@ -9,14 +9,13 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the title and body's screen opened from the confirmation screens (#253).
 
-var bodyConfirms = map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm, "edit": editConfirm}
+var bodyConfirms = map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm}
 
-func confirmsSent(r *sendRec) int { return len(r.sent) + len(r.wrote) }
+func confirmsSent(r *sendRec) int { return len(r.sent) }
 
 // The question of y says what answers it at any width: cut, the user cannot tell that y
 // sends.
@@ -123,7 +122,7 @@ func TestBodyConfirmReadingFails(t *testing.T) {
 		pressing(m, "c")
 		rec.err = errors.New("offline")
 		hand(m, pressing(m, "esc"))
-		if pubOf(m) != nil || editOf(m) != nil {
+		if pubOf(m) != nil {
 			t.Errorf("%s: the screen with the old body stayed", name)
 		}
 		if !m.isErr || !strings.Contains(m.status, "offline") {
@@ -146,18 +145,12 @@ func TestBodyConfirmQuestionOutlivesItsScreen(t *testing.T) {
 		if m.confirm == nil {
 			t.Fatalf("%s: not asked", name)
 		}
-		if name == "publish" {
-			pv := rec.pub
-			pv.Body = "別の本文"
-			m.Update(pubPrep(m.ov.ID, pv, nil))
-		} else {
-			pv := rec.edit
-			pv.AfterBody = termsafe.TextOf("別の本文")
-			m.Update(editPrep(m.ov.ID, pv, nil))
-		}
+		pv := rec.pub
+		pv.Body = "別の本文"
+		m.Update(pubPrep(m.ov.ID, pv, nil))
 		pressing(m, "y")
 		if confirmsSent(rec) != 0 {
-			t.Errorf("%s: the answer to the old question sent %v %v", name, rec.sent, rec.wrote)
+			t.Errorf("%s: the answer to the old question sent %v", name, rec.sent)
 		}
 	}
 }
@@ -176,7 +169,7 @@ func TestBodyConfirmWaitsForEveryWrite(t *testing.T) {
 			t.Fatalf("%s: read with a write running", name)
 		}
 		pressing(m, "c", "e", "y")
-		if !(onTop[*pubView](m) || onTop[*editView](m)) || m.confirm != nil || m.input != nil || confirmsSent(rec) != 0 {
+		if !onTop[*pubView](m) || m.confirm != nil || m.input != nil || confirmsSent(rec) != 0 {
 			t.Fatalf("%s: a key was taken before the reading", name)
 		}
 		_, cmd = m.Update(two())

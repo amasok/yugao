@@ -19,6 +19,7 @@ async function open({ path = "/", state = null, data = list() } = {}) {
   const page = new Page({ html: input.html, js: input.js, path, state });
   page.data = data;
   page.on("GET /api/screens", () => page.data);
+  page.on("POST /api/screens/open", (q) => ({ screen: copy(page.data.screens.find((s) => s.id === q.screen_id)) }));
   page.on("POST /api/approve/begin", (q) => ({ ...copy(input.begin), group: q.group,
     items: input.begin.items.filter((it) => q.screens.some((s) => s.id === it.id)) }));
   page.on("POST /api/approve/cancel", {});
@@ -52,6 +53,13 @@ async function ask(page, ...scs) {
   for (const sc of scs) await choose(page, sc);
   await page.click(page.$("approve"));
 }
+// openGroup opens the screen of the group's item to approve, and closes it: only then can the
+// group be approved.
+async function openGroup(page) {
+  await page.click(button(page, "開く"));
+  await page.click(page.$("detail-close"));
+  page.groupOpened = true;
+}
 const refused = (page, message) => {
   assert.equal(status(page), message);
   assert.equal(page.$("status").className, "ng");
@@ -80,9 +88,9 @@ const cases = {
     await page.click(page.$("approve"));
     await page.click(page.$("confirm-ok"));
     assert.deepEqual([...new Set(byThePage(page).map((q) => q.path))].sort(), ["/api/approve/begin", "/api/approve/cancel",
-      "/api/approve/finish", "/api/groups/discard", "/api/groups/exclude", "/api/screens/pick", "/api/screens/refresh"]);
+      "/api/approve/finish", "/api/groups/discard", "/api/groups/exclude", "/api/screens/open", "/api/screens/pick", "/api/screens/refresh"]);
     for (const q of byThePage(page)) {
-      assert.deepEqual(q.headers, { "Content-Type": "application/json", "X-Yugao-CSRF": input.csrf }, q.path);
+      assert.deepEqual(q.headers, { "Content-Type": "application/json", "X-Yugao-CSRF": input.csrf, "X-Yugao-Page": input.page }, q.path);
       assert.equal(q.credentials, "same-origin", q.path);
     }
   },
@@ -109,15 +117,67 @@ const cases = {
   async "a group is approved with its approvable items and its rev"() {
     const page = await open();
     const g = input.list.groups[0];
+    assert.ok(!page.pressable(button(page, "この組を承認")), "a group not opened can be approved");
+    assert.ok(page.$("groups").textContent.includes("まだ開いていない件: [1]"));
+    await openGroup(page);
+    assert.ok(!page.$("groups").textContent.includes("まだ開いていない件"));
     await page.click(button(page, "この組を承認"));
     assert.deepEqual(page.sent("/api/approve/begin")[0].body,
       { screens: [{ id: g.items[0].screen_id, rev: 4 }], group: g.id, rev: g.rev });
+  },
+
+  // ---- a screen is chosen only once the server gave it whole ----
+
+  async "a screen the server does not give is not shown nor picked"() {
+    const page = await open();
+    page.on("POST /api/screens/open", { error: "一覧にない画面です" }, 409);
+    await page.click(row(page, A));
+    assert.equal(status(page), "一覧にない画面です");
+    assert.ok(page.$("detail").hidden && !page.pressable(box(page, A)));
+  },
+
+  async "what is drawn and approved is what the server gave, not the list's"() {
+    const page = await open();
+    const now = copy(A);
+    now.rev = A.rev + 1;
+    now.approval_fp = "given-now";
+    page.on("POST /api/screens/open", { screen: now });
+    await ask(page, A);
+    assert.ok(page.$("detail-title").textContent.includes("given-now"));
+    assert.deepEqual(page.sent("/api/approve/begin")[0].body, { screens: [{ id: A.id, rev: A.rev + 1 }] });
+  },
+
+  async "an answer after another screen was opened, or the list again, is not drawn"() {
+    const page = await open();
+    const answer = page.hold("POST /api/screens/open");
+    await page.click(row(page, A));
+    page.on("POST /api/screens/open", { screen: copy(C) });
+    await page.click(row(page, C));
+    await answer({ screen: copy(A) });
+    assert.ok(page.$("detail-title").textContent.includes(C.head));
+    assert.ok(!page.pressable(box(page, A)), "a screen not drawn can be picked");
+    const late = page.hold("POST /api/screens/open");
+    await page.click(row(page, A));
+    await page.click(page.$("detail-close"));
+    await late({ screen: copy(A) });
+    assert.ok(page.$("detail").hidden, "a screen closed is drawn");
+  },
+
+  async "a begin refused as not opened takes the choice off"() {
+    const page = await open();
+    await choose(page, C);
+    page.on("POST /api/approve/begin", { error: "まだ開いていない画面があります", not_opened: [A.id] }, 409);
+    await ask(page, A);
+    refused(page, "まだ開いていない画面があります");
+    assert.ok(!page.pressable(box(page, A)) && !box(page, A).checked);
+    assert.ok(box(page, C).checked, "a screen that was opened is let go of");
   },
 
   async "a group the browser may not approve cannot be"() {
     const data = list();
     Object.assign(data.groups[0], { web_approvable: false, why_not_web: "TUI で" });
     const page = await open({ data });
+    await openGroup(page);
     assert.ok(!page.pressable(button(page, "この組を承認")));
   },
 
@@ -355,6 +415,7 @@ const cases = {
     }
     // A group too: its lane is another when the begin answers.
     const page = await open({ path: "/l/beta" });
+    await openGroup(page);
     const answer = page.hold("POST /api/approve/begin");
     await page.click(button(page, "この組を承認"));
     const other = list();
@@ -368,6 +429,7 @@ const cases = {
 
   async "approve pressed twice begins once, and can be pressed again after a refusal"() {
     const page = await open();
+    await openGroup(page);
     const answer = page.hold("POST /api/approve/begin");
     await choose(page, A);
     assert.ok(page.press(page.$("approve")));
@@ -385,6 +447,7 @@ const cases = {
   async "a group's approve pressed twice begins once, its screen open or closed"() {
     for (const detail of [false, true]) {
       const page = await open();
+      await openGroup(page);
       if (detail) await page.click(row(page, A));
       const answer = page.hold("POST /api/approve/begin");
       assert.ok(page.press(button(page, "この組を承認")));
@@ -401,6 +464,7 @@ const cases = {
   async "nothing else is begun while the passkey is waited for or the approval sent"() {
     for (const detail of [false, true]) {
       const page = await open();
+      await openGroup(page);
       let touch;
       page.passkey = () => new Promise((ok) => { touch = ok; });
       const answer = page.hold("POST /api/approve/finish");
@@ -594,6 +658,7 @@ const cases = {
     pages.push(page);
     page.on("GET /api/screens", closed);
     page.on("POST /api/repos/open", list());
+    page.on("POST /api/screens/open", { screen: copy(B) });
     await page.start();
     assert.deepEqual(page.sent("/api/repos/open").map((q) => q.body), [{ scope: B.scope }]);
     assert.ok(!page.$("detail").hidden);
@@ -608,7 +673,7 @@ const beginOf = (...scs) => ({ ...copy(input.begin), items: input.begin.items.fi
 
 // free is that no approval runs: with a screen picked, all can be pressed again.
 function free(page, after = "") {
-  for (const e of [page.$("approve"), button(page, "この組を承認"), page.$("lane-select")]) {
+  for (const e of [page.$("approve"), ...(page.groupOpened ? [button(page, "この組を承認")] : []), page.$("lane-select")]) {
     assert.ok(page.pressable(e), (e.id || "the group's approve") + " cannot be pressed again " + after);
   }
 }

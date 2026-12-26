@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -12,23 +13,15 @@ import (
 // Attacks on y and Y (external-tools design-tui.md 3 章, tasks.md 5.4): the places that
 // take y as yes or as a letter, the strings that are never copied, and Options.Scope.
 
-// The screen to send (respond and review), on top of the review screen: y approves, it
-// does not copy, and Y never copies either.
-func TestCopyAttackSendAllViewYApproves(t *testing.T) {
+// What to send, of one's own pull request and of another's: y approves, it does not copy,
+// and Y never copies either.
+func TestCopyAttackSendViewYApproves(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"resp", "rev"} {
+	for name, scene := range map[string]sceneOf{"mine": func(*fakeSend, *fakeChange) {}, "theirs": theirsScene} {
 		for _, k := range []string{"y", "Y"} {
-			p := &fakeSender{}
-			m, c := viewModel(t, func(o *Options) { o.Publish, o.Scope = p, "acme/api" })
+			m, _, _ := sceneOpened(t, 120, 34, i18n.Ja, scene, seenAll)
+			m.opt.Scope = "acme/api"
 			m.ov.PRNumber = 12
-			if name == "resp" {
-				m.update(respPrep(c.ov.ID, respPV(c.ov.ID), nil))
-			} else {
-				m.update(reviewPrep(c.ov.ID, reviewPV(), nil))
-			}
-			if !onTop[*sendAllView](m) {
-				t.Fatalf("%s: no screen to send", name)
-			}
 			cmd := keyCmd(m, k)
 			if got, ok := clipOf(t, cmd); ok {
 				t.Errorf("%s %s: copied %q", name, k, got)

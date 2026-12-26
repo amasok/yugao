@@ -106,8 +106,8 @@ var (
 		"The proposed kind of review: COMMENT, APPROVE or REQUEST_CHANGES (may be left out; APPROVE is the initial value only when the user allows it in their own settings)")
 	sSendMode = i18n.New("送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
 		"The proposed way to send: submit (send at once) or pending (add to a pending review on GitHub). May be left out, but event or body is needed")
-	sReason = i18n.New("案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
-		"The reason for the proposal (up to 1,024 bytes). Shown to the user on the confirmation screen")
+	sReason = i18n.New("案の理由 (1,024 バイトまで)。送るもの (TUI の S) と yugao web でユーザーに見せる",
+		"The reason for the proposal (up to 1,024 bytes). Shown to the user in what to send (S in the TUI) and in yugao web")
 	sReviewBody = i18n.New("レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない",
 		"The proposed comment on the whole review (the review's body; Markdown, up to 65,000 bytes). It becomes a draft in the conversation thread (a proposal waiting to be accepted). It cannot be rewritten once the user accepts it")
 	sDiscardProposal = i18n.New("true で案を消す (event・send_mode・reason・body と一緒には渡せない)",

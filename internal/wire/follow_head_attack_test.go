@@ -12,7 +12,7 @@ import (
 )
 
 // Ways to get the follow after "Update branch" to move what it may not (#419,
-// openspec/changes/send-all design-follow.md 3・8 章), through the real store, git and reader.
+// openspec/changes/archive/2026-12-26-send-all design-follow.md 3・8 章), through the real store, git and reader.
 
 // No writer but the TUI's user moves a branch with no one asked.
 func TestAttackFollowHeadsWriters(t *testing.T) {

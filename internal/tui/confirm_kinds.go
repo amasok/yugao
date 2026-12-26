@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -18,7 +17,7 @@ var (
 	tKindMerge   = i18n.New("マージする", "merge")
 	tKindReview  = i18n.New("レビューを送る", "send the review")
 	tKindEdit    = i18n.New("題と本文を書き換える", "rewrite the title and body")
-	tKindLink    = i18n.New("PR を取り込む", "link the PR")
+	tKindLink    = i18n.New("PR をつなぐ", "connect the PR")
 	tKindNotOpen = i18n.New("この確認の画面は開けません", "this confirmation cannot be opened")
 )
 
@@ -26,10 +25,10 @@ var (
 type confirmKind struct {
 	word i18n.Text // what it sends (kindWord)
 	// prepare makes the screen of change as its confirmation screen does: nil, not a screen
-	// of zero values, when it fails. again: approved once already, and held or failed.
+	// of zero values, when it fails. again: approved once already, and held or failed. nil of a
+	// kind with no screen of its own.
 	prepare func(ctx context.Context, m *Model, change string, again bool) (readmodel.Screen, error)
-	// flow is how its own screen goes (confirm_flow.go). The screen to send's has the
-	// approval only (sendFlow): it is read its own way, never with askConfirm.
+	// flow is how its own screen goes (confirm_flow.go).
 	flow *confirmFlow
 }
 
@@ -42,18 +41,14 @@ func init() {
 		readmodel.ScreenPublish: kindOf(tKindPublish, func(ctx context.Context, m *Model, change string, again bool) (readmodel.PublishPreview, error) {
 			return m.opt.Publish.Prepare(ctx, me, change, again)
 		}).through(pubFlow()),
-		readmodel.ScreenRespond: kindOf(tKindRespond, func(ctx context.Context, m *Model, change string, again bool) (readmodel.RespondPreview, error) {
-			return m.opt.Publish.PrepareRespond(ctx, me, change, again)
-		}).through(sendFlow()),
-		readmodel.ScreenReview: kindOf(tKindReview, func(ctx context.Context, m *Model, change string, again bool) (readmodel.ReviewPreview, error) {
-			return m.opt.Publish.PrepareReview(ctx, me, change, again)
-		}).through(sendFlow()),
+		// With no screen of their own: they are rows of what to send (send.go), as an artifact is.
+		readmodel.ScreenRespond:  {word: tKindRespond},
+		readmodel.ScreenReview:   {word: tKindReview},
+		readmodel.ScreenEdit:     {word: tKindEdit},
+		readmodel.ScreenArtifact: {word: tArtifactKind},
 		readmodel.ScreenMerge: kindOf(tKindMerge, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.MergePreview, error) {
 			return m.opt.Publish.PrepareMerge(ctx, me, change)
 		}).through(mergeFlow()),
-		readmodel.ScreenEdit: kindOf(tKindEdit, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.EditPreview, error) {
-			return m.opt.Publish.PrepareEdit(ctx, me, change)
-		}).through(editFlow()),
 		readmodel.ScreenLink: kindOf(tKindLink, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.LinkPreview, error) {
 			if m.opt.Sync == nil {
 				return readmodel.LinkPreview{}, errKindNotOpen
@@ -63,11 +58,6 @@ func init() {
 		readmodel.ScreenAlignBase: kindOf(tAlignKind, func(ctx context.Context, m *Model, change string, _ bool) (readmodel.AlignBasePreview, error) {
 			return m.opt.Publish.PrepareAlignBase(ctx, me, change)
 		}).through(alignFlow()),
-		// With no screen of its own (#387): it is a row of what to send (send.go). This entry
-		// refuses it.
-		readmodel.ScreenArtifact: kindOf(tArtifactKind, func(context.Context, *Model, string, bool) (readmodel.ArtifactPreview, error) {
-			return readmodel.ArtifactPreview{}, app.ErrArtifactByName
-		}),
 	}
 }
 

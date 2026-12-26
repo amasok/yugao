@@ -59,7 +59,7 @@ not write it back.
 	hArtifactProposeShort = i18n.New("自分の PR に artifact を付ける案を置く・取り下げる (GitHub には送らない)", "Put or withdraw a proposal of an artifact on your own pull request (nothing is sent to GitHub)")
 	hArtifactProposeLong  = i18n.New(`PR を出した後の自分の変更に、artifact (Markdown の文書) を付ける案を置きます。同じ名前の
 案があれば置き換えます。置くだけで、GitHub には何も送りません。送るのは、ユーザーが
-TUI の artifacts の画面で確かめて承認した後です。
+TUI の S (送るもの) で確かめて承認した後です。
 
 名前は、文字・数字・空白・「.」「-」「_」だけで、初めと終わりは文字か数字、数字だけは
 不可、200 バイトまで。本文は空でない UTF-8 の Markdown で 65,536 バイトまで、端末に
@@ -75,8 +75,8 @@ body_exact が false のものを、付け直しのもとにしないでくだ�
 --json は、MCP の道具 propose_artifact と同じ形を出します。`,
 		`Put a proposal of an artifact (a Markdown document) on your own change, after its pull
 request is opened. It takes the place of a proposal of the same name. It is only put:
-nothing is sent to GitHub before the user checks and approves it on the artifacts screen
-of the TUI.
+nothing is sent to GitHub before the user checks and approves it in what to send (S in
+the TUI).
 
 A name is letters, digits, single spaces, '.', '-' and '_', starting and ending with a
 letter or a digit, not digits alone, of at most 200 bytes. A body is Markdown in UTF-8,

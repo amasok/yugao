@@ -249,8 +249,14 @@ type anyCount struct{ WebCredentials }
 
 func (anyCount) RaiseSignCount([]byte, uint32) error { return nil }
 
-// proof is the check of a challenge of items, all of webTestScope.
+// proof is the check of a challenge of items, all of webTestScope and all given to the page.
 func (k *softKey) proof(t *testing.T, items ...ChallengeItem) *WebProof {
+	t.Helper()
+	return k.proofOf(t, WebSeen{webTestScope: items}, items...)
+}
+
+// proofOf is proof of a page that was given seen.
+func (k *softKey) proofOf(t *testing.T, seen WebSeen, items ...ChallengeItem) *WebProof {
 	t.Helper()
 	in, err := k.web.NewChallengeInput(map[string][]ChallengeItem{webTestScope: items})
 	if err != nil {
@@ -279,7 +285,7 @@ func (k *softKey) proof(t *testing.T, items ...ChallengeItem) *WebProof {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := k.web.NewWebProof(res, in)
+	proof, err := k.web.NewWebProof(res, in, seen)
 	if err != nil {
 		t.Fatal(err)
 	}

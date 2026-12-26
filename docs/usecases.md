@@ -29,7 +29,7 @@ sequenceDiagram
     U->>Y: s で渡す
     A->>Y: wait_for_review → 1 指摘 1 コミットで直す → request_review
     U->>Y: 差分の R で「前回から」だけ読み、スレッドで X で解決
-    U->>G: P → 確認の画面で y (push と PR の作成)
+    U->>G: P → 送るもので y (push と PR の作成)
 ```
 
 | すること | TUI (あなた) | CLI (エージェント) | MCP (エージェント) |
@@ -39,7 +39,7 @@ sequenceDiagram
 | 渡す・受け取る | 概要 `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
 | 直して戻す | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
 | 直したところだけ読む | 差分 `R` (前回から・前回の送信から)・スレッドで `F` (修正コミットだけ) | `yugao diff --range since_review` (`sent`) | `get_diff` (`range: since_review`・`sent`) |
-| PR を出す | 概要 `P` → 確認の画面で `y` | (できない) | (できない) |
+| PR を出す | 概要 `P` → 中身を見て `space` → `y` | (できない) | (できない) |
 
 | 行にコメントする | 渡す前に確かめる | 修正コミットの付いたスレッド |
 |---|---|---|
@@ -58,7 +58,7 @@ sequenceDiagram
 | 3 | 画面の上に出る 1 行を `c` で写し、エージェントに貼る | `wait_for_review` (`after_publish: true`)・`yugao review wait --after-publish` で受け取る |
 | 4 | | 1 指摘 1 コミットで直し (push はしない)、返す文を `draft_reply`・`yugao thread draft-reply` で下書き → `request_review`・`yugao review request` |
 | 5 | スレッドで `enter` → 対応の画面で返信を読み、`e` で直し、`a` で「送る」に入れる | |
-| 6 | 概要 `S` → 確認の画面で `y` (手元が先なら push → 返信 → 解決 → レビューの依頼の順に送る) | |
+| 6 | 概要 `S` → 中身を見て `y` (手元が先なら push → 返信 → 解決 → レビューの依頼の順に送る) | |
 | 7 | 承認と CI がそろったら概要 `M` → 方法を選んで `y` で merge | |
 
 エージェントは `sync_reviews` (MCP) で新しいレビューを取り込めますが、GitHub を読むだけで、書くことはできません。くわしくは [使い方の流れの第 2 段階](workflow.md#第-2-段階-届いたレビューに対応して-merge-する)。
@@ -105,7 +105,7 @@ sequenceDiagram
     participant G as GitHub
     A->>M: MCP gateway 越しに start_review・request_review など
     U->>M: 同じ .git/yugao/yugao.db を TUI で読む・渡す
-    U->>G: 確認の画面で y (ホストの鍵で署名した承認だけを送る)
+    U->>G: 送るもので y (ホストの鍵で署名した承認だけを送る)
 ```
 
 | すること | 入り口 |

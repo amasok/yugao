@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The list of what to send (openspec/changes/send-all design.md 2・3 章), on the hub's fake
+// The list of what to send (openspec/changes/archive/2026-12-26-send-all design.md 2・3 章), on the hub's fake
 // GitHub and the real store.
 
 func (f *sendFix) sendList(t *testing.T) readmodel.SendList {

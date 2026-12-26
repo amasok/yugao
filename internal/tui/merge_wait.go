@@ -1,7 +1,7 @@
 package tui
 
 // The screen to merge while the pull request cannot be merged yet
-// (openspec/changes/send-all specs/pr-publish: merge の確認の画面は条件がそろったときだけ開く):
+// (openspec/changes/archive/2026-12-26-send-all specs/pr-publish: merge の確認の画面は条件がそろったときだけ開く):
 // it says what is there and all that is not, and takes no y.
 
 import (

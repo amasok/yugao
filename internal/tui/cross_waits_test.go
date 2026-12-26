@@ -18,7 +18,7 @@ import (
 )
 
 // ! opens the dashboard's section 4 from anywhere, and esc there comes back
-// (openspec/changes/send-all design-entry.md 6 章).
+// (openspec/changes/archive/2026-12-26-send-all design-entry.md 6 章).
 
 const waitsChange = "chg_fake0000001"
 

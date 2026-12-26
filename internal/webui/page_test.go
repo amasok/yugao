@@ -109,6 +109,7 @@ var pageRequests = map[string]func() any{
 	"/api/approve/finish":  func() any { return new(finishRequest) },
 	"/api/approve/cancel":  func() any { return new(cancelRequest) },
 	"/api/repos/open":      func() any { return new(openRequest) },
+	"/api/screens/open":    func() any { return new(openScreenRequest) },
 	"/api/screens/pick":    func() any { return new(pickRequest) },
 	"/api/groups/exclude":  func() any { return new(groupExcludeRequest) },
 	"/api/groups/discard":  func() any { return new(groupDiscardRequest) },
@@ -125,16 +126,16 @@ func TestPageBehavior(t *testing.T) {
 	}
 	node := pageNode(t)
 
-	const csrf = "csrf-of-the-test"
+	const csrf, pageID = "csrf-of-the-test", "page-of-the-test"
 	in := pageAnswers()
 	for k, name := range map[string]string{"html": "index.html", "js": "app.js"} {
 		b, err := assets.ReadFile("assets/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		in[k] = strings.Replace(string(b), csrfPlaceholder, csrf, 1)
+		in[k] = strings.NewReplacer(csrfPlaceholder, csrf, pagePlaceholder, pageID).Replace(string(b))
 	}
-	in["csrf"] = csrf
+	in["csrf"], in["page"] = csrf, pageID
 	stdin, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)

@@ -276,7 +276,7 @@ func (t *tabsView) bar(m *Model, w int) []string {
 	left, right := t.pills(m, wide), stDim.Render(hints[0])
 	if labels, warn := m.toSendLabels(); len(labels) > 0 {
 		// How much there is to send, the room for it made in this order: no hint, the short
-		// headings, the short number (openspec/changes/send-all design-entry.md 2 章).
+		// headings, the short number (openspec/changes/archive/2026-12-26-send-all design-entry.md 2 章).
 		short := t.pills(m, false)
 		type try struct{ left, n, hint string }
 		var tries []try

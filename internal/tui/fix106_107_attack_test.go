@@ -145,50 +145,6 @@ func TestAttackPublishCtrlFBPagesAndStops(t *testing.T) {
 	r.waitFor("someone00")
 }
 
-// The send screen: ctrl+f / ctrl+b scroll it, and what shows keeps the cursor's row (the
-// screen follows the cursor, so a page is as far as the cursor's row lets it).
-func TestAttackSendCtrlFBScrolls(t *testing.T) {
-	t.Parallel()
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
-	m.Update(winSize(100, 20))
-	pv := readmodel.RespondPreview{Repo: "o/r", Number: 1, Viewer: "me", Head: "feat/x", LocalOID: "aaaaaaaaaaaa", GitHubOID: "aaaaaaaaaaaa"}
-	for i := range 60 {
-		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: termsafe.Text(fmt.Sprintf("rev%02d", i)), Selected: false})
-	}
-	ss := respSend(pv)
-	m.pushView(ss)
-	_ = m.render()
-	room := m.room(ss.keys(m))
-	// Walk the cursor to the last row, then page up and down.
-	press(m, "G")
-	for range 70 {
-		press(m, "j")
-		_ = m.render()
-	}
-	_ = m.render()
-	bottom := ss.off
-	if bottom == 0 {
-		t.Fatalf("the screen did not scroll to the last row (room %d)", room)
-	}
-	// ctrl+b / ctrl+f scroll the whole text on the right (sendall.go), not the list: the
-	// list keeps the cursor's row.
-	ss.sel = 0
-	ss.resp.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:1", Kind: "reply", CanSend: true,
-		Body: termsafe.Text(strings.Repeat("line\n", 200))}}
-	_ = m.render()
-	press(m, "ctrl+f")
-	_ = m.render()
-	if ss.toff == 0 || ss.sel != 0 {
-		t.Fatalf("ctrl+f: text off %d, row %d", ss.toff, ss.sel)
-	}
-	down := ss.toff
-	press(m, "ctrl+b")
-	_ = m.render()
-	if ss.toff >= down {
-		t.Fatalf("ctrl+b did not scroll the text up: %d (was %d)", ss.toff, down)
-	}
-}
-
 func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder

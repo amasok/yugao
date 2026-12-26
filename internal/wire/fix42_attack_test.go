@@ -85,7 +85,7 @@ func TestAttackMixedReviewAndReplyStaysReviewed(t *testing.T) {
 		t.Fatalf("lines %d replies %d", len(pv.Lines), len(pv.Replies))
 	}
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	res := w.send(t)

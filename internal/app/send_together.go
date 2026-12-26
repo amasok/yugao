@@ -12,7 +12,7 @@ import (
 )
 
 // What an agent asked for together, as the list of what to send shows it (#419,
-// openspec/changes/send-all design-approve.md 5 章): the lists of the group's changes one
+// openspec/changes/archive/2026-12-26-send-all design-approve.md 5 章): the lists of the group's changes one
 // after the other. A part of it can be approved; the rest waits in the group.
 
 // ErrOtherGroup is a row that waits in another group than the one on show.

@@ -31,7 +31,7 @@ var (
 	tAlignThreads      = i18n.NewN(" ✓ スレッド %d 件の位置を読み直す", " ✓ %d thread is read again for its place", " ✓ %d threads are read again for their places")
 	tAlignThreadsGone  = i18n.New(" ✓ スレッド %d 件の位置を読み直す  うち %d 件は古くなる", " ✓ threads read again for their places: %d, of which %d go out of date")
 	tAlignDropped      = i18n.New(" ! 前の base で作った承認 %d 件は使わない (%s。合わせたあとで、もう一度承認します)", " ! approvals made on the earlier base that are not used: %d (%s; approve again once aligned)")
-	tAlignNothingSent  = i18n.New(" ・ y は、この変更の base と差分の起点を変え、PR との結び付きに署名し直します", " · y changes this change's base and where its diff starts, and signs its link to the PR again")
+	tAlignNothingSent  = i18n.New(" ・ y は、この変更の base と差分の起点を変え、PR とのつながりに署名し直します", " · y changes this change's base and where its diff starts, and signs its connection to the PR again")
 	tAlignOutdated     = i18n.New("古くなるスレッド", "Threads that go out of date")
 	tAlignOutdatedRow  = i18n.New("   %s %s  %s:%d", "   %s %s  %s:%d")
 	tAlignOutdatedMore = i18n.New("   ほか %d 件", "   %d more")

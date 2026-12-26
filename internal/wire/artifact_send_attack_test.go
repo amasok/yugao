@@ -35,7 +35,7 @@ func TestAttackArtifactAnswerLost(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.s.Publish.ApproveArtifact(ctx, user, pv); err != nil {
+			if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 				t.Fatal(err)
 			}
 			f.pulls.FailArtifactPut(&tc.fault)

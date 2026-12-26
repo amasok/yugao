@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen of everything one's own pull request sends (openspec/changes/send-all
+// The screen of everything one's own pull request sends (openspec/changes/archive/2026-12-26-send-all
 // design.md 2・3 章, design-entry.md 1・2 章, specs/review-tui).
 
 // opened is the list of sendFixture opened with S, its first second over.

@@ -69,7 +69,7 @@ type Repo interface {
 // server (app.WebProver).
 type Prover interface {
 	NewChallengeInput(parts map[string][]app.ChallengeItem) (app.ChallengeInput, error)
-	NewWebProof(result webauthn.Result, input app.ChallengeInput) (*app.WebProof, error)
+	NewWebProof(result webauthn.Result, input app.ChallengeInput, seen app.WebSeen) (*app.WebProof, error)
 }
 
 var _ Prover = (*app.WebProver)(nil)

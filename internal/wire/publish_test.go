@@ -149,7 +149,7 @@ func approveInput(p readmodel.PublishPreview) app.ApproveInput {
 
 func (f *pubFixture) approve(t *testing.T) {
 	t.Helper()
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -203,7 +203,7 @@ func TestPublishApproveAndSend(t *testing.T) {
 		p.BaseRef != "origin/main" || len(p.Commits) != 1 || p.Draft {
 		t.Fatalf("preview = %+v", p)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	r := f.send(t)

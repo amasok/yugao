@@ -499,7 +499,7 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err != nil {
 		return nil, err
 	}
-	return p.core().queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, onOwnScreen(by), nil)
 }
 
 // mergePlan is an approval to merge, checked before its transaction.
@@ -515,6 +515,9 @@ type mergePlan struct {
 func (pl *mergePlan) at() time.Time { return pl.now }
 
 func (pl *mergePlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenMerge }
+
+// alone: a merge is approved on its own screen (shownAlone).
+func (pl *mergePlan) alone() bool { return true }
 
 // approves are the changes merged: of a stack, every layer that goes in.
 func (pl *mergePlan) approves() []review.ChangeID {

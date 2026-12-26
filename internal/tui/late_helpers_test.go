@@ -2,12 +2,20 @@ package tui
 
 import (
 	"errors"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/tui/late"
 )
+
+// yWaited lets the second a confirmation screen waits before its y (holdY) pass.
+func yWaited(m *Model) {
+	m.Update(nil)
+	now := m.opt.Now().Add(remoteWaitY)
+	m.opt.Now = func() time.Time { return now }
+}
 
 // giveView gives c the answer v of a reading of the view asked for now.
 func giveView[T any](c *CrossModel, v T) (tea.Model, tea.Cmd) {
@@ -73,14 +81,6 @@ func pubPrep(id string, pv readmodel.PublishPreview, err error) confirmReadMsg {
 	return confirmPrep(readmodel.ScreenPublish, id, pv, err)
 }
 
-func respPrep(id string, pv readmodel.RespondPreview, err error) respPrepMsg {
-	return respPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.RespondPreview]{pv, err})}
-}
-
-func reviewPrep(id string, pv readmodel.ReviewPreview, err error) reviewPrepMsg {
-	return reviewPrepMsg{prepAsk: prepAsk{id: id}, Reply: late.Of(changeTicket(id), prepRead[readmodel.ReviewPreview]{pv, err})}
-}
-
 func mergePrep(id string, pv readmodel.MergePreview, err error) confirmReadMsg {
 	return confirmPrep(readmodel.ScreenMerge, id, pv, err)
 }
@@ -90,10 +90,6 @@ func confirmPrep(kind, id string, pv readmodel.Screen, err error) confirmReadMsg
 		pv = nil // (as confirmKind.prepare gives it)
 	}
 	return confirmReadMsg{prepAsk: prepAsk{id: id}, kind: kind, Reply: late.Of(changeTicket(id), confirmRead{screen: pv, err: err})}
-}
-
-func editPrep(id string, pv readmodel.EditPreview, err error) confirmReadMsg {
-	return confirmPrep(readmodel.ScreenEdit, id, pv, err)
 }
 
 func ffPrep(id string, pv readmodel.FFPreview, err error) ffPrepMsg {

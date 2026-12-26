@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 43 (#419, openspec/changes/send-all design-approve.md 1.1): the table send_seen,
+// Migration 43 (#419, openspec/changes/archive/2026-12-26-send-all design-approve.md 1.1): the table send_seen,
 // empty (nothing accepted before counts as seen), and no other table changed.
 func TestMigration43AddsSendSeen(t *testing.T) {
 	t.Parallel()

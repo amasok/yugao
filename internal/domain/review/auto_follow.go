@@ -2,7 +2,7 @@ package review
 
 import "time"
 
-// What yugao moved here by itself to be as on GitHub (openspec/changes/send-all
+// What yugao moved here by itself to be as on GitHub (openspec/changes/archive/2026-12-26-send-all
 // design-follow.md 5 章): shown on the overview, and used for no check.
 
 // AutoFollowKind is what was moved.

@@ -166,7 +166,7 @@ func TestLinkOnScreen(t *testing.T) {
 
 // A change whose branch's one pull request has the same base and commit is linked to it when
 // it is opened, no key pressed; B shows it, u takes it off, and P does not make a second one
-// (#419, openspec/changes/send-all design-link.md 2 章, 5 章).
+// (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 2 章, 5 章).
 func TestAutoLinkOnScreen(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
@@ -185,7 +185,7 @@ func TestAutoLinkOnScreen(t *testing.T) {
 	r.waitFor("PR #1 を外しました")
 	r.waitFor("PR の前")
 	r.key("P")
-	r.waitFor("この head の PR #1 がもうあります (B)")
+	r.waitFor("この head の PR #1 がもうあります ・ B GitHub にある PR をこの変更につなぐ")
 	if n := len(f.pulls.Creates()); n != 0 {
 		t.Errorf("%d pull requests made", n)
 	}

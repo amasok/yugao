@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// What did not reach GitHub, told apart (openspec/changes/send-all design-approve.md 4.2).
+// What did not reach GitHub, told apart (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.2).
 
 // The git remote not reached is not GitHub's API not reached.
 func TestGitReportRemoteAway(t *testing.T) {

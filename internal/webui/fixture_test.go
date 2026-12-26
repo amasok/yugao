@@ -56,6 +56,10 @@ type fixture struct {
 	hc     *http.Client
 	csrf   string
 	now    *clock
+	// pages are the ids of the pages loaded, by their *http.Client. A begin opens its screens
+	// first, as the page makes the user do, unless asIs (opened_test.go).
+	pages sync.Map
+	asIs  bool
 }
 
 type clock struct {
@@ -137,6 +141,8 @@ func (f *fixture) start(o Options) *Server {
 
 var metaCSRF = regexp.MustCompile(`<meta name="yugao-csrf" content="([A-Za-z0-9_-]+)">`)
 
+var metaPage = regexp.MustCompile(`<meta name="yugao-page" content="([A-Za-z0-9_-]+)">`)
+
 var metaRefresh = regexp.MustCompile(`^<!doctype html><meta http-equiv="refresh" content="0;url=([^"]+)">$`)
 
 // followRefresh moves as the browser does after a token's page (a meta refresh to a path of
@@ -179,12 +185,48 @@ func (f *fixture) login(srv *Server) (*http.Client, string) {
 	if m == nil {
 		f.t.Fatalf("no CSRF token in %s", body)
 	}
+	id := metaPage.FindSubmatch(body)
+	if id == nil {
+		f.t.Fatalf("no id of the page in %s", body)
+	}
+	f.pages.Store(hc, string(id[1]))
 	return hc, string(m[1])
+}
+
+// reload loads the page again in hc: its POSTs are the new page's from here.
+func (f *fixture) reload(hc *http.Client, srv *Server) string {
+	f.t.Helper()
+	code, body := f.req(hc, srv, http.MethodGet, "/", nil)
+	id := metaPage.FindSubmatch(body)
+	if code != http.StatusOK || id == nil {
+		f.t.Fatalf("GET / = %d %s", code, body)
+	}
+	f.pages.Store(hc, string(id[1]))
+	return string(id[1])
+}
+
+// openScreen opens the screen id on the page of hc.
+func (f *fixture) openScreen(hc *http.Client, srv *Server, id string) (int, []byte) {
+	f.t.Helper()
+	b, _ := json.Marshal(openScreenRequest{ScreenID: id})
+	return f.req(hc, srv, http.MethodPost, "/api/screens/open", b)
 }
 
 // req is a request to the server with every guard passed; edit changes it.
 func (f *fixture) req(hc *http.Client, srv *Server, method, path string, body []byte, edit ...func(*http.Request)) (int, []byte) {
 	f.t.Helper()
+	if path == "/api/approve/begin" && !f.asIs {
+		var in struct {
+			Screens []beginScreen `json:"screens"`
+		}
+		_ = json.Unmarshal(body, &in)
+		for _, sc := range in.Screens {
+			f.openScreen(hc, srv, sc.ID)
+		}
+	}
+	if id, ok := f.pages.Load(hc); ok && method == http.MethodPost {
+		edit = append([]func(*http.Request){func(r *http.Request) { r.Header.Set(pageHeader, id.(string)) }}, edit...)
+	}
 	resp, err := hc.Do(f.newReq(srv, method, path, body, edit...))
 	if err != nil {
 		f.t.Fatal(err)
@@ -206,6 +248,9 @@ func (f *fixture) newReq(srv *Server, method, path string, body []byte, edit ...
 		r.Header.Set("Origin", srv.Origin())
 		r.Header.Set("X-Yugao-CSRF", f.csrf)
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		if id, ok := f.pages.Load(f.hc); ok {
+			r.Header.Set(pageHeader, id.(string))
+		}
 	}
 	for _, e := range edit {
 		e(r)

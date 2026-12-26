@@ -74,8 +74,8 @@ known (the same as yugao --version).`)
 
 	hTUIShort = i18n.New("このリポジトリのレビューを TUI で開く (コマンドなしの yugao と同じ)",
 		"Open the review of this repository in the TUI (same as running yugao with no command)")
-	hTUILong = i18n.New(`TUI (ユーザーの画面) を開きます: 変更、その差分とスレッド、そして GitHub への push・PR・
-返信・マージを承認する確認の画面です。user:tui として書きます。どの画面でも ? でキーの
+	hTUILong = i18n.New(`TUI (ユーザーの画面) を開きます: 変更、その差分とスレッド、そして GitHub に送るもの
+(push・PR・返信など) を S で、マージを M で承認する画面です。user:tui として書きます。どの画面でも ? でキーの
 一覧を出します。
 
 リポジトリでないフォルダでは、その下の登録したリポジトリの横断の画面を開きます。端末が
@@ -104,8 +104,8 @@ known (the same as yugao --version).`)
 書きかけが無ければ、yugao tui quit で外から閉じられます (そちらを見てください)。
 open・quit という名前の変更は <owner/name>:open・<owner/name>:quit で指します。`,
 		`Open the TUI, the user's screen: the changes, their diffs and threads, and the
-confirmation screen where pushing, the pull request, replies and merges to GitHub are
-approved. It writes as user:tui. Press ? on any screen for its keys.
+screens where what to send to GitHub (the push, the pull request, replies and so on; S)
+and merges (M) are approved. It writes as user:tui. Press ? on any screen for its keys.
 
 In a folder that is not a repository, it opens the cross-repo view of the repositories
 under it that are registered. It needs a terminal: agents use yugao review, yugao

@@ -539,23 +539,25 @@ func TestGlyphContentOverviewDescription(t *testing.T) {
 	useASCIIGlyphs(false)
 }
 
-// The send screens with a body of glyphs: the reply's text from outside is not put in
-// the ASCII set, and the lines fit.
+// What to send with a body of glyphs: the draft's text is not put in the ASCII set, and the
+// lines fit, on the list and on its own screen.
 func TestGlyphContentSendScreens(t *testing.T) {
 	inASCII(t)
 	for _, w := range []int{40, 80, 120} {
-		sm, _ := viewModel(t, nil)
-		pv := sendHostilePV()
-		ss := reviewSend(pv)
-		sm.pushView(ss)
-		for _, drawn := range []bool{false, true} {
-			for _, text := range []bool{false, true} {
-				ss.drawn, ss.text = drawn, text
-				s := ansi.Strip(sendScreenAt(sm, w, 30))
-				for i, l := range strings.Split(s, "\n") {
-					if n := screenWidth(true, l); n > w {
-						t.Errorf("w=%d drawn=%v text=%v line %d is %d cells: %q", w, drawn, text, i, n, l)
-					}
+		m, _, _ := sceneOpened(t, w, 30, i18n.Ja, theirsScene, func(f *fakeSend) {
+			f.list.Review.Lines[1].Body = termsafe.Text(strings.Repeat("●→… ", 60) + "\n\n- ▌│◆ x\n")
+		})
+		onSendRow(t, m, "thread:th_b")
+		for _, keys := range [][]string{nil, {"enter"}, {"m"}} {
+			typ(m, keys...)
+			drawMD(m)
+			s := ansi.Strip(m.render())
+			if len(keys) > 0 && !strings.Contains(s, "→") {
+				t.Errorf("w=%d %q: the text's glyphs are gone:\n%s", w, keys, s)
+			}
+			for i, l := range strings.Split(s, "\n") {
+				if n := screenWidth(true, l); n > w {
+					t.Errorf("w=%d %q line %d is %d cells: %q", w, keys, i, n, l)
 				}
 			}
 		}

@@ -35,7 +35,7 @@ func linkApprove(t *testing.T, syncErr error) (*crossFixture, result) {
 func TestLinkApproveIsSyncedNotSent(t *testing.T) {
 	t.Parallel()
 	cf, r := linkApprove(t, nil)
-	if !r.Approved || r.Kind != readmodel.ScreenLink || r.Message != "結びました → 取り込みました" || r.SentState != "" {
+	if !r.Approved || r.Kind != readmodel.ScreenLink || r.Message != "つなぎました → 取り込みました" || r.SentState != "" {
 		t.Errorf("result = %+v", r)
 	}
 	if cf.api.pub.approvedN() != 1 || cf.api.pub.synced != 1 || cf.api.pub.sends != 0 {
@@ -50,7 +50,7 @@ func TestLinkApproveSyncFailureKeepsTheApproval(t *testing.T) {
 	if !r.Approved {
 		t.Errorf("not approved: %+v", r)
 	}
-	if !strings.HasPrefix(r.Message, "結びました。取り込みに失敗しました") || strings.Contains(r.Message, "\x1b") {
+	if !strings.HasPrefix(r.Message, "つなぎました。取り込みに失敗しました") || strings.Contains(r.Message, "\x1b") {
 		t.Errorf("message = %q", r.Message)
 	}
 	if cf.api.pub.sends != 0 {
@@ -58,7 +58,7 @@ func TestLinkApproveSyncFailureKeepsTheApproval(t *testing.T) {
 	}
 	// Another kind of error (the sync refused before it ran) is not the failed sync's words.
 	_, r = linkApprove(t, app.ErrNotLinkedByProposal)
-	if !r.Approved || strings.HasPrefix(r.Message, "結びました。取り込みに失敗しました") || !strings.HasPrefix(r.Message, "結びました。取り込んでいません") {
+	if !r.Approved || strings.HasPrefix(r.Message, "つなぎました。取り込みに失敗しました") || !strings.HasPrefix(r.Message, "つなぎました。取り込んでいません") {
 		t.Errorf("message = %q", r.Message)
 	}
 }

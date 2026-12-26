@@ -35,7 +35,7 @@ type StartMineInput struct {
 	Expect string
 	// Auto: the user only opened it, and was not asked: it is started only when every
 	// condition of linking without asking holds (*AutoLinkMissError when not;
-	// openspec/changes/send-all design-link.md 1 章).
+	// openspec/changes/archive/2026-12-26-send-all design-link.md 1 章).
 	Auto bool
 }
 
@@ -69,7 +69,7 @@ func (e *MineStartError) Localize(l i18n.Lang) string {
 var (
 	tMineNotOpen   = i18n.New("PR #%d は開いていません", "PR #%d is not open")
 	tMineChanged   = i18n.New("PR #%d が変わりました。N で選び直してください", "PR #%d changed; choose again with N")
-	tMineLinked    = i18n.New("PR #%d はもう yugao の変更に結ばれています", "PR #%d is already linked to a yugao change")
+	tMineLinked    = i18n.New("PR #%d はもう yugao の変更とつながっています", "PR #%d is already connected to a yugao change")
 	tMineNoBranch  = i18n.New("手元に %s のブランチがありません (git fetch と git switch %s のあとで始めてください)", "there is no local branch %s (run git fetch and git switch %s, then start)")
 	tMineOtherRepo = i18n.New("このリポジトリは登録の %s と違うので始めません", "this repository is not the registered %s: not starting")
 )

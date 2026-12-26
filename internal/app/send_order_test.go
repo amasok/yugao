@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The order of a send and what waits (openspec/changes/send-all design-approve.md 4 章, 6 章
+// The order of a send and what waits (openspec/changes/archive/2026-12-26-send-all design-approve.md 4 章, 6 章
 // 「送り出し」), on the hub's fake GitHub and the real store.
 
 // changeOps are every operation of the change.

@@ -8,10 +8,9 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// The words of an agent's proposal on the review's confirmation screen (#168,
+// The words of an agent's proposal of a review, on what to send (#168,
 // openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 5.1).
 var (
-	tProposalMark      = i18n.New("[agent の案]", "[agent's proposal]")
 	tProposalReason    = i18n.New("%s の理由: %s", "%s's reason: %s")
 	tProposalApprove   = i18n.New("⚠ agent は承認を勧めています。承認するなら v で選んでください (%s)", "⚠ the agent recommends approving. To approve, pick it with v (%s)")
 	tProposalReasonBy  = i18n.New("理由: %s", "reason: %s")
@@ -19,11 +18,7 @@ var (
 	tProposalSentAfter = i18n.New("この案のあとに送ったレビューがあります (agent の案は使っていません)", "a review was sent after the agent's proposal (it is not used)")
 
 	// The user's setting approve_proposal (#303, openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章).
-	tProposalAsIs     = i18n.New("⚠ agent の案のまま承認します。違うなら v で選び直してください", "⚠ approving as the agent proposed; press v to pick another kind")
 	tProposalQuoted   = i18n.New("%s の理由: 「%s」", "%s's reason: \"%s\"")
-	tProposalKindBack = i18n.New("agent の案が変わったので、種類をコメントに戻しました", "the agent's proposal changed; the kind is back to Comment")
-	tProposalNoRoom   = i18n.New("画面が小さく、agent の案のまま承認することを出しきれないので承認しません。画面を広げるか、v で種類を選んでください",
-		"not approved: the screen is too small to show that it is approved as the agent proposed; make it larger, or pick the kind with v")
 	tProposalNotTaken = i18n.New("設定 approve_proposal を使っていません: %s", "the approve_proposal setting is not used: %s")
 )
 
@@ -37,19 +32,6 @@ const maxProposalReasonRunes = 120
 // characters (it went through termsafe when the screen was made).
 func proposalReason(v *readmodel.ReviewProposalView) string {
 	return textfit.Clip(textfit.OneLine(v.Reason.String()), maxProposalReasonRunes)
-}
-
-// sendModeProposed reports whether the screen's way of sending is the agent's proposal.
-func sendModeProposed(pv readmodel.ReviewPreview) bool {
-	v := pv.Proposal
-	return v.Used() && v.SendMode != "" && v.SendMode == pv.SendMode
-}
-
-// eventProposed reports whether the screen's kind is the agent's proposal: an APPROVE only
-// while the user has not picked it.
-func eventProposed(pv readmodel.ReviewPreview) bool {
-	v := pv.Proposal
-	return v.Used() && v.Event != "" && v.Event == pv.Event && (v.Event != readmodel.ReviewApprove || pv.FromProposal)
 }
 
 // asIsReason is the reason of an APPROVE sent as proposed, in at most n lines of w cells:

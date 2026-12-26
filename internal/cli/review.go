@@ -166,7 +166,7 @@ func (c *commands) reviewRefs() *cobra.Command {
 // design.md 5.3).
 var (
 	tProposalPut        = i18n.New("レビューの案を置きました: %s (%s)", "the review's proposal is put: %s (%s)")
-	tProposalPutNext    = i18n.New("ユーザーが確認の画面 (TUI の S・yugao web) で選んで承認すると送られます。", "It is sent when the user picks and approves it on the confirmation screen (S in the TUI, yugao web).")
+	tProposalPutNext    = i18n.New("ユーザーが TUI の S (送るもの) か yugao web で選んで承認すると送られます。", "It is sent when the user picks and approves it in what to send (S in the TUI) or in yugao web.")
 	tProposalDiscarded  = i18n.New("レビューの案を消しました: %s", "the review's proposal is taken away: %s")
 	tDiscardWithPropose = i18n.New("--discard と --event・--send-mode・--reason・--body は一緒に使えません", "--discard cannot be used with --event, --send-mode, --reason or --body")
 	tProposalBody       = i18n.New("レビューの本文の案を会話のスレッドの下書きにしました (ユーザーの受け入れ待ち): %s", "the review's body is put as the conversation's draft (waiting for the user to accept it): %s")
@@ -513,7 +513,7 @@ func (c *commands) reviewDescribe() *cobra.Command {
 var (
 	tDescribed        = i18n.New("題と説明を直しました: %s  %s", "the title and description are changed: %s  %s")
 	tEditPut          = i18n.New("書き換えの案を置きました (%s、%s)。GitHub にはまだ送っていません。", "the proposal of the rewrite is put (%s, %s). Nothing is sent to GitHub yet.")
-	tEditPutNext      = i18n.New("ユーザーが TUI の E か yugao web で承認すると送られます。", "It is sent when the user approves it with E in the TUI or in yugao web.")
+	tEditPutNext      = i18n.New("ユーザーが TUI の S (送るもの) か yugao web で承認すると送られます。", "It is sent when the user approves it in what to send (S in the TUI) or in yugao web.")
 	tEditNone         = i18n.New("書き換えの案はありません (GitHub の題と本文のまま)", "there is no proposal of a rewrite (GitHub's title and body stay)")
 	tEditDiscarded    = i18n.New("書き換えの案を消しました", "the proposal of the rewrite is taken away")
 	tEditFieldTitle   = i18n.New("題", "title")

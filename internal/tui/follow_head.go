@@ -6,7 +6,7 @@ import (
 )
 
 // Bringing the local branch to GitHub's head after "Update branch" (#419,
-// openspec/changes/send-all design-follow.md 3・4 章): only for a change the user has opened,
+// openspec/changes/archive/2026-12-26-send-all design-follow.md 3・4 章): only for a change the user has opened,
 // or read again with ctrl+r (touch), when its sync ended (followCmd, app.Sync.FollowHeads).
 // What stopped it is said in one line, and kept on the head's line of the overview.
 

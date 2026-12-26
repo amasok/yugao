@@ -19,7 +19,7 @@ func heldEdit(t *testing.T) (*pubFixture, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ops, err := f.s.Publish.ApproveEdit(ctx, user, pv)
+	ops, err := f.s.approveScreen(ctx, user, pv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestAttackWebNoEditScreenAfterDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Publish.ApproveEdit(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)

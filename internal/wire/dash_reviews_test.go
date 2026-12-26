@@ -52,7 +52,7 @@ func TestPeekStoreReviews(t *testing.T) {
 
 	pv := w.prepareReview(t, id)
 	pv.Lines[0].Selected, pv.Event = true, readmodel.ReviewComment
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	if res := w.send(t); len(res.Reviewed) != 1 {

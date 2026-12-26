@@ -36,7 +36,7 @@ var (
 		"            i ほかの人の PR の行で: 質問だけ (GitHub に送らない) のスレッドを作って agent に聞く\n"+
 		"            i 自分の変更で: 会話の欄 A を出しているときに、今の行について書く\n"+
 		"            a・e・x 会話の欄の提案を受け入れる・直す・捨てる  m 整形 / 生\n"+
-		"            H・esc 送る前の確認に戻る (そこから来たとき)\n"+
+		"            H・esc 送るものに戻る (そこから来たとき)\n"+
 		"            b 積み直す・base を合わせる・変える (概要の b と同じ)\n"+
 		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
@@ -71,7 +71,8 @@ var (
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
-		"            B 既にある PR を選んでつなぐ・自動でつないだ PR を見て外す  R 参照 (外のキーと値)  @ agent に頼む\n"+
+		"            B GitHub にある PR をこの変更につなぐ (GitHub には何も送らない)・つないだ PR を見て外す\n"+
+		"            R 参照 (外のキーと値)  @ agent に頼む\n"+
 		"            c 題と本文を行の番号つきで開き、その行について agent と話す (PR を出す前)\n"+
 		"            < > 左右の幅 (5％ ずつ)  = 元の幅  z 両方 / 説明だけ / 右だけ\n"+
 		"            P・s・S agent の番なら、確かめて取り戻してから進む (PR を出したあと・ほかの人の PR も)\n"+
@@ -86,7 +87,8 @@ var (
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
-			"            B choose a PR to link; see or undo an automatic link  R refs (outside keys)  @ ask the agent\n"+
+			"            B connect a PR on GitHub to this change (nothing is sent); see it, or take it off\n"+
+			"            R refs (outside keys)  @ ask an agent\n"+
 			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
 			"            < > split by 5 points  = reset  z both / description / right\n"+
 			"            P, s, S on the agent's turn: ask, take it back, go on (with a PR, others' PRs too)\n"+
@@ -110,17 +112,10 @@ var (
 		" Preview    enter thread  c block comment (on diff lines)  C whole comment  m formatted / raw  p back to diff\n"+
 			"            ┃+ added lines  ┃~ changed lines  ┃ only lines near the diff (unmarked blocks take no line comment)")
 
-	tEditHelp = i18n.New(" 書き換え   y 承認して送る (題・本文に未解決のスレッドがあれば 1 回聞く)  e 題と本文を直す (あなたの案になります)\n"+
-		"            c 題と本文の画面 (行に書いて agent と話す。戻ると読み直す)  d 差分 / 全文  x 案を捨てる  esc 戻る\n"+
-		"            開けないとき (案の後に GitHub で変わった): e 今の GitHub の題と本文で書き直す",
-		" Rewrite    y approve and send (asks once while a thread on the title or body is not resolved)  e edit the title and body (it becomes your proposal)\n"+
-			"            c the title and body's screen (write on a line to the agent; back, it is read again)  d diff / whole text  x drop the proposal  esc back\n"+
-			"            When it cannot open (GitHub changed after the proposal): e write it again from GitHub's title and body")
-
 	tFFHelp = i18n.New(" 早送り     y 取り込む  esc やめる", " Fast-forward  y take in  esc cancel")
 
-	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  B PR を選ぶ (開けないとき)  esc 戻る",
-		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  B choose a PR (when it cannot open)  esc back")
+	tLinkHelp = i18n.New(" PR をつなぐ  y 承認してつなぐ (GitHub には何も送りません)  d 案を捨てる  B PR を選ぶ (開けないとき)  esc 戻る",
+		" Connect    y approve and connect (nothing is sent to GitHub)  d drop the proposal  B choose a PR (when it cannot open)  esc back")
 
 	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  @ agent に頼む  d 差分  esc やめる",
 		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  @ ask an agent  d diff  esc cancel")
@@ -155,13 +150,6 @@ var (
 			"            V diff of versions (each press one version back)  enter in the plan's section opens and folds the earlier versions\n"+
 			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve (as t)  d, enter to the line in the diff\n"+
 			"            F all the fix diffs  m formatted / raw  o open on GitHub")
-
-	tSendAllHelp = i18n.New(" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  t 解決も (ほかの人の PR)\n"+
-		"            w agent が取り下げを提案している案をまとめて取り下げる (agent タブの u で戻せる)\n"+
-		"            enter 差分のその行へ (H で戻る)  e 文を直す  a レビュアーを足す  d 未レビューの差分  m 原文 / 整形  tab 一覧と全文 (幅 100 未満)  esc やめる",
-		" Before sending  y approve and send (queued)  p how to send  v kind  space put in / take out  + all (not the proposals)  - take all out  t resolve as well (others' PRs)\n"+
-			"            w withdraw all the drafts the agent suggests withdrawing (u on the agent tab restores them)\n"+
-			"            enter to the line in the diff (H goes back)  e edit the text  a add reviewers  d the diff not reviewed  m raw / formatted  tab list and whole text (narrower than 100)  esc cancel")
 )
 
 // helpOf is t in m's language, a line each.
