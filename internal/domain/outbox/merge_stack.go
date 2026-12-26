@@ -175,6 +175,7 @@ type StackPull struct {
 	BaseBranch  string
 	BaseRepo    string // owner/name
 	MergeCommit string // of a merged one
+	Position    int    // in the stack, 1 the bottom (0 of one in StackState.Asked)
 }
 
 // StackState is a stack and the layers of a merge as read on GitHub, in one answer.
@@ -183,8 +184,10 @@ type StackState struct {
 	// Asked are the pull requests asked for by their ids that are there.
 	Asked []StackPull
 	// Number and Base are the stack's the pull request asked for is in (0: in none), and
-	// Pulls its pull requests from the bottom; Whole: all of them were read.
+	// Pulls its pull requests from the bottom; Size how many GitHub says it has; Whole:
+	// all of them were read.
 	Number int
+	Size   int
 	Base   string
 	Pulls  []StackPull
 	Whole  bool

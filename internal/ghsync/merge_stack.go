@@ -30,7 +30,7 @@ func (s *Sender) StackPulls(ctx context.Context, ids []string, of string) (outbo
 }
 
 func stackState(got github.StackPulls) outbox.StackState {
-	return outbox.StackState{Asked: stackPulls(got.Asked), Number: got.Stack.Number, Base: got.Stack.Base, Pulls: stackPulls(got.Pulls),
+	return outbox.StackState{Asked: stackPulls(got.Asked), Number: got.Stack.Number, Size: got.Stack.Size, Base: got.Stack.Base, Pulls: stackPulls(got.Pulls),
 		Whole: got.Whole, At: got.Date.UTC()}
 }
 
@@ -39,7 +39,7 @@ func stackPulls(ps []github.StackPull) []outbox.StackPull {
 	for _, p := range ps {
 		out = append(out, outbox.StackPull{NodeID: p.ID, Number: p.Number, Title: p.Title, Author: p.Author, State: p.State, Draft: p.Draft,
 			Mine: p.Mine, Queued: p.Queued, Branch: p.HeadBranch, HeadOID: p.HeadOID, BaseBranch: p.BaseBranch, BaseRepo: p.BaseRepo,
-			MergeCommit: p.MergeCommit})
+			MergeCommit: p.MergeCommit, Position: p.Position})
 	}
 	return out
 }
