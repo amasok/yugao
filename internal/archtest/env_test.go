@@ -559,6 +559,9 @@ var serialTests = map[string]map[string]string{
 		"TestCodeColoursOfNoLanguage":  "useColors: the process's theme (#432)",
 		"TestCodeColoursByTheTerminal": "useColors: the process's theme (#432)",
 		"TestCodeColoursOverTheScreen": "useColors: the process's theme (#432)",
+		"TestCodePointedGroundWidth":   "useColors: the process's theme (#432)",
+		"TestCodeScreenKeepsTheText":   "useColors: the process's theme (#432)",
+		"TestCodeColoursRace":          "useColors: the process's theme (#432)",
 		// panel_screens_attack_test.go (#209 段 2): the glyphs and the colours in use are the process's.
 		"TestScreensAttackEverySize":           "useASCIIGlyphs and useColors: the process's glyphs and theme (#209)",
 		"TestDiffAttackFallsBackBesideTheTree": "useASCIIGlyphs: the process's set of glyphs (#209)",
