@@ -1,6 +1,6 @@
 package tui
 
-// The colours of the diff's code (#432, openspec/changes/diff-reading design-color.md), on a
+// The colours of the diff's code (#432, openspec/changes/archive/2026-12-26-diff-reading design-color.md), on a
 // terminal of 24 bits of colour alone: a line added or removed is told by its ground, its
 // letters by what they are in the code. On every other terminal a line is drawn as
 // renderRowIn always did, to the byte.

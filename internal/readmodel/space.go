@@ -2,7 +2,7 @@ package readmodel
 
 import "github.com/amasok/yugao/internal/domain/anchor"
 
-// DiffSpaces is what changed in spaces only in a diff (openspec/changes/diff-reading
+// DiffSpaces is what changed in spaces only in a diff (openspec/changes/archive/2026-12-26-diff-reading
 // design-space.md), by the numbers of its files, hunks and lines: for the TUI, which has the
 // diff. No text is in it.
 type DiffSpaces struct {

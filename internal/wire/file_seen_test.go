@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The files marked seen (openspec/changes/diff-reading design-seen.md 2・3 章) through the
+// The files marked seen (openspec/changes/archive/2026-12-26-diff-reading design-seen.md 2・3 章) through the
 // real git and store.
 
 // wholeDiff is the diff of the whole change c after its head is read again.

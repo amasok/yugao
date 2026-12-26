@@ -1,6 +1,6 @@
 package tui
 
-// The changes of spaces alone hidden on the diff (w, #432, openspec/changes/diff-reading
+// The changes of spaces alone hidden on the diff (w, #432, openspec/changes/archive/2026-12-26-diff-reading
 // design-space.md): a removed line and the added one that is the same but for spaces are one
 // row with ~, and a hunk with nothing else changed is one row that enter opens. The diff read
 // (Model.diff, Model.shown) is never changed for it: only how its lines are put in rows. So a

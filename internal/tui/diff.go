@@ -565,7 +565,7 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	}
 	if m.seenTakes() {
 		// v in the place of }/{, which waits in ?, but where R does nothing
-		// (openspec/changes/diff-reading design.md 2 章).
+		// (openspec/changes/archive/2026-12-26-diff-reading design.md 2 章).
 		v, last := m.seenKeyHint(), rk
 		if len(last) == 0 {
 			last = []i18n.Text{tKeyThreads}

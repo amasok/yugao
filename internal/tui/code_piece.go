@@ -1,6 +1,6 @@
 package tui
 
-// The colours of the code the other screens show (#432, openspec/changes/diff-reading
+// The colours of the code the other screens show (#432, openspec/changes/archive/2026-12-26-diff-reading
 // design-color.md 6 章): the fix's diff and a thread's lines, the lines the diff reads for its
 // threads, and what a push sends. They are drawn as the diff's tab draws its lines
 // (diff_color.go), but told from the pieces on the screen alone, hunk by hunk.
