@@ -160,6 +160,8 @@ func (m *Model) readConv() tea.Cmd {
 	})
 }
 
+func (msg readMsg) apply(m *Model) tea.Cmd { return m.gotRead(msg) }
+
 // gotRead puts what was marked read in the overview read, in place: where the user read and
 // the unread count (of the conversation read), with nothing read again.
 func (m *Model) gotRead(msg readMsg) tea.Cmd {

@@ -576,8 +576,8 @@ func (c *CrossModel) gotNudge() tea.Cmd {
 	return c.opt.Nudge.tick(c.ctx)
 }
 
-// gotNudge is CrossModel.gotNudge for a repository's screen run alone (Run).
-func (m *Model) gotNudge() tea.Cmd {
+// apply is CrossModel.gotNudge for a repository's screen run alone (Run).
+func (nudgeTickMsg) apply(m *Model) tea.Cmd {
 	if !m.opt.NudgeAlone || m.opt.Nudge == nil {
 		return nil
 	}

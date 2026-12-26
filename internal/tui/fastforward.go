@@ -73,7 +73,7 @@ func (m *Model) ffOverviewKey(s string) (tea.Cmd, bool) {
 	return m.openFastForward(nil, ""), true
 }
 
-func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
+func (msg ffPrepMsg) apply(m *Model) tea.Cmd {
 	reread := msg.again != nil
 	got, ok := msg.Take(m.prepSlot(msg.prepAsk, reread, reread && slices.Contains(m.stack, view(msg.again))))
 	fs := &ffView{pv: got.pv}
@@ -114,6 +114,8 @@ func (m *Model) ffOf(id string) *ffView {
 	}
 	return nil
 }
+
+func (msg ffDoneMsg) apply(m *Model) tea.Cmd { return m.gotFFDone(msg) }
 
 // gotFFDone is the end of a fast-forward: told wherever the user is by then (#347). Away
 // from its screen, why it was not done says what was not.

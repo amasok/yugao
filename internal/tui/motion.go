@@ -119,11 +119,12 @@ func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
 	return nil, false
 }
 
-// expired ends the first letter seq when it still waits.
-func (m *Model) expired(msg motionExpiredMsg) {
+// apply ends the first letter seq when it still waits.
+func (msg motionExpiredMsg) apply(m *Model) tea.Cmd {
 	if msg.seq == m.mo.seq {
 		m.mo.prefix = ""
 	}
+	return nil
 }
 
 // twoKeys does a key of two letters: one the screen knows is handed to it (gg as home, the

@@ -64,8 +64,8 @@ func (v *nudgeWin) run(m *Model, do func(ctx context.Context) func(*Model) tea.C
 	return func() tea.Msg { return nudgeWinMsg{v: v, seq: seq, got: do(ctx)} }
 }
 
-// gotNudgeWin takes the end of a run.
-func (m *Model) gotNudgeWin(msg nudgeWinMsg) tea.Cmd {
+// apply takes the end of a run.
+func (msg nudgeWinMsg) apply(m *Model) tea.Cmd {
 	v := msg.v
 	if msg.seq != v.seq {
 		return nil

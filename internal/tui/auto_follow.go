@@ -120,6 +120,8 @@ func (m *Model) followCmd() tea.Cmd {
 	})
 }
 
+func (msg followedMsg) apply(m *Model) tea.Cmd { return m.gotFollowed(msg) }
+
 // gotFollowed says what was aligned and what was not, in one line; an error on show stays.
 func (m *Model) gotFollowed(msg followedMsg) tea.Cmd {
 	f := &m.gh.follow

@@ -73,20 +73,21 @@ func (ps *pubView) diffOf() diffOf {
 	return diffOf{ps.pv.ChangeID, ps.pv.UnreviewedOf, ps.pv.HeadOID}
 }
 
-// gotPubDiff shows the diff read on the screen it was asked for; another change's, or the
+// apply shows the diff read on the screen it was asked for; another change's, or the
 // same change's of other commits, does not take it.
-func (m *Model) gotPubDiff(msg pubDiffMsg) {
+func (msg pubDiffMsg) apply(m *Model) tea.Cmd {
 	ps := m.pubPart(msg.change)
 	if ps == nil {
-		return
+		return nil
 	}
 	got, ok := msg.Take(late.At(ps.diffOf()))
 	if !ok {
-		return
+		return nil
 	}
 	if ps.diffErr = ps.diffOf().refused(got.d, got.err); ps.diffErr == "" {
 		ps.diff = &got.d
 	}
+	return nil
 }
 
 // taskLink is the Asana task's link the user leaves in ("" none, or left out).
@@ -336,6 +337,8 @@ func (m *Model) startSend() tea.Cmd {
 		return sendMsg{res: res, err: err}
 	}
 }
+
+func (msg sendMsg) apply(m *Model) tea.Cmd { return tea.Batch(m.gotSend(msg), m.toSendTick()) }
 
 func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	if msg.follow {

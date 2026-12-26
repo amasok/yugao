@@ -104,6 +104,8 @@ func (m *Model) diffCodeCmd() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+func (msg codeMsg) apply(m *Model) tea.Cmd { m.dview.gotCode(m, msg); return nil }
+
 // gotCode keeps the lines read, and has the rows made again. A read of a change closed since
 // (its reads were dropped) or older than the lines kept is dropped.
 func (d *diffState) gotCode(m *Model, msg codeMsg) {

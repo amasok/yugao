@@ -185,13 +185,14 @@ func (m *Model) openRestack() tea.Cmd {
 	}
 }
 
-// gotRestack puts what was read on its screen, on show or not.
-func (m *Model) gotRestack(msg restackMsg) {
+// apply puts what was read on its screen, on show or not.
+func (msg restackMsg) apply(*Model) tea.Cmd {
 	if msg.err != nil {
 		msg.v.err = msg.err
-		return
+		return nil
 	}
 	msg.v.r = &msg.r
+	return nil
 }
 
 func (v *restackView) title(m *Model) string {
@@ -525,6 +526,8 @@ func (v *restackView) askAgent(m *Model) tea.Cmd {
 	})
 	return nil
 }
+
+func (msg restackAskedMsg) apply(m *Model) tea.Cmd { return m.gotRestackAsked(msg) }
 
 // gotRestackAsked ends the request: the screen closes when it was queued.
 func (m *Model) gotRestackAsked(msg restackAskedMsg) tea.Cmd {

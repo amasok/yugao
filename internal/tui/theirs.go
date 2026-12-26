@@ -56,6 +56,10 @@ func (m *Model) readOthers() tea.Cmd {
 	}
 }
 
+func (msg othersReadMsg) apply(m *Model) tea.Cmd {
+	return askRead(m, msg.err, msg.Reply, m.gotOthers)
+}
+
 func (m *Model) gotOthers(o readmodel.Others) tea.Cmd {
 	m.status = ""
 	if len(o.PRs) == 0 {
@@ -220,6 +224,10 @@ func (m *Model) fetchTheirs(id string) tea.Cmd {
 		}
 		return theirsSettingsMsg{err: err, Reply: late.Of(at, theirsSettings{change: id, shown: shown, runs: runs})}
 	})
+}
+
+func (msg theirsSettingsMsg) apply(m *Model) tea.Cmd {
+	return askRead(m, msg.err, msg.Reply, m.gotTheirsSettings)
 }
 
 // gotTheirsSettings asks about the repository's settings, then starts or fetches with

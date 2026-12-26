@@ -73,12 +73,11 @@ func (m *Model) openSetBase() tea.Cmd {
 	}
 }
 
-// gotBaseChoices puts what was read on its screen, on show or not, with the base now
-// picked.
-func (m *Model) gotBaseChoices(msg baseChoicesMsg) {
+// apply puts what was read on its screen, on show or not, with the base now picked.
+func (msg baseChoicesMsg) apply(*Model) tea.Cmd {
 	if msg.err != nil {
 		msg.v.err = msg.err
-		return
+		return nil
 	}
 	cur := 0
 	for i, c := range msg.b.List {
@@ -87,6 +86,7 @@ func (m *Model) gotBaseChoices(msg baseChoicesMsg) {
 		}
 	}
 	msg.v.pick = newBasePick(msg.b, cur)
+	return nil
 }
 
 func (v *setBaseView) title(m *Model) string {
@@ -156,8 +156,8 @@ func (v *setBaseView) set(m *Model) tea.Cmd {
 	})
 }
 
-// gotBaseSet ends it: the screen closes when the base was changed.
-func (m *Model) gotBaseSet(msg baseSetMsg) tea.Cmd {
+// apply ends it: the screen closes when the base was changed.
+func (msg baseSetMsg) apply(m *Model) tea.Cmd {
 	msg.v.busy = false
 	if msg.err != nil {
 		m.setErr(msg.err)

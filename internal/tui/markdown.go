@@ -280,8 +280,7 @@ func (m *Model) mdCmd() tea.Cmd {
 	}
 }
 
-// mdDone is the end of a drawing command.
-func (m *Model) mdDone(msg mdDoneMsg) tea.Cmd {
+func (msg mdDoneMsg) apply(m *Model) tea.Cmd {
 	m.md.gen++
 	if msg.stalled {
 		return tea.Tick(mdRetry, func(time.Time) tea.Msg { return mdRetryMsg{} })
@@ -289,3 +288,5 @@ func (m *Model) mdDone(msg mdDoneMsg) tea.Cmd {
 	m.md.busy = false
 	return nil
 }
+
+func (mdRetryMsg) apply(m *Model) tea.Cmd { m.md.busy = false; return nil }
