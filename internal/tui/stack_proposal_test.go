@@ -12,7 +12,7 @@ import (
 )
 
 // An agent's proposal of the stack on the list of what to send and on the screen of several
-// layers (openspec/changes/stack-add-one design-agent.md 3・4 章).
+// layers (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 3・4 章).
 
 // proposed puts the proposal a on the row and its stack as the list has it: used, it is whether
 // the row is in at first.

@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 47 (#413, openspec/changes/stack-add-one design-agent.md 5 章): the table
+// Migration 47 (#413, openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 5 章): the table
 // stack_proposals, empty, and no other table changed.
 func TestMigration47AddsStackProposals(t *testing.T) {
 	t.Parallel()

@@ -33,4 +33,4 @@
 - [x] 3.2 `internal/app/approval_show.go` の `publish`: 注意を 1 行足す (案があれば案も。JSON のキーは増やさない)。ブラウザのチェックに「agent の案」を出す
 - [x] 3.3 テスト: `internal/webui` (選ぶ・外す・組・選べないとき)、`internal/app` (`approval show` の注意。GitHub に問い合わせない)
 - [x] 3.4 文書 `docs/web.md`・`docs/cli.md`・`docs/mcp.md` と英語版。`npm run -s spec:validate`
-- [ ] 3.5 archive
+- [x] 3.5 archive

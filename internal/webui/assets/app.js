@@ -1299,7 +1299,7 @@
   }
 
   // showPublishOne draws a pull request published alone over one of the user's own
-  // (openspec/changes/stack-add-one design.md 6 章): whether it goes in a GitHub stack with
+  // (openspec/changes/archive/2026-12-26-stack-add-one design.md 6 章): whether it goes in a GitHub stack with
   // it, then what it sends.
   function showPublishOne(body, sc, ps) {
     const x = ps.layers[0];

@@ -12,7 +12,7 @@ import (
 )
 
 // An agent's proposal of what becomes of GitHub's stack when the pull request of one's own
-// change is made (openspec/changes/stack-add-one design-agent.md). Putting it sends nothing
+// change is made (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md). Putting it sends nothing
 // and asks GitHub nothing. All it does is choose whether the row of the stack is in at first
 // (stackFirst), while it fits what the screen read: what the user chose at an approval before
 // comes first, and what is approved is what the screen shows, never the proposal.

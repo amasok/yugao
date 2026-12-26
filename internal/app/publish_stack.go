@@ -211,7 +211,7 @@ func stackedAll(o outbox.Op) bool {
 
 // stackLeft reports whether o stopped (held or failed) with only the stack left. An approval
 // to respond neither waits for it nor throws it away: only the user does
-// (openspec/changes/stack-add-one design.md 5.3).
+// (openspec/changes/archive/2026-12-26-stack-add-one design.md 5.3).
 func stackLeft(o outbox.Op) bool {
 	return stackedAll(o) && (o.State == outbox.Held || o.State == outbox.Failed)
 }

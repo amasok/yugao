@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The proposal of the stack (#413, openspec/changes/stack-add-one design-agent.md 2 章).
+// The proposal of the stack (#413, openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 2 章).
 
 const (
 	stackChange = ChangeID("chg_01J0000000000000000000AAAA")

@@ -88,7 +88,7 @@ func TestKeepsStack(t *testing.T) {
 	}
 }
 
-// Whether the row of the stack is in at first (openspec/changes/stack-add-one design.md 2.3).
+// Whether the row of the stack is in at first (openspec/changes/archive/2026-12-26-stack-add-one design.md 2.3).
 func TestStackFirst(t *testing.T) {
 	t.Parallel()
 	stopped := func(stack bool) outbox.Op {

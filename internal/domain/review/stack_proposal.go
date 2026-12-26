@@ -8,7 +8,7 @@ import (
 )
 
 // An agent's proposal of what becomes of GitHub's stack when the pull request of one's own
-// change is made (openspec/changes/stack-add-one design-agent.md): one a change, put by an
+// change is made (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md): one a change, put by an
 // agent (actor.OpProposeStack). Nothing is sent: it is only whether the row of the stack is
 // in at first on the list of what to send, while it fits what is there; the user puts it in
 // or out, and approves. The row is not trusted: one not of its form is read as none.

@@ -311,7 +311,7 @@ const (
 	// for reading: not OpMarkSendSeen, and no approval asks for it.
 	OpMarkFileSeen Op = "mark_file_seen"
 	// OpProposeStack puts, replaces or takes away an agent's proposal of what becomes of
-	// GitHub's stack when one's own pull request is made (#413, openspec/changes/stack-add-one
+	// GitHub's stack when one's own pull request is made (#413, openspec/changes/archive/2026-12-26-stack-add-one
 	// design-agent.md): the agents' only. Nothing is sent: it is only whether the row of the
 	// stack is in at first, and the user approves.
 	OpProposeStack Op = "propose_stack"

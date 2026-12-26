@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// An agent's proposal of the stack on the list of what to send (openspec/changes/stack-add-one
+// An agent's proposal of the stack on the list of what to send (openspec/changes/archive/2026-12-26-stack-add-one
 // design-agent.md 3・4 章), through the real store and git and the fake GitHub.
 
 // ask puts the agent's proposal on layer n.

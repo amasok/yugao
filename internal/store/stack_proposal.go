@@ -12,7 +12,7 @@ import (
 )
 
 // The proposals of the stack of GitHub's (stack_proposals, migration 47,
-// openspec/changes/stack-add-one design-agent.md 5 章): one row a change. Anyone who can
+// openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 5 章): one row a change. Anyone who can
 // write the .git directory can write it, so a row not of a proposal's form
 // (review.StackProposal.Valid) is read as none: all it decides is what is in at first on the
 // list of what to send.

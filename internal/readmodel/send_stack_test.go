@@ -6,7 +6,7 @@ import (
 )
 
 // The row of the stack is written on the screen that makes the pull request, with its one
-// layer as it is chosen there (openspec/changes/stack-add-one design.md 3 章).
+// layer as it is chosen there (openspec/changes/archive/2026-12-26-stack-add-one design.md 3 章).
 func TestSendListStack(t *testing.T) {
 	t.Parallel()
 	list := func(can, picked, makes bool) SendList {

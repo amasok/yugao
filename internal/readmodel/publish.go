@@ -117,7 +117,7 @@ type PublishStack struct {
 }
 
 // StackAdvice is an agent's proposal of the stack on a screen
-// (openspec/changes/stack-add-one design-agent.md 3 章).
+// (openspec/changes/archive/2026-12-26-stack-add-one design-agent.md 3 章).
 type StackAdvice struct {
 	Choice string // review.StackAdd | StackNew | StackNone ("": there is none)
 	// Why it does not fit what is there now ("": it does). Kept: it fits, but the choice the

@@ -14,7 +14,7 @@ import (
 )
 
 // One pull request over one of the user's own in the browser, put in a stack of GitHub's with
-// it or not (openspec/changes/stack-add-one design.md 6 章), through the real store and git
+// it or not (openspec/changes/archive/2026-12-26-stack-add-one design.md 6 章), through the real store and git
 // and the fake GitHub.
 
 // oneWeb is layeredWeb with feat/x published as #1; stacked: it is the stack 9.

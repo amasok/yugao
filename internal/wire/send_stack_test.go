@@ -15,7 +15,7 @@ import (
 )
 
 // One pull request put in a stack of GitHub's with those below it, from the list of what to
-// send (openspec/changes/stack-add-one design.md 2〜5 章), through the real store and git and
+// send (openspec/changes/archive/2026-12-26-stack-add-one design.md 2〜5 章), through the real store and git and
 // the fake GitHub.
 
 // onStack is a stack 9 of #40 and feat/x (#1), feat/y and feat/z on it without a pull request.
