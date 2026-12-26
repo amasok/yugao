@@ -169,8 +169,8 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 }
 
 // stackStopped is o, as it is after it was tried, when it stopped with only its stack left
-// (stackLeft): for the user to settle, and not one the next send looks at by itself (nil: not
-// so).
+// (nil: not so): for the user to settle (stackLeft), or pending, for the next send to go on
+// with by itself.
 func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.StackLeft, error) {
 	if o.PublishStack == nil {
 		return nil, nil
@@ -178,10 +178,11 @@ func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.Stac
 	var left *readmodel.StackLeft
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		x, err := tx.Op(o.ID)
-		if err != nil || !stackLeft(x) {
+		pending := x.State == outbox.Pending
+		if err != nil || !stackLeft(x) && !(pending && stackedAll(x)) {
 			return err
 		}
-		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0}
+		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0, Pending: pending}
 		for _, l := range x.PublishStack.Layers {
 			left.Changes = append(left.Changes, l.ChangeID)
 		}

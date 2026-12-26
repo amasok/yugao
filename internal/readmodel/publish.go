@@ -120,11 +120,13 @@ type PublishStack struct {
 }
 
 // StackLeft is a publishing that stopped with only its stack left (SendResult.StackLeft):
-// the changes it is of, why, and whether reviewers are not asked yet.
+// the changes it is of, why, and whether reviewers are not asked yet. Pending: the next send
+// goes on with it by itself; else it waits for the user.
 type StackLeft struct {
 	Changes []string
 	Why     string
 	Unasked bool
+	Pending bool
 }
 
 // StackAdvice is an agent's proposal of the stack on a screen
@@ -494,8 +496,8 @@ type SendResult struct {
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
 	// StackLeft are the publishings that stopped with the pull requests all made, the stack
-	// left: each waits for the user, and not for the next send. StoppedElse is why another
-	// operation did not go on, as Stopped ("": none did not). The page's, not in JSON.
+	// left. StoppedElse is why another operation did not go on, as Stopped ("": none did
+	// not). The page's, not in JSON.
 	StackLeft   []StackLeft `json:"-"`
 	StoppedElse string      `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still

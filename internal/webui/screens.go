@@ -206,11 +206,15 @@ func (s *Server) build(ctx context.Context, all bool) (*screenSet, error) {
 	return s.set, nil
 }
 
-// logUnread logs what kept the stack of in, a screen just read, from being read: the page
-// says only that it was not.
+// logUnread logs what kept the stack of in, a screen just read, from being read, whether it
+// opens without it (one layer) or not (several).
 func (s *Server) logUnread(in app.WebScreenIn) {
+	why := in.StackUnread
 	if pv, ok := in.Preview.(readmodel.PublishPreview); ok && pv.Stack != nil && pv.Stack.Unread != "" {
-		s.logT(tLogStackUnread, pv.Stack.Unread)
+		why = pv.Stack.Unread
+	}
+	if why != "" {
+		s.logT(tLogStackUnread, why)
 	}
 }
 
