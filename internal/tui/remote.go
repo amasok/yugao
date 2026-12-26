@@ -277,14 +277,14 @@ type remoteAskState struct {
 
 // givenPlace is what the view knows of the places given through the socket.
 type givenPlace struct {
-	// kept is the place not gone to: till it is gone to or remoteKeep passed (held), or
-	// another is given.
+	// kept is the place not gone to: till a place is gone to, it is found not to open
+	// (goArrived), remoteKeep passed (held), or another is given.
 	kept *remoteArrived
 	// ask is the y/N asked of the one kept: from remoteAfter till it is answered, or a place
 	// is gone to.
 	ask *remoteAskState
 	// movedAt is when the view last went to a place (zero: not yet), and settleUntil till
-	// when keys and clicks are dropped after it. Neither is cleared.
+	// when keys, clicks and the wheel are dropped after it. Neither is cleared.
 	movedAt, settleUntil time.Time
 	// unlooked: the view went to a place by itself, and no key was pressed since (looked):
 	// the screen gone into marks nothing read (Model.unlooked, #255).

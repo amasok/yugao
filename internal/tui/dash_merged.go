@@ -85,8 +85,9 @@ type mergeCard struct {
 type afterMerge struct {
 	// card is the merge just made: from takeCard (or goOn) till a key is pressed.
 	card *mergeCard
-	// said is said on top of the dashboard: after a work tree was left (gotMoved) or a stack
-	// was merged on after it was (gotFollowLeft), till a repository is gone into.
+	// said is said on top of the dashboard: after a work tree was left (gotMoved), or merges
+	// went on after their repository's screen was left (gotFollowLeft), till a repository is
+	// gone into.
 	said []movedLine
 	// moving: the TUI leaves the work tree a cleanup removes, and the program ends for it
 	// (moveDue; never put down).

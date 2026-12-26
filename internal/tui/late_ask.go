@@ -101,8 +101,8 @@ type crossAsks struct {
 	// takes no y: from guardAsk till another question is on show (shown also till none is).
 	shown   any
 	noYTill time.Time
-	// key is the repository the last question of askLate is about (never cleared: read with
-	// shown).
+	// key is the repository the last question askLate or lateDue brought up is about (never
+	// cleared: read with shown).
 	key string
 	// Of the message being handled, put down at the next (Update). goneNow: it went to a
 	// place given (remoteGo); lateNow: it brought up what waited (lateDue, startDue).
