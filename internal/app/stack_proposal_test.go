@@ -55,6 +55,53 @@ func (f *stackFix) proposed(t *testing.T, id review.ChangeID) string {
 	return d.ProposedStack.Choice + " on " + d.ProposedStack.Base.String()
 }
 
+// A group's item is bound to the proposal it was made with: another one, or none, is another
+// content; the same one put again is not, and one taken away leaves the digest without any.
+func TestStackProposalInGroupDigest(t *testing.T) {
+	t.Parallel()
+	f := newStackFix(t)
+	digest := func() string {
+		t.Helper()
+		var d string
+		if err := (testStore{f.st}).View(context.Background(), func(tx ReadTx) error {
+			c, err := tx.Change(f.y.ID)
+			if err != nil {
+				return err
+			}
+			d, err = GroupDigest(context.Background(), tx, digestHead(strings.Repeat("b", 40)), c, readmodel.ScreenPublish)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	first := digest()
+	seen := map[string]string{first: "none put"}
+	for _, c := range []string{review.StackAdd, review.StackNew, review.StackNone} {
+		var last string
+		for range 2 {
+			if err := f.proposeStack(f.y.ID, c, nil); err != nil {
+				t.Fatal(err)
+			}
+			d := digest()
+			if last != "" && d != last {
+				t.Errorf("%s put again is another content", c)
+			}
+			last = d
+		}
+		if was, ok := seen[last]; ok {
+			t.Errorf("%s has the digest of %s", c, was)
+		}
+		seen[last] = c
+	}
+	if err := f.proposeStack(f.y.ID, review.StackClear, nil); err != nil {
+		t.Fatal(err)
+	}
+	if digest() != first {
+		t.Error("taken away, the digest is not the one before")
+	}
+}
+
 func TestProposeStack(t *testing.T) {
 	t.Parallel()
 	f := newStackFix(t)

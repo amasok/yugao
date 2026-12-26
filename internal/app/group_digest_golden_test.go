@@ -34,6 +34,9 @@ type digestRows struct {
 func (d digestRows) ProposedReviewers(review.ChangeID) ([]string, bool, error) {
 	return d.names, false, nil
 }
+func (d digestRows) StackProposal(review.ChangeID) (review.StackProposal, bool, error) {
+	return review.StackProposal{}, false, nil
+}
 func (d digestRows) RepoMeta() (review.RepoMeta, bool, error)           { return d.meta, true, nil }
 func (d digestRows) Threads(review.ChangeID) ([]review.Thread, error)   { return d.threads, nil }
 func (d digestRows) Requests(review.ChangeID) ([]review.Request, error) { return d.requests, nil }
