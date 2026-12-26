@@ -28,6 +28,11 @@ type Config struct {
 	// internal/config sets it, and turns it off, when config.toml can be written by someone
 	// else.
 	AutoRequestRefused string `toml:"-"`
+	// NotifyRefused says why [agent] notify is not taken ("" when it is, or is "wait"):
+	// internal/config sets it, and makes Agent.Notify "wait", when config.toml can be
+	// written by someone else or the way to it cannot be checked (#433). Where the file is
+	// (not inside a repository) is internal/wire's to check, with ReadChain.
+	NotifyRefused string `toml:"-"`
 	// WebApproval is [web_approval]: approving in the browser with `yugao web`
 	// (openspec/changes/archive/2026-12-07-web-approval design-web.md 6 章).
 	WebApproval WebApprovalConfig `toml:"web_approval"`
@@ -73,8 +78,8 @@ type Config struct {
 	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
 	// link's own place, a file's or a folder's) and the real file at the end, in order.
-	// Set only when [mcp] repos, [review] approve_proposal, [store] migrate or [open] command
-	// is used: that it is set says nothing of which.
+	// Set only when [mcp] repos, [review] approve_proposal, [store] migrate, [open] command
+	// or [agent] notify is used: that it is set says nothing of which.
 	ReadChain []string `toml:"-"`
 }
 
@@ -129,6 +134,42 @@ type AgentConfig struct {
 	// comment of an insider to the user's pull request (#257, openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 2 章): "off" (or "") nothing, "reply" for reply drafts.
 	AutoRequest string `toml:"auto_request"`
+	// Notify is how the agent is told of what the user handed over or asked (#433,
+	// openspec/changes/agent-nudge design.md 1 章): "wait" (or "") waits for it to come,
+	// "paste" puts one line in its terminal's input box when none is waiting, "submit" puts
+	// it and presses Enter. Only the TUI reads it.
+	Notify string `toml:"notify"`
+	// Terminal is the terminal the agent is looked for in: "herdr" or "rex", or "" for the
+	// one yugao runs in. Not used with "wait".
+	Terminal string `toml:"terminal"`
+}
+
+// The values AgentConfig.Notify may take ("" is NotifyWait).
+const (
+	NotifyWait   = "wait"
+	NotifyPaste  = "paste"
+	NotifySubmit = "submit"
+)
+
+// NotifyModes are the values AgentConfig.Notify may take.
+var NotifyModes = []string{"", NotifyWait, NotifyPaste, NotifySubmit}
+
+// The values AgentConfig.Terminal may take ("" is the one yugao runs in).
+const (
+	TerminalHerdr = "herdr"
+	TerminalRex   = "rex"
+)
+
+// Terminals are the values AgentConfig.Terminal may take.
+var Terminals = []string{"", TerminalHerdr, TerminalRex}
+
+// NotifyMode is [agent] notify: NotifyPaste or NotifySubmit only when it is just that, else
+// NotifyWait.
+func (c AgentConfig) NotifyMode() string {
+	if c.Notify == NotifyPaste || c.Notify == NotifySubmit {
+		return c.Notify
+	}
+	return NotifyWait
 }
 
 // The values AgentConfig.AutoRequest may take ("" is AutoRequestOff).
@@ -254,5 +295,5 @@ var Languages = []string{"", "auto", "ja", "en"}
 // Default is the settings when config.toml sets nothing.
 func Default() Config {
 	return Config{UI: UIConfig{Theme: "auto", Language: "auto"}, Review: ReviewConfig{Send: SendSubmit},
-		Agent: AgentConfig{AutoRequest: AutoRequestOff}, Store: StoreConfig{Migrate: StoreMigrateAsk}}
+		Agent: AgentConfig{AutoRequest: AutoRequestOff, Notify: NotifyWait}, Store: StoreConfig{Migrate: StoreMigrateAsk}}
 }

@@ -7,18 +7,21 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // AgentWatchFile is the file that keeps which agents wait on what (wait_for_request,
 // wait_for_review, list_messages' wait_sec and their commands; openspec/changes/archive/2026-12-22-agent-watch
 // design-status.md 10 章), in yugao's state folder: the waits are reads, and the stores of
 // the other repositories are opened only to read, so they are not written in a store. It is
-// shown only: nothing is decided by it.
+// the agents' word: it is shown, and may only hold back what yugao does by itself (putting
+// a line in a terminal, #433; removing a worktree), never choose where or what.
 const AgentWatchFile = "agent-watch.json"
 
 // The bounds of the file (design-status.md 10.2).
@@ -43,6 +46,11 @@ const (
 // ServerLane is the MCP server's lane (`yugao mcp --lane`), a hint for the screens only.
 // Ended is zero while it waits. Idle: it ended with nothing given to the agent (false in a
 // record of an earlier yugao, which did not tell).
+//
+// Pane and Socket are the terminal the agent said it runs in (HERDR_PANE_ID and
+// HERDR_SOCKET_PATH, or rex's REX_BLOCK and REX_SERVER, both or neither; #433, openspec/changes/agent-nudge design-agents.md
+// 1.3): the agent's word, so only a mark of the screens. Got is when a wait of the same key
+// last gave the agent something (zero: never, or not known); Mark keeps it.
 type WatchRecord struct {
 	Scope, Writer, Via string
 	Lane, Change       string
@@ -50,10 +58,51 @@ type WatchRecord struct {
 	Since, Until       time.Time
 	Ended              time.Time
 	Idle               bool
+	Pane, Socket       string
+	Got                time.Time
 }
 
 // key is what makes two records the same: a newer one is written over the older.
-func (r WatchRecord) key() [4]string { return [4]string{r.Scope, r.Writer, r.Lane, r.Change} }
+func (r WatchRecord) key() [7]string {
+	return [7]string{r.Scope, r.Writer, r.Via, r.Lane, r.Change, r.Pane, r.Socket}
+}
+
+// The bounds of a record's terminal.
+const (
+	maxWatchPane   = 64
+	maxWatchSocket = 256
+)
+
+// WatchTerminal is pane and socket as a record may keep them: both "" when either is not of
+// its form (ValidPaneID; an absolute path of at most 256 bytes that can be shown).
+func WatchTerminal(pane, socket string) (string, string) {
+	if !ValidPaneID(pane) || !validSocket(socket) {
+		return "", ""
+	}
+	return pane, socket
+}
+
+func validSocket(s string) bool {
+	return len(s) <= maxWatchSocket && filepath.IsAbs(s) && termsafe.String(s) == s && !strings.ContainsAny(s, "\r\n\t")
+}
+
+// ValidPaneID reports whether s may be a terminal's id of a screen: at most 64 letters,
+// digits and : _ -, the first a letter or a digit.
+func ValidPaneID(s string) bool {
+	if s == "" || len(s) > maxWatchPane {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case i > 0 && (c == ':' || c == '_' || c == '-'):
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 // watchDoc and watchLine are the file's form.
 type watchDoc struct {
@@ -72,13 +121,20 @@ type watchLine struct {
 	Until      string `json:"until"`
 	Ended      string `json:"ended"`
 	Idle       bool   `json:"idle,omitempty"`
+	Pane       string `json:"pane,omitempty"`
+	Socket     string `json:"socket,omitempty"`
+	Got        string `json:"got,omitempty"`
 }
 
 func lineOf(r WatchRecord) watchLine {
 	l := watchLine{Scope: r.Scope, Writer: r.Writer, Via: r.Via, Lane: r.Lane, Change: r.Change, ServerLane: r.ServerLane,
-		Since: r.Since.UTC().Format(time.RFC3339Nano), Until: r.Until.UTC().Format(time.RFC3339Nano)}
+		Since: r.Since.UTC().Format(time.RFC3339Nano), Until: r.Until.UTC().Format(time.RFC3339Nano),
+		Pane: r.Pane, Socket: r.Socket}
 	if !r.Ended.IsZero() {
 		l.Ended, l.Idle = r.Ended.UTC().Format(time.RFC3339Nano), r.Idle
+	}
+	if !r.Got.IsZero() {
+		l.Got = r.Got.UTC().Format(time.RFC3339Nano)
 	}
 	return l
 }
@@ -98,6 +154,11 @@ func (l watchLine) record() (WatchRecord, bool) {
 			return WatchRecord{}, false
 		}
 		r.Idle = l.Idle
+	}
+	// What a terminal or the last thing given is not of its form is left out, not the record.
+	r.Pane, r.Socket = WatchTerminal(l.Pane, l.Socket)
+	if got, err := time.Parse(time.RFC3339Nano, l.Got); err == nil {
+		r.Got = got
 	}
 	return r, r.valid()
 }
@@ -184,12 +245,16 @@ func NewAgentWatches(path string, in []Inside) *AgentWatches {
 // Mark writes r under the file's lock, at now. A wait's start (Ended zero) is not written
 // when the same key's record began less than 10 seconds ago and still waits: Mark answers
 // false, and the caller writes no end either. A wait's end is written over its own start
-// only (the same key and Since): when another has taken the key, nothing is written. The
+// only (the same key and Since): when another has taken the key, nothing is written. Got is
+// kept from the key's record before, and made the end's time by an end that gave something
+// (r's own Got is not looked at). The
 // records past MaxAgentWatches are dropped, the oldest first. A file that is not of its
 // form, too large, a link or not the user's is read as no records and written anew.
 func (a *AgentWatches) Mark(r WatchRecord, now time.Time) (wrote bool, err error) {
 	defer func() { err = hidePath(err) }()
 	r.Writer = ClipWatchWriter(r.Writer)
+	r.Pane, r.Socket = WatchTerminal(r.Pane, r.Socket)
+	r.Got = time.Time{}
 	if !r.valid() {
 		return false, nil
 	}
@@ -223,6 +288,7 @@ func (a *AgentWatches) Mark(r WatchRecord, now time.Time) (wrote bool, err error
 			if d := now.Sub(o.Since); o.Ended.IsZero() && o.Until.After(now) && d >= 0 && d < watchThin {
 				return false, nil
 			}
+			r.Got = o.lastGot()
 			recs[i] = r
 		} else {
 			recs = append(recs, r)
@@ -231,9 +297,19 @@ func (a *AgentWatches) Mark(r WatchRecord, now time.Time) (wrote bool, err error
 		if i < 0 || !recs[i].Since.Equal(r.Since) {
 			return false, nil
 		}
+		r.Got = recs[i].Got
+		r.Got = r.lastGot()
 		recs[i] = r
 	}
 	return true, a.write(recs)
+}
+
+// lastGot is when r's agent was last given something: Got, or its end when that gave.
+func (r WatchRecord) lastGot() time.Time {
+	if !r.Ended.IsZero() && !r.Idle && r.Ended.After(r.Got) {
+		return r.Ended
+	}
+	return r.Got
 }
 
 // Read is the records of the file, those not of their form left out; none when there is no

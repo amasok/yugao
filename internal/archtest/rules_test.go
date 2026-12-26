@@ -63,6 +63,11 @@ var layers = map[string]layer{
 	// ghq root --all (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 5 章): only the wiring
 	// imports it.
 	"internal/ghq": layerAdapter,
+	// The herdr program (#433, openspec/changes/agent-nudge design.md 5 章): only the wiring
+	// imports it.
+	"internal/herdr": layerAdapter,
+	// The same of the rex program (design-rex.md).
+	"internal/rex": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
 	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),

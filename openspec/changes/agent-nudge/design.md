@@ -197,19 +197,15 @@ design-agents.md 1.4。
 - **TUI だけにする。** 渡す・頼むを人としてできるのは TUI で、CLI の書き手はいつも `agent:cli`。CLI や MCP に貼る口を作ると、エージェントがほかのエージェントの端末に文字を入れられる。貼る口は `internal/wire` から TUI にだけ渡し、`archtest` で確かめる。`yugao tui open` のソケットにも足さない。
 - **貼るだけのときに `herdr agent prompt` を使わない。** 必ず送信まで進むため。
 
-## 8. まだ確かめていないこと
+## 8. 確かめたこと・まだのこと
 
-rex のことは design-rex.md。ここは段 1 の初めに、使い捨ての herdr のセッションで確かめ、違えばこの設計を直してから進む。
+rex のことは design-rex.md。herdr のことは段 1 の初めに確かめ、結果は [design-checked.md](design-checked.md)。要点:
 
-- `terminal_id` が、herdr のサーバーを起動し直したあと・画面を動かしたあとに同じか。別の画面に使い回されるなら、起動し直したあとは選び直しにする。
-- **`pane send-text` が、Claude Code と Codex の許可・質問の確認の画面で答えになるか。** 貼り付けとして届くか (bracketed paste)、1 文字ずつのキーとして届くか。答えになるなら 4.3 の終わりのとおりに直す。
-- 前面のプロセスの組の番号が、エージェントが作業している間も変わらないか。`interactive_ready`・`completion_seq` が使えるか (design-agents.md 2 章)。
-- `process-info` の 2 つの番号が、シェルを介さずに始めたエージェントでも区別できるか。できなければ、その画面には貼れないままにし、使い方の文書に書く。
-- `pane send-text` が、折り返す長さの日本語を 2 つの入力欄に 1 行で入れるか。`yugao mcp` に `HERDR_PANE_ID` が届くか。
-- yugao の画面の前面のプロセスの組が、yugao 自身のものと一致するか (design-agents.md 1.1)。外で動かしたとき、`herdr status server --json` と一覧が同じサーバーのものか。
-- **Docker Sandboxes (`sbx`) の中のエージェント。未確認。** 見込みでは、ホストの `sbx run` の画面に貼れるが、herdr からはエージェントと分からない。待つ記録はふつうに残る。
+- **許可の確認の画面で、貼った文字が答えになるかは未確認。** `pane send-text` は、打った文字と同じ形で届く。確かめるまでは自動で貼らず、`gn` の `y` だけにする (1 か所で切り替える)。
+- `terminal_id` は、画面を動かしても同じ。サーバーを起動し直したあとは未確認で、選び直しに倒す。
+- **Docker Sandboxes (`sbx`) の中のエージェントは未確認。** 見込みでは、ホストの `sbx run` の画面に貼れるが、herdr からはエージェントと分からない。待つ記録はふつうに残る。
 
-確認済みのこと (herdr 0.9.5、macOS): `focused` の画面は、一覧の全体で 1 つ。`pane send-text` は送信せず、別のプログラムで包んだ Claude Code にも日本語が届く。`agent prompt` は確認待ちなら `agent_blocked`、一覧に無い画面なら `agent_not_found` で断る。包むプログラムに `HERDR_AGENT=claude` を付けて起動すると一覧に出るが、macOS 付属の `/usr/bin/script` で包むと出ない。最後の 2 つは使い方の文書に書く。
+前から確認済みのこと (herdr 0.9.5、macOS): `focused` の画面は、一覧の全体で 1 つ。`pane send-text` は送信せず、別のプログラムで包んだ Claude Code にも日本語が届く。`agent prompt` は確認待ちなら `agent_blocked`、一覧に無い画面なら `agent_not_found` で断る。包むプログラムに `HERDR_AGENT=claude` を付けて起動すると一覧に出るが、macOS 付属の `/usr/bin/script` で包むと出ない。最後の 2 つは使い方の文書に書く。
 
 ## 9. テスト
 

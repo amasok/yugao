@@ -26,6 +26,8 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/ghsync` | GitHub と push の読み書きのポートの実装。adapter で `github` と `gitrepo` の両方を使うのはここだけ | |
 | `internal/workspace` | リポジトリの登録 (`repos.toml`)・形と worktree の探し方。git を動かさない。import は `internal/wire` だけ | ADR 0111・0113 |
 | `internal/ghq` | `ghq` を動かす。import は `internal/wire` だけ | |
+| `internal/herdr` | 端末 `herdr` を動かし、エージェントの画面に一言を貼る (決まった 8 つだけ、やり直さない)。import は `internal/wire` だけ | `openspec/changes/agent-nudge/` |
+| `internal/rex` | 端末 `rex` で、`internal/herdr` と同じことをする (決まった 8 つだけ)。import は `internal/wire` だけ | `openspec/changes/agent-nudge/design-rex.md` |
 | `internal/approvalkey` | 承認に署名する鍵と、リポジトリの外に置く小さな記録 | ADR 0100 の 7 |
 | `internal/filelock` | プロセスのあいだのファイルのロック | |
 | `internal/localsock` | UNIX ソケットの土台 (`webui`・`tuiopen` が使う) | |
