@@ -244,7 +244,7 @@ func (v *restackView) all(m *Model, w int) []string {
 		left, right := v.left(m, lw), v.right(m, rw)
 		out = append(out, sideBySide(left, right, lw, rw, max(len(left), len(right)))...)
 	}
-	return append(out, wrap(tRestackNever.In(l), " ", w)...)
+	return append(out, foldWords(tRestackNever.In(l), " ", w)...)
 }
 
 // restackRef names a layer of the screen in a line: its pull request's number, or its
@@ -299,7 +299,7 @@ func (v *restackView) left(m *Model, w int) []string {
 	r, l := v.r, m.lang
 	out := []string{rule(tRestackWhat.In(l), w)}
 	for _, s := range v.why(l) {
-		out = append(out, wrap(s, " ", w)...)
+		out = append(out, foldWords(s, " ", w)...)
 	}
 	nth := map[int]int{}
 	for i, s := range r.Steps {
@@ -400,14 +400,14 @@ func (v *restackView) right(m *Model, w int) []string {
 			return
 		}
 		out = append(out, stHeader.Render(cut(" "+tRestackOpen.In(l), w)))
-		out = append(out, wrap(tRestackOpenThen.In(l), "   ", w)...)
+		out = append(out, foldWords(tRestackOpenThen.In(l), "   ", w)...)
 	}
 	if r.Reason == review.StaleTrunkMoved {
 		github()
 	}
 	out = append(out, stHeader.Render(cut(" "+tRestackAsk.In(l), w)))
-	out = append(out, wrap(tRestackAskHow.N(l, len(r.Steps), len(r.Steps)), "   ", w)...)
-	out = append(out, wrap(tRestackAskPush.In(l), "   ", w)...)
+	out = append(out, foldWords(tRestackAskHow.N(l, len(r.Steps), len(r.Steps)), "   ", w)...)
+	out = append(out, foldWords(tRestackAskPush.In(l), "   ", w)...)
 	out = append(out, stHeader.Render(cut(" "+tRestackCopy.In(l), w)))
 	script := v.script(l, false)
 	switch {
@@ -416,17 +416,17 @@ func (v *restackView) right(m *Model, w int) []string {
 		for i, p := range r.GitHubAhead {
 			ps[i] = itoa(p)
 		}
-		out = append(out, warnLines(wrap(tRestackAhead.F(l, strings.Join(ps, ", ")), "   ", w))...)
+		out = append(out, warnLines(foldWords(tRestackAhead.F(l, strings.Join(ps, ", ")), "   ", w))...)
 	case len(script) == 0:
-		out = append(out, warnLines(wrap(tRestackNoCmds.In(l), "   ", w))...)
+		out = append(out, warnLines(foldWords(tRestackNoCmds.In(l), "   ", w))...)
 	}
 	for _, s := range script {
 		if strings.HasPrefix(s, "#") {
 			out = append(out, stDim.Render(cut("   "+s, w)))
 			continue
 		}
-		// (Wrapped, not cut: the whole command is what is typed.)
-		out = append(out, hang("   "+s, w)...)
+		// (Folded, not cut: the whole command is what is typed.)
+		out = append(out, foldCommand(s, "   ", w)...)
 	}
 	if r.Reason != review.StaleTrunkMoved {
 		github()

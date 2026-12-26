@@ -47,8 +47,8 @@ var (
 	sOnlyThread = i18n.New("このスレッド 1 件だけを読む (スレッドの id)。change は省ける。state を省けば解決済みでも返し、state・needs_agent・origin を渡せばそれにも合うときだけ返す (合わなければ空)",
 		"Read only this thread (its id). change may be left out. Without state it is returned even when resolved; state, needs_agent and origin, when given, must match too (else the list is empty)")
 
-	sRange = i18n.New("all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、前に GitHub に送ったときの head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)",
-		"all (default: from the merge-base to head), since_review (from the head the user last saw), sent (on the user's own pull request, from the head of the last sending to GitHub) or thread (the thread's fix commits as one diff; for a GitHub thread of another person's pull request, that file's diff since the thread was started)")
+	sRange = i18n.New("all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、前に GitHub に送ったときの head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)・trunk (PR の重なりの、いちばん下の段の始まりから)",
+		"all (default: from the merge-base to head), since_review (from the head the user last saw), sent (on the user's own pull request, from the head of the last sending to GitHub), thread (the thread's fix commits as one diff; for a GitHub thread of another person's pull request, that file's diff since the thread was started) or trunk (from where the bottom layer of the stack of pull requests starts)")
 	sRangeThread = i18n.New("range: thread のときのスレッドの id", "The thread's id, with range: thread")
 	sPathDiff    = i18n.New("このファイルだけ", "Only this file")
 	sCursor      = i18n.New("前の結果の cursor (続きを読むとき)", "The cursor of the previous result (to read on)")

@@ -194,13 +194,14 @@ func TestOverviewHeadFoldsWithoutSpaces(t *testing.T) {
 // A part that does not fit goes whole to the next line.
 func TestOverviewHeadLineFoldsBetweenParts(t *testing.T) {
 	t.Parallel()
-	parts := []headPart{{"feat/round-down", stHunk}, {" → ", stDim}, {"main", stHunk}, {" ・ ", stDim}, {"+48", stAdd}, {" ", stDim}, {"−12", stDel}}
+	parts := []headPart{{text: "feat/round-down", style: stHunk}, {text: " → ", style: stDim}, {text: "main", style: stHunk}, {text: " ・ ", style: stDim, sep: true},
+		{text: "+48", style: stAdd}, {text: " ", style: stDim}, {text: "−12", style: stDel}}
 	for w, want := range map[int]string{
 		40: " feat/round-down → main ・ +48 −12",
 		30: " feat/round-down → main ・ +48\n   −12",
 		20: " feat/round-down →\n   main ・ +48 −12",
 		16: " feat/round-down\n   → main ・ +48\n   −12",
-		12: " feat/round-\n   down →\n   main ・\n   +48 −12",
+		12: " feat/round-\n   down →\n   main\n   +48 −12",
 	} {
 		lines := headLine(parts, w)
 		for i, l := range lines {
