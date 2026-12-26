@@ -110,7 +110,8 @@ func (s *Server) tidyStack(ctx context.Context, repo Repo) []readmodel.CleanupCh
 	if err != nil && ctx.Err() == nil {
 		s.logT(tLogLayers, err)
 	}
-	res, state, _ := s.send(ctx, repo)
+	res, went := s.send(ctx, repo)
+	state, _ := went("")
 	s.lookLater(repo, state == "queued" || res.BranchWaits || len(res.Waiting) > 0)
 	return res.Branches
 }
@@ -212,9 +213,13 @@ func (s *Server) lookAtMerges(ctx context.Context, repo Repo, items []sessionIte
 	l := s.opt.Lang
 	s.cleanMu.Lock()
 	defer s.cleanMu.Unlock()
-	res, state, msg := s.send(ctx, repo)
-	words := map[int]string{}
+	res, went := s.send(ctx, repo)
+	words, states := map[int]string{}, map[int]string{}
 	for _, i := range idx {
+		state, msg := went(items[i].change)
+		if states[i] = state; state == "queued" {
+			states[i] = "sent"
+		}
 		w, waits := stackWords(l, items[i], res)
 		switch {
 		case waits, w == "" && state == "queued": // (or not looked at)
@@ -235,9 +240,7 @@ func (s *Server) lookAtMerges(ctx context.Context, repo Repo, items []sessionIte
 	s.tell(out, func(rs []result) {
 		for i, w := range words {
 			rs[i].Waiting, rs[i].Message, rs[i].Cleanup = false, w, lines(i)
-			if rs[i].SentState = state; state == "queued" {
-				rs[i].SentState = "sent"
-			}
+			rs[i].SentState = states[i]
 		}
 	})
 	s.stale()

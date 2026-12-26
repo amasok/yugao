@@ -2,6 +2,8 @@ package github
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -21,6 +23,21 @@ type TransportError struct {
 func (e *TransportError) Error() string { return "github: " + termsafe.ErrorText(e.Err).String() }
 
 func (e *TransportError) Unwrap() error { return e.Err }
+
+// LogCause is e for a log, which keeps nothing of what GitHub or the system wrote (a
+// repository, a login, a proxy's address): that no answer came.
+func (e *TransportError) LogCause() string { return "github: no answer" }
+
+// LogCause is e for a log: its status, and its type when it is a word of GitHub's.
+func (e *APIError) LogCause() string {
+	if e.Type == "" || len(e.Type) > 40 || strings.Trim(e.Type, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") != "" {
+		return fmt.Sprintf("github: HTTP %d", e.Status)
+	}
+	return fmt.Sprintf("github: HTTP %d %s", e.Status, e.Type)
+}
+
+// LogCause is e for a log.
+func (e *RateLimitedError) LogCause() string { return e.Error() }
 
 // Delivery is what an error of a call says of whether GitHub did what was asked.
 type Delivery int

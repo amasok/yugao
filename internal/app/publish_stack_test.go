@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -155,6 +158,27 @@ func TestForRespond(t *testing.T) {
 		got := s.forRespond()
 		if (len(got.all) == 0) != tc.out || got.blocking != s.blocking {
 			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// saysOfItself is an error of a call, whose own words are not for a log.
+type saysOfItself struct{}
+
+func (saysOfItself) Error() string    { return "secret words" }
+func (saysOfItself) LogCause() string { return "HTTP 502\nx" }
+
+// A log keeps which error it was, and none of the words of GitHub or the system.
+func TestCauseForLog(t *testing.T) {
+	t.Parallel()
+	for want, err := range map[string]error{
+		i18n.Message(i18n.Ja, outbox.ErrOffline): fmt.Errorf("%w: secret words", outbox.ErrOffline),
+		"HTTP 502":                               fmt.Errorf("secret words: %w", saysOfItself{}),
+		"*errors.errorString":                    errors.New("secret words"),
+		"context deadline exceeded":              fmt.Errorf("secret words: %w", context.DeadlineExceeded),
+	} {
+		if got := causeForLog(i18n.Ja, err).String(); !strings.HasPrefix(got, want) || strings.Contains(got, "secret") {
+			t.Errorf("%q, want %q", got, want)
 		}
 	}
 }

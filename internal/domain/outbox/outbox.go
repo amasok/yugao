@@ -374,6 +374,10 @@ type Result struct {
 	// (LayerMade): their heads reached GitHub, whatever became of the rest. Nothing is sent,
 	// or left out, by it.
 	Made int `json:"made,omitempty"`
+	// Again is when the y was that last sent what is left of a stack again (app.RetryStack):
+	// the approval's of what it approved too, if anything. It tells what the list shows, and
+	// stops, together: nothing is sent, or left out, by it.
+	Again time.Time `json:"again,omitzero"`
 }
 
 // Op is one operation of an approval.
@@ -588,6 +592,12 @@ func (o *Op) FoundSent(r Result, now time.Time) {
 	if o.State == Done {
 		return
 	}
+	o.done(r, now)
+}
+
+// done is o done with r, the user's asking for it again kept.
+func (o *Op) done(r Result, now time.Time) {
+	r.Again = o.Result.Again
 	o.State, o.Result = Done, r
 	o.touch(now)
 }
@@ -619,8 +629,7 @@ func (o *Op) Succeed(r Result, now time.Time) error {
 	if o.State != Sending && o.State != Pending && o.State != Waiting {
 		return ErrNotSending
 	}
-	o.State, o.Result = Done, r
-	o.touch(now)
+	o.done(r, now)
 	return nil
 }
 

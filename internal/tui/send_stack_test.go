@@ -64,6 +64,12 @@ func stackLeftScene(f *fakeSend, c *fakeChange) {
 	f.list.Sending = readmodel.SendProgress{Ops: []readmodel.SendOp{made, left}}
 }
 
+// unaskedScene is stackLeftScene with the reviews not asked for either.
+func unaskedScene(f *fakeSend, c *fakeChange) {
+	stackLeftScene(f, c)
+	f.list.Rows[0].Op.Stack.Unasked = []termsafe.Text{"octocat", "acme/core"}
+}
+
 // The design's pictures at the widths 80 and 120, and in English and narrow ones: no line too
 // wide.
 func TestToSendStackDrawn(t *testing.T) {
@@ -90,7 +96,9 @@ func TestToSendStackDrawn(t *testing.T) {
 		"left": {scene: stackLeftScene,
 			both: []string{"1 件が残っています", "✓ 1 件は送りました  PR を出す 1", "▌[✓] stack", "#364 の stack に足す", "✗ 失敗: PR は出しました。", "stack の行を送るか、x でやめたあと", "x 送るのをやめる"},
 			wide: []string{"が断りました (422)", "y もう一度 (PR は作り直しません)", "x やめる (PR は base でつながったままです)"},
-			w80:  []string{"y 1 件を送る"}, not: []string{"枚)"}},
+			w80:  []string{"y 1 件を送る"}, not: []string{"枚)", "レビューの依頼"}},
+		"left, reviews not asked": {scene: unaskedScene,
+			both: []string{"⚠ レビューの依頼 (octocat, acme/core) もまだです。", "依頼も送りません", "x 送るのをやめる"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

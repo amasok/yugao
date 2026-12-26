@@ -485,11 +485,13 @@ type SendOp struct {
 
 // SendStack is the stack an operation approved puts its pull requests in: the one the pull
 // request Of is the top of (Adds), or a new one with Of, right under them (0: none is).
-// Layers is how many the operation makes.
+// Layers is how many the operation makes, and Unasked the reviewers it has not asked yet:
+// giving it up asks them no more.
 type SendStack struct {
-	Of     int
-	Adds   bool
-	Layers int
+	Of      int
+	Adds    bool
+	Layers  int
+	Unasked []termsafe.Text
 }
 
 // Stuck reports whether o was held or failed.

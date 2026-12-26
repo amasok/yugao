@@ -292,7 +292,11 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 		}
 		if !ok {
 			// F refuses while held or failed operations are there: x first (#24).
-			if g := s.stuckGuide(); g != nil {
+			g := s.stuckGuide()
+			if g == nil {
+				g = whyStackLeft(s.left, nil) // (F waits for that too)
+			}
+			if g != nil {
 				return l, &keyedError{ErrGitHubAhead, i18n.Errorf(tGitHubAheadStuck, g)}
 			}
 			return l, ErrGitHubAhead

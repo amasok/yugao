@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -18,9 +19,11 @@ import (
 // and the fake GitHub.
 
 // oneWeb is layeredWeb with feat/x published as #1; stacked: it is the stack 9.
-func oneWeb(t *testing.T, stacked bool) *layersWeb {
+func oneWeb(t *testing.T, stacked bool) *layersWeb { t.Helper(); return oneWebOf(t, stacked) }
+
+func oneWebOf(t *testing.T, stacked bool, opts ...func(*Options)) *layersWeb {
 	t.Helper()
-	f := layeredWeb(t)
+	f := layeredWeb(t, opts...)
 	id := ""
 	for _, s := range f.screens().Screens {
 		if s.Change == f.ids[0] && s.Screen.Kind == readmodel.ScreenPublish {
@@ -197,10 +200,79 @@ func TestPublishOneStackUnread(t *testing.T) {
 	}
 }
 
+// What kept the stack from being read is in the server's log, without what GitHub wrote.
+func TestPublishOneStackUnreadLogged(t *testing.T) {
+	t.Parallel()
+	var buf syncBuf
+	f := oneWebOf(t, true, func(o *Options) { o.Log = &buf })
+	f.fake.Fail("StackPulls", http.StatusBadGateway, "secret-words")
+	f.hcRefresh()
+	f.one()
+	if s := buf.String(); !strings.Contains(s, "stack を GitHub から読めません: github: HTTP 502") || strings.Contains(s, "secret-words") {
+		t.Errorf("logged %q", s)
+	}
+}
+
 // Such a pull request is approved with others in a group, with its stack in the dialog.
 func TestPublishOneInAGroup(t *testing.T) {
 	t.Parallel()
-	f := oneWeb(t, true)
+	f, out, _ := groupOfTwo(t, nil)
+	if asks := f.hub.Asks(); len(f.pulls.List()) != 3 || len(asks) != 1 || asks[0].AddTo != 9 {
+		t.Errorf("made %+v, asked %+v", f.pulls.List(), asks)
+	}
+	for _, r := range out {
+		if r.SentState != "sent" {
+			t.Errorf("result = %+v", r)
+		}
+	}
+}
+
+// GitHub refuses the stack of one of two approved together: only its own result says that the
+// stack is left, and the other's that it is sent.
+func TestPublishOneInAGroupStackLeft(t *testing.T) {
+	t.Parallel()
+	_, out, at := groupOfTwo(t, func(f *layersWeb) { f.hub.Next(fakegithub.StackFault{Status: 422, Message: "no"}) })
+	mine, other := out[at], out[1-at]
+	if mine.SentState != "stopped" || !strings.Contains(mine.Message, "は出しました") || !strings.Contains(mine.Message, "TUI でその変更の S を開き") {
+		t.Errorf("its own = %+v", mine)
+	}
+	if other.SentState != "sent" || strings.Contains(other.Message, "TUI") || strings.Contains(other.Message, "stack") || !strings.Contains(other.Message, "送りました") {
+		t.Errorf("the other = %+v", other)
+	}
+}
+
+// How a send went is said of each change as it went for that one.
+func TestWentWords(t *testing.T) {
+	t.Parallel()
+	made := []readmodel.PublishMade{{ChangeID: "a", Number: 2}, {ChangeID: "b", Number: 3}}
+	left := func(unasked bool) []readmodel.StackLeft {
+		return []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: unasked}}
+	}
+	for name, tc := range map[string]struct {
+		res              readmodel.SendResult
+		change           string
+		state, says, not string
+	}{
+		"its own":          {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "a", "stopped", "PR #2 は出しました。途中で止まりました: no stack", "依頼"},
+		"not asked":        {readmodel.SendResult{Stopped: "no stack", StackLeft: left(true), Published: made[:1], PRNumber: 2}, "a", "stopped", "やめると依頼も送りません", ""},
+		"another":          {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made[:1], PRNumber: 2}, "z", "sent", "送りました", "#2"},
+		"another's own":    {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), Published: made, PRNumber: 3}, "b", "sent", "#3", "#2"},
+		"another's stop":   {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "z", "stopped", "offline", "no stack"},
+		"its own, of two":  {readmodel.SendResult{Stopped: "offline", StackLeft: left(false), StoppedElse: "offline", Published: made, PRNumber: 3}, "a", "stopped", "no stack", "offline"},
+		"no stack is left": {readmodel.SendResult{Stopped: "offline", StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "a", "stopped", "offline", "TUI"},
+	} {
+		state, msg := wentWords(i18n.Ja, tc.res, tc.change)
+		if state != tc.state || !strings.Contains(msg, tc.says) || tc.not != "" && strings.Contains(msg, tc.not) {
+			t.Errorf("%s: %s %q", name, state, msg)
+		}
+	}
+}
+
+// groupOfTwo approves in one group a pull request put in a stack and one on main, which has
+// nothing to do with it; before is run right before they are sent. at is the first's result.
+func groupOfTwo(t *testing.T, before func(*layersWeb)) (f *layersWeb, results []result, at int) {
+	t.Helper()
+	f = oneWeb(t, true)
 	f.repo.Feature("feat/w", "w.go", "x\n")
 	f.repo.Git("checkout", "-q", "main")
 	w, err := f.s.Review.StartReview(bg, actor.AgentCLI, app.StartInput{Head: "feat/w", Title: "w の題", Body: "本文"})
@@ -218,17 +290,18 @@ func TestPublishOneInAGroup(t *testing.T) {
 	if code != http.StatusOK || len(b.Items) != 2 || len(b.Excluded) != 0 {
 		t.Fatalf("begin = %d %+v", code, b)
 	}
-	at := slices.IndexFunc(b.Items, func(it beginItem) bool { return it.Change == f.ids[1] })
+	at = slices.IndexFunc(b.Items, func(it beginItem) bool { return it.Change == f.ids[1] })
 	if at < 0 || b.Items[at].Publish == nil || !b.Items[at].Publish.Stack {
 		t.Fatalf("the dialog does not say of the stack: %+v", b.Items)
+	}
+	if before != nil {
+		before(f)
 	}
 	code, out := f.finish(b)
 	if code != http.StatusOK || len(out.Results) != 2 || !out.Results[0].Approved || !out.Results[1].Approved {
 		t.Fatalf("finish = %d %+v", code, out)
 	}
-	if asks := f.hub.Asks(); len(f.pulls.List()) != 3 || len(asks) != 1 || asks[0].AddTo != 9 {
-		t.Errorf("made %+v, asked %+v", f.pulls.List(), asks)
-	}
+	return f, out.Results, at
 }
 
 // GitHub is busy, or its answer was lost: the next send looks at it by itself, and the result

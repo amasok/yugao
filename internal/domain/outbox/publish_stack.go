@@ -301,6 +301,32 @@ func (o *Op) LayerThrough(n int, now time.Time) {
 	o.touch(now)
 }
 
+// Unasked are the names of the reviewers of o, a publishing of several layers, not asked
+// yet, from the bottom layer's, each once (nil for another operation).
+func (o Op) Unasked() []string {
+	if o.PublishStack == nil {
+		return nil
+	}
+	var out []string
+	add := func(n string) {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	for i, l := range o.PublishStack.Layers {
+		if i < o.Result.Through {
+			continue
+		}
+		for _, u := range l.Users {
+			add(u.Login)
+		}
+		for _, t := range l.Teams {
+			add(t.Slug)
+		}
+	}
+	return out
+}
+
 // StackHas reports whether the pull requests ids are one right on another, from the bottom,
 // in the stack read (those merged or closed under or between them left out).
 func StackHas(s StackState, ids []string) bool {

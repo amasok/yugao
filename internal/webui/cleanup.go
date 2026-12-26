@@ -39,9 +39,10 @@ func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionIte
 		s.cleanMu.Lock()
 		defer s.cleanMu.Unlock()
 	}
-	res, state, msg := s.send(ctx, repo)
+	res, went := s.send(ctx, repo)
 	branches, layers := res.Branches, false
 	for _, i := range idx {
+		state, msg := went(items[i].change)
 		results[i].SentState = state
 		results[i].Message = tApprovedThen.F(l, msg)
 		if w, at := stackWords(l, items[i], res); w != "" {
