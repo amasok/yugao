@@ -670,6 +670,12 @@ func (p approvalLocal) load(ctx context.Context, id review.ChangeID) (review.Cha
 // again after a held or failed operation (the draft is the earlier approval's). It refuses,
 // saying why, when the screen may not open (spec: 確認の画面を開かないとき).
 func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.PublishPreview, error) {
+	return p.preparePublish(ctx, by, changeRef, again, false)
+}
+
+// preparePublish is Prepare. one: the list of what to send asks, which has a row of the
+// stack for a change published alone too (stackOne).
+func (p *Publish) preparePublish(ctx context.Context, by actor.Actor, changeRef string, again, one bool) (readmodel.PublishPreview, error) {
 	var out readmodel.PublishPreview
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
 		return out, err
@@ -694,8 +700,8 @@ func (p *Publish) Prepare(ctx context.Context, by actor.Actor, changeRef string,
 	if err != nil {
 		return out, err
 	}
-	if len(under.ids) > 0 || keepsStack(s, id) && len(under.under) > 0 {
-		return p.prepareLayers(ctx, by, id, under, again)
+	if len(under.ids) > 0 || len(under.under) > 0 && (one || keepsStack(s, id)) {
+		return p.prepareLayers(ctx, by, id, under, again, one)
 	}
 	if c, m, s, err = p.local().load(ctx, id); err != nil {
 		return out, err
@@ -791,18 +797,14 @@ type ApproveInput struct {
 	Stack  bool
 	AddTo  int
 	With   []readmodel.PublishWith
-
-	// lastLayer: the last layer of an approval of several that stopped, approved on the
-	// layers' own screen (ApproveInputOf).
-	lastLayer bool
 }
 
 // ApproveLayers queues the publishing of several layers together, as their own screen in the
 // TUI showed them (spec: 承認は内容に結ぶ): in one transaction, the values shown are compared
 // with the changes and git as they are now (ErrChanged when one differs), and what is queued
 // goes in with the values' digest. Only the TUI's user approves (ADR 0101; archtest checks
-// that only the TUI calls it). A pull request alone is ApproveAll's: it is refused here
-// (ErrNotSeen).
+// that only the TUI calls it). A pull request alone, put in a stack or not, is ApproveAll's:
+// it is refused here (ErrNotSeen).
 func (p *Publish) ApproveLayers(ctx context.Context, by actor.Actor, in ApproveInput) ([]outbox.Op, error) {
 	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
 		return nil, err
@@ -974,9 +976,6 @@ func (p *Publish) asShown(ctx context.Context, loc approvalLocal, c review.Chang
 func (pl *publishPlan) at() time.Time { return pl.now }
 
 func (pl *publishPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenPublish }
-
-// alone: only the last layer of an approval of several that stopped (shownAlone).
-func (pl *publishPlan) alone() bool { return pl.in.lastLayer }
 
 // tokenChars are the marker's characters.
 const tokenChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

@@ -222,6 +222,9 @@ func pubFlow() *confirmFlow {
 		},
 		refuse: refusePub,
 		failed: func(m *Model, old confirmScreen, err error) tea.Cmd {
+			if errors.Is(err, errOneLayer) {
+				return m.oneLayer(old)
+			}
 			if ps, ok := old.(*pubView); ok {
 				ps.reads, ps.unread = max(ps.reads-1, 0), true
 				m.dropFailed(ps, err)
@@ -255,8 +258,11 @@ func openPub(m *Model, msg confirmReadMsg, got confirmRead, old confirmScreen) (
 		return nil, "", got.err
 	}
 	pv := got.screen.(readmodel.PublishPreview)
-	ps := newPubView(pv)
 	was, _ := old.(*pubView)
+	if s := pv.Stack; s != nil && len(s.Layers) == 1 || s == nil && was != nil && was.st != nil {
+		return nil, "", errOneLayer
+	}
+	ps := newPubView(pv)
 	keep, note := msg.keep, msg.note
 	if keep != nil {
 		if msg.reread {
@@ -358,6 +364,8 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setErr(msg.err)
 	case len(msg.res.Published) > 0:
 		m.sayPublished(msg.res)
+	case msg.res.InStack > 0 && msg.res.PRNumber == 0:
+		m.setStatus(tToSendStackDone.In(m.lang)) // (only the stack was left)
 	case msg.res.PRNumber > 0:
 		did := tPubMade
 		if msg.res.PRFound {
@@ -1209,10 +1217,14 @@ func (m *Model) failed() bool {
 }
 
 // sendLeft reports whether an approval of what one's own pull request sends has something
-// held or failed: it is approved again, or given up, on the list of it (send.go).
+// held or failed: it is approved again, or given up, on the list of it (send.go). What a
+// publishing of layers left alone is sent again, or given up, from the overview too.
 func (m *Model) sendLeft() bool {
 	ov := m.ov
 	if ov.State != "published" || isTheirs(ov.BoardItem) {
+		return false
+	}
+	if m.stuck() && ov.Outbox[0].Approval == string(outbox.ApprovalPublishStack) && ov.ToSend.Held+ov.ToSend.Failed <= 1 {
 		return false
 	}
 	return ov.ToSend.Held+ov.ToSend.Failed > 0 && !(m.stuck() && m.merging()) || m.stuck() && (m.responding() || m.editing())

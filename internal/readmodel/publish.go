@@ -336,6 +336,8 @@ type PublishOp struct {
 	Event   string `json:"-"`
 	Lines   int    `json:"-"`
 	HasBody bool   `json:"-"`
+	// Layers is how many pull requests a publish_stack makes. The TUI's, not in JSON.
+	Layers int `json:"-"`
 }
 
 // ReviewSent is what one approval to review another person's pull request sent
@@ -394,6 +396,9 @@ func FromOps(ops []outbox.Op) []PublishOp {
 			PRNumber: o.Result.Number, PRURL: termsafe.TextOf(o.Result.URL)}
 		if o.Create != nil {
 			p.Draft = o.Create.Draft
+		}
+		if o.PublishStack != nil {
+			p.Layers = len(o.PublishStack.Layers)
 		}
 		if o.Kind == outbox.KindSubmitReview {
 			p.Event, p.Lines, p.HasBody = submitParts(o)

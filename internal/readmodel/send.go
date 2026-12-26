@@ -25,6 +25,7 @@ const (
 	SendRowComment  SendKind = "comment"  // on the conversation
 	SendRowResolve  SendKind = "resolve"  // of a thread without a reply
 	SendRowRequest  SendKind = "request"  // of one reviewer
+	SendRowStack    SendKind = "stack"    // the pull request made put in a stack of GitHub's with those below it
 	SendRowArtifact SendKind = "artifact" // an artifact put
 	SendRowLink     SendKind = "link"     // the change linked to its pull request: nothing goes to GitHub
 	SendRowOther    SendKind = "other"    // an operation left of what is not in the list now
@@ -102,8 +103,8 @@ func (l SendList) Kind(r SendRow) string {
 		return ScreenLink
 	case r.Kind == SendRowEdit:
 		return ScreenEdit
-	case r.Kind == SendRowArtifact, r.Kind == SendRowOther:
-		return ""
+	case r.Kind == SendRowArtifact, r.Kind == SendRowOther, r.Kind == SendRowStack && l.Publish == nil:
+		return "" // (what is left of a stack is sent again, not approved: RetryStack)
 	case l.Publish != nil:
 		return ScreenPublish
 	case l.Review != nil:
@@ -283,19 +284,44 @@ func (l SendList) respond() (pv RespondPreview, picked bool) {
 }
 
 // publish is the screen to make the pull request with what is picked in l, and whether it is
-// made: the push and the making go together.
+// made: the push and the making go together. Its Stack is there only when the row of the
+// stack is picked, with the pull request as it is chosen now for its one layer.
 func (l SendList) publish() (pv PublishPreview, picked bool) {
 	if l.Publish == nil {
 		return pv, false
 	}
 	pv = *l.Publish
 	pv.Reviewers = slices.Clone(pv.Reviewers)
+	st := pv.Stack.Clone()
+	pv.Stack = nil
+	stack := false
 	for _, r := range l.Rows {
-		if r.Kind == SendRowRequest && r.At >= 0 {
+		switch {
+		case r.Kind == SendRowRequest && r.At >= 0:
 			pv.Reviewers[r.At].Selected = r.Picked
+		case r.Kind == SendRowStack:
+			stack = r.Picked
 		}
 	}
+	if st != nil && st.CanStack && stack {
+		one := pv
+		one.Reviewers = slices.Clone(pv.Reviewers)
+		st.Layers, st.Stack = []PublishPreview{one}, true
+		pv.Stack = st
+	}
 	return pv, l.makesPR()
+}
+
+// StackLeft are the operations of l to be sent again as they were approved (RetryStack):
+// those picked of which only the stack is left.
+func (l SendList) StackLeft() []string {
+	var out []string
+	for _, r := range l.Rows {
+		if r.Kind == SendRowStack && r.Picked && r.Op != nil && l.Publish == nil {
+			out = append(out, r.Op.ID)
+		}
+	}
+	return out
 }
 
 // makesPR reports whether the rows of the push and of the pull request are both picked.
@@ -321,10 +347,10 @@ func (l *SendList) JoinPublish() {
 	}
 }
 
-// Goes reports whether y sends r of l: picked and, of a request before the pull request is
-// made, that one too.
+// Goes reports whether y sends r of l: picked and, of a request or the stack before the pull
+// request is made, that one too.
 func (l SendList) Goes(r SendRow) bool {
-	return r.Picked && (r.Kind != SendRowRequest || l.Publish == nil || l.makesPR())
+	return r.Picked && (r.Kind != SendRowRequest && r.Kind != SendRowStack || l.Publish == nil || l.makesPR())
 }
 
 // review is the screen to review with what is picked in l, and whether anything is. Without
@@ -446,10 +472,22 @@ type SendOp struct {
 	// Verify: it may have reached GitHub, which is being asked.
 	Verify  bool
 	Message termsafe.Text // why it was held or failed
+	Warning termsafe.Text // what it has to say though it went on
+	// Stack is, of a SendRowStack, what it goes in (nil: another kind).
+	Stack *SendStack
 	// Replaced: thrown away by a later approval that did not take it, not by the user.
 	Replaced bool
 	// Earlier: left of an approval before the last one.
 	Earlier bool
+}
+
+// SendStack is the stack an operation approved puts its pull requests in: the one the pull
+// request Of is the top of (Adds), or a new one with Of, right under them (0: none is).
+// Layers is how many the operation makes.
+type SendStack struct {
+	Of     int
+	Adds   bool
+	Layers int
 }
 
 // Stuck reports whether o was held or failed.
@@ -501,8 +539,8 @@ func (l SendList) Count() SendCount {
 				out.Held++
 			}
 		}
-		if r.Memo || r.Offer {
-			continue
+		if r.Memo || r.Offer || r.Kind == SendRowStack && r.Op == nil {
+			continue // (how the pull request is made, not one thing more: app's sendCount)
 		}
 		out.Rows++
 		if !r.AllSeen() {

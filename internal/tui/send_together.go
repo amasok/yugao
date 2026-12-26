@@ -192,9 +192,9 @@ func (v *sendView) unreadMate(m *Model, x readmodel.SendRow) bool {
 }
 
 // byHand reports whether x is put in only by the user's own key on it: one with a warning,
-// one given up, an offer, whom to ask for a review.
+// one given up, an offer, whom to ask for a review, the stack to be put in.
 func (v *sendView) byHand(x readmodel.SendRow) bool {
-	return x.GivenUp || x.Offer || x.Kind == readmodel.SendRowRequest || v.warned(x)
+	return x.GivenUp || x.Offer || besidePR(x) || v.warned(x)
 }
 
 // mateWhy is why r cannot go, or not by the key on it alone, whatever is picked of its own
@@ -300,7 +300,7 @@ func (v *sendView) mateLines(m *Model, i int, w int) []string {
 	}
 	last := -1
 	for j, x := range rows {
-		if v.list.Kind(*x) == v.list.Kind(r) && (last < 0 || x.Kind != readmodel.SendRowRequest || rows[last].Kind == readmodel.SendRowRequest) {
+		if v.list.Kind(*x) == v.list.Kind(r) && (last < 0 || !besidePR(*x) || besidePR(*rows[last])) {
 			last = j
 		}
 	}

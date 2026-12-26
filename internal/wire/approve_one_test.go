@@ -30,13 +30,19 @@ func (s *Services) approveScreen(ctx context.Context, by actor.Actor, pv readmod
 	return s.Publish.ApproveAll(ctx, by, sel)
 }
 
-// approvePublish approves the publishing of in: a pull request alone as approveScreen, the
-// layers of several on their own screen.
+// approvePublish approves the publishing of in: a pull request alone, in a stack or not, as
+// approveScreen, the layers of several on their own screen.
 func (s *Services) approvePublish(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error) {
-	if len(in.Layers) > 0 {
+	if len(in.Layers) > 1 {
 		return s.Publish.ApproveLayers(ctx, by, in)
 	}
-	return s.approveScreen(ctx, by, previewOf(in))
+	if len(in.Layers) == 0 {
+		return s.approveScreen(ctx, by, previewOf(in))
+	}
+	pv := previewOf(in.Layers[0])
+	one := pv
+	pv.Stack = &readmodel.PublishStack{Layers: []readmodel.PublishPreview{one}, Stack: in.Stack, CanStack: in.Stack, AddTo: in.AddTo, With: in.With}
+	return s.approveScreen(ctx, by, pv)
 }
 
 // previewOf is the screen whose approval is in (app.ApproveInputOf turned back).

@@ -46,6 +46,7 @@ type (
 		v     *sendView
 		parts []*sendPart // those something of was approved of
 		err   error
+		left  error // approved, but a stack left was not sent again
 	}
 )
 
@@ -864,7 +865,7 @@ func addReviewer(l *readmodel.SendList, x readmodel.RespondReviewer) (key string
 	}
 	at := len(l.Rows)
 	for i, r := range l.Rows {
-		if r.Kind == readmodel.SendRowArtifact || r.Kind == readmodel.SendRowOther {
+		if r.Kind == readmodel.SendRowStack || r.Kind == readmodel.SendRowArtifact || r.Kind == readmodel.SendRowOther {
 			at = i
 			break
 		}
@@ -1019,7 +1020,7 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		for _, p := range v.parts {
 			pv := v.as(p)
 			for _, x := range p.list.Rows {
-				if !x.Memo && !x.Offer && !v.warned(x) && x.Kind != readmodel.SendRowRequest && x.Kind != readmodel.SendRowLink && pv.cannot(m, x) == "" {
+				if !x.Memo && !x.Offer && !v.warned(x) && !besidePR(x) && x.Kind != readmodel.SendRowLink && pv.cannot(m, x) == "" {
 					m.picks().set(p.change, x, true, false)
 				}
 			}
@@ -1295,15 +1296,22 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 	}
 	var sel app.SendSelection
 	var parts []*sendPart
+	var stacks []stackAgain
 	for _, p := range v.parts {
 		if sel.GroupID == "" {
 			sel.GroupID, sel.GroupRev = p.list.Group, p.list.GroupRev
 		}
-		screens := p.list.Screens()
-		if len(screens) == 0 {
+		screens, left := p.list.Screens(), p.list.StackLeft()
+		if len(screens)+len(left) == 0 {
 			continue
 		}
 		parts = append(parts, p)
+		for _, op := range left {
+			stacks = append(stacks, stackAgain{change: p.change, op: op})
+		}
+		if len(screens) == 0 {
+			continue
+		}
 		sel.Screens = append(sel.Screens, screens...)
 		if pv := p.list.TakenOut(); pv != nil {
 			sel.TakenOut = append(sel.TakenOut, *pv)
@@ -1337,8 +1345,8 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 	v.busy = true
 	m.setStatus(tToSendApproving.In(l))
 	return m.track(func() tea.Msg {
-		_, err := p.ApproveAll(m.ctx, me, sel)
-		return sendAllMsg{v: v, parts: parts, err: err}
+		err, left := approveAll(m.ctx, p, sel, stacks)
+		return sendAllMsg{v: v, parts: parts, err: err, left: left}
 	})
 }
 
@@ -1385,6 +1393,9 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	if linked != nil {
 		m.setErr(msg.err)
 	}
+	if msg.left != nil {
+		m.status, m.isErr = tToSendStackFailed.F(l, i18n.Message(l, msg.left)), true
+	}
 	cmds := []tea.Cmd{m.reload(), m.send()}
 	if here {
 		for _, p := range msg.parts {
@@ -1393,7 +1404,7 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 				map[readmodel.SendKind]string{}
 			for _, r := range p.list.Rows {
 				switch r.Kind {
-				case readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowPublish, readmodel.SendRowReview:
+				case readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowPublish, readmodel.SendRowReview, readmodel.SendRowStack:
 					if r.Memo {
 						break
 					}

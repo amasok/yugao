@@ -16,8 +16,8 @@ import (
 //
 //   - Publish.recorded: the TUI's signed records of each thing sent (ApproveAll).
 //   - WebProof.given: what the browser's page that approves was given whole.
-//   - onOwnScreen: a merge, and layers published together, which the TUI shows whole on a
-//     screen of their own.
+//   - onOwnScreen: a merge, and layers (two and more) published together, which the TUI shows
+//     whole on a screen of their own.
 type seenProof func(ctx context.Context, tx ReadTx, plans []groupPlan, ops [][]outbox.Op) error
 
 // recorded is the proof by the TUI's records of what the user saw, of screens (sel's, of kinds).

@@ -32,6 +32,7 @@ var writerTable = []struct{ answers, rows string }{
 		Publish.ApproveAll Publish.Discard Publish.LookupReviewer Publish.PrepareTogether Publish.Retry
 		Publish.PushDiff Publish.SendList Publish.SendTogether Publish.SendProgress Publish.StopSending
 		Publish.ApproveArtifact Publish.DiscardArtifact Publish.PrepareArtifact Publish.RetryArtifact
+		Publish.RetryStack
 		Review.AcceptFix Review.AcceptPlan Review.AcceptRewrite Review.AcceptSeen Review.Cancel Review.Close
 		Review.DeleteDraft Review.DeleteReply Review.Discard Review.DiscardAcceptedPlan Review.DiscardFix
 		Review.DiscardPlan Review.EditAccept Review.EditDraft Review.EditPlan Review.EditRewrite Review.HandArtifact

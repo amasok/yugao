@@ -37,7 +37,6 @@ var (
 	tPubStackTitle    = i18n.New("%s ・ 下から %d 枚", "%s · %d from the bottom")
 	tPubStackWhy      = i18n.New("   下の %s にまだ PR がないので、先に出します", "   %s below has no PR yet, and goes first")
 	tPubStackWhyMany  = i18n.New("   下の %d 段にまだ PR がないので、先に出します", "   %d layers below have no PR yet, and go first")
-	tPubStackRest     = i18n.New("   途中で止まった承認の、残りの 1 枚です", "   the one left of an approval that stopped halfway")
 	tPubStackNotYet   = i18n.New("%s をまだ見ていません。y を押すと、先に %s の中身を出します", "%s is not seen yet: y shows %s first")
 	tPubStackJoin     = i18n.New("・", ", ")
 	tPubStackLook     = i18n.New("%s をまだ見ていませんでした。中身を確かめて、もう一度 y を押してください", "%s was not seen yet: look at it, and press y again")
@@ -298,15 +297,10 @@ func (ps *pubView) stackTitle(m *Model) string {
 		head = tPubTitleAgain.In(l)
 	}
 	why := tPubStackWhy.F(l, oneLine(ps.st.layers[0].pv.Head))
-	switch head += oneLine(ps.pv.Repo); {
-	case n == 1:
-		why = tPubStackRest.In(l)
-	case n > 2:
+	if n > 2 {
 		why = tPubStackWhyMany.F(l, n-1)
-		fallthrough
-	default:
-		head = tPubStackTitle.F(l, head, n)
 	}
+	head = tPubStackTitle.F(l, head+oneLine(ps.pv.Repo), n)
 	if cellWidth(m.laneTitle(ps, head+why))+2 <= m.width {
 		return head + stDim.Render(why)
 	}

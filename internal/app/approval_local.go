@@ -238,6 +238,7 @@ type respondLocal struct {
 func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m review.RepoMeta, s opsState, again bool,
 	read review.PRRead, gh remoteHead, hp *headPlan) (respondLocal, error) {
 	p.plan, c = hp, hp.on(c)
+	s = s.forRespond()
 	var l respondLocal
 	if err := canRespond(c, s, again); err != nil {
 		return l, err

@@ -39,12 +39,13 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 // never discards a held rewrite (canRespond refuses while one is there,
 // openspec/changes/archive/2026-12-15-pr-edit design.md 4.5). Neither looks at an operation
 // that puts an artifact (artifact_pr is not in s.all): approving another kind again never
-// discards one (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章).
+// discards one (openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4 章), nor at one
+// that stopped with only its stack left (stackLeft).
 func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	edit := kind == outbox.ApprovalEdit
 	var latest string
 	for _, o := range s.all {
-		if (o.ApprovalKind == outbox.ApprovalEdit) == edit {
+		if (o.ApprovalKind == outbox.ApprovalEdit) == edit && !stackLeft(o) {
 			latest = o.ApprovalID
 		}
 	}
@@ -90,6 +91,9 @@ func (s opsState) together(kind outbox.ApprovalKind) (opsState, error) {
 	}
 	out := opsStateOf(ops)
 	out.linkAwaiting = s.linkAwaiting
+	if kind == outbox.ApprovalRespond {
+		out = out.forRespond() // (sent again, or given up, from its own row: RetryStack, StopSending)
+	}
 	return out, nil
 }
 

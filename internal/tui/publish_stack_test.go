@@ -143,24 +143,32 @@ func TestPublishLayersSeenByScroll(t *testing.T) {
 	}
 }
 
-// The last layer of an approval that stopped, approved again with the stack: the title says
-// what it is, and all that is sent names those already there.
+// One layer alone, in a stack or not, is not approved on the screen of several: the list of
+// what to send has it.
 func TestPublishLayersOneLeft(t *testing.T) {
 	t.Parallel()
-	rec := &layersRec{edit: func(pv *readmodel.PublishPreview) {
-		s := pv.Stack
-		s.Layers = s.Layers[1:]
-		s.Layers[0].Reapprove = true
-		s.AddTo, s.Size = 9, 4
-		s.With = append(s.With, readmodel.PublishWith{Number: 366, NodeID: "PR_366", Head: "feat/due-sort"})
-	}}
-	m := layersModel(t, 160, 45, rec)
-	s := screenOf(m)
-	hasAllOf(t, unbroken(s), "途中で止まった承認の、残りの 1 枚です", "#366・①", "#364")
-	hasNoneOf(t, s, "下から 1 枚", "まだ PR がない")
-	yesSeen(m)
-	if got := rec.approvals(); len(got) != 1 || len(got[0].Layers) != 1 || got[0].AddTo != 9 {
-		t.Errorf("approved %+v", got)
+	for name, one := range map[string]func(*readmodel.PublishPreview){
+		"in a stack": func(pv *readmodel.PublishPreview) { pv.Stack.Layers = pv.Stack.Layers[1:] },
+		"in none":    func(pv *readmodel.PublishPreview) { pv.Stack = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var left bool
+			rec := &layersRec{edit: func(pv *readmodel.PublishPreview) {
+				if left {
+					one(pv)
+				}
+			}}
+			m := layersModel(t, 160, 45, rec)
+			left = true
+			hand(m, msgsOf(m.prepare(false, nil, "")))
+			if onTop[*pubView](m) {
+				t.Errorf("still on the screen of several:\n%s", screenOf(m))
+			}
+			if len(rec.approvals()) != 0 {
+				t.Errorf("approved %+v", rec.approvals())
+			}
+		})
 	}
 }
 

@@ -367,7 +367,7 @@ func mergeReady(snap review.PRSnapshot, c review.Change, s opsState, head error)
 		why = append(why, whyBaseMoved)
 	}
 	if _, blocked := mergeOps(s); blocked {
-		why = append(why, whyUnfinished)
+		why = append(why, whyStackLeft(s.all, whyUnfinished))
 	}
 	if snap.ReviewDecision == "CHANGES_REQUESTED" {
 		why = append(why, whyChanges)
@@ -599,7 +599,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 		return nil, opsState{}, err
 	}
 	if _, blocked := mergeOps(s); blocked {
-		return nil, opsState{}, i18n.Errorf(tWhyUnfinished)
+		return nil, opsState{}, whyStackLeft(s.all, whyUnfinished)
 	}
 	link := review.LinkOf(c, m)
 	if !samePR(p.linker, c, m, shownPR{Owner: pv.Owner, Name: pv.Name, Number: pv.Number, NodeID: pv.PRNodeID}) ||

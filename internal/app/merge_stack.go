@@ -275,7 +275,7 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 			return nil, opsState{}, err
 		}
 		if _, blocked := mergeOps(s); blocked {
-			return nil, opsState{}, i18n.Errorf(tWhyUnfinished)
+			return nil, opsState{}, whyStackLeft(s.all, whyUnfinished)
 		}
 		for _, o := range s.all {
 			if !seen[o.ID] {

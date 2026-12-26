@@ -40,6 +40,8 @@ func sendKindWord(k readmodel.SendKind) i18n.Text {
 		return tToSendArtifact
 	case readmodel.SendRowLink:
 		return tToSendLink
+	case readmodel.SendRowStack:
+		return tToSendStack
 	}
 	return tToSendOther
 }
@@ -255,7 +257,7 @@ func (v *sendView) right(m *Model, w, room int) []string {
 		var out []string
 		for _, o := range v.list.Sending.Ops {
 			if o.State == string(outbox.Sending) {
-				out = append(out, stHeader.Render(cut(" "+sendKindWord(o.Kind).In(l)+tSep.In(l)+v.opWhat(o), w)))
+				out = append(out, stHeader.Render(cut(" "+sendKindWord(o.Kind).In(l)+tSep.In(l)+v.opWhat(l, o), w)))
 				break
 			}
 		}
@@ -355,7 +357,9 @@ func (v *sendView) under(m *Model, w int) []string {
 	case v.before():
 		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendMergeLater.In(l), w)))
 	}
-	if ov := v.overview(m); !many && ov != nil && ov.Merge != nil {
+	if !many && v.stackIsLeft() {
+		out = append(out, stDim.Render(cut("     "+fit("merge", kw)+tToSendStackMerge.In(l), w)))
+	} else if ov := v.overview(m); !many && ov != nil && ov.Merge != nil {
 		st := ov.Merge
 		s := tToSendMergeCan.In(l)
 		if !st.Ready {
@@ -400,7 +404,7 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 	case r.Item != "" && (r.Agent || r.Kind == readmodel.SendRowPush):
 		state = tToSendSeen.In(l)
 	}
-	if v.stacks() && !r.Memo && r.AllSeen() {
+	if v.stacks() && !r.Memo && r.AllSeen() && r.Kind != readmodel.SendRowStack {
 		state = tToSendAtOnce.In(l)
 		if v.inReview(r) {
 			state = tToSendStacks.In(l)
@@ -436,7 +440,7 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 	line := func(s string) { out = append(out, stWarn.Render(cut(pad+s, w))) }
 	if r.Op != nil {
 		out = append(out, opWhyLines(l, *r.Op, w)...)
-	} else if r.Why != nil {
+	} else if r.Why != nil && r.Kind != readmodel.SendRowStack { // (stackUnder)
 		out = append(out, stDim.Render(cut(pad+oneLine(readmodel.MessageText(l, r.Why)), w)))
 	}
 	if r.Threads > 0 {
@@ -467,6 +471,8 @@ func (v *sendView) rowLines(m *Model, r readmodel.SendRow, w int) []string {
 		out = append(out, stDim.Render(cut(pad+tToSendLinkAlone.In(l), w)))
 	case r.Kind == readmodel.SendRowReview:
 		out = append(out, v.reviewUnder(m, r, w)...)
+	case r.Kind == readmodel.SendRowStack:
+		out = append(out, v.stackUnder(l, r, w)...)
 	case r.Kind == readmodel.SendRowRequest && r.Picked && !v.list.Goes(r):
 		out = append(out, stDim.Render(cut(pad+tToSendWithPR.In(l), w)))
 	case r.Kind == readmodel.SendRowRequest && r.Agent && r.Why == nil:
@@ -548,6 +554,8 @@ func (v *sendView) what(m *Model, r readmodel.SendRow) string {
 			}
 			return tToSendArtNew.F(l, oneLine(r.Name))
 		}
+	case readmodel.SendRowStack:
+		return v.stackWhat(l, r)
 	case readmodel.SendRowOther:
 		asks := ""
 		if r.Op != nil {
@@ -606,9 +614,12 @@ func opWhyLines(l i18n.Lang, o readmodel.SendOp, w int) []string {
 }
 
 // opWhat is what o sends, in a line.
-func (v *sendView) opWhat(o readmodel.SendOp) string {
+func (v *sendView) opWhat(l i18n.Lang, o readmodel.SendOp) string {
 	if s := v.whats[o.Kind]; s != "" {
 		return s
+	}
+	if o.Stack != nil {
+		return stackLeftWhat(l, o.Stack)
 	}
 	return oneLine(o.Name)
 }
@@ -635,11 +646,14 @@ func (v *sendView) opLines(m *Model, w int) (out []string, now int) {
 		case o.State == string(outbox.Sending):
 			mark, word, st = gl().Ellipsis, tToSendStSending, stHeader
 		}
-		left := " " + fit(mark, 3) + " " + fit(sendKindWord(o.Kind).In(l), v.kindCells(l)+2) + v.opWhat(o)
+		left := " " + fit(mark, 3) + " " + fit(sendKindWord(o.Kind).In(l), v.kindCells(l)+2) + v.opWhat(l, o)
 		right := word.In(l)
 		lines := []string{fit(cut(left, w-cellWidth(right)-2), w-cellWidth(right)-1) + st.Render(right)}
 		if o.Message != "" && o.State != string(outbox.Done) {
 			lines = append(lines, stDim.Render(cut("     "+oneLine(o.Message), w)))
+		}
+		if o.Warning != "" {
+			lines = append(lines, stWarn.Render(cut("     ⚠ "+oneLine(o.Warning), w)))
 		}
 		if now == 0 && o.Waits() {
 			now = len(t.lines)
@@ -819,9 +833,10 @@ func (v *sendView) stop(m *Model) tea.Cmd {
 		m.setErr(outbox.ErrSending)
 		return nil
 	}
-	n := 0 // (one being sent now goes on, and what an earlier y has left is not of this one)
+	n, counted := 0, map[string]bool{} // (one being sent now goes on, and what an earlier y has left is not of this one)
 	for _, o := range v.list.Sending.Ops {
-		if !o.Earlier && (o.State == string(outbox.Pending) || o.State == string(outbox.Waiting) || o.State == string(outbox.Held) || o.State == string(outbox.Failed)) {
+		if !o.Earlier && !counted[o.ID] && (o.State == string(outbox.Pending) || o.State == string(outbox.Waiting) || o.State == string(outbox.Held) || o.State == string(outbox.Failed)) {
+			counted[o.ID] = true // (a pull request and its stack are one)
 			n++
 		}
 	}

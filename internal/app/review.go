@@ -975,7 +975,7 @@ func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) er
 		// (An artifact's operation held or failed does not count, as when the sync closes a
 		// change merged on GitHub: nothing sends it unless the user asks again.)
 		if s.unfinished() {
-			return ErrUnfinished
+			return whyStackLeft(s.all, ErrUnfinished)
 		}
 		// A published change only when its pull request is not open on GitHub, or its link
 		// does not check out (design.md 4.1), or GitHub changed its base (#367).

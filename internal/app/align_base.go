@@ -140,7 +140,7 @@ func alignDrops(tx ReadTx, id review.ChangeID) ([]outbox.Op, error) {
 		case o.State == outbox.Pending && !o.Tried():
 			drop = append(drop, o)
 		default:
-			return nil, ErrAlignUnfinished
+			return nil, whyStackLeft(ops, ErrAlignUnfinished)
 		}
 	}
 	return drop, nil

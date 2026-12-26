@@ -225,6 +225,8 @@ type SendLister interface {
 	ApproveAll(ctx context.Context, by actor.Actor, sel app.SendSelection) ([]outbox.Op, error)
 	SendProgress(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendProgress, error)
 	StopSending(ctx context.Context, by actor.Actor, changeRef, op string) (int, error)
+	// RetryStack sends op again as it was approved: only its stack is left.
+	RetryStack(ctx context.Context, by actor.Actor, changeRef, op string) error
 	// PushDiff is the diff of what the push sends, from and to as the list has them.
 	PushDiff(ctx context.Context, by actor.Actor, changeRef, from, to string) (readmodel.Diff, error)
 }
