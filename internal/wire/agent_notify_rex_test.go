@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakeherdr"
 )
 
-// The same as agent_notify_test.go in rex (openspec/changes/agent-nudge design-rex.md).
+// The same as agent_notify_test.go in rex (openspec/changes/archive/2026-12-26-agent-nudge design-rex.md).
 
 const (
 	rexSocket   = "/run/a b/rex.sock"
@@ -123,7 +123,7 @@ func TestNudgeReachesTheAgentInRex(t *testing.T) {
 		"no state told":  {"paste", "", true, nil, app.NudgeUnknown},
 		"it waits":       {"paste", "blocked", true, nil, app.NudgeBlocked},
 		"it works":       {"paste", "working", true, nil, app.NudgeWorking},
-		"as it is built": {"submit", "idle", app.NudgeAlone, nil, app.NudgeByHand},
+		"as it is built": {"paste", "idle", app.NudgeAlone, []string{"api", "call", "-s", rexID("block", 2), "block.event"}, app.NudgePasted},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

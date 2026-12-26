@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Whether an agent is to be told, and the line (#433, openspec/changes/agent-nudge design.md
+// Whether an agent is to be told, and the line (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md
 // 2 章・3 章).
 
 const (
@@ -194,6 +194,20 @@ func TestNudgeAskAndLook(t *testing.T) {
 		}
 		return l
 	}
+	// latest is what NudgeLatest gives: the ask want, or nothing left when it is nil.
+	latest := func(name string, want *NudgeAsk) {
+		t.Helper()
+		got, left, err := f.query.NudgeLatest(ctx, id)
+		switch {
+		case err != nil || left != (want != nil):
+			t.Errorf("%s: the latest = %+v, %v, %v", name, got, left, err)
+		case left && got != *want:
+			t.Errorf("%s: the latest = %+v, want %+v", name, got, *want)
+		case !left && (string(got.Change) != id || got.Scope != scope || got.Round != 0 || got.Request != ""):
+			t.Errorf("%s: with nothing left = %+v", name, got)
+		}
+	}
+	latest("not handed over", nil)
 	if _, err := f.query.NudgeHandOff(ctx, id); !errors.Is(err, review.ErrNoOpenRound) {
 		t.Errorf("not handed over: %v", err)
 	}
@@ -216,6 +230,7 @@ func TestNudgeAskAndLook(t *testing.T) {
 	if err != nil || b.Round == a.Round {
 		t.Fatalf("handed over again: %+v, %v", b, err)
 	}
+	latest("handed over", &b)
 	if l := look(a); l != (NudgeLook{Over: true}) {
 		t.Errorf("the round before: %+v", l)
 	}
@@ -245,6 +260,7 @@ func TestNudgeAskAndLook(t *testing.T) {
 	if l := look(r); l != (NudgeLook{}) {
 		t.Errorf("just asked: %+v", l)
 	}
+	latest("asked", &r)
 	if _, err := f.review.Cancel(ctx, pubUser, r.Request); err != nil {
 		t.Fatal(err)
 	}
@@ -258,6 +274,7 @@ func TestNudgeAskAndLook(t *testing.T) {
 	if l := look(r); l != (NudgeLook{Over: true, Got: true}) {
 		t.Errorf("taken: %+v", l)
 	}
+	latest("taken", nil)
 	f.hub.edit(1, func(p *hubPR) { p.state = review.PRMerged })
 	f.syncPR(t)
 	if l := look(r); !l.Over || !l.Closed {

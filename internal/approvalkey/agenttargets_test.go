@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// The chosen screens (#433, openspec/changes/agent-nudge design.md 4.2).
+// The chosen screens (#433, openspec/changes/archive/2026-12-26-agent-nudge design.md 4.2).
 
 func newTargets(t *testing.T) (*AgentTargets, string) {
 	t.Helper()

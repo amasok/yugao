@@ -135,6 +135,16 @@ func viewOf[T view](m *Model) T {
 	return zero
 }
 
+// overBand reports whether v is drawn at the bottom of the screen it was opened on, which
+// stays in sight over it.
+func overBand(v view) bool {
+	switch v.(type) {
+	case *refsView, *nudgeWin:
+		return true
+	}
+	return false
+}
+
 // renderView draws v in the frame: its lines in a panel (#209), but for the screens that
 // frame their parts themselves (the review screen's tabs, the diff and its tree) and those
 // whose comments are each in a box (the comments' list, a thread, a response to a review):
@@ -142,11 +152,11 @@ func viewOf[T view](m *Model) T {
 func (m *Model) renderView(v view) string {
 	keys := v.keys(m)
 	w, room := max(m.width, 20), m.frameRoom(keys)
-	if r, ok := v.(*refsView); ok && len(m.stack) > 1 {
+	if overBand(v) && len(m.stack) > 1 {
 		// The band of the references is at the bottom of the screen it was opened on, the
-		// band's keys below (refs.go).
+		// band's keys below (refs.go); gn's window is too (nudge_view.go).
 		under := m.stack[len(m.stack)-2]
-		band := r.lines(m, w, room)
+		band := v.lines(m, w, room)
 		if len(band) >= room {
 			return m.frame(under.title(m), band, keys)
 		}

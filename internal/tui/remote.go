@@ -570,6 +570,9 @@ func (c *CrossModel) watchEditor(opt Options) Options {
 	if opt.OpenCommand == nil {
 		opt.OpenCommand = c.opt.OpenCommand // (one for the whole TUI, opencmd.go)
 	}
+	if opt.Nudge == nil {
+		opt.Nudge = c.opt.Nudge // (one for the whole TUI, nudge.go)
+	}
 	if opt.SendPicks == nil {
 		opt.SendPicks = &c.sendPicks // (one for the whole TUI, send.go)
 	}

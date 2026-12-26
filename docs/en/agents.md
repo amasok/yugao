@@ -130,27 +130,68 @@ yugao review request --lane prj-a                  # the CLI takes --lane or YUG
 While an agent waits with the waiting tools (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`) or the commands `agent wait`, `review wait`, `agent messages --wait`, yugao keeps the writer, the repository, the narrowing (lane and change), and when the wait began and ends, in `agent-watch.json` in the state folder (the same writer and narrowing once in 10 seconds, up to 64). The user sees "watching" on the TUI's agent tab and dashboard, and knows whether an agent is there to take a request ([tui.md](tui.md#agents-watching-watching)).
 
 - An agent shows as watching while it waits, and for 2 minutes after a wait ended (replying, or "its wait ended" when nothing was given to it). The TUI shows it in a repository without a GitHub remote too. When you wait for requests, go back to the next wait soon after finishing.
-- The record is for display only: nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
+- The record is only shown, and holds back the line pasted in a terminal ([`notify`](#pasting-a-line-to-an-agent-in-a-terminal-notify)). It never chooses where that line goes or what it says, and nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
 - A hub reads who watches which lane with `get_status`'s `watchers: true` (on the command line, `yugao status --watchers --json`).
 
-## Putting a line in an agent's input box in the rex terminal
+## Pasting a line to an agent in a terminal (`notify`)
 
-When no agent waits for what you handed over or asked, yugao can put one line, "take this from yugao", in the input box of an agent running in the terminal [rex](https://www.superlogical.com/rex/docs). It is off by default. The line is put only when you press `y` in the `gn` window, never by itself.
+When no agent waits for what you handed over or asked, yugao can paste one line, "take this from yugao", in the input box of an agent running in the terminal herdr or [rex](https://www.superlogical.com/rex/docs). It is off by default.
 
 ```toml
 [agent]
-notify = "paste"     # only puts the line; you press Enter. "submit" presses Enter too, "wait" (the default) puts nothing
-# terminal = "rex"   # left out: the terminal yugao runs in
+notify = "paste"       # only pastes; you press Enter. "submit" presses Enter too. "wait" (the default) pastes nothing
+# terminal = "herdr"   # "herdr" or "rex". Left out: the terminal yugao runs in
 ```
 
-- The agent is one working in a folder of the same repository (its worktrees included). yugao looks in its own tab, then in the other tabs of the same session: one agent there is taken, and among two or more you choose. When yugao runs outside rex, you always choose.
-- An agent is known by the name of the program in front of the screen (`claude`, `codex`). One wrapped under another name is a screen not known to be an agent's: `a` in the choosing window shows those. One started as the screen's first program (`rex run -- sbx …`) cannot be told from a shell, so nothing is put there.
-- Whether an agent waits for an answer is known from the state its program tells rex. Claude Code tells it. An agent that does not is shown as "state not known": press `y` only after seeing its input box. Enter is not pressed then, even with `submit`.
-- Nothing is put in a screen that waits for a permission or an answer, nor in one with a shell in front. An agent that begins to wait in the short time between the check and the line cannot be ruled out.
-- `submit` needs a rex that can put text and press Enter in one step. rex 1.0.1 cannot: nothing is put, and yugao says so. Use `paste`.
-- yugao talks only to the rex on this computer: when `REX_SERVER` names another machine, nothing is put. It never starts a rex server.
+After `s` hands over or `@` asks, the line at the bottom says what became of it: "handed to the agent · pasted into claude (w3:p1); press Enter on that screen". `gn` shows where the line goes and the line itself, pastes it now, and lets you choose another agent ([tui.md](tui.md#telling-the-agent-gn)).
+
+- Nothing is pasted while an agent waits (`wait_for_review`, `wait_for_request` and the like). It is pasted once the wait ended without taking it.
+- The line is a fixed one with the change's ID and the pull request's number only. The comments, the title and the branch's name are never in it.
+- Only your own `config.toml` can set this. One inside a repository is not used.
+
+### Which agent
+
+- The agent is one working in a folder of the same repository (its worktrees included). yugao looks in its own tab, then in the other tabs of the same workspace (in rex, session), and pastes by itself when there is one. With two or more there it pastes nothing, and you choose with `gn`.
+- The one you choose is for that change only, and comes before the nearest. When its screen or its agent is replaced, you choose again.
+- When yugao runs outside the terminal you choose first with `gn`, even one; from then on it pastes by itself. Inside both herdr and rex, set `terminal`.
+- When the agent is working, yugao waits up to 30 minutes for it to be free, while its TUI is open.
+- When the agent waits for an answer, its state is not known, you are on that screen, a shell is in front or its folder is elsewhere, nothing is pasted by itself and the reason is shown.
+- With no terminal, `c` on the overview copies the line to paste.
+
+### What to be careful of
+
+- **A small chance is left that the pasted text answers a question.** The terminal gives pasted text to the agent just as if it were typed. yugao does not paste in a screen that waits for an answer, but when a question such as "may this command run?" comes up in the moment between the check and the paste, a digit in the line, for one, may be taken as the answer. Claude Code's "do you trust this folder" screen did not take it. The screen that asks to run a command, Codex and `sbx` have not been checked. If this worries you, leave `notify` out.
+- **A screen that asks a question may be shown as free too.** When the terminal does not know that kind of question, looking twice does not tell it either, and the pasted text may be taken as the answer. **`submit` presses Enter too, so it may confirm the answer selected at that moment ("allow", for example).** Use `paste` if that worries you. When an agent at work is shown as free, the text only stays in its input box.
+- **Text left half typed in the input box is added to.** The line goes in after it, and with `submit` the half-typed text is sent along.
+- An agent that runs outside a sandbox as the same OS user can reach the record of the screens you chose (`agent-targets.json` in yugao's state folder) and the terminal directly. The checks before a paste prevent mistakes; they do not stop such an agent (as in "Limits" below).
+- When the `gn` window says it is not known whether the agent waits for an answer, press `y` only after seeing its input box. Enter is not pressed then, even with `submit`.
+- When it is not known whether the line was pasted, it is not pasted again. Look at that screen.
+
+### In herdr
+
+- Agents are known by herdr's own list. When one wrapped in another program is not there, start the wrapping program with `HERDR_AGENT=claude` (`codex` for Codex). One wrapped in macOS's `/usr/bin/script` is not listed even so.
+- A screen not in the list (`sbx` and the like) can be chosen with `gn` → `t` → `a`. Its state is not known, so nothing is pasted by itself: press `gn` → `y` each time. When you work in a wrapped screen of the same tab and another tab has an agent of the same repository, the line goes to that one. Choose the wrapped screen first with `gn` → `t`.
+- Pasting to an agent inside Docker Sandboxes (`sbx`) has not been checked with the real program.
+
+### In rex
+
+- An agent is known by the name of the program in front of the screen (`claude`, `codex`). One wrapped under another name is a screen not known to be an agent's: `a` in the choosing window shows those. One started as the screen's first program (`rex run -- sbx …`) cannot be told from a shell, so nothing is pasted there.
+- Whether an agent waits for an answer is known from the state its program tells rex. Claude Code tells it. Nothing is pasted by itself to an agent that does not.
+- `submit` needs a rex that can paste and press Enter in one step. rex 1.0.1 cannot: nothing is pasted, and yugao says so. Use `paste`.
+- yugao talks only to the rex on this computer: when `REX_SERVER` names another machine, nothing is pasted. It never starts a rex server.
 - After the rex server or the agent is started again, the one you chose has to be chosen again.
-- Codex, and what text does in a screen that asks for a permission, have not been checked with the real programs.
+
+### "took it before" in the choosing window
+
+The choosing window marks the agent that took this change before. `yugao mcp` and the CLI write the number of the screen they run on in the record of watching. Claude Code needs nothing for it. Codex gives it only when the variables its MCP server is given are in its settings (without them only the mark is missing).
+
+```toml
+# ~/.codex/config.toml
+[mcp_servers.yugao]
+command = "yugao"
+args = ["mcp"]
+env_vars = ["HERDR_PANE_ID", "HERDR_SOCKET_PATH"]   # in rex: ["REX_BLOCK"]
+```
 
 ## Asking about new GitHub comments by itself (`auto_request`)
 

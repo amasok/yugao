@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// nudgeNames are the names that reach an agent's terminal (#433, openspec/changes/agent-nudge
+// nudgeNames are the names that reach an agent's terminal (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design.md 9 章): what puts a line there, what keeps where, and what makes them.
 var nudgeNames = []string{"NudgeDesk", "NewNudgeDesk", "NudgeDeskOptions", "AgentPanes", "NudgeTargets", "NewAgentTargets", "AgentTargets", "NudgeAlone", "herdrPanes", "rexPanes"}
 

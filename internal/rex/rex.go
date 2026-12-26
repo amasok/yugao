@@ -1,5 +1,5 @@
 // Package rex runs the rex program, a terminal with sessions, windows and blocks, to put one
-// line in the input box of an agent's screen (#433, openspec/changes/agent-nudge
+// line in the input box of an agent's screen (#433, openspec/changes/archive/2026-12-26-agent-nudge
 // design-rex.md). Only internal/wire imports it.
 //
 // It runs eight commands and no other, as internal/herdr does: without a shell and without a

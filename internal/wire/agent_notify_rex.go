@@ -15,7 +15,7 @@ import (
 )
 
 // The bounds of reading all of rex's screens, which takes two runs or more for each
-// (openspec/changes/agent-nudge design-rex.md).
+// (openspec/changes/archive/2026-12-26-agent-nudge design-rex.md).
 const (
 	rexListTimeout = 10 * time.Second
 	maxRexScreens  = 100

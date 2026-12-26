@@ -521,7 +521,34 @@ Shows whether an agent waits for the conversation or the requests (`wait_for_req
 - In `1 to review` and `2 my PRs` too, the row of a change watched has `◉` at its right end. The overview of the preview in `2 my PRs` has a `GitHub` line (`changes requested (octocat) · CI ✓ · same head`: who asks for changes, the checks, and whether your head and the PR's are the same, as last pulled in; without room `same head` is left out), a `new` line (`● 2 octocat · 4m ago`: how many threads have a new reply, and who wrote the newest comment and when), an `agent` line (who watches it, and `ask by itself: on` or `off`) and a `plans` line (how many reply drafts and plans wait to be accepted). When it is off, one sentence says you can ask with `@` or turn it on with the setting `[agent] auto_request` ([agents.md](agents.md#asking-about-new-github-comments-by-itself-auto_request)).
 - The `f` screen marks the lanes watched with `◉` in section 4's column of lanes.
 - The record is `agent-watch.json` (0600) in yugao's state folder, not in the store. It is read again each second (on the dashboard, each look), only when the file changed.
-- **The record is for display only.** The writer's name is what the agent calls itself, not checked (control characters are taken out and it is folded on one line). Nothing is taken, approved or sent by it.
+- **The record is only shown, and holds back the line pasted in a terminal.** The writer's name is what the agent calls itself, not checked (control characters are taken out and it is folded on one line). It never chooses where that line goes or what it says, and nothing is taken, approved or sent by it.
+
+### Telling the agent (`gn`)
+
+With `[agent] notify` set, yugao pastes a line in the input box of an agent in the terminal herdr or rex when none waits for what you handed over (`s`) or asked (`@`). How the agent is chosen and what to be careful of are in [agents.md](agents.md#pasting-a-line-to-an-agent-in-a-terminal-notify). Without the setting nothing of this section is shown.
+
+```
+ handed to the agent · pasted into claude (w3:p1); press Enter on that screen
+```
+
+- What became of it is on the line at the bottom after handing over. When nothing was pasted, it says why and which key to press next. It goes on when you move to another change or to the list, where the change is named.
+- `gn` opens a window with the screen it goes to, why that one, and the line. It works on every tab of an open change. `gn` itself pastes nothing. What you ask with `@` on the screen of stacking again (`b`) is not pasted by itself: use `gn`.
+
+```
+╭─ tell the agent ─────────────────────────────────────────────────────────────╮
+│ retry-upload → main · PR #42                                                 │
+│ into   claude · working · ~/src/api/.worktrees/retry (w3:p1)                 │
+│        chosen: it is in this tab                                             │
+│ line   Take the review from yugao with wait_for_review and address it: …     │
+│ pasted by itself when it is free (28 min left)                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ y paste now  n stop waiting  t choose another  esc close  ? all keys
+```
+
+- `y` pastes when all is still as shown; when something changed, nothing is pasted and what it is now is shown. When an agent has it already, the window says so and pastes nothing. While the screen is too low to show all of the window, `y` does nothing. `n` stops waiting for the agent to be free (only while it waits). `ctrl+r` reads again.
+- `t` opens the window to choose. `j`/`k` move and `enter` chooses (nothing is pasted yet). `a` shows other workspaces and screens not known to be an agent's too. None is chosen at first (but the agent that says it took the change before, if there is one). `x` forgets the one chosen.
+- The agent tab shows under the line of watching where the line goes and what became of the last (`pasted 3 min ago; not taken yet`, or why nothing was pasted).
+- With no terminal, `c` instead of `gn` copies the line to paste to the agent (once copied, `c` is what it was).
 
 ### Asking the agent (`@`)
 

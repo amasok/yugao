@@ -199,6 +199,13 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	if openRefused != "" {
 		notes = append(notes, openRefused)
 	}
+	// [agent] notify (#433): a line in the terminal of the agent when none waits.
+	nudge, stopNudge, nudgeRefused := newNudge(ctx, e, dir, cfg)
+	defer stopNudge()
+	theme.nudge = nudge
+	if nudgeRefused != "" {
+		notes = append(notes, nudgeRefused)
+	}
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -296,6 +303,8 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		Lane:           theme.lane,
 		Layout:         theme.layout,
 		OpenCommand:    theme.open,
+		Nudge:          theme.nudge,
+		NudgeRepo:      nudgeRepo(s, theme),
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -349,6 +358,9 @@ type screenOptions struct {
 	// open is the user's command of [open] command (nil: not set): the same one for the
 	// dashboard and every repository's screen (tui_usercmd.go).
 	open *tui.OpenCommand
+	// nudge puts a line in the agents' terminals ([agent] notify; nil: not set): as open, one
+	// for all (tui_nudge.go).
+	nudge *tui.Nudge
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -384,6 +396,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Watches:        cs.Watches,
 		AutoRequest:    cs.AutoRequest,
 		OpenCommand:    theme.open,
+		Nudge:          theme.nudge,
 	}
 	if theme.autoMigrate {
 		opt.AutoMigrate = autoMigrateFunc(cs, theme.lang)
