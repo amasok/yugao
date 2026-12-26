@@ -277,11 +277,12 @@ func TestNudgeAim(t *testing.T) {
 	}
 }
 
-// NudgeAlone is false: whoever turns it on has to change this test, and the documents.
-func TestNudgeAloneIsOff(t *testing.T) {
+// NudgeAlone is true, as the user chose: whoever turns it off has to change this test, and
+// the documents (docs/agents.md, design-checked.md 2 章).
+func TestNudgeAloneIsOn(t *testing.T) {
 	t.Parallel()
-	if NudgeAlone {
-		t.Error("yugao puts the line by itself: see design-checked.md 2 章")
+	if !NudgeAlone {
+		t.Error("yugao does not put the line by itself: see design-checked.md 2 章")
 	}
 }
 

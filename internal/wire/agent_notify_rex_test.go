@@ -123,7 +123,7 @@ func TestNudgeReachesTheAgentInRex(t *testing.T) {
 		"no state told":  {"paste", "", true, nil, app.NudgeUnknown},
 		"it waits":       {"paste", "blocked", true, nil, app.NudgeBlocked},
 		"it works":       {"paste", "working", true, nil, app.NudgeWorking},
-		"as it is built": {"submit", "idle", app.NudgeAlone, nil, app.NudgeByHand},
+		"as it is built": {"paste", "idle", app.NudgeAlone, []string{"api", "call", "-s", rexID("block", 2), "block.event"}, app.NudgePasted},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

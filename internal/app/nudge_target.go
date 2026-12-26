@@ -187,6 +187,8 @@ type nudgeAim struct {
 	pane   Pane
 	front  PaneFront
 	picked bool // the user's choice, not the nearest
+	near   NudgeNear
+	many   int // how many are as near, with no pane then
 }
 
 // same reports whether b is on the same agent's screen as a.
@@ -220,9 +222,9 @@ func (f nudgeFind) aim(ctx context.Context, ask NudgeAsk, t *NudgeTarget, list P
 	if why != NudgeReady {
 		return nudgeAim{}, nil, why, err
 	}
-	for _, near := range []func(Pane) bool{
-		func(p Pane) bool { return p.Workspace == me.Workspace && p.Tab == me.Tab },
-		func(p Pane) bool { return p.Workspace == me.Workspace && p.Tab != me.Tab },
+	for i, near := range []func(Pane) bool{
+		NudgeSameTab:       func(p Pane) bool { return p.Workspace == me.Workspace && p.Tab == me.Tab },
+		NudgeSameWorkspace: func(p Pane) bool { return p.Workspace == me.Workspace && p.Tab != me.Tab },
 	} {
 		var found []Pane
 		for _, p := range list.Panes {
@@ -240,14 +242,14 @@ func (f nudgeFind) aim(ctx context.Context, ask NudgeAsk, t *NudgeTarget, list P
 		case 0:
 			continue
 		case 1:
-			a := nudgeAim{server: list.Server, pane: found[0]}
+			a := nudgeAim{server: list.Server, pane: found[0], near: NudgeNear(i)}
 			a.front, err = f.panes.Front(ctx, a.server, a.pane.ID)
 			if err != nil {
 				return a, nil, nudgeWhyOf(err), err
 			}
 			return a, nil, NudgeReady, nil
 		}
-		return nudgeAim{}, found, NudgeMany, nil
+		return nudgeAim{near: NudgeNear(i), many: len(found)}, found, NudgeMany, nil
 	}
 	return nudgeAim{}, nil, NudgeNobody, nil
 }
@@ -292,7 +294,7 @@ func (f nudgeFind) ofRepo(repo string, p Pane) (in, known bool) {
 // server, the same kind, and the same process group in front (one started again on the same
 // screen has another).
 func (f nudgeFind) picked(ctx context.Context, ask NudgeAsk, t NudgeTarget, list PaneList) (nudgeAim, []Pane, NudgeWhy, error) {
-	a := nudgeAim{server: list.Server, picked: true}
+	a := nudgeAim{server: list.Server, picked: true, near: NudgeElsewhere}
 	if t.Kind != f.kind || t.Server != list.Server {
 		return a, nil, NudgeGone, nil
 	}

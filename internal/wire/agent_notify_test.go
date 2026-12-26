@@ -78,7 +78,7 @@ func TestNudgeReachesTheAgent(t *testing.T) {
 		"paste":          {"paste", true, []string{"pane", "send-text"}, app.NudgePasted},
 		"submit":         {"submit", true, []string{"agent", "prompt"}, app.NudgeSent},
 		"by hand only":   {"paste", false, nil, app.NudgeByHand},
-		"as it is built": {"submit", app.NudgeAlone, nil, app.NudgeByHand},
+		"as it is built": {"submit", app.NudgeAlone, []string{"agent", "prompt"}, app.NudgeSent},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
