@@ -73,7 +73,8 @@ func (ps *pubView) diffOf() diffOf {
 	return diffOf{ps.pv.ChangeID, ps.pv.UnreviewedOf, ps.pv.HeadOID}
 }
 
-// gotPubDiff is gotRespDiff for the screen to make the pull request.
+// gotPubDiff shows the diff read on the screen it was asked for; another change's, or the
+// same change's of other commits, does not take it.
 func (m *Model) gotPubDiff(msg pubDiffMsg) {
 	ps := m.pubPart(msg.change)
 	if ps == nil {
@@ -240,7 +241,7 @@ func pubFlow() *confirmFlow {
 			// What is approved is the values the screen showed, as plain strings of the use case.
 			in, p := app.ApproveInputOf(v.(*pubView).chosenPreview()), m.opt.Publish
 			return func(ctx context.Context) (readmodel.SyncResult, error) {
-				_, err := p.Approve(ctx, me, in)
+				_, err := p.ApproveLayers(ctx, me, in)
 				return readmodel.SyncResult{}, err
 			}
 		},
@@ -312,6 +313,17 @@ func (m *Model) send() tea.Cmd {
 		return nil
 	}
 	m.sending = true
+	if m.gh.follow.busy {
+		// It may be fetching a base, holding the send lock: the send would find it busy,
+		// and what was approved would stay. It goes at its end (gotFollowed).
+		m.gh.follow.send = true
+		return nil
+	}
+	return m.startSend()
+}
+
+// startSend is send's own (m.sending is set).
+func (m *Model) startSend() tea.Cmd {
 	p := m.opt.Publish
 	return func() tea.Msg {
 		res, err := p.Send(m.ctx)
@@ -666,7 +678,7 @@ func pubCommitLine(l i18n.Lang, c readmodel.PublishCommit, w int) string {
 }
 
 // sends are what the approval sends, as the user's choices are now (the operations of
-// app.Publish.Approve): the push, the pull request, the reviews asked for.
+// app.Publish.ApproveLayers): the push, the pull request, the reviews asked for.
 func (ps *pubView) sends(l i18n.Lang) []string {
 	pv := ps.pv
 	push := tPubSendPush.N(l, len(pv.Commits), len(pv.Commits))
@@ -833,6 +845,12 @@ func pushRunLines(l i18n.Lang, runs []readmodel.PushRun, more, w int) []string {
 // unreviewedLines are the lines of the unreviewed commits' diff d (from from), or of why
 // it is not there.
 func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w int) []string {
+	return unreviewedLinesIn(l, from, d, derr, w, nil, nil)
+}
+
+// unreviewedLinesIn is unreviewedLines with the code drawn by look (nil: none), code(i) its
+// colours in the i-th file.
+func unreviewedLinesIn(l i18n.Lang, from string, d *readmodel.Diff, derr string, w int, look *codeLook, code func(i int) codeSpans) []string {
 	out := []string{rule(tPubUnrevRule.F(l, shortOID(from)), w)}
 	switch {
 	case derr != "":
@@ -840,7 +858,7 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 	case d == nil:
 		return append(out, tListLoading.In(l))
 	}
-	for _, f := range d.Files {
+	for fi, f := range d.Files {
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
 			p = oneLine(f.OldPath) + own(" → ") + p
@@ -849,9 +867,18 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 		if f.Binary {
 			out = append(out, stDim.Render(tPubBinary.In(l)))
 		}
-		for _, h := range f.Hunks {
+		var spans codeSpans
+		if look != nil {
+			spans = code(fi)
+		}
+		for hi, h := range f.Hunks {
 			out = append(out, stHunk.Render(cut("   @@ -"+itoa(h.OldStart)+","+itoa(h.OldLines)+" +"+itoa(h.NewStart)+","+itoa(h.NewLines)+" @@", w)))
-			for _, l := range h.Lines {
+			for li, l := range h.Lines {
+				if look != nil {
+					_, sign := lineNums(row{line: l})
+					out = append(out, look.line(l.Kind, "   ", sign, l.Text, spans.at(hi, li), w))
+					continue
+				}
 				text := expandTabs(l.Text)
 				switch l.Kind {
 				case "add":
@@ -1042,7 +1069,12 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 		return doneMsg{status: done, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {
-				return m.askedFrom(at, func(m *Model) tea.Cmd { return m.prepare(again, keep, "") })
+				return m.askedFrom(at, func(m *Model) tea.Cmd {
+					if v := viewOf[*sendView](m); v != nil && v.has(id) {
+						return v.drafted(m)
+					}
+					return m.prepare(again, keep, "")
+				})
 			}}
 	}
 }
@@ -1143,6 +1175,8 @@ func (m *Model) overviewOutbox(w int) []string {
 		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
 	case m.stuck() && layers:
 		out = append(out, stWarn.Render(cut(tOutboxStuckLayers.In(l), w)))
+	case m.stuck() && m.sendLeft():
+		out = append(out, stWarn.Render(cut(tOutboxLeft.In(l), w)))
 	case m.stuck():
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
 	}
@@ -1174,6 +1208,16 @@ func (m *Model) failed() bool {
 	return false
 }
 
+// sendLeft reports whether an approval of what one's own pull request sends has something
+// held or failed: it is approved again, or given up, on the list of it (send.go).
+func (m *Model) sendLeft() bool {
+	ov := m.ov
+	if ov.State != "published" || isTheirs(ov.BoardItem) {
+		return false
+	}
+	return ov.ToSend.Held+ov.ToSend.Failed > 0 && !(m.stuck() && m.merging()) || m.stuck() && (m.responding() || m.editing())
+}
+
 // publishOverviewKey handles the overview's keys of making the pull request: P, r, x, o.
 func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	ov, l := m.ov, m.lang
@@ -1183,57 +1227,15 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if ov.State == "published" {
-			m.setStatus(tPubDone.In(l))
-			return nil, true
+			return m.openToSend("", tToSendPRMade.In(l)), true
 		}
 		if ov.State != "open" {
 			m.setStatus(tPubNotOpen.In(l))
 			return nil, true
 		}
-		if m.linkProposed() {
-			m.setStatus(tPubLinkWait.In(l))
-			return nil, true
-		}
-		if ov.Turn == "agent" {
-			if m.unfinishedOutbox() && !m.stuck() {
-				m.setStatus(tSendingWait.In(l))
-				return nil, true
-			}
-			return m.askTakeBack(tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish,
-				func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") }), true
-		}
-		return m.prepare(m.stuck(), nil, ""), true
-	case "S":
-		if m.opt.Publish == nil || ov.State != "published" {
-			return nil, false
-		}
-		if n, _ := m.artifactsStuck(); m.unfinishedOutbox() && !m.stuck() || n > 0 {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
-		}
-		if ov.Turn == "agent" {
-			if m.prClosed() {
-				m.setErr(app.ErrPRNotOpen)
-				return nil, true
-			}
-			if m.stuckFor(true) {
-				// The screen would be refused after the turn was taken back.
-				m.setErr(app.ErrEditUnfinished)
-				return nil, true
-			}
-			return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-				func(m *Model) tea.Cmd { return m.prepareRespond(m.stuckFor(false), "") }), true
-		}
-		return m.prepareRespond(m.stuckFor(false), ""), true
-	case "M":
-		if m.opt.Publish == nil || ov.State != "published" {
-			return nil, false
-		}
-		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
-		}
-		return m.prepareMerge(), true
+		return m.openBefore(sendPublishKey), true
+	case "S", "M":
+		return m.sendKey(s, "")
 	case "E":
 		// The rewrite of the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
 		// design-ui.md 1.1): one's own published change only.
@@ -1244,14 +1246,16 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tPubEditOnly.In(l))
 			return nil, true
 		}
-		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
+		if ov.PREdit == nil && !m.sendLeft() && !m.unfinishedOutbox() {
+			return m.firstPREdit(), true
 		}
-		return m.prepareEdit(""), true
+		return m.askToSend(sendEditKey, ""), true // (whoever's turn it is)
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true
+		}
+		if m.sendLeft() {
+			return m.askToSend("", ""), true
 		}
 		if !m.failed() {
 			m.setStatus(tSending.In(l))
@@ -1266,6 +1270,9 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return doneMsg{status: again, then: func(m *Model) tea.Cmd { return m.send() }}
 		}), true
 	case "x":
+		if m.sendLeft() {
+			return m.askToSend("", ""), true
+		}
 		if !m.stuck() {
 			return nil, false
 		}

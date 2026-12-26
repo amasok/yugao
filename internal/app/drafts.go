@@ -12,7 +12,7 @@ import (
 // taken), what the user took out becomes a local memo, an agent's proposal left out stays a
 // proposal. The screen's choices are its memory only (the TUI's and the browser's, ADR
 // 0116) until the approval: they reach the store here, in the approval's transaction, the
-// same for the TUI's ApproveRespond・ApproveReview and the browser's ApproveVerified
+// same for the TUI's ApproveAll and the browser's ApproveVerified
 // (approvalCore.queue calls settle).
 
 // drafter is an approval plan that settles the drafts its screen showed.

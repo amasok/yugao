@@ -33,19 +33,27 @@ type asked struct {
 	// due is the band of the screen to be asked for from outside here once the change's
 	// overview is read (openAt).
 	due string
+	// home: the list of what to send asked for on a row of the dashboard, which esc goes
+	// back to (openAt).
+	home bool
 }
 
 // bandOf is the band of the screen asked for from outside at a (nil: none), when the one
 // asked for at at is the same screen of the same place ("" otherwise).
 func (at *asked) bandOf(a *asked) string {
 	switch {
-	case a == nil, at.kind == nil, a.kind != at.kind,
+	case a == nil, at.kind == nil, a.kind != at.kind && !(opensOnS(a.kind) && opensOnS(at.kind)),
 		a.change != at.change, a.stay != at.stay, a.top != at.top, a.tab != at.tab:
 		return ""
 	case a.band != "":
 		return a.band
 	}
 	return a.due
+}
+
+// opensOnS reports whether t is the screen S opens.
+func opensOnS(t reflect.Type) bool {
+	return t == reflect.TypeFor[*sendView]()
 }
 
 // askedFor is askedHere for a confirmation screen T.
@@ -245,11 +253,11 @@ func (m *Model) dropFailed(v grabView, err error) {
 // failedDue closes the screen dropFailed left, unless another reading took its place.
 func (m *Model) failedDue() {
 	f := m.failedScr
-	if f == nil || containsView(m.stack, f.v) && f.v.grabbing() {
+	if f == nil || slices.Contains(m.stack, view(f.v)) && f.v.grabbing() {
 		return
 	}
 	m.failedScr = nil
-	if containsView(m.stack, f.v) {
+	if slices.Contains(m.stack, view(f.v)) {
 		m.drop(f.v)
 		m.setErr(f.err)
 	}
@@ -259,7 +267,7 @@ func (m *Model) failedDue() {
 // it is on show with nothing over it.
 func (m *Model) holdY(v view) {
 	for old := range m.waits {
-		if !slices.Contains(m.stack, old) && old != viewOrNil(m.sendKept) {
+		if !slices.Contains(m.stack, old) && old != viewOrNil(m.toSendKept) {
 			delete(m.waits, old)
 		}
 	}
@@ -278,14 +286,4 @@ func (m *Model) holdDue() {
 	if t, ok := m.waits[m.top()]; ok && t.IsZero() {
 		m.waits[m.top()] = m.opt.Now().Add(remoteWaitY)
 	}
-}
-
-// confirmOn is the topmost confirmation screen T of change id on the stack (the zero T:
-// none).
-func confirmOn[T interface {
-	confirmScreen
-	comparable
-}](m *Model, id string) T {
-	v, _ := m.confirmOfType(reflect.TypeFor[T](), id).(T)
-	return v
 }

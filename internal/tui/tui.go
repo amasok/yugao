@@ -132,6 +132,20 @@ type Options struct {
 	// OpenCommand is the user's command the overview's O hands the pull request to ([open]
 	// command, opencmd.go; nil: none, O does nothing). One for all the screens of a TUI.
 	OpenCommand *OpenCommand
+	// Nudge puts a line in the agents' terminals ([agent] notify, nudge.go; nil: none, and
+	// nothing of it is seen), one for all the screens of a TUI, and NudgeRepo what it reads
+	// of this repository.
+	Nudge     *Nudge
+	NudgeRepo *NudgeRepo
+	// NudgeAlone: this screen looks at the desk itself, having no view over it that does
+	// (Run sets it).
+	NudgeAlone bool
+	// SendPicks are what the user put in and took out of what there is to send (send.go),
+	// kept while the TUI runs: one for all its screens.
+	SendPicks *SendPicks
+	// codeLexer tells the diff's code apart for its colours (code_lexer.go): one for all the
+	// screens of a TUI.
+	codeLexer *codeLexer
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
 	// actions make wait for approval, ask, say or accept as a plan when its change has none
 	// (approval-lane design.md 3.4, #242, #263).
@@ -151,10 +165,13 @@ type Model struct {
 	height int
 	stack  []view   // the screens open, the one on show last (view.go)
 	nav    navStack // the places moved to (nav.go)
-	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
-	// it back as it was (nav.go's navSend).
-	sendKept *sendAllView
-	mo       motionState // a key of two letters begun, or the line after : (motion.go)
+	// toSendKept is the list of what to send left for its line on the diff (send.go): H
+	// brings it back as it was (nav.go's navSend); sendCount what the last list opened
+	// counted, and pushSeen the push whose diff was marked seen from the diff's tab.
+	toSendKept *sendView
+	sendCount  sendCounted
+	pushSeen   string
+	mo         motionState // a key of two letters begun, or the line after : (motion.go)
 	// reqFilter is the request whose results the agent tab shows alone ("" all): the
 	// dashboard's preview of a request's row (dash_results.go).
 	reqFilter string
@@ -173,8 +190,6 @@ type Model struct {
 	afterOv   func(*Model) tea.Cmd
 	afterOvID string
 	afterAt   *asked
-	// cband is the agent's group the confirmation screen on show waits in (group_band.go).
-	cband confirmBand
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -187,9 +202,13 @@ type Model struct {
 	gitKey   string // base…head the commits and the diff were read for
 	gitBusy  string // base…head being read
 	gitErr   string
+	fseen    fileSeenState // the files of the diff marked seen (file_seen.go)
+	code     codeState     // the colours of the diff's code (diff_color.go)
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
+	// waitsAsked: ! was pressed; the cross-repo view goes to what waits (cross_waits.go).
+	waitsAsked bool
 	// unlooked: opened from outside with no key of the user's since (CrossModel.looked):
 	// nothing is marked read or seen meanwhile. headLater is the change whose head is to be
 	// marked seen then ("" none).
@@ -200,11 +219,13 @@ type Model struct {
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 	returned map[string]int    // change id → its round that came back by itself, no request since
-	// fromGroup: the key now run is enter on an item of the agent's group (askTakeBack).
-	fromGroup bool
 	// handedOff is the status the last hand-off (h) put, as it was put: the agent's turn
 	// coming back clears it only while it is still that one (never by its words).
 	handedOff string
+	// nudge is the last news of an agent's terminal said on the status line (nudge.go).
+	nudge nudgeNow
+	// pasteAsk: the change's line in paste is of a request, not of a hand-off (nudge.go).
+	pasteAsk map[string]bool
 
 	// The screens' state (the list's is the bottom of the stack, theList).
 	//
@@ -237,6 +258,7 @@ type Model struct {
 	peeking bool
 
 	gh      ghState           // the pull requests (github.go)
+	auto    autoLinks         // the links made without asking (auto_link.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
@@ -359,6 +381,7 @@ func New(ctx context.Context, opt Options) *Model {
 // Run runs the TUI on the terminal until the user quits.
 func Run(ctx context.Context, opt Options) error {
 	useColors(opt.Colors)
+	opt.NudgeAlone = true
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(m, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	m.closeWebKeys()
@@ -408,8 +431,9 @@ type (
 	overviewMsg  = late.Reply[changeTicket, overviewRead]
 	overviewRead struct {
 		readSpan
-		ov  readmodel.Overview
-		err error
+		ov   readmodel.Overview
+		seen map[[32]byte][32]byte // the files marked seen (readSeen)
+		err  error
 	}
 	gitMsg  = late.Reply[keyTicket, gitRead]
 	gitRead struct {
@@ -442,6 +466,9 @@ func (m *Model) Init() tea.Cmd {
 		clean = m.clean() // what a process that stopped left to clean up
 	}
 	clean = tea.Batch(clean, m.cleanTick())
+	if m.opt.NudgeAlone {
+		clean = tea.Batch(clean, m.opt.Nudge.tick(m.ctx))
+	}
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
 		return tea.Batch(m.loadBoard(), m.send(), m.syncTick(), clean)
 	}
@@ -488,7 +515,11 @@ func (m *Model) loadOverview() tea.Cmd {
 	return func() tea.Msg {
 		seq := m.seq.Add(1)
 		ov, err := q.Overview(m.ctx, me, id)
-		return late.Of(changeTicket(id), overviewRead{readSpan: readSpan{seq, m.seq.Add(1)}, ov: ov, err: err})
+		var seen map[[32]byte][32]byte
+		if err == nil {
+			seen = readSeen(m.ctx, q, id)
+		}
+		return late.Of(changeTicket(id), overviewRead{readSpan: readSpan{seq, m.seq.Add(1)}, ov: ov, seen: seen, err: err})
 	}
 }
 
@@ -534,6 +565,7 @@ func (m *Model) reload() tea.Cmd {
 // open opens the change id's review screen (tabs.go) on its overview's tab.
 func (m *Model) open(id string) tea.Cmd {
 	cmd := m.enter(id)
+	m.touch(id)
 	m.pushView(m.newTabs(tabOverview))
 	return tea.Batch(cmd, m.markHeadSeen(id))
 }
@@ -567,14 +599,17 @@ func (m *Model) enter(id string) tea.Cmd {
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
-		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept = 0, 0, ovBoth, nil
+		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept, m.oview.back = 0, 0, ovBoth, nil, nil
 		m.pview.clear()
 		m.spec = specState{}
+		m.fseen = fileSeenState{}
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
+		m.gh.follow.showAll = false
 	}
 	m.changeID = id
+	delete(m.auto.asked, id) // (opened: looked at once more, autoDue)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
@@ -598,6 +633,7 @@ func (m *Model) setErr(err error) {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
 	m.failedDue()
+	m.saySeenChanged()
 	if lc := m.lateDue(); lc != nil {
 		cmd = tea.Batch(cmd, lc)
 	}
@@ -611,17 +647,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if md := m.mdCmd(); md != nil {
 		cmd = tea.Batch(cmd, md)
 	}
-	if gc := m.confirmGroupCmd(); gc != nil {
-		cmd = tea.Batch(cmd, gc)
-	}
 	if cc := m.diffCodeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
 	if mc := m.marksCmd(); mc != nil {
 		cmd = tea.Batch(cmd, mc)
 	}
+	if cc := m.codeCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
+	if cc := m.codePieceCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
+	if sc := m.spaceCmd(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
 	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
+	}
+	if sc := m.toSendDue(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
+	if sc := m.markPushSeen(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
+	if ac := m.autoDue(); ac != nil {
+		cmd = tea.Batch(cmd, ac)
+	}
+	if fc := m.followCmd(); fc != nil {
+		cmd = tea.Batch(cmd, fc)
 	}
 	return m, cmd
 }
@@ -631,8 +685,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case trackedMsg:
 		m.inflight--
 		return m.update(msg.msg)
-	case groupMsg:
-		return m, msg.fn(m)
+	case sendListMsg:
+		m.outsideRead(msg.at)
+		return m, m.gotSendList(msg)
+	case sendViewMsg:
+		v := m.toSendView()
+		if f, ok := msg.Take(late.At(v).If(v != nil)); ok {
+			return m, f(m)
+		}
+		return m, nil
+	case sendAllMsg:
+		return m, m.gotSendAll(msg)
 	case mdDoneMsg:
 		return m, m.mdDone(msg)
 	case mdRetryMsg:
@@ -643,6 +706,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case motionExpiredMsg:
 		m.expired(msg)
 		return m, nil
+	case nudgeTickMsg:
+		return m, m.gotNudge()
+	case nudgeWinMsg:
+		return m, m.gotNudgeWin(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
@@ -691,10 +758,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ov = &read.ov
 		m.ovGen++
+		m.gotSeen(read.seen, read.seq)
 		m.fillFixSubjects()
 		m.dview.placeMade(m)
 		// Every overview on the stack: the Model's one (oview), and a test's own.
-		n := len(m.selectable())
+		m.followDueFor(m.ov.ID, m.ov.BaseMoved, false)
+		n := m.overviewRows()
 		m.oview.clampSel(n)
 		for _, v := range m.stack {
 			if o, ok := v.(*overviewView); ok {
@@ -711,6 +780,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(m.loadGit(false), then)
 		}
 		return m, tea.Batch(m.loadGit(false), m.readRest(), then)
+	case fileSeenMsg:
+		return m, m.gotFileSeen(msg)
 	case versionsMsg:
 		m.gotVersions(msg)
 		return m, m.versionDiffs(msg.thread)
@@ -728,12 +799,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotArtifactEdit(msg)
 	case syncMsg:
 		return m, m.gotSync(msg)
+	case followedMsg:
+		return m, m.gotFollowed(msg)
 	case syncTickMsg:
 		return m, tea.Batch(m.dueSyncs(), m.syncTick())
 	case headMsg:
 		return m, m.gotHead(msg)
 	case findLinkMsg:
-		return m, askRead(m, msg.err, msg.Reply, m.gotFindLink)
+		return m, m.gotFindLink(msg)
+	case linkedPRMsg:
+		return m, m.gotLinkedPR(msg)
+	case autoLinkMsg:
+		return m, m.gotAutoLink(msg)
 	case candidatesMsg:
 		return m, askRead(m, msg.err, msg.Reply, m.gotCandidates)
 	case startedMsg:
@@ -751,6 +828,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case marksMsg:
 		m.gotMarks(msg)
 		return m, nil
+	case codeSpansMsg:
+		m.gotCodeSpans(msg)
+		return m, nil
+	case codePiecesMsg:
+		m.gotCodePieces(msg)
+		return m, nil
+	case spaceMsg:
+		return m, m.gotSpaces(msg)
 	case refreshedMsg:
 		return m, m.refreshed(msg)
 	case gitMsg:
@@ -777,6 +862,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.commits, m.diff, m.gitKey, m.gitErr = read.commits, &d, key, ""
+		m.tellChanged()
 		m.fillFixSubjects()
 		// The rows of another range show the fix commits' subjects just filled in.
 		m.ovGen++
@@ -800,7 +886,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case !m.dvKnown || msg.v != m.dv:
 			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
-				m.cband.stale = true // the group's band is read again (an item excluded elsewhere)
 				m.dview.marks.seen++ // and a layer's marks (the layer over may have a new head)
 			}
 			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
@@ -809,7 +894,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.dvLost = true
 		}
 		// The agents watching are read each tick (watch.go): their file changes out of the store.
-		return m, tea.Batch(cmd, m.loadWatch(), m.tick())
+		return m, tea.Batch(cmd, m.loadWatch(), m.toSendTick(), m.tick())
 	case doneMsg:
 		if msg.saved && m.input != nil {
 			m.input.saving = false
@@ -843,7 +928,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case confirmDoneMsg:
 		return m, m.gotConfirmDone(msg)
 	case sendMsg:
-		return m, m.gotSend(msg)
+		return m, tea.Batch(m.gotSend(msg), m.toSendTick())
 	case followTickMsg:
 		m.followDue = false
 		return m, m.send()
@@ -851,17 +936,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotCleaned(msg)
 	case cleanTickMsg:
 		return m, tea.Batch(m.clean(), m.cleanTick())
-	case respPrepMsg:
-		m.outsideRead(msg.at)
-		return m, m.gotRespPrep(msg)
 	case revLookupMsg:
 		m.gotLookup(msg)
-		return m, nil
-	case reviewPrepMsg:
-		m.outsideRead(msg.at)
-		return m, m.gotReviewPrep(msg)
-	case respDiffMsg:
-		m.gotRespDiff(msg)
 		return m, nil
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)
@@ -895,6 +971,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotRefs(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askSaidMsg:
+		return m, m.gotAskSaid(msg)
 	case askIgnoredMsg:
 		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
 		return m, nil
@@ -974,6 +1052,13 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
+		if v, ok := m.top().(*askView); ok && v.written() {
+			if m.confirm != nil {
+				return m.confirmKey(s) // (no, as on the input)
+			}
+			m.ask(tInputAskQuit.In(m.lang), func() tea.Cmd { return tea.Quit })
+			return nil
+		}
 		return tea.Quit
 	}
 	if m.stopped(stopsScreen) {
@@ -1013,6 +1098,17 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
+	if s == "!" && m.canWaits() {
+		// What waits for the user is the dashboard's: the cross-repo view goes there
+		// (cross_waits.go).
+		m.mo.prefix = ""
+		if m.opt.Crumb == "" {
+			m.setStatus(tWaitsNoDash.In(m.lang))
+			return nil
+		}
+		m.waitsAsked = true
+		return nil
+	}
 	// The keys that move (motion.go): two letters, :<line>, and the history's H・L.
 	if cmd, took := m.motion(k); took {
 		return cmd
@@ -1022,6 +1118,15 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 		return nil
 	case "ctrl+r":
+		if onTop[*sendView](m) || onTop[*sendItemView](m) {
+			return m.screenKey(s) // (its own reading of GitHub)
+		}
+		if onTop[*nudgeWin](m) {
+			return m.screenKey(s) // (the terminal's screens)
+		}
+		if ms, ok := m.top().(*mergeView); ok && ms.blocked != nil {
+			return m.screenKey(s)
+		}
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
 		// It pulls the pull request in as g did (g begins gg now, design.md 3.2), once the
@@ -1033,6 +1138,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.refreshThen(func(m *Model) tea.Cmd {
 			if !pull || m.ov == nil || m.ov.ID != id {
+				if m.opt.Sync != nil && m.ov != nil && linkableAlone(m.ov.ChangeSummary) && !onTop[*listView](m) {
+					return tea.Batch(m.send(), m.autoLook(autoLinkMsg{id: m.ov.ID}, true))
+				}
 				return m.send()
 			}
 			if !isTheirs(m.ov.BoardItem) && m.ov.GH != nil && m.ov.GH.LinkUnverified {
@@ -1042,13 +1150,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			if !m.isErr { // (a warning of the read stays)
 				m.setStatus(tPulling.In(m.lang))
 			}
+			m.touch(id)
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})
-	}
-	// On a confirmation screen of an item of an agent's group: O and the refused y
-	// (group_band.go).
-	if cmd, took := m.confirmGroupKey(s); took {
-		return cmd
 	}
 	return m.screenKey(s)
 }
@@ -1072,6 +1176,8 @@ type confirmState struct {
 	yes  func() tea.Cmd
 	// keys are other keys than y that do something (the cross-repo view's p: e).
 	keys map[string]func() tea.Cmd
+	// no is what n does (nil: nothing, as the other keys).
+	no func() tea.Cmd
 	// late: it came once work behind the screen ended (late_ask.go).
 	late bool
 	// after is when a late one of the screen takes a y (zero: at once).
@@ -1095,6 +1201,9 @@ func (m *Model) confirmKey(s string) tea.Cmd {
 	m.confirm = nil
 	if s == "y" || s == "Y" {
 		return c.yes()
+	}
+	if (s == "n" || s == "N") && c.no != nil {
+		return c.no()
 	}
 	m.setStatus(tCancelled.In(m.lang))
 	return nil

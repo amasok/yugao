@@ -67,9 +67,9 @@ func TestAskAgentEndToEndOnScreen(t *testing.T) {
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {
 		d.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "CHANGES_REQUESTED"}}
 	})
-	r.waitFor("S 返信を送る")
+	r.waitFor("s 渡す") // (the user's turn again)
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
+	r.waitFor("送るもの ─ octo/hello #1")
 	r.waitFor("3 にしました")
 	if ws := f.pulls.Writes(); len(ws) != 0 {
 		t.Errorf("something was sent before the user approved: %+v", ws)

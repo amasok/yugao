@@ -583,9 +583,9 @@ func TestResponseFooter(t *testing.T) {
 		q.versions = map[string][]readmodel.ProposalVersion{respPropID: {planVersion(1, "前")}}
 	})
 	for sec, want := range map[int]string{
-		secReply:  "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
-		secReview: "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
-		secPlan:   "a 受け入れる  e 直す  x 捨てる  i 質問  V 前の版との差",
+		secReply:  "a 受け入れる  e 直す  x 捨てる  @ 聞く  d 差分へ",
+		secReview: "a 受け入れる  e 直す  x 捨てる  @ 聞く  d 差分へ",
+		secPlan:   "a 受け入れる  e 直す  x 捨てる  @ 聞く  V 前の版との差",
 	} {
 		rv.sec = sec
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {

@@ -1,24 +1,21 @@
 package tui
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Attacks on the title and body's screen opened from the confirmation screens (#253).
 
-var bodyConfirms = map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm, "edit": editConfirm}
+var bodyConfirms = map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm}
 
-func confirmsSent(r *sendRec) int { return len(r.sent) + len(r.wrote) }
+func confirmsSent(r *sendRec) int { return len(r.sent) }
 
 // The question of y says what answers it at any width: cut, the user cannot tell that y
 // sends.
@@ -125,7 +122,7 @@ func TestBodyConfirmReadingFails(t *testing.T) {
 		pressing(m, "c")
 		rec.err = errors.New("offline")
 		hand(m, pressing(m, "esc"))
-		if pubOf(m) != nil || editOf(m) != nil {
+		if pubOf(m) != nil {
 			t.Errorf("%s: the screen with the old body stayed", name)
 		}
 		if !m.isErr || !strings.Contains(m.status, "offline") {
@@ -148,18 +145,12 @@ func TestBodyConfirmQuestionOutlivesItsScreen(t *testing.T) {
 		if m.confirm == nil {
 			t.Fatalf("%s: not asked", name)
 		}
-		if name == "publish" {
-			pv := rec.pub
-			pv.Body = "別の本文"
-			m.Update(pubPrep(m.ov.ID, pv, nil))
-		} else {
-			pv := rec.edit
-			pv.AfterBody = termsafe.TextOf("別の本文")
-			m.Update(editPrep(m.ov.ID, pv, nil))
-		}
+		pv := rec.pub
+		pv.Body = "別の本文"
+		m.Update(pubPrep(m.ov.ID, pv, nil))
 		pressing(m, "y")
 		if confirmsSent(rec) != 0 {
-			t.Errorf("%s: the answer to the old question sent %v %v", name, rec.sent, rec.wrote)
+			t.Errorf("%s: the answer to the old question sent %v", name, rec.sent)
 		}
 	}
 }
@@ -178,36 +169,12 @@ func TestBodyConfirmWaitsForEveryWrite(t *testing.T) {
 			t.Fatalf("%s: read with a write running", name)
 		}
 		pressing(m, "c", "e", "y")
-		if !(onTop[*pubView](m) || onTop[*editView](m)) || m.confirm != nil || m.input != nil || confirmsSent(rec) != 0 {
+		if !onTop[*pubView](m) || m.confirm != nil || m.input != nil || confirmsSent(rec) != 0 {
 			t.Fatalf("%s: a key was taken before the reading", name)
 		}
 		_, cmd = m.Update(two())
 		if n := len(readings(cmd)); n != 1 {
 			t.Fatalf("%s: %d readings", name, n)
-		}
-	}
-}
-
-// longTitles gives the rewrite of the group's [3] titles of the usual length in Japanese.
-type longTitles struct{ *groupPublisher }
-
-func (p longTitles) PrepareEdit(_ context.Context, _ actor.Actor, ref string) (readmodel.EditPreview, error) {
-	return readmodel.EditPreview{ChangeID: ref, Number: 43, BodyThreads: 1,
-		BeforeTitle: termsafe.TextOf("期限のないタスクを最後に並べる"),
-		AfterTitle:  termsafe.TextOf("期限のないタスクを一覧の最後に並べる")}, nil
-}
-
-// The group's line before the second y is all that tells of the threads (no question
-// there): a title does not push the count off it.
-func TestBodyConfirmGroupCountNotCut(t *testing.T) {
-	t.Parallel()
-	for _, w := range []int{80, 100} {
-		m, _, pub, _ := groupModel(t, "")
-		m.width = w
-		m.opt.Publish = longTitles{pub}
-		mpress(m, "y")
-		if out := screenOf(m); !strings.Contains(out, "題・本文に未解決 1") {
-			t.Errorf("w %d: the count is cut off:\n%s", w, out)
 		}
 	}
 }

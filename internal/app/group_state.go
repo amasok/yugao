@@ -251,5 +251,6 @@ func otherItemState(tx ReadTx, it review.GroupItem, metaRepo string, others map[
 
 // groupItemIn is item it of state st as readmodel takes it.
 func groupItemIn(it review.GroupItem, st review.GroupItemState) readmodel.GroupItemIn {
-	return readmodel.GroupItemIn{N: it.N, ChangeID: string(it.Change), Kind: it.Kind, Label: it.Label, State: st}
+	return readmodel.GroupItemIn{N: it.N, ChangeID: string(it.Change), Kind: it.Kind, Label: it.Label, State: st,
+		Open: !it.Excluded() && !it.Approved()}
 }

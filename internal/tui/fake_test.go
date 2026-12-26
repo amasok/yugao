@@ -2,7 +2,9 @@ package tui
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -41,9 +43,11 @@ import (
 // name), and the cross-repo view (the registration, the stores and their versions).
 type fakeQuery struct {
 	Reads
-	mu      sync.Mutex
-	changes []*fakeChange
-	version atomic.Int64
+	// fileText is what FileText gives (nil: neither side read, of no commits).
+	fileText func(context.Context, app.DiffInput) (readmodel.FileText, error)
+	mu       sync.Mutex
+	changes  []*fakeChange
+	version  atomic.Int64
 	// refsCalls counts fakeReview.SetRefs's calls.
 	refsCalls int
 	// restackEdit changes what Restack gives (restack_test.go), restackErr is its error,
@@ -102,6 +106,16 @@ type fakeChange struct {
 	trunk      *readmodel.Diff
 	marks      map[string]readmodel.StackMarks
 	marksReads []string
+
+	// fileSeen are the files marked seen, fileSeenErr what reading them fails with
+	// (file_seen_test.go).
+	fileSeen    map[[32]byte][32]byte
+	fileSeenErr error
+
+	// spaceReads is how often DiffSpaces was asked, spaceErr what it fails with
+	// (diff_space_test.go).
+	spaceReads int
+	spaceErr   error
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {
@@ -143,6 +157,7 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 		for _, w := range why {
 			ov.Merge.Why = append(ov.Merge.Why, termsafe.TextOf(w))
 		}
+		ov.ToSend = c.toSend()
 	}
 	for i := range ov.Threads {
 		if ov.Threads[i].Stage == "" {
@@ -250,7 +265,63 @@ func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, e
 	if d.Files == nil {
 		d.Files = []readmodel.DiffFile{}
 	}
+	digestFiles(d.Files)
 	return d, nil
+}
+
+// digestFiles gives files the keys and the digests readmodel.FromDiff does, those that have
+// none: told apart by the path and by all that is shown of the file.
+func digestFiles(files []readmodel.DiffFile) {
+	for i := range files {
+		f := &files[i]
+		if f.PathKey != ([32]byte{}) {
+			continue
+		}
+		f.PathKey = sha256.Sum256([]byte(f.Path))
+		f.Digest = sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%s\n%v", f.Path, f.OldPath, f.Status, f.Hunks))
+	}
+}
+
+// FileSeen are the marks fakeSeen and the tests put (nil: none).
+func (q *fakeQuery) FileSeen(_ context.Context, viewer actor.Actor, ref string) (map[[32]byte][32]byte, error) {
+	if viewer != me {
+		return nil, fmt.Errorf("the files seen read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return nil, err
+	}
+	if c.fileSeenErr != nil {
+		return nil, c.fileSeenErr
+	}
+	return maps.Clone(c.fileSeen), nil
+}
+
+// markFileSeen is app's MarkFileSeen on the fake.
+func (q *fakeQuery) markFileSeen(by actor.Actor, in app.FileSeenInput) error {
+	if by != me {
+		return fmt.Errorf("a file marked seen as %s", by)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(in.Change)
+	if err != nil {
+		return err
+	}
+	if in.Base != c.ov.BaseOID || in.Head != c.ov.HeadOID {
+		return app.ErrChanged
+	}
+	if !in.Seen {
+		delete(c.fileSeen, in.PathKey)
+		return nil
+	}
+	if c.fileSeen == nil {
+		c.fileSeen = map[[32]byte][32]byte{}
+	}
+	c.fileSeen[in.PathKey] = in.Digest
+	return nil
 }
 
 func (q *fakeQuery) FindOpenspec(_ context.Context, viewer actor.Actor, ref string) (readmodel.Openspec, error) {
@@ -438,6 +509,17 @@ func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.Fi
 // codeErr. Each read is counted in codeReads.
 func (q *fakeQuery) OriginCode(_ context.Context, _ actor.Actor, id string) (readmodel.OriginCode, error) {
 	return q.code("origin/" + id)
+}
+
+// FileText is what fileText gives.
+func (q *fakeQuery) FileText(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.FileText, error) {
+	if viewer != me {
+		return readmodel.FileText{}, fmt.Errorf("a file read as %s", viewer)
+	}
+	if q.fileText == nil {
+		return readmodel.FileText{}, nil
+	}
+	return q.fileText(ctx, in)
 }
 
 // HeadCode is OriginCode's of the head ("head/<id>").
@@ -753,67 +835,4 @@ func gitLines(s string) []string {
 		ls[i] = strings.TrimSuffix(l, "\r") // the diff's line drops a CRLF's CR
 	}
 	return ls
-}
-
-// fakeGroups is an agent's groups of approvals as the screens read and change them
-// (Groups, #213): one group's screen, the band of the confirmation screens, and the
-// writes recorded. A write moves the group's rev up, as app's do; one at another rev is
-// refused with review.ErrGroupChanged.
-type fakeGroups struct {
-	mu    sync.Mutex
-	scr   readmodel.GroupScreen
-	band  *readmodel.ApprovalScreenGroup
-	calls []string
-	err   error // the next write's
-}
-
-func (g *fakeGroups) Screen(_ context.Context, id string) (readmodel.GroupScreen, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if id != g.scr.ID {
-		return readmodel.GroupScreen{}, app.ErrGroupNotFound
-	}
-	s := g.scr
-	s.Items = slices.Clone(s.Items)
-	s.Approvable = slices.Clone(s.Approvable)
-	return s, nil
-}
-
-func (g *fakeGroups) ScreenGroup(_ context.Context, changeRef, kind string) (*readmodel.ApprovalScreenGroup, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.band, nil
-}
-
-func (g *fakeGroups) write(what string, rev int) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.calls = append(g.calls, what)
-	if err := g.err; err != nil {
-		g.err = nil
-		return err
-	}
-	if rev != g.scr.Rev {
-		return review.ErrGroupChanged
-	}
-	g.scr.Rev++
-	return nil
-}
-
-func (g *fakeGroups) Exclude(_ context.Context, by actor.Actor, id string, rev, n int) error {
-	return g.write(fmt.Sprintf("exclude %s %d by %s", id, n, by), rev)
-}
-
-func (g *fakeGroups) Restore(_ context.Context, by actor.Actor, id string, rev, n int) error {
-	return g.write(fmt.Sprintf("restore %s %d by %s", id, n, by), rev)
-}
-
-func (g *fakeGroups) Discard(_ context.Context, by actor.Actor, id string, rev int) error {
-	return g.write(fmt.Sprintf("discard %s by %s", id, by), rev)
-}
-
-func (g *fakeGroups) got() []string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return slices.Clone(g.calls)
 }

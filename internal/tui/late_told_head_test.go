@@ -11,7 +11,7 @@ import (
 
 // lateHeads answers the heads of a change with its id as GitHub's.
 type lateHeads struct {
-	Syncer
+	noAutoLink
 	err  error
 	read []string
 }

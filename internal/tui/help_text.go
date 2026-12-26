@@ -24,6 +24,16 @@ var (
 	tHelpAsk = i18n.New(" 相談       %s: agent のタブ (5) を開く。差分では横に会話の欄を出し、i で今の行について書く",
 		" Agent      %s: the agent's tab (5); on the diff, a chat beside it, i writes on the line")
 
+	// tHelpSend is on every screen of a change with a pull request (sendKey, send.go).
+	tHelpSend = i18n.New(" 送る       S 送るもの (どのタブ・画面からも開き、esc で元の場所へ)  M merge の画面",
+		" Sending    S what to send (on any tab or screen, esc comes back)  M merge")
+	// tHelpAt and tHelpWaits are the keys the same on every screen of a change, as asagao has
+	// them (openspec/changes/archive/2026-12-26-send-all design-entry.md 6 章).
+	tHelpAt = i18n.New(" agent に   @ 聞く・頼む (どの画面でも同じ窓。スレッドと差分の行の上では、そこについて聞く)",
+		" The agent  @ ask it (the same window everywhere; on a thread or a line, about it)")
+	tHelpWaits = i18n.New(" 待ち       ! 待っているもの (ダッシュボードの 4 承認待ち。esc・H で元の場所へ)",
+		" Waiting    ! what waits for you (4, approvals; esc or H comes back)")
+
 	tHelpVimMove = i18n.New(" j/k 1 つ  gg/G 先頭・最後  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面",
 		" j/k one  gg/G top/end  ctrl+d/ctrl+u half page  ctrl+f/ctrl+b page")
 	tHelpVimJump = i18n.New(" 1〜5・gt/gT タブ  ]u/[u 次・前の新しい返事  ]r/[r 次・前の自分の返事待ち  }/{ 次・前のコメント",

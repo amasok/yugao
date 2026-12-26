@@ -232,6 +232,14 @@ func cellWidth(s string) int {
 	return total
 }
 
+// fitStyled is s (which may carry styles) cut or padded to w cells.
+func fitStyled(s string, w int) string {
+	if cellWidth(s) > w {
+		return truncCells(s, w, gl().Ellipsis)
+	}
+	return s + strings.Repeat(" ", w-cellWidth(s))
+}
+
 // truncCells is s cut to w cells, tail (counted in w) where it was cut: ansi.Truncate,
 // with cellWidth's count. It reads s only as far as w cells, and past the cut it only looks
 // for the escape sequences to keep (the styles closed).
@@ -417,6 +425,8 @@ func (p *glyphProbe) Init() tea.Cmd {
 
 func (p *glyphProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.ColorProfileMsg:
+		useColorDepth(msg) // (here for both screens there are to run, diff_color.go)
 	case glyphAskMsg:
 		if p.asked {
 			return p, nil

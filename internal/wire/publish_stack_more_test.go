@@ -130,7 +130,7 @@ func TestPublishLayersOneLeft(t *testing.T) {
 		if s := pv.Stack; s == nil || len(s.Layers) != 1 || !s.Stack || s.AddTo != 0 || len(s.With) != 1 || s.With[0].Number != 1 || s.Size != 2 || !pv.Reapprove {
 			t.Fatalf("stack = %+v", s)
 		}
-		if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 			t.Fatal(err)
 		}
 		if res := f.send(t); res.Stopped != "" || res.InStack != 2 {
@@ -151,7 +151,7 @@ func TestPublishLayersOneLeft(t *testing.T) {
 		if len(in.Layers) != 0 {
 			t.Fatalf("not a publish_pr: %+v", in)
 		}
-		if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 			t.Fatal(err)
 		}
 		if res := f.send(t); res.Stopped != "" || len(f.hub.Asks()) != 0 || f.made() != "#1 x>main #2 y>x" {
@@ -181,7 +181,7 @@ func TestPublishLayersOneLeft(t *testing.T) {
 			t.Fatalf("stack = %+v", s)
 		}
 		middle := s.With[1].Number
-		if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+		if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 			t.Fatal(err)
 		}
 		res := f.send(t)
@@ -347,7 +347,7 @@ func TestPublishLayersUnderEnded(t *testing.T) {
 			f := newLayers(t)
 			f.approveLayers(t, 2, nil)
 			oneLeft(t, f, 2, "feat/y")
-			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, true))); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(f.screenOf(t, 2, true))); err != nil {
 				t.Fatal(err)
 			}
 			f.pulls.SetState(1, state)
@@ -382,7 +382,7 @@ func TestPublishLayersOneLeftOverEnded(t *testing.T) {
 			if pv.Stack != nil || !strings.Contains(strings.Join(said, "\n"), want) {
 				t.Errorf("stack = %+v, says %q", pv.Stack, said)
 			}
-			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 				t.Errorf("approve: %v", err)
 			}
 		})

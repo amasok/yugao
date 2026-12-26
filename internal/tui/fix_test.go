@@ -127,6 +127,10 @@ func (q *movingReads) Overview(context.Context, actor.Actor, string) (readmodel.
 	return readmodel.Overview{Body: termsafe.TextOf(q.next())}, nil
 }
 
+func (q *movingReads) FileSeen(context.Context, actor.Actor, string) (map[[32]byte][32]byte, error) {
+	return nil, nil
+}
+
 // Of two reads on their way, the one asked for first may read the store last (its command
 // started late on a busy machine): what it read is the newer, and the other one coming back
 // after it does not put the screen back. s right after a sync said there was nothing to

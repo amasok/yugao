@@ -31,7 +31,7 @@ var (
 
 	// The overview's keys, put together by the change's state.
 	// (openspec key-hints design-screens.md 2.4)
-	tKeySendReplies  = i18n.New("S 返信を送る", "S send replies")
+	tKeySendReplies  = i18n.New("S 送るもの", "S to send")
 	tKeyDiffOnly     = i18n.New("d 差分", "d diff")
 	tKeyCommentsOnly = i18n.New("t コメント", "t comments")
 	tKeyNewPush      = i18n.New("F 新しい push", "F new push")
@@ -46,7 +46,7 @@ var (
 	tKeyReapproveP   = i18n.New("P 承認し直す", "P approve again")
 	tKeyCopyPaste    = i18n.New("c 貼る 1 行を写す", "c copy the line")
 	tKeyOpenPR       = i18n.New("o PR を開く", "o open the PR")
-	tKeyRelink       = i18n.New("B 結び直す", "B link again")
+	tKeyRelink       = i18n.New("B つなぎ直す", "B connect again")
 	tKeyClose        = i18n.New("X 閉じる", "X close")
 	tKeyAlign        = i18n.New("b base を合わせる", "b align the base")
 	tKeyBack         = i18n.New("q 戻る", "q back")
@@ -101,14 +101,14 @@ var (
 	// The question before taking the turn back to go on (P, S and s on the agent's turn;
 	// openspec/changes/archive/2026-12-24-turn-return design.md 1.2). The ones without the
 	// time are for a change whose hand-off's time is not known.
-	tTakeBackPublish = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
-		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to publish? (y/N)")
-	tTakeBackPublishNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
-		"it is the agent's turn (%d awaiting). Take it back and open the screen to publish? (y/N)")
-	tTakeBackSend = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
-		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open the screen to send? (y/N)")
-	tTakeBackSendNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送る確認の画面を開きますか (y/N)",
-		"it is the agent's turn (%d awaiting). Take it back and open the screen to send? (y/N)")
+	tTakeBackPublish = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open what to send (the pull request)? (y/N)")
+	tTakeBackPublishNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open what to send (the pull request)? (y/N)")
+	tTakeBackSend = i18n.New("エージェントの番です (%sに渡した ・ 返事待ち %d)。取り戻して、送るものを開きますか (y/N)",
+		"it is the agent's turn (handed over %s, %d awaiting). Take it back and open what to send? (y/N)")
+	tTakeBackSendNoTime = i18n.New("エージェントの番です (返事待ち %d)。取り戻して、送るものを開きますか (y/N)",
+		"it is the agent's turn (%d awaiting). Take it back and open what to send? (y/N)")
 	tHandAgain = i18n.New("エージェントの番です (%sに渡した)。取り戻して、%sを渡し直しますか (y/N)",
 		"it is the agent's turn (handed over %s). Take it back and hand over %s again? (y/N)")
 	tHandAgainNoTime = i18n.New("エージェントの番です。取り戻して、%sを渡し直しますか (y/N)",
@@ -154,14 +154,14 @@ var (
 	// The items of the keys' line on the diff (openspec key-hints design-screens.md 1.1〜1.4).
 	tKeyComment        = i18n.New("c コメント", "c comment")
 	tKeyDraftToSend    = i18n.New("c 送る下書き", "c draft to send")
-	tKeyAskOnly        = i18n.New("i 質問だけ", "i ask only")
+	tKeyAskOnly        = i18n.New("@ 質問だけ", "@ ask only")
 	tKeyRange          = i18n.New("V 範囲", "V range")
 	tKeyThreads        = i18n.New("}/{ スレッド", "}/{ thread")
 	tKeyFiles          = i18n.New("n/N ファイル", "n/N file")
 	tKeySince          = i18n.New("R 前回から", "R since last")
 	tKeySent           = i18n.New("R 送信から", "R since sent")
 	tKeyWholeRange     = i18n.New("R 全体に", "R whole")
-	tKeyOnLine         = i18n.New("i この行について", "i on this line")
+	tKeyOnLine         = i18n.New("@ この行について", "@ on this line")
 	tKeyAccept         = i18n.New("a 受け入れる", "a accept")
 	tKeyEditIt         = i18n.New("e 直す", "e edit")
 	tKeyDropProposal   = i18n.New("x 案を捨てる", "x drop proposal")

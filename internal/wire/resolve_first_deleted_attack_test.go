@@ -104,7 +104,7 @@ func TestAttackResolveThreadWhoseFirstCommentWasDeleted(t *testing.T) {
 	}
 	pv.Resolves = []readmodel.RespondItem{{ThreadID: alice, NodeID: "PRRT_alice", Kind: "resolve_thread",
 		CanSend: true, CanResolve: true, Mine: true, Selected: true}}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	w.send(t)
@@ -125,7 +125,7 @@ func TestAttackResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing.T) {
 	pv := w.prepareReview(t, w.id)
 	pv.Resolves = append(pv.Resolves, readmodel.RespondItem{ThreadID: alice, NodeID: "PRRT_alice", Kind: "resolve_thread",
 		CanSend: true, CanResolve: true, Mine: true, Selected: true})
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	w.deleteAlicesFirst()
@@ -153,7 +153,7 @@ func TestResolveThreadWhoseFirstCommentIsRecorded(t *testing.T) {
 	if len(pv.Resolves) != 1 || !pv.Resolves[0].Selected || !pv.Resolves[0].CanSend || pv.Resolves[0].NodeID != "PRRT_mine" {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	w.send(t)
@@ -212,7 +212,7 @@ func TestAttackRespondResolveRefusedWhenFirstCommentDeletedBeforeSend(t *testing
 	if len(pv.Resolves) == 0 || pv.Resolves[0].NodeID == "" || !pv.Resolves[0].Selected {
 		t.Fatalf("resolves = %+v", pv.Resolves)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	f.deleteFirst()

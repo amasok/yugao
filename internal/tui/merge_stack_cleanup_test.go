@@ -86,7 +86,7 @@ func TestMergeStackCleanupKept(t *testing.T) {
 
 // syncRec notes the changes read again.
 type syncRec struct {
-	Syncer
+	noAutoLink
 	ids []string
 }
 

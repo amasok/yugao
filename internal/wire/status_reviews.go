@@ -132,6 +132,10 @@ func registryInside(book workspace.Book) ([]approvalkey.Inside, error) {
 	if err != nil {
 		return nil, err
 	}
+	return entriesInside(es), nil
+}
+
+func entriesInside(es workspace.Entries) []approvalkey.Inside {
 	inside := approvalkey.NoRepo()
 	for _, e := range es.Repos {
 		if e.Path == "" {
@@ -144,7 +148,7 @@ func registryInside(book workspace.Book) ([]approvalkey.Inside, error) {
 		}
 		inside = append(inside, in)
 	}
-	return inside, nil
+	return inside
 }
 
 // registryReviews is the reader of the reviews of the global registration's repositories.

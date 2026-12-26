@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// What the user has seen of what is to be sent to GitHub (openspec/changes/send-all
+// What the user has seen of what is to be sent to GitHub (openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 1 章): one record a thing (send_seen), of the digest of its content
 // (SeenDigest), signed with a key of its own (SeenMessage). What a screen shows and what an
 // approval sends both go through SendItem and SeenDigest, so that a record stands only for
@@ -64,10 +64,10 @@ type SendItem struct {
 // Name is the item's name.
 func (i SendItem) Name() SendItemName { return i.name }
 
-// SeenPushItem is the push of branch of repo ("owner/name") from GitHub's oid now ("" when
-// it is not known there) to oid.
-func SeenPushItem(repo, branch, github, oid string) SendItem {
-	return SendItem{SendPush, []string{strings.ToLower(repo), branch, github, oid}}
+// SeenPushItem is the push of branch of repo ("owner/name") to oid, its diff shown from the
+// commit from: GitHub's now or, before the pull request, the base's.
+func SeenPushItem(repo, branch, from, oid string) SendItem {
+	return SendItem{SendPush, []string{strings.ToLower(repo), branch, from, oid}}
 }
 
 // SeenPushRunsItem is what runs on the push, by its digest (outbox.PushRunsDigest).

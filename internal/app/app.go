@@ -183,6 +183,18 @@ type ReadTx interface {
 	// SendSeen is the record that the user saw item of the change (#419, send_seen.go): not
 	// trusted, sendSeenOf checks it.
 	SendSeen(changeID review.ChangeID, item review.SendItemName) (review.SendSeen, bool, error)
+	// AutoLink is the record that the change was linked to the pull request of that node id
+	// without asking, taken off or not, and AutoLinkUndone whether the user took that pull
+	// request off any change (#419, auto_link.go). Not trusted: they guard nothing.
+	AutoLink(changeID review.ChangeID, nodeID string) (review.AutoLink, bool, error)
+	AutoLinkUndone(nodeID string) (bool, error)
+	// AutoFollows are what yugao moved by itself to be as on GitHub, the newest first, at
+	// most review.MaxAutoFollows (#419, auto_follow.go): only to show.
+	AutoFollows(changeID review.ChangeID) ([]review.AutoFollow, error)
+	// SeenFiles are the files of the change's diff the user marked seen (#432, file_seen.go):
+	// the digest of each then (anchor.FileDigest), by anchor.PathKey. Not trusted: a bookmark,
+	// which only the readings of the diff show.
+	SeenFiles(changeID review.ChangeID) (map[[32]byte][32]byte, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -355,6 +367,18 @@ type Tx interface {
 	// The record of what the user saw: one an item, replaced; deleting none is nothing.
 	PutSendSeen(s review.SendSeen) error
 	DeleteSendSeen(changeID review.ChangeID, item review.SendItemName) error
+	// PutAutoLink records a link made without asking, ForgetAutoLinks takes away what is
+	// recorded of a pull request (the user linked it), and UnlinkPR takes such a link off,
+	// with all that was copied of and made for the pull request.
+	PutAutoLink(a review.AutoLink) error
+	ForgetAutoLinks(nodeID string) error
+	UnlinkPR(a review.AutoLink, now time.Time) error
+	// AddAutoFollow records f, and drops the change's oldest past review.MaxAutoFollows.
+	AddAutoFollow(f review.AutoFollow) error
+	// PutSeenFile marks a file seen, in the place of the mark it has; DeleteSeenFile takes the
+	// mark off (none: nothing).
+	PutSeenFile(changeID review.ChangeID, pathKey, digest [32]byte) error
+	DeleteSeenFile(changeID review.ChangeID, pathKey [32]byte) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

@@ -168,6 +168,8 @@ func TestLaneAttackLaneIsNotEchoedInThePage(t *testing.T) {
 	c := newCross(t)
 	_, root := c.req(c.hc, c.srv, http.MethodGet, "/", nil)
 	_, laned := c.req(c.hc, c.srv, http.MethodGet, "/l/zzz-marker", nil)
+	// (but for the id each load of the page has: opened.go)
+	root, laned = metaPage.ReplaceAll(root, nil), metaPage.ReplaceAll(laned, nil)
 	if string(root) != string(laned) || strings.Contains(string(laned), "zzz-marker") {
 		t.Error("the page of a lane differs from /, or echoes the lane")
 	}

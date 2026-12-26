@@ -26,6 +26,8 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/ghsync` | GitHub と push の読み書きのポートの実装。adapter で `github` と `gitrepo` の両方を使うのはここだけ | |
 | `internal/workspace` | リポジトリの登録 (`repos.toml`)・形と worktree の探し方。git を動かさない。import は `internal/wire` だけ | ADR 0111・0113 |
 | `internal/ghq` | `ghq` を動かす。import は `internal/wire` だけ | |
+| `internal/herdr` | 端末 `herdr` を動かし、エージェントの画面に一言を貼る (決まった 8 つだけ、やり直さない)。import は `internal/wire` だけ | `openspec/changes/archive/2026-12-26-agent-nudge/` |
+| `internal/rex` | 端末 `rex` で、`internal/herdr` と同じことをする (決まった 8 つだけ)。import は `internal/wire` だけ | `openspec/changes/archive/2026-12-26-agent-nudge/design-rex.md` |
 | `internal/approvalkey` | 承認に署名する鍵と、リポジトリの外に置く小さな記録 | ADR 0100 の 7 |
 | `internal/tuiopen` | 動いている `yugao tui` に開く先・終了を頼む口。`tui` と互いに import しない | `openspec/changes/archive/2026-12-18-tui-open/` |
 | `internal/wire` | adapter からユースケースを組み立てる | ADR 0003 |
@@ -34,6 +36,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/gitrepo` | git を動かす。環境は `Environ` の 1 か所で決め、git を作るのは `gitCmd` だけ | ADR 0100・0106・0110・0118 |
 | `internal/usercmd` | 利用者の設定 `[open] command` のコマンドを動かす (シェルも端末も渡さず、止めない)。import は `cmd/yugao` だけ | `openspec/changes/archive/2026-12-25-open-command/` |
 | `internal/mdrender` | Markdown を端末に描く | ADR 0107 |
+| `internal/codelex` | 差分のコードを字句 (キーワード・文字列など) に分ける。chroma を使うのはここだけ。文は変えず、上限と期限を超えたら色なし | `openspec/changes/archive/2026-12-26-diff-reading/design-color.md` |
 | `internal/termsafe` | 端末の制御文字などを取り除く。通した文の型 `Text` | `docs/design/termsafe-text.md` |
 | `internal/textfit` | 安全にした後の文を 1 行に・n 文字までにする | |
 | `internal/ratewindow` / `internal/strictjson` | 回数の上限 / JSON を厳しく読む (`json.NewDecoder` の代わり) | |

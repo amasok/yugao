@@ -53,6 +53,15 @@ type overviewView struct {
 
 	side ovSide     // the columns shown (z, overview_split.go)
 	kept *splitKept // the place to keep while the split moved is drawn (nil: none)
+	// back is where it was scrolled to when it was left with ! (cross_waits.go), kept till a
+	// key or the commits and the diff are read: shorter before, it would be scrolled up.
+	back *ovBack
+}
+
+// ovBack is overviewView's scroll, and whether its selection took the keys.
+type ovBack struct {
+	off   int
+	selOn bool
 }
 
 // listsThreads reports whether the overview of ov lists its threads over the whole width,
@@ -159,7 +168,7 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 			}
 			return whole(append(append(items, diff...), tKeyOpenPR))
 		case ov.Turn == "agent":
-			return whole(append(append([]i18n.Text{tKeyTakeBack, tKeyOpenThread}, diff...), tKeyOpenPR))
+			return m.withNudge(whole(append(append([]i18n.Text{tKeyTakeBack, tKeyOpenThread}, diff...), tKeyOpenPR)))
 		}
 		if m.opt.Publish != nil && m.stuck() {
 			switch {
@@ -208,10 +217,13 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		case m.opt.Sync != nil:
 			items = append(items, tKeyNewPush)
 		}
+		if ov.Turn == "agent" {
+			return m.withNudge(items)
+		}
 		return items
 	}
 	if ov.Turn == "agent" {
-		return append(append([]i18n.Text{tKeyTakeBack}, diff...), tKeyWholeComment)
+		return m.withNudge(append(append([]i18n.Text{tKeyTakeBack}, diff...), tKeyWholeComment))
 	}
 	var items []i18n.Text
 	if m.opt.Publish != nil {
@@ -339,6 +351,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			}
 			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
+	}
+	if a := m.autoLinkLines(w); len(a) > 0 {
+		body = append(a, body...)
 	}
 	for i := range body {
 		body[i] = strings.ReplaceAll(body[i], nbsp, " ") // (keepWords': the lines are folded)
@@ -840,6 +855,12 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 			o.off = l - room + 1
 		}
 	}
+	if b := o.back; b != nil {
+		o.off, o.selOn = b.off, b.selOn
+		if m.diff != nil || m.gitErr != "" {
+			o.back = nil
+		}
+	}
 	o.off = max(min(o.off, len(lines)-room), 0)
 	o.from, o.to = o.off, o.off+room
 	if listsThreads(m.ov) && isTheirs(m.ov.BoardItem) {
@@ -855,6 +876,7 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 }
 
 func (o *overviewView) key(m *Model, s string) tea.Cmd {
+	o.back = nil
 	switch s {
 	case "<", ">", "=": // (pressed again before the drawing: the place is still the first one's)
 	default:
@@ -917,21 +939,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 			}
 			return m.fetchTheirs(ov.ID)
 		case "S":
-			// The review to send (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
-			switch {
-			case m.opt.Publish == nil:
-				return nil
-			case ov.State != "open":
-				m.setStatus(tNotOpen.In(m.lang))
-				return nil
-			case m.unfinishedOutbox() && !m.stuck():
-				m.setStatus(tOvSending.In(m.lang))
-				return nil
-			case ov.Turn == "agent":
-				return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-					func(m *Model) tea.Cmd { return m.prepareReview(m.stuck(), "") })
-			}
-			return m.prepareReview(m.stuck(), "")
+			return m.sendTheirs("")
 		case "r", "x", "o":
 			if cmd, ok := m.publishOverviewKey(s); ok {
 				return cmd
@@ -1013,11 +1021,11 @@ func pasteLine(l i18n.Lang, ov *readmodel.Overview) string {
 // askTakeBack asks, on the agent's turn, before taking the turn back and going on to the
 // confirmation screen open brings up (openspec/changes/archive/2026-12-24-turn-return design.md
 // 1.2・4 章). timed and untimed are the question with and without how long ago it was handed
-// over. What came from the agent's side (a screen asked for from outside, an item of its
-// group) does not ask: refuse is said and the turn stays.
+// over. What came from the agent's side (a screen asked for from outside) does not ask:
+// refuse is said and the turn stays.
 func (m *Model) askTakeBack(timed, untimed i18n.Text, refuse error, open func(*Model) tea.Cmd) tea.Cmd {
 	ov, l := m.ov, m.lang
-	if m.remoteConfirm != "" || m.fromGroup {
+	if m.remoteConfirm != "" {
 		m.setErr(refuse)
 		return nil
 	}
@@ -1138,12 +1146,16 @@ func (m *Model) askHandOff() tea.Cmd {
 	id, round, published := ov.ID, ov.Round, ov.State == "published"
 	line := pasteLine(l, ov)
 	m.ask(text, func() tea.Cmd {
+		tell := m.nudgeStarter()
 		return m.write(tHandedOff.In(l), func(ctx context.Context) error {
 			var err error
 			if again {
 				_, err = m.opt.Review.HandOffAgain(ctx, me, id, round)
 			} else {
 				_, err = m.opt.Review.HandOff(ctx, me, id)
+			}
+			if err == nil {
+				tell(ctx, "")
 			}
 			return err
 		}, func(m *Model) {
@@ -1153,7 +1165,9 @@ func (m *Model) askHandOff() tea.Cmd {
 					m.paste = map[string]string{}
 				}
 				m.paste[id] = line
+				delete(m.pasteAsk, id)
 			}
+			m.nudgeAgain(id)
 		})
 	})
 	return nil

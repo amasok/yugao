@@ -8,7 +8,7 @@ import (
 )
 
 // The screen link_pr (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章), on the fakes:
-// the overview's line of an agent's proposal, P closed while it waits, L opening the
+// the overview's line of an agent's proposal, P sending nothing while it waits, L opening the
 // screen on GitHub's reading, y linking, d discarding, and the screen that does not open.
 
 // proposedOnScreen is an open change with an agent's proposal of linking it to PR #42, its
@@ -32,18 +32,19 @@ func TestLinkProposalClosesP(t *testing.T) {
 	t.Parallel()
 	r, _, _, _ := proposedOnScreen(t)
 	r.key("P")
-	r.waitFor("取り込みの承認待ちです。B で確かめてください")
+	r.waitFor("送るもの ─")
+	r.waitFor("取り込みの承認待ちです。TUI の B か")
 }
 
 func TestLinkApproveOnScreen(t *testing.T) {
 	t.Parallel()
 	r, h, id, _ := proposedOnScreen(t)
 	r.key("B")
-	r.waitFor("PR を取り込む (link_pr) ─ octo/hello #42")
+	r.waitFor("PR をつなぐ (link_pr) ─ octo/hello #42")
 	r.waitFor("#42「Fix cache eviction」")
 	r.waitFor("feat/x → main")
-	r.waitFor("GitHub には何も送りません。この変更と PR #42 を結び (署名)、すぐ取り込みます。")
-	r.waitFor("y 承認して結ぶ  d 案を捨てる")
+	r.waitFor("GitHub には何も送りません。この変更と PR #42 をつなぎ (署名)、すぐ取り込みます。")
+	r.waitFor("y 承認してつなぐ  d 案を捨てる")
 	r.key("y")
 	r.waitFor("取り込みました")
 	h.q.mu.Lock()
@@ -70,7 +71,7 @@ func TestLinkApproveChanged(t *testing.T) {
 	t.Parallel()
 	r, h, id, l := proposedOnScreen(t)
 	r.key("B")
-	r.waitFor("y 承認して結ぶ")
+	r.waitFor("y 承認してつなぐ")
 	h.q.mu.Lock()
 	l.moved = true
 	h.q.mu.Unlock()
@@ -93,7 +94,7 @@ func TestLinkBlockedDiscards(t *testing.T) {
 	l.why = []string{"送り出しの途中の操作があります", "PR の作者があなたではありません"}
 	h.q.mu.Unlock()
 	r.key("B")
-	r.waitFor("PR を取り込めません (link_pr) ─ PR #42")
+	r.waitFor("PR をつなげません (link_pr) ─ PR #42")
 	r.waitFor("・送り出しの途中の操作があります")
 	r.waitFor("・PR の作者があなたではありません")
 	r.waitFor("d で案を捨てると、この変更は開いたまま残り")
@@ -134,7 +135,7 @@ func TestLinkScreenEsc(t *testing.T) {
 	t.Parallel()
 	r, _, _, _ := proposedOnScreen(t)
 	r.key("B")
-	r.waitFor("y 承認して結ぶ")
+	r.waitFor("y 承認してつなぐ")
 	r.key("esc")
 	r.waitFor("B で確かめる")
 }

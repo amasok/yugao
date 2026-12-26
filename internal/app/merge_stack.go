@@ -207,6 +207,9 @@ func (p *Publish) prepareLayer(ctx context.Context, by actor.Actor, id review.Ch
 	if errors.As(err, &b) {
 		return pv, b, nil
 	}
+	if err == nil {
+		pv.BaseFollowed, err = baseFollowed(ctx, p.store, c.ID, c.BaseBranch)
+	}
 	return pv, nil, err
 }
 
@@ -262,7 +265,7 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 		if c.Turn != review.TurnUser {
 			return nil, opsState{}, i18n.Errorf(tWhyAgentTurn)
 		}
-		if id != pl.id { // (queue looks at pl's own)
+		if id != pl.id && by != actor.UserTUI { // (queue looks at pl's own, and at all of them in the TUI)
 			if err := inGroup(ctx, tx, p.git, id, readmodel.ScreenMerge); err != nil {
 				return nil, opsState{}, err
 			}

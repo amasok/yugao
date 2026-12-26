@@ -27,7 +27,7 @@ What you write with `C` is a note on your computer only. It is not sent to GitHu
 
 ## 3. Send the review
 
-1. Press `S` on the overview. Every comment to send is listed in full.
+1. Press `S` on the overview. [What to send](../tui.md#what-to-send-s) lists the review (its kind and body) and the line comments. Read what an agent wrote and put it in with `space`.
 2. Choose the kind with `v` (comment / approve / request changes).
 3. Take out what you do not want to send with `space`.
 4. Press `y`.

@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -12,8 +11,8 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The confirmation screens that open once their read ended (#299, late_screen.go): only
@@ -23,7 +22,7 @@ import (
 // lateApprovals counts what the confirmation screens approve; err is what reading gives.
 type lateApprovals struct {
 	Publisher
-	Syncer
+	noAutoLink
 	n     int
 	err   error
 	local int // what the next reading of P shows
@@ -35,42 +34,24 @@ func (p *lateApprovals) Prepare(_ context.Context, _ actor.Actor, id string, _ b
 	pv.Local = p.local
 	return pv, p.err
 }
-func (p *lateApprovals) Approve(context.Context, actor.Actor, app.ApproveInput) ([]outbox.Op, error) {
+func (p *lateApprovals) ApproveLayers(context.Context, actor.Actor, app.ApproveInput) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
 }
-func (p *lateApprovals) PrepareRespond(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.RespondPreview, error) {
-	pv := respPV(id)
-	pv.Replies[0].Body += termsafe.Text(fmt.Sprint(p.local))
-	return pv, p.err
+func (p *lateApprovals) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(repliesList(id, respPV(id)), p.err)
 }
-func (p *lateApprovals) ApproveRespond(context.Context, actor.Actor, readmodel.RespondPreview) ([]outbox.Op, error) {
+func (p *lateApprovals) ApproveAll(context.Context, actor.Actor, app.SendSelection) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
 }
-func (p *lateApprovals) PrepareReview(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.ReviewPreview, error) {
-	pv := reviewPV()
-	pv.ChangeID = id
-	pv.Lines[0].Body += termsafe.Text(fmt.Sprint(p.local))
-	return pv, p.err
-}
-func (p *lateApprovals) ApproveReview(context.Context, actor.Actor, readmodel.ReviewPreview) ([]outbox.Op, error) {
-	p.n++
-	return nil, p.fail
+func (p *lateApprovals) SendProgress(context.Context, actor.Actor, string) (readmodel.SendProgress, error) {
+	return readmodel.SendProgress{}, nil
 }
 func (p *lateApprovals) PrepareMerge(_ context.Context, _ actor.Actor, id string) (readmodel.MergePreview, error) {
 	return mergePreview(id), p.err
 }
 func (p *lateApprovals) ApproveMerge(context.Context, actor.Actor, readmodel.MergePreview) ([]outbox.Op, error) {
-	p.n++
-	return nil, p.fail
-}
-func (p *lateApprovals) PrepareEdit(_ context.Context, _ actor.Actor, id string) (readmodel.EditPreview, error) {
-	pv := editPV()
-	pv.ChangeID, pv.AfterTitle = id, termsafe.TextOf(fmt.Sprint("t", p.local))
-	return pv, p.err
-}
-func (p *lateApprovals) ApproveEdit(context.Context, actor.Actor, readmodel.EditPreview) ([]outbox.Op, error) {
 	p.n++
 	return nil, p.fail
 }
@@ -112,10 +93,7 @@ func lateOf[T view](name string, ask func(*Model) tea.Cmd) lateKind {
 func lateKinds() []lateKind {
 	return []lateKind{
 		lateOf[*pubView]("P", func(m *Model) tea.Cmd { return m.prepare(false, nil, "") }),
-		lateOf[*sendAllView]("S mine", func(m *Model) tea.Cmd { return m.prepareRespond(false, "") }),
-		lateOf[*sendAllView]("S theirs", func(m *Model) tea.Cmd { return m.prepareReview(false, "") }),
 		lateOf[*mergeView]("M", func(m *Model) tea.Cmd { return m.prepareMerge() }),
-		lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") }),
 		lateOf[*linkView]("B", func(m *Model) tea.Cmd { return m.prepareLink() }),
 		lateOf[*ffView]("F", func(m *Model) tea.Cmd { cmd, _ := m.ffOverviewKey("F"); return cmd }),
 	}
@@ -315,10 +293,7 @@ func TestLateScreenTwiceAndFailed(t *testing.T) {
 // lateAgain are the screens read again while open.
 func lateAgain() map[string]func(*Model) tea.Cmd {
 	return map[string]func(*Model) tea.Cmd{
-		"P":        func(m *Model) tea.Cmd { return m.prepare(false, m.keepPub(), "") },
-		"S mine":   func(m *Model) tea.Cmd { return m.prepareRespond(false, "") },
-		"S theirs": func(m *Model) tea.Cmd { return m.prepareReview(false, "") },
-		"E":        func(m *Model) tea.Cmd { return m.prepareEdit("") },
+		"P": func(m *Model) tea.Cmd { return m.prepare(false, m.keepPub(), "") },
 	}
 }
 
@@ -397,43 +372,35 @@ func TestLateScreenReadAgainUnder(t *testing.T) {
 // what changed takes no y for a second once the name was given up.
 func TestLateScreenReadAgainWhileNaming(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"P", "S mine"} {
-		for _, changed := range []bool{true, false} {
-			k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
-			m, p, clk := lateModel(t)
-			hand(m, msgsOf(k.ask(m)))
-			if name == "P" {
-				press(m, "r")
-			}
-			press(m, "a", "k")
-			if g, ok := m.top().(grabView); !ok || !g.grabbing() {
-				t.Fatalf("%s: a is no input", name)
-			}
-			if changed {
-				p.local = 9
-			}
-			hand(m, msgsOf(lateAgain()[name](m)))
-			clk.add(time.Hour)
-			yes(m)
-			press(m, "-")
-			g, ok := m.top().(grabView)
-			if p.n != 0 || !ok || !g.grabbing() {
-				t.Fatalf("%s, changed %v: the name typed went, approved %d", name, changed, p.n)
-			}
-			press(m, "esc")
-			if name == "P" {
-				press(m, "r")
-			}
-			if yes(m); (p.n == 0) != changed {
-				t.Errorf("%s, changed %v: y after the name approved %d", name, changed, p.n)
-			}
-			clk.add(remoteWaitY)
-			if name == "P" && changed {
-				press(m, "r") // (held above)
-			}
-			if yes(m); p.n == 0 {
-				t.Errorf("%s, changed %v: y never works (%q)", name, changed, m.status)
-			}
+	for _, changed := range []bool{true, false} {
+		k := lateKinds()[0] // P
+		m, p, clk := lateModel(t)
+		hand(m, msgsOf(k.ask(m)))
+		press(m, "r", "a", "k")
+		if g, ok := m.top().(grabView); !ok || !g.grabbing() {
+			t.Fatal("a is no input")
+		}
+		if changed {
+			p.local = 9
+		}
+		hand(m, msgsOf(lateAgain()[k.name](m)))
+		clk.add(time.Hour)
+		yes(m)
+		press(m, "-")
+		g, ok := m.top().(grabView)
+		if p.n != 0 || !ok || !g.grabbing() {
+			t.Fatalf("changed %v: the name typed went, approved %d", changed, p.n)
+		}
+		press(m, "esc", "r")
+		if yes(m); (p.n == 0) != changed {
+			t.Errorf("changed %v: y after the name approved %d", changed, p.n)
+		}
+		clk.add(remoteWaitY)
+		if changed {
+			press(m, "r") // (held above)
+		}
+		if yes(m); p.n == 0 {
+			t.Errorf("changed %v: y never works (%q)", changed, m.status)
 		}
 	}
 }
@@ -442,30 +409,25 @@ func TestLateScreenReadAgainWhileNaming(t *testing.T) {
 // the name, and the screen closes once that ended, approving nothing.
 func TestLateScreenReadAgainFailsWhileNaming(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"P", "S mine"} {
-		k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
-		m, p, _ := lateModel(t)
-		hand(m, msgsOf(k.ask(m)))
-		if name == "P" {
-			press(m, "r")
-		}
-		press(m, "a", "k")
-		p.err = errors.New("offline")
-		hand(m, msgsOf(lateAgain()[name](m)))
-		if !m.isErr || m.status != "offline" {
-			t.Errorf("%s: not said: %q", name, m.status)
-		}
-		press(m, "X")
-		if yes(m); !k.top(m) || m.confirm != nil || p.n != 0 {
-			t.Fatalf("%s: the letters left the name: on %T, approved %d", name, m.top(), p.n)
-		}
-		press(m, "esc")
-		if k.on(m) || !m.isErr || m.status != "offline" {
-			t.Errorf("%s: not closed once the name ended: %q", name, m.status)
-		}
-		if yes(m); p.n != 0 {
-			t.Errorf("%s: approved what could not be read again", name)
-		}
+	k := lateKinds()[0] // P
+	m, p, _ := lateModel(t)
+	hand(m, msgsOf(k.ask(m)))
+	press(m, "r", "a", "k")
+	p.err = errors.New("offline")
+	hand(m, msgsOf(lateAgain()[k.name](m)))
+	if !m.isErr || m.status != "offline" {
+		t.Errorf("not said: %q", m.status)
+	}
+	press(m, "X")
+	if yes(m); !k.top(m) || m.confirm != nil || p.n != 0 {
+		t.Fatalf("the letters left the name: on %T, approved %d", m.top(), p.n)
+	}
+	press(m, "esc")
+	if k.on(m) || !m.isErr || m.status != "offline" {
+		t.Errorf("not closed once the name ended: %q", m.status)
+	}
+	if yes(m); p.n != 0 {
+		t.Error("approved what could not be read again")
 	}
 }
 
@@ -492,44 +454,29 @@ func newRefsOver(m *Model) view {
 	return m.top()
 }
 
-// The group's screen: what the first y made is listed only with the group's screen on show,
-// and the second y waits from when it is.
-func TestLateScreenGroup(t *testing.T) {
+// The lists of what an agent asked for together that came for a screen left are dropped,
+// and no y goes while they are read again.
+func TestLateScreenTogether(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"left", "help", "read again"} {
-		m, _, pub, clk := groupModel(t, "")
-		g := m.top().(*groupView)
-		_, cmd := m.Update(keyMsg("y"))
-		got := msgsOf(cmd)
-		switch name {
-		case "left":
-			m.pushView(&linkView{})
-			hand(m, got)
-			m.pop()
-			clk.add(time.Hour)
-			if g.prepared != nil {
-				t.Error("listed though left")
-			}
-		case "help":
-			m.help = true
-			hand(m, got)
-			clk.add(time.Hour)
-			press(m, "esc")
-			if yes(m); len(pub.approved) != 0 {
-				t.Error("the second y did not wait from when the list is seen")
-			}
-			clk.add(groupWaitY)
-			if yes(m); len(pub.approved) != 1 {
-				t.Errorf("approved %d (%q)", len(pub.approved), m.status)
-			}
-		case "read again":
-			hand(m, got)
-			clk.add(time.Hour)
-			g.load(m)
-			if yes(m); len(pub.approved) != 0 {
-				t.Error("y approved while the group is read again")
-			}
-		}
+	m, _, _, _ := togetherFixture(t, 120, 40, i18n.Ja, "")
+	_, cmd := m.Update(keyMsg("S"))
+	got := msgsOf(cmd)
+	press(m, "3")
+	if hand(m, got); toSendOf(m) != nil {
+		t.Error("opened though left")
+	}
+	m, f, _, clock := togetherOpened(t, 120, 40, i18n.Ja, "")
+	_, cmd = m.Update(keyMsg("ctrl+r"))
+	if typ(m, "y"); len(f.approved) != 0 {
+		t.Error("y approved while the lists are read again")
+	}
+	mrun(m, cmd)
+	if typ(m, "y"); len(f.approved) != 0 {
+		t.Error("y approved as soon as they are read again")
+	}
+	clock.add(2 * time.Second)
+	if typ(m, "y"); len(f.approved) != 1 {
+		t.Errorf("approved %d (%q)", len(f.approved), m.status)
 	}
 }
 
@@ -558,11 +505,20 @@ func TestLateScreenDashboardSend(t *testing.T) {
 		}
 		tc.before(c)
 		runAll(c, cmd)
-		if got := viewOf[*sendAllView](c.inner) != nil; got != tc.opens {
+		if got := viewOf[*sendView](c.inner) != nil; got != tc.opens {
 			t.Errorf("%s: opened %v (%q)", name, got, c.inner.status)
 		}
 		if _, cmd = c.Update(keyMsg("y")); cmd != nil {
 			msgsOf(cmd)
+		}
+		if p.n != 0 {
+			t.Errorf("%s: y approved in the first second", name)
+		}
+		if tc.sent > 0 {
+			pastSecond(c.inner)
+			if _, cmd = c.Update(keyMsg("y")); cmd != nil {
+				msgsOf(cmd)
+			}
 		}
 		if p.n != tc.sent {
 			t.Errorf("%s: y approved %d (%q)", name, p.n, c.inner.status)

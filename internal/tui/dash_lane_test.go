@@ -175,23 +175,18 @@ func TestDashLaneTypedTwice(t *testing.T) {
 	}
 }
 
-// 3: a group's items follow the group's lane, not their changes'.
-func TestDashLaneGroupFollowsGroup(t *testing.T) {
+// 3: a change asked for together with others is its own row, of the request's lane while it
+// waits as asked.
+func TestDashLaneAskedTogether(t *testing.T) {
 	t.Parallel()
-	api := laneRepo()
-	g := listedGroup(t, "組の理由", []string{laneB1, laneB2}, []review.GroupItemState{review.GroupWaiting, review.GroupWaiting})
-	g.Lane = "prj-a"
-	api.Groups = []readmodel.ListedGroup{g}
-	opt := reposOpts()
-	c := startModel(t, opt, 160, 40, regOf("api"), map[string]readmodel.CrossRepo{"api": api})
-	rpress(c, "4")
+	c := groupLaneModel(t, "", "prj-a", 160)
 	slash(c, "lane:prj-a")
-	if s := crossScreen(c); !strings.Contains(s, "◆ 組 grp_abcd") {
-		t.Errorf("lane:prj-a has no group:\n%s", s)
+	if got := approvalPRs(c); !samePRs(got, 1, 2, 3, 4) {
+		t.Errorf("lane:prj-a: %v", got)
 	}
 	slash(c, "lane:prj-b")
-	if s := crossScreen(c); strings.Contains(s, "◆ 組 grp_abcd") {
-		t.Errorf("lane:prj-b shows the group:\n%s", s)
+	if got := approvalPRs(c); !samePRs(got) {
+		t.Errorf("lane:prj-b: %v", got)
 	}
 }
 
@@ -261,7 +256,7 @@ func TestRemoteApprovalsLane(t *testing.T) {
 
 // laneTheirs is a TheirsSyncer that records the lane StartTheirsOf was given.
 type laneTheirs struct {
-	Syncer
+	noAutoLink
 	lanes []review.Lane
 }
 
@@ -300,25 +295,21 @@ func TestTheirsGetsTheCrossLane(t *testing.T) {
 }
 
 // design.md 9 章 9 (3.4): a TUI of a lane hands it to what makes a change wait for approval
-// (E's rewrite here); the confirmation screen's heading shows the change's lane.
+// (E's rewrite here); a confirmation screen's heading shows the change's lane.
 func TestEditGivesTheTUILane(t *testing.T) {
 	t.Parallel()
 	rv := &fakeProposals{}
-	moved := &app.EditBlockedError{Reasons: []string{"案を作った後に GitHub で変わりました"}, Moved: true}
-	m := editModel(&fakeRewriter{err: moved}, rv)
+	m := editModel(rv)
 	m.opt.Lane = "prj-a"
 	m.ov.Lane = "prj-b"
-	m.ov.PR = &readmodel.PRState{External: true, Title: "T", Body: "GH body"}
-	m.ov.PREdit = &readmodel.PREditState{SetTitle: true, SetBody: true, Title: "agent T", Body: "agent body",
-		Author: "agent:cli", AuthorKind: "agent", UpdatedAt: editAt}
-	openEdit(t, m)
-	if s := ansi.Strip(m.laneTitle(editOf(m), editOf(m).title(m))); !strings.Contains(s, "レーン prj-b") {
+	agentEdit(m, true, true)
+	if s := ansi.Strip(m.laneTitle(newSendView("c1"), "x")); !strings.Contains(s, "レーン prj-b") {
 		t.Errorf("no lane in the heading: %q", s)
 	}
 	if s := m.laneTitle(m.oview, "x"); s != "x" {
 		t.Errorf("the overview's heading has the lane: %q", s)
 	}
-	editOf(m).key(m, "e")
+	m.rewriteOnGitHub()
 	if m.input == nil {
 		t.Fatal("no input")
 	}

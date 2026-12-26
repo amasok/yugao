@@ -68,7 +68,7 @@ var (
 	// tSep is put between the parts of a line.
 	tSep = i18n.New(" ・ ", " · ")
 	// tBoxSendWithS is under a line draft to GitHub on another person's pull request.
-	tBoxSendWithS = i18n.New("(S のレビューの確認の画面で、送るに入れて送ります)", "(sent from the review confirmation on S, once put in)")
+	tBoxSendWithS = i18n.New("(S の送るものに入れて送ります)", "(sent from what to send on S, once put in)")
 	// tQuoted is a text from outside, quoted after a head.
 	tQuoted = i18n.New("「%s」", " “%s”")
 

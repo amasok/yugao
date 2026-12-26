@@ -37,7 +37,7 @@ func (f *fakePublisher) Prepare(_ context.Context, _ actor.Actor, id string, aga
 	return pubPV(id), nil
 }
 
-func (f *fakePublisher) Approve(_ context.Context, _ actor.Actor, in app.ApproveInput) ([]outbox.Op, error) {
+func (f *fakePublisher) ApproveLayers(_ context.Context, _ actor.Actor, in app.ApproveInput) ([]outbox.Op, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.approved = append(f.approved, in)

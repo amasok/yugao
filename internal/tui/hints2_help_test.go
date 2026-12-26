@@ -18,17 +18,14 @@ var keysBeforeHints2 = []struct {
 	keys string
 }{
 	{"list", &listView{}, "esc 横断に戻る  enter 開く  N PR から始める  O ほかの人の PR  r 取り込む  / 絞り込み  ctrl+r 読み直す  q 終わる"},
-	{"overview, published", newOverviewView(), "S 返信を送る  M merge  E 題と本文の書き換え  s 渡す  j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  c 貼る 1 行を写す  d 差分  t コメント  C 全体のコメント  F 早送り  o PR を開く  B 結び直す  X 閉じる"},
+	{"overview, published", newOverviewView(), "S 送るもの  M merge  E 題と本文を直す  s 渡す  j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  c 貼る 1 行を写す  d 差分  t コメント  C 全体のコメント  F 早送り  o PR を開く  B 結び直す  X 閉じる"},
 	{"overview, open", newOverviewView(), "P 承認し直す  r もう一度  x 捨てる  P PR を出す  T 取り戻す  s エージェントに渡す  B PR を結ぶ  F 新しい push を取ってくる  m 整形 / 生  j/k スクロール  @ agent に頼む"},
 	{"openspec", &openspecTab{}, "j/k 動く  enter 開く  tab 木・中身  m 原文  d 差分へ  esc 戻る"},
 	{"publish", &pubView{}, "y 承認して送る  e 題と本文を直す  D draft  t Asana  r レビュアー  a 足す  d 未レビューの差分  m 整形 / 生  j/k スクロール  esc やめる"},
 	{"publish, reviewers", &pubView{}, "j/k 動く  space 入れる / 外す  a 足す  r/esc 段から出る"},
-	{"send", &sendAllView{}, "y 承認して送る  p 送り方  v 種類  space 入れる/外す  + 全部  - 全部外す  t 解決も  a レビュアーを足す  d 未レビューの差分  tab 全文へ  enter 差分のその行へ  e 直す  m 原文/整形  ctrl+d/ctrl+u 全文  esc やめる"}, // (ctrl+d/u: the vim part's)
-	{"edit", &editView{}, "y 承認して送る  e 直す  d 差分/全文  x 案を捨てる  j/k スクロール  esc 戻る"},
 	{"link", &linkView{}, "y 承認して結ぶ  d 案を捨てる  j/k スクロール  esc 戻る"},
 	{"merge", &mergeView{}, "y 承認して merge する  1/2/3 方法  esc やめる"},
 	{"fast-forward", &ffView{}, "y 取り込む  j/k スクロール  esc やめる"},
-	{"group", &groupView{}, "j/k 選ぶ  enter 件の確認の画面  x 外す  u 戻す  y まとめて承認  d 組を捨てる  esc 戻る"},
 	{"history", &historyView{}, "j/k 動く  enter 移る  gg/G 先頭/最後  esc 閉じる"},
 }
 
@@ -40,8 +37,7 @@ var crossKeysBeforeHints = []struct {
 	keys string
 }{
 	{"dashboard", dashHelpTexts, "j/k 動く  1-4・h/l セクション  ]u/]r 新しい返事・未返信の PR  f 絞る  / 文字で  F 外す  s 並び  p プレビュー  gt/gT タブ  enter 開く  @ 頼む  R リポジトリの管理  g GitHub  q 終わる"},
-	{"section 4", dashHelpTexts, "j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す"},
-	{"section 4, groups", dashHelpTexts, "j/k 選ぶ  enter 組を開く  S 件の送る前の確認"},
+	{"section 4", dashHelpTexts, "j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送るもの  c 取り消す"},
 	{"repositories", tReposHelp, "enter 開く  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  W Web の鍵  g GitHub  esc ダッシュボード  q 終わる"},
 }
 
@@ -104,12 +100,11 @@ var keyRoots2 = []struct {
 	{"overviewView.key", newOverviewView(), nil},
 	{"openspecTab.key", &openspecTab{}, nil},
 	{"pubView.key", &pubView{}, nil},
-	{"sendAllView.key", &sendAllView{}, nil},
-	{"editView.key", &editView{}, nil},
 	{"linkView.key", &linkView{}, nil},
+	{"linkPickView.key", &linkPickView{}, nil},
+	{"linkedView.key", &linkedView{}, nil},
 	{"mergeView.key", &mergeView{}, nil},
 	{"ffView.key", &ffView{}, nil},
-	{"groupView.key", &groupView{}, nil},
 	{"historyView.key", &historyView{}, nil},
 }
 

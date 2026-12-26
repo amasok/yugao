@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -71,8 +71,11 @@ func readmodelScreens(t *testing.T) (kinds, types []string) {
 	return kinds, types
 }
 
-// Every kind of screen readmodel has is in the table, with its word, its screen and its
-// line: one added there and forgotten here is found.
+// screenlessKinds are the kinds with no screen of their own: rows of what to send (#419).
+var screenlessKinds = []string{readmodel.ScreenArtifact, readmodel.ScreenEdit, readmodel.ScreenRespond, readmodel.ScreenReview}
+
+// Every kind of screen readmodel has is in the table, with its word and its screen, if it
+// has one: one added there and forgotten here is found.
 func TestConfirmKindsOfEveryScreen(t *testing.T) {
 	t.Parallel()
 	kinds, types := readmodelScreens(t)
@@ -82,58 +85,51 @@ func TestConfirmKindsOfEveryScreen(t *testing.T) {
 	if len(types) != len(kinds) {
 		t.Errorf("%d types of screens (%q) for %d kinds", len(types), types, len(kinds))
 	}
-	m, _, _, _ := groupModel(t, "")
+	m := &Model{}
 	p := &anyPrep{}
 	m.opt.Publish, m.opt.Sync = p, anyLink{p: p}
 	words := map[string]string{}
 	for _, kind := range kinds {
-		pv, err := m.prepareItem(context.Background(), kind, "chg_a")
-		if kind == readmodel.ScreenArtifact {
-			// The one kind not opened by the change's id: an artifact's confirmation is of one
-			// proposal, by its name (prepareArtifact). This entry refuses it, and its line is
-			// made of a preview all the same.
-			if !errors.Is(err, app.ErrArtifactByName) || pv != nil {
-				t.Fatalf("%s: made %#v, %v", kind, pv, err)
+		if k := confirmKinds[kind]; slices.Contains(screenlessKinds, kind) {
+			// A row of what to send: nothing opens or approves it alone.
+			if k.prepare != nil || k.flow != nil {
+				t.Errorf("%s: has a screen of its own", kind)
 			}
-			pv = readmodel.ArtifactPreview{ChangeID: "chg_a", Name: "report"}
-		} else if err != nil || pv == nil || pv.ScreenKind() != kind {
+		} else if pv, err := k.prepare(context.Background(), m, "chg_a", false); err != nil || pv == nil || pv.ScreenKind() != kind {
 			t.Fatalf("%s: made %#v, %v", kind, pv, err)
 		}
-		if pv.ScreenKind() != kind {
-			t.Fatalf("%s: the screen is of %s", kind, pv.ScreenKind())
-		}
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-			if got := groupGist(l, 3, pv); !strings.HasPrefix(got, "[3] ") || len(got) == len("[3] ") {
-				t.Errorf("%s: the line is %q", kind, got)
-			}
-			w := groupKindWord(l, kind)
+			w := kindWord(l, kind)
 			if other := words[w]; w == "" || w == "?" || other != "" {
 				t.Errorf("%s: the word is %q (also of %q)", kind, w, other)
 			}
 			words[w] = kind
 		}
 	}
-	if w := groupKindWord(i18n.En, "ff_pr"); w != "?" {
+	if w := kindWord(i18n.En, "ff_pr"); w != "?" {
 		t.Errorf("the word of no kind is %q", w)
-	}
-	if got := groupGist(i18n.En, 3, nil); got != "[3]" {
-		t.Errorf("the line of no screen is %q", got)
 	}
 }
 
-// confirmScreens is a screen of every kind of chg_x, by the kind.
+// anyLink is anyPrep's link_pr.
+type anyLink struct {
+	noAutoLink
+	p *anyPrep
+}
+
+func (s anyLink) PrepareLink(_ context.Context, _ actor.Actor, id string) (readmodel.LinkPreview, error) {
+	return readmodel.LinkPreview{ChangeID: id}, s.p.err
+}
+
+// confirmScreens is a screen of every kind of chg_x that has one, by the kind.
 func confirmScreens() map[string]confirmScreen {
-	pub, ed, ms, lv := &pubView{}, &editView{}, &mergeView{}, &linkView{}
-	pub.pv.ChangeID, ed.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x", "chg_x"
+	pub, ms, lv := &pubView{}, &mergeView{}, &linkView{}
+	pub.pv.ChangeID, ms.pv.ChangeID, lv.pv.ChangeID = "chg_x", "chg_x", "chg_x"
 	return map[string]confirmScreen{
 		readmodel.ScreenAlignBase: &alignView{pv: readmodel.AlignBasePreview{ChangeID: "chg_x"}},
-		readmodel.ScreenArtifact:  &artConfirmView{pv: readmodel.ArtifactPreview{ChangeID: "chg_x", Confirm: &readmodel.ArtifactConfirm{}}},
 		readmodel.ScreenPublish:   pub,
-		readmodel.ScreenEdit:      ed,
 		readmodel.ScreenMerge:     ms,
 		readmodel.ScreenLink:      lv,
-		readmodel.ScreenReview:    &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}},
-		readmodel.ScreenRespond:   &sendAllView{resp: &readmodel.RespondPreview{ChangeID: "chg_x"}},
 	}
 }
 
@@ -143,6 +139,7 @@ func confirmScreens() map[string]confirmScreen {
 func TestConfirmScreensShare(t *testing.T) {
 	t.Parallel()
 	kinds, _ := readmodelScreens(t)
+	kinds = slices.DeleteFunc(kinds, func(k string) bool { return slices.Contains(screenlessKinds, k) })
 	screens := confirmScreens()
 	if got := slices.Sorted(maps.Keys(screens)); !slices.Equal(got, kinds) {
 		t.Fatalf("screens of %q, readmodel has %q", got, kinds)
@@ -158,8 +155,8 @@ func TestConfirmScreensShare(t *testing.T) {
 			t.Errorf("%s: is %s of %s", kind, k, change)
 		}
 		m := on(v)
-		if !lane(m) || !m.approvalOpen(false) || m.approvingOnTop() {
-			t.Errorf("%s: lane %v, open %v, approving %v", kind, lane(m), m.approvalOpen(false), m.approvingOnTop())
+		if !lane(m) || !m.approvalOpen() || m.approvingOnTop() {
+			t.Errorf("%s: lane %v, open %v, approving %v", kind, lane(m), m.approvalOpen(), m.approvingOnTop())
 		}
 		if v.base().busy = true; !m.approvingOnTop() {
 			t.Errorf("%s: its approval running is not seen", kind)
@@ -168,48 +165,19 @@ func TestConfirmScreensShare(t *testing.T) {
 		if got, want := m.sendingNow(), kind != readmodel.ScreenLink && kind != readmodel.ScreenAlignBase; got != want {
 			t.Errorf("%s: approving counts as sending: %v, want %v", kind, got, want)
 		}
-		c, ok := v.chosen()
-		if kind == readmodel.ScreenAlignBase || kind == readmodel.ScreenArtifact {
-			// In no group: nothing of it is given to one.
-			if ok || c.screen != nil {
-				t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
-			}
-			continue
-		}
-		if !ok || c.screen == nil || c.screen.ScreenKind() != kind || c.screen.ScreenChange() != "chg_x" {
-			t.Errorf("%s: gives the group %#v, %v", kind, c, ok)
-		}
 	}
 	ff := &ffView{busy: true}
-	if m := on(ff); lane(m) || !m.approvalOpen(false) || !m.approvingOnTop() {
-		t.Errorf("fast-forward: lane %v, open %v, approving %v", lane(m), m.approvalOpen(false), m.approvingOnTop())
+	if m := on(ff); lane(m) || !m.approvalOpen() || !m.approvingOnTop() {
+		t.Errorf("fast-forward: lane %v, open %v, approving %v", lane(m), m.approvalOpen(), m.approvingOnTop())
 	}
-	if m := on(&groupView{}); lane(m) || m.approvalOpen(false) || !m.approvalOpen(true) {
-		t.Errorf("group: lane %v, open %v, with groups %v", lane(m), m.approvalOpen(false), m.approvalOpen(true))
+	// What to send is one too, but says the lane only of one pull request.
+	one := newSendView("chg_x")
+	if m := on(one); !lane(m) || !m.approvalOpen() {
+		t.Errorf("what to send: lane %v, open %v", lane(m), m.approvalOpen())
 	}
-}
-
-// What a group is given by a screen that did not open is nothing, and by one read again (or
-// that could not be) never the values it shows.
-func TestConfirmChosen(t *testing.T) {
-	t.Parallel()
-	for name, v := range map[string]confirmScreen{
-		"edit":  &editView{blocked: &app.EditBlockedError{}},
-		"link":  &linkView{reasons: []string{"x"}},
-		"empty": &sendAllView{},
-	} {
-		if c, ok := v.chosen(); ok || c.screen != nil {
-			t.Errorf("%s: did not open, gives %#v, %v", name, c, ok)
-		}
-	}
-	for name, b := range map[string]confirmBase{"stale": {stale: true}, "read": {reads: 1}, "failed": {unread: true}} {
-		pub, ed := &pubView{confirmBase: b, draft: true}, &editView{confirmBase: b}
-		if c, ok := pub.chosen(); !ok || c.screen != nil || c.again.keep == nil || !c.again.keep.draft {
-			t.Errorf("publish, %s: gives %#v, %v", name, c, ok)
-		}
-		if c, ok := ed.chosen(); !ok || c.screen != nil || c.again.keep != nil {
-			t.Errorf("edit, %s: gives %#v, %v", name, c, ok)
-		}
+	one.parts = append(one.parts, &sendPart{change: "chg_y"})
+	if m := on(one); lane(m) || !m.approvalOpen() {
+		t.Errorf("what to send to two: lane %v, open %v", lane(m), m.approvalOpen())
 	}
 }
 
@@ -217,13 +185,10 @@ func TestConfirmChosen(t *testing.T) {
 func TestConfirmKindFails(t *testing.T) {
 	t.Parallel()
 	failed := errors.New("cannot be made")
-	k := kindOf(tGroupKindMerge, func(context.Context, *Model, string, bool) (readmodel.MergePreview, error) {
+	k := kindOf(tKindMerge, func(context.Context, *Model, string, bool) (readmodel.MergePreview, error) {
 		return readmodel.MergePreview{ChangeID: "chg_x"}, failed
-	}, func(i18n.Lang, readmodel.MergePreview) string { return "merge" })
+	})
 	if pv, err := k.prepare(context.Background(), nil, "chg_x", false); pv != nil || !errors.Is(err, failed) {
 		t.Errorf("made %#v, %v", pv, err)
-	}
-	if got := k.gist(i18n.En, readmodel.EditPreview{}); got != "" {
-		t.Errorf("the line of another kind's screen is %q", got)
 	}
 }

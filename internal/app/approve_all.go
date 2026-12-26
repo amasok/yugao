@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -12,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Everything the user sends approved by one y (#419, openspec/changes/send-all
+// Everything the user sends approved by one y (#419, openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 2 章): the screens of one or more changes, with the user's choices, in
 // one transaction (approvalCore.queueAll), all or none. Each is approved as its own kind is
 // alone (its plan, fingerprint and signature are the same); what ApproveAll adds is that
@@ -34,15 +35,21 @@ var (
 // them, at most one of a kind for each change (of an artifact: for each name), and the group
 // they are shown as, if any.
 type SendSelection struct {
-	Screens  []readmodel.Screen
+	Screens []readmodel.Screen
+	// TakenOut are the screens to respond of changes of Screens, nothing of which is approved:
+	// the drafts the user took out of them become local memos with the approval
+	// (readmodel.SendList.TakenOut).
+	TakenOut []readmodel.RespondPreview
 	GroupID  string // "": none
 	GroupRev int
 }
 
-// NotSeen is a thing to send the user has not seen.
+// NotSeen is a thing to send the user has not seen: Digest is of what would have been sent
+// (review.SeenDigest).
 type NotSeen struct {
 	Change review.ChangeID
 	Item   review.SendItemName
+	Digest string
 }
 
 // NotSeenError is ErrNotSeen with every thing not seen.
@@ -189,9 +196,7 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 			}
 			return plans, nil
 		},
-		built: func(tx Tx, ops [][]outbox.Op) error {
-			return p.allSeen(ctx, tx, sel.Screens, kinds, plans, ops)
-		},
+		seen: p.recorded(sel.Screens, kinds),
 		queued: func(tx Tx, ops [][]outbox.Op) error {
 			for i, gp := range plans {
 				if id := approvalOf(ops[i]); id != "" {
@@ -199,6 +204,11 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 					if err := tx.ReapproveGroupItem(gp.change, gp.kind, id); err != nil {
 						return err
 					}
+				}
+			}
+			for _, pv := range sel.TakenOut {
+				if err := settleTakenOut(tx, pv, plans, in.now); err != nil {
+					return err
 				}
 			}
 			if len(marks) == 0 {
@@ -217,6 +227,31 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 		return nil, err
 	}
 	return ops, p.syncLinks(ctx, by, plans)
+}
+
+// settleTakenOut sets aside the drafts the user took out of pv, nothing of which is approved
+// while something else of its change is: ErrChanged when that is not so.
+func settleTakenOut(tx Tx, pv readmodel.RespondPreview, plans []groupPlan, now time.Time) error {
+	var of review.ChangeID
+	for _, gp := range plans {
+		if string(gp.change) != pv.ChangeID {
+			continue
+		}
+		if gp.kind == readmodel.ScreenRespond {
+			return ErrChanged
+		}
+		of = gp.change
+	}
+	if of == "" {
+		return ErrChanged
+	}
+	picks := respondPicks(pv, true)
+	for id, in := range picks {
+		if in {
+			delete(picks, id) // (nothing is put in by a screen not approved)
+		}
+	}
+	return settleDrafts(tx, of, picks, now)
 }
 
 // onePlanEach is ErrChanged when a screen is there twice, or when a change is linked to a
@@ -338,7 +373,7 @@ func (p *Publish) allSeen(ctx context.Context, tx ReadTx, screens []readmodel.Sc
 		}
 		for _, it := range items {
 			if !seen[it.Name()] {
-				missing = append(missing, NotSeen{Change: gp.change, Item: it.Name()})
+				missing = append(missing, NotSeen{Change: gp.change, Item: it.Name(), Digest: review.SeenDigest(it)})
 			}
 		}
 	}
@@ -376,7 +411,11 @@ func seeOps[T readmodel.Screen](ctx context.Context, in seeing, _ T, ops []outbo
 func (in seeing) of(ctx context.Context, o outbox.Op) ([]review.SendItem, error) {
 	switch {
 	case o.Kind == outbox.KindPush && o.Push != nil:
-		return in.push(ctx, *o.Push, "")
+		c, err := in.tx.Change(in.change)
+		if err != nil {
+			return nil, err
+		}
+		return in.push(ctx, *o.Push, c.BaseOID)
 	case o.Kind == outbox.KindPush && o.Respond != nil:
 		r := o.Respond
 		return in.push(ctx, outbox.PushPayload{PushURL: r.PushURL, Remote: r.Remote, Branch: r.Branch, OID: r.HeadOID, PushRuns: r.PushRuns}, r.GitHubOID)
@@ -424,10 +463,11 @@ func (in seeing) of(ctx context.Context, o outbox.Op) ([]review.SendItem, error)
 	return nil, i18n.Errorf(tUnknownSeen, string(o.Kind))
 }
 
-// push are the commits pushed over github, and what runs on the push when it is not all
-// usual: read again, and the very ones approved.
-func (in seeing) push(ctx context.Context, o outbox.PushPayload, github string) ([]review.SendItem, error) {
-	out := []review.SendItem{review.SeenPushItem(in.repo.Repo(), o.Branch, github, o.OID)}
+// push are the commits pushed over from (GitHub's head or, before the pull request, the
+// base), and what runs on the push when it is not all usual: read again, and the very ones
+// approved.
+func (in seeing) push(ctx context.Context, o outbox.PushPayload, from string) ([]review.SendItem, error) {
+	out := []review.SendItem{review.SeenPushItem(in.repo.Repo(), o.Branch, from, o.OID)}
 	runs, err := in.runs.PushRuns(ctx, o.Remote)
 	if err != nil {
 		return nil, changedBy(pushRunsWhat, err)

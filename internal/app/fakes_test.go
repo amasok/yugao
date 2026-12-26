@@ -962,6 +962,18 @@ func (r *fakeReader) FindOpenPRs(_ context.Context, owner, name, head, base stri
 	return r.prs, r.err
 }
 
+// OpenPRsOfHead is prs as the pull requests of head (a head and base left out are the ones
+// asked).
+func (r *fakeReader) OpenPRsOfHead(ctx context.Context, owner, name, head string) (review.HeadPRs, review.GitHubRate, error) {
+	prs, err := r.FindOpenPRs(ctx, owner, name, head, "")
+	out := review.HeadPRs{Complete: true}
+	for _, p := range prs {
+		out.PRs = append(out.PRs, review.LinkRead{ViewerID: "U_me", ViewerLogin: "me", Repo: owner + "/" + name, Number: p.Number, NodeID: p.NodeID,
+			State: review.PROpen, Title: p.Title, HeadBranch: p.Head, BaseBranch: p.Base, ViewerDidAuthor: p.ByViewer, AuthorLogin: p.AuthorLogin, Commits: 1})
+	}
+	return out, review.GitHubRate{}, err
+}
+
 func (r *fakeReader) ReadPR(context.Context, review.PRLink) (review.PRRead, review.GitHubRate, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

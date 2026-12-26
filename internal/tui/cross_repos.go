@@ -456,6 +456,10 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 		// Back to the dashboard, the first screen (tui-redesign stage 7b).
 		c.toPage(pageDash)
 		return nil
+	case s == "!":
+		// What waits for the user; esc there comes back here (cross_waits.go).
+		c.showWaits(&waitsFrom{page: c.page, sec: c.dash.sec})
+		return nil
 	case s == "enter" && rowRepo != "":
 		// Into the repository, its state confirmed first (screen 2's state row's way).
 		return c.enterRepo(rowRepo)

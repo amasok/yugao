@@ -33,6 +33,10 @@ type StartMineInput struct {
 	// Expect is the registered owner/name the pull request was read of: the repository
 	// must be that one ("" none).
 	Expect string
+	// Auto: the user only opened it, and was not asked: it is started only when every
+	// condition of linking without asking holds (*AutoLinkMissError when not;
+	// openspec/changes/archive/2026-12-26-send-all design-link.md 1 章).
+	Auto bool
 }
 
 // MineStartError is why a review was not started from a pull request of the viewer.
@@ -65,7 +69,7 @@ func (e *MineStartError) Localize(l i18n.Lang) string {
 var (
 	tMineNotOpen   = i18n.New("PR #%d は開いていません", "PR #%d is not open")
 	tMineChanged   = i18n.New("PR #%d が変わりました。N で選び直してください", "PR #%d changed; choose again with N")
-	tMineLinked    = i18n.New("PR #%d はもう yugao の変更に結ばれています", "PR #%d is already linked to a yugao change")
+	tMineLinked    = i18n.New("PR #%d はもう yugao の変更とつながっています", "PR #%d is already connected to a yugao change")
 	tMineNoBranch  = i18n.New("手元に %s のブランチがありません (git fetch と git switch %s のあとで始めてください)", "there is no local branch %s (run git fetch and git switch %s, then start)")
 	tMineOtherRepo = i18n.New("このリポジトリは登録の %s と違うので始めません", "this repository is not the registered %s: not starting")
 )
@@ -91,6 +95,12 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	}
 	if in.Expect != "" && !strings.EqualFold(owner+"/"+name, in.Expect) {
 		return fail(&MineStartError{Reason: MineOtherRepo, Number: in.Number, Head: in.Head, Repo: in.Expect})
+	}
+	if in.Auto {
+		if err := actor.Check(by, actor.OpAutoLink); err != nil {
+			return fail(err)
+		}
+		return s.startMineAuto(ctx, by, in, owner, name)
 	}
 	expect := in.Expect
 	if expect == "" {
@@ -137,5 +147,5 @@ func (s *Sync) StartMine(ctx context.Context, by actor.Actor, in StartMineInput)
 	}
 	// A live change of the head that is not linked to this pull request is an ExistsError
 	// (the caller opens it).
-	return s.startFromPR(ctx, by, *pr, onlyRepo(expect))
+	return s.startFromPR(ctx, by, *pr, onlyRepo(expect), nil)
 }

@@ -24,6 +24,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 	calls := map[string]func() error{
 		// The TUI's approvals: refused until ApproveVerified.
 		"Approve":        func() error { _, err := pb.Approve(ctx, by, ApproveInput{}); return err },
+		"ApproveLayers":  func() error { _, err := pb.ApproveLayers(ctx, by, ApproveInput{}); return err },
 		"ApproveRespond": func() error { _, err := pb.ApproveRespond(ctx, by, readmodel.RespondPreview{}); return err },
 		"ApproveMerge":   func() error { _, err := pb.ApproveMerge(ctx, by, readmodel.MergePreview{}); return err },
 		"ApproveReview":  func() error { _, err := pb.ApproveReview(ctx, by, readmodel.ReviewPreview{}); return err },
@@ -60,12 +61,17 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SetResolveOnSend":   func() error { _, err := rv.SetResolveOnSend(ctx, by, "t", true); return err },
 		"SetHold":            func() error { _, err := rv.SetHold(ctx, by, "t", review.Hold("")); return err },
 		"FindLink":           func() error { _, err := sy.FindLink(ctx, by, "c"); return err },
+		"AutoLink":           func() error { _, err := sy.AutoLink(ctx, by, "c", true); return err },
+		"AutoLinkedPR":       func() error { _, err := sy.AutoLinkedPR(ctx, by, "c"); return err },
+		"UnlinkPR":           func() error { return sy.UnlinkPR(ctx, by, LinkedPRScreen{}) },
 		// link_pr's approval in the TUI and the discard of a proposal (#169): the browser
 		// approves with its passkey's proof only, and does not discard.
 		"ApproveLink":         func() error { _, err := sy.ApproveLink(ctx, by, readmodel.LinkPreview{}); return err },
 		"DiscardLinkProposal": func() error { return sy.DiscardLinkProposal(ctx, by, "c") },
 		// Aligning a base in the TUI (#367): the browser approves with its passkey's proof only.
 		"ApproveAlignBase":  func() error { _, err := pb.ApproveAlignBase(ctx, by, readmodel.AlignBasePreview{}); return err },
+		"AutoFollow":        func() error { _, err := sy.AutoFollow(ctx, by, []string{"c"}); return err },
+		"FollowHeads":       func() error { _, err := sy.FollowHeads(ctx, by, []string{"c"}); return err },
 		"LinkPR":            func() error { _, err := sy.LinkPR(ctx, by, LinkCandidate{}); return err },
 		"StartCandidates":   func() error { _, err := sy.StartCandidates(ctx, by); return err },
 		"StartFromPR":       func() error { _, _, err := sy.StartFromPR(ctx, by, review.OpenPR{}); return err },
@@ -86,6 +92,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Reopen":            func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
 		"ReviewMarkSeen":    func() error { return rv.MarkSeen(ctx, by, "t") },
 		"MarkSendSeen":      func() error { return rv.MarkSendSeen(ctx, by, "c", review.SendPush, "d") },
+		"MarkFileSeen":      func() error { return rv.MarkFileSeen(ctx, by, FileSeenInput{Change: "c", Seen: true}) },
 		"MarkHeadSeen":      func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
 		"Close":             func() error { return rv.Close(ctx, by, "c") },
 		"UpdateDescription": func() error { _, err := rv.UpdateDescription(ctx, by, "", "c", nil, nil); return err },
@@ -139,23 +146,23 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SetRefs":          func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
-		// The TUI's approval of a group: the browser approves one with its proof only.
-		"ApproveGroup": func() error {
-			_, err := pb.ApproveGroup(ctx, by, "g", 0, []readmodel.Screen{readmodel.EditPreview{}})
-			return err
-		},
 		// Everything approved at once (#419): the TUI's only.
 		"ApproveAll": func() error {
 			_, err := pb.ApproveAll(ctx, by, SendSelection{Screens: []readmodel.Screen{readmodel.EditPreview{}}})
 			return err
 		},
 		"PrepareTogether": func() error { _, err := pb.PrepareTogether(ctx, by, "c", readmodel.ScreenEdit); return err },
+		"SendList":        func() error { _, err := pb.SendList(ctx, by, "c"); return err },
+		"SendTogether":    func() error { _, err := pb.SendTogether(ctx, by, "c", ""); return err },
+		"SendProgress":    func() error { _, err := pb.SendProgress(ctx, by, "c"); return err },
+		"PushDiff":        func() error { _, err := pb.PushDiff(ctx, by, "c", "a", "b"); return err },
+		"StopSending":     func() error { _, err := pb.StopSending(ctx, by, "c", "op"); return err },
 		"Create":          func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveGroup", "ApproveAlignBase":
+		case "Approve", "ApproveLayers", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveAlignBase":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}

@@ -198,7 +198,8 @@ func TestNavAttackReviewerPlusLine(t *testing.T) {
 			m.pushView(v)
 			in = &v.add
 		default:
-			v := &sendAllView{resp: &readmodel.RespondPreview{}, add: &nameInput{}}
+			v := newSendView("chg_1")
+			v.add = &nameInput{}
 			m.pushView(v)
 			in = &v.add
 		}

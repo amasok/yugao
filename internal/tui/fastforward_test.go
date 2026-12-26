@@ -75,7 +75,7 @@ func (f *pubFixture) ffOptions(t *testing.T) Options {
 
 // publishedOnFakes is fakeFixture's change with its pull request made (P, y:
 // TestPublishFlow on wire), its overview open: the hub and the change.
-// "S 返信を送る" is in the overview's keys only once the change is read back as published (F
+// "S 送るもの" is in the overview's keys only once the change is read back as published (F
 // before that finds the change still open and only says so: #43 item 15). (F itself is
 // in ?: the keys' line keeps six, openspec key-hints.)
 func publishedOnFakes(t *testing.T) (*run, *fakeHub, string) {
@@ -87,7 +87,7 @@ func publishedOnFakes(t *testing.T) (*run, *fakeHub, string) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	h.publish(c.ov.ID)
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 	return r, h, c.ov.ID
 }
 
@@ -102,7 +102,7 @@ func TestFastForwardFlow(t *testing.T) {
 	r.waitFor("取り込むコミット (1)")
 	r.waitFor("Apply suggestions from code review")
 	r.waitFor("○ github:octocat")
-	r.waitFor("https://github.com/octo/hello.git (PR の結び付きから)")
+	r.waitFor("https://github.com/octo/hello.git (つないだ PR から)")
 	r.waitFor("フックは動かしません")
 	r.key("y")
 	r.waitFor("GitHub のコミットを 1 つ取り込みました")
@@ -130,5 +130,5 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 		t.Errorf("feat/x moved to %s", got)
 	}
 	r.key("esc")
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 }

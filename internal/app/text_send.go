@@ -38,7 +38,18 @@ var (
 		"nothing was approved: %d things have not been looked at yet; open them first")
 	tLabelSplit   = i18n.New("一緒に頼まれた件の片方だけは承認できません", "items asked for together cannot be approved one without the other")
 	tLabelSplitOf = i18n.New("%w (group: %s)", "%w (group: %s)")
-	tNeedsPush    = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
+	// (of a screen of its own, where the others cannot be put in)
+	tLabelSplitOwn = i18n.New("%w。「送るもの」(S) の X でまとめての依頼を捨てると、別々に承認できます", "%w; X on what to send (S) discards the request to do them together, and each can be approved by itself")
+	tNeedsPush     = i18n.New("返信に付く修正コミットが、まだ GitHub にありません。push と一緒に送れます", "a fix commit linked in what is sent is not on GitHub yet; send them together with the push")
+	// send_list.go
+	tSeveralLayers = i18n.New("下の層と一緒に PR を出します (層の画面で承認します)", "it is published with the layers under it, approved on their own screen")
+
+	// send_together.go
+	tOtherGroup = i18n.New("ほかのまとめての依頼に入っています。いまの依頼を送るか捨てる (X) と選べます", "it is asked for in another group; send or discard (X) this one first")
+	tHeadHasPR  = i18n.New("この head の PR #%d がもうあります。開いて B でつなげます", "there is a pull request #%d of this head already; open it and connect it with B")
+
+	tAlreadyAsked = i18n.New("頼み済みです", "asked already")
+	tOnlyLeft     = i18n.New("前の承認の残りです。いまは送るものがありません (x でやめられます)", "left of an earlier approval; there is nothing of it to send now (x gives it up)")
 	tUnknownSeen  = i18n.New("見たかを確かめられない操作です (%q)", "an operation that cannot be checked as seen (%q)")
 
 	// The held and failed operations in the way (stuckGuide), and what to press (#24).
@@ -66,7 +77,7 @@ var (
 	tPRNotRead         = i18n.New("GitHub でこの PR を確かめられません", "this pull request cannot be checked on GitHub")
 	tCannotReplyNow    = i18n.New("GitHub でこのスレッドに返信できなくなりました", "this thread can no longer be replied to on GitHub")
 	tThreadGone        = i18n.New("GitHub にこのスレッドがありません", "GitHub does not have this thread")
-	tLinkChanged       = i18n.New("PR の結び付きの署名が合いません (B で結び直してください)", "the signature of the link to the pull request does not match (link it again with B)")
+	tLinkChanged       = i18n.New("PR とのつながりの署名が合いません (B でつなぎ直してください)", "the signature of the connection to the pull request does not match (connect it again with B)")
 	tNoRespondPayload  = i18n.New("返信の中身がありません", "the response has no contents")
 	tNoReviewPayload   = i18n.New("レビューの中身がありません", "the review has no contents")
 	tNoMergePayload    = i18n.New("merge の中身がありません", "the merge has no contents")
@@ -131,7 +142,7 @@ var (
 	tWhyChecks       = i18n.New("CI が成功していません", "CI has not passed")
 	tWhyReviewReq    = i18n.New("必須のレビューが残っています", "required reviews are still missing")
 	tWhyNoMethod     = i18n.New("このリポジトリで使える merge の方法がありません", "this repository allows no merge method")
-	tWhyBaseMoved    = i18n.New("PR の base が結び付けたときと違います", "the pull request's base differs from when it was linked")
+	tWhyBaseMoved    = i18n.New("PR の base がつないだときと違います", "the pull request's base differs from when it was connected")
 	tMergeLowerOpen  = i18n.New("merge できません: 下の #%d を先に merge します (base の %s は、開いている #%d のブランチです)。この PR だけを先に入れるなら、GitHub で merge できます (o で開く)",
 		"cannot merge: #%d below is merged first (the base %s is the branch of #%d, which is open). To merge this pull request alone first, merge it on GitHub (o opens it)")
 	tMergeBaseMerged = i18n.New("merge できません: base の %s は merge 済みの #%d のブランチです。GitHub で base を変えてから、b で合わせます (o で PR を開く。そのまま入れるなら GitHub で merge できます)",
@@ -146,7 +157,7 @@ var (
 	tLocalThreadsOpen = i18n.NewN("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", "%d local conversation can still be read after the change is closed (%d not resolved)", "%d local conversations can still be read after the change is closed (%d not resolved)")
 
 	// fastforward.go
-	tNoPRLink         = i18n.New("PR との結び付きの署名を確かめられません (B で結び直してください)", "the signature of the link to the pull request cannot be checked (link it again with B)")
+	tNoPRLink         = i18n.New("PR とのつながりの署名を確かめられません (B でつなぎ直してください)", "the signature of the connection to the pull request cannot be checked (connect it again with B)")
 	tPRClosed         = i18n.New("PR は閉じられています", "the pull request is closed")
 	tNothingToFF      = i18n.New("GitHub のブランチに手元にないコミットはありません", "GitHub's branch has no commit that is not here")
 	tHeadBranchDiffer = i18n.New("PR の head のブランチが変更のブランチと違います", "the pull request's head branch is not the change's branch")

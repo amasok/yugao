@@ -49,7 +49,7 @@ var previewFields = map[string]map[string]string{
 		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut,
 		// (the layers below are said in Warnings: tAlsoLayers)
 		"Stack": fieldScreen},
-	"RespondPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
+	"RespondPreview": {"ChangeID": fieldScreen, "Title": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Remote": fieldOut, "PushURL": fieldOut,
 		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,
 		"PushOff": fieldScreen, "Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
@@ -63,7 +63,7 @@ var previewFields = map[string]map[string]string{
 		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,
 		"ChecksState": fieldWeb, "FailedChecks": fieldWeb, "MergeState": fieldWeb, "Mergeable": fieldWeb,
 		"Methods": fieldScreen, "Method": fieldOut, "Warnings": fieldOut, "Notes": fieldOut, "Reapprove": fieldOut,
-		"Cleanup": fieldScreen, "Stack": fieldScreen},
+		"Cleanup": fieldScreen, "Stack": fieldScreen, "BaseFollowed": fieldScreen},
 	"ReviewPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,

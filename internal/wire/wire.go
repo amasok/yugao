@@ -127,6 +127,8 @@ type options struct {
 	sendMode string
 	// noArtifacts: the settings' [github] artifacts is false (WithArtifacts).
 	noArtifacts bool
+	// noFollow: the settings' [github] follow_branch is false (WithFollowBranch).
+	noFollow bool
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
@@ -152,6 +154,10 @@ type options struct {
 	// beforeApply runs in every sync built, after GitHub was read and before the write
 	// (nil: nothing). Only this package's tests set it (withBeforeApply).
 	beforeApply func()
+
+	// nudge changes what NudgeDesk makes (its clock, whether it puts the line by itself;
+	// nil: nothing). Only this package's tests set it.
+	nudge func(*app.NudgeDeskOptions)
 
 	// ghq is the settings' [ghq] (WithGhq), how yugao repos get runs ghq get.
 	ghq ghq.GetOptions
@@ -332,6 +338,13 @@ func WithArtifacts(on bool) Option {
 	return func(o *options) { o.noArtifacts = !on }
 }
 
+// WithFollowBranch is the settings' [github] follow_branch (openspec/changes/archive/2026-12-26-send-all
+// design-follow.md 7 章): false never moves a local branch with no one asked. Without the
+// option it is as when the settings say nothing: true.
+func WithFollowBranch(on bool) Option {
+	return func(o *options) { o.noFollow = !on }
+}
+
 // WithWriteGap keeps GitHub's writes d apart instead of a second (the tests).
 func WithWriteGap(d time.Duration) Option {
 	return func(o *options) { o.sender = append(o.sender, ghsync.WithWriteGap(d)) }
@@ -504,6 +517,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		links = o.links
 	}
 	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, lock, home)
+	s.Sync.WithHeadFollow(s.FastForward, !o.noFollow)
 	if o.cleanup != nil {
 		s.Cleanup, err = newCleanup(o, s, repo, sa, key, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, reader)
 		if err != nil {

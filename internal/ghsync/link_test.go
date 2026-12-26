@@ -16,14 +16,14 @@ import (
 func TestReadLinkPR(t *testing.T) {
 	imp, f, pulls, link := newImporter(t)
 	pulls.SetRate(5000, 900)
-	pulls.EditReview(link.Number, func(r *fakegithub.ReviewData) { r.Commits = 4 })
+	pulls.EditReview(link.Number, func(r *fakegithub.ReviewData) { r.Commits, r.BaseOID = 4, goodOID })
 	got, rate, err := imp.ReadLinkPR(context.Background(), "octo", "hello", link.Number)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := review.LinkRead{ViewerID: "U_me", ViewerLogin: "me", Repo: "octo/hello", Number: link.Number, NodeID: link.NodeID,
 		State: review.PROpen, HeadBranch: "feat/x", BaseBranch: "main", HeadOID: goodOID, ViewerDidAuthor: true,
-		AuthorLogin: "me", Commits: 4}
+		AuthorLogin: "me", Commits: 4, BaseOID: goodOID, DefaultBranch: "main"}
 	if got != want {
 		t.Errorf("read\n%+v\nwant\n%+v", got, want)
 	}
@@ -36,6 +36,38 @@ func TestReadLinkPR(t *testing.T) {
 	}
 	if q := f.Queries(); len(q) != 1 || q[0].Operation != "LinkPR" {
 		t.Errorf("queries %+v", q)
+	}
+}
+
+// OpenPRsOfHead (#419): the open ones of the repository's own branch, whatever the base,
+// and whether they are all.
+func TestOpenPRsOfHead(t *testing.T) {
+	imp, f, pulls, link := newImporter(t)
+	pulls.SetRate(5000, 900)
+	add := func(n int, cross bool) {
+		pulls.Add(fakegithub.PR{Number: n, Head: "feat/x", Base: "dev", Title: "T", Cross: cross})
+		pulls.EditReview(n, func(r *fakegithub.ReviewData) { r.HeadOID = goodOID })
+	}
+	add(50, false)
+	add(51, true)
+	got, rate, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x")
+	if err != nil || !got.Complete || len(got.PRs) != 2 || got.PRs[0].Number != 50 || got.PRs[0].BaseBranch != "dev" ||
+		got.PRs[1].Number != link.Number || got.PRs[1].HeadOID != goodOID || rate.Remaining != 900 {
+		t.Errorf("read %+v %+v %v", got, rate, err)
+	}
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "none"); err != nil || !got.Complete || len(got.PRs) != 0 {
+		t.Errorf("no branch: %+v %v", got, err)
+	}
+	for n := 60; n < 60+20; n++ {
+		add(n, false)
+	}
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x"); err != nil || got.Complete || len(got.PRs) != 20 {
+		t.Errorf("more than a page: %d %v %v", len(got.PRs), got.Complete, err)
+	}
+	f.Fail("OpenPullsOfHead", http.StatusTooManyRequests, "slow down")
+	var rl *review.RateLimitedError
+	if got, _, err := imp.OpenPRsOfHead(context.Background(), "octo", "hello", "feat/x"); !errors.As(err, &rl) || got.Complete {
+		t.Errorf("rate limited: %+v %v", got, err)
 	}
 }
 

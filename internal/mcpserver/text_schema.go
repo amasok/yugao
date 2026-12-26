@@ -24,8 +24,8 @@ var (
 	sTitleStart = i18n.New("題 (1 行・256 字まで。pr のときは渡さない)",
 		"The title (one line, up to 256 characters; not with pr)")
 	sBodyStart = i18n.New("説明 (Markdown)", "The description (Markdown)")
-	sPr        = i18n.New("ほかの人の PR の番号。渡すと、その PR を GitHub から取ってきて (チェックアウトしない) レビューを始める。自分が出した PR なら、取り込みの案を作る (結ぶのはユーザーの承認の後)。ほかの入力とは一緒に渡せない。取り込みの上限を sync_reviews と分け合う",
-		"The number of another person's pull request. Given, the pull request is fetched from GitHub (not checked out) and its review starts. For a pull request of your own, a proposal to link it is made (linked after the user approves). Not with the other inputs. Shares the fetch limit with sync_reviews")
+	sPr        = i18n.New("ほかの人の PR の番号。渡すと、その PR を GitHub から取ってきて (チェックアウトしない) レビューを始める。自分が出した PR なら、取り込みの案を作る (条件がそろえば TUI が自動でつなぎ、そろわなければユーザーが選ぶ)。ほかの入力とは一緒に渡せない。取り込みの上限を sync_reviews と分け合う",
+		"The number of another person's pull request. Given, the pull request is fetched from GitHub (not checked out) and its review starts. For a pull request of your own, a proposal to link it is made (the TUI links it when the conditions hold, or the user chooses). Not with the other inputs. Shares the fetch limit with sync_reviews")
 
 	sChange = i18n.New("変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
 		"The change's id (as start_review returned it) or a branch's name. Left out, the change of the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form), published ones included")
@@ -106,8 +106,8 @@ var (
 		"The proposed kind of review: COMMENT, APPROVE or REQUEST_CHANGES (may be left out; APPROVE is the initial value only when the user allows it in their own settings)")
 	sSendMode = i18n.New("送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
 		"The proposed way to send: submit (send at once) or pending (add to a pending review on GitHub). May be left out, but event or body is needed")
-	sReason = i18n.New("案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
-		"The reason for the proposal (up to 1,024 bytes). Shown to the user on the confirmation screen")
+	sReason = i18n.New("案の理由 (1,024 バイトまで)。送るもの (TUI の S) と yugao web でユーザーに見せる",
+		"The reason for the proposal (up to 1,024 bytes). Shown to the user in what to send (S in the TUI) and in yugao web")
 	sReviewBody = i18n.New("レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない",
 		"The proposed comment on the whole review (the review's body; Markdown, up to 65,000 bytes). It becomes a draft in the conversation thread (a proposal waiting to be accepted). It cannot be rewritten once the user accepts it")
 	sDiscardProposal = i18n.New("true で案を消す (event・send_mode・reason・body と一緒には渡せない)",

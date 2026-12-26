@@ -55,9 +55,9 @@ The message is "not logged in to GitHub; run `gh auth login`". yugao borrows the
 
 The message is "not a GitHub repository". A PR cannot be opened unless the remote at the time the review was started is on github.com. Point the push remote (usually `origin`) at a github.com repository, then start the review again (close it with `X` on the overview, and have the agent run `start_review` again).
 
-### "The PR link cannot be confirmed"
+### "Cannot tell which PR this change belongs to"
 
-The message is "the link to the PR cannot be verified; link it again with B on the overview". The signature on the link between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes linked on another computer, and changes whose DB was rewritten. `B` on the overview looks for an open PR with the same head and base branches and links it again ([Linking an existing PR](tui.md#linking-an-existing-pr-b-and-starting-from-a-pr-n)).
+The message is "cannot tell which PR this change belongs to; connect it again with B on the overview". The signature on the connection between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes connected on another computer, and changes whose DB was rewritten. `B` on the overview lists the open PRs of the head for you to choose and connect again (such a change is not connected automatically) ([Connecting a PR that is on GitHub](tui.md#connecting-a-pr-that-is-on-github-b-and-starting-from-a-pr-n)).
 
 ### Pulling in pauses or is refused
 
@@ -75,7 +75,7 @@ Comments you write in the TUI on your own change are seen by the agent as soon a
 
 ### `P`, `S` or `M` says "it is the agent's turn"
 
-The change is still handed to the agent. `P` and `S` (and `s`) ask "Take it back and …? (y/N)": `y` takes the turn back and goes on. `M` is refused: take the turn back with `T` on the overview, then press it again. A screen opened with `yugao tui open` or MCP's `open_in_tui`, and `enter` on a group's item, are refused without asking: press `T`, or `P` or `S` again, on the overview.
+The change is still handed to the agent. `P` and `S` (and `s`) ask "Take it back and …? (y/N)": `y` takes the turn back and goes on. `M` is refused: take the turn back with `T` on the overview, then press it again. A screen opened with `yugao tui open` or MCP's `open_in_tui` is refused without asking: press `T`, or `P` or `S` again, on the overview.
 
 On your own change before its PR, the turn comes back by itself once the agent answered every thread. When it does not, a thread is not answered yet or a request is not finished.
 
@@ -110,7 +110,7 @@ An operation that was approved but not sent yet. Open the TUI or press `ctrl+r` 
 When a response is cut off and it is unclear whether something was sent, yugao checks GitHub to reconcile. You do not need to choose anything.
 
 - While the overview shows "not known whether it was sent; checking", wait or press `ctrl+r`.
-- For PR creation, it looks for the PR on GitHub by the mark at the end of the body (`<!-- yugao:op=… -->`); if found, it says "found PR #n and linked it" and links it. If not found, and a minute has passed since it was first sent, it sends again.
+- For PR creation, it looks for the PR on GitHub by the mark at the end of the body (`<!-- yugao:op=… -->`); if found, it says "found PR #n and connected it" and connects it. If not found, and a minute has passed since it was first sent, it sends again.
 - Replies and comments on the PR are always reconciled against the last 100 on GitHub before sending, not only when it is unclear, so the same reply is never sent twice.
 
 More is in [When it is unclear whether it was sent (reconciling)](github.md#when-it-is-unclear-whether-it-was-sent-reconciling).
@@ -128,7 +128,7 @@ More is in [When it is unclear whether it was sent (reconciling)](github.md#when
 | The PR's head or base changed before the merge | An unapproved head is not merged |
 | "GitHub's pending review is gone; approve again" | The pending review to add to was deleted or submitted in the browser |
 
-To send with the current content, press `P` on the overview (`S` for replies, `M` for merge), look at the content on the confirmation screen, and approve again. To not send it, discard it with `x`.
+To send with the current content, press `S` on the overview (`M` for merge), look at the content, and approve again. To not send it, discard it with `x`.
 
 ### Failed
 
@@ -147,7 +147,7 @@ To not send it, discard it with `x`. One left on a closed change is not sent; di
 
 ### A change with unfinished sending operations cannot be closed
 
-A change with sending operations left (including held and failed ones) cannot be closed. Discard them with `x`, then close it with `X`. Attaching an artifact is the exception: held or failed, it does not stop the closing (it does only while it waits to be sent). Changes whose PR was closed or merged, or whose link cannot be confirmed, can be closed with `X`, discarding the unsent operations.
+A change with sending operations left (including held and failed ones) cannot be closed. Discard them with `x`, then close it with `X`. Attaching an artifact is the exception: held or failed, it does not stop the closing (it does only while it waits to be sent). Changes whose PR was closed or merged, or whose PR yugao cannot tell, can be closed with `X`, discarding the unsent operations.
 
 ## Cross-repository screen
 
@@ -214,7 +214,7 @@ No answer comes when no agent watches the talks. When the panel says "No agent i
 | other people's PRs | refs `refs/yugao/pr/<number>/` (see them with `git for-each-ref refs/yugao/`) | The fetched head and base, and previous heads (`keep/`) |
 | settings | `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`) | `[ui] theme`, `[ui] editor`, `[review] reviewers`, `[review] send`, `[review] approve_proposal`, `[store] migrate`, `[open] command`, `[merge] cleanup`, `[agent] auto_request` |
 | cross-repository screen registrations | `$XDG_CONFIG_HOME/yugao/folders.toml` | Folders, and the names and `owner/name` of the repositories directly under them |
-| approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
+| approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and connections to PRs. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
 | the overview's split | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | Only how wide the left of the TUI's overview is (20–80, in percent). Deleting it brings back 40% |
 | the Chrome extension | `$XDG_DATA_HOME/yugao/chrome/` (usually `~/.local/share/yugao/chrome/`), and `NativeMessagingHosts/io.github.amasok.yugao.json` in Chrome's settings | What `yugao chrome install` puts in place. No talks are in it. Delete it with `yugao chrome uninstall` |
@@ -242,7 +242,7 @@ git for-each-ref --format='delete %(refname)' refs/yugao/ | git update-ref --std
 ```
 
 - Approved operations that have not been sent are deleted too. PRs and replies already on GitHub stay as they are.
-- If you start reviewing again after this, changes with opened PRs are no longer visible to yugao. To continue, link the PR again with `N` in the list (start from a PR) or `B` on the overview of a newly started change.
+- If you start reviewing again after this, changes with opened PRs are no longer visible to yugao. To continue, connect the PR again with `N` in the list (start from a PR) or `B` on the overview of a newly started change.
 
 ### Going back to an earlier version
 
@@ -272,11 +272,11 @@ Why `[store] migrate = "auto"` ([Migrating automatically on opening](tui.md#migr
 
 ### Recreating the approval key
 
-If you delete `approval.key`, a new one is created at the next approval. Approvals signed with the previous key that have not been sent are held with "the approval's signature does not match …", and PR links can no longer be confirmed either (link them again with `B` on the overview). Keep the key outside the repository (a key inside the repository is not used).
+If you delete `approval.key`, a new one is created at the next approval. Approvals signed with the previous key that have not been sent are held with "the approval's signature does not match …", and yugao can no longer tell which PR each change belongs to either (connect them again with `B` on the overview). Keep the key outside the repository (a key inside the repository is not used).
 
 ### "the list of revocations (revoked-approvals) nears its limit"
 
-The list of the approvals done or discarded is past nine tenths of its limit (4 MiB, some 100,000 approvals). At the limit, the revocation of an approval done can no longer be recorded, and an approval can no longer be discarded or approved again. Stop every yugao, then delete **both** `approval.key` and `revoked-approvals`. **Do not delete `revoked-approvals` alone** (a discarded approval could become one that can be sent again). The key and the list are shared by every repository you use yugao in, so this affects all of them. As in "Recreating the approval key" above, approve again what has not been sent and link the PRs again. Register the Web approval keys (passkeys) again too, with `W` in the TUI.
+The list of the approvals done or discarded is past nine tenths of its limit (4 MiB, some 100,000 approvals). At the limit, the revocation of an approval done can no longer be recorded, and an approval can no longer be discarded or approved again. Stop every yugao, then delete **both** `approval.key` and `revoked-approvals`. **Do not delete `revoked-approvals` alone** (a discarded approval could become one that can be sent again). The key and the list are shared by every repository you use yugao in, so this affects all of them. As in "Recreating the approval key" above, approve again what has not been sent and connect the PRs again. Register the Web approval keys (passkeys) again too, with `W` in the TUI.
 
 ### Redoing the cross-repository screen registrations
 

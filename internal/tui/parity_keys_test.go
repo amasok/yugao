@@ -221,81 +221,12 @@ func TestParityRespondDiff(t *testing.T) {
 	}
 }
 
-// The screen to send another's review: x says t and changes no choice; t is what x was.
-// One's own PR has neither.
-func TestParitySendKeys(t *testing.T) {
-	t.Parallel()
-	pv := func() readmodel.ReviewPreview {
-		pv := sendAllPV("c1")
-		pv.Lines = nil
-		pv.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:3", Body: "直しました", CanSend: true, Selected: true, Mine: true, CanResolve: true}}
-		return pv
-	}
-	m := reviewModel(pv())
-	ss := reviewSendOf(m)
-	at := -1
-	for i, r := range ss.rows() {
-		if r.kind == sendReply {
-			at = i
-		}
-	}
-	if at < 0 {
-		t.Fatal("no reply row")
-	}
-	ss.sel = at
-	before := fmt.Sprintf("%+v", *ss.rev)
-	ss.key(m, "x")
-	if got := fmt.Sprintf("%+v", *ss.rev); got != before || m.status != "送るときに解決もするのは t です" {
-		t.Errorf("x: said %q, the screen changed %v", m.status, got != before)
-	}
-	ss.key(m, "t")
-	if !ss.rev.Replies[0].Resolve {
-		t.Error("t did not choose to resolve")
-	}
-	ss.key(m, "x")
-	if !ss.rev.Replies[0].Resolve {
-		t.Error("x took the choice off")
-	}
-	ss.key(m, "t")
-	if ss.rev.Replies[0].Resolve {
-		t.Error("t did not take the choice off")
-	}
-
-	own := respSend(respPV("chg_x"))
-	m, _ = viewModel(t, nil)
-	m.pushView(own)
-	before, m.status = fmt.Sprintf("%+v", *own.resp), ""
-	pumpKeys(m, "x", "t")
-	if got := fmt.Sprintf("%+v", *own.resp); got != before || m.status != "" {
-		t.Errorf("one's PR: x and t said %q, changed %v", m.status, got != before)
-	}
-}
-
 // Opened from outside, the new keys wait the second the old ones did.
 func TestParityConfirmHeld(t *testing.T) {
 	t.Parallel()
 	now := reposNow
 	m := New(context.Background(), Options{Now: func() time.Time { return now }})
 	m.width, m.height, m.changeID = 100, 30, "c1"
-	pv := sendAllPV("c1")
-	pv.Lines = nil
-	pv.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:3", CanSend: true, Selected: true, Mine: true, CanResolve: true}}
-	ss := reviewSend(pv)
-	m.pushView(ss)
-	m.remoteConfirm = "外から開きました"
-	m.openedFromOutside(nil, ss)
-	now = reposNow.Add(999 * time.Millisecond)
-	ss.key(m, "t")
-	if ss.rev.Replies[0].Resolve || !strings.Contains(m.status, "1 秒待ってから") {
-		t.Errorf("t at 0.999s: %v, %q", ss.rev.Replies[0].Resolve, m.status)
-	}
-	now = reposNow.Add(time.Second)
-	ss.key(m, "t")
-	if !ss.rev.Replies[0].Resolve {
-		t.Error("t at 1s did not work")
-	}
-
-	now = reposNow
 	ps := &pubView{pv: pubPV("c1")}
 	m.pushView(ps)
 	m.remoteConfirm = "外から開きました"
@@ -452,13 +383,13 @@ func TestParityKeyLinesAt120(t *testing.T) {
 		want string
 	}{
 		{"response, a reply proposal", resp(secReply, respReply("waiting", "案", 1), nil, nil, nil),
-			"a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ  ? すべて"},
+			"a 受け入れる  e 直す  x 捨てる  @ 聞く  d 差分へ  ? すべて"},
 		{"response, a reply proposal with versions", resp(secReply, respReply("waiting", "案 2", 2), nil,
 			[]readmodel.ProposalVersion{replyVersion(1, "案 1"), replyVersion(2, "案 2")}, nil),
-			"a 受け入れる  e 直す  x 捨てる  i 質問  V 前の版との差  ? すべて"},
+			"a 受け入れる  e 直す  x 捨てる  @ 聞く  V 前の版との差  ? すべて"},
 		{"response, a plan with versions", resp(secPlan, nil, respPlan("waiting", "対応 2", 2),
 			[]readmodel.ProposalVersion{planVersion(1, "対応 1"), planVersion(2, "対応 2")}, nil),
-			"a 受け入れる  e 直す  x 捨てる  i 質問  V 前の版との差  ? すべて"},
+			"a 受け入れる  e 直す  x 捨てる  @ 聞く  V 前の版との差  ? すべて"},
 		{"response, one's draft on another's thread", resp(secReply, respReply("", "自分の文", 0), nil, nil, nil),
 			"a 送るに入れる / 外す  e 直す  r 返事  d 差分へ  ? すべて"},
 		{"response, one's draft on one's thread", resp(secReply, respReply("", "自分の文", 0), nil, nil, mine),
@@ -466,11 +397,9 @@ func TestParityKeyLinesAt120(t *testing.T) {
 		{"thread", hint("thread screen"), "r 書く  X 解決  F 修正コミット  m 整形/生  ? すべて"},
 		{"comments, none", hint("comments, none"), "C 全体のコメント  ? すべて"},
 		{"diff, a proposal on a GitHub thread", hint("GitHub thread, a proposal waiting"),
-			"a 受け入れる  e 直す  x 案を捨てる  i 質問  r 返事  ? すべて"},
+			"a 受け入れる  e 直す  x 案を捨てる  @ 聞く  r 返事  ? すべて"},
 		{"diff, a local thread", hint("thread open"), "r 書く  X 解決  z 畳む・開く  enter 全部を読む  ? すべて"},
-		{"agent tab", hint("agent tab, waiting"), "a 受け入れる  e 直す  x 案を捨てる  i 書く  enter 差分へ  ? すべて"},
-		{"send, one's PR", hint("send, one's PR"), "y 承認して送る  space 入れる/外す  p 送り方  e 直す  esc やめる  ? すべて"},
-		{"send, another's PR", hint("send, another's PR"), "y 承認して送る  space 入れる/外す  p 送り方  v 種類  esc やめる  ? すべて"},
+		{"agent tab", hint("agent tab, waiting"), "a 受け入れる  e 直す  x 案を捨てる  @ 聞く  enter 差分へ  ? すべて"},
 		{"publish", hint("publish"), "y 承認して送る  e 題と本文を直す  c 本文に書く  r レビュアー  esc やめる  ? すべて"},
 		{"publish, reviewers", hint("publish, reviewers"), "space 入れる/外す  a 足す  r 段から出る  ? すべて"},
 	} {
@@ -567,9 +496,9 @@ func TestParityTypedOn(t *testing.T) {
 func TestParityFooterOfWaiting(t *testing.T) {
 	t.Parallel()
 	for sec, want := range map[int]string{
-		secReview: "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
-		secLocal:  "a 受け入れる  x 捨てる  i 質問  d 差分へ",
-		secFix:    "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
+		secReview: "a 受け入れる  e 直す  x 捨てる  @ 聞く  d 差分へ",
+		secLocal:  "a 受け入れる  x 捨てる  @ 聞く  d 差分へ",
+		secFix:    "a 受け入れる  e 直す  x 捨てる  @ 聞く  d 差分へ",
 	} {
 		m, _, rv := parityModel(t, 120, respReply("waiting", "案", 2), nil, mine)
 		toSec(t, m, rv, sec)
@@ -591,8 +520,8 @@ func TestMovedKeysNotInHelp(t *testing.T) {
 		"responseView.key": {&responseView{}, "i"},
 		"threadView.key":   {&threadView{}, "X"},
 		"commentsTab.key":  {&commentsTab{}, "C"},
-		"sendAllView.key":  {&sendAllView{}, "t"},
 		"pubView.key":      {&pubView{}, "a"},
+		"sendView.key":     {&sendView{}, "enter"},
 	}
 	for fn, keys := range keysMoved {
 		tc, ok := views[fn]

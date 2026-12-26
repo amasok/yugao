@@ -16,7 +16,7 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	if res := w.send(t); len(res.Reviewed) != 1 {
@@ -31,7 +31,7 @@ func TestPendingStackedDuringSyncStays(t *testing.T) {
 	for i := range pv.Lines {
 		pv.Lines[i].Selected = pv.Lines[i].ThreadID == string(th2.ID)
 	}
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	sent := false
@@ -63,7 +63,7 @@ func TestPendingGoneLineCanBeWrittenAgain(t *testing.T) {
 	pv := w.prepareReview(t, id)
 	pv.SendMode = readmodel.SendPending
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	if res := w.send(t); len(res.Reviewed) != 1 || !res.Stacked {

@@ -29,7 +29,6 @@ type sendRec struct {
 	err   error // what the readings give back
 	reads int
 	sent  []app.ApproveInput
-	wrote []readmodel.EditPreview
 }
 
 func (p *sendRec) Prepare(context.Context, actor.Actor, string, bool) (readmodel.PublishPreview, error) {
@@ -39,19 +38,22 @@ func (p *sendRec) Prepare(context.Context, actor.Actor, string, bool) (readmodel
 	return pv, p.err
 }
 
-func (p *sendRec) Approve(_ context.Context, _ actor.Actor, in app.ApproveInput) ([]outbox.Op, error) {
+func (p *sendRec) ApproveLayers(_ context.Context, _ actor.Actor, in app.ApproveInput) ([]outbox.Op, error) {
 	p.sent = append(p.sent, in)
 	return nil, nil
 }
 
-func (p *sendRec) PrepareEdit(context.Context, actor.Actor, string) (readmodel.EditPreview, error) {
+// SendList is the rewrite alone.
+func (p *sendRec) SendList(_ context.Context, by actor.Actor, id string) (readmodel.SendList, error) {
 	p.reads++
-	return p.edit, p.err
+	pv := p.edit
+	row := sendRowAs(readmodel.SendRowEdit, sendEditKey, "", string(by), -1)
+	row.Threads = pv.BodyThreads
+	return readmodel.SendList{ChangeID: id, Repo: pv.Repo, Number: pv.Number, Edit: &pv, Rows: []readmodel.SendRow{row}}, p.err
 }
 
-func (p *sendRec) ApproveEdit(_ context.Context, _ actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error) {
-	p.wrote = append(p.wrote, pv)
-	return nil, nil
+func (p *sendRec) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(p.SendList(ctx, by, id))
 }
 
 // readings runs cmd and gives back the readings of the confirmation screens it had.
@@ -59,7 +61,7 @@ func readings(cmd tea.Cmd) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range msgsOf(cmd) {
 		switch msg.(type) {
-		case confirmReadMsg:
+		case confirmReadMsg, sendListMsg:
 			out = append(out, msg)
 		}
 	}
@@ -101,8 +103,9 @@ func pubConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 	return m, rec
 }
 
-// editConfirm is E's screen on the same example, the rewrite accepted.
-func editConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
+// editOffered is the overview of a published change on the same example, the rewrite
+// accepted.
+func editOffered(t *testing.T, w, h int) (*Model, *sendRec) {
 	t.Helper()
 	m, _ := bodyModel(t, w, h, bodyShorter)
 	m.ov.State, m.ov.PRNumber = "published", 13
@@ -112,12 +115,12 @@ func editConfirm(t *testing.T, w, h int, unresolved int) (*Model, *sendRec) {
 		Viewer: "you", ViewerID: "U_1", ReadAt: canvasNow, HasProposal: true, ProposedBy: termsafe.TextOf(string(me)), ProposerKind: "user",
 		ProposedAt: canvasNow, BeforeTitle: termsafe.TextOf(title), AfterTitle: termsafe.TextOf(title), SetBody: true,
 		BeforeBody: termsafe.TextOf(bodyExample), AfterBody: termsafe.TextOf(bodyShorter), BodyDiff: lines, Added: added, Removed: removed,
-		Warnings: []termsafe.Text{}, BodyThreads: unresolved}
+		Warnings: []termsafe.Text{}}
 	rec := &sendRec{edit: pv}
 	m.opt.Publish = rec
-	m.gotConfirmRead(editPrep(m.ov.ID, pv, nil))
-	if editOf(m) == nil {
-		t.Fatalf("no screen of the rewrite: %q", m.status)
+	m.ov.PREdit = &readmodel.PREditState{SetBody: true, Author: pv.ProposedBy, AuthorKind: "user", UpdatedAt: canvasNow}
+	if !onTop[*overviewView](m) {
+		t.Fatalf("on %T, not the overview", m.top())
 	}
 	return m, rec
 }
@@ -191,9 +194,6 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 			t.Fatalf("%s was taken while the screen is read again (on %T)", k, m.top())
 		}
 	}
-	if c, ok := pubOf(m).chosen(); !ok || c.screen != nil || c.again.keep == nil {
-		t.Error("a group would take the screen that is read again")
-	}
 	hand(m, got)
 	out := screenOf(m)
 	wantLines(t, out, "題・本文に未解決のスレッドが 1 件あります (c で開く)", "期限のないタスクが一覧の先頭に来るのを直します。")
@@ -217,53 +217,99 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 // Back while the rewrite accepted is still being written: read only once it is in.
 func TestBodyConfirmWaitsForTheWrite(t *testing.T) {
 	t.Parallel()
-	for name, open := range map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm, "edit": editConfirm} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			m, rec := open(t, 100, 40, 1)
-			pressing(m, "c")
-			write := m.track(func() tea.Msg { return doneMsg{err: errors.New("書けませんでした")} })
-			if got := pressing(m, "esc"); len(got) != 0 || rec.reads != 0 {
-				t.Fatal("read before the write was in")
-			}
-			pressing(m, "y")
-			if m.confirm != nil || len(rec.sent)+len(rec.wrote) != 0 {
-				t.Fatal("y was taken before the write was in")
-			}
-			_, cmd := m.Update(write())
-			got := readings(cmd)
-			if len(got) != 1 {
-				t.Fatalf("%d readings once it was in", len(got))
-			}
-			hand(m, got)
-			if !m.isErr || !strings.Contains(m.status, "書けませんでした") {
-				t.Errorf("why the write failed was lost: %q", m.status)
-			}
-			yWaited(m)
-			if pressing(m, "y"); m.confirm == nil {
-				t.Errorf("y after the reading did not ask: %q", m.status)
-			}
-		})
+	m, rec := pubConfirm(t, 100, 40, 1)
+	pressing(m, "c")
+	write := m.track(func() tea.Msg { return doneMsg{err: errors.New("書けませんでした")} })
+	if got := pressing(m, "esc"); len(got) != 0 || rec.reads != 0 {
+		t.Fatal("read before the write was in")
+	}
+	pressing(m, "y")
+	if m.confirm != nil || len(rec.sent) != 0 {
+		t.Fatal("y was taken before the write was in")
+	}
+	_, cmd := m.Update(write())
+	got := readings(cmd)
+	if len(got) != 1 {
+		t.Fatalf("%d readings once it was in", len(got))
+	}
+	hand(m, got)
+	if !m.isErr || !strings.Contains(m.status, "書けませんでした") {
+		t.Errorf("why the write failed was lost: %q", m.status)
+	}
+	yWaited(m)
+	if pressing(m, "y"); m.confirm == nil {
+		t.Errorf("y after the reading did not ask: %q", m.status)
 	}
 }
 
 // Closed while it is read again: it does not come up over the title and body's screen.
 func TestBodyConfirmClosedWhileRead(t *testing.T) {
 	t.Parallel()
-	for name, open := range map[string]func(*testing.T, int, int, int) (*Model, *sendRec){"publish": pubConfirm, "edit": editConfirm} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			m, _ := open(t, 100, 40, 1)
-			got := pressing(m, "c", "esc")
-			pressing(m, "esc")
-			m.openBody("")
-			theBody(t, m)
-			hand(m, got)
-			theBody(t, m)
-			if pubOf(m) != nil || editOf(m) != nil {
-				t.Error("the screen closed came back")
-			}
-		})
+	m, _ := pubConfirm(t, 100, 40, 1)
+	got := pressing(m, "c", "esc")
+	pressing(m, "esc")
+	m.openBody("")
+	theBody(t, m)
+	hand(m, got)
+	theBody(t, m)
+	if pubOf(m) != nil {
+		t.Error("the screen closed came back")
+	}
+}
+
+// A choice made while the screen is read again stays.
+func TestBodyConfirmChoiceWhileRead(t *testing.T) {
+	t.Parallel()
+	m, _ := pubConfirm(t, 100, 40, 1)
+	got := pressing(m, "c", "esc")
+	pressing(m, "D")
+	hand(m, got)
+	if !pubOf(m).draft {
+		t.Error("D pressed while it was read is gone")
+	}
+}
+
+// P pressed twice: the second reading, in after c opened the title and body's screen, does
+// not come up over it.
+func TestBodyConfirmOpenedTwice(t *testing.T) {
+	t.Parallel()
+	m, rec := pubConfirm(t, 100, 40, 1)
+	pressing(m, "c")
+	theBody(t, m)
+	m.Update(pubPrep(m.ov.ID, rec.pub, nil))
+	theBody(t, m)
+	hand(m, pressing(m, "esc"))
+	if v := pubOf(m); v == nil || m.top() != view(v) || v.rereading() || rec.reads != 1 {
+		t.Errorf("%d readings, on %T still read again", rec.reads, m.top())
+	}
+	// One asked for while the title and body's screen is up counts itself out.
+	pressing(m, "c")
+	hand(m, readings(m.prepare(false, m.keepPub(), "")))
+	theBody(t, m)
+	hand(m, pressing(m, "esc"))
+	if v := pubOf(m); v == nil || m.top() != view(v) || v.rereading() {
+		t.Errorf("on %T, read again for ever", m.top())
+	}
+}
+
+// From what c says on a published change's overview to the title and body: E, then c.
+func TestBodyFromOverviewThroughE(t *testing.T) {
+	t.Parallel()
+	m, rec := editOffered(t, 120, 44)
+	pressing(m, "c")
+	if m.status != tBodyFromE.In(m.lang) || !onTop[*overviewView](m) {
+		t.Fatalf("c says %q on %T", m.status, m.top())
+	}
+	hand(m, pressing(m, "E"))
+	if v := toSendOf(m); v == nil || v.sel != sendEditKey {
+		t.Fatalf("E is on %T: %q", m.top(), m.status)
+	}
+	pressing(m, "c")
+	theBody(t, m)
+	wantLines(t, screenOf(m), "題と本文 ─ ", "PR のあと")
+	hand(m, pressing(m, "esc"))
+	if !onTop[*sendView](m) || rec.reads != 2 || len(rec.sent) != 0 {
+		t.Errorf("back on %T after %d readings", m.top(), rec.reads)
 	}
 }
 
@@ -283,70 +329,13 @@ func TestBodyConfirmFromTheParts(t *testing.T) {
 	}
 }
 
-// E: the rewrite accepted is shown as a diff and sent by y alone, which asks as P's does.
-func TestBodyConfirmEdit(t *testing.T) {
-	t.Parallel()
-	for _, w := range []int{120, 80} {
-		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-			m, rec := editConfirm(t, w, 44, 1)
-			m.lang = l
-			out := screenOf(m)
-			t.Logf("\n%s", out)
-			if l == i18n.Ja {
-				wantLines(t, out, "題・本文に未解決のスレッドが 1 件あります (c で開く)", "+1 −3", "\n y 承認して送る  e 直す  c 本文に書く  d 差分/全文  x 案を捨てる  ? すべて")
-				if strings.Index(out, "c で開く") > strings.Index(out, "本文 (置き換える)") {
-					t.Error("the note is after the body")
-				}
-			} else {
-				wantLines(t, out, "(c opens it)", "\n y approve and send  e edit  c comment  d diff/whole  x drop it")
-			}
-			pressing(m, "y")
-			if m.confirm == nil || len(rec.wrote) != 0 {
-				t.Fatal("y did not ask")
-			}
-			pressing(m, "N")
-			if len(rec.wrote) != 0 || editOf(m).busy {
-				t.Fatal("N sent it")
-			}
-			pressing(m, "c")
-			theBody(t, m)
-			rec.edit.BodyThreads = 0
-			got := pressing(m, "esc")
-			for _, k := range []string{"c", "e", "x", "y"} {
-				pressing(m, k)
-				if !onTop[*editView](m) || m.input != nil || m.confirm != nil || len(rec.wrote) != 0 {
-					t.Fatalf("%s was taken while the screen is read again", k)
-				}
-			}
-			hand(m, got)
-			yWaited(m)
-			pressing(m, "y")
-			if len(rec.wrote) != 1 || m.confirm != nil || rec.wrote[0].AfterBody.String() != bodyShorter {
-				t.Fatalf("approved %+v", rec.wrote)
-			}
-		}
-	}
-
-	// Not open: c does nothing. Nothing to change: said, not asked.
-	m, rec := editConfirm(t, 100, 40, 1)
-	editOf(m).blocked = &app.EditBlockedError{Moved: true}
-	pressing(m, "c")
-	if !onTop[*editView](m) || editOf(m).stale {
-		t.Error("c was taken on a screen that did not open")
-	}
-	editOf(m).blocked = nil
-	editOf(m).pv.Unchanged = true
-	pressing(m, "y")
-	if m.confirm != nil || !m.isErr || len(rec.wrote) != 0 {
-		t.Errorf("nothing to change: asked %v, %q", m.confirm != nil, m.status)
-	}
-}
-
-// Accepting on the title and body's screen from E writes the proposal only; back, the screen
-// is read again.
+// Accepting on the title and body's screen from E writes the proposal only; back, what to
+// send is read again.
 func TestBodyConfirmAcceptSendsNothing(t *testing.T) {
 	t.Parallel()
-	m, rec := editConfirm(t, 120, 50, 1)
+	m, rec := editOffered(t, 120, 50)
+	hand(m, pressing(m, "E"))
+	reads := rec.reads
 	rw := &rewriteRec{}
 	m.opt.Review, m.opt.Lane = rw, "work"
 	m.ov.Threads = []readmodel.Thread{withRewrite(m, aboutThread("th_K7W2QX", review.PartBody, 3, 3, "もっと短く"), 1, "短くした", nil, strPtr("一行"))}
@@ -356,29 +345,12 @@ func TestBodyConfirmAcceptSendsNothing(t *testing.T) {
 	for _, msg := range msgsOf(keyCmd(m, "a")) {
 		m.Update(msg)
 	}
-	if len(rw.calls) != 1 || len(rec.wrote)+len(rec.sent) != 0 {
-		t.Fatalf("a wrote %q, sent %v", rw.calls, rec.wrote)
+	if len(rw.calls) != 1 || len(rec.sent) != 0 {
+		t.Fatalf("a wrote %q, sent %v", rw.calls, rec.sent)
 	}
 	hand(m, pressing(m, "esc"))
-	if rec.reads == 0 || !onTop[*editView](m) || editOf(m).rereading() || len(rec.wrote) != 0 {
-		t.Errorf("back: %d readings, on %T, sent %v", rec.reads, m.top(), rec.wrote)
-	}
-}
-
-// What the group's line before the last y tells has the count.
-func TestBodyConfirmGroupGist(t *testing.T) {
-	t.Parallel()
-	m, rec := pubConfirm(t, 100, 40, 2)
-	e, _ := editConfirm(t, 100, 40, 2)
-	ev := editOf(e).pv
-	for pre, pv := range map[string]readmodel.Screen{"[1] 題・本文に未解決 2 ・ PR「": rec.pub, "[1] #13 題・本文に未解決 2 ・ 「": ev} {
-		if got := groupGist(m.lang, 1, pv); !strings.HasPrefix(got, pre) {
-			t.Errorf("%q, want %q first", got, pre)
-		}
-	}
-	ev.BodyThreads = 0
-	if got := groupGist(m.lang, 1, ev); strings.Contains(got, "未解決") {
-		t.Errorf("without one: %q", got)
+	if rec.reads == reads || !onTop[*sendView](m) || len(rec.sent) != 0 {
+		t.Errorf("back: %d readings, on %T, sent %v", rec.reads-reads, m.top(), rec.sent)
 	}
 }
 

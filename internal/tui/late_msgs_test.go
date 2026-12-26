@@ -46,6 +46,9 @@ var lateMsgs344 = map[string]struct {
 	"headMsg":         {byReply, "the change and the heads of the overview shown, else read again"},
 	"rangeMsg":        {byReply, "the key of the range shown, else read again"},
 	"marksMsg":        {byReply, "the key of the marks of the file on the diff (change, head, range, layers, file); else read again when the file is shown"},
+	"codeSpansMsg":    {byReply, "the last reading of colours asked for (its file and its number); kept by the file, so shown on no other"},
+	"codePiecesMsg":   {byReply, "the last reading of the pieces' colours asked for, its screen not left; kept by the piece"},
+	"spaceMsg":        {byReply, "the key of the diff shown (change, range, base, head) while w hides the spaces, else read again"},
 	"fixDiffMsg":      {byReply, "the response screens waiting for its key"},
 	"originMsg":       {byReply, "the response screens of its thread"},
 	"touchedMsg":      {byReply, "the response screens waiting for its key"},
@@ -66,22 +69,26 @@ var lateMsgs344 = map[string]struct {
 	// A confirmation screen's reading is taken for its change (a failure is said wherever the
 	// user is in it), and what it opens is held against its place by openLate (at), which may
 	// wait there.
-	"respPrepMsg":       {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
-	"reviewPrepMsg":     {byReply, "the change open, then openLate's place (at); read again, the screen still there or left for the diff, and waiting"},
+	"sendListMsg":       {byReply, "the change open, then openLate's place (at)"},
+	"sendViewMsg":       {byReply, "the list of what to send it was asked on, on the stack or left for the diff"},
+	"sendAllMsg":        {byAny, "the end of an approval: what was approved is sent; the list it was made on (v) only while it is there"},
 	"confirmReadMsg":    {byReply, "the change open, then openLate's place (at); read again, the screen still there and waiting"},
 	"ffPrepMsg":         {byReply, "the change open, then openLate's place (at); read again, the screen still there"},
-	"findLinkMsg":       {byReply, "the change and the stay (askRead); an error anywhere"},
+	"findLinkMsg":       {byReply, "the change and the stay (askRead), then openLate's place (at); an error anywhere"},
+	"linkedPRMsg":       {byReply, "the change and the stay (askRead), then openLate's place (at); an error anywhere"},
+	"autoLinkMsg":       {byAny, "kept under its change (id); what a key goes on with is held against openLate's place (at)"},
 	"candidatesMsg":     {byReply, "the change and the stay (askRead); an error anywhere"},
 	"othersReadMsg":     {byReply, "the change and the stay (askRead); an error anywhere"},
 	"theirsSettingsMsg": {byReply, "the change and the stay (askRead); an error anywhere"},
 	"pubDiffMsg":        {byReply, "the confirmation screen of what it is the diff of (diffOf)"},
-	"respDiffMsg":       {byReply, "the confirmation screen of what it is the diff of (diffOf), left for the diff too"},
 
 	// The repository's screen: the end of a write, a sending or a sync.
 	"doneMsg":           {byAny, "a write's end is said anywhere"},
 	"confirmDoneMsg":    {byAny, "an approval's end is said anywhere; its screen closed when there (the screen to send's too)"},
 	"sendMsg":           {byAny, "what was sent is said anywhere"},
 	"syncMsg":           {byAny, "a sync's end is kept under its change (id)"},
+	"fileSeenMsg":       {byAny, "a mark's write is put on under its change (change); an error is said anywhere"},
+	"followedMsg":       {byAny, "what was aligned by itself is said anywhere, by its pull request"},
 	"startedMsg":        {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
 	"plannedStartedMsg": {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
 	"mineStartedMsg":    {byReply, "the review started is opened where it was asked for (startPlace); said anywhere"},
@@ -91,6 +98,7 @@ var lateMsgs344 = map[string]struct {
 	"ffDoneMsg":         {byAny, "said anywhere; put on its change's screen when there"},
 	"refsDoneMsg":       {byAny, "said anywhere; its screen (v) closed"},
 	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
+	"askSaidMsg":        {byAny, "said anywhere; its screen (v) closed"},
 	"restackAskedMsg":   {byAny, "said anywhere; its screen (v) closed"},
 	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
 	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
@@ -110,6 +118,7 @@ var lateMsgs344 = map[string]struct {
 	"peekMsg":       {byReply, "gen, outside; no longer being read either way"},
 	"othersMsg":     {byReply, "gen, outside; no longer being read either way"},
 	"crossSyncMsg":  {byReply, "gen, outside; no longer syncing either way"},
+	"crossLinkMsg":  {byReply, "gen, outside; no longer looking either way"},
 	"plannedMsg":    {byReply, "gen, outside; no longer being read either way"},
 	"pickMsg":       {byReply, "gen, the folder tab there"},
 	"ghOwnerMsg":    {byReply, "gen, the GitHub tab there with nothing typed or read"},
@@ -153,6 +162,9 @@ var lateMsgs344 = map[string]struct {
 	// The user's command is of no screen (#395): its end goes to the line below whatever is
 	// on show, and nowhere else. The pull request is named in the line.
 	"openDoneMsg": {byAny, "the line below only: said on any screen, the dashboard too"},
+	// The agents' terminals are of no screen (#433): the news name their change.
+	"nudgeTickMsg": {byAny, "the line below only: said on any screen, the dashboard too"},
+	"nudgeWinMsg":  {byHand, "the window (v) there and its last run (seq); a paste's end is said anywhere"},
 
 	// Not answers of a reading. The two by hand hold nothing that could be shown elsewhere:
 	// only which key they are the end of.
@@ -169,7 +181,6 @@ var lateMsgs344 = map[string]struct {
 	"glyphTimeoutMsg":  {byNone, "a timer"},
 	"mdRetryMsg":       {byNone, "a timer"},
 	"mdDoneMsg":        {byNone, "the drawer's end: what is drawn is kept by its text"},
-	"groupMsg":         {byNone, "a function that checks for itself (what a group's first y read: openLate's place, then the group's reading, seq)"},
 	"navOutMsg":        {byNone, "the screen gone into asks to go back"},
 	"quitMsg":          {byNone, "a request from outside"},
 	"remoteMsg":        {byNone, "a request from outside"},

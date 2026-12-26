@@ -286,41 +286,55 @@ func (m *Model) openLineQuestion() tea.Cmd {
 	if !m.asksOnLines() {
 		return nil
 	}
-	if m.ov.State != "open" {
-		m.setStatus(tInputNotOpen.In(m.lang))
-		return nil
-	}
-	d := m.dview
-	if m.diffFile() == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
-		m.setStatus(tDiffIOnLine.In(m.lang))
-		return nil
-	}
-	sd := m.shown()
-	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
-		m.setStatus(tPrevWait.In(m.lang))
-		return nil
-	}
-	path, side, start, line, bad := m.lineTarget()
+	in, th, bad := m.questionLine()
 	if bad != "" {
 		m.setStatus(bad)
 		return nil
 	}
+	d := m.dview
 	d.anchor = -1
-	if th := m.questionOn(path, side, start, line); th != nil {
+	if th != nil {
 		// As i on that thread: under its frames, opened if it was folded.
 		if !d.threadOpen(m, *th) {
 			d.setOpen(m, th.ID, true)
 		}
 		return m.underThread(th.ID, m.writeOn(*th, true))
 	}
-	place := path + ":" + itoa(line)
-	if start != line {
-		place = path + ":" + itoa(start) + "-" + itoa(line)
+	return m.openInput(inputState{kind: inQuestion, title: m.linePlace(in.Path, in.Side, in.StartLine, in.Line, true),
+		under:  tInputQuestion.F(m.lang, tQuestionOnly.In(m.lang), linesPlace(in)),
+		target: in})
+}
+
+// linesPlace is the lines of in with their file: "a.go:3", "a.go:3-5".
+func linesPlace(in app.CommentInput) string {
+	if in.StartLine != in.Line {
+		return in.Path + ":" + itoa(in.StartLine) + "-" + itoa(in.Line)
 	}
-	return m.openInput(inputState{kind: inQuestion, title: m.linePlace(path, side, start, line, true),
-		under: tInputQuestion.F(m.lang, tQuestionOnly.In(m.lang), place),
-		// The use case refuses it if the head moves before it is saved.
-		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
+	return in.Path + ":" + itoa(in.Line)
+}
+
+// questionLine is the line (or range) the cursor is on, of another person's pull request,
+// for a question only thread, and the one not resolved already there (nil: none); bad is why
+// it takes none ("": it does).
+func (m *Model) questionLine() (in app.CommentInput, th *readmodel.Thread, bad string) {
+	if m.ov.State != "open" {
+		return in, nil, tInputNotOpen.In(m.lang)
+	}
+	d := m.dview
+	if m.diffFile() == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
+		return in, nil, tDiffIOnLine.In(m.lang)
+	}
+	sd := m.shown()
+	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
+		return in, nil, tPrevWait.In(m.lang)
+	}
+	path, side, start, line, bad := m.lineTarget()
+	if bad != "" {
+		return in, nil, bad
+	}
+	// The use case refuses it if the head moves before it is said.
+	in = app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}
+	return in, m.questionOn(path, side, start, line), ""
 }
 
 // questionOn is the newest question only thread not resolved that is now on lines
@@ -533,7 +547,6 @@ func (m *Model) save() tea.Cmd {
 	in.saving = true
 	rv, lane := m.opt.Review, m.opt.Lane
 	kind, target, thread, comment, memo, say, version, plan := in.kind, in.target, in.thread, in.comment, in.memo, in.say, in.version, in.plan
-	say.Body, say.Lane = body, lane
 	lang := m.lang
 	target.Body = body
 	talk := m.saysNow(kind)
@@ -547,9 +560,8 @@ func (m *Model) save() tea.Cmd {
 		made := ""
 		switch kind {
 		case inQuestion:
-			var th review.Thread
-			th, _, err = rv.StartThread(ctx, me, target)
-			status, made = tConvSaid.In(lang), string(th.ID)
+			made, err = question{on: target}.send(ctx, rv, body, lane)
+			status = tConvSaid.In(lang)
 		case inLine, inWhole:
 			if talk {
 				_, _, err = rv.StartThread(ctx, me, target)
@@ -573,7 +585,7 @@ func (m *Model) save() tea.Cmd {
 				status = tLineMemoSave.In(lang)
 			}
 		case inSay:
-			_, err = rv.Say(ctx, me, say)
+			_, err = question{say: say}.send(ctx, rv, body, lane)
 			status = tConvSaid.In(lang)
 		case inAcceptEdit:
 			if plan {

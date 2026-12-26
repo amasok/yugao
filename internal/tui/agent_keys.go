@@ -1,6 +1,13 @@
 package tui
 
-import "github.com/amasok/yugao/internal/i18n"
+import (
+	"slices"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
 
 // The agent tab's keys (keyTable): what the key list says of each, and the words of the
 // keys' line (openspec key-hints design-screens.md 1.8, after review-layout's stage 5). The
@@ -10,6 +17,7 @@ var (
 
 	tAgentDoesMove    = i18n.New("次・前のスレッド (段の見出しは飛ばす)", "next/previous thread (the sections' headings passed over)")
 	tAgentDoesDiff    = i18n.New("差分のこのスレッドへ", "this thread in the diff")
+	tAgentDoesAt      = i18n.New("agent に聞く・頼む", "ask the agent")
 	tAgentDoesAsk     = i18n.New("質問 (ローカルのスレッドと変更全体の会話では書く)", "ask (write, on a local thread and the change's talk)")
 	tAgentDoesWrite   = i18n.New("書く・返事", "write, reply")
 	tAgentDoesAccept  = i18n.New("案を受け入れる", "accept the proposal")
@@ -24,7 +32,6 @@ var (
 	tAgentDoesFold    = i18n.New("取り下げた案を畳む・開く", "fold / open the withdrawn drafts")
 	tAgentDoesScroll  = i18n.New("右の流れを送る (gg で最初へ、G で最後へ)", "scroll the flow on the right (gg to the start, G to the end)")
 
-	tConvKeyWrite = i18n.New("i 書く", "i write")
 	tAgentKeyDiff = i18n.New("enter 差分へ", "enter to the diff")
 )
 
@@ -37,10 +44,10 @@ var agentKeys = keyTable[agentPlace]{name: tAgentKeysName, col: 11, lines: [][]k
 			{180, tWdKeyClose, func(p agentPlace) bool { return p.on == onWdFold && p.wdOpen }},
 			{190, tWdKeyOpen, func(p agentPlace) bool { return p.on == onWdFold && !p.wdOpen }},
 		}},
-		{keys: "i", does: tAgentDoesAsk, foot: []footKey[agentPlace]{
-			{80, tConvKeyWrite, func(p agentPlace) bool { return p.on == onWhole || p.on == onProposal }},
-			{120, tKeyAsk, func(p agentPlace) bool { return p.on == onGitHub }},
+		{keys: "@", does: tAgentDoesAt, foot: []footKey[agentPlace]{
+			{80, tKeyAsk, func(p agentPlace) bool { return p.on == onWhole || p.on == onProposal || p.on == onGitHub }},
 		}},
+		{keys: "i", does: tAgentDoesAsk},
 		{keys: "r", does: tAgentDoesWrite, foot: []footKey[agentPlace]{
 			{90, tKeyTalk, func(p agentPlace) bool { return p.on == onLocal }},
 			{130, tKeyReplyIt, func(p agentPlace) bool { return p.on == onGitHub && !p.waiting && p.canReply }},
@@ -155,6 +162,32 @@ func (t *agentTab) place(m *Model) agentPlace {
 	return p
 }
 
-func (t *agentTab) keys(m *Model) string { return agentKeys.foot(m.lang, t.place(m)) }
+// keys are the table's, with gn last while an agent has not taken what it was given: it is on
+// every screen of a change, and only when [agent] notify is in use (nudge.go).
+func (t *agentTab) keys(m *Model) string {
+	keys := agentKeys.foot(m.lang, t.place(m))
+	if !m.nudgeKeyHere() || !m.agentHasTo() {
+		return keys
+	}
+	word, _ := m.nudgeKeyWord()
+	items := hintItems(keys)
+	return strings.Join(append(items[:min(len(items), hintMax-2)], word.In(m.lang)), "  ")
+}
+
+// agentHasTo reports whether the open change waits for an agent: its turn, or a request not
+// taken.
+func (m *Model) agentHasTo() bool {
+	if m.ov != nil && m.ov.Turn == "agent" {
+		return true
+	}
+	return m.requestQueued()
+}
+
+// requestQueued reports whether the open change has a request no agent has taken.
+func (m *Model) requestQueued() bool {
+	return m.convHere() && slices.ContainsFunc(m.conv.reqs, func(r readmodel.Request) bool {
+		return r.State == string(review.RequestQueued)
+	})
+}
 
 func (*agentTab) help(m *Model) []string { return agentKeys.help(m.lang) }

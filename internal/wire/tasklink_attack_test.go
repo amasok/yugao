@@ -36,7 +36,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 			}
 			in := approveInput(p)
 			in.TaskLink = p.TaskLink
-			if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 				t.Fatal(err)
 			}
 			f.send(t)
@@ -50,7 +50,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 		}
 		in := approveInput(p)
 		in.TaskLink = link
-		if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+		if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 			t.Errorf("approving a link not offered = %v", err)
 		}
 	}
@@ -159,7 +159,7 @@ func TestAttackTaskLinkFileRemovedBeforeReapprove(t *testing.T) {
 	p := f.prepare(t)
 	in := approveInput(p)
 	in.TaskLink = p.TaskLink
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Write("a.go", "1\ntwo\nthree\n")
@@ -176,7 +176,7 @@ func TestAttackTaskLinkFileRemovedBeforeReapprove(t *testing.T) {
 	if p.TaskLink != "" {
 		t.Errorf("a link of a file that is gone: %+v", p)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)

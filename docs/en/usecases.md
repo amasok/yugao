@@ -29,7 +29,7 @@ sequenceDiagram
     U->>Y: hand over with s
     A->>Y: wait_for_review → one commit per comment → request_review
     U->>Y: R in the diff to read only "since last time", X on a thread to resolve
-    U->>G: P → y on the confirmation screen (push and create the PR)
+    U->>G: P → y on what to send (push and create the PR)
 ```
 
 | Step | TUI (you) | CLI (agent) | MCP (agent) |
@@ -39,7 +39,7 @@ sequenceDiagram
 | Hand over, receive | overview `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
 | Fix and hand back | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
 | Read only what was fixed | diff `R` (since last time, since last sent), `F` on a thread (its fix commits only) | `yugao diff --range since_review` (`sent`) | `get_diff` (`range: since_review`, `sent`) |
-| Open the PR | overview `P` → `y` on the confirmation screen | (cannot) | (cannot) |
+| Open the PR | overview `P` → read it, `space` → `y` | (cannot) | (cannot) |
 
 | Commenting on a line | Before handing over | A thread with its fix commit |
 |---|---|---|
@@ -58,7 +58,7 @@ Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the 
 | 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
 | 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` or `yugao review request` |
 | 5 | `enter` on a thread → on the response screen read the reply, edit it with `e`, add it to what is sent with `a` | |
-| 6 | overview `S` → `y` on the confirmation screen (sent in order: push if the local branch is ahead → replies → resolving → review requests) | |
+| 6 | overview `S` → read it, `y` (sent in order: push if the local branch is ahead → replies → resolving → review requests) | |
 | 7 | When approval and CI are in place, overview `M` → choose the method, `y` to merge | |
 
 The agent can pull in new reviews with `sync_reviews` (MCP), but it only reads GitHub and cannot write to it. More in [Workflow, stage 2](workflow.md#stage-2-respond-to-incoming-reviews-and-merge).
@@ -105,7 +105,7 @@ sequenceDiagram
     participant G as GitHub
     A->>M: start_review, request_review… through the MCP gateway
     U->>M: read and hand over in the TUI, on the same .git/yugao/yugao.db
-    U->>G: y on a confirmation screen (only approvals signed with the host's key are sent)
+    U->>G: y on what to send (only approvals signed with the host's key are sent)
 ```
 
 | Step | Way in |

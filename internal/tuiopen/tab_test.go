@@ -109,7 +109,8 @@ func oldTUI(t *testing.T, dir string) Running {
 	if err != nil {
 		t.Fatal(err)
 	}
-	socks := localsock.Serve(context.Background(), []*localsock.Listener{ln}, 2, func(c *net.UnixConn) {
+	// (8 at a time: a connection answered may still have its place when the next one comes)
+	socks := localsock.Serve(context.Background(), []*localsock.Listener{ln}, 8, func(c *net.UnixConn) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 		line, err := bufio.NewReader(c).ReadBytes('\n')

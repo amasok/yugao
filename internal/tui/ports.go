@@ -108,9 +108,14 @@ type Threads interface {
 type SeenMarker interface {
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
 	MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (string, error)
+	// MarkSendSeen records that the user saw item of what the change sends, as it was shown
+	// (send_item.go): shown is its digest.
+	MarkSendSeen(ctx context.Context, by actor.Actor, changeRef string, item review.SendItemName, shown string) error
 	// ReadConversation marks the change's conversation read up to upTo, forward only
 	// (conv_read.go, openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2).
 	ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error)
+	// MarkFileSeen marks a file of the diff seen, or takes the mark off (file_seen.go).
+	MarkFileSeen(ctx context.Context, by actor.Actor, in app.FileSeenInput) error
 }
 
 // Layout is Options.Layout (wire.TUILayout): how wide the left of the overview is, one for
@@ -128,6 +133,10 @@ type Reads interface {
 	Commits(ctx context.Context, changeRef string) ([]readmodel.Commit, error)
 	Diff(ctx context.Context, changeRef, path string) (readmodel.Diff, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
+	// DiffSpaces is what changed in spaces only in a diff read (diff_space.go).
+	DiffSpaces(ctx context.Context, viewer actor.Actor, in app.DiffSpacesInput) (readmodel.DiffSpaces, error)
+	// FileSeen are the files of the change marked seen (file_seen.go).
+	FileSeen(ctx context.Context, viewer actor.Actor, changeRef string) (map[[32]byte][32]byte, error)
 	// StackMarks are the marks of one file of a layer's diff (diff_stack.go).
 	StackMarks(ctx context.Context, viewer actor.Actor, in app.StackMarksInput) (readmodel.StackMarks, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
@@ -139,6 +148,8 @@ type Reads interface {
 	BaseChoices(ctx context.Context, viewer actor.Actor, changeRef string, sizes bool) (readmodel.BaseChoices, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	// FileText is the whole of one file of a diff, for its code's colours (diff_color.go).
+	FileText(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.FileText, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
@@ -169,7 +180,8 @@ type Reads interface {
 // the outbox's retry and discard.
 type PRPublisher interface {
 	Prepare(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.PublishPreview, error)
-	Approve(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error)
+	// ApproveLayers approves the layers of a stack published together (publish_stack.go).
+	ApproveLayers(ctx context.Context, by actor.Actor, in app.ApproveInput) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
 	Retry(ctx context.Context, by actor.Actor, changeRef string) error
 	Discard(ctx context.Context, by actor.Actor, changeRef string) error
@@ -179,37 +191,12 @@ type PRPublisher interface {
 	FixDiff(ctx context.Context, changeRef string) (readmodel.Diff, error)
 }
 
-// ReviewSender is the review's confirmation screen (review_send.go).
-type ReviewSender interface {
-	PrepareReview(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.ReviewPreview, error)
-	ApproveReview(ctx context.Context, by actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error)
-}
-
-// Responder is the replies' confirmation screen (respond.go).
-type Responder interface {
-	PrepareRespond(ctx context.Context, by actor.Actor, changeRef string, again bool) (readmodel.RespondPreview, error)
-	ApproveRespond(ctx context.Context, by actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error)
-}
-
 // Merger is the merge's confirmation screen (merge.go).
 type Merger interface {
 	PrepareMerge(ctx context.Context, by actor.Actor, changeRef string) (readmodel.MergePreview, error)
 	ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error)
 	// FollowMerges waits for the merges of a GitHub stack that GitHub is at (merge_stack.go).
 	FollowMerges(ctx context.Context) (readmodel.SendResult, error)
-}
-
-// Rewriter is the screen of rewriting a published pull request's title and body (edit.go,
-// openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.2).
-type Rewriter interface {
-	PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error)
-	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)
-}
-
-// GroupApprover approves an agent's group of approvals at once (group.go, #213,
-// openspec/changes/archive/2026-12-19-approval-groups design-approve.md 2.1).
-type GroupApprover interface {
-	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []readmodel.Screen) ([]outbox.Op, error)
 }
 
 // BaseAligner is the screen of taking the base GitHub changed as the change's
@@ -223,30 +210,36 @@ type BaseAligner interface {
 type Publisher interface {
 	PRPublisher
 	BaseAligner
-	ReviewSender
-	Responder
 	Merger
-	Rewriter
-	GroupApprover
 	ArtifactPutter
+	SendLister
 }
 
-// ArtifactPutter puts the proposals of artifacts on GitHub (artifact_confirm.go, #387,
-// openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 4〜7 章), one at a time by its name.
+// SendLister is the screen of everything one's own pull request sends (send.go, #419,
+// openspec/changes/archive/2026-12-26-send-all design.md 2・3 章): the list, what one y approves of it, and how
+// that stands.
+type SendLister interface {
+	// SendTogether is the list of the change, and of those an agent asked for together with
+	// it (group: that request, "" for the newest that waits).
+	SendTogether(ctx context.Context, by actor.Actor, changeRef, group string) (readmodel.SendTogether, error)
+	ApproveAll(ctx context.Context, by actor.Actor, sel app.SendSelection) ([]outbox.Op, error)
+	SendProgress(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendProgress, error)
+	StopSending(ctx context.Context, by actor.Actor, changeRef, op string) (int, error)
+	// PushDiff is the diff of what the push sends, from and to as the list has them.
+	PushDiff(ctx context.Context, by actor.Actor, changeRef, from, to string) (readmodel.Diff, error)
+}
+
+// ArtifactPutter sends an approved artifact again, or throws its proposal away
+// (artifact_draft.go, #387, openspec/changes/archive/2026-12-25-pr-artifacts design-write.md 7 章), by its
+// name. Its approval is SendLister's.
 type ArtifactPutter interface {
-	PrepareArtifact(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.ArtifactPreview, error)
-	ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error)
 	RetryArtifact(ctx context.Context, by actor.Actor, changeRef, name string) error
 	DiscardArtifact(ctx context.Context, by actor.Actor, in app.ArtifactDrop) error
 }
 
-// Groups is Options.Groups (*app.Groups): an agent's groups of approvals as the user's
-// screens read them and change them (group.go, group_band.go; design-ui.md 1.2・1.4).
+// Groups is Options.Groups (*app.Groups): what an agent asked to approve together, thrown
+// away (send_together.go). It is approved with SendLister.
 type Groups interface {
-	Screen(ctx context.Context, id string) (readmodel.GroupScreen, error)
-	ScreenGroup(ctx context.Context, changeRef, kind string) (*readmodel.ApprovalScreenGroup, error)
-	Exclude(ctx context.Context, by actor.Actor, id string, rev, n int) error
-	Restore(ctx context.Context, by actor.Actor, id string, rev, n int) error
 	Discard(ctx context.Context, by actor.Actor, id string, rev int) error
 }
 
@@ -254,9 +247,17 @@ type Groups interface {
 type PRSyncer interface {
 	SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt app.SyncOptions) (readmodel.SyncResult, error)
 	HeadRelation(ctx context.Context, changeRef string) (app.HeadRelation, error)
-	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkCandidate, error)
+	FindLink(ctx context.Context, by actor.Actor, changeRef string) (app.LinkChoices, error)
 	LinkPR(ctx context.Context, by actor.Actor, cand app.LinkCandidate) (readmodel.SyncResult, error)
+	AutoLink(ctx context.Context, by actor.Actor, changeRef string, force bool) (app.AutoLinkResult, error)
+	AutoLinkedPR(ctx context.Context, by actor.Actor, changeRef string) (app.LinkedPRScreen, error)
+	UnlinkPR(ctx context.Context, by actor.Actor, scr app.LinkedPRScreen) error
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
+	// AutoFollow aligns the bases of the changes with no one asked (auto_follow.go).
+	AutoFollow(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.AutoFollowed, error)
+	// FollowHeads brings the branches of the changes the user touched to GitHub's heads
+	// (follow_head.go).
+	FollowHeads(ctx context.Context, by actor.Actor, changeIDs []string) ([]app.HeadFollowed, error)
 }
 
 // PRStarter starts a review from a pull request on GitHub (github.go).

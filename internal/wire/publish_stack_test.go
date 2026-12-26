@@ -66,7 +66,7 @@ func (f *layersFixture) approveLayers(t *testing.T, n int, edit func(*readmodel.
 	if edit != nil {
 		edit(&pv)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 }
@@ -143,10 +143,10 @@ func TestPublishLayersRoundTrip(t *testing.T) {
 	if s.Layers[0].BaseRef != "origin/main" || s.Layers[1].BaseRef != "feat/x" || s.Layers[1].BaseOID != f.repo.OID("feat/x") || pv.HeadOID != f.repo.OID("feat/y") {
 		t.Errorf("bases = %+v", s.Layers)
 	}
-	if _, err := f.s.Publish.Approve(ctx, agent, app.ApproveInputOf(pv)); !errors.Is(err, actor.ErrUserOnly) {
+	if _, err := f.s.approvePublish(ctx, agent, app.ApproveInputOf(pv)); !errors.Is(err, actor.ErrUserOnly) {
 		t.Fatalf("an agent approved: %v", err)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= 2; n++ {
@@ -336,14 +336,14 @@ func TestPublishLayersChanged(t *testing.T) {
 				in.Layers[i].Again = true
 			}
 			in.Again = true
-			if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+			if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 				t.Errorf("the old screen approved: %v", err)
 			}
 			again := f.screenOf(t, 2, true)
 			if again.Stack == nil || !again.Stack.Stack {
 				t.Fatalf("again = %+v", again.Stack)
 			}
-			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(again)); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(again)); err != nil {
 				t.Fatal(err)
 			}
 			if res := f.send(t); res.Stopped != "" || len(res.Published) != 2 {
@@ -462,7 +462,7 @@ func TestPublishLayersOverMine(t *testing.T) {
 		// Asked for all the same, it is not approved.
 		pv := f.screenOf(t, 3, false)
 		pv.Stack.CanStack, pv.Stack.Stack = true, true
-		if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err == nil {
+		if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err == nil {
 			t.Error("a stack over another person's was approved")
 		}
 		f.approveLayers(t, 3, nil)
@@ -520,7 +520,7 @@ func TestPublishLayersForgedScreen(t *testing.T) {
 	} {
 		in := app.ApproveInputOf(pv)
 		edit(&in)
-		if _, err := f.s.Publish.Approve(ctx, user, in); err == nil {
+		if _, err := f.s.approvePublish(ctx, user, in); err == nil {
 			t.Errorf("%s: approved", name)
 		}
 	}

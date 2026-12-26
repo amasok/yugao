@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on ApproveAll (#419, openspec/changes/send-all design-approve.md 2・3・6 章).
+// Attacks on ApproveAll (#419, openspec/changes/archive/2026-12-26-send-all design-approve.md 2・3・6 章).
 
 // allSeenThree is allThree with everything of it seen.
 func allSeenThree(t *testing.T) (*sendFix, string, review.SendItemName) {

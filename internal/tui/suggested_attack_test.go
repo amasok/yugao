@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -54,16 +55,18 @@ func TestSuggestedTabHostileSizesAttack(t *testing.T) {
 	}
 }
 
-// The screen to send, the same: any size, the reason's lines never past it.
+// What to send, the same: any size, the reason's lines never past it.
 func TestSuggestedSendHostileSizesAttack(t *testing.T) {
 	t.Parallel()
 	for name, why := range sugHostile {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			pv := sugPV()
-			pv.Lines[1].Suggested.Reason = termsafe.TextOf(why)
-			m, _, _ := sugSendModel(t, i18n.En, 120, 40, pv)
-			reviewSendOf(m).sel = 1
+			m, _, _ := sceneOpened(t, 120, 40, i18n.En, theirsScene, func(f *fakeSend) {
+				seenAll(f)
+				s := &readmodel.WithdrawSuggestion{ID: "rep_c", ThreadID: "th_c", Version: 1, Reason: termsafe.TextOf(why), SuggestedBy: termsafe.TextOf(string(agent)), Request: "req_1"}
+				f.list.Rows[3].Suggested, f.list.Review.Lines[2].Suggested = s, s
+			})
+			onSendRow(t, m, "thread:th_c")
 			for _, w := range []int{40, 79, 80, 120, 220} {
 				for _, h := range []int{8, 12, 16, 24, 40} {
 					m.width, m.height = w, h
@@ -110,51 +113,26 @@ func TestSuggestedKeysRepeatedAttack(t *testing.T) {
 	}
 }
 
-// While w runs on the screen to send, neither w nor y starts another, and a failure of the
-// store leaves the screen to be used again with nothing approved.
+// While w runs on what to send, neither w nor y starts another.
 func TestSuggestedSendWhileWithdrawingAttack(t *testing.T) {
 	t.Parallel()
-	m, p, clk := sugSendModel(t, i18n.Ja, 120, 40, sugPV())
+	m, _, f, clock := sceneAt(t, 120, 40, i18n.Ja, theirsScene, func(f *fakeSend) {
+		seenAll(f)
+		s := &readmodel.WithdrawSuggestion{ID: "rep_c", ThreadID: "th_c", Version: 1, Reason: "x", SuggestedBy: termsafe.TextOf(string(agent)), Request: "req_1"}
+		f.list.Rows[3].Suggested, f.list.Review.Lines[2].Suggested = s, s
+	})
+	w := &sceneWrites{Threads: m.opt.Review, f: f}
+	m.opt.Review = w
+	typ(m, "S")
+	clock.add(2 * time.Second)
 	_, cmd := m.Update(keyMsg("w"))
 	mpress(m, "w", "y", "w", "y")
-	if len(p.seen) != 0 || len(p.got) != 0 || m.confirm != nil {
-		t.Fatalf("while withdrawing: took %d, approved %d, asked %v", len(p.seen), len(p.got), m.confirm != nil)
+	if len(w.seen) != 0 || len(f.called("approve")) != 0 || m.confirm != nil {
+		t.Fatalf("while withdrawing: took %d, approved %v, asked %v", len(w.seen), f.called("approve"), m.confirm != nil)
 	}
 	mrun(m, cmd)
-	if len(p.seen) != 1 {
-		t.Errorf("took %d", len(p.seen))
-	}
-
-	m, p, clk = sugSendModel(t, i18n.Ja, 120, 40, sugPV())
-	p.take = fmt.Errorf("disk full")
-	mpress(m, "w")
-	if reviewSendOf(m) == nil || !strings.Contains(wdScreen(t, m), "disk full") {
-		t.Fatalf("after a failure: %q", m.status)
-	}
-	clk.add(remoteWaitY)
-	mpress(m, "y")
-	if m.confirm == nil || len(p.got) != 0 {
-		t.Errorf("asked %v, approved %d (%q)", m.confirm != nil, len(p.got), m.status)
-	}
-}
-
-// The count asked is of the drafts that go: one left out or not sendable is not counted, and
-// a second y is not taken for the answer of a screen with more suggested.
-func TestSuggestedSendAskCountAttack(t *testing.T) {
-	t.Parallel()
-	pv := sugPV()
-	s := sugDraft("r1", "t1", "mine", "もう 1 件", canvasNow)
-	pv.Lines[0].Suggested = &s
-	m, _, _ := sugSendModel(t, i18n.Ja, 120, 40, pv)
-	mpress(m, "y")
-	if m.confirm == nil || !strings.Contains(m.confirm.text, "2 件も送ります") {
-		t.Fatalf("asked: %+v", m.confirm)
-	}
-	mpress(m, "n")
-	reviewSendOf(m).sel = 1
-	mpress(m, "space", "y")
-	if m.confirm == nil || !strings.Contains(m.confirm.text, "1 件も送ります") {
-		t.Errorf("one left out: %+v", m.confirm)
+	if len(w.seen) != 1 {
+		t.Errorf("took %d", len(w.seen))
 	}
 }
 

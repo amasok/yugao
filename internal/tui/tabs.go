@@ -173,8 +173,31 @@ func (t *tabsView) key(m *Model, s string) tea.Cmd {
 		// The change's pull request copied, on every tab (copyref.go). The confirmations
 		// and the input took y before the screen's keys (Model.key).
 		return m.copyKey(s == "Y")
+	case "S", "M":
+		if cmd, ok := m.sendKey(s, t.sendRow(m)); ok {
+			return cmd
+		}
 	}
 	return t.inner().key(m, s)
+}
+
+// sendRow is the row of what to send S opens on: the thread under the cursor ("": none).
+func (t *tabsView) sendRow(m *Model) string {
+	id := ""
+	switch t.cur {
+	case tabComments:
+		if th := t.com.selected(m); th != nil {
+			id = th.ID
+		}
+	case tabDiff:
+		if d := t.diff; d.fromSend == nil && d.cursor >= 0 && d.cursor < len(d.rows) && d.rows[d.cursor].inThread() {
+			id = d.rows[d.cursor].thread
+		}
+	}
+	if id == "" {
+		return ""
+	}
+	return sendThreadKey + id
 }
 
 // switchTo shows tab k: a grey one is not gone to. The diff is read when its tab opens (as
@@ -241,6 +264,49 @@ func (m *Model) tabCounts() [tabCount]int {
 // short headings.
 func (t *tabsView) bar(m *Model, w int) []string {
 	wide := w >= navWide
+	hints := []string{tTabsHintTiny.In(m.lang)}
+	if wide {
+		hint := tTabsHint.In(m.lang)
+		hints = []string{hint}
+		if s := m.seenHead; s.change == m.changeID && s.oid != "" && m.ov != nil && s.oid != m.ov.HeadOID {
+			// The head the user saw last, when it has moved since (design-review.md 3.3).
+			hints = []string{tSeenBefore.F(m.lang, shortOID(s.oid)) + "  " + hint, hint}
+		}
+	}
+	left, right := t.pills(m, wide), stDim.Render(hints[0])
+	if labels, warn := m.toSendLabels(); len(labels) > 0 {
+		// How much there is to send, the room for it made in this order: no hint, the short
+		// headings, the short number (openspec/changes/archive/2026-12-26-send-all design-entry.md 2 章).
+		short := t.pills(m, false)
+		type try struct{ left, n, hint string }
+		var tries []try
+		for _, h := range hints {
+			tries = append(tries, try{left, labels[0], "  " + h})
+		}
+		tries = append(tries, try{left, labels[0], ""})
+		for _, n := range labels {
+			tries = append(tries, try{short, n, ""})
+		}
+		for i, x := range tries {
+			if cellWidth(x.left)+2+cellWidth(x.n)+cellWidth(x.hint) > w-1 && i < len(tries)-1 {
+				continue
+			}
+			left, right = x.left, x.n+stDim.Render(x.hint)
+			if warn {
+				right = stWarn.Render(x.n) + stDim.Render(x.hint)
+			}
+			break
+		}
+	}
+	out := []string{spread(left, right, w-1)}
+	if pos := m.stackPosLine(w); pos != "" {
+		out = append(out, pos)
+	}
+	return append(out, rule("", w-1))
+}
+
+// pills are the tabs, each a pill; wide: with their whole headings.
+func (t *tabsView) pills(m *Model, wide bool) string {
 	counts := m.tabCounts()
 	var parts []string
 	for k := range tabCount {
@@ -271,18 +337,5 @@ func (t *tabsView) bar(m *Model, w int) []string {
 	if wide {
 		sep = " "
 	}
-	left := strings.Join(parts, sep)
-	hint := tTabsHintTiny.In(m.lang)
-	if wide {
-		hint = tTabsHint.In(m.lang)
-		if s := m.seenHead; s.change == m.changeID && s.oid != "" && m.ov != nil && s.oid != m.ov.HeadOID {
-			// The head the user saw last, when it has moved since (design-review.md 3.3).
-			hint = tSeenBefore.F(m.lang, shortOID(s.oid)) + "  " + hint
-		}
-	}
-	out := []string{spread(left, stDim.Render(hint), w-1)}
-	if pos := m.stackPosLine(w); pos != "" {
-		out = append(out, pos)
-	}
-	return append(out, rule("", w-1))
+	return strings.Join(parts, sep)
 }

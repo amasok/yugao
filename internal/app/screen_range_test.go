@@ -29,10 +29,10 @@ import (
 // The ways a screen is approved.
 const (
 	inTUI        = "alone in the TUI"
-	inTUIGroup   = "in a group in the TUI"
+	inGroupPlain = "in a group" // what the browser's approval of one shares (approveGroupPlain)
 	inWeb        = "alone in the browser"
 	inWebGroup   = "in a group in the browser"
-	everyWay     = inTUI + ", " + inTUIGroup + ", " + inWeb + ", " + inWebGroup
+	everyWay     = inTUI + ", " + inGroupPlain + ", " + inWeb + ", " + inWebGroup
 	webTestScope = "octo/hello"
 )
 
@@ -118,17 +118,25 @@ func TestScreenRange(t *testing.T) {
 				t.Fatal(err)
 			}
 			// (WithGroups' store is its own: the group is written.)
-			try(inTUIGroup, func() error {
-				_, err := p.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{r.pv})
+			try(inGroupPlain, func() error {
+				_, err := p.approveGroupPlain(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{r.pv})
 				return err
 			})
 			try(inWebGroup, func() error {
 				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, out.GroupID, 0, []readmodel.Screen{r.pv}, key.proof(t, item))
 				return err
 			})
-			// While it waits in the group it is not approved alone.
-			if err := r.alone(ctx); !errors.Is(err, review.ErrInGroup) {
+			// While it waits in the group it is not approved alone, but for a merge, which the
+			// TUI's list of what to send has no row of; the browser refuses that one too.
+			want := review.ErrInGroup
+			if tc.kind == readmodel.ScreenMerge {
+				want = errTrial
+			}
+			if err := r.alone(ctx); !errors.Is(err, want) {
 				t.Errorf("alone while in a group: %v", err)
+			}
+			if _, err := p.ApproveVerified(ctx, actor.UserWeb, r.pv, key.proof(t, item)); !errors.Is(err, review.ErrInGroup) {
+				t.Errorf("alone in the browser while in a group: %v", err)
 			}
 			// The passkey's check of another kind of screen approves nothing.
 			other := item
@@ -198,7 +206,10 @@ func TestScreenRangeRefusesOthers(t *testing.T) {
 		for way, approve := range map[string]func() error{
 			"ApprovalDigests": func() error { _, err := p.ApprovalDigests(ctx, actor.UserWeb, pv); return err },
 			"ApproveVerified": func() error { _, err := p.ApproveVerified(ctx, actor.UserWeb, pv, proof); return err },
-			"ApproveGroup":    func() error { _, err := p.ApproveGroup(ctx, pubUser, "grp_1", 0, []readmodel.Screen{pv}); return err },
+			"ApproveAll": func() error {
+				_, err := p.ApproveAll(ctx, pubUser, SendSelection{Screens: []readmodel.Screen{pv}, GroupID: "grp_1"})
+				return err
+			},
 			"ApproveVerifiedGroup": func() error {
 				_, err := p.ApproveVerifiedGroup(ctx, actor.UserWeb, "grp_1", 0, []readmodel.Screen{pv}, proof)
 				return err
@@ -238,8 +249,14 @@ type anyCount struct{ WebCredentials }
 
 func (anyCount) RaiseSignCount([]byte, uint32) error { return nil }
 
-// proof is the check of a challenge of items, all of webTestScope.
+// proof is the check of a challenge of items, all of webTestScope and all given to the page.
 func (k *softKey) proof(t *testing.T, items ...ChallengeItem) *WebProof {
+	t.Helper()
+	return k.proofOf(t, WebSeen{webTestScope: items}, items...)
+}
+
+// proofOf is proof of a page that was given seen.
+func (k *softKey) proofOf(t *testing.T, seen WebSeen, items ...ChallengeItem) *WebProof {
 	t.Helper()
 	in, err := k.web.NewChallengeInput(map[string][]ChallengeItem{webTestScope: items})
 	if err != nil {
@@ -268,7 +285,7 @@ func (k *softKey) proof(t *testing.T, items ...ChallengeItem) *WebProof {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := k.web.NewWebProof(res, in)
+	proof, err := k.web.NewWebProof(res, in, seen)
 	if err != nil {
 		t.Fatal(err)
 	}

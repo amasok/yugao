@@ -125,7 +125,7 @@ var screenKinds = []screenKind{
 		put:       func(in *readmodel.ApprovalScreenIn, pv *readmodel.MergePreview) { in.Merge = pv },
 		picks:     applyMerge,
 		materials: mergeMaterials,
-		seen:      nil, // merged from its own screen (openspec/changes/send-all design-approve.md 3 章)
+		seen:      nil, // merged from its own screen (openspec/changes/archive/2026-12-26-send-all design-approve.md 3 章)
 	}),
 	kindOf(screenRow[readmodel.ReviewPreview]{
 		op: actor.OpApproveReview, group: true, web: true,

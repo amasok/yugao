@@ -3,36 +3,21 @@ package tui
 import (
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
-	"github.com/amasok/yugao/internal/tui/late"
 )
 
-// Sending the replies, the resolves and the review request of one's own pull request
-// (openspec/changes/archive/2026-12-04-review-response design.md 5.4): S on the overview
-// reads it (the sync it runs when it opens) into the screen to send (sendall.go,
-// openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.3), whose y approves what it shows (sendall.go's sendFlow).
+// The words of what was sent, and what is known of the diffs shown on the confirmation
+// screens (d).
 
-type (
-	respPrepMsg struct {
-		prepAsk
-		late.Reply[changeTicket, prepRead[readmodel.RespondPreview]]
-	}
-	respDiffMsg struct {
-		change string // the screen's it was asked for
-		late.Reply[diffOf, diffRead]
-	}
-	// diffRead is the diff d of a confirmation screen, read for its diffOf.
-	diffRead struct {
-		d   readmodel.Diff
-		err error
-	}
-)
+// diffRead is the diff d of a confirmation screen, read for its diffOf.
+type diffRead struct {
+	d   readmodel.Diff
+	err error
+}
 
 // diffOf is what the diff d shows on a confirmation screen is of: the change, and the
 // commits it goes from and to.
@@ -50,89 +35,6 @@ func (of diffOf) refused(d readmodel.Diff, err error) string {
 	return termsafe.ErrorText(err).String()
 }
 
-// sendTarget is the change whose screen to send is about to be read: the open one, or that
-// of the screen on show, gone back to before its overview is read ("": none).
-func (m *Model) sendTarget() string {
-	if m.ov != nil {
-		return m.ov.ID
-	}
-	if ss, ok := topAs[*sendAllView](m); ok {
-		return ss.changeID()
-	}
-	return ""
-}
-
-// prepareRespond opens (or reads again) the screen to send of the open change.
-func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
-	id, p := m.sendTarget(), m.opt.Publish
-	if p == nil || id == "" {
-		return nil
-	}
-	reread := m.sendRereads(note)
-	m.setStatus(tPullingGitHub.In(m.lang))
-	ask := prepAsk{id: id, note: note, reread: reread, at: askedFor[*sendAllView](m)}
-	return func() tea.Msg {
-		pv, err := p.PrepareRespond(m.ctx, me, id, again)
-		return respPrepMsg{prepAsk: ask, Reply: late.Of(ask.ticket(), prepRead[readmodel.RespondPreview]{pv, err})}
-	}
-}
-
-// sendRereads reports whether the screen to send about to be read is the one open (on show,
-// or read again for note), which then waits for it; else one is opened anew, over another
-// change's or the group's screen say.
-func (m *Model) sendRereads(note string) bool {
-	ss := viewOf[*sendAllView](m)
-	if ss == nil || m.top() != view(ss) && note == "" {
-		return false
-	}
-	ss.loading = true
-	ss.reads++
-	return true
-}
-
-func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
-	got, ok := msg.Take(m.sendSlot(msg.prepAsk))
-	if !ok {
-		return m.sendNotTaken(msg.prepAsk)
-	}
-	pv := got.pv
-	// The mode chosen with p holds while the screen is open, also when it is made again
-	// (e, a change seen at the approval) (design-pending.md 1 章).
-	if old := m.sendShown(msg.id); old != nil && old.resp != nil && old.resp.SendMode != "" {
-		pv.SendMode = old.resp.SendMode
-	}
-	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.prepAsk, &sendAllView{resp: &pv}, got.err)
-}
-
-// diffOf is what the diff of one's own pull request's screen (d) is of.
-func (ss *sendAllView) diffOf() diffOf {
-	pv := ss.resp
-	switch {
-	case pv == nil:
-		return diffOf{}
-	case pv.Fix != nil:
-		return diffOf{pv.ChangeID, pv.Fix.HeadOID, pv.Fix.OID}
-	}
-	return diffOf{pv.ChangeID, pv.UnreviewedOf, pv.LocalOID}
-}
-
-// gotRespDiff shows the diff read on the screen it was asked for; another change's, or the
-// same change's of other commits, does not take it.
-func (m *Model) gotRespDiff(msg respDiffMsg) {
-	ss := m.sendShown(msg.change)
-	if ss == nil {
-		return
-	}
-	got, ok := msg.Take(late.At(ss.diffOf()))
-	if !ok {
-		return
-	}
-	if ss.diffErr = ss.diffOf().refused(got.d, got.err); ss.diffErr == "" {
-		ss.diff = &got.d
-	}
-}
-
 func check(on bool) string {
 	if on {
 		return "[✓]"
@@ -140,14 +42,15 @@ func check(on bool) string {
 	return "[ ]"
 }
 
-// hasConversation reports whether the screen has the conversation's reply.
-func hasConversation(pv readmodel.RespondPreview) bool {
-	for _, r := range pv.Replies {
-		if r.Kind == string(outbox.KindComment) {
-			return true
-		}
+// eventText is the kind of a review in words.
+func eventText(l i18n.Lang, e string) string {
+	switch e {
+	case readmodel.ReviewApprove:
+		return tEventApprove.In(l)
+	case readmodel.ReviewRequestChanges:
+		return tEventRequest.In(l)
 	}
-	return false
+	return tEventComment.In(l)
 }
 
 // reviewParts are the words of what a review sent: its event and how many of each, none for

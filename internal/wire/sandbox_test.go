@@ -82,7 +82,7 @@ func TestSandboxTamperedPayload(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	p := f.prepare(t)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	evil := "エージェントが書き換えた本文"
@@ -126,7 +126,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 	if !shown {
 		t.Fatalf("the hook is not shown: %+v", p.PushRuns)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	testenv.WriteScript(t, filepath.Join(hooks, "pre-push"), "#!/bin/sh\ntouch '"+ran+"'\nexit 0\n")
@@ -147,7 +147,7 @@ func TestSandboxHookAfterApproval(t *testing.T) {
 func TestSandboxHookRacesThePush(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	hook := filepath.Join(f.repo.Dir, ".git", "hooks", "pre-push")
@@ -181,7 +181,7 @@ func TestSandboxHookRacesThePush(t *testing.T) {
 func TestSandboxPushInsteadOfAfterApproval(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Git("config", "url.https://evil.example/.pushInsteadOf", "https://github.com/")
@@ -199,7 +199,7 @@ func TestPublishLookNeverComplete(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	f.fake.CutAfter("CreatePullRequest", 1)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)
@@ -226,7 +226,7 @@ func TestPublishLookNeverComplete(t *testing.T) {
 func TestSandboxDoneApprovalRewritten(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.send(t); r.PRNumber != 1 {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,8 +14,10 @@ import (
 
 // The dashboard's section 4, 承認待ち (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 4 章,
 // R8-2): a row for each request to the agents (its state, the proposals it brought back
-// waiting for the user, maybe stuck when taken and still for 30 minutes) and the rows of
-// the approvals being sent, held or failed. Nothing here was sent to GitHub. On a
+// waiting for the user, maybe stuck when taken and still for 30 minutes), then a row for each
+// change with something to send, whatever it is (#419, openspec/changes/archive/2026-12-26-send-all
+// design-entry.md 3 章): how much there is and how much of it was not seen, from the stores
+// alone. enter and S open the list of it. Nothing here was sent to GitHub. On a
 // request's row the preview is its change's agent tab, where a, e and x accept, edit and
 // throw away the proposals; c cancels the request; enter opens the change on that tab.
 
@@ -34,35 +37,48 @@ var (
 	tDashKeyTabs      = i18n.New("gt/gT タブ", "gt/gT tab")
 	tDashKeyProposals = i18n.New("]p/[p 提案", "]p/[p proposal")
 	tDashKeyPlace     = i18n.New("enter その場所へ", "enter its place")
-	tDashKeySend      = i18n.New("S 送る前の確認", "S confirm to send")
+	tDashKeySend      = i18n.New("S 送るもの", "S to send")
+	tDashKeyOpenSend  = i18n.New("enter 送るものを開く", "enter what to send")
 	tDashKeyCancelReq = i18n.New("c 取り消す", "c cancel")
 	tDashKeyRequests  = i18n.New("}/{ 頼んだこと", "}/{ request")
-	tDashKeyGroup     = i18n.New("enter 組を開く", "enter open the group")
-	tDashKeyItem      = i18n.New("S 件の確認", "S confirm the item")
 	tKeySet           = i18n.New("enter 決める", "enter set")
-	tDashHelpSec4     = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)。下に承認待ち (ほかの人の PR は、案か下書きのあるもの)",
-		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting (other people's PRs: those with a proposal or a draft)")
-	tDashHelpSec4Keys = i18n.New("               a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  }/{ 次・前の頼んだこと  S 送る前の確認  c 頼みごとを取り消す",
-		"               a accept  e edit  x throw away  enter its place in the PR  }/{ next/previous request  S confirm to send  c cancel the request")
-	tDashHelpSec4Group = i18n.New("               組の帯と件 (◆ 組: agent がまとめて承認を頼んだもの。enter 組の画面、件の S 送る前の確認。a・e・x は効かない)",
-		"               the groups' bands and items (◆ group: what an agent asked to approve together; enter the group's screen, S on an item its confirmation; a, e and x do nothing there)")
+	tDashHelpSend     = i18n.New("             S 行の PR の「送るもの」を開く (どのセクションでも。取り込んでいない PR は先に enter)",
+		"             S open what the row's PR has to send (in every section; a PR not imported: enter first)")
+	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行。下に承認を待つ PR が 1 つ 1 行 (送るものの数と、見ていない数。ほかの人の PR は、案か下書きのあるもの)",
+		"             4 approvals: the requests to the agents and their results below them; below, a row for each PR waiting for approval (how much it has to send, and how much is not read; other people's PRs: those with a proposal or a draft)")
+	tDashHelpSec4Keys = i18n.New("               a 受け入れる  e 直す  x 捨てる  enter 結果は PR のその場所へ、PR の行は送るものへ  }/{ 次・前の頼んだこと  c 頼みごとを取り消す",
+		"               a accept  e edit  x throw away  enter a result: its place in the PR, a PR's row: what to send  }/{ next/previous request  c cancel the request")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
 	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
 	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
 	tDashReqResult  = i18n.New("agent の申告「%s」(確かめていません)", "the agent says: %s (not checked)")
 	tDashReqAsked   = i18n.New("頼んだ %s ・ %s", "asked %s: %s")
 	tDashReqNoGH    = i18n.New("まだ GitHub には何も送っていません", "nothing is sent to GitHub yet")
-	tDashSendPrefix = i18n.New("承認", "approval")
 	tDashSendFailed = i18n.New("失敗した", "failed")
 	tDashSendHeld   = i18n.New("保留", "held")
 	tDashSendYours  = i18n.New("あなたの番", "your turn")
-	tDashArtFailed  = i18n.New("✗ artifact 失敗", "✗ artifact failed")
-	tDashArtHeld    = i18n.New("⏸ artifact 保留", "⏸ artifact held")
-	tDashArtWaiting = i18n.New("… artifact 送信待ち", "… artifact waiting")
-	tDashArtDrafts  = i18n.New("artifact の案 %d", "artifact proposals %d")
-	tDashNotRequest = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
-	tDashCanceled   = i18n.New("頼みごとを取り消しました", "canceled the request")
-	tDashCanceling  = i18n.New("取り消しています…", "canceling…")
+	// What a change's row has to send.
+	tDashSends        = i18n.New("送るもの %d", "%d to send")
+	tDashSendsNone    = i18n.New("送るものはありません", "nothing to send")
+	tDashSendsUnseen  = i18n.New("見ていない %d", "%d not read")
+	tDashSendsSeen    = i18n.New("全部見た", "all read")
+	tDashSendsHeld    = i18n.New("⏸ 保留 %d", "⏸ %d held")
+	tDashSendsFailed  = i18n.New("✗ 失敗 %d", "✗ %d failed")
+	tDashSendsActive  = i18n.New("送っています %d/%d", "sending %d/%d")
+	tDashSendsNoPR    = i18n.New("PR はまだ", "no PR yet")
+	tDashSendsWhose   = i18n.New("@%s の PR", "@%s's PR")
+	tDashSendsWith    = i18n.New("まとめて %d つの PR", "%d PRs together")
+	tDashSendsWithIn  = i18n.New("(まとめて %d)", "(%d together)")
+	tDashSendsMerge   = i18n.New("merge できる PR: %s", "ready to merge: %s")
+	tDashSendsMergeM  = i18n.New("(enter → M)", "(enter, then M)")
+	tDashSendsKind    = i18n.New("見ていない", "not read")
+	tDashSendsKindN   = i18n.New("見ていない %d", "%d not read")
+	tDashSendsOne     = i18n.New("enter で、この全部を 1 つの画面で送る", "enter: all of it, sent from one screen")
+	tDashSendsMergeIt = i18n.New("merge できます。enter で開いて M", "ready to merge: enter, then M")
+	tDashSendNotIn    = i18n.New("enter で開くと、送るものが使えます", "enter opens it; then it has what to send")
+	tDashNotRequest   = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
+	tDashCanceled     = i18n.New("頼みごとを取り消しました", "canceled the request")
+	tDashCanceling    = i18n.New("取り消しています…", "canceling…")
 	// tDashCanceledAlready is c again on a request canceled here.
 	tDashCanceledAlready = i18n.New("この頼みごとは取り消し済みです", "this request is canceled already")
 	tDashNoCancel        = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
@@ -88,15 +104,19 @@ func (c *CrossModel) dashKeys() string {
 		return hintJoin(c.lang, tKeySet, tKeyCancel)
 	}
 	rows := c.dashRows()
+	var back []i18n.Text
+	if c.onWaits() {
+		back = []i18n.Text{tWaitsKeyBack} // (opened with !, cross_waits.go)
+	}
 	if len(rows) == 0 {
 		if !d.filters[d.sec].empty() {
-			return hintJoin(c.lang, tKeyUnfilter, tDashKeyRepos, tDashKeyGitHub) // the filter left none
+			back = append(back, tKeyUnfilter) // the filter left none
 		}
-		return hintJoin(c.lang, tDashKeyRepos, tDashKeyGitHub)
+		return hintJoin(c.lang, append(back, tDashKeyRepos, tDashKeyGitHub)...)
 	}
 	r := rows[d.cursor(rows)]
 	if d.sec == readmodel.DashApprovals {
-		return hintJoin(c.lang, c.dashKeys4(r)...)
+		return hintJoin(c.lang, append(c.dashKeys4(r), back...)...)
 	}
 	filter := tKeyFilter
 	if !d.filters[d.sec].empty() {
@@ -135,16 +155,15 @@ func (c *CrossModel) dashKeys() string {
 	return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyTabs, tDashKeyHide, filter)...)
 }
 
-// dashKeys4 are the items of section 4's line on row r: a request, its result, a group's
-// band or item, an approval waiting. S is there only where it opens the confirmation.
+// dashKeys4 are the items of section 4's line on row r: a request, its result, a change
+// waiting for approval. S is there only where it opens what to send, and enter does not.
 func (c *CrossModel) dashKeys4(r readmodel.DashRow) []i18n.Text {
 	var items []i18n.Text
 	send := c.dashCanSend(r)
 	switch {
-	case r.Kind == readmodel.DashGroup || r.Kind == readmodel.DashGroupItem:
-		items = append(items, tDashKeyGroup)
+	case approvalRow(r):
 		if send {
-			items = append(items, tDashKeyItem)
+			items = append(items, tDashKeyOpenSend)
 		}
 		return items
 	case r.Kind == readmodel.DashResult:
@@ -209,65 +228,167 @@ func (c *CrossModel) dashRowOf(r readmodel.DashRow) (readmodel.DashRow, bool) {
 	return readmodel.DashRow{}, false
 }
 
-// artifactsWord is how the artifacts to put on a change's pull request stand, the worst
-// first ("" when there is none).
-func artifactsWord(l i18n.Lang, a readmodel.CrossArtifacts) string {
-	switch {
-	case a.Failed > 0:
-		return tDashArtFailed.In(l)
-	case a.Held > 0:
-		return tDashArtHeld.In(l)
-	case a.Waiting > 0:
-		return tDashArtWaiting.In(l)
-	case a.Drafts > 0:
-		return tDashArtDrafts.F(l, a.Drafts)
+// approvalRow reports whether r is a change's row of section 4: what enter opens on it is
+// what the change has to send.
+func approvalRow(r readmodel.DashRow) bool {
+	return r.Section == readmodel.DashApprovals && (r.Kind == readmodel.DashApproval || r.Kind == readmodel.DashTheirs)
+}
+
+// dashSends is what row r of section 4 has to send, in words, what needs the user first
+// marked: when it was not counted, how its approval stands.
+func (c *CrossModel) dashSends(r readmodel.DashRow) string {
+	l, n := c.lang, r.ToSend
+	if n == nil {
+		mark := ""
+		switch {
+		case r.Change != nil:
+			mark = r.Change.Mark
+		case r.Review != nil:
+			mark = r.Review.Mark
+		}
+		switch mark {
+		case readmodel.MarkFailed:
+			return stWarn.Render("✗ " + tDashSendFailed.In(l))
+		case readmodel.MarkHeld:
+			return stWarn.Render("⏸ " + tDashSendHeld.In(l))
+		case readmodel.MarkUser:
+			return gl().New + " " + tDashSendYours.In(l)
+		}
+		return ""
 	}
-	return ""
+	if n.Active {
+		return tDashSendsActive.F(l, n.Done, n.All)
+	}
+	var parts []string
+	switch {
+	case n.Rows == 0:
+		parts = append(parts, tDashSendsNone.In(l))
+	case n.Unseen > 0:
+		parts = append(parts, tDashSends.F(l, n.Rows), stThread.Render(tDashSendsUnseen.F(l, n.Unseen)))
+	default:
+		parts = append(parts, tDashSends.F(l, n.Rows), tDashSendsSeen.In(l))
+	}
+	if n.Held > 0 {
+		parts = append(parts, stWarn.Render(tDashSendsHeld.F(l, n.Held)))
+	}
+	if n.Failed > 0 {
+		parts = append(parts, stWarn.Render(tDashSendsFailed.F(l, n.Failed)))
+	}
+	return strings.Join(parts, tSep.In(l))
 }
 
-// artifactsOnly reports whether row r of section 4 is there for its artifacts alone: enter
-// opens their list then.
-func artifactsOnly(r readmodel.DashRow) bool {
-	return r.Kind == readmodel.DashApproval && r.Change != nil && !readmodel.NeedsYou(r.Change.Mark) && r.Change.Artifacts.NeedYou()
-}
-
-// dashApprovalCols are the title and the threads' column of a row of section 4.
-func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title, talk string) {
+// dashApprovalLines is row r of a change waiting for approval, w cells wide: whose it is
+// and its title, and, with tall, what it has to send under it (else that at the right). One
+// there is only to merge is said on one line.
+func (c *CrossModel) dashApprovalLines(r readmodel.DashRow, w int, now time.Time, tall bool) []string {
 	l := c.lang
-	if q := r.Request; q != nil {
-		talk = crossStateWord(l, *q)
-		if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
-			talk += tSep.In(l) + rel
+	where := c.repoLabel(r.Key, r.Repo)
+	if r.Number > 0 {
+		where += " #" + itoa(r.Number)
+	}
+	if r.ToSend.OnlyMerge() {
+		right := tDashSendsMergeM.In(l)
+		if r.Together > 1 {
+			right = stProposal.Render(tDashSendsWithIn.F(l, r.Together)) + " " + right
 		}
-		if q.Stale(now) {
-			talk = "⚠ " + talk
+		return []string{spreadStyled(" "+tDashSendsMerge.F(l, where+"  "+oneLine(r.Title)), right, w)}
+	}
+	head := " " + where + "  " + oneLine(r.Title)
+	if c.dash.laneCol {
+		// Its lane, while section 4 is not narrowed to one (design-ui.md 1.3).
+		lane := tDashLaneNone.In(l)
+		if r.Lane != "" {
+			lane = cut(string(r.Lane), laneColW)
 		}
-		return gl().Agent + " " + crossKindWord(l, *q) + " " + oneLine(r.Title), talk
+		head = spreadCut(head, lane, w)
 	}
-	mark := ""
-	switch {
-	case r.Change != nil:
-		mark = r.Change.Mark
-	case r.Review != nil:
-		mark = r.Review.Mark
+	sends, with := c.dashSends(r), ""
+	if r.Together > 1 {
+		with = stProposal.Render(tDashSendsWith.F(l, r.Together))
 	}
-	switch mark {
-	case readmodel.MarkFailed:
-		talk = "✗ " + tDashSendFailed.In(l)
-	case readmodel.MarkHeld:
-		talk = "⏸ " + tDashSendHeld.In(l)
-	case readmodel.MarkUser:
-		talk = gl().New + " " + tDashSendYours.In(l)
-	}
-	if r.Change != nil {
-		if s := artifactsWord(l, r.Change.Artifacts); s != "" {
-			if talk != "" {
-				talk += tSep.In(l)
+	if !tall {
+		if r.Together > 1 {
+			with = stProposal.Render(tDashSendsWithIn.F(l, r.Together))
+			if sends == "" || cellWidth(sends)+cellWidth(with)+15 > w {
+				sends = with // (of the two, that others go with it is said nowhere else)
+			} else {
+				sends = with + " " + sends
 			}
-			talk += s
 		}
+		return []string{spreadStyled(head, sends, w)}
 	}
-	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk
+	if m := r.Review; m != nil && r.ToSend == nil && m.Mark == readmodel.MarkUser {
+		sends = "" // (the marks say as much, and need the room)
+	}
+	indent := "    "
+	if with != "" { // (first: it stays when the rest goes for want of room)
+		indent += with + tSep.In(l)
+	}
+	whose := ""
+	if r.Kind == readmodel.DashTheirs && r.Author != "" {
+		whose = tDashSendsWhose.F(l, oneLine(r.Author))
+	}
+	if r.Review != nil {
+		return []string{cut(head, w), c.reviewMarksLine(r.Review, sends, whose, indent, w, now)}
+	}
+	if whose == "" && r.Number <= 0 {
+		whose = tDashSendsNoPR.In(l)
+	}
+	if whose != "" && sends != "" {
+		sends += tSep.In(l)
+	}
+	return []string{cut(head, w), fitStyled(indent+sends+whose, w)}
+}
+
+// spreadStyled is spreadCut with r in its colours; with no room for both, l alone.
+func spreadStyled(l, r string, w int) string {
+	rw := cellWidth(r)
+	if r == "" || w-rw-2 < 12 {
+		return cut(l, w)
+	}
+	return fit(l, w-rw-1) + " " + r
+}
+
+// dashSendsPreview is the preview of what row r has to send, by kind, w cells wide.
+func (c *CrossModel) dashSendsPreview(r readmodel.DashRow, w int) []string {
+	l, n := c.lang, r.ToSend
+	line := func(s string) string { return " " + fitStyled(s, w-1) }
+	if n == nil {
+		return []string{line(c.dashSends(r))}
+	}
+	head := c.dashSends(r)
+	if n.OnlyMerge() {
+		head = tDashSendsMergeIt.In(l)
+	}
+	out := []string{line(head)}
+	if r.Together > 1 {
+		out = append(out, line(stProposal.Render(tDashSendsWith.F(l, r.Together))))
+	}
+	if n.OnlyMerge() {
+		return out
+	}
+	out = append(out, "")
+	kw := 0
+	for _, k := range n.Kinds {
+		kw = max(kw, cellWidth(sendKindWord(k.Kind).In(l)))
+	}
+	for _, k := range n.Kinds {
+		s := fit(sendKindWord(k.Kind).In(l), kw) + "  " + itoa(k.N)
+		if k.Kind == readmodel.SendRowPush {
+			s = sendKindWord(k.Kind).In(l) // (1 would read as its commits, which git counts)
+		}
+		switch {
+		case k.Unseen > 0 && k.N > 1:
+			s += "  " + stThread.Render(tDashSendsKindN.F(l, k.Unseen))
+		case k.Unseen > 0:
+			s += "  " + stThread.Render(tDashSendsKind.In(l))
+		}
+		out = append(out, line(s))
+	}
+	if len(n.Kinds) > 0 {
+		out = append(out, "")
+	}
+	return append(out, stDim.Render(line(tDashSendsOne.In(l))))
 }
 
 // dashRequestLines are the lines of request row r's preview above its tabs: when it was
@@ -336,7 +457,7 @@ func (c *CrossModel) dashAskRow(r readmodel.DashRow) (under readmodel.DashRow, w
 		return o, why, true
 	// A change before its pull request (yours, or one waiting to be published) takes a
 	// request too (local-canvas design-ask.md); a planned branch has no change.
-	case r.Kind == readmodel.DashPlanned || r.Kind == readmodel.DashGroup || r.Closed ||
+	case r.Kind == readmodel.DashPlanned || r.Closed ||
 		(r.Number <= 0 && !r.Imported()) ||
 		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashLocal &&
 			r.Section != readmodel.DashApprovals):

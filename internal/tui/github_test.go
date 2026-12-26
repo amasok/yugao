@@ -22,12 +22,13 @@ func (f *pubFixture) syncOptions() Options {
 	return o
 }
 
-// publishOnScreen makes pull request #1 from the overview.
+// publishOnScreen makes pull request #1 from the overview, on the screen of its own: S's list
+// would read the pull request once it is made, before the test says what is on it.
 func publishOnScreen(r *run) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.key("P")
+	r.pubScreen()
 	r.waitFor("@me として作る")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
@@ -144,21 +145,49 @@ func TestHeadBehindSaysF(t *testing.T) {
 func TestLinkOnScreen(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
+	f.register(t)
+	head := f.repo.OID("main") // (not the branch's commit here: it is not linked by itself)
+	pr := f.pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Title: "made in the browser"})
+	f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = head })
+	r := start(t, f.syncOptions())
+	r.waitFor("feat/x → main")
+	r.key("enter")
+	r.waitFor("PR #1 が見つかりましたが、手元と GitHub のコミットが違うのでつないでいません")
+	r.key("B")
+	r.waitFor("PR をつなぐ ─ octo/hello") // the repository it signs a link to (design.md 2.5)
+	r.waitFor("手元のほうが")
+	r.yAgain() // (it came after a reading: no y is taken for a second)
+	r.waitFor("取り込みました")
+	r.waitFor("GitHub ─ 取り込んだ")
+	if len(f.pulls.Creates()) != 0 {
+		t.Error("B made a pull request")
+	}
+}
+
+// A change whose branch's one pull request has the same base and commit is linked to it when
+// it is opened, no key pressed; B shows it, u takes it off, and P does not make a second one
+// (#419, openspec/changes/archive/2026-12-26-send-all design-link.md 2 章, 5 章).
+func TestAutoLinkOnScreen(t *testing.T) {
+	t.Parallel()
+	f := newPubFixture(t)
+	f.register(t)
 	head := f.repo.OID("feat/x")
 	pr := f.pulls.Add(fakegithub.PR{Head: "feat/x", Base: "main", Title: "made in the browser"})
 	f.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = head })
 	r := start(t, f.syncOptions())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("P PR を出す") // (B is in ?: the keys' line keeps six, openspec key-hints)
-	r.key("B")
-	r.waitFor("made in the browser")
-	r.waitFor("octo/hello の PR #1") // the repository it signs a link to (design.md 2.5)
-	r.yAgain()                      // (it came after a reading: no y is taken for a second)
-	r.waitFor("取り込みました")
+	r.waitFor("PR #1「made in the browser」とつなぎました")
 	r.waitFor("GitHub ─ 取り込んだ")
-	if len(f.pulls.Creates()) != 0 {
-		t.Error("L made a pull request")
+	r.key("B")
+	r.waitFor("つないでいる PR ─ #1")
+	r.key("u")
+	r.waitFor("PR #1 を外しました")
+	r.waitFor("PR の前")
+	r.key("P")
+	r.waitFor("この head の PR #1 がもうあります ・ B GitHub にある PR をこの変更につなぐ")
+	if n := len(f.pulls.Creates()); n != 0 {
+		t.Errorf("%d pull requests made", n)
 	}
 }
 

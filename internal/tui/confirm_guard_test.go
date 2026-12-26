@@ -38,16 +38,6 @@ func (p *guardPub) Prepare(ctx context.Context, by actor.Actor, id string, again
 	return p.lateApprovals.Prepare(ctx, by, id, again)
 }
 
-func (p *guardPub) PrepareRespond(ctx context.Context, by actor.Actor, id string, again bool) (readmodel.RespondPreview, error) {
-	p.reads++
-	return p.lateApprovals.PrepareRespond(ctx, by, id, again)
-}
-
-func (p *guardPub) PrepareReview(ctx context.Context, by actor.Actor, id string, again bool) (readmodel.ReviewPreview, error) {
-	p.reads++
-	return p.lateApprovals.PrepareReview(ctx, by, id, again)
-}
-
 // guardModel is a model with k's screen open.
 func guardModel(t *testing.T, k lateKind) (*Model, *guardPub) {
 	t.Helper()
@@ -86,30 +76,20 @@ func TestGuardPasteApprovesNothing(t *testing.T) {
 	})
 }
 
-// The group's screen, before its first y and once its second would approve.
-func TestGuardPasteApprovesNoGroup(t *testing.T) {
+// The list of what an agent asked for together: a paste is no y, no space and no X.
+func TestGuardPasteApprovesNothingTogether(t *testing.T) {
 	t.Parallel()
-	m, _, pub, clk := groupModel(t, "")
-	paste := func() {
-		t.Helper()
-		shown := screenOf(m)
-		for _, s := range pastes {
-			_, cmd := m.Update(tea.PasteMsg{Content: s})
-			mrun(m, cmd)
-		}
-		if len(pub.approved) != 0 || screenOf(m) != shown {
-			t.Fatalf("pasted: approved %d, the screen:\n%s", len(pub.approved), screenOf(m))
-		}
+	m, f, gs, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
+	shown := screenOf(m)
+	for _, s := range append(slices.Clone(pastes), " ", "X", "Xy") {
+		_, cmd := m.Update(tea.PasteMsg{Content: s})
+		mrun(m, cmd)
 	}
-	paste()
-	if len(pub.preps) != 0 {
-		t.Fatalf("pasted: prepared %v", pub.preps)
+	if len(f.approved) != 0 || len(gs.calls) != 0 || m.confirm != nil || screenOf(m) != shown {
+		t.Fatalf("pasted: approved %d, wrote %v, the screen:\n%s", len(f.approved), gs.calls, screenOf(m))
 	}
-	mpress(m, "y")
-	clk.add(groupWaitY)
-	paste()
-	if mpress(m, "y"); len(pub.approved) != 1 {
-		t.Errorf("the second y typed after it approved %d (%q)", len(pub.approved), m.status)
+	if typ(m, "y"); len(f.approved) != 1 {
+		t.Errorf("y typed after it approved %d (%q)", len(f.approved), m.status)
 	}
 }
 
@@ -142,34 +122,20 @@ func TestGuardBusy(t *testing.T) {
 	})
 }
 
-// The group's screen may be left meanwhile, but it approves once.
-func TestGuardBusyGroup(t *testing.T) {
+// While what an agent asked for together is approved, y and X do nothing more.
+func TestGuardBusyTogether(t *testing.T) {
 	t.Parallel()
-	m, gs, pub, clk := groupModel(t, "")
-	was := m.top()
-	busy := func(step string, keys ...string) {
-		t.Helper()
-		for _, s := range keys {
-			_, cmd := m.Update(keyMsg(s))
-			mrun(m, cmd)
-			clk.add(groupWaitY)
-			if len(pub.approved) != 0 || len(pub.preps) != 0 || len(gs.got()) != 0 || m.confirm != nil || m.top() != was {
-				t.Fatalf("%s, %s: approved %d, prepared %v, wrote %v, on %T", step, s, len(pub.approved), pub.preps, gs.got(), m.top())
-			}
+	m, f, gs, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
+	_, first := m.Update(keyMsg("y"))
+	for _, s := range []string{"y", "X", "space", "y"} {
+		_, cmd := m.Update(keyMsg(s))
+		mrun(m, cmd)
+		if len(f.approved) != 0 || len(gs.calls) != 0 || m.confirm != nil {
+			t.Fatalf("%s: approved %d, wrote %v, asked %v", s, len(f.approved), gs.calls, m.confirm != nil)
 		}
 	}
-	_, first := m.Update(keyMsg("y"))
-	busy("while the screens are made", "y", "x", "d", "enter", "y")
-	mrun(m, first)
-	if len(pub.preps) != 2 {
-		t.Fatalf("prepared %v", pub.preps)
-	}
-	pub.preps = nil
-	clk.add(groupWaitY)
-	_, second := m.Update(keyMsg("y"))
-	busy("while it approves", "y", "x", "d", "enter", "y")
-	if mrun(m, second); len(pub.approved) != 1 {
-		t.Errorf("approved %d, want 1", len(pub.approved))
+	if mrun(m, first); len(f.approved) != 1 {
+		t.Errorf("approved %d, want 1", len(f.approved))
 	}
 }
 
@@ -181,10 +147,6 @@ func TestGuardRereading(t *testing.T) {
 		reading := func(on bool) bool {
 			switch v := m.top().(type) {
 			case *pubView:
-				v.stale = on
-			case *sendAllView:
-				v.loading = on
-			case *editView:
 				v.stale = on
 			case *ffView:
 				v.reading = on
@@ -229,32 +191,6 @@ func TestGuardInflight(t *testing.T) {
 	})
 }
 
-// The screen that says why the rewrite does not open takes no y.
-func TestGuardEditBlocked(t *testing.T) {
-	t.Parallel()
-	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
-	for _, moved := range []bool{false, true} {
-		m, p := guardModel(t, k)
-		ev := m.top().(*editView)
-		ev.blocked = &app.EditBlockedError{Reasons: []string{"why"}, Moved: moved}
-		if yes(m); p.n != 0 || ev.busy || m.top() != view(ev) {
-			t.Errorf("moved %v: approved %d, busy %v", moved, p.n, ev.busy)
-		}
-	}
-}
-
-// A rewrite that changes nothing is not approved: there is nothing to send.
-func TestGuardEditUnchanged(t *testing.T) {
-	t.Parallel()
-	k := lateOf[*editView]("E", func(m *Model) tea.Cmd { return m.prepareEdit("") })
-	m, p := guardModel(t, k)
-	ev := m.top().(*editView)
-	ev.pv.Unchanged = true
-	if yes(m); p.n != 0 || ev.busy || !m.isErr {
-		t.Errorf("approved %d, busy %v, said %q", p.n, ev.busy, m.status)
-	}
-}
-
 var (
 	errGuardChanged = i18n.Message(i18n.Ja, app.ErrChanged)
 	errGuardOther   = errors.New("the disk is full")
@@ -277,24 +213,9 @@ var guardEnds = map[string]struct{ done, changed, other guardEnd }{
 		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
 		other:   guardEnd{said: "the disk is full", isErr: true},
 	},
-	"S mine": {
-		done:    guardEnd{said: "承認しました。送っています…", sent: 1},
-		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
-	"S theirs": {
-		done:    guardEnd{said: "承認しました。送っています…", sent: 1},
-		changed: guardEnd{open: true, again: true, said: errGuardChanged + "。新しい内容で出し直しました", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
 	"M": {
 		done:    guardEnd{said: "承認しました。merge しています…", sent: 1},
 		changed: guardEnd{said: errGuardChanged + "。M で開き直してください", isErr: true},
-		other:   guardEnd{said: "the disk is full", isErr: true},
-	},
-	"E": {
-		done:    guardEnd{said: "承認しました。題と本文を書き換えています…", sent: 1},
-		changed: guardEnd{said: errGuardChanged + "。E で開き直してください", isErr: true},
 		other:   guardEnd{said: "the disk is full", isErr: true},
 	},
 	"B": { // (it is linked at once: nothing goes in the outbox)
@@ -410,67 +331,32 @@ func TestGuardEndsLinkedNotSynced(t *testing.T) {
 	}
 }
 
-// The group's ends: sent when approved (also when a linked change's sync failed); refused,
-// the choices kept from its items' screens go, and it is read again without sending.
-func TestGuardEndsGroup(t *testing.T) {
+// What an agent asked for together: refused, nothing is sent, the screen stays and is read
+// again; approved, it is sent.
+func TestGuardEndsTogether(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		err   error
-		said  string
-		isErr bool
-		sent  int
-		picks int
+		err  error
+		sent int
 	}{
-		"done":       {nil, "組の 2 件を承認しました", false, 1, 0},
-		"not synced": {&app.LinkedSyncError{Err: errors.New("offline")}, "offline", true, 1, 0},
-		"changed":    {review.ErrGroupChanged, "件の確認の画面での選びは捨てました", true, 0, 0},
-		"other":      {errGuardOther, "the disk is full (件の確認の画面での選びは捨てました", true, 0, 0},
+		"done":    {nil, 1},
+		"changed": {review.ErrGroupChanged, 0},
+		"other":   {errGuardOther, 0},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			m, gs, pub, clk := groupModel(t, "")
-			sends := &groupSends{groupPublisher: pub}
-			m.opt.Publish = sends
-			g := m.top().(*groupView)
-			mpress(m, "y")
-			// (as one that was opened with enter and gave its choices back)
-			g.picks[3] = choice{screen: g.prepared[1].pv}
-			clk.add(groupWaitY)
-			pub.err = tc.err
-			_, cmd := m.Update(keyMsg("y"))
-			came := msgsOf(cmd)
-			if len(pub.approved) != 1 || m.inflight != 1 {
-				t.Fatalf("approved %d, %d writes", len(pub.approved), m.inflight)
-			}
-			gs.scr.Rev = 99 // what is there now
-			for _, msg := range came {
-				_, next := m.Update(msg)
-				if !strings.Contains(m.status, tc.said) || m.isErr != tc.isErr {
-					t.Errorf("said %q (error %v), want %q", m.status, m.isErr, tc.said)
-				}
-				mrun(m, next)
-			}
-			if m.top() != view(g) || g.busy || len(g.picks) != tc.picks || len(g.prepared) != 0 {
-				t.Errorf("on %T, busy %v, picks %v, prepared %d", m.top(), g.busy, g.picks, len(g.prepared))
-			}
-			if g.scr.Rev != 99 || m.inflight != 0 {
-				t.Errorf("not read again (rev %d), or %d writes running", g.scr.Rev, m.inflight)
-			}
-			if sends.sent != tc.sent {
-				t.Errorf("sent %d, want %d", sends.sent, tc.sent)
-			}
-		})
+		m, f, _, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
+		v, reads := sendTop(t, m), f.reads
+		f.appErr = tc.err
+		typ(m, "y")
+		if n := len(f.called("send")); n != tc.sent {
+			t.Errorf("%s: sent %d, want %d", name, n, tc.sent)
+		}
+		if tc.err != nil && (m.top() != view(v) || !m.isErr || len(v.parts) != 2) {
+			t.Errorf("%s: on %T, said %q", name, m.top(), m.status)
+		}
+		if v.busy || m.inflight != 0 || f.reads == reads {
+			t.Errorf("%s: busy %v, %d writes running, %d readings", name, v.busy, m.inflight, f.reads-reads)
+		}
 	}
-}
-
-type groupSends struct {
-	*groupPublisher
-	sent int
-}
-
-func (p *groupSends) Send(context.Context) (readmodel.SendResult, error) {
-	p.sent++
-	return readmodel.SendResult{}, nil
 }
 
 // Why what may be cleaned up was not read comes with the reading of M's screen, and the
@@ -552,7 +438,7 @@ func TestGuardPublishInput(t *testing.T) {
 			}
 			// Each value was one to be lost: a new one is to be filled in above.
 			// (Those of several layers: TestPublishLayersApproves.)
-			several := []string{"Layers", "Stack", "AddTo", "With"}
+			several := []string{"Layers", "Stack", "AddTo", "With", "lastLayer"}
 			for v, i := reflect.ValueOf(got[0]), 0; i < v.NumField(); i++ {
 				if v.Field(i).IsZero() && !slices.Contains(several, v.Type().Field(i).Name) {
 					t.Errorf("%s is empty: nothing is seen of it here", v.Type().Field(i).Name)

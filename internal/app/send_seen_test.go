@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What the user saw of what is to be sent (#419, openspec/changes/send-all
+// What the user saw of what is to be sent (#419, openspec/changes/archive/2026-12-26-send-all
 // design-approve.md 1・6 章「見た記録」「権限」) on the real store and the hub's fake GitHub.
 
 // itemNow is item name of change id as the store has it.

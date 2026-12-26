@@ -145,27 +145,19 @@ func hintCases2() []hintCase {
 		{"publish, reviewers", push(func() view { return &pubView{pv: plain, revOn: true} }, nil), []string{"space", "a", "r", "?"}, nil},
 		{"publish, a name", push(func() view { return &pubView{pv: plain, add: &nameInput{}} }, nil), []string{"enter", "esc"}, nil},
 		{"publish, the diff", push(func() view { return &pubView{pv: plain, showDiff: true} }, nil), []string{"d", "esc", "?"}, nil},
-		{"send, another's PR", push(func() view { return reviewSend(sendAllPV("chg_x")) }, nil), []string{"y", "space", "p", "v", "esc", "?"}, nil},
-		{"send, one's PR", push(func() view { return respSend(respPV("chg_x")) }, nil), []string{"y", "space", "p", "e", "esc", "?"}, nil},
-		{"send, stacked", push(func() view { pv := sendAllPV("chg_x"); pv.SendMode = readmodel.SendPending; return reviewSend(pv) }, nil),
-			[]string{"y", "space", "p", "esc", "?"}, []i18n.Text{tSendKeysYStack}},
-		{"send, the diff", push(func() view { v := respSend(respPV("chg_x")); v.showDiff = true; return v }, nil), []string{"d", "esc", "?"}, nil},
-		{"send, a name", push(func() view { v := respSend(respPV("chg_x")); v.add = &nameInput{}; return v }, nil), []string{"enter", "esc"}, nil},
-		{"edit", push(func() view { return &editView{} }, nil), []string{"y", "e", "c", "d", "x", "?"}, nil},
-		{"edit, moved on GitHub", push(func() view { return &editView{blocked: &app.EditBlockedError{Moved: true}} }, nil), []string{"e", "?"}, nil},
-		{"edit, blocked", push(func() view { return &editView{blocked: &app.EditBlockedError{}} }, nil), []string{"?"}, nil},
 		{"link", push(func() view { return &linkView{} }, nil), []string{"y", "d", "?"}, nil},
-		{"link, cannot", push(func() view { return &linkView{reasons: []string{"x"}} }, nil), []string{"d", "?"}, nil},
+		{"link, cannot", push(func() view { return &linkView{reasons: []string{"x"}} }, nil), []string{"d", "B", "?"}, nil},
+		{"link, choose", push(func() view { return &linkPickView{got: oneChoice()} }, nil), []string{"y", "o", "esc", "?"}, nil},
+		{"linked", push(func() view { return &linkedView{} }, nil), []string{"u", "?"}, nil},
 		{"merge", push(func() view { return &mergeView{pv: mergePreview("chg_x")} }, nil), []string{"y", "1-3", "esc", "?"}, nil},
 		{"merge, the cleanup", push(func() view { return mergeCleaning("chg_x", nil) }, nil), []string{"y", "1-3", "space", "esc", "?"}, nil},
 		{"fast-forward", push(func() view { return &ffView{pv: ffPreview("chg_x")} }, nil), []string{"y", "esc", "?"}, nil},
 		// 2.7・2.8
-		{"group", push(func() view { return &groupView{} }, nil), []string{"enter", "y", "x", "u", "d", "?"}, nil},
 		{"history", push(func() view { return &historyView{} }, nil), []string{"enter", "?"}, nil},
 		// 2.9
-		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
-		{"ask, another's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, func(m *Model) { theirs(m); m.ov.PRNumber = 9 }), []string{"tab", "v/a", "space", "ctrl+s", "esc"}, nil},
-		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "i/r/f/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, another's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, func(m *Model) { theirs(m); m.ov.PRNumber = 9 }), []string{"tab", "i/v/a", "space", "ctrl+s", "esc"}, nil},
+		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "i/r/f/a", "space", "ctrl+s", "esc"}, nil},
 	}
 }
 
@@ -248,14 +240,14 @@ func crossCases() []crossCase {
 			}
 		}), []string{"F", "R", "g", "?"}, []i18n.Text{tKeyUnfilter}, dashHelpTexts}, // the filter left none
 		{"section 4, a request", sec4(readmodel.DashRequest), []string{"c", "}/{", "enter", "S", "?"}, []i18n.Text{tDashKeySend}, dashHelpTexts},
-		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
+		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "?"}, []i18n.Text{tDashKeyOpenSend}, dashHelpTexts},
 		{"section 4, a review", func(t *testing.T, w, h int) *CrossModel {
 			c := marksModel(t, w, h, marksRepos())
 			rpress(c, "4")
 			noPreview(t, c)
 			onRow(t, c, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashTheirs })
 			return c
-		}, []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
+		}, []string{"enter", "?"}, []i18n.Text{tDashKeyOpenSend}, dashHelpTexts},
 		// 2.2
 		{"repositories", repos(nil), []string{"enter", "/", "a", "x", "p", "?"}, nil, tReposHelp},
 		{"repositories, typing", repos(func(c *CrossModel) { rpress(c, "/") }), []string{"enter", "esc"}, []i18n.Text{tKeyClearIt}, nil},
@@ -333,8 +325,12 @@ func TestDashKeysFollowTheKeys(t *testing.T) {
 	for _, a := range []*CrossModel{approvalsModel(t, 100, 30), groupMarksModel(t, 100)} {
 		for _, r := range a.dashRows() {
 			a.dash.sel[a.dash.sec] = r.ID()
-			if got := slices.Contains(hintKeys(a.dashKeys()), "S"); got != a.dashCanSend(r) {
-				t.Errorf("section 4 %s: S on the line %v, dashCanSend %v", r.ID(), got, a.dashCanSend(r))
+			key := "S"
+			if approvalRow(r) {
+				key = "enter" // (which opens the same)
+			}
+			if got := slices.Contains(hintKeys(a.dashKeys()), key); got != a.dashCanSend(r) && key == "S" || !got && key == "enter" {
+				t.Errorf("section 4 %s: %s on the line %v, dashCanSend %v", r.ID(), key, got, a.dashCanSend(r))
 			}
 		}
 	}

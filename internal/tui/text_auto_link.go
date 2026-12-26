@@ -1,0 +1,57 @@
+package tui
+
+import "github.com/amasok/yugao/internal/i18n"
+
+// The texts of linking a change to the user's own pull request without asking (auto_link.go,
+// link_pick.go; openspec/changes/archive/2026-12-26-send-all design-link.md 5 章, design-entry.md 5 章).
+var (
+	tAutoLinked  = i18n.New("PR #%d「%s」とつなぎました ・ ブランチとコミットが同じです ・ 違うときは B", "connected to PR #%d \"%s\" · same branch and commit · B if that is wrong")
+	tAutoLinkedN = i18n.NewN("PR %d 件とつなぎました", "connected to %d pull request", "connected to %d pull requests")
+	tAutoNot     = i18n.New("PR #%d が見つかりましたが、%sのでつないでいません (B で見る)", "PR #%d was found but not connected: %s (B to see it)")
+	tAutoAnd     = i18n.New("・", "; ")
+	tAutoLooking = i18n.New("この head の PR があるかを確かめています…", "looking for a pull request of this head…")
+	tAutoHere    = i18n.New("この head の PR #%d がもうあります ・ B GitHub にある PR をこの変更につなぐ", "there is a PR #%d of this head already · B connect a PR that is already on GitHub to this change")
+	tMineAutoAsk = i18n.New("PR #%d は、%sので自動ではつなぎません。この PR とつないで始めますか (y/N)", "PR #%d is not connected automatically: %s. Start with it connected? (y/N)")
+	tAutoSend    = i18n.New("この PR には自動でつなぎました (違うときは B)", "this pull request was connected automatically (B if that is wrong)")
+
+	tLinkPickTitle    = i18n.New("PR をつなぐ ─ %s %s", "connect a pull request ─ %s %s")
+	tLinkPickWhy      = i18n.New("自動ではつなぎませんでした: %s", "not connected automatically: %s")
+	tLinkPickUnsigned = i18n.New("どの PR の変更かを確かめられません。もう一度選んでください", "cannot tell which pull request this change belongs to; choose it again")
+	tLinkPickUnread   = i18n.New("PR を読み切れませんでした。ここに無い PR があるかもしれません", "not all the pull requests could be read; some may be missing here")
+	tLinkPickYou      = i18n.New("あなた", "you")
+	tLinkPickDiffer   = i18n.New("コミットが違います (手元 %s → GitHub %s)", "the commits differ (here %s → GitHub %s)")
+	tLinkPickBehind   = i18n.NewN("GitHub のほうが %d コミット先です (手元 %s → GitHub %s)", "GitHub is %d commit ahead (here %s → GitHub %s)", "GitHub is %d commits ahead (here %s → GitHub %s)")
+	tLinkPickAhead    = i18n.NewN("手元のほうが %d コミット先です (手元 %s → GitHub %s)", "the branch here is %d commit ahead (here %s → GitHub %s)", "the branch here is %d commits ahead (here %s → GitHub %s)")
+	tLinkPickApart    = i18n.New("手元に %d、GitHub に %d コミットずつ、片方だけにあります (手元 %s → GitHub %s)", "%d commits only here and %d only on GitHub (here %s → GitHub %s)")
+	tLinkPickBlocked  = i18n.New("%sのでつなげません", "cannot be connected: %s")
+	tLinkPickBase     = i18n.New("base が違うのでつなげません (この変更の base は %s。b で変えられます)", "cannot be connected: the base differs (this change's is %s; b changes it)")
+	tLinkPickBaseNo   = i18n.New("base が違うのでつなげません (この変更の base は %s)", "cannot be connected: the base differs (this change's is %s)")
+	tLinkPickUndone   = i18n.New("前に外した PR です", "you took this PR off before")
+	tLinkPickProposed = i18n.New("agent が勧めています", "an agent proposes it")
+	tLinkPickAfter    = i18n.New("つなぐと、コメントや CI がここに出ます。GitHub には何も送りません。", "Once connected, its comments and CI show here; nothing is sent to GitHub.")
+	tLinkPickYes      = i18n.New("y #%d をつなぐ", "y connect #%d")
+	tLinkPickChoose   = i18n.New("j/k 選ぶ", "j/k choose")
+	tLinkPickOpen     = i18n.New("o GitHub で開く", "o open on GitHub")
+	tLinkPickSetBase  = i18n.New("b base を変える", "b change the base")
+	tLinkPickHelp     = i18n.New(" PR をつなぐ  y 選んだ PR をつなぐ (GitHub には何も送りません)  o GitHub で開く  b base を変える (PR の前)  esc やめる",
+		" Connect a PR  y connect the one chosen (nothing is sent to GitHub)  o open on GitHub  b change the base (before the PR)  esc cancel")
+
+	tLinkedTitle   = i18n.New("つないでいる PR ─ #%d", "the pull request connected ─ #%d")
+	tLinkedAt      = i18n.New("つないだ時刻", "connected at")
+	tLinkedWhy     = i18n.New("わけ", "why")
+	tLinkedSame    = i18n.New("ブランチと base とコミット (%s) が同じで、このブランチの開いた PR はこれだけでした", "the branch, the base and the commit (%s) were the same, and it was the branch's only open PR")
+	tLinkedFrom    = i18n.New("%s の案から", "from a proposal of %s")
+	tLinkedOff     = i18n.New("u で外すと、この変更は PR を出す前に戻ります。GitHub の PR は変わりません。外した PR には、自動ではもうつなぎません。", "u takes it off: the change goes back to before its pull request. The pull request on GitHub does not change, and is not connected automatically again.")
+	tLinkedKeys    = i18n.New("u 外す", "u take it off")
+	tLinkedHelp    = i18n.New(" つないでいる PR  u 外す (GitHub の PR は変わりません)  esc 戻る", " Connected PR  u take it off (the PR on GitHub does not change)  esc back")
+	tLinkedAsk     = i18n.New("%sも捨てます。外しますか (y/N)", "take it off? this also discards %s (y/N)")
+	tLinkedDone    = i18n.New("PR #%d を外しました", "PR #%d was taken off")
+	tLinkedChanged = i18n.New("画面を開いた後に変わりました。B で開き直してください", "it changed after the screen opened; open it again with B")
+	tLinkedReplies = i18n.NewN("返信の下書き %d 件", "%d reply draft", "%d reply drafts")
+	tLinkedEdit    = i18n.New("題と本文の案", "the proposal of the title and body")
+	tLinkedArts    = i18n.NewN("artifact の案 %d 件", "%d proposal of an artifact", "%d proposals of artifacts")
+	tLinkedRevs    = i18n.NewN("レビュアーの案 %d 人", "%d proposed reviewer", "%d proposed reviewers")
+	tLinkedGroup   = i18n.NewN("組の件 %d 件", "%d item of a group", "%d items of groups")
+	tLinkedAnd     = i18n.New("と", " and ")
+	tLinkUndone    = i18n.New("前に外した PR です", "you took this PR off before")
+)

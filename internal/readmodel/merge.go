@@ -43,6 +43,10 @@ type MergePreview struct {
 	// Stack is the merge of the layers of a GitHub stack (nil: of this pull request alone).
 	// The TUI's and the page's of yugao web (WebChoices.Stack), never approval show's.
 	Stack *MergeStack `json:"-"`
+	// BaseFollowed is yugao having taken Base as the change's by itself, GitHub having
+	// changed it (nil: it did not; of a stack, its lowest layer's): the TUI's screen warns of
+	// it the first time (openspec/changes/archive/2026-12-26-send-all design-follow.md 6 章).
+	BaseFollowed *AutoFollow `json:"-"`
 }
 
 // SetMerging has the n layers at the bottom go in, and what is cleaned up after them be

@@ -33,5 +33,5 @@ var (
 	// The screen gone into, after the way in (design-read.md 8 章 の 3).
 	tMineChecking   = i18n.New("PR #%d を確かめています…", "checking PR #%d…")
 	tMineExists     = i18n.New("PR #%d の head のレビューは既に始めています", "the review of PR #%d's head is already started")
-	tMineLinkedOpen = i18n.New("PR #%d はもう yugao の変更に結ばれています", "PR #%d is already linked to a yugao change")
+	tMineLinkedOpen = i18n.New("PR #%d はもう yugao の変更とつながっています", "PR #%d is already connected to a yugao change")
 )

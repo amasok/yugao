@@ -104,7 +104,7 @@ func TestDashFixAcceptedOnce(t *testing.T) {
 	t.Parallel()
 	hv, wr := hereFix(t, true)
 	c := hv.c
-	if !strings.Contains(crossScreen(c), "受け入れた (送る前の確認で push)") {
+	if !strings.Contains(crossScreen(c), "受け入れた (S の送るもので push)") {
 		t.Errorf("screen:\n%s", crossScreen(c))
 	}
 	press2(c, "j", "a")

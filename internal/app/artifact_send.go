@@ -18,7 +18,7 @@ import (
 // Putting an artifact a change proposes on its own pull request (#387, openspec/changes/archive/
 // 2026-12-25-pr-artifacts design-write.md 4〜7 章), as edit.go rewrites a title and body: the
 // confirmation screen of one proposal (PrepareArtifact) reads the pull request and the
-// viewer's artifacts on GitHub; the user's approval (ApproveArtifact) is checked against
+// viewer's artifacts on GitHub; the user's approval (ApproveAll) is checked against
 // the proposal as it is in the transaction; and the send (sendArtifact, from Send) reads
 // GitHub again and puts it only when it is as it was approved. An approval held or failed is
 // sent again (RetryArtifact) or thrown away (DiscardArtifact) from the artifacts' screen
@@ -144,6 +144,14 @@ func (p *Publish) PrepareArtifact(ctx context.Context, by actor.Actor, changeRef
 	if _, _, err := p.sync.ReadForSend(ctx, by, id); err != nil {
 		return none, err
 	}
+	return p.artifactOn(ctx, id, name, p.remote.ArtifactTarget)
+}
+
+// artifactOn is PrepareArtifact of change id, just synced; target reads the pull request with
+// the viewer's artifacts (RemoteReader.ArtifactTarget, or what it gave already).
+func (p *Publish) artifactOn(ctx context.Context, id review.ChangeID, name string,
+	target func(context.Context, review.PRLink) (review.ArtifactTarget, error)) (readmodel.ArtifactPreview, error) {
+	var none readmodel.ArtifactPreview
 	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return none, err
@@ -155,7 +163,7 @@ func (p *Publish) PrepareArtifact(ctx context.Context, by actor.Actor, changeRef
 		return none, review.ErrLinkUnverified
 	}
 	link := review.LinkOf(c, m)
-	at, err := p.remote.ArtifactTarget(ctx, link)
+	at, err := target(ctx, link)
 	if err != nil {
 		return none, err
 	}
@@ -274,21 +282,6 @@ func artifactPreview(c review.Change, m review.RepoMeta, s opsState, d review.Ar
 	return pv, nil
 }
 
-// ApproveArtifact records the user's approval of the screen pv: the proposal, the link and
-// the head are compared with the store as it is now, and ErrChanged is returned when one
-// differs. An earlier approval of the same name held or failed is discarded; another
-// name's, or another kind's, is not touched. Only the TUI's user approves.
-func (p *Publish) ApproveArtifact(ctx context.Context, by actor.Actor, pv readmodel.ArtifactPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveArtifact); err != nil {
-		return nil, err
-	}
-	pl, err := p.planArtifact(ctx, pv, planIn{now: p.now()})
-	if err != nil {
-		return nil, err
-	}
-	return p.core().queue(ctx, by, pl, nil)
-}
-
 // artifactPlan is an approval to put an artifact, checked before its transaction.
 type artifactPlan struct {
 	p          *Publish
@@ -296,7 +289,7 @@ type artifactPlan struct {
 	id         review.ChangeID
 	apID, opID string
 	// pushed is the head a push approved with it sends ("": none is): the artifact is bound
-	// to it, not to GitHub's head now (#419, openspec/changes/send-all design-approve.md 4.1).
+	// to it, not to GitHub's head now (#419, openspec/changes/archive/2026-12-26-send-all design-approve.md 4.1).
 	pushed string
 	planIn
 }

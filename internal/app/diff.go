@@ -101,6 +101,12 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	if in.Path != "" && len(files) == 0 && out.BaseOID == c.BaseOID {
 		return readmodel.Diff{}, inputErr("path", errPathNotInDiff)
 	}
+	if rng == RangeAll {
+		// Not kept with the files (diffMemo): the marks move while the diff does not.
+		if err := q.fillSeen(ctx, c.ID, files); err != nil {
+			return readmodel.Diff{}, err
+		}
+	}
 	out.Files = files
 	return out, nil
 }

@@ -39,6 +39,8 @@ type GroupItemView struct {
 	Kind     string `json:"kind"`
 	Group    string `json:"group,omitempty"`
 	State    string `json:"state"`
+	// Open: neither excluded nor approved. Of a label, the TUI approves all such items or none.
+	Open bool `json:"-"`
 }
 
 // GroupItemIn is an item as the app judged it, its values not checked yet.
@@ -48,6 +50,7 @@ type GroupItemIn struct {
 	Kind     string
 	Label    string
 	State    review.GroupItemState
+	Open     bool
 }
 
 // groupItemOf is in, its values checked: the change's id visible and cut, the kind and the
@@ -55,7 +58,8 @@ type GroupItemIn struct {
 func groupItemOf(in GroupItemIn) GroupItemView {
 	v := GroupItemView{N: min(max(in.N, 0), review.MaxGroupItems),
 		ChangeID: textfit.Clip(termsafe.Visible(in.ChangeID), maxListChangeIDChars),
-		Kind:     oneOf(in.Kind, false, screenKinds...), State: oneOf(string(in.State), false, groupStates...)}
+		Kind:     oneOf(in.Kind, false, screenKinds...), State: oneOf(string(in.State), false, groupStates...),
+		Open: in.Open}
 	if review.ValidGroupLabel(in.Label) {
 		v.Group = in.Label
 	}

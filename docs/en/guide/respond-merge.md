@@ -29,8 +29,8 @@ When the turn comes back, choose a thread on the overview and press `enter`. The
 
 ## 4. Send the replies
 
-1. Press `S` on the overview. It shows the commits and the replies in full.
-2. Take out what you do not want to send with `space`.
+1. Press `S` on the overview. [What to send](../tui.md#what-to-send-s) lists the push, the replies, the threads to resolve and the requests.
+2. What you have not read is not in. Go to it with `n`, read it to the end and put it in with `space`. `space` also takes out what you do not want to send.
 3. Press `y`. It sends in this order: push, replies, resolving, review requests.
 
 When new comments come, go back to step 1.
@@ -48,7 +48,7 @@ A pull request stacked with others is merged from the bottom layer. A GitHub sta
 
 You can use one opened in the browser or with `gh pr create`, too.
 
-- With the change open here: link it to the pull request with `B` on the overview.
+- With a change open here: opening it connects it automatically to the pull request of the same branch and commit, and its comments and CI show here (nothing is sent to GitHub). If it is not connected, the reason is shown; choose the pull request with `B` on the overview. If it was connected to the wrong one, take it off with `B`, then `u`.
 - With no change: `R` on the dashboard, `enter` on the repository's row, then `N` starts from the pull request.
 
 ## If it does not work
@@ -56,7 +56,7 @@ You can use one opened in the browser or with `gh pr create`, too.
 - **`M` does not open**: mend what it lists. If it says "GitHub is still computing", wait a little.
 - **It says it is the agent's turn**: take it back with `T` on the overview.
 - **There is a commit only on GitHub**: this happens after "Commit suggestion" in the browser. Bring it here with `F` on the overview.
-- **`⚠ base changed`**: align it with `b`, then `y`, on the overview. Until then you can neither reply nor merge ([more](trouble.md#it-says--base-changed)).
+- **`⚠ base changed`**: yugao could not align it by itself. Align it with `b`, then `y`, on the overview. Until then you can neither reply nor merge ([more](trouble.md#it-says--base-changed)).
 - **`⏸ held`**: something changed, so it was stopped. Look at it again with `S` or `M` and approve again.
 
 In detail: [Stage 2 of the workflow](../workflow.md#stage-2-respond-to-incoming-reviews-and-merge), [Sending replies](../tui.md#sending-replies), [merge](../tui.md#merge)

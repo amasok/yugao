@@ -70,7 +70,7 @@ func publishBareBase(t *testing.T, ahead bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 	res, err := s.Publish.Send(ctx)

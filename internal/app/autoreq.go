@@ -67,6 +67,10 @@ type autoState struct {
 	comments map[review.ThreadID][]review.Comment // oldest first
 	requests []review.Request                     // the change's, in the order asked
 	since    time.Time
+	// linkedAt is when the change was linked to its pull request without asking (zero: the
+	// user linked it): what GitHub had by then is handed over by the user only (#419,
+	// openspec/changes/archive/2026-12-26-send-all design-link.md 3 章).
+	linkedAt time.Time
 }
 
 // autoPlan is what to ask: Threads (none: nothing), as a new request (Into "") or added to
@@ -118,6 +122,11 @@ func planAutoRequest(st autoState) autoPlan {
 		}
 		last, ok := review.AutoAsk(th, st.comments[th.ID], st.viewer)
 		if !ok || busy[th.ID] || !last.ImportedAt.After(st.since) || !last.ImportedAt.After(lastAsked[th.ID]) {
+			continue
+		}
+		// The first sync of a link made without asking copies the comments already there: they
+		// are told by GitHub's time, as a sync that failed leaves them to a later one.
+		if !st.linkedAt.IsZero() && !last.CreatedAt.After(st.linkedAt) {
 			continue
 		}
 		// A comment the agent was shown was asked about, or handed over by the user, already.
@@ -206,6 +215,11 @@ func readAutoState(tx ReadTx, id review.ChangeID, since time.Time) (autoState, e
 		return autoState{}, err
 	}
 	st := autoState{change: c, since: since}
+	if a, ok, err := tx.AutoLink(id, c.PRNodeID); err != nil {
+		return st, err
+	} else if ok && !a.Undone() {
+		st.linkedAt = a.LinkedAt
+	}
 	v, err := loadView(tx, c)
 	if err != nil {
 		return st, err

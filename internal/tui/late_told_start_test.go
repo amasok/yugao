@@ -18,7 +18,7 @@ import (
 
 // starts is every way to start a review: each gives id ("" none) and err.
 type starts struct {
-	Syncer
+	noAutoLink
 	Threads
 	id    string
 	err   error
@@ -70,7 +70,7 @@ func startWays() []startWay {
 			return yesTo(m)
 		}},
 		{"own from the dashboard", "PR #12 から始めました", func(m *Model, _ *starts) tea.Cmd {
-			return m.startMine(12, "feat/y", "main", "")
+			return m.startMine(app.StartMineInput{Number: 12, Head: "feat/y", Base: "main"})
 		}},
 		{"another person's", "PR #12 から始めました", func(m *Model, _ *starts) tea.Cmd {
 			return m.startTheirs(12, "PR #12", "")
@@ -168,13 +168,15 @@ func TestStartFailureIsToldAnywhere(t *testing.T) {
 func TestStartOfOneThereAlreadyOpensOnlyWhereAsked(t *testing.T) {
 	t.Parallel()
 	exists := &app.ExistsError{ID: startedID}
-	mine := func(m *Model) tea.Cmd { return m.startMine(12, "feat/y", "main", "") }
+	mine := func(m *Model) tea.Cmd {
+		return m.startMine(app.StartMineInput{Number: 12, Head: "feat/y", Base: "main"})
+	}
 	for _, tc := range []struct {
 		name, say string
 		err       error
 		begin     func(m *Model) tea.Cmd
 	}{
-		{"own, linked", "もう yugao の変更に結ばれています", &app.MineStartError{Reason: app.MineLinked, Number: 12, ID: startedID}, mine},
+		{"own, linked", "もう yugao の変更とつながっています", &app.MineStartError{Reason: app.MineLinked, Number: 12, ID: startedID}, mine},
 		{"own, started", "既に始めています", exists, mine},
 		{"planned", "既に始めています", exists, func(m *Model) tea.Cmd { return m.startPlanned(termsafe.TextOf("feat/y")) }},
 	} {

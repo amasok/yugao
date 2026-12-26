@@ -15,19 +15,23 @@ import (
 
 // findThread is the open change's thread id (nil when it is gone).
 func (m *Model) findThread(id string) *readmodel.Thread {
-	if m.ov == nil {
+	return threadOf(m.ov, id)
+}
+
+func threadOf(ov *readmodel.Overview, id string) *readmodel.Thread {
+	if ov == nil {
 		return nil
 	}
-	for i := range m.ov.Threads {
-		if m.ov.Threads[i].ID == id {
-			return &m.ov.Threads[i]
+	for i := range ov.Threads {
+		if ov.Threads[i].ID == id {
+			return &ov.Threads[i]
 		}
 	}
 	// A line comment sent and copied back: in no list, but its screen may be open and the
 	// agent tab has the records of its proposals.
-	for i := range m.ov.SentLines {
-		if m.ov.SentLines[i].ID == id {
-			return &m.ov.SentLines[i]
+	for i := range ov.SentLines {
+		if ov.SentLines[i].ID == id {
+			return &ov.SentLines[i]
 		}
 	}
 	return nil
@@ -307,18 +311,28 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
 func (m *Model) codeLines(th readmodel.Thread, w int) []string {
+	return m.codeLinesIn(th, w, m.look())
+}
+
+// codeLinesIn is codeLines drawn with look (nil: the lines added and removed in their colours).
+func (m *Model) codeLinesIn(th readmodel.Thread, w int, look *codeLook) []string {
 	a := th.Anchor
 	if a == nil || a.Current == nil || m.diff == nil {
 		return nil
 	}
 	path := threadPath(th)
 	var out []string
-	for _, f := range m.diff.Files {
+	for fi := range m.diff.Files {
+		f := &m.diff.Files[fi]
 		if f.Path != path {
 			continue
 		}
-		for _, h := range f.Hunks {
-			for _, l := range h.Lines {
+		var spans codeSpans
+		if look != nil {
+			spans = m.fileCode(f)
+		}
+		for hi, h := range f.Hunks {
+			for li, l := range h.Lines {
 				n := l.New
 				if a.Side == "LEFT" {
 					if l.Kind == "add" {
@@ -341,6 +355,10 @@ func (m *Model) codeLines(th readmodel.Thread, w int) []string {
 					sign = "+"
 				case "del":
 					sign = "-"
+				}
+				if look != nil {
+					out = append(out, " "+look.line(l.Kind, mark+fmtNum(n)+" ", sign+" ", l.Text, spans.at(hi, li), w-1))
+					continue
 				}
 				text := cut(mark+fmtNum(n)+" "+sign+" "+expandTabs(l.Text), w-1)
 				switch l.Kind {
@@ -464,10 +482,15 @@ func myDraft(th readmodel.Thread) *readmodel.Comment {
 
 func (tv *threadView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(tv.thread)
+	if cmd, ok := m.sendKey(s, sendThreadKey+tv.thread); ok {
+		return cmd
+	}
 	switch s {
 	case "q", "esc":
 		m.pop()
 		return nil
+	case "@":
+		return m.openAskOn("", spotOn(th))
 	case "j", "down":
 		tv.off++
 		return nil

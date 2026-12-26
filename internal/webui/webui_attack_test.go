@@ -473,9 +473,8 @@ func TestAttackBeginBeforeList(t *testing.T) {
 	f := newFixture(t)
 	srv := f.start(Options{Publish: f.s.Publish, Credentials: f.creds, Now: f.now.Now})
 	hc, csrf := f.login(srv)
-	f2 := *f
-	f2.csrf = csrf
-	code, b := f2.req(hc, srv, http.MethodPost, "/api/approve/begin", beginBody("a"))
+	f.csrf = csrf
+	code, b := f.req(hc, srv, http.MethodPost, "/api/approve/begin", beginBody("a"))
 	if code != http.StatusConflict {
 		t.Errorf("begin before the list = %d %s", code, b)
 	}
@@ -492,9 +491,7 @@ func TestAttackTUIApprovesFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Publish.Approve(bg, actor.UserTUI, app.ApproveInputOf(pv)); err != nil {
-		t.Fatal(err)
-	}
+	f.approveInTUI(pv)
 	n := len(f.ops())
 	code, out := f.finish(b)
 	if code == 200 && len(out.Results) == 1 && out.Results[0].Approved {
@@ -529,11 +526,7 @@ func TestAttackConcurrentFinish(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, _ := http.NewRequest(http.MethodPost, f.srv.Origin()+"/api/approve/finish", bytes.NewReader(req))
-			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Origin", f.srv.Origin())
-			r.Header.Set("X-Yugao-CSRF", f.csrf)
-			resp, err := f.hc.Do(r)
+			resp, err := f.hc.Do(f.newReq(f.srv, http.MethodPost, "/api/approve/finish", req))
 			if err != nil {
 				t.Error(err)
 				return

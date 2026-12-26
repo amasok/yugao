@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
@@ -18,15 +16,7 @@ import (
 func (f *pubFixture) publishedBefore(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	p, err := f.tui.Publish.Prepare(ctx, actor.UserTUI, f.change, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.tui.Publish.Approve(ctx, actor.UserTUI, app.ApproveInput{Change: p.ChangeID, Repo: string(p.Repo), Head: string(p.Head), Base: string(p.Base), PushURL: string(p.PushURL), BaseOID: p.BaseOID,
-		HeadOID: p.HeadOID, Title: string(p.Title), Body: string(p.Body), Draft: p.Draft, ViewerID: p.ViewerID, Viewer: string(p.Viewer), RepoID: p.RepoID,
-		PushRuns: p.PushRunsOf, Again: p.Reapprove}); err != nil {
-		t.Fatal(err)
-	}
+	approvePR(t, f.tui, f.change)
 	if r, err := f.tui.Publish.Send(ctx); err != nil || r.PRNumber != 1 {
 		t.Fatalf("send = %+v, %v", r, err)
 	}

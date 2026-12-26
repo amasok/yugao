@@ -26,7 +26,7 @@ const (
 	navDiff                    // a change's diff, on a file
 	navPreview                 // a Markdown file's preview
 	navSpec                    // a change's openspec tab, on a file
-	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
+	navSend                    // what to send (send.go), kept as Model.toSendKept when left
 	navAgent                   // a change's agent tab (agent.go), on a proposal
 	navBody                    // a change's title and body (bodyview.go)
 )
@@ -58,6 +58,9 @@ type navPlace struct {
 	stackFromLine int
 	stackLine     int
 	stackUp       bool
+	// The keys were on the file tree, on file treeCur of it (cross_waits.go).
+	onTree  bool
+	treeCur int
 }
 
 // sameSpot reports whether a and b are the same place, apart from the cursor and the scroll.
@@ -131,8 +134,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
 		case *agentTab:
 			return navPlace{kind: navAgent, change: m.changeID, sel: v.sel, scroll: v.back}, true
-		case *sendAllView:
-			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
+		case *sendView: // (or its contents, over it)
+			return navPlace{kind: navSend, change: m.changeID}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -140,36 +143,46 @@ func (m *Model) here() (navPlace, bool) {
 		case *bodyView:
 			return navPlace{kind: navBody, change: m.changeID, cursor: v.cursor, scroll: v.off}, true
 		case *diffView:
-			if v.want != nil {
-				// Gone back to, the diff not read yet: the place is the one it will show.
-				return *v.want, true
-			}
-			p := navPlace{kind: navDiff, change: m.changeID, fileIdx: v.file, cursor: v.cursor, scroll: v.off}
-			if f := m.diffFile(); f != nil {
-				p.file = f.Path
-			}
-			if v.cursor < len(v.rows) {
-				p.row = idOf(v.rows[v.cursor])
-				for i := v.cursor; i >= 0; i-- {
-					if r := v.rows[i]; r.kind == rowLine {
-						p.num, p.left = r.line.New, r.line.New == 0
-						if p.left {
-							p.num = r.line.Old
-						}
-						break
-					}
-				}
-			}
-			return p, true
+			return v.place(m), true
 		case *previewView:
-			p := navPlace{kind: navPreview, change: m.changeID, file: v.path, scroll: v.off, line: v.wantLine}
-			if v.doc != nil && v.block < len(v.doc.Blocks) {
-				p.line = v.doc.Blocks[v.block].StartLine
-			}
-			return p, true
+			return v.place(m), true
 		}
 	}
 	return navPlace{}, false
+}
+
+// place is where the diff is: its file, and the row under its cursor.
+func (d *diffView) place(m *Model) navPlace {
+	if d.want != nil {
+		// Gone back to, the diff not read yet: the place is the one it will show.
+		return *d.want
+	}
+	p := navPlace{kind: navDiff, change: m.changeID, fileIdx: d.file, cursor: d.cursor, scroll: d.off}
+	if f := m.diffFile(); f != nil {
+		p.file = f.Path
+	}
+	if d.cursor < len(d.rows) {
+		p.row = idOf(d.rows[d.cursor])
+		for i := d.cursor; i >= 0; i-- {
+			if r := d.rows[i]; r.kind == rowLine {
+				p.num, p.left = r.line.New, r.line.New == 0
+				if p.left {
+					p.num = r.line.Old
+				}
+				break
+			}
+		}
+	}
+	return p
+}
+
+// place is where the preview is: its file, and the line its cursor is on.
+func (p *previewView) place(m *Model) navPlace {
+	at := navPlace{kind: navPreview, change: m.changeID, file: p.path, scroll: p.off, line: p.wantLine}
+	if p.doc != nil && p.block < len(p.doc.Blocks) {
+		at.line = p.doc.Blocks[p.block].StartLine
+	}
+	return at
 }
 
 // noteNav records the place on show after a key: before is the place before it (its cursor
@@ -190,7 +203,7 @@ func (m *Model) noteNav(before navPlace, hadBefore bool) {
 // moved, even in the same file. (n and N are the search's here; on files, the file changes.
 // ]u, [u, ]r and [r do nothing on the diff now; they are here for when they do.)
 var jumpKeys = map[string]bool{"home": true, "G": true, "end": true, "}": true, "{": true,
-	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true}
+	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true, "]v": true, "[v": true}
 
 // noteJump is noteNav after a jump on the diff: before is a place of its own when the
 // cursor moved in the same file. On the diff opened from the screen to send it is not: H and
@@ -291,7 +304,7 @@ func (m *Model) navTo(i int) tea.Cmd {
 // first.
 func (m *Model) restore(p navPlace) tea.Cmd {
 	m.stack = m.stack[:1]
-	m.dview.fromSend = nil // the marks of the screen to send are its jump's only (sendall.go)
+	m.dview.fromSend = nil // the marks of what to send are its jump's only (send_item.go)
 	if p.kind == navList {
 		m.changeID, m.ov = "", nil
 		if l, ok := m.stack[0].(*listView); ok {
@@ -309,6 +322,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch {
 	case m.changeID != p.change:
 		cmds = append(cmds, m.enter(p.change))
+		m.touch(p.change)
 	case m.ov == nil:
 		cmds = append(cmds, m.loadOverview())
 	}
@@ -317,15 +331,12 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch p.kind {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved, m.oview.selOn = p.scroll, p.cursor, false, true
-		m.oview.kept = nil
+		m.oview.kept, m.oview.back = nil, nil
 	case navSend:
-		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
-		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
-		// them (sendAllView.carry).
-		if ss := m.sendKept; ss != nil && ss.changeID() == p.change {
-			ss.sel, ss.toff = p.cursor, p.scroll
-			m.pushView(ss)
-			cmds = append(cmds, ss.again(m, ""))
+		// The list left for the diff comes back as it was: its choices, the row and the text's
+		// scroll; it is read again for the drafts written meanwhile, keeping them (send.go).
+		if v := m.toSendKept; v != nil && v.has(p.change) {
+			cmds = append(cmds, v.restored(m))
 		}
 	case navThreads:
 		tabs.cur = tabComments
@@ -428,6 +439,9 @@ func (m *Model) applyDiffWant() {
 		}
 	}
 	m.gotoFile(file)
+	if p.onTree {
+		d.treeFocus, d.treeCur = true, p.treeCur
+	}
 	if p.stackFrom != "" {
 		m.stackLanding(*p, found)
 		return
@@ -453,6 +467,7 @@ func (m *Model) applyDiffWant() {
 		d.build(m)
 	}
 	d.cursor, d.off = 0, p.scroll
+	p.row = d.heirOf(&sd.Files[file], p.row)
 	if i := d.placeRow(*p); i >= 0 {
 		d.cursor, d.off = i, max(p.scroll+i-p.cursor, 0)
 	}

@@ -49,7 +49,7 @@ func TestTaskLinkInTheBody(t *testing.T) {
 	}
 	in := approveInput(p)
 	in.TaskLink = p.TaskLink
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)
@@ -67,7 +67,7 @@ func TestTaskLinkLeftOut(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "`+taskGID+`"}`)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	f.send(t)
@@ -120,10 +120,10 @@ func TestTaskLinkUntrustedFile(t *testing.T) {
 	}
 	in := approveInput(p)
 	in.TaskLink = "https://evil.example/x"
-	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+	if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 		t.Errorf("approve with a link not shown = %v", err)
 	}
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(p)); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(p)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -155,7 +155,7 @@ func TestTaskLinkChangedAfterTheScreen(t *testing.T) {
 	writeTask(t, f.repo.Dir, `{"task": "222"}`)
 	in := approveInput(p)
 	in.TaskLink = p.TaskLink
-	if _, err := f.s.Publish.Approve(ctx, user, in); !errors.Is(err, app.ErrChanged) {
+	if _, err := f.s.approvePublish(ctx, user, in); !errors.Is(err, app.ErrChanged) {
 		t.Fatalf("approve = %v", err)
 	}
 	if ops := f.ops(t); len(ops) != 0 {
@@ -171,7 +171,7 @@ func TestTaskLinkApprovedIsSent(t *testing.T) {
 	p := f.prepare(t)
 	in := approveInput(p)
 	in.TaskLink = p.TaskLink
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	os.Remove(filepath.Join(f.repo.Dir, ".asana.json"))
@@ -189,7 +189,7 @@ func TestTaskLinkRewrittenIsHeld(t *testing.T) {
 	p := f.prepare(t)
 	in := approveInput(p)
 	in.TaskLink = p.TaskLink
-	if _, err := f.s.Publish.Approve(ctx, user, in); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, in); err != nil {
 		t.Fatal(err)
 	}
 	db := f.rawDB(t)
@@ -220,7 +220,7 @@ func TestTaskLinkLeftOutStaysOutWhenApprovedAgain(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	writeTask(t, f.repo.Dir, `{"task": "111"}`)
-	if _, err := f.s.Publish.Approve(ctx, user, approveInput(f.prepare(t))); err != nil {
+	if _, err := f.s.approvePublish(ctx, user, approveInput(f.prepare(t))); err != nil {
 		t.Fatal(err)
 	}
 	// The head moves on after the approval: held.

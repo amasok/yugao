@@ -19,7 +19,7 @@ import (
 // Responding to a published change's review (openspec/changes/archive/2026-12-04-review-response design.md
 // 5.4, 6 章, spec pr-publish): the confirmation screen (PrepareRespond) made from what the
 // sync it runs read on GitHub, kept in memory; the user's approval of what it shows
-// (ApproveRespond), checked against the store and git in one transaction; and the sending
+// (ApproveAll), checked against the store and git in one transaction; and the sending
 // of its operations (sendRespond, from Send), each looked at on GitHub and fingerprinted
 // again before it goes.
 
@@ -231,13 +231,24 @@ func (p *Publish) prepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if err != nil {
 		return out, err
 	}
+	return p.respondOn(ctx, id, how, read, p.remote.Viewer)
+}
+
+// askViewer asks GitHub who the token is of (RemoteReader.Viewer, or what it gave already).
+type askViewer func(ctx context.Context) (outbox.Viewer, error)
+
+// respondOn is prepareRespond on read, just read on GitHub for a send of change id.
+func (p *Publish) respondOn(ctx context.Context, id review.ChangeID, how opening, read review.PRRead, ask askViewer) (readmodel.RespondPreview, error) {
+	var out readmodel.RespondPreview
 	if err := p.keepMine(ctx, id, read); err != nil {
 		return out, err
 	}
-	if c, m, s, err = p.local().load(ctx, id); err != nil {
+	c, m, s, err := p.local().load(ctx, id)
+	if err != nil {
 		return out, err
 	}
-	if s, again, err = how.on(s, outbox.ApprovalRespond); err != nil {
+	s, again, err := how.on(s, outbox.ApprovalRespond)
+	if err != nil {
 		return out, err
 	}
 	if err := canRespond(c, s, again); err != nil {
@@ -254,7 +265,7 @@ func (p *Publish) prepareRespond(ctx context.Context, by actor.Actor, changeRef 
 	if review.BaseDiffers(c.BaseBranch, read.Snapshot.BaseBranch) {
 		return out, review.ErrBaseMoved
 	}
-	viewer, err := p.remote.Viewer(ctx)
+	viewer, err := ask(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -272,6 +283,7 @@ func (p *Publish) completeRespond(ctx context.Context, l respondLocal, c review.
 	read review.PRRead, viewer outbox.Viewer) (readmodel.RespondPreview, error) {
 	out := l.out
 	out.Viewer, out.ViewerID = termsafe.TextOf(viewer.Login), viewer.ID
+	out.Title = termsafe.TextOf(review.CutLinkTitle(read.RawTitle))
 	cands := notViewer(l.cands, viewer.Login)
 	cands = notViewer(cands, read.Snapshot.ViewerLogin)
 	looked := p.lookup(ctx, m.Owner, cands)
@@ -479,22 +491,6 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 		}
 		return nil
 	})
-}
-
-// ApproveRespond queues what the confirmation screen to respond showed and the user kept
-// selected (spec: 返信の承認は内容に結ぶ): in one transaction, the screen's values (GitHub's,
-// as read when it opened) are compared with the store and git as they are now — the link's
-// signature, the drafts' threads and bodies, the head, the push URL and what runs on push
-// — and ErrChanged is returned when one differs. Only the TUI's user approves (archtest).
-func (p *Publish) ApproveRespond(ctx context.Context, by actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
-		return nil, err
-	}
-	pl, err := p.planRespond(ctx, pv, planIn{now: p.now()})
-	if err != nil {
-		return nil, err
-	}
-	return p.core().queue(ctx, by, pl, nil)
 }
 
 // respondWant is one operation an approval to respond asks for: the screen's item and the

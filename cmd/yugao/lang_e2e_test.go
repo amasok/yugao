@@ -174,7 +174,14 @@ func (s screens) View() tea.View {
 // (repoOptions), with no syncs of its own and no browser.
 func (x *e2e) startTUI(t *testing.T, s *wire.Services, l i18n.Lang) *screens {
 	t.Helper()
-	o := repoOptions(s, screenOptions{env: x.env, lang: l, theme: tui.ThemeFor("")})
+	return x.startTUIWith(t, s, screenOptions{env: x.env, lang: l, theme: tui.ThemeFor("")})
+}
+
+// startTUIWith is startTUI with what every screen of the TUI is given.
+func (x *e2e) startTUIWith(t *testing.T, s *wire.Services, theme screenOptions) *screens {
+	t.Helper()
+	o := repoOptions(s, theme)
+	o.NudgeAlone = true // (as tui.Run, with no view over it)
 	o.SyncPoll = -1
 	o.OpenURL = func(string) error { return nil }
 	o.RunEditor = nil
@@ -401,19 +408,23 @@ func TestEnglishEndToEnd(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P open a PR")
 	r.key("P")
-	r.waitFor("made as @me")
-	r.key("y")
-	r.waitFor("made PR #1")
+	r.waitFor("sent as @me")
+	r.key("k", "enter") // the push: its diff is looked at first
+	r.waitFor("+1 −1")
+	r.key("esc", "j")
+	r.keyUntil("space", "all read")
+	r.keyUntil("y", "last sent") // (not in the first second)
+	r.key("esc")
+	r.waitFor("create the pull request ✓ #1")
 	if cs := x.pulls.Creates(); len(cs) != 1 {
 		t.Fatalf("creates = %+v", cs)
 	}
 
 	// A review comes; the user pulls it in and hands it to the agent.
+	// (The list of what to send, read again after the send, may be what pulls it in: what
+	// the line at the bottom says of it depends on which was first.)
 	x.review()
-	r.waitFor("not pulled in yet (ctrl+r pulls in)")
-	r.key("ctrl+r")
-	r.waitFor("pulled in (new threads 1, comments 1)")
-	r.waitFor("GitHub threads (open 1 / send 0")
+	r.keyUntil("ctrl+r", "GitHub threads (open 1 / send 0")
 	r.key("s")
 	r.waitFor("hand over 1 comment on GitHub?")
 	r.key("y")
@@ -451,7 +462,7 @@ func TestEnglishEndToEnd(t *testing.T) {
 	// The hint row keeps six keys at most (#252): R whole is in the "?" list now.
 	r.waitFor("esc back to the range")
 	r.key("?")
-	r.waitFor("── Vim keys")
+	r.waitFor("── Anywhere") // (the sections after it may be below the first screen of the list)
 	r.key("esc")
 	r.waitFor("esc back to the range")
 	r.key("esc")
@@ -465,11 +476,12 @@ func TestEnglishEndToEnd(t *testing.T) {
 	r.key("a")
 	r.waitFor("[✓] send") // (with its mark: the word is there before a too)
 	r.key("q")
-	r.waitFor("S send replies")
+	r.waitFor("S to send")
 	r.key("S")
 	r.waitFor("sent as @me")
-	r.key("y")
-	r.waitFor("sent the replies")
+	r.waitFor("all read")        // (the push too: its diff was on the diff's tab above)
+	r.keyUntil("y", "last sent") // (not in the first second)
+	r.key("esc")
 	ws := x.pulls.Writes()
 	url := "https://github.com/octo/hello/pull/1/commits/" + fix
 	if len(ws) == 0 || ws[0].Op != "AddThreadReply" || !strings.HasPrefix(ws[0].Body, "Changed it to 2\n\nFixed in ["+fix[:7]+"]("+url+")\n\n<!-- yugao:op=") {
@@ -541,10 +553,14 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("@me として作る")
-	r.waitFor("Asana のタスク: " + link)
+	r.waitFor("@me として送る")
+	r.waitFor(link)
+	r.key("k", "enter") // the push: its diff is looked at first
+	r.waitFor("ファイル 1 ・ +1 −1")
+	r.key("esc", "j")
+	r.keyUntil("space", "全部見ました")
 	x.offline.Store(true)
-	r.key("y")
+	r.keyUntil("y", "閉じても続きます") // (not in the first second)
 	waitPending(t, tuiS, "publish_pr")
 	r.stop()
 	if cs := x.pulls.Creates(); len(cs) != 0 {
@@ -585,11 +601,16 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 	r.key("a")
 	r.waitFor("[✓] 送る")
 	r.key("q")
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 	r.key("S")
 	r.waitFor("@me として送る")
+	r.waitFor("見ていない 1 件は送りません")
+	r.key("enter") // the push: its diff is looked at first
+	r.waitFor("ファイル 2 ・ +2 −1")
+	r.key("esc")
+	r.waitFor("全部見ました")
 	x.offline.Store(true)
-	r.key("y")
+	r.keyUntil("y", "閉じても続きます") // (not in the first second)
 	waitPending(t, tuiS, "respond_pr")
 	r.stop()
 	if ws := x.pulls.Writes(); len(ws) != 0 {

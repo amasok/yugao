@@ -35,9 +35,20 @@ After you approved, a commit, the body or something else changed. yugao stopped,
 
 Read the reason on the overview. To send it, press `P` (the PR), `S` (replies) or `M` (merge) and approve again. If not, drop it with `x`.
 
+## Pressing Update branch on GitHub left the branch here behind
+
+Open the change, or press `ctrl+r` on the overview. When only the base was taken in, the branch on your computer moves too.
+
+When it does not, a line at the bottom says why. It stops to keep what you are working on.
+
+- **There are changes not committed**: commit them or put them away, then `ctrl+r` again.
+- **The agent is at work**: `ctrl+r` once it is done.
+- **It diverged from GitHub**: `@` asks the agent to stack it again. The note is already written: read it and send it.
+- **There are another person's commits**: look at them with `F`, and take them in with `y`.
+
 ## It says `⚠ base changed`
 
-The base of the pull request (where it is merged) changed on GitHub. It happens when the one below was merged, or when someone edited the base. Until you align it, the screens to reply and merge do not open.
+The base of the pull request (where it is merged) changed on GitHub. It happens when the one below was merged, or when someone edited the base. Usually yugao aligns it by itself and says so in one line. The mark stays when something you approved is not sent yet, or when yugao could not check it. Until you align it, the screens to reply and merge do not open.
 
 1. Press `b` on the overview. It shows the base before and after.
 2. If "The local branch" shows commands, copy them with `c`.
@@ -79,7 +90,7 @@ Run `yugao chrome install` in your terminal again, then press "Check again". For
 
 - Handed over: take it back with `T` on the overview.
 - Want to delete a comment: open its thread with `enter`. `D` deletes a [draft](glossary.md#draft-reply) not sent yet. What you said to the agent cannot be deleted, so add to it with `r`.
-- Opened a confirmation screen: leave with `esc`. Nothing is sent.
+- Opened what to send or the merge's screen: leave with `esc`. Nothing is sent.
 - Want to drop the change itself (before its PR): close it with `X` on the overview. The branch stays.
 
 ## Still not working

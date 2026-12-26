@@ -13,9 +13,7 @@ import (
 func (q *Query) boardItem(tx ReadTx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
 	c := v.change
 	it := readmodel.FromBoard(c, v.repo, v.counts(viewer))
-	it.ThreadStates = v.states(viewer)
-	it.BaseMoved = v.baseMoved()
-	it.Stack = v.stack // (Overview's alone: Board does not read it)
+	it.ChangeSummary = v.summary(viewer) // (Stack is Overview's alone: Board does not read it)
 	for _, th := range v.visible(viewer) {
 		cms := v.comments[th.ID]
 		it.Drafts += readmodel.CountDrafts(cms, viewer)
@@ -183,12 +181,20 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb = latestOps(s)
 		if viewer.IsUser() {
+			n, err := sendCount(tx, v, s, !q.noArtifacts)
+			if err != nil {
+				return err
+			}
+			out.ToSend = n.SendCount
 			told, err := withdrawnTold(tx, c, s.all)
 			if err != nil {
 				return err
 			}
 			out.Withdrawn = len(told)
 			out.Suggested = suggestedToSend(v.replies, v.drafts)
+			if out.Followed, err = readAutoFollows(tx, c.ID); err != nil {
+				return err
+			}
 		}
 		if c.IsTheirs() || c.PRNumber == 0 {
 			return nil

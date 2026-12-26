@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui/late"
@@ -111,13 +112,13 @@ func TestRemoteApprovalFromSection4(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	pumpCross(c, cmd)
-	if c.inner == nil || !onTop[*sendAllView](c.inner) {
+	if c.inner == nil || !onTop[*sendView](c.inner) {
 		t.Fatalf("no confirmation:\n%s", crossScreen(c))
 	}
 	if s := crossScreen(c); !strings.Contains(s, " 外から開きました: "+moveTarget+" ") {
 		t.Errorf("no band:\n%s", s)
 	}
-	ss := sendOf(c.inner)
+	ss := toSendOf(c.inner)
 	k.add(900 * time.Millisecond)
 	c.Update(keyMsg("y"))
 	if ss.busy {
@@ -180,13 +181,6 @@ func TestRemoteApprovalsCursor(t *testing.T) {
 	c.approvalsCursor(r)
 	if id := dashCurID(c); !strings.HasPrefix(id, string(readmodel.DashApproval)) || !strings.HasSuffix(id, dashPubID) {
 		t.Errorf("the cursor is on %q, want the approval", id)
-	}
-	// Of a group: its item.
-	c = groupDashModel(t, 120, "")
-	c.dash.sel[c.dash.sec] = c.dashRows()[0].ID()
-	c.approvalsCursor(readmodel.DashRow{Key: "api", ChangeID: dashGrpC})
-	if id := dashCurID(c); !strings.HasPrefix(id, string(readmodel.DashGroupItem)) {
-		t.Errorf("the cursor is on %q, want the group's item", id)
 	}
 }
 
@@ -272,39 +266,29 @@ func TestRemoteApprovalHeldFor(t *testing.T) {
 	}
 }
 
-// A confirmation anywhere on the stack keeps any place; a group's screen an approval's,
-// what was chosen in it left as it is, no y/N after it closes: ctrl+o goes.
-func TestRemoteApprovalHeldOnGroup(t *testing.T) {
+// A confirmation anywhere on the stack keeps any place, and so does what an agent asked for
+// together, what was chosen of it left as it is.
+func TestRemoteApprovalHeldOnTogether(t *testing.T) {
 	t.Parallel()
-	c, _, k := remoteModel(t, nil)
-	m, _, _, _ := groupModel(t, "")
-	g := m.top().(*groupView)
-	c.inner, c.innerCancel = m, func() {}
-	c.gen++
-	if got, _ := approve(c, remoteChange, "cli"); got.state != remoteHeld || got.why != remoteWhyApproval {
-		t.Fatalf("on a group: %+v", got)
-	}
-	if c.inner != m || m.top() != view(g) || c.arrived == nil || c.arrived.ask {
-		t.Fatalf("the group's screen closed, or a y/N is to come: %+v", c.arrived)
-	}
-	k.add(3 * time.Second)
-	c.Update(keyMsg("esc"))
-	if c.remoteAsk != nil || c.arrived == nil {
-		t.Fatalf("asked %v kept %v after the group closed", c.remoteAsk != nil, c.arrived != nil)
-	}
-	c.Update(keyMsg("ctrl+o"))
-	if c.arrived != nil || c.start == nil && c.enterThen == nil {
-		t.Errorf("ctrl+o did not go")
-	}
-	// Without --approval the group's screen is left as before.
-	c, _, _ = remoteModel(t, nil)
-	m, _, _, _ = groupModel(t, "")
-	c.inner, c.innerCancel = m, func() {}
-	if got, _ := giveTab(c, remoteChange, "", "cli"); got.state != remoteOpened {
-		t.Errorf("no --approval on a group: %+v", got)
+	for name, give := range map[string]func(c *CrossModel) remoteReply{
+		"--approval": func(c *CrossModel) remoteReply { got, _ := approve(c, remoteChange, "cli"); return got },
+		"a tab":      func(c *CrossModel) remoteReply { got, _ := giveTab(c, remoteChange, "", "cli"); return got },
+	} {
+		c, _, _ := remoteModel(t, nil)
+		m, _, _, _ := togetherOpened(t, 120, 40, i18n.Ja, "")
+		v := sendTop(t, m)
+		picks := partPicks(v)
+		c.inner, c.innerCancel = m, func() {}
+		c.gen++
+		if got := give(c); got.state != remoteHeld || got.why != remoteWhyApproval {
+			t.Fatalf("%s: %+v", name, got)
+		}
+		if c.inner != m || m.top() != view(v) || c.arrived == nil || partPicks(v) != picks {
+			t.Fatalf("%s: left the list, or its picks: %+v", name, c.arrived)
+		}
 	}
 	// Under another screen the confirmation still counts.
-	c, _, _ = remoteModel(t, nil)
+	c, _, _ := remoteModel(t, nil)
 	c.inner = New(context.Background(), Options{})
 	c.inner.pushView(&pubView{})
 	c.inner.pushView(&listView{})
@@ -320,7 +304,7 @@ func TestRemoteApprovalAskedAfterConfirm(t *testing.T) {
 	c, k := moveModel(t)
 	c.dash.sel[c.dash.sec] = approvalID(t, c, readChange)
 	pressCross(c, "S")
-	if c.inner == nil || !onTop[*sendAllView](c.inner) {
+	if c.inner == nil || !onTop[*sendView](c.inner) {
 		t.Fatalf("S opened nothing:\n%s", crossScreen(c))
 	}
 	k.add(3 * time.Second)
@@ -333,7 +317,7 @@ func TestRemoteApprovalAskedAfterConfirm(t *testing.T) {
 	}
 	k.add(time.Second)
 	pressCross(c, "y")
-	if c.inner == nil || !onTop[*sendAllView](c.inner) || !strings.Contains(crossScreen(c), "外から開きました: "+moveTarget) {
+	if c.inner == nil || !onTop[*sendView](c.inner) || !strings.Contains(crossScreen(c), "外から開きました: "+moveTarget) {
 		t.Fatalf("y did not open it:\n%s", crossScreen(c))
 	}
 	k.add(2 * time.Second)
@@ -384,7 +368,7 @@ func TestRemoteApprovalWaits(t *testing.T) {
 	c, k := waiting(t)
 	k.add(5 * time.Second)
 	read(c)
-	if c.inner == nil || !onTop[*sendAllView](c.inner) {
+	if c.inner == nil || !onTop[*sendView](c.inner) {
 		t.Errorf("not opened after the reading:\n%s", crossScreen(c))
 	}
 
@@ -430,7 +414,7 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 			if m, ok := msg.(innerMsg); ok {
 				in, at := readOf(m), c.ticket()
 				kind := &overview
-				p, isPrep := in.(respPrepMsg)
+				p, isPrep := in.(sendListMsg)
 				if isPrep {
 					kind = &prep
 				}
@@ -448,7 +432,7 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 					}
 				}
 				if isPrep && fails {
-					p.Reply = respPrep(p.id, readmodel.RespondPreview{}, errors.New("no answer")).Reply
+					p.Reply = late.Of(changeTicket(p.id), sendListRead{err: errors.New("no answer")})
 					msg = late.Of(at, tea.Msg(p))
 				}
 			}
@@ -459,7 +443,7 @@ func TestRemoteApprovalReadsInside(t *testing.T) {
 		if overview != 1 || prep != 1 {
 			t.Fatalf("overview read %d, confirmation read %d", overview, prep)
 		}
-		if c.inner == nil || c.inner.changeID != readChange || onTop[*sendAllView](c.inner) == fails {
+		if c.inner == nil || c.inner.changeID != readChange || onTop[*sendView](c.inner) == fails {
 			t.Errorf("fails %v: the first is not the one gone to:\n%s", fails, crossScreen(c))
 		}
 		if c.arrived == nil || c.arrived.at.Change != moveOther {
@@ -494,7 +478,7 @@ func TestRemoteApprovalWaitsKey(t *testing.T) {
 		}
 		k.add(3 * time.Second)
 		pressCross(c, "ctrl+o")
-		if c.inner == nil || !onTop[*sendAllView](c.inner) {
+		if c.inner == nil || !onTop[*sendView](c.inner) {
 			t.Errorf("ctrl+o did not open it:\n%s", crossScreen(c))
 		}
 	}
@@ -515,7 +499,7 @@ func TestRemoteApprovalWaitsKey(t *testing.T) {
 	pressCross(c, "ctrl+o")
 	k.add(time.Second)
 	read(c)
-	if c.inner == nil || !onTop[*sendAllView](c.inner) {
+	if c.inner == nil || !onTop[*sendView](c.inner) {
 		t.Errorf("ctrl+o during a reading did not open it")
 	}
 }

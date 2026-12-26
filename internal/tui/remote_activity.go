@@ -29,17 +29,16 @@ func (c *CrossModel) activity() string {
 // writing reports whether something the user has not finished would be gone with the TUI:
 // typed, asked, chosen, or on its way to be asked. The screen of the repository started in
 // is looked at behind the dashboard too: it is left as it was, and what was chosen on its
-// screen to send (sendKept), or an input opened by a key right after the one that left it, is
+// screen to send (toSendKept), or an input opened by a key right after the one that left it, is
 // there when the user goes back.
 func (c *CrossModel) writing() bool {
 	return c.unfinished() || c.late != nil || c.inner != nil && c.inner.unsaved() || c.here != nil && c.here.unsaved()
 }
 
-// unsaved is writing of the screen gone into: also a group's screen (what was chosen for
-// its items), the screen to send left for the diff (H brings it back), and a question or a
-// confirmation screen waiting till the typing ends.
+// unsaved is writing of the screen gone into: also the screen to send left for the diff (H
+// brings it back), and a question or a confirmation screen waiting till the typing ends.
 func (m *Model) unsaved() bool {
-	return m.stopped(stopsQuit) || m.approvalOpen(true) || m.sendKept != nil || m.late != nil || m.lateScr != nil
+	return m.stopped(stopsQuit) || m.toSendKept != nil || m.late != nil || m.lateScr != nil
 }
 
 // underway reports whether something runs that ends halfway with the TUI: a sending, a sync,

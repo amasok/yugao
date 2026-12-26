@@ -1,0 +1,460 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// Putting an artifact from the list of what to send, and what the artifacts' list does of an
+// approval not finished, on the fakes (openspec/changes/archive/2026-12-25-pr-artifacts
+// design-write.md 4・7 章, openspec/changes/archive/2026-12-26-send-all design.md 2 章).
+
+// fakePutter is fakeSend for the artifacts: its list has the fake's proposals, and what it is
+// asked is in hand.calls.
+type fakePutter struct {
+	fakeSend
+	hand    *fakeHand
+	before  *readmodel.ArtifactBefore // GitHub's artifact of the name, with its body
+	old     string
+	blocked []string // why no proposal can go
+	moved   bool
+	earlier []termsafe.Text
+	res     readmodel.SendResult
+}
+
+// blockedPut is app's error with the reasons the test gives (app makes its words of values
+// of its own).
+type blockedPut struct{ e *app.ArtifactBlockedError }
+
+func (b blockedPut) Error() string { return "no:\n・" + strings.Join(b.e.Reasons, "\n・") }
+func (b blockedPut) Unwrap() error { return b.e }
+
+// Localize is before app's in the chain.
+func (b blockedPut) Localize(i18n.Lang) string { return b.Error() }
+
+func (p *fakePutter) SendList(ctx context.Context, by actor.Actor, id string) (readmodel.SendList, error) {
+	at, _ := time.Parse(time.RFC3339, draftAt)
+	var drafts []readmodel.ArtifactDraft
+	p.hand.q.write(id, func(c *fakeChange) { drafts = slices.Clone(c.arts.Drafts) })
+	p.edit(func(l *readmodel.SendList) {
+		*l = readmodel.SendList{Repo: "acme/api", Number: 42, Viewer: "octocat"}
+		for _, d := range drafts {
+			pv := readmodel.ArtifactPreview{ChangeID: id, Repo: "acme/api", Number: 42, Name: d.Name, Type: d.Type, Body: d.Body,
+				ProposedBy: termsafe.TextOf(d.ProposedBy), ProposedAt: at}
+			r := sendRowAs(readmodel.SendRowArtifact, sendArtifactKey+d.Name.String(), d.Name.String(), d.ProposedBy, len(l.Artifacts))
+			r.Digest, r.Wrote = d.Mark, at
+			if d.Op != nil {
+				r.Op = &readmodel.SendOp{ID: "op_" + d.Name.String(), Kind: r.Kind, Name: d.Name, State: d.Op.State, Message: d.Op.Reason}
+			}
+			if p.blocked != nil {
+				r.At, r.Why = -1, blockedPut{&app.ArtifactBlockedError{Reasons: p.blocked, Moved: p.moved, Preview: pv, DraftMark: d.Mark}}
+				l.Rows = append(l.Rows, r)
+				continue
+			}
+			pv.Confirm = &readmodel.ArtifactConfirm{Owner: "acme", RepoName: "api", PRNodeID: "PR_1", Viewer: "octocat", ViewerID: "U_1", ViewerDBID: 1,
+				ReadAt: at.Add(9 * time.Minute), DraftMark: d.Mark, CommitOID: artHead, Before: p.before, Earlier: p.earlier}
+			if p.before != nil {
+				pv.Confirm.Diff, pv.Confirm.Added, pv.Confirm.Removed = app.EditDiff(p.old, d.Body.String())
+			}
+			l.Artifacts = append(l.Artifacts, pv)
+			l.Rows = append(l.Rows, r)
+		}
+	})
+	return p.fakeSend.SendList(ctx, by, id)
+}
+
+func (p *fakePutter) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(p.SendList(ctx, by, id))
+}
+
+func (p *fakePutter) RetryArtifact(_ context.Context, by actor.Actor, _, name string) error {
+	p.hand.calls = append(p.hand.calls, fmt.Sprintf("retry %s %s", by, name))
+	return p.hand.err
+}
+
+func (p *fakePutter) DiscardArtifact(_ context.Context, by actor.Actor, in app.ArtifactDrop) error {
+	h := p.hand
+	h.calls = append(h.calls, strings.TrimSpace(fmt.Sprintf("discard %s %s %s", by, in.Name, in.Seen)))
+	if h.err != nil {
+		return h.err
+	}
+	if h.q.artMark(in.Change, in.Name) != in.Seen {
+		return review.ErrArtifactDraftMoved
+	}
+	h.q.write(in.Change, func(c *fakeChange) {
+		of := func(o readmodel.ArtifactDraft) bool { return o.Name.String() == in.Name }
+		c.arts.Drafts, c.arts.Left = slices.DeleteFunc(c.arts.Drafts, of), slices.DeleteFunc(c.arts.Left, of)
+		c.countArts()
+	})
+	return nil
+}
+
+func (p *fakePutter) Send(context.Context) (readmodel.SendResult, error) {
+	p.hand.calls = append(p.hand.calls, "send")
+	return p.res, nil
+}
+
+// fakeArtSync is Options.Sync: it counts the syncs.
+type fakeArtSync struct {
+	noAutoLink
+	syncs int
+}
+
+func (s *fakeArtSync) SyncPR(context.Context, actor.Actor, string, app.SyncOptions) (readmodel.SyncResult, error) {
+	s.syncs++
+	return readmodel.SyncResult{}, nil
+}
+
+func (s *fakeArtSync) HeadRelation(context.Context, string) (app.HeadRelation, error) {
+	return app.HeadRelation{}, nil
+}
+
+func putFixture(t *testing.T, w, h int, lang i18n.Lang) (*Model, *fakeChange, *fakePutter) {
+	t.Helper()
+	m, c, _ := draftFixture(t, w, h, lang)
+	settleWrite(m, c, func(c *fakeChange) {
+		c.ov.State = "published"
+		c.arts.Drafts[0].Body = "# Test report\n\n- go test ./... : ok (412 tests)\n<!-- generated by agent -->\n"
+	})
+	p := m.opt.Publish.(*fakePutter)
+	m.opt.Seen = p
+	return m, c, p
+}
+
+// pastSecond moves m's clock past the second a text shown to its end waits.
+func pastSecond(m *Model) {
+	now := m.opt.Now().Add(2 * time.Second)
+	m.opt.Now = func() time.Time { return now }
+}
+
+// enter on a proposal opens the list of what to send on it; read to its end and put in, y
+// approves it, and it is sent at once; the end is said with its number, and the change synced.
+func TestArtifactPut(t *testing.T) {
+	t.Parallel()
+	m, _, p := putFixture(t, 120, 40, i18n.Ja)
+	sy := &fakeArtSync{}
+	m.opt.Sync = sy
+	p.res = readmodel.SendResult{Artifacts: []readmodel.ArtifactPut{{ChangeID: m.changeID, Name: "test-report", Number: 4}}}
+	p.onApprove = func(*readmodel.SendList) {}
+	artKeys(m, "a", "enter")
+	if v := sendTop(t, m); v.sel != "artifact:test-report" || v.picked() != 0 {
+		t.Fatalf("on %q, picked %d", v.sel, v.picked())
+	}
+	wantOnScreen(t, screenOf(m), "送るもの ─ acme/api #42", "test-report (新しく付ける)", "見ていない",
+		"新しく付ける ・ コミット "+shortOID(artHead)+" に結ぶ", "Markdown", "- go test ./... : ok (412 tests)", "<!-- generated by agent -->",
+		"PR を読める人は、誰でも読めます")
+	artKeys(m, "space")
+	if len(p.called("mark")) != 0 {
+		t.Fatal("put in as soon as it was on show")
+	}
+	pastSecond(m)
+	artKeys(m, "space", "y")
+	if want := []string{"mark artifact:test-report", "approve artifact:test-report"}; !slices.Equal(p.calls, want) {
+		t.Fatalf("calls = %q, want %q (status %q)", p.calls, want, m.status)
+	}
+	pv := p.approved[0].Screens[0].(readmodel.ArtifactPreview)
+	if pv.Confirm == nil || pv.Confirm.DraftMark != "m1" || !strings.HasPrefix(pv.Body.String(), "# Test report\n") {
+		t.Errorf("approved %+v", pv)
+	}
+	if !slices.Equal(p.hand.calls, []string{"send"}) || m.isErr || sy.syncs == 0 {
+		t.Errorf("after: calls %q, status %q, syncs %d", p.hand.calls, m.status, sy.syncs)
+	}
+}
+
+// One that replaces an artifact shows the difference, d the whole; a version another person
+// changed last is said so. No line is wider than the screen.
+func TestArtifactPutReplaces(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{50, 80, 120} {
+		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+			m, _, p := putFixture(t, w, 40, l)
+			p.old = "# Test report\n\n- old line\n"
+			p.before = &readmodel.ArtifactBefore{Number: 2, SHA: "x", CommitOID: artOld, By: "hanako"}
+			p.earlier = []termsafe.Text{"前の承認は保留です: わけ"}
+			artKeys(m, "a", "enter", "enter")
+			check := func() {
+				t.Helper()
+				for _, line := range strings.Split(screenOf(m), "\n") {
+					if cellWidth(line) > w {
+						t.Errorf("%d cells: a line of %d: %q", w, cellWidth(line), line)
+					}
+				}
+			}
+			check()
+			wantOnScreen(t, screenOf(m), "− - old line", "+ - go test ./... : ok", "わけ")
+			if l == i18n.Ja && w == 120 {
+				wantOnScreen(t, screenOf(m), "#2 を置き換える", "⚠ ほかの人 (hanako) が直した版を置き換えます")
+			}
+			artKeys(m, "d")
+			if s := screenOf(m); strings.Contains(s, "old line") || !strings.Contains(s, "<!-- generated by agent -->") {
+				t.Errorf("the whole:\n%s", s)
+			}
+			raw := m.raw
+			artKeys(m, "m")
+			if m.raw != raw {
+				t.Error("m changed the other screens' raw")
+			}
+			// Drawn, the HTML comment is in sight all the same: it is what is sent.
+			wantOnScreen(t, screenOf(m), "generated by agent")
+			check()
+		}
+	}
+}
+
+// Shown to its end drawn, or whole and not as what changes, a text does not count as read:
+// space goes back to the difference.
+func TestArtifactPutDrawnIsNotRead(t *testing.T) {
+	t.Parallel()
+	m, c, p := putFixture(t, 120, 24, i18n.Ja)
+	settleWrite(m, c, func(c *fakeChange) {
+		c.arts.Drafts[0].Body = termsafe.TextOf("# T\n\n" + strings.Repeat("- a line\n", 60))
+	})
+	p.old, p.before = "- old line\n", &readmodel.ArtifactBefore{Number: 2, SHA: "x", CommitOID: artOld, Mine: true}
+	artKeys(m, "a", "enter", "enter")
+	for _, how := range [][]string{{"d"}, {"d", "m"}} {
+		artKeys(m, append(how, "G")...)
+		_ = screenOf(m)
+		artKeys(m, "j")
+		pastSecond(m)
+		artKeys(m, "space", "space")
+		if len(p.called("mark")) != 0 {
+			t.Fatalf("%s: put in from another drawing", how)
+		}
+		artKeys(m, "home")
+		wantOnScreen(t, screenOf(m), "− - old line")
+	}
+}
+
+// One that cannot go says every reason with the proposal's text, and is put in by nothing.
+// Only when GitHub's artifact changed after the proposal does e take GitHub's in first.
+func TestArtifactPutBlocked(t *testing.T) {
+	t.Parallel()
+	m, _, p := putFixture(t, 120, 40, i18n.Ja)
+	sy := &fakeArtSync{}
+	m.opt.Sync = sy
+	p.blocked = []string{"わけその 1", "わけその 2\x1b[2J"}
+	artKeys(m, "a", "enter")
+	wantOnScreen(t, screenOf(m), "わけその 1", "わけその 2", "- go test ./... : ok (412 tests)")
+	if strings.Contains(m.render(), "\x1b[2J") {
+		t.Errorf("blocked:\n%q", m.render())
+	}
+	pastSecond(m)
+	artKeys(m, "space", "enter", "space", "esc", "+", "y")
+	if len(p.calls) != 0 {
+		t.Fatalf("one that cannot go: %q", p.calls)
+	}
+	artKeys(m, "e")
+	if m.input == nil || sy.syncs != 0 {
+		t.Fatalf("e: input %v, syncs %d", m.input != nil, sy.syncs)
+	}
+	artKeys(m, "esc")
+	p.moved = true
+	artKeys(m, "ctrl+r")
+	pastSecond(m)
+	artKeys(m, "e")
+	if m.input == nil || sy.syncs != 1 {
+		t.Fatalf("e after GitHub changed: input %v, syncs %d, status %q", m.input != nil, sy.syncs, m.status)
+	}
+	// Saved, the list is read again, on what is there now.
+	p.blocked, p.moved = nil, false
+	m.input.ta.SetValue("written again\n")
+	artKeys(m, "ctrl+s")
+	if v := sendTop(t, m); v.row() == nil || v.row().Why != nil || !strings.Contains(screenOf(m), "written again") {
+		t.Errorf("after the save: %+v\n%s", v.row(), screenOf(m))
+	}
+}
+
+// A proposal replaced (an agent's, meanwhile) is neither written over nor thrown away: the
+// input keeps what was typed.
+func TestArtifactDraftReplacedMeanwhile(t *testing.T) {
+	t.Parallel()
+	m, c, p := putFixture(t, 120, 40, i18n.Ja)
+	artKeys(m, "a", "e")
+	m.input.ta.SetValue("typed\n")
+	replaced := func(c *fakeChange) { c.arts.Drafts[0].Mark, c.arts.Drafts[0].Body = "m2", "the agent's\n" }
+	m.opt.Query.(*fakeQuery).write(c.ov.ID, replaced) // (not read by the screens yet)
+	artKeys(m, "ctrl+s")
+	if m.input == nil || m.input.body() != "typed\n" || m.input.saving || !m.isErr ||
+		!strings.Contains(m.status, i18n.Message(i18n.Ja, review.ErrArtifactDraftMoved)) || !strings.Contains(m.status, "書いた文は残っています") {
+		t.Fatalf("e: input %+v, status %q", m.input, m.status)
+	}
+	m.input = nil
+	for _, open := range []bool{false, true} {
+		m, c, p = putFixture(t, 120, 40, i18n.Ja)
+		artKeys(m, "a")
+		if open {
+			artKeys(m, "enter", "enter")
+		}
+		m.opt.Query.(*fakeQuery).write(c.ov.ID, replaced)
+		artKeys(m, "x", "y")
+		if want := []string{"discard user:tui test-report m1"}; !slices.Equal(p.hand.calls, want) {
+			t.Errorf("x: calls %q", p.hand.calls)
+		}
+		if len(c.arts.Drafts) != 1 || !m.isErr || m.status != i18n.Message(i18n.Ja, review.ErrArtifactDraftMoved) {
+			t.Errorf("x on a proposal replaced: %d left, status %q", len(c.arts.Drafts), m.status)
+		}
+	}
+}
+
+// opFixture is putFixture with the proposal's approval in state, and one left whose
+// proposal is gone.
+func opFixture(t *testing.T, state, reason string) (*Model, *fakeChange, *fakePutter) {
+	m, c, p := putFixture(t, 120, 30, i18n.Ja)
+	settleWrite(m, c, func(c *fakeChange) {
+		c.arts.Drafts[0].Op = &readmodel.ArtifactOp{State: state, Reason: termsafe.TextOf(reason)}
+		c.arts.Left = []readmodel.ArtifactDraft{{Name: "gone", Op: &readmodel.ArtifactOp{State: "held", Reason: "承認の後に案が変わりました"}}}
+		c.countArts()
+	})
+	return m, c, p
+}
+
+// The list says how an approval not finished stands; r sends a failed or a waiting one, and
+// x throws it away with its proposal. One left without a proposal can only be thrown away.
+func TestArtifactApprovalInTheList(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		state, reason, says string
+		calls               []string // of r
+		status              string
+	}{
+		{"failed", "GitHub の答え: 404", "✗ 失敗: GitHub の答え: 404", []string{"retry user:tui test-report", "send"}, ""},
+		{"pending", "", "… 承認済み。まだ送っていません (r で送る)", []string{"send"}, ""},
+		// Asked to wait, or not known whether it arrived: why, and not "not sent yet".
+		{"pending", "GitHub が待つよう言っています (〜 10:52)", "… 送信待ち: GitHub が待つよう言っています (〜 10:52) (r で送る)", []string{"send"}, ""},
+		{"held", "GitHub の答え: 404", "⏸ 保留: GitHub の答え: 404", nil, "保留の案は、enter で"},
+	} {
+		m, _, p := opFixture(t, tc.state, tc.reason)
+		artKeys(m, "a")
+		wantOnScreen(t, screenOf(m), tc.says, "✎  gone ", "案はもうありません (承認だけが残っています)", "⏸ 保留: 承認の後に案が変わりました")
+		artKeys(m, "r")
+		if !slices.Equal(p.hand.calls, tc.calls) || !strings.Contains(m.status, tc.status) {
+			t.Errorf("%s: r: calls %q, status %q", tc.state, p.hand.calls, m.status)
+		}
+		p.hand.calls = nil
+		artKeys(m, "x")
+		wantOnScreen(t, screenOf(m), "artifact の案 test-report を、終わっていない承認ごと捨てますか? (y/N)")
+		artKeys(m, "y", "enter")
+		if m.input != nil || p.reads != 0 || !strings.Contains(m.status, "案はもうありません") {
+			t.Errorf("enter on an approval left: %T, status %q", m.top(), m.status)
+		}
+		artKeys(m, "e", "x")
+		wantOnScreen(t, screenOf(m), "artifact gone の残った承認を捨てますか? (y/N)")
+		artKeys(m, "y")
+		if want := []string{"discard user:tui test-report m1", "discard user:tui gone"}; !slices.Equal(p.hand.calls, want) {
+			t.Errorf("%s: x: calls %q", tc.state, p.hand.calls)
+		}
+	}
+	m, _, p := putFixture(t, 120, 30, i18n.Ja)
+	artKeys(m, "a", "r", "j", "r")
+	if len(p.hand.calls) != 0 {
+		t.Errorf("r where nothing waits: %q", p.hand.calls)
+	}
+}
+
+// x on the contents of one whose approval is not finished says that it goes too.
+func TestArtifactPutHeldDrop(t *testing.T) {
+	t.Parallel()
+	m, _, p := opFixture(t, "held", "わけ")
+	p.blocked = []string{"わけ"}
+	artKeys(m, "a", "enter", "enter", "x")
+	wantOnScreen(t, screenOf(m), "終わっていない承認ごと捨てますか? (y/N)")
+	artKeys(m, "y")
+	if v := sendTop(t, m); v.item != nil || len(v.list.Rows) != 0 {
+		t.Errorf("after: %d rows, contents %v", len(v.list.Rows), v.item != nil)
+	}
+}
+
+// The name of an approval left does not keep a new proposal from being written.
+func TestArtifactLeftNameIsFree(t *testing.T) {
+	t.Parallel()
+	m, _, p := opFixture(t, "held", "x")
+	artKeys(m, "a", "j", "j", "c")
+	typeName(m, "gone")
+	artKeys(m, "enter")
+	if m.input == nil || m.input.artName != "gone" {
+		t.Fatalf("input %+v, status %q", m.input, m.status)
+	}
+	m.input.ta.SetValue("new\n")
+	artKeys(m, "ctrl+s")
+	if len(p.hand.calls) != 1 || m.isErr {
+		t.Errorf("calls %q, status %q", p.hand.calls, m.status)
+	}
+}
+
+// The overview says the approvals not finished; its r and x leave them alone, and X waits
+// for one on its way but not for one held or failed (design-write.md 4・7 章).
+func TestArtifactApprovalOnTheOverview(t *testing.T) {
+	t.Parallel()
+	m, c, p := opFixture(t, "failed", "404")
+	if got := strings.Join(m.artifactsLine(120), "\n"); !strings.Contains(got, "⚠ 付けられていない artifact: 失敗 1 ・ 保留 1 ・ 送信待ち 0 (a で開く)") {
+		t.Errorf("line %q", got)
+	}
+	artKeys(m, "x")
+	if m.confirm != nil || len(p.hand.calls) != 0 {
+		t.Errorf("the overview's x: question %v, calls %q", m.confirm != nil, p.hand.calls)
+	}
+	settleWrite(m, c, func(c *fakeChange) { c.ov.PR.State, c.ov.GH = "MERGED", &readmodel.GHBoard{State: "MERGED"} })
+	artKeys(m, "X")
+	if m.confirm == nil {
+		t.Fatalf("X with one failed: status %q", m.status)
+	}
+	artKeys(m, "n")
+	settleWrite(m, c, func(c *fakeChange) { c.arts.Drafts[0].Op.State = "pending"; c.countArts() })
+	artKeys(m, "X")
+	if m.confirm != nil || !strings.Contains(m.status, "送り出しの途中です") {
+		t.Errorf("X with one waiting: question %v, status %q", m.confirm != nil, m.status)
+	}
+}
+
+// The dashboard's approvals have a change for its artifacts alone, with how they stand; an
+// older one's own mark stays beside it.
+func TestDashApprovalsArtifacts(t *testing.T) {
+	t.Parallel()
+	row := func(n int, mark string, a readmodel.CrossArtifacts) readmodel.CrossRow {
+		r := xrow("api", fmt.Sprintf("chg_art%020d", n), "agent")
+		r.State, r.PRNumber, r.Title, r.Mark, r.Artifacts = "published", n, termsafe.TextOf("T"+itoa(n)), mark, a
+		return r
+	}
+	c := reposModel(t, reposOpts(), 160, 30, regOf("api"), map[string]readmodel.CrossRepo{"api": okRepo("api",
+		row(1, readmodel.MarkAgent, readmodel.CrossArtifacts{Drafts: 2}),
+		row(2, readmodel.MarkAgent, readmodel.CrossArtifacts{Drafts: 1, Failed: 1}),
+		row(3, readmodel.MarkAgent, readmodel.CrossArtifacts{Held: 1}),
+		row(4, readmodel.MarkAgent, readmodel.CrossArtifacts{Waiting: 1}),
+		row(5, readmodel.MarkUser, readmodel.CrossArtifacts{Held: 1}),
+		row(6, readmodel.MarkAgent, readmodel.CrossArtifacts{}))})
+	rpress(c, "d", "4", "p")
+	s := crossScreen(c)
+	for _, want := range []string{"4 承認待ち 4", "#1  T1", "#2  T2", "#3  T3", "#5  T5"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q:\n%s", want, s)
+		}
+	}
+	for _, r := range c.dashRows() {
+		if !approvalRow(r) || !c.dashCanSend(r) {
+			t.Errorf("#%d: %s has no list of what to send", r.Number, r.ID())
+		}
+	}
+}
+
+// GitHub not read: the list opens with nothing to choose.
+func TestArtifactPutGitHubUnread(t *testing.T) {
+	t.Parallel()
+	m, _, p := putFixture(t, 120, 40, i18n.Ja)
+	p.err = errors.New("github: offline")
+	artKeys(m, "a", "enter")
+	if _, ok := m.top().(*artifactsView); !ok || !m.isErr || !strings.Contains(m.status, "github: offline") {
+		t.Errorf("top %T, status %q", m.top(), m.status)
+	}
+}

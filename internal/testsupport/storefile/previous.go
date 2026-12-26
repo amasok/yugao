@@ -8,9 +8,9 @@ import (
 // The last migration Previous knows, and the SQL that takes out of a store what it added.
 // A new migration in internal/store/schema.go changes both.
 const (
-	// 43: what the user saw of what is to be sent (send-all): the table send_seen.
-	lastMigration     = 43
-	undoLastMigration = `DROP TABLE send_seen;`
+	// 46: the files of a diff marked seen (diff-reading): the table file_seen.
+	lastMigration     = 46
+	undoLastMigration = `DROP TABLE file_seen;`
 )
 
 // Previous is the SQL that makes a store of this build's version (version:

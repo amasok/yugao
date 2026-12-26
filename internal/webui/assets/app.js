@@ -7,6 +7,8 @@
 
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
+  // This load of the page: the server approves for it only the screens it gave it whole.
+  const pageID = document.querySelector('meta[name="yugao-page"]').getAttribute("content");
   // The page's words, a pair for each (openspec/changes/archive/2026-12-20-i18n/design.md 4.5): the server's
   // language (the first JSON's lang) picks one. A word is drawn by textContent only; {0},
   // {1}... take the values (data, never read as words). The Go test reads these tables:
@@ -36,7 +38,7 @@
       kind_merge_pr: "merge",
       kind_review_pr: "レビューを送る",
       kind_edit_pr: "題と本文の書き換え",
-      kind_link_pr: "PR を取り込む",
+      kind_link_pr: "PR をつなぐ",
       kind_align_base: "base を合わせる",
       kind_artifact_pr: "artifact を付ける",
       st_waiting: "承認待ち",
@@ -58,7 +60,7 @@
       prop_review_pr: "レビューの種類と送り方の案",
       failed: "失敗しました ({0})",
       join: "・",
-      sum_link: "PR #{0} ({1} → {2}) と結ぶ",
+      sum_link: "PR #{0} ({1} → {2}) とつなぐ",
       sum_align: "base {0} → {1} に合わせる",
       sum_push: "push {0} コミット → {1}",
       repos_count: "登録した {0} のリポジトリ",
@@ -91,6 +93,7 @@
       restore: "戻す",
       open: "開く",
       approve_group: "この組を承認 ({0} 件)",
+      group_unopened: "まだ開いていない件: {0}。全部を開いて中身を確かめると、承認できます",
       discard_group: "組を捨てる",
       with_out: "{0} の {1} も外れます。外しますか",
       with_back: "{0} の {1} も戻ります。戻しますか",
@@ -129,7 +132,7 @@
       proposal: "案",
       node_id: "PR の node id",
       sends: "送るもの",
-      link_sends: "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます",
+      link_sends: "GitHub には何も送りません。この変更と PR をつなぎ (署名)、承認の後にすぐ取り込みます",
       link_how: "案を捨てるのは TUI の B の画面の d で行います",
       align_base: "base",
       align_base_moved: "{0} → {1} (GitHub で変えられた)",
@@ -149,7 +152,7 @@
       align_more: "ほか {0} 件",
       align_dropped: "捨てる承認",
       align_dropped_n: "送っていない承認 {0} 件 ({1}) を捨てます。合わせたあとで承認し直します",
-      align_sends: "GitHub には何も送りません。この変更の base と差分の起点を変え、PR との結び付きを署名し直します",
+      align_sends: "GitHub には何も送りません。この変更の base と差分の起点を変え、PR とのつながりに署名し直します",
       picking: "選びを当てています…",
       picks_head: "選び (この画面の中だけ。保存しません)",
       agent_mark: "  [agent の案]",
@@ -313,7 +316,7 @@
       kind_merge_pr: "Merge",
       kind_review_pr: "Send the review",
       kind_edit_pr: "Rewrite of the title and body",
-      kind_link_pr: "Take in the PR",
+      kind_link_pr: "Connect the PR",
       kind_align_base: "Align the base",
       kind_artifact_pr: "Put an artifact",
       st_waiting: "waiting",
@@ -335,7 +338,7 @@
       prop_review_pr: "the proposed review kind and way of sending",
       failed: "failed ({0})",
       join: ", ",
-      sum_link: "link with PR #{0} ({1} → {2})",
+      sum_link: "connect to PR #{0} ({1} → {2})",
       sum_align: "align the base {0} → {1}",
       sum_push: "push {0} commits → {1}",
       repos_count: "{0} registered repositories",
@@ -368,6 +371,7 @@
       restore: "Restore",
       open: "Open",
       approve_group: "Approve this group ({0})",
+      group_unopened: "not opened yet: {0}. Open each of them and look it over to approve the group",
       discard_group: "Discard the group",
       with_out: "{1} of {0} go out with it. Exclude them?",
       with_back: "{1} of {0} come back with it. Restore them?",
@@ -406,7 +410,7 @@
       proposal: "Proposal",
       node_id: "PR node id",
       sends: "Sends",
-      link_sends: "Nothing is sent to GitHub: this change is linked to the PR (signed), and the PR is taken in right after the approval",
+      link_sends: "Nothing is sent to GitHub: this change is connected to the PR (signed), and the PR is taken in right after the approval",
       link_how: "drop the proposal with d on the TUI's B screen",
       align_base: "Base",
       align_base_moved: "{0} → {1} (changed on GitHub)",
@@ -426,7 +430,7 @@
       align_more: "{0} more",
       align_dropped: "Approvals dropped",
       align_dropped_n: "{0} approvals not sent yet ({1}) are thrown away; approve them again once aligned",
-      align_sends: "Nothing is sent to GitHub: this change's base and where its diff starts are changed, and its link to the PR is signed again",
+      align_sends: "Nothing is sent to GitHub: this change's base and where its diff starts are changed, and its connection to the PR is signed again",
       picking: "putting the pick on…",
       picks_head: "Picks (this screen only; not saved)",
       agent_mark: "  [agent's proposal]",
@@ -593,7 +597,7 @@
   let screens = [];
   let groups = [];
   const fullReason = new Set(); // the groups whose rationale is shown whole
-  const opened = new Set();
+  const opened = new Set(); // the screens the server gave this page whole, and it drew (openScreen)
   const picked = new Map(); // scope + change -> screen id
   const knownRev = new Map(); // screen id -> the rev of its picks this page has drawn
   let current = null;
@@ -643,13 +647,14 @@
   async function post(path, body) {
     const r = await fetch(path, {
       method: "POST", credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-Yugao-CSRF": csrf },
+      headers: { "Content-Type": "application/json", "X-Yugao-CSRF": csrf, "X-Yugao-Page": pageID },
       body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       const err = new Error(j.error || t("failed", r.status));
       err.status = r.status;
+      err.notOpened = j.not_opened || [];
       throw err;
     }
     return j;
@@ -771,6 +776,7 @@
     if (l === lane) return;
     if (push) history.pushState({ lane: l }, "", lanePathOf(l));
     lane = l;
+    opening++;
     picked.clear();
     // A screen open of another lane is closed: what is shown is what may be chosen.
     if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }
@@ -792,6 +798,7 @@
   // entry of the history when the user closed it, else (the screen gone while the list
   // was read again, maybe from a back or forward) in place of the screen's.
   function closeDetail(byUser) {
+    opening++;
     $("detail").hidden = true;
     current = null;
     if (!parseWebPath(location.pathname)) return;
@@ -868,7 +875,7 @@
       const why = sc.screen.opens ? (sc.why_not_web || []) : (sc.screen.why_not || []);
       li.appendChild(el("span", why.length ? why.join(" / ") : summary(sc), why.length ? "why" : ""));
       if (sc.approval_fp) li.appendChild(el("span", "fp " + sc.approval_fp, "fp"));
-      if (sc.screen.opens) li.addEventListener("click", () => show(sc, true));
+      if (sc.screen.opens) li.addEventListener("click", () => openScreen(sc, true));
       (sc.web_approvable ? ok : tui).appendChild(li);
     }
     $("ok-title").textContent = t("ok_n", nOK);
@@ -937,14 +944,19 @@
           li.appendChild(button(t("restore"), () => exclude(g, it, false)));
         }
         const sc = screenOf(it.screen_id);
-        if (sc && sc.screen.opens) li.appendChild(button(t("open"), () => show(sc, true)));
+        if (sc && sc.screen.opens) li.appendChild(button(t("open"), () => openScreen(sc, true)));
         ul.appendChild(li);
       }
       d.appendChild(ul);
       for (const n of g.notes || []) d.appendChild(el("p", n, "group-note"));
       const k = (g.approvable || []).length;
       const ok = button(t("approve_group", k), () => begin(g));
-      ok.disabled = approving || k === 0 || !g.web_approvable;
+      // Every item its approval takes is opened first, as a screen alone is.
+      const unread = (g.items || []).filter((it) => (g.approvable || []).indexOf(it.n) >= 0 && !opened.has(it.screen_id));
+      ok.disabled = approving || k === 0 || !g.web_approvable || unread.length > 0;
+      if (g.web_approvable && unread.length) {
+        d.appendChild(el("p", t("group_unopened", unread.map((it) => "[" + it.n + "]").join(" ")), "group-note"));
+      }
       const actions = el("div", undefined, "actions");
       if (g.why_not_web) actions.appendChild(el("span", g.why_not_web + "  ", "why"));
       actions.appendChild(ok);
@@ -1571,12 +1583,33 @@
     for (const c of s.changed || []) dl(d, t("changed_since"), c);
   }
 
+  // openScreen asks the server for sc whole and draws what it gives: only a screen opened so
+  // is chosen and approved (openspec/changes/archive/2026-12-26-send-all design-approve.md 4.3). An answer that
+  // comes after another screen was opened, or this one closed, is not drawn.
+  let opening = 0;
+  async function openScreen(sc, byUser) {
+    const at = ++opening;
+    let got;
+    try {
+      got = (await post("/api/screens/open", { screen_id: sc.id })).screen;
+    } catch (e) {
+      if (at !== opening) return;
+      const msg = e.message;
+      if (e.status === 409) await load(false);
+      status(msg, true);
+      return;
+    }
+    if (at !== opening || !screenOf(got.id)) return;
+    replaceScreen(got);
+    opened.add(got.id);
+    show(got, byUser);
+  }
+
   // show draws sc's screen; pressed (byUser) from the list, the path becomes the screen's
   // own, the list it came from kept in history.state (design-ui.md 3.1). Drawn again (a
   // pick, the list read again, an approval) it leaves the path as it is.
   function show(sc, byUser) {
     current = sc;
-    opened.add(sc.id);
     const own = screenPath(sc);
     if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
     const s = sc.screen;
@@ -1649,7 +1682,7 @@
       }
     }
     const sc = screens.find((x) => (!data.cross || same(x.scope, target.scope)) && x.change === target.change);
-    if (sc && sc.screen.opens) showOwn(sc);
+    if (sc && sc.screen.opens) await showOwn(sc);
     else if (!sc) status(t("not_in_list"), true);
   }
 
@@ -1661,7 +1694,7 @@
       history.replaceState({ lane: null }, "", location.pathname);
       reloadOthers();
     }
-    show(sc, false);
+    return openScreen(sc, false);
   }
 
   let pending = null;
@@ -1686,6 +1719,12 @@
     try { r = await post("/api/approve/begin", req); } catch (e) {
       setApproving(false);
       const msg = e.message;
+      // Not opened on this page as they are now: to be opened and chosen again.
+      for (const id of e.notOpened || []) {
+        opened.delete(id);
+        for (const [c, x] of Array.from(picked)) if (x === id) picked.delete(c);
+      }
+      if ((e.notOpened || []).length) reloadOthers();
       if (g && e.status === 409) await load(false);
       status(msg, true);
       return;
@@ -1904,6 +1943,7 @@
         else history.pushState({ lane: lane }, "", back);
         return;
       }
+      opening++;
       const t = parseWebPath(location.pathname);
       const fromPath = parseLanePath(location.pathname);
       setLane(t ? stateLane(ev.state) : fromPath !== null ? fromPath : stateLane(ev.state) === "" ? "" : null, false);

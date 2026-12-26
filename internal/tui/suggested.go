@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,7 +15,7 @@ import (
 // The drafts the user accepted whose withdrawing an agent suggests (#318, openspec/changes/
 // archive/2026-12-24-withdraw-accepted design-screen.md): a section of the agent tab after
 // the proposals waiting, where the user withdraws them all (w), one (x), or keeps one (u);
-// and on the screen to send, a mark on their rows, why, w, and a question before y sends one.
+// and on the screen to send, a mark on their rows, why, and w (send_scenes.go).
 
 var (
 	tSugSection = i18n.New("取り下げの提案 %d", "withdrawal suggested %d")
@@ -41,16 +40,9 @@ var (
 	tSugKeptMemo = i18n.New("残しました", "kept")
 
 	// The screen to send.
-	tSugWhy      = i18n.New("⚠ 取り下げの提案 (agent の申告)", "⚠ withdrawal suggested (the agent says)")
 	tSugNone     = i18n.New("取り下げの提案はありません", "no withdrawal is suggested")
 	tSugSendDone = i18n.NewN("%d 件を取り下げました (agent タブの u で戻せます)",
 		"withdrew %d draft (u on the agent tab restores it)", "withdrew %d drafts (u on the agent tab restores them)")
-	tSugSendAsk = i18n.NewN("取り下げの提案がある %d 件も送ります。よろしいですか (y/N)",
-		"%d draft suggested for withdrawal will be sent too. Send it? (y/N)", "%d drafts suggested for withdrawal will be sent too. Send them? (y/N)")
-	tSugStackAsk = i18n.NewN("取り下げの提案がある %d 件も下書きのレビューに積みます。よろしいですか (y/N)",
-		"%d draft suggested for withdrawal will be stacked too. Stack it? (y/N)", "%d drafts suggested for withdrawal will be stacked too. Stack them? (y/N)")
-	tSugReread = i18n.New("画面を読み直したので、まだ承認していません。見てから、もう一度 y を押してください", "not approved: the screen was read again. Look at it, then press y again")
-	tSugGroup  = i18n.New("⚠ 取り下げの提案がある案も送る件: %s", "⚠ items that send drafts suggested for withdrawal: %s")
 )
 
 // sugPrefix is before the reply's id in the id of a row of the section (its thread may have a
@@ -168,7 +160,7 @@ func (t *agentTab) suggestedKey(m *Model, es []agentEntry, at int, s string) (te
 		}
 		// As the screen to send's e: saved, the text is the user's and the suggestion is gone.
 		id := e.sug.ThreadID
-		return m.underThread(id, m.openInput(inputState{kind: inGHReply, thread: id, title: m.kindName(sendLine) + " (" + m.entryWhere(e) + ")",
+		return m.underThread(id, m.openInput(inputState{kind: inGHReply, thread: id, title: tKindLine.In(m.lang) + " (" + m.entryWhere(e) + ")",
 			initial: e.sug.Body.String(), header: tSendDraftHeader.In(m.lang)})), true
 	case "enter", "d":
 		if e.th == nil {
@@ -206,115 +198,4 @@ func (t *agentTab) takeSuggested(m *Model, seen []review.SuggestionSeen, next st
 	return m.write(tSugDone.N(m.lang, len(seen), len(seen)), func(ctx context.Context) error {
 		return rv.TakeSuggestions(ctx, me, change, seen)
 	}, func(*Model) { t.want, t.back = next, 0 })
-}
-
-// suggestion is the suggestion to withdraw the row's draft (nil: none).
-func (r sendRow) suggestion() *readmodel.WithdrawSuggestion {
-	if r.item == nil {
-		return nil
-	}
-	return r.item.Suggested
-}
-
-// suggested reports whether a row of the screen has a suggestion.
-func (ss *sendAllView) suggested() bool {
-	if ss.rev == nil {
-		return false
-	}
-	seen, _ := ss.rev.SuggestionsSeen()
-	return len(seen) > 0
-}
-
-// suggestionLines are why withdrawing row r's draft is suggested, in at most room lines: 3 of
-// the reason at most, and without room for one of them only that it is suggested.
-func (m *Model) suggestionLines(r sendRow, w, room int) []string {
-	s := r.suggestion()
-	if s == nil {
-		return nil
-	}
-	l := m.lang
-	why := wrap(s.Reason, "   ", w)
-	n := min(len(why), room-1, 3)
-	if n <= 0 {
-		return []string{stWarn.Render(cut(" ⚠ "+tSugWord.In(l), w))}
-	}
-	if n < len(why) {
-		why = why[:n:n]
-		why[n-1] = cut(why[n-1], max(w-cellWidth(gl().Ellipsis), 1)) + gl().Ellipsis
-	}
-	head := " " + tSugWhy.In(l)
-	return append([]string{stWarn.Render(cut(head, w)) + stDim.Render(cut(tSep.In(l)+ago(l, m.opt.Now(), s.At), max(w-cellWidth(head), 0)))}, why...)
-}
-
-// withdraw takes back the drafts of all the suggestions the screen shows (w), then reads the
-// screen again as after e: what was put in or out, the way and the kind are kept, and y waits.
-func (ss *sendAllView) withdraw(m *Model) tea.Cmd {
-	if ss.loading {
-		m.setStatus(tReadingAgain.In(m.lang))
-		return nil
-	}
-	if !ss.suggested() {
-		m.setStatus(tSugNone.In(m.lang))
-		return nil
-	}
-	seen, _ := ss.rev.SuggestionsSeen()
-	rv, ctx, change, told := m.opt.Review, m.ctx, ss.changeID(), tSugSendDone.N(m.lang, len(seen), len(seen))
-	ss.loading = true
-	return m.track(func() tea.Msg {
-		err := rv.TakeSuggestions(ctx, me, change, seen)
-		return groupMsg{fn: func(m *Model) tea.Cmd { return m.withdrewOnSend(change, told, err) }}
-	})
-}
-
-// withdrewOnSend is the end of w on the screen to send of change: told, or why not (err).
-func (m *Model) withdrewOnSend(change, told string, err error) tea.Cmd {
-	v := confirmOn[*sendAllView](m, change)
-	if v != nil {
-		v.loading = v.reads > 0
-	}
-	moved := errors.Is(err, review.ErrSuggestionMoved) || errors.Is(err, review.ErrReplySending)
-	switch {
-	case err != nil && (!moved || v == nil):
-		m.setErr(err)
-		return m.reload()
-	case v == nil:
-		m.setStatus(told)
-		return m.reload()
-	case err != nil:
-		return v.again(m, i18n.Message(m.lang, err))
-	}
-	v.told = told
-	return v.again(m, "")
-}
-
-// askSuggested asks once before y sends the drafts put in whose withdrawing is suggested
-// (n of them): yes approves the screen the question was asked on, never one read again
-// meanwhile, which the user is to look at first.
-func (ss *sendAllView) askSuggested(m *Model, n int, yes func() tea.Cmd) {
-	text := tSugSendAsk
-	if ss.pending() {
-		text = tSugStackAsk
-	}
-	m.ask(text.N(m.lang, n, n), func() tea.Cmd {
-		top, ok := m.top().(*sendAllView)
-		switch {
-		case !ok || top.changeID() != ss.changeID():
-			return nil
-		case top != ss:
-			m.setStatus(tSugReread.In(m.lang))
-			return nil
-		}
-		return yes()
-	})
-}
-
-// sendsSuggested reports whether item p of a group sends a draft whose withdrawing is
-// suggested.
-func (p groupPrepared) sendsSuggested() bool {
-	pv, ok := p.pv.(readmodel.ReviewPreview)
-	if !ok {
-		return false
-	}
-	_, n := pv.SuggestionsSeen()
-	return n > 0
 }

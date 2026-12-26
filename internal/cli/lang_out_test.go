@@ -149,7 +149,7 @@ func TestWriteApprovalInEnglish(t *testing.T) {
 		writeApproval(&b, l, readmodel.Approval{Status: readmodel.ApprovalOK, Change: &readmodel.ApprovalChange{}})
 		return b.String()
 	})
-	if !strings.Contains(none, "No confirmation screen opens") {
+	if !strings.Contains(none, "Nothing can be approved now") {
 		t.Errorf("no screens:\n%s", none)
 	}
 }

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,17 +43,16 @@ var (
 	tDashResReading   = i18n.New("この結果を読んでいます。少し待ってからもう一度押してください", "reading this result: press it again in a moment")
 	tDashResNoThread  = i18n.New("この結果のスレッドが見つかりません", "this result's thread is not found")
 	tDashNoRequest    = i18n.New("ほかに頼んだことはありません", "no other request")
-	tDashNoSend       = i18n.New("この行には送る前の確認がありません", "this row has no confirmation to send")
-	tDashSendSection  = i18n.New("送り出し", "sending")
+	tDashNoSend       = i18n.New("この行には送るものがありません", "this row has nothing to send")
 	tDashResMore      = i18n.NewN("ほか %d は出していません", "%d more not shown", "%d more not shown")
 	tDashResNoStore   = i18n.New("このリポジトリの store を開けません", "this repository's store cannot be opened")
 	errDashResNoRead  = i18n.Errorf(tDashResNoStore)
 
 	tDashResFix         = i18n.New("修正のコミット", "the fix's commit")
 	tDashResFixWord     = i18n.New("agent の申告「%s」", "the agent's word: %s")
-	tDashResFixAccepted = i18n.New("受け入れた (送る前の確認で push)", "accepted (pushed from the confirmation to send)")
+	tDashResFixAccepted = i18n.New("受け入れた (S の送るもので push)", "accepted (pushed from S, what to send)")
 	tDashResFixPushed   = i18n.New("push した", "pushed")
-	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送る前の確認で push します)", "the fix is accepted: S's confirmation pushes it")
+	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送るもので push します)", "the fix is accepted: S, what to send, pushes it")
 	tFixAcceptedDirty   = i18n.New("修正を受け入れました。worktree に書きかけがあります (コミットしたものだけを使います)",
 		"the fix is accepted: its worktree has changes not committed (only what is committed is used)")
 	tFixDiscardedOK = i18n.New("修正の worktree とブランチを捨てました", "the fix's worktree and branch are thrown away")
@@ -312,11 +312,6 @@ func (c *CrossModel) dashWithResults(rows []readmodel.DashRow) []readmodel.DashR
 	out := make([]readmodel.DashRow, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r)
-		if r.Kind == readmodel.DashGroup {
-			// A group's items under its band (dash_groups.go).
-			out = append(out, r.GroupItems...)
-			continue
-		}
 		if r.Kind != readmodel.DashRequest || r.Request == nil {
 			continue
 		}
@@ -513,13 +508,13 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 	return cmd
 }
 
-// dashSend is S on row r of section 4: its change opened with the confirmation to send
-// on top, as the review screen's S opens it (and refuses it: a sending not ended; on the
-// agent's turn it asks first, askTakeBack).
+// dashSend is S on row r, and enter on a change's row of section 4: its change opened with
+// the list of what to send on top, as the review screen's S opens it (on the agent's turn it
+// asks first, askTakeBack). esc on the list comes back to the row.
 func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFrom(r, "") }
 
-// dashSendFrom is dashSend; band ("" none) says on top of the confirmation screen that it
-// was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
+// dashSendFrom is dashSend; band ("" none) says on top of the list that it was opened from
+// outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
 func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	under, why, err := c.dashSendRow(r, band)
 	switch {
@@ -529,15 +524,11 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	case why != (i18n.Text{}):
 		c.setStatus(why.In(c.lang))
 		return nil
+	case !dashSendable(under):
+		return nil
 	}
-	c.enterBand = band
+	c.enterBand, c.enterHome = band, true
 	c.enterThen = func(m *Model) tea.Cmd {
-		if m.artifactsDue() {
-			// What waits is an artifact: its list, not a confirmation (the approval is of one
-			// proposal, chosen there), so nothing of it waits for a band.
-			m.outside = nil
-			return m.openArtifacts()
-		}
 		m.remoteConfirm = band
 		cmd := m.oview.key(m, "S")
 		if cmd == nil {
@@ -549,31 +540,30 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	cmd := c.dashEnterOn(under, tabOverview)
 	c.dash.sel[c.dash.sec] = sel
 	if cmd == nil {
-		c.enterThen = nil
+		c.enterThen, c.enterHome = nil, false
 	}
 	return cmd
 }
 
-// dashSendRow is the row whose change S on row r opens with the confirmation to send, or
-// why it is refused: a status (why) or an error. dashSendFrom and the keys' line
-// (dashKeys) both ask it. band is dashSendFrom's: only a screen asked for from outside is
-// refused here on the agent's turn (the row is from before; the change read again says the
-// last word, askTakeBack).
+// dashSendRow is the row whose change S on row r opens with what it has to send, or why it
+// is refused: a status (why) or an error. dashSendFrom and the keys' line (dashKeys) both
+// ask it. band is dashSendFrom's: only a screen asked for from outside is refused here on the
+// agent's turn (the row is from before; the change read again says the last word,
+// askTakeBack). On a row of sections 1 to 3 that has none (dashSendable) nothing is said, but
+// of a pull request not imported yet.
 func (c *CrossModel) dashSendRow(r readmodel.DashRow, band string) (under readmodel.DashRow, why i18n.Text, err error) {
 	under = r
-	if it := r.GroupItem; r.Kind == readmodel.DashGroupItem && it != nil && it.Kind == readmodel.ScreenReview && r.Theirs != nil {
-		// A review of a group: its change's own row, not the one of GitHub's search, which has
-		// no confirmation (openspec/changes/archive/2026-12-23-approval-marks design.md 2.3).
-		under.Kind = readmodel.DashTheirs
-	} else if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult {
 		var ok bool
 		if under, ok = c.dashRowOf(r); !ok {
 			return r, tDashReqNoRow, nil
 		}
 	}
+	under = c.ownRow(under)
 	switch {
-	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
-		!under.Imported():
+	case (under.Kind == readmodel.DashOther || under.Kind == readmodel.DashMinePR) && !under.Imported():
+		return under, tDashSendNotIn, nil
+	case !dashSendable(under) && r.Section == readmodel.DashApprovals:
 		return under, tDashNoSend, nil
 	case under.Turn == "agent" && band != "":
 		return under, why, app.ErrAgentTurnRespond
@@ -581,36 +571,47 @@ func (c *CrossModel) dashSendRow(r readmodel.DashRow, band string) (under readmo
 	return under, why, nil
 }
 
-// dashCanSend reports whether S on row r opens the confirmation to send (dashSendRow).
-func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
-	_, why, err := c.dashSendRow(r, "")
-	return err == nil && why == (i18n.Text{})
+// dashSendable reports whether r is the row of a change that may have something to send:
+// not one merged or closed, nor what stands for another row.
+func dashSendable(r readmodel.DashRow) bool {
+	return r.Imported() && !r.Closed &&
+		(r.Kind == readmodel.DashChange || r.Kind == readmodel.DashApproval || r.Kind == readmodel.DashTheirs)
 }
 
-// dashApprovalBody is section 4's table, w cells wide: the line saying what it is, notes,
-// then room lines of notes and rows (a result of a reply 2 lines, and with tall a review),
-// the cursor's kept in sight.
+// dashCanSend reports whether S on row r opens what to send (dashSendRow).
+func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
+	under, why, err := c.dashSendRow(r, "")
+	return err == nil && why == (i18n.Text{}) && dashSendable(under)
+}
+
+// dashApprovalBody is section 4's table, w cells wide: while there is a request, the line
+// saying what they are, notes, then room lines of notes and rows (a result of a reply 2
+// lines, and with tall a change waiting for approval), the cursor's kept in sight.
 func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int, tall bool, notes []string, now time.Time) []string {
-	out := append([]string{stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))}, notes...)
+	intro := ""
+	if anyRequest(rows) {
+		intro = stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))
+	}
+	out := append([]string{intro}, notes...)
 	var items itemLines
 	c.dash.laneCol = laneColumn(c.dash.filters[readmodel.DashApprovals].lane, rows)
 	for _, r := range rows {
-		lines := c.dashApprovalRow(r, w, now)
-		if tall && r.Review != nil {
-			indent := "    "
-			if r.Kind == readmodel.DashGroupItem {
-				indent += " "
-			}
-			lines = append(lines, c.reviewMarksLine(r.Review, indent, w, now))
+		if approvalRow(r) {
+			items.add(c.dashApprovalLines(r, w, now, tall)...)
+			continue
 		}
-		items.add(lines...)
+		items.add(c.dashAskedLines(r, w, now)...)
 	}
 	return append(out, items.view(&c.dash.off, cur, max(room-len(notes), 1), w)...)
 }
 
-// dashApprovalRow is row r of section 4 as its lines: a request's 段, a result, or an
-// approval of approval list.
-func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) []string {
+// anyRequest reports whether one of rows is a request to the agents.
+func anyRequest(rows []readmodel.DashRow) bool {
+	return slices.ContainsFunc(rows, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashRequest })
+}
+
+// dashAskedLines is row r of section 4 as its lines: a request's 段, or a result.
+func (c *CrossModel) dashAskedLines(r readmodel.DashRow, w int, now time.Time) []string {
 	l := c.lang
 	band := func(s string) string {
 		t := cut(" "+gl().Rule+gl().Rule+" "+s+" ", w)
@@ -670,32 +671,15 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		return []string{stHeader.Render(line)}
 	case readmodel.DashResult:
 		return c.dashResultLines(r.Result, w)
-	case readmodel.DashGroup:
-		return c.dashGroupLines(r, w, now)
-	case readmodel.DashGroupItem:
-		return c.dashGroupItemLines(r, w)
 	}
-	_, talk := c.dashApprovalCols(r, now)
-	s := tDashSendSection.In(l) + " " + where + " " + oneLine(r.Title)
-	if c.dash.laneCol {
-		// Its lane, while section 4 is not narrowed to one (design-ui.md 1.3).
-		lane := tDashLaneNone.In(l)
-		if r.Lane != "" {
-			lane = cut(string(r.Lane), laneColW)
-		}
-		s += tSep.In(l) + lane
-	}
-	if talk != "" {
-		s += tSep.In(l) + talk
-	}
-	return []string{band(s)}
+	return []string{" ?"}
 }
 
 // laneColW is how much of a lane an approval's row of section 4 shows.
 const laneColW = 16
 
 // laneColumn reports whether the approvals' rows of section 4 (rows, as shown) show their
-// lanes (design-ui.md 1.3): when one of its approvals or groups has a lane, and the
+// lanes (design-ui.md 1.3): when one of its approvals has a lane, and the
 // section is not narrowed to one lane (lane, its lane:).
 func laneColumn(lane string, rows []readmodel.DashRow) bool {
 	if lane != "" && lane != dashNoLane {

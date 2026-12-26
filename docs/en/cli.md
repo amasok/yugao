@@ -16,8 +16,8 @@ The CLI has no command to run the command of the user's setting `[open] command`
 | `yugao review list` | List this repository's changes |
 | `yugao review show [<change>]` | The change's overview, and what to do next |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below). Refused while the title or body has an unresolved thread (put a rewrite on it) |
-| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` only when the user allowed it in their own settings ([`approve_proposal`](tui.md#taking-an-agents-approve-proposal-approve_proposal)). Either way the user approves. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
-| `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on a confirmation screen in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
+| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of what to send (the TUI's `S`, `yugao web`), and `APPROVE` only when the user allowed it in their own settings ([`approve_proposal`](tui.md#taking-an-agents-approve-proposal-approve_proposal)). Either way the user approves. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
+| `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on what to send (`S`) in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review restack [<change>]` | When a layer of a stack of pull requests is to be stacked again, print why, the layers and the commands to run (`git fetch`, `git rebase`; `git push` is held back by a `#` at the start of its line). It only reads: yugao runs no rebase and no push (see `restack` under "stack" below) |
 | `yugao review base [<change>] --set <branch>` | Change the base (the branch to merge into) of a change of your own before its pull request. Nothing is sent to GitHub (see "review base (changing the base)" below) |
 | `yugao review refs [<change>] [--set <key>=<value>]... [--unset <key>]...` | Put or take away a change's references outside (keys and values other tools match it by). Nothing is sent to GitHub (see "review refs (references outside)" below) |
@@ -125,6 +125,8 @@ A `claude -p` with tools, run inside the repository, may follow instructions hid
 
 With `--json`, the files of `since_review`, `sent` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits or only by a merge commit (a conflict resolved), and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
 
+With `--json`, the files of `all` have `seen`, the mark the user put on them in the TUI's diff (`seen`, or `changed` when that file's diff changed since; none: not seen). It is the user's reading bookmark, not an approval. Agents only read it.
+
 ## agent (the conversation)
 
 `yugao agent messages [<change>] [--thread <id>] [--after <id>] [--wait <seconds>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N | --thread <id>] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). `--thread` reads only a thread's talk, or answers on that thread (`say`'s `--thread` is not used with `--path` and `--line`: the thread's place now is used). What was said on threads not handed to the agent is not shown, only counted (`hidden`). A `--thread` not handed over answers as a thread that is not there. A long conversation is cut with `more`: pass the last id to `--after` to read on. `--after start` reads from the start. `--wait` returns on the user's messages and requests, and on a plan accepted (or edited and accepted). The records of proposals carry `proposal_kind` and `proposal_version`. A message on a thread on a line of the file before the change has `(LEFT)` after its line (`side: "LEFT"` with `--json`). A thread of another person's pull request that `yugao thread list` marks as question only (`question: true` with `--json`) is answered with `agent say --thread`. The conversation is never sent to GitHub.
@@ -178,7 +180,7 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 
 ### artifact propose (proposals to attach)
 
-`yugao artifact propose [<change>] --name <name> --body-file <file> [--json]` puts the proposal of an artifact (Markdown) to attach to your own PR. A proposal of the same name is replaced. `--body-file -` reads standard input. `yugao artifact propose [<change>] --name <name> --withdraw` takes the proposal away. **Nothing is sent to GitHub.** It is sent only after the user approves it on the TUI's confirmation screen ([tui.md](tui.md#pr-artifacts-a)). It writes the local store only (`list` and `show` only read it).
+`yugao artifact propose [<change>] --name <name> --body-file <file> [--json]` puts the proposal of an artifact (Markdown) to attach to your own PR. A proposal of the same name is replaced. `--body-file -` reads standard input. `yugao artifact propose [<change>] --name <name> --withdraw` takes the proposal away. **Nothing is sent to GitHub.** It is sent only after the user approves it on what to send (`S`) in the TUI ([tui.md](tui.md#pr-artifacts-a)). It writes the local store only (`list` and `show` only read it).
 
 - A proposal can be put only on your own change whose PR is published and open (a change with no PR, another person's PR, a fork's PR and a closed PR are refused). Withdrawing still works after the PR is closed.
 - A name has only letters, digits, single spaces, `.`, `-` and `_`, begins and ends with a letter or a digit, and is at most 200 bytes. A name of digits alone is refused (GitHub reads it as a number). Two proposals of one change may not have names that differ only in upper and lower case, full and half width of letters and digits, or the number of spaces.
@@ -241,7 +243,7 @@ With `--json`, `reviews` is added at the top level (the key is absent without th
 | `reviews.external` | Always `true`. Titles, logins and teams are other people's text |
 | `reviews.viewer_teams_known` | `true` only when your teams were confirmed for every owner read |
 | `reviews.counts` | `direct`, `team`, `none`, `mine` (the rows in `prs` and `mine`) |
-| `reviews.mine[]` | `repo`, `number`, `title`, `head`, `base`, `draft`, `updated_at`, `worktree`, `reviews`, `comments` (how many reviews and comments; your own are counted too) (your open pull requests not linked to an unclosed yugao change yet, excluding forks; up to 100) |
+| `reviews.mine[]` | `repo`, `number`, `title`, `head`, `base`, `draft`, `updated_at`, `worktree`, `reviews`, `comments` (how many reviews and comments; your own are counted too) (your open pull requests not connected to an unclosed yugao change yet, excluding forks; up to 100) |
 | `reviews.mine_notes[]` | `repo`, `kind`, `text` (fork pull requests (`fork`), unconfirmed pull requests on unreadable stores (`unconfirmed`), partial results (`partial`), or search errors (`failed`); `repo: ""` for overall notes) |
 | `reviews.prs[]` | `repo`, `number`, `title`, `author`, `draft`, `ask` (`direct`, `team`, `none`), `teams` (up to 10), `viewer_teams` (up to 10, only when your teams are known), `team_unsure` (a team request could not be confirmed, so it is shown under "No request"), `updated_at`, `reviewing_change` (the id of your change reviewing this pull request), `answered` (threads you started in that change that have a reply) |
 | `reviews.more` | Rows not shown (beyond 200 rows, or where the JSON of `reviews` would pass 192 KiB; `mine` is packed first, then `prs`, and "No request" is cut first) |
@@ -323,7 +325,7 @@ With `--json`, `watchers` is added outside (no key without the flag; `[]` with n
   "lane":"prj-a","change":"","state":"watching","since":"…","until":"…"}]
 ```
 
-The record is for display only; nothing is decided by it. When it cannot be written, the waiting commands answer the same.
+The record is only shown, and holds back the line pasted in a terminal ([agents.md](agents.md#pasting-a-line-to-an-agent-in-a-terminal-notify)). When it cannot be written, the waiting commands answer the same.
 
 ### `--repo` and `--author` (filters)
 
@@ -356,7 +358,7 @@ sequenceDiagram
     O->>Y: approval show --json
     Y->>L: read only (no write, no migration)
     Y-->>O: screens and record (checked_on_github: false)
-    T->>G: checks when it opens (viewer, branch, PR link...)
+    T->>G: checks when it opens (viewer, branch, connection to the PR...)
     T->>G: sends only what the user approved
 ```
 
@@ -376,7 +378,7 @@ sequenceDiagram
 The same promise as `status`: while `schema_version` (currently 3) stays the same, the keys below are not removed or renamed, and their meanings and sets of values do not change. Keys may be added (ignore keys you do not know). Some keys are left out when they have no value.
 
 - **Version 2** added the screen of rewriting the PR's title and body, `edit_pr` (`tui_key` `E`), the operation `update_pr`, `pr_text` in `left_to_tui`, `sends[].edit`, `title_external` and `body_external` in `text`, and the top-level `hidden_screens`.
-- Version 2 also has the screen of an agent's link proposal, `link_pr` (`tui_key` `B`). Its values are the proposal's row (`link`: `title`, `head`, `base`, `head_oid` (when proposed), `author`, `proposed_by`, `proposed_at`); what is checked on GitHub (`viewer`, `pr_author`, `pr_head` in `left_to_tui`) is read by the TUI and the Web when they open it. After the proposal is approved, `recorded` is `kind: link_pr`, `approved_by`, `approved_at`, `fingerprint` (the confirmation screen's) and `ops: []`.
+- Version 2 also has the screen of an agent's proposal to connect a PR, `link_pr` (`tui_key` `B`). Its values are the proposal's row (`link`: `title`, `head`, `base`, `head_oid` (when proposed), `author`, `proposed_by`, `proposed_at`); what is checked on GitHub (`viewer`, `pr_author`, `pr_head` in `left_to_tui`) is read by the TUI and the Web when they open it. After the proposal is approved, `recorded` is `kind: link_pr`, `approved_by`, `approved_at`, `fingerprint` (the confirmation screen's) and `ops: []`.
 - `--schema-version 1` (`schema_version: 1` for MCP's `get_approval`) prints version 1's shape: without the `edit_pr` and `link_pr` screens and the `update_pr` operations, with the number of screens left out in `hidden_screens`.
 - **Version 3** added the screen of the artifacts to put on the PR, `artifact_pr` (`tui_key` `a`), the operation `put_artifact`, `artifact_on_github` in `left_to_tui`, `sends[].artifact` (`name`, `type`, `replaces`: the number of your own artifact it replaces; left out when it makes a new one) and `recorded.ops[].artifact`. There is one screen per change, and one item in `sends[]` per proposal (`text.body` is the proposal's body, `author` who proposed it). The user approves each proposal in the TUI's artifacts screen (not in the browser, and not in a group of approvals); the TUI compares it with the artifact on GitHub then (`artifact_on_github`). With no proposal, the screen is still there while a held or failed `put_artifact` is left (`sends` is empty).
 - `--schema-version 2` (`schema_version: 2` for MCP) prints version 2's shape. Versions 1 and 2 leave out the `artifact_pr` screen and count it in `hidden_screens`. When the latest recorded approval is an artifact's, `recorded.kind` is `?` and its operations are not printed, only counted in `recorded.hidden_ops`.
@@ -717,7 +719,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 
     | Value | Meaning | What to tell the user, for example |
     |---|---|---|
-    | `approval` | An approval's confirmation screen or a group's screen is open | Finish or close that approval, then "going there" below |
+    | `approval` | What to send, or the screen of a merge or another approval, is open | Finish or close that approval, then "going there" below |
     | `unfinished` | Something to close is open: an input, a question, a choice, the key list | Close what is open, then "going there" below |
     | `busy` | Something is being sent, synced or written, or a screen is being opened | Wait for it to end, then "going there" below |
     | `recent_key` | A key was pressed in the last 2 seconds | `ctrl+o` in the TUI; or give it again after 2 seconds |
@@ -804,4 +806,4 @@ yugao tui quit --lane prj-a && yugao tui --lane prj-a
 
 ## Opening PRs
 
-Agents cannot open PRs and cannot write to GitHub. Pushes, creating PRs, replies, resolving and merges happen only when the user approves them on a confirmation screen in the TUI ([github.md](github.md)). For a change with an opened PR, `review show` shows `state: published` and the PR's number and URL.
+Agents cannot open PRs and cannot write to GitHub. Pushes, creating PRs, replies, resolving and merges happen only when the user approves them on what to send (`S`) or the merge's screen in the TUI ([github.md](github.md)). For a change with an opened PR, `review show` shows `state: published` and the PR's number and URL.

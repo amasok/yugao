@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// What the user has seen of what is to be sent (openspec/changes/send-all design-approve.md
+// What the user has seen of what is to be sent (openspec/changes/archive/2026-12-26-send-all design-approve.md
 // 1 章). A record is written when the user (user:tui) puts a thing in what to send as it was
 // shown, or saves a text of one's own; it is signed, so that no other process that writes
 // the store makes one. Who a text says wrote it decides nothing: a record of the very
@@ -260,23 +260,25 @@ func sendItemNow(ctx context.Context, tx ReadTx, runs PushRunsReader, id review.
 		if !mine {
 			return none(nil)
 		}
-		github, oid := "", c.HeadOID // before the pull request nothing says what GitHub has
+		// Before the pull request nothing says what GitHub has: what is shown, and so seen, is
+		// what is over the base, which an agent may change.
+		from, oid := c.BaseOID, c.HeadOID
 		if published {
 			snap, ok, err := tx.PRSnapshot(id)
 			if err != nil || !ok {
 				return none(err)
 			}
-			github = snap.HeadOID
+			from = snap.HeadOID
 			rs, err := tx.Requests(id)
 			if err != nil {
 				return none(err)
 			}
 			// An accepted fix (@f) is what is pushed, over the head it was asked on.
-			if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == github {
+			if fix := acceptedFixOf(rs); fix != nil && fix.HeadOID == from {
 				oid = fix.AcceptedOID
 			}
 		}
-		return review.SeenPushItem(m.Repo(), c.HeadBranch, github, oid), true, nil
+		return review.SeenPushItem(m.Repo(), c.HeadBranch, from, oid), true, nil
 	case review.SendPushRuns:
 		if !mine || runs == nil {
 			return none(nil)
@@ -364,31 +366,37 @@ func editItemNow(tx ReadTx, c review.Change) (review.SendItem, bool, error) {
 // draftItemNow is the draft on thread th of change c with where it goes: false for a draft
 // that goes nowhere (a local memo, a question, a line out of the diff) and for no draft.
 func draftItemNow(tx ReadTx, c review.Change, th review.Thread) (review.SendItem, bool, error) {
-	none := review.SendItem{}
-	if th.ChangeID != c.ID || th.Question || c.PRNodeID == "" {
-		return none, false, nil
-	}
 	rp, ok, err := tx.LiveReply(th.ID)
-	if err != nil || !ok || rp.ChangeID != c.ID {
-		return none, false, err
+	if err != nil || !ok {
+		return review.SendItem{}, false, err
+	}
+	it, ok := seenDraftItem(c, th, rp)
+	return it, ok, nil
+}
+
+// seenDraftItem is draftItemNow for rp, the draft on thread th.
+func seenDraftItem(c review.Change, th review.Thread, rp review.GHReply) (review.SendItem, bool) {
+	none := review.SendItem{}
+	if th.ChangeID != c.ID || th.Question || c.PRNodeID == "" || rp.ChangeID != c.ID {
+		return none, false
 	}
 	switch {
 	case !th.IsGitHub():
 		if !th.IsLineDraftThread(c) || th.State == review.ThreadResolved || th.Anchor == nil || th.Current == nil || th.Outdated {
-			return none, false, nil
+			return none, false
 		}
 		at := th.Current
-		return review.SeenLineItem(th.ID, c.PRNodeID, at.Path, string(th.Anchor.Side), at.StartLine, at.Line, rp.Body), true, nil
+		return review.SeenLineItem(th.ID, c.PRNodeID, at.Path, string(th.Anchor.Side), at.StartLine, at.Line, rp.Body), true
 	case th.GH.Gone:
-		return none, false, nil
+		return none, false
 	case th.GH.Subject == review.SubjectConversation && c.IsTheirs():
-		return review.SeenReviewItem(c.PRNodeID, rp.Body), true, nil
+		return review.SeenReviewItem(c.PRNodeID, rp.Body), true
 	case th.GH.Subject == review.SubjectConversation:
-		return review.SeenCommentItem(th.ID, c.PRNodeID, rp.Body), true, nil
+		return review.SeenCommentItem(th.ID, c.PRNodeID, rp.Body), true
 	case th.GH.NodeID == "":
-		return none, false, nil
+		return none, false
 	}
-	return review.SeenReplyItem(th.ID, th.GH.NodeID, rp.Body), true, nil
+	return review.SeenReplyItem(th.ID, th.GH.NodeID, rp.Body), true
 }
 
 // artifactItemNow is change c's proposal of the artifact named name, over the copy of what
@@ -436,9 +444,12 @@ func dropSendSeen(ctx context.Context, tx Tx, o outbox.Op) error {
 	}
 	switch o.Kind {
 	case outbox.KindPush:
+		if o.Push != nil {
+			return nil // (with the pull request it is pushed for: refused, both are approved again)
+		}
 		return drop(o.ChangeID, review.SendPush, review.SendPushRuns)
 	case outbox.KindCreatePR:
-		return drop(o.ChangeID, review.SendPublish)
+		return drop(o.ChangeID, review.SendPush, review.SendPushRuns, review.SendPublish)
 	case outbox.KindPublishStack:
 		if o.PublishStack == nil {
 			return nil

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // The runs here are of small shell scripts the test writes in a folder of its own. Nothing
@@ -34,7 +35,7 @@ func script(t *testing.T, name, body string) (e env.Env, home, dir string) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o700); err != nil {
+	if err := testenv.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return env.Map(map[string]string{"PATH": bin + ":/bin:/usr/bin", "HOME": home, "T": dir, "KEPT": "as it is", "PWD": "/elsewhere"}), home, dir

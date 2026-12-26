@@ -52,14 +52,19 @@ func (e *MergeBlockedError) Error() string { return e.Localize(i18n.Default()) }
 
 // Localize writes the error in l.
 func (e *MergeBlockedError) Localize(l i18n.Lang) string {
-	rs := e.Reasons
-	if len(e.why) > 0 {
-		rs = make([]string, len(e.why))
-		for i, w := range e.why {
-			rs[i] = i18n.Message(l, w)
-		}
+	return tMergeBlocked.F(l, strings.Join(e.Each(l), tReasonsJoin.In(l)))
+}
+
+// Each are the reasons in l, one by one.
+func (e *MergeBlockedError) Each(l i18n.Lang) []string {
+	if len(e.why) == 0 {
+		return e.Reasons
 	}
-	return tMergeBlocked.F(l, strings.Join(rs, tReasonsJoin.In(l)))
+	rs := make([]string, len(e.why))
+	for i, w := range e.why {
+		rs[i] = i18n.Message(l, w)
+	}
+	return rs
 }
 
 // Why the merge screen does not open (design.md 5.5): compared as values.
@@ -269,6 +274,9 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	}
 	if out, err = p.local().localMerge(ctx, c, m, s, snap); err != nil {
 		return out, err
+	}
+	if out.BaseFollowed, err = baseFollowed(ctx, p.store, c.ID, c.BaseBranch); err != nil {
+		return readmodel.MergePreview{}, err
 	}
 	viewer, err := p.remote.Viewer(ctx)
 	if err != nil {
@@ -491,7 +499,7 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 	if err != nil {
 		return nil, err
 	}
-	return p.core().queue(ctx, by, pl, nil)
+	return p.core().queue(ctx, by, pl, onOwnScreen(by), nil)
 }
 
 // mergePlan is an approval to merge, checked before its transaction.
@@ -507,6 +515,26 @@ type mergePlan struct {
 func (pl *mergePlan) at() time.Time { return pl.now }
 
 func (pl *mergePlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenMerge }
+
+// alone: a merge is approved on its own screen (shownAlone).
+func (pl *mergePlan) alone() bool { return true }
+
+// approves are the changes merged: of a stack, every layer that goes in.
+func (pl *mergePlan) approves() []review.ChangeID {
+	s := pl.pv.Stack
+	if s == nil {
+		return []review.ChangeID{pl.id}
+	}
+	out := make([]review.ChangeID, 0, s.Merging)
+	for _, l := range s.Layers[:s.Merging] { // (their number was checked: stackTop)
+		id, err := review.ParseChangeID(l.ChangeID)
+		if err != nil {
+			return nil // (then it is refused as any other approval of what waits in a group)
+		}
+		out = append(out, id)
+	}
+	return out
+}
 
 // planMerge checks pv before the transaction and makes the new operation's ids.
 func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview, in planIn) (*mergePlan, error) {

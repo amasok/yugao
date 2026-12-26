@@ -139,7 +139,7 @@ func TestPublishLayersAttackWhileSending(t *testing.T) {
 		for i := range in.Layers {
 			in.Layers[i].Again = true
 		}
-		if _, err := other.Publish.Approve(ctx, user, in); err == nil {
+		if _, err := other.approvePublish(ctx, user, in); err == nil {
 			t.Error("approved again while sent")
 		}
 		if _, err := other.Publish.Prepare(ctx, user, f.ids[0], true); err == nil {
@@ -232,7 +232,7 @@ func TestPublishLayersAttackApprovedAgainHalfway(t *testing.T) {
 				t.Fatal(err)
 			}
 			pv := f.screenOf(t, 3, true)
-			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 				t.Fatal(err)
 			}
 			res := f.send(t)
@@ -282,7 +282,7 @@ func TestPublishLayersAttackLostThenApprovedAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			pv := f.screenOf(t, 2, true)
-			if _, err := f.s.Publish.Approve(ctx, user, app.ApproveInputOf(pv)); err != nil {
+			if _, err := f.s.approvePublish(ctx, user, app.ApproveInputOf(pv)); err != nil {
 				t.Fatal(err)
 			}
 			res := f.send(t)

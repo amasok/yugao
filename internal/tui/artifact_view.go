@@ -204,9 +204,18 @@ func sourceLines(text string, w int) []string {
 }
 
 func (v *artifactView) key(m *Model, s string) tea.Cmd {
+	row := ""
+	if v.draft != "" {
+		row = sendArtifactKey + v.draft
+	}
+	if cmd, ok := m.sendKey(s, row); ok {
+		return cmd
+	}
 	switch s {
 	case "q", "esc":
 		m.pop()
+	case "@":
+		return m.openAskOn("", askSpot{})
 	case "j", "down":
 		v.off++
 	case "k", "up":
@@ -237,7 +246,7 @@ func (v *artifactView) key(m *Model, s string) tea.Cmd {
 		}
 	case "x":
 		if v.dr != nil {
-			m.dropArtifactDraft(v.draft, v.dr.Mark, v.dr.Op != nil)
+			m.dropArtifactDraft(v.draft, v.dr.Mark, v.dr.Op != nil, nil)
 		}
 	case "o":
 		return m.openArtifactPage()

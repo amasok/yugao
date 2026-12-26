@@ -88,7 +88,7 @@ func movedOnScreen(t *testing.T) (*run, *fakeHub, string, *fakeAlign) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	h.publish(id)
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 	a := h.moveBase(id)
 	r.waitFor("b base を合わせる  X 閉じる")
 	return r, h, id, a
@@ -143,7 +143,7 @@ func TestAlignBaseDoesNotOpen(t *testing.T) {
 	a.err = app.ErrAlignUnverified
 	h.q.mu.Unlock()
 	r.key("b")
-	r.waitFor("PR の結び付きを確かめられないので、base を合わせられません")
+	r.waitFor("どの PR の変更かを確かめられないので、base を合わせられません")
 	if s := r.screen(); strings.Contains(s, "y 合わせる") {
 		t.Fatalf("a screen opened:\n%s", s)
 	}

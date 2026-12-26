@@ -19,7 +19,7 @@ import (
 // Rewriting a published change's pull request's title and body (#166,
 // openspec/changes/archive/2026-12-15-pr-edit design.md 4〜6 章): the confirmation screen (PrepareEdit) reads
 // GitHub's title and body (before) and makes the after from the proposal (pr_edits); the
-// user's approval (ApproveEdit) is checked against the proposal as it is in the
+// user's approval (ApproveAll) is checked against the proposal as it is in the
 // transaction; and the rewrite (sendEdit, from Send) reads the pull request again and is
 // sent only when GitHub still has the before.
 
@@ -264,6 +264,12 @@ func (p *Publish) prepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	if err != nil {
 		return out, err
 	}
+	return p.editOn(ctx, id, how, read, p.remote.Viewer)
+}
+
+// editOn is prepareEdit on read, just read on GitHub for a send of change id.
+func (p *Publish) editOn(ctx context.Context, id review.ChangeID, how opening, read review.PRRead, ask askViewer) (readmodel.EditPreview, error) {
+	var out readmodel.EditPreview
 	c, m, s, err := p.local().load(ctx, id)
 	if err != nil {
 		return out, err
@@ -303,7 +309,7 @@ func (p *Publish) prepareEdit(ctx context.Context, by actor.Actor, changeRef str
 	if out, err = editPreview(c, m, s, edit, ths, read.RawTitle, read.RawBody, read.ReadAt); err != nil {
 		return out, err
 	}
-	viewer, err := p.remote.Viewer(ctx)
+	viewer, err := ask(ctx)
 	if err != nil {
 		return readmodel.EditPreview{}, err
 	}
@@ -394,21 +400,6 @@ func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PR
 	return out, nil
 }
 
-// ApproveEdit records the user's approval of the rewrite the screen shows (pv): the
-// proposal is compared with the store as it is now, and ErrChanged is returned when it
-// differs. An earlier rewrite held or failed is discarded. Only the TUI's user approves
-// here (the browser through ApproveVerified).
-func (p *Publish) ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error) {
-	if err := actor.Check(by, actor.OpApproveInTUI); err != nil {
-		return nil, err
-	}
-	pl, err := p.planEdit(ctx, pv, planIn{now: p.now()})
-	if err != nil {
-		return nil, err
-	}
-	return p.core().queue(ctx, by, pl, nil)
-}
-
 // editPlan is an approval of a rewrite, checked before its transaction.
 type editPlan struct {
 	p          *Publish
@@ -467,6 +458,15 @@ func (pl *editPlan) build(_ context.Context, tx ReadTx, by actor.Actor) ([]outbo
 			return nil, opsState{}, err
 		}
 		if !pv.Reapprove && s.unfinished() {
+			return nil, opsState{}, ErrChanged
+		}
+		// The list says how many threads on the texts are not resolved and asks nothing after y:
+		// one more by then is to be seen first.
+		ths, err := tx.Threads(pl.id)
+		if err != nil {
+			return nil, opsState{}, err
+		}
+		if unresolvedBody(ths) != pv.BodyThreads {
 			return nil, opsState{}, ErrChanged
 		}
 	}

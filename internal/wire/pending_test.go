@@ -27,7 +27,7 @@ func (f *pubFixture) preparePending(t *testing.T, again bool) readmodel.RespondP
 
 func (f *pubFixture) approvePending(t *testing.T, again bool) {
 	t.Helper()
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, f.preparePending(t, again)); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, f.preparePending(t, again)); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 }
@@ -67,7 +67,7 @@ func TestPendingMakesOneAndStacks(t *testing.T) {
 	if pv.PendingReview != nil {
 		t.Fatalf("pending review = %+v", pv.PendingReview)
 	}
-	if _, err := f.s.Publish.ApproveRespond(ctx, user, pv); err != nil {
+	if _, err := f.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	if res := f.send(t); len(res.Responded) == 0 {

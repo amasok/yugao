@@ -90,6 +90,8 @@ The first screen `yugao` shows.
 | `2` | the section of my PRs |
 | `3` | the section of local changes (no PR yet) |
 | `4` | the section of approvals |
+| `!` | what waits for you (as 4) |
+| `esc` / `H` | come with ! from another screen: back to it |
 | `s` | change the order (3: newest update / your turn first) |
 | `p` | show/hide the preview |
 | `enter` | open the review |
@@ -102,6 +104,7 @@ The first screen `yugao` shows.
 | `F` | off (each section's own) |
 | `gt` / `gT` | change the preview's tab (enter opens on it) |
 | `a` / `e` / `x` / `]p` / `[p` | accept, edit, drop, next, previous proposal on the preview's agent tab |
+| `S` | open what the row's PR has to send (in every section; a PR not imported: enter first) |
 | `R` | the repositories (register, unregister, planned places, W the browser approvals' keys) |
 | `g` | read GitHub again |
 
@@ -128,13 +131,11 @@ The first screen `yugao` shows.
 | `a` | accept |
 | `e` | edit |
 | `x` | throw away |
-| `enter` | its place in the PR |
+| `enter` | a result: its place in the PR, a PR's row: what to send |
 | `}` / `{` | next/previous request |
-| `S` | confirm to send |
 | `c` | cancel the request |
 
-- 4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting (other people's PRs: those with a proposal or a draft)
-- the groups' bands and items (◆ group: what an agent asked to approve together; enter the group's screen, S on an item its confirmation; a, e and x do nothing there)
+- 4 approvals: the requests to the agents and their results below them; below, a row for each PR waiting for approval (how much it has to send, and how much is not read; other people's PRs: those with a proposal or a draft)
 
 ## Tabs of the review screen
 
@@ -153,6 +154,11 @@ The five tabs an open change has.
 | `Y` | copy its URL |
 | `J` / `K` | layer below/above in the stack (same tab; H goes back) |
 | `A` | the agent's tab (5); on the diff, a chat beside it, i writes on the line |
+| `@` | ask it (the same window everywhere; on a thread or a line, about it) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
+| `S` | what to send (on any tab or screen, esc comes back) |
+| `M` | merge |
+| `gn` | paste a line in the agent's terminal ([agent] notify), shown first |
 
 ## Overview
 
@@ -171,9 +177,9 @@ Shown when `enter` opens a change (tab `1`).
 | `r` | send / again |
 | `x` | drop held/failed |
 | `o` | PR in browser |
-| `B` | link an existing PR (open change, unchecked link) |
+| `B` | connect a PR on GitHub to this change (nothing is sent); see it, or take it off |
 | `R` | refs (outside keys) |
-| `@` | ask the agent |
+| `@` | ask an agent |
 | `c` | the title and body by line, to talk with the agent (no PR yet) |
 | `<` `>` | split by 5 points |
 | `=` | reset |
@@ -190,11 +196,11 @@ Shown when `enter` opens a change (tab `1`).
 | `s` | hand the turn to the agent |
 | `T` | take the turn back from the agent |
 | `c` | copy the paste line |
-| `S` | send replies (held/failed: approve again) |
+| `S` | to send (push, title/body, replies, requests, artifacts on one screen; P too) |
 | `M` | merge (when it may) |
 | `o` | open the PR |
 | `X` | close the change (PR closed) |
-| `E` | rewrite title and body (check, approve; held/failed: again) |
+| `E` | edit the title and body (a proposal: its row) |
 | `F` | fast-forward (pull commits only on GitHub) |
 | `b` | align the base (GitHub changed it; others' PRs too), stack again (a lower one moved), change it (before PR) |
 | `a` | the PR's artifacts (documents on GitHub): read, hand to the agent |
@@ -246,6 +252,9 @@ Tab `3`, or `d` on the overview.
 | `enter` | thread / open folded file |
 | `esc` | drop range |
 | `c` | comment on the line (on another's PR: a line draft to send to GitHub) |
+| `v` | mark this file seen or not (in the tree too) |
+| `]v` / `[v` | next/prev file not seen |
+| `w` | hide or show space-only changes (in the tree too; hidden, the push is not seen) |
 | `/` | search every file's lines (a capital minds case; not threads or names) |
 | `esc` | end search |
 | `h`, `ctrl+w h`, `f` | to the file tree (in it: enter the file  l, ctrl+w l, esc back) |
@@ -268,6 +277,10 @@ Tab `3`, or `d` on the overview.
 | `H`, `esc` | back to sending (from there) |
 | `b` | stack again, align or change the base (as overview) |
 
+- ✓ seen
+- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
+- ~ only spaces changed (old and new line numbers)
+- ⋯ such changes folded (enter opens)
 - Threads: framed under their line (writer's color; heavy: proposal waiting)
 - ▾ open
 - ▸ folded
@@ -282,6 +295,12 @@ Tab `3`, or `d` on the overview.
 | Key | What it does |
 |---|---|
 | `enter` | to the file's diff |
+| `v` | mark seen or not |
+| `]v` / `[v` | next/prev file not seen |
+| `w` | hide or show space-only changes ("spaces": a file with only those) |
+
+- ✓ seen
+- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
 
 ## Markdown preview
 
@@ -320,6 +339,7 @@ Tab `5`, or `A`.
 |---|---|
 | `j` / `k`, `]p` / `[p` | next/previous thread (the sections' headings passed over) |
 | `enter` / `d` | this thread in the diff |
+| `@` | ask the agent |
 | `i` | ask (write, on a local thread and the change's talk) |
 | `r` | write, reply |
 | `a` | accept the proposal |
@@ -336,16 +356,41 @@ Tab `5`, or `A`.
 
 ## Ask the agent
 
-`@` on the overview or on a row of the dashboard.
+`@` on any tab or screen of a change, and on a row of the dashboard. On a thread or a line of the diff, a question about it is picked at first.
 
 | Key | What it does |
 |---|---|
 | `tab` | to the next field |
-| `r` / `f` / `a` | pick what to ask: `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
+| `i` / `r` / `f` / `a` | pick what to ask: `i` a question, `r` drafts of the replies (before the PR: a review), `f` fix the comments, `a` ask in one line |
 | `space` | put in/out |
 | `ctrl+s` | ask |
 | `esc` | cancel |
-| `v` / `a` | on another person's PR, pick what to ask: `v` review the whole PR, `a` ask in one line |
+| `i` / `v` / `a` | on another person's PR, pick what to ask: `i` a question, `v` review the whole PR, `a` ask in one line |
+
+## Tell the agent
+
+`gn` on a change's screens, only with `[agent] notify` set.
+
+| Key | What it does |
+|---|---|
+| `y` | paste |
+| `t` | choose another |
+| `x` | forget the choice |
+| `n` | stop waiting |
+| `ctrl+r` | read again |
+| `esc` | close |
+
+## Choose where to paste
+
+`t` in the window to tell the agent. `gn` opens this one when yugao cannot tell which agent.
+
+| Key | What it does |
+|---|---|
+| `j` / `k` | move |
+| `enter` | choose (nothing is pasted) |
+| `a` | other screens too |
+| `ctrl+r` | read again |
+| `esc` | cancel |
 
 ## Artifacts (documents on a pull request)
 
@@ -354,7 +399,7 @@ Tab `5`, or `A`.
 | Key | What it does |
 |---|---|
 | `j` / `k` | choose |
-| `enter` | open its body (on a proposal: read GitHub and open the confirmation that approves and sends it) |
+| `enter` | open its body (on a proposal: open what to send on its row) |
 | `o` | open the pull request on GitHub (browser) |
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 | `c` | write a new proposal (your own pull request only; on your own artifact its name is filled in, and kept, the proposal starts from that one's body. Nothing is sent to GitHub before you approve) |
@@ -376,20 +421,6 @@ Tab `5`, or `A`.
 | `n` | hand another person's artifact to the agent / take it back (the agent sees only those handed) |
 | `e` | edit a proposal |
 | `x` | discard a proposal (asks first) |
-
-## Putting an artifact
-
-`enter` on an artifact to put, on the list of artifacts.
-
-| Key | What it does |
-|---|---|
-| `y` | approve and send (with lines not shown yet, the first y only goes to the end) |
-| `e` | edit the proposal (it becomes yours, and the screen opens again; the name stays. When GitHub changed after the proposal, its version is taken in first) |
-| `d` | difference / whole body (when it replaces one) |
-| `m` | body drawn / raw (on this screen alone; raw at first) |
-| `x` | discard the proposal (asks first; its unfinished approval goes too) |
-| `j` / `k` | scroll |
-| `esc` | back (nothing is sent) |
 
 ## Thread
 
@@ -441,7 +472,7 @@ Tab `5`, or `A`.
 
 ## Title and body
 
-`c` on the overview or before opening the pull request.
+`c` on the overview, or on the row of the title and body of what to send.
 
 | Key | What it does |
 |---|---|
@@ -470,9 +501,9 @@ Tab `5`, or `A`.
 | `e` | edit and accept |
 | `x` | throw away |
 
-## Before opening the pull request
+## Opening stacked pull requests together
 
-`P` on the overview.
+`P` on the overview, with layers under it that have no pull request yet.
 
 | Key | What it does |
 |---|---|
@@ -490,27 +521,55 @@ Tab `5`, or `A`.
 | `esc` | cancel |
 | `s` | a GitHub stack or not (when several are published: up and down choose the layer, and D, t, r, e and d are of it) |
 
-## Before sending replies or a review
+## To send
 
-`S` on the overview: sends replies and reviews.
+`S` on any tab or screen of a change: before its pull request, with it, and on another's. One `y` sends the push, the pull request, the title and body, the review, replies, resolved threads, review requests and artifacts of one list. `P` and `E` on the overview open it on their row.
 
 | Key | What it does |
 |---|---|
-| `y` | approve and send (queued) |
-| `p` | switch how to send (now / to a pending review on GitHub) |
-| `v` | switch the kind of review (comment / approve / request changes) |
-| `space` | put in / take out |
-| `+` | all (not the proposals) |
-| `-` | take all out |
-| `t` | resolve as well (others' PRs) |
-| `w` | withdraw all the drafts the agent suggests withdrawing (u on the agent tab restores them) |
-| `enter` | to the line in the diff (H goes back) |
-| `e` | edit the text |
-| `a` | add reviewers |
-| `d` | the diff not reviewed |
-| `m` | raw / formatted |
-| `tab` | list and whole text (narrower than 100) |
-| `esc` | cancel |
+| `y` | approve and send what is chosen (all at once; nothing more is asked) |
+| `space` | put in / take out (one not read: once it is shown to the end) |
+| `n` | to the next one not read |
+| `enter` | open the contents (again: to its line on the diff; S or H comes back) |
+| `e` | edit (it becomes yours, and counts as read) |
+| `x` | give up sending (a row held, failed or waiting; the text stays) |
+| `X` | discard the request to do them together |
+| `+` | put in all that was read |
+| `-` | take everything out |
+| `t` | resolve with the reply, or not |
+| `p` | how the replies go (at once / to your pending review) |
+| `v` | the review's kind (comment → approve → request changes) |
+| `w` | withdraw all the drafts suggested for it |
+| `D` | open the pull request as a draft, or not |
+| `l` | the Asana link in or out |
+| `a` | add a reviewer |
+| `d` | difference / whole (of a push: only what is not reviewed / all) |
+| `c` | open the threads of the body (on the title and body) |
+| `M` | the screen to merge |
+| `m` | raw / drawn |
+| `ctrl+r` | read again |
+| `o` | open the pull request in the browser |
+| `j` / `k` | choose |
+| `ctrl+d` / `ctrl+u` | scroll the right side |
+| `esc` | back |
+
+## The contents of one to send
+
+`enter` on a row of the list to send.
+
+| Key | What it does |
+|---|---|
+| `space` | show more / (at the end) put it in and go on |
+| `e` | edit (it becomes yours, and counts as read) |
+| `x` | discard the proposal or the draft (asks first) |
+| `c` | on a push: comment on its lines, on the diff's tab; on the title and body: its threads |
+| `n` | on a push: the next file; else the next one not read |
+| `enter` | to its line on the diff (S or H comes back) |
+| `d` | difference / whole (of a push: only what is not reviewed / all) |
+| `m` | raw / drawn |
+| `j` / `k` | scroll |
+| `ctrl+r` | read again |
+| `esc` | to the list |
 
 ## Merge
 
@@ -525,27 +584,10 @@ Tab `5`, or `A`.
 | `space` | put it in / take it out (chosen at first by [merge] cleanup of the settings) |
 | `K` | one more layer goes in (a GitHub stack, from the bottom) |
 | `J` | one layer fewer (a GitHub stack) |
+| `o` | open the pull request on GitHub |
 
 - [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in
-
-## Rewriting a pull request's title and body
-
-`E` on the overview, once the pull request is open.
-
-| Key | What it does |
-|---|---|
-| `y` | approve and send (asks once while a thread on the title or body is not resolved) |
-| `e` | edit the title and body (it becomes your proposal) |
-| `c` | the title and body's screen (write on a line to the agent; back, it is read again) |
-| `d` | diff / whole text |
-| `x` | drop the proposal |
-| `esc` | back |
-
-**When it cannot open (GitHub changed after the proposal)**
-
-| Key | What it does |
-|---|---|
-| `e` | write it again from GitHub's title and body |
+- while it cannot be merged yet, it says what is missing: ctrl+r read again
 
 ## Fast-forward
 
@@ -556,14 +598,35 @@ Tab `5`, or `A`.
 | `y` | take in |
 | `esc` | cancel |
 
-## Linking a pull request
+## Connecting a pull request
 
-`B` on the overview, when an agent proposed the link.
+`B` on the overview, when an agent proposed to connect one.
 
 | Key | What it does |
 |---|---|
-| `y` | approve and link (nothing is sent to GitHub) |
+| `y` | approve and connect (nothing is sent to GitHub) |
 | `d` | drop the proposal |
+| `B` | choose a PR (when it cannot open) |
+| `esc` | back |
+
+## Choosing the pull request to connect
+
+`B` on the overview of a change of your own before its pull request (with no proposal to connect one).
+
+| Key | What it does |
+|---|---|
+| `y` | connect the one chosen (nothing is sent to GitHub) |
+| `o` | open on GitHub |
+| `b` | change the base (before the PR) |
+| `esc` | cancel |
+
+## The pull request connected
+
+`B` on the overview, when the pull request was connected automatically.
+
+| Key | What it does |
+|---|---|
+| `u` | take it off (the PR on GitHub does not change) |
 | `esc` | back |
 
 ## Aligning the base
@@ -603,29 +666,6 @@ Tab `5`, or `A`.
 | `y` | change to it (nothing is sent to GitHub) |
 | `esc` | cancel |
 
-## Group of approvals
-
-`enter` on a `◆ group` band in the dashboard's section 4.
-
-| Key | What it does |
-|---|---|
-| `j` / `k` | pick |
-| `enter` | the item's confirmation (back with esc, y approves with the choices made there) |
-| `x` | exclude (with its label's items) |
-| `u` | restore |
-| `y` | approve them all (the first lists each item, y again approves) |
-| `d` | discard the group (the agent's proposals are thrown away, the rest wait alone) |
-| `t` | the reason whole / cut |
-| `esc` | back |
-
-- ┌ why it asks for approval ┐ is the agent's text: yugao has not checked it
-
-**Group item**
-
-| Key | What it does |
-|---|---|
-| `O` | the group's screen (the band ◆ group on top: an item an agent asked to approve with others; one waiting in the group is approved on the group's screen, not with y) |
-
 ## List (one repository)
 
 `enter` on a row of the repositories.
@@ -638,6 +678,7 @@ Tab `5`, or `A`.
 | `N` | start from an existing PR |
 | `O` | others' PRs |
 | `W` | web approval keys (passkeys for yugao web) |
+| `@` | ask, once a change is open (a note) |
 
 ## Repositories
 
@@ -651,6 +692,7 @@ Tab `5`, or `A`.
 | `ctrl+f` / `ctrl+b` | a screen down / up |
 | `enter` | open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones) |
 | `esc` / `d` / `R` | back to the dashboard (to review, my PRs and local changes in one table) |
+| `!` | what waits for you (4, approvals; esc or H comes back) |
 | `/` | filter by name and owner/name (esc clears) |
 | `a` | register |
 | `x` | unregister the row (its data stays) |

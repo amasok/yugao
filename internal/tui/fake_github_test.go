@@ -58,6 +58,12 @@ type fakeHub struct {
 	pending  map[string]outbox.Op
 	links    map[string]*fakeLink  // change id → an agent's proposal of linking it
 	aligns   map[string]*fakeAlign // change id → its base GitHub changed (align_base_test.go)
+	// follow answers AutoFollow (nil: nothing to say); followed are the changes asked of.
+	follow   func(ids []string) []app.AutoFollowed
+	followed [][]string
+	// heads answers FollowHeads (nil: nothing to say); touched are the changes asked of.
+	heads   func(ids []string) []app.HeadFollowed
+	touched [][]string
 }
 
 // fakePR is one change's pull request.
@@ -244,7 +250,7 @@ var errBadPRHead = errors.New("GitHub の PR の head が読めません")
 
 // fakeSync is Options.Sync on a fakeHub.
 type fakeSync struct {
-	Syncer
+	noAutoLink
 	h *fakeHub
 }
 
@@ -270,6 +276,34 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		return nil
 	})
 	return res, err
+}
+
+func (s *fakeSync) AutoFollow(_ context.Context, by actor.Actor, ids []string) ([]app.AutoFollowed, error) {
+	if by != me {
+		return nil, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	s.h.followed = append(s.h.followed, slices.Clone(ids))
+	follow := s.h.follow
+	s.h.q.mu.Unlock()
+	if follow == nil {
+		return nil, nil
+	}
+	return follow(ids), nil
+}
+
+func (s *fakeSync) FollowHeads(_ context.Context, by actor.Actor, ids []string) ([]app.HeadFollowed, error) {
+	if by != me {
+		return nil, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	s.h.touched = append(s.h.touched, slices.Clone(ids))
+	heads := s.h.heads
+	s.h.q.mu.Unlock()
+	if heads == nil {
+		return nil, nil
+	}
+	return heads(ids), nil
 }
 
 // fakeLink is an agent's proposal of linking a change to the user's pull request, as the
@@ -388,12 +422,27 @@ type fakePublish struct {
 	h *fakeHub
 }
 
+// SendTogether is the list of a change whose link waits for the user's approval, which is
+// all the hub has of it: nothing but why.
+func (p *fakePublish) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	p.h.q.mu.Lock()
+	defer p.h.q.mu.Unlock()
+	c, err := p.h.q.find(id)
+	if err != nil {
+		return readmodel.SendTogether{}, err
+	}
+	if c.ov.LinkProposal == nil {
+		return readmodel.SendTogether{}, errors.New("not on the hub")
+	}
+	return alone(readmodel.SendList{ChangeID: id, Repo: fakeRepo, Head: "feat/x", Base: "main", Why: review.ErrLinkAwaiting}, nil)
+}
+
 // The reasons and the words of the merge screen (app's text_send.go), as Japanese reads
 // them: TestFakeGitHubMatchesWire compares them with wire's.
 const (
 	whyAgentTurnJA   = "エージェントの番です。取り戻してから"
 	whyGitHubAheadJA = "GitHub のブランチに手元にないコミットがあります。F で取り込んでから"
-	whyBaseMovedJA   = "PR の base が結び付けたときと違います"
+	whyBaseMovedJA   = "PR の base がつないだときと違います"
 	whyUnfinishedJA  = "終わっていない送り出しの操作があります。送り終えるか、x で捨ててから"
 	whyChangesJA     = "変更の依頼が残っています"
 	whyBlockedJA     = "保護のルールで止まっています (必須のレビュー・必須の check など)"
@@ -460,6 +509,37 @@ func outboxState(c *fakeChange) (again, blocked bool) {
 		again = true
 	}
 	return again, false
+}
+
+// toSend is what c's synced pull request has to send, as app's sendCount counts it, of what
+// a fakeHub has: a merge on its way, else a head that is not GitHub's and the reviewers to
+// ask again.
+func (c *fakeChange) toSend() readmodel.SendCount {
+	var n readmodel.SendCount
+	for _, o := range c.ov.Outbox {
+		if o.State == string(outbox.Pending) || o.State == string(outbox.Sending) {
+			n.Active = true
+			n.All++
+		}
+	}
+	if n.Active {
+		return n
+	}
+	if c.ov.State == string(review.StateOpen) && c.ov.Role != string(review.RoleTheirs) {
+		return readmodel.SendCount{Rows: 2, Unseen: 1} // (the push, and the pull request)
+	}
+	if c.ov.PR == nil {
+		return n
+	}
+	if c.ov.PR.GitHubHeadOID != c.ov.HeadOID {
+		n.Rows++
+	}
+	for _, r := range c.ov.PR.Reviewers {
+		if r.Insider && !r.Requested && (r.State == "CHANGES_REQUESTED" || r.State == "COMMENTED") {
+			n.Rows++
+		}
+	}
+	return n
 }
 
 // mergeWhy is what keeps c's pull request d from being merged, the warning of the screen

@@ -39,7 +39,7 @@ func draftedOnScreen(t *testing.T, f *pubFixture, r *run) {
 	r.key("a")
 	r.waitFor("[✓] 送る")
 	r.key("q")
-	r.waitFor("S 返信を送る")
+	r.waitFor("S 送るもの")
 }
 
 func TestSendRepliesOnScreen(t *testing.T) {
@@ -51,22 +51,24 @@ func TestSendRepliesOnScreen(t *testing.T) {
 		d.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "CHANGES_REQUESTED"}}
 	})
 	r.key("S")
-	r.waitFor("送る前の確認 ─ octo/hello PR #1")
+	r.waitFor("送るもの ─ octo/hello #1")
 	r.waitFor("@me として送る")
-	r.waitFor("push       なし")
-	r.waitFor("原文 (m で整形)")
-	r.waitFor("[✓] スレッドへの返事  a.go:3 (rev)")
-	r.waitFor("◆ agent の提案から → あなた")
+	r.waitFor("[✓] 返信      a.go:3 (rev)")
+	r.waitFor("◆ agent:mcp:claude-code が書いた")
+	r.waitFor("送る文 (原文)")
 	r.waitFor("[//]: # (secret)")
 	r.waitFor("⚠ GitHub では見えない部分・外の画像を含む")
-	r.waitFor("[✓] rev (変更の依頼)")
+	r.waitFor("[✓] 依頼      @rev (前にレビューした人)")
 	// space puts the reviewer out: only the reply is sent.
 	r.key("j")
 	r.key("space")
-	r.waitFor("[ ] rev (変更の依頼)")
-	r.key("y")
-	r.waitFor("返信を送りました")
-	r.waitFor("返信を送る")
+	r.waitFor("[ ] 依頼      @rev")
+	r.waitFor("y 1 件を承認して送る")
+	r.yAgain()
+	// Nothing is asked after it, and the list stays to say what became of it.
+	r.waitFor("1 件を送りました")
+	r.waitFor("送るもの ─ octo/hello #1")
+	r.key("esc")
 	r.waitFor("返信 ✓")
 	ws := f.pulls.Writes()
 	if len(ws) != 1 || ws[0].Op != "AddThreadReply" || !strings.HasPrefix(ws[0].Body, "3 にしました\n\n[//]: # (secret)") {

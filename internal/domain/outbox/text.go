@@ -7,10 +7,10 @@ import "github.com/amasok/yugao/internal/i18n"
 // #46, openspec/changes/archive/2026-12-20-i18n/design-github.md).
 var (
 	// outbox.go
-	tBadSignature = i18n.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください",
-		"the approval's signature does not match (it was not approved on this computer); approve it again on the confirmation screen")
+	tBadSignature = i18n.New("承認の署名が合いません (この PC で承認されたものではありません)。承認し直してください",
+		"the approval's signature does not match (it was not approved on this computer); approve it again")
 	// verified.go
-	tRevoked     = i18n.New("この承認は捨てたか済んだものなので送りません。確認の画面で承認し直してください", "this approval was discarded or is done, so it is not sent; approve again on the confirmation screen")
+	tRevoked     = i18n.New("この承認は捨てたか済んだものなので送りません。承認し直してください", "this approval was discarded or is done, so it is not sent; approve it again")
 	tNone        = i18n.New("なし", "none")
 	tNotPending  = i18n.New("送れる状態の操作ではありません", "the operation is not ready to send")
 	tNotSending  = i18n.New("送っている操作ではありません", "the operation is not being sent")

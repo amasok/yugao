@@ -207,21 +207,25 @@ func TestSearchLongWordLeavesTheStatus(t *testing.T) {
 	}
 }
 
-// On the diff opened from the screen to send, H and esc go back to it after any jump.
+// On the diff opened from what to send, H and esc go back to it after any jump.
 func TestSearchAndJumpsFromSending(t *testing.T) {
 	t.Parallel()
 	for _, keys := range [][]string{{"G", "esc"}, {"G", "g", "g", "H"}, {"G", "{", "esc"}, {":", "1", "enter", "esc"},
 		{"/", "e", "enter", "n", "esc", "esc"}} {
-		m, c := viewModel(t, func(o *Options) { o.Publish = &fakeSender{} })
-		m.update(reviewPrep(c.ov.ID, sendAllPV(c.ov.ID), nil))
-		typ(m, "enter")
+		m, _, _ := toSendOpened(t, 120, 40, i18n.Ja, nil)
+		v := sendTop(t, m)
+		v.goTo(m, "thread:th_b", "")
+		typ(m, "enter", "enter")
+		if m.dview.fromSend == nil {
+			t.Fatalf("not on the diff: %T", m.top())
+		}
 		was := m.dview.cursor
 		typ(m, keys[0])
 		if keys[0] == "G" && m.dview.cursor == was {
 			t.Fatal("G did not move")
 		}
 		typ(m, keys[1:]...)
-		if !onTop[*sendAllView](m) {
+		if toSendOf(m) != v {
 			t.Errorf("%q: on %T", keys, m.top())
 		}
 	}

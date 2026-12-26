@@ -38,6 +38,9 @@ type motionExpiredMsg struct{ seq int }
 // motionHints are the keys a first letter begins, shown in the footer while it waits.
 var motionHints = map[string]i18n.Text{"g": tHintG, "]": tHintBracket, "[": tHintBack, "ctrl+w": tHintCtrlW}
 
+// diffMotionHints are motionHints on the diff and its list of files, where ]v and [v work.
+var diffMotionHints = map[string]i18n.Text{"g": tHintG, "]": tHintBracketDiff, "[": tHintBackDiff, "ctrl+w": tHintCtrlW}
+
 // colonMax is how many digits a line after : takes.
 const colonMax = 7
 
@@ -47,7 +50,15 @@ func (m *Model) motionLine() string {
 	case m.mo.colon:
 		return ":" + m.mo.digits + tHintColon.In(m.lang)
 	case m.mo.prefix != "":
-		return m.mo.prefix + own("…  ") + motionHints[m.mo.prefix].In(m.lang)
+		hints := motionHints
+		if onTop[*diffView](m) || onTop[*filesView](m) {
+			hints = diffMotionHints
+		}
+		hint := hints[m.mo.prefix]
+		if m.mo.prefix == "g" && m.nudgeKeyHere() {
+			hint = tHintGNudge
+		}
+		return m.mo.prefix + own("…  ") + hint.In(m.lang)
 	}
 	return ""
 }
@@ -132,6 +143,20 @@ func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 			return m.screenKey(s), true
 		}
 		return nil, true
+	case "gn":
+		// The window to tell the agent (nudge_view.go). In it, n alone is a key of its own:
+		// nothing is stopped by gn pressed once more.
+		if m.nudgeKeyHere() {
+			return m.openNudge(), true
+		}
+		if onTop[*nudgeWin](m) {
+			return nil, true
+		}
+	case "]v", "[v":
+		// The next file not seen (file_seen.go); elsewhere v is a key of its own.
+		if onTop[*diffView](m) || onTop[*filesView](m) {
+			return m.screenKey(s), true
+		}
 	case "]u", "[u", "]r", "[r", "]p", "[p":
 		return m.screenKey(s), true
 	case "ctrl+wh", "ctrl+wl":
@@ -171,6 +196,7 @@ func (m *Model) colonKey(s string) tea.Cmd {
 // the nearest line the diff shows.
 func (d *diffView) gotoLine(m *Model, n int) {
 	d.build(m)
+	d.openAt(m, false, n)
 	best, dist := -1, 0
 	for i, r := range d.rows {
 		if r.kind != rowLine || r.line.New <= 0 {

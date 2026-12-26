@@ -196,7 +196,30 @@ const (
 	// one confirmed it (fetching another person's pull request without the user,
 	// openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 3).
 	FFNeedsConfirm FFReason = "needs_confirm"
+	// The two of a fast-forward with no one asked (HeadFollowRequest): the commits only on
+	// GitHub are not all merges of the base alone, or whether they are cannot be told.
+	FFNotOnlyBase FFReason = "not_only_base"
+	FFCannotTell  FFReason = "cannot_tell"
 )
+
+// MaxFollowMerges is the most merges of the base one fast-forward with no one asked takes
+// in (openspec/changes/archive/2026-12-26-send-all design-follow.md 3.2).
+const MaxFollowMerges = 50
+
+// HeadFollowRequest is a pull request's head to bring the local branch to with no one
+// asked (openspec/changes/archive/2026-12-26-send-all design-follow.md 3 章): only when what is new on it is
+// merges of the base. Nobody confirmed anything: no setting of the repository's is used.
+type HeadFollowRequest struct {
+	ChangeID string
+	Remote   string // whose remote-tracking refs are moved, forward only
+	Branch   string // the local branch, and GitHub's of the same name
+	Base     string // the pull request's base branch
+	URL      string // made by yugao from the registered owner/name
+	Allowed  []string
+	// LocalOID is the local branch's head, HeadOID and BaseOID GitHub's heads of Branch and
+	// Base, as read: what is moved and fetched must be them.
+	LocalOID, HeadOID, BaseOID string
+}
 
 // PRFetchRequest is another person's pull request to fetch into refs/yugao/pr/<Number>/
 // (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 章).
@@ -212,6 +235,17 @@ type PRFetchRequest struct {
 	// stops the fetch (FFNeedsConfirm).
 	Confirmed bool
 	Runs      []PushRun
+}
+
+// BaseFetchRequest is a pull request's new base branch to fetch, moving the
+// remote-tracking ref of it forward (openspec/changes/archive/2026-12-26-send-all design-follow.md 2 章).
+// Nobody confirmed anything: no setting of the repository's is used.
+type BaseFetchRequest struct {
+	Remote  string // whose remote-tracking ref is moved (refs/remotes/<Remote>/<Branch>)
+	Branch  string // the base branch's name, as GitHub gave it
+	URL     string // made by yugao from the registered owner/name
+	Allowed []string
+	OID     string // GitHub's head of the branch as read: what is fetched must be it
 }
 
 // InRepoPins are the settings among runs given to the fetch with -c that are set in the
@@ -233,6 +267,8 @@ func InRepoPins(runs []PushRun) []string {
 type FFStop struct {
 	Reason FFReason
 	Detail string
+	// Files is how many files are changed or new (FFDirty with no one asked; else 0).
+	Files int
 }
 
 func (e *FFStop) Error() string {

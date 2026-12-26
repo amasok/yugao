@@ -38,6 +38,11 @@ func (p *turnPub) PrepareRespond(_ context.Context, _ actor.Actor, id string, _ 
 	return readmodel.RespondPreview{ChangeID: id}, p.err
 }
 
+func (p *turnPub) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	p.made = append(p.made, "send")
+	return alone(readmodel.SendList{ChangeID: id}, p.err)
+}
+
 func (p *turnPub) PrepareReview(_ context.Context, _ actor.Actor, id string, _ bool) (readmodel.ReviewPreview, error) {
 	p.made = append(p.made, "review")
 	return readmodel.ReviewPreview{ChangeID: id}, p.err
@@ -109,19 +114,20 @@ func asState(role, state string) func(*fakeChange) {
 func TestAskTakeBack(t *testing.T) {
 	t.Parallel()
 	const (
-		jaP = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、PR を出す確認の画面を開きますか (y/N)"
-		jaS = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送る確認の画面を開きますか (y/N)"
+		jaP = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送るもの (PR を出す) を開きますか (y/N)"
+		jaS = "エージェントの番です (12 分前に渡した ・ 返事待ち 1)。取り戻して、送るものを開きますか (y/N)"
 	)
 	for _, tc := range []struct {
 		name, key, ask, screen string
 		lang                   i18n.Lang
 		edit                   func(*fakeChange)
 	}{
-		{"publish", "P", jaP, "publish", i18n.Ja, nil},
-		{"publish en", "P", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open the screen to publish? (y/N)", "publish", i18n.En, nil},
-		{"replies", "S", jaS, "respond", i18n.Ja, asState("mine", "published")},
-		{"replies en", "S", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open the screen to send? (y/N)", "respond", i18n.En, asState("mine", "published")},
-		{"review", "S", jaS, "review", i18n.Ja, asState("theirs", "open")},
+		{"publish", "P", jaP, "send", i18n.Ja, nil},
+		{"publish S", "S", jaP, "send", i18n.Ja, nil},
+		{"publish en", "P", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open what to send (the pull request)? (y/N)", "send", i18n.En, nil},
+		{"replies", "S", jaS, "send", i18n.Ja, asState("mine", "published")},
+		{"replies en", "S", "it is the agent's turn (handed over 12m ago, 1 awaiting). Take it back and open what to send? (y/N)", "send", i18n.En, asState("mine", "published")},
+		{"review", "S", jaS, "send", i18n.Ja, asState("theirs", "open")},
 	} {
 		for _, yes := range []string{"y", "Y"} {
 			t.Run(tc.name+" "+yes, func(t *testing.T) {
@@ -210,28 +216,13 @@ func TestAskTakeBackFolded(t *testing.T) {
 // What stands in the way besides the turn is said without asking, the turn kept.
 func TestAskTakeBackNotAsked(t *testing.T) {
 	t.Parallel()
-	sending := func(fn func(*fakeChange)) func(*fakeChange) {
-		return func(c *fakeChange) {
-			if fn != nil {
-				fn(c)
-			}
-			c.ov.Outbox = []readmodel.PublishOp{{Kind: "push_branch", State: "pending"}}
-		}
-	}
 	for _, tc := range []struct {
 		name, key, says string
 		edit            func(*fakeChange)
 	}{
-		{"publish sending", "P", tSendingWait.In(i18n.Ja), sending(nil)},
-		{"replies sending", "S", tSendingWait.In(i18n.Ja), sending(asState("mine", "published"))},
-		{"review sending", "S", tOvSending.In(i18n.Ja), sending(asState("theirs", "open"))},
 		{"PR closed", "S", app.ErrPRNotOpen.Error(), func(c *fakeChange) {
 			asState("mine", "published")(c)
 			c.ov.GH = &readmodel.GHBoard{State: "CLOSED"}
-		}},
-		{"a rewrite held", "S", app.ErrEditUnfinished.Error(), func(c *fakeChange) {
-			asState("mine", "published")(c)
-			c.ov.Outbox = []readmodel.PublishOp{{Approval: string(outbox.ApprovalEdit), Kind: string(outbox.KindUpdatePR), State: "held"}}
 		}},
 		{"nothing to hand", "s", tOvHandNothing.In(i18n.Ja), func(c *fakeChange) { c.dom = nil }},
 		{"hand, PR closed", "s", app.ErrPRNotOpen.Error(), func(c *fakeChange) {
@@ -251,7 +242,36 @@ func TestAskTakeBackNotAsked(t *testing.T) {
 	}
 }
 
-// A screen asked for from outside, and an item of the agent's group, do not ask.
+// An approval not finished is followed, or given up, whoever's turn it is: S opens the list
+// of what to send without asking, and the turn stays (send-all design-entry.md 1 章).
+func TestAskTakeBackNotToFollow(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"pending", "held"} {
+		f := newTurnFix(t, i18n.Ja, func(c *fakeChange) {
+			asState("mine", "published")(c)
+			c.ov.Outbox = []readmodel.PublishOp{{Approval: string(outbox.ApprovalEdit), Kind: string(outbox.KindUpdatePR), State: state}}
+		})
+		pumpKeys(f.m, "S")
+		if f.question() != "" || f.turn() != "agent" || !onTop[*sendView](f.m) {
+			t.Errorf("%s: asked %q, turn %s, on %T (%q)", state, f.question(), f.turn(), f.m.top(), f.m.status)
+		}
+	}
+	// Before the pull request, and on another person's.
+	for name, edit := range map[string]func(*fakeChange){"P": nil, "S": asState("theirs", "open")} {
+		f := newTurnFix(t, i18n.Ja, func(c *fakeChange) {
+			if edit != nil {
+				edit(c)
+			}
+			c.ov.Outbox = []readmodel.PublishOp{{Kind: "push_branch", State: "pending"}}
+		})
+		pumpKeys(f.m, name)
+		if f.question() != "" || f.turn() != "agent" || !onTop[*sendView](f.m) {
+			t.Errorf("%s: asked %q, turn %s, on %T (%q)", name, f.question(), f.turn(), f.m.top(), f.m.status)
+		}
+	}
+}
+
+// A screen asked for from outside does not ask.
 func TestAskTakeBackNotFromTheAgent(t *testing.T) {
 	t.Parallel()
 	f := newTurnFix(t, i18n.Ja, asState("mine", "published"))
@@ -260,30 +280,15 @@ func TestAskTakeBackNotFromTheAgent(t *testing.T) {
 	if f.question() != "" || f.turn() != "agent" || !f.m.isErr || f.m.status != app.ErrAgentTurnRespond.Error() {
 		t.Errorf("from outside: asked %q, said %q, turn %s", f.question(), f.m.status, f.turn())
 	}
-	for _, tc := range []struct {
-		kind string
-		edit func(*fakeChange)
-		says error
-	}{
-		{readmodel.ScreenPublish, nil, app.ErrAgentTurnPublish},
-		{readmodel.ScreenRespond, asState("mine", "published"), app.ErrAgentTurnRespond},
-	} {
-		for _, open := range []bool{true, false} { // the change open already, or read first
-			f := newTurnFix(t, i18n.Ja, tc.edit)
-			id := f.c.ov.ID
-			g := &groupView{opened: map[int]bool{}, scr: &readmodel.GroupScreen{Items: []readmodel.GroupItemView{{N: 1, ChangeID: id, Kind: tc.kind}}}}
-			if !open {
-				f.m.changeID, f.m.ov = "", nil
-			}
-			navPump(f.m, g.enterItem(f.m))
-			if f.question() != "" || f.turn() != "agent" || f.m.status != tc.says.Error() || f.m.fromGroup {
-				t.Errorf("%s (open %v): asked %q, said %q, turn %s", tc.kind, open, f.question(), f.m.status, f.turn())
-			}
-			pumpKeys(f.m, readmodel.ScreenKey(tc.kind))
-			if f.question() == "" {
-				t.Errorf("%s: the user's own key does not ask after it", tc.kind)
-			}
-		}
+	f = newTurnFix(t, i18n.Ja, nil)
+	f.m.opt.Sync = noAutoLink{}
+	f.m.remoteConfirm = "外から開きました"
+	pumpKeys(f.m, "P")
+	if f.question() != "" || f.turn() != "agent" || f.m.status != app.ErrAgentTurnPublish.Error() || f.m.remoteConfirm != "" {
+		t.Errorf("P from outside: asked %q, said %q, turn %s", f.question(), f.m.status, f.turn())
+	}
+	if pumpKeys(f.m, "P"); f.question() == "" {
+		t.Error("the user's own key does not ask after it")
 	}
 }
 
@@ -296,7 +301,7 @@ func TestAskTakeBackMovedMeanwhile(t *testing.T) {
 	pumpKeys(f.m, "P")
 	f.q.agentSays(t, f.th)
 	pumpKeys(f.m, "y")
-	if !slices.Equal(f.pub.made, []string{"publish"}) || len(f.m.tookBack) != 0 || f.m.isErr {
+	if !slices.Equal(f.pub.made, []string{"send"}) || len(f.m.tookBack) != 0 || f.m.isErr {
 		t.Errorf("come back: screens %v, marks %v, said %q", f.pub.made, f.m.tookBack, f.m.status)
 	}
 	if ov := f.q.fakeOverview(id); !ov.Returned {
@@ -343,7 +348,7 @@ func TestAskTakeBackNoScreen(t *testing.T) {
 func TestAskTakeBackNoTime(t *testing.T) {
 	t.Parallel()
 	for key, want := range map[string]string{
-		"P": "エージェントの番です (返事待ち 1)。取り戻して、PR を出す確認の画面を開きますか (y/N)",
+		"P": "エージェントの番です (返事待ち 1)。取り戻して、送るもの (PR を出す) を開きますか (y/N)",
 		"s": "エージェントの番です。取り戻して、エージェントの返事を待つスレッド 1 件を渡し直しますか (y/N)",
 	} {
 		f := newTurnFix(t, i18n.Ja, nil)

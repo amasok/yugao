@@ -37,7 +37,7 @@ func TestEnglishBodyBlockedOnEmptyPending(t *testing.T) {
 	if !pv.BodyBlocked() || pv.BodyWhy() != outbox.ErrPendingNoBody.In(i18n.En) || i18n.HasJapanese(pv.BodyWhy()) {
 		t.Fatalf("blocked %v why %q", pv.BodyBlocked(), pv.BodyWhy())
 	}
-	_, err := w.s.Publish.ApproveReview(ctx, user, pv)
+	_, err := w.s.approveScreen(ctx, user, pv)
 	if !errors.Is(err, app.ErrPendingNoBody) {
 		t.Fatalf("approve = %v", err)
 	}
@@ -60,7 +60,7 @@ func TestEnglishBodyHeldWhenEmptyPendingAppears(t *testing.T) {
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})
@@ -85,7 +85,7 @@ func TestEnglishBodyChangedAfterApprovalIsNotTakenForEmptyPending(t *testing.T) 
 	pv.SendMode = readmodel.SendPending
 	pv.Body.Selected = true
 	pv.Lines[0].Selected = true
-	if _, err := w.s.Publish.ApproveReview(ctx, user, pv); err != nil {
+	if _, err := w.s.approveScreen(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
 	r, err := w.rawDB(t).ExecContext(ctx, `UPDATE gh_replies SET body = '書き直した感想です' WHERE body = '全体の感想です' AND state = 'draft'`)

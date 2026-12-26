@@ -60,13 +60,21 @@ Putting the branch of an upper layer on the new lower one (a rebase), after the 
 
 ### Align the base
 
-Taking GitHub's base into yugao's record when the base of a pull request changed there. Nothing is sent to GitHub.
+Taking GitHub's base into yugao's record when the base of a pull request changed there. Usually yugao does it by itself; with an approval not sent yet, among others, you do it with `b`. Nothing is sent to GitHub.
 
 ## Sending to GitHub
 
 ### Approve
 
-Pressing `y` on a confirmation screen, to say that it may be sent to GitHub. It is not the "Approve" of a GitHub review.
+Pressing `y` on what to send (`S`) or on the merge's screen (`M`), to say that it may be sent to GitHub. It is not the "Approve" of a GitHub review.
+
+### What to send
+
+The list of what goes to GitHub, opened with `S`. Only what you looked at and chose is sent, with one `y`.
+
+### Connect a PR
+
+Telling yugao that a pull request on GitHub is the one of your local change (`B`). Once connected, its comments and CI show here. Nothing is sent to GitHub.
 
 ### Draft reply
 
@@ -86,7 +94,7 @@ Stopped and not sent, because something changed after you approved. Look at it a
 
 ### Fast-forward
 
-Adding commits that are only on GitHub's branch to the branch on your computer.
+Adding commits that are only on GitHub's branch to the branch on your computer. When only "Update branch" was pressed on GitHub, it happens by itself as you open the change. Another person's commits and the like, look at and take in with `F`.
 
 ### Cleanup
 
@@ -104,7 +112,7 @@ Telling yugao which repositories to show when you open it outside a repository.
 
 ### Group
 
-Approvals the agent asks you to give together. The screen shows `◆ group`.
+Approvals the agent asks you to give together. The TUI says they were "asked for together".
 
 ### Lane
 

@@ -86,6 +86,7 @@ var (
 	tDashColTalk  = i18n.New("やりとり", "threads")
 	tDashColLocal = i18n.New("ロ", "lo")
 	tDashCount    = i18n.NewN("%d 件 ・ 並び: %s", "%d row, order: %s", "%d rows, order: %s")
+	tDashCountPR  = i18n.NewN("%d 件 ・ 1 つの PR が 1 行 ・ 並び: %s", "%d row, one for each PR, order: %s", "%d rows, one for each PR, order: %s")
 	tDashPreview  = i18n.New("プレビュー", "preview") // the preview's panel (#209)
 	tDashByUpdate = i18n.New("更新の新しい順", "newest update")
 	tDashByReply  = i18n.New("返事待ちの多い順", "most awaiting your reply")
@@ -110,6 +111,8 @@ var (
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
 	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
+	tDashHelpWaits = i18n.New("             ! 待っているもの (4 と同じ)  esc・H ほかの画面から ! で来たとき、その場所に戻る",
+		"             ! what waits for you (as 4)  esc/H come with ! from another screen: back to it")
 	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く  b base を合わせる (⚠ base が変わった行)",
 		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review  b align the base (a row with ⚠ base changed)")
 	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す  ctrl+r 読み直して並べ直す",
@@ -262,7 +265,7 @@ func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
-	c.enterTab, c.enterAsk, c.enterThen, c.enterBand = tabOverview, false, nil, ""
+	c.enterTab, c.enterAsk, c.enterThen, c.enterBand, c.enterHome = tabOverview, false, nil, "", false
 	rows := c.dashRows()
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {
@@ -274,7 +277,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		case p == "g" && (s == "t" || s == "T"):
 			c.dashTabStep(s == "t")
 			return nil
-		case (p == "]" || p == "[") && s == "p" && len(rows) > 0 && !rows[cur].IsGroup():
+		case (p == "]" || p == "[") && s == "p" && len(rows) > 0:
 			// The agent tab's next and previous proposal.
 			cmd, _ := c.peekKey(rows[cur], p+s)
 			return cmd
@@ -286,10 +289,6 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 && rows[cur].Kind == readmodel.DashResult {
 		// On a request's result of section 4 (dash_results.go).
 		return c.dashResultKey(rows[cur], s)
-	}
-	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 && rows[cur].IsGroup() {
-		// A group's band and items take none of the preview's a, e and x (design-ui.md 1.1).
-		return nil
 	}
 	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 {
 		// On the preview's agent tab: the proposal accepted, edited or thrown away, as on
@@ -351,6 +350,13 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		move(cur - c.dashPage())
 	case "1", "2", "3", "4":
 		c.dashTo(readmodel.DashSection(s[0] - '0'))
+	case "!":
+		// What waits for the user, as 4 (cross_waits.go).
+		c.dashTo(readmodel.DashApprovals)
+	case "esc", "H":
+		if c.onWaits() {
+			return c.waitsBack()
+		}
 	case "l", "right", "tab":
 		c.dashTo(d.sec%dashSectionCount + 1)
 	case "h", "left", "shift+tab":
@@ -380,7 +386,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			c.dashNextRequest(rows, cur, s == "}")
 		}
 	case "S":
-		if d.sec == readmodel.DashApprovals && len(rows) > 0 {
+		if len(rows) > 0 {
 			return c.dashSend(rows[cur])
 		}
 	case "s":
@@ -399,23 +405,15 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		if len(rows) == 0 {
 			return nil
 		}
-		if rows[cur].IsGroup() {
-			return c.dashOpenGroup(rows[cur])
-		}
-		if artifactsOnly(rows[cur]) {
-			c.enterThen = func(m *Model) tea.Cmd { return m.openArtifacts() }
-			cmd := c.dashEnterOn(rows[cur], tabOverview)
-			if cmd == nil {
-				c.enterThen = nil
-			}
-			return cmd
+		if approvalRow(rows[cur]) {
+			return c.dashSend(rows[cur])
 		}
 		return c.dashEnter(rows[cur])
 	case "b":
 		// The base GitHub changed (#367), or the row's layer is to be stacked again
 		// (stacked-prs design-tui.md 1 章): the row's change opened with what the overview's
 		// b opens on top (baseKey decides, on the change as read then).
-		if len(rows) == 0 || rows[cur].IsGroup() {
+		if len(rows) == 0 {
 			return nil
 		}
 		switch r := stackReal(rows[cur]); {
@@ -820,7 +818,7 @@ func (c *CrossModel) renderDash() string {
 		order = tDashByReply
 	case local && d.alt[d.sec]:
 		order = tDashByTurn
-	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
+	case d.sec == readmodel.DashApprovals && !d.alt[d.sec] && anyRequest(rows):
 		order = tDashByAsked
 	}
 	// The legend's marks are in the colours they have in the rows (#363).
@@ -835,8 +833,11 @@ func (c *CrossModel) renderDash() string {
 	}
 	left = append(left, dimLegend(" "+legend.In(c.lang), marks...))
 	count := tDashCount
-	if d.marks != nil {
+	switch {
+	case d.marks != nil:
 		count = tDashCountStack
+	case d.sec == readmodel.DashApprovals:
+		count = tDashCountPR
 	}
 	if stackLegend {
 		left = append(left, stDim.Render(cut(" "+tStackLegend.In(c.lang), lw)))
@@ -927,9 +928,6 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 		num = itoa(r.Number)
 	}
 	title, talk := oneLine(r.Title), dashTalk(c.lang, r)
-	if r.Section == readmodel.DashApprovals {
-		title, talk = c.dashApprovalCols(r, now)
-	}
 	cm := convMarks(c.lang, r.Unread, r.AwaitingSince, now)
 	if bm := dashBaseMoved(c.lang, r); bm != "" {
 		// A base GitHub changed is said after the title too (#367, stacked-prs design-tui.md 2 章).
@@ -964,9 +962,6 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		num = "#" + itoa(r.Number)
 	}
 	title, talk := oneLine(r.Title), dashTalk(c.lang, r)
-	if r.Section == readmodel.DashApprovals {
-		title, talk = c.dashApprovalCols(r, now)
-	}
 	local := c.watchedLocal(r, dashLocal(r))
 	if m := c.dashMark(r); m != "" {
 		local = m
@@ -1117,5 +1112,5 @@ func (c *CrossModel) renderDashHelp() string {
 }
 
 // dashHelpTexts are the dashboard's own part of its key list.
-var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpReviewed, tDashHelpLane, tDashHelpTabs,
-	tDashHelpLeft, tDashHelpLeftX, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}
+var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelpWaits, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpReviewed, tDashHelpLane, tDashHelpTabs,
+	tDashHelpLeft, tDashHelpLeftX, tDashHelpSend, tDashHelpSec4, tDashHelpSec4Keys, tDashHelp5, tDashHelp4, tDashHelp6}

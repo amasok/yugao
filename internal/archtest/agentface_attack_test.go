@@ -33,24 +33,24 @@ var (
 		found     bool
 	}{
 		// What the old regexp found, each through a local interface asserted from any.
-		{"Approve through any", `func f(ctx context.Context, x any) {
-	x.(interface{ Approve(context.Context, actor.Actor, app.ApproveInput) }).Approve(ctx, by, app.ApproveInput{})
+		{"ApproveLayers through any", `func f(ctx context.Context, x any) {
+	x.(interface{ ApproveLayers(context.Context, actor.Actor, app.ApproveInput) }).ApproveLayers(ctx, by, app.ApproveInput{})
 }`, true},
 		{"ApproveVerified through any", `type v interface {
 	ApproveVerified(context.Context, actor.Actor, any, *app.WebProof) error
 }
 
 func f(ctx context.Context, x v) { x.ApproveVerified(ctx, by, nil, nil) }`, true},
-		{"ApproveRespond through a local interface", `type v interface {
-	ApproveRespond(context.Context, actor.Actor, int) error
+		{"ApproveAll through a local interface", `type v interface {
+	ApproveAll(context.Context, actor.Actor, int) error
 }
 
-func f(ctx context.Context, x v) { x.ApproveRespond(ctx, by, 0) }`, true},
-		{"ApproveReview through a local interface", `type v interface {
-	ApproveReview(context.Context, actor.Actor, int) error
+func f(ctx context.Context, x v) { x.ApproveAll(ctx, by, 0) }`, true},
+		{"ApproveMerge through a local interface", `type v interface {
+	ApproveMerge(context.Context, actor.Actor, int) error
 }
 
-func f(ctx context.Context, x v) { x.ApproveReview(ctx, by, 0) }`, true},
+func f(ctx context.Context, x v) { x.ApproveMerge(ctx, by, 0) }`, true},
 		{"PrepareFastForward through a local interface", `type v interface {
 	PrepareFastForward(context.Context, actor.Actor, string) error
 }
@@ -142,7 +142,7 @@ func f(ctx context.Context, x q) { x.Changes(ctx, by) }`, false},
 func TestAgentFaceForbiddenCoversTheOldNames(t *testing.T) {
 	l := loadAgentEntryPoints(t)
 	forbidden := forbiddenMethods(l.app)
-	for _, name := range []string{"Approve", "ApproveVerified", "ApproveRespond", "ApproveMerge", "ApproveReview",
+	for _, name := range []string{"ApproveLayers", "ApproveAll", "ApproveVerified", "ApproveMerge",
 		"Prepare", "PrepareRespond", "PrepareMerge", "PrepareReview", "PrepareFastForward",
 		"ReadForSend", "LinkPR", "Close"} {
 		if !forbidden[name] {

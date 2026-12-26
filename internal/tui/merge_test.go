@@ -27,7 +27,7 @@ func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *
 	r.waitFor("P PR を出す")
 	// The pull request made (P, y: TestPublishFlow on wire), read through data_version.
 	h.publish(id)
-	r.waitFor("S 返信を送る") // (M is in ?: openspec key-hints design-screens.md 2.4)
+	r.waitFor("S 送るもの") // (M is in ?: openspec key-hints design-screens.md 2.4)
 	h.editReview(id, func(d *fakegithub.ReviewData) {
 		d.HeadOID = fakeHeadOID
 		d.ReviewDecision = "APPROVED"

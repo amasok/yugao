@@ -30,6 +30,7 @@ var writerTable = []struct{ answers, rows string }{
 		Cross.CheckRepoWorktrees Cross.Register Cross.SetRepoWorktrees Cross.SetWorktrees Cross.Unregister
 		FastForward.PrepareFastForward FastForward.RunFastForward
 		Publish.ApproveAll Publish.Discard Publish.LookupReviewer Publish.PrepareTogether Publish.Retry
+		Publish.PushDiff Publish.SendList Publish.SendTogether Publish.SendProgress Publish.StopSending
 		Publish.ApproveArtifact Publish.DiscardArtifact Publish.PrepareArtifact Publish.RetryArtifact
 		Review.AcceptFix Review.AcceptPlan Review.AcceptRewrite Review.AcceptSeen Review.Cancel Review.Close
 		Review.DeleteDraft Review.DeleteReply Review.Discard Review.DiscardAcceptedPlan Review.DiscardFix
@@ -38,14 +39,14 @@ var writerTable = []struct{ answers, rows string }{
 		Review.ReadConversation Review.Reopen Review.Request Review.Resolve Review.RestoreDraft Review.SetHold
 		Review.SetResolveOnSend Review.TakeBack Review.TakeBackRound Review.TakeSuggestions
 		Sync.ApproveLink Sync.DiscardLinkProposal Sync.FindLink Sync.LinkPR Sync.MarkSeen Sync.StartCandidates
-		Sync.StartFromPR Sync.StartMine`},
+		Sync.StartFromPR Sync.StartMine Sync.AutoLink Sync.AutoLinkedPR Sync.UnlinkPR
+		Sync.AutoFollow Sync.FollowHeads
+		Review.MarkFileSeen`},
 	{"ok tui-only ok user-only user-only user-only user-only user-only", `Review.StartThread`},
-	// The approvals with no passkey's proof.
+	// The approvals with no passkey's proof (Approve, ApproveEdit, ApproveRespond and
+	// ApproveReview are the tests' own: approve_one_test.go).
 	{"ok needs-proof not-chrome user-only user-only user-only user-only user-only", `
-		Publish.Approve Publish.ApproveAlignBase Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview
-		Publish.ApproveGroup/edit Publish.ApproveGroup/link Publish.ApproveGroup/merge Publish.ApproveGroup/publish
-		Publish.ApproveGroup/respond Publish.ApproveGroup/review`},
-	{"no-items needs-proof no-items no-items no-items no-items no-items no-items", `Publish.ApproveGroup`},
+		Publish.Approve Publish.ApproveLayers Publish.ApproveAlignBase Publish.ApproveEdit Publish.ApproveMerge Publish.ApproveRespond Publish.ApproveReview`},
 	// The approvals with it.
 	{"web-only ok not-chrome user-only user-only user-only user-only user-only", `
 		Publish.ApproveVerified/edit Publish.ApproveVerified/link Publish.ApproveVerified/merge

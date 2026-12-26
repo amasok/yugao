@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // view is a screen on the stack: it draws and handles its keys itself. Each method gets
@@ -133,6 +135,16 @@ func viewOf[T view](m *Model) T {
 	return zero
 }
 
+// overBand reports whether v is drawn at the bottom of the screen it was opened on, which
+// stays in sight over it.
+func overBand(v view) bool {
+	switch v.(type) {
+	case *refsView, *nudgeWin:
+		return true
+	}
+	return false
+}
+
 // renderView draws v in the frame: its lines in a panel (#209), but for the screens that
 // frame their parts themselves (the review screen's tabs, the diff and its tree) and those
 // whose comments are each in a box (the comments' list, a thread, a response to a review):
@@ -140,23 +152,26 @@ func viewOf[T view](m *Model) T {
 func (m *Model) renderView(v view) string {
 	keys := v.keys(m)
 	w, room := max(m.width, 20), m.frameRoom(keys)
-	if r, ok := v.(*refsView); ok && len(m.stack) > 1 {
+	if overBand(v) && len(m.stack) > 1 {
 		// The band of the references is at the bottom of the screen it was opened on, the
-		// band's keys below (refs.go).
+		// band's keys below (refs.go); gn's window is too (nudge_view.go).
 		under := m.stack[len(m.stack)-2]
-		band := r.lines(m, w, room)
+		band := v.lines(m, w, room)
 		if len(band) >= room {
 			return m.frame(under.title(m), band, keys)
 		}
 		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
 	}
-	title := m.laneTitle(v, v.title(m))
-	if band := m.confirmBandLines(v, w); len(band) > 0 && len(band) < room {
-		// The band of the agent's group the confirmation screen waits in (group_band.go).
-		return m.frame(title, append(band, m.bodyOf(v, w, room-len(band))...), keys)
+	title := m.withToSend(v, m.laneTitle(v, v.title(m)))
+	body := m.bodyOf(v, w, room)
+	if iv, ok := v.(*sendItemView); ok {
+		keys = iv.keys(m) // (what space does goes by whether body has the end)
 	}
-	return m.frame(title, m.bodyOf(v, w, room), keys)
+	return m.frame(title, body, keys)
 }
+
+// tLaneHead is the lane beside the title of a screen that approves.
+var tLaneHead = i18n.New("レーン %s", "lane %s")
 
 // laneTitle is title of confirmation screen v with its change's lane (#221,
 // approval-lane design-ui.md 1.5), when it has one; another screen's as it is.
@@ -164,7 +179,13 @@ func (m *Model) laneTitle(v view, title string) string {
 	if m.ov == nil || m.ov.Lane == "" {
 		return title
 	}
-	if _, ok := v.(confirmScreen); !ok {
+	switch v := v.(type) {
+	case confirmScreen, *sendItemView:
+	case *sendView:
+		if len(v.parts) > 1 {
+			return title // (several changes, each of a lane of its own)
+		}
+	default:
 		return title
 	}
 	return title + "   " + tLaneHead.F(m.lang, m.ov.Lane)
@@ -174,7 +195,7 @@ func (m *Model) laneTitle(v view, title string) string {
 // that frame their parts themselves and those whose comments are each in a box.
 func (m *Model) bodyOf(v view, w, room int) []string {
 	switch v.(type) {
-	case *tabsView, *diffView, *commentsTab, *threadView, *responseView, *bodyView:
+	case *tabsView, *diffView, *commentsTab, *threadView, *responseView, *bodyView, *sendView:
 		lines := v.lines(m, w, room)
 		return lines[:min(len(lines), room)]
 	}

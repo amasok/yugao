@@ -210,7 +210,7 @@ func TestAskLocalPRMadeMeanwhile(t *testing.T) {
 			askRun(m, keyCmd(m, "ctrl+s"))
 		}
 		v := askTop(t, m)
-		if len(w.asked) != 0 || v.busy || v.kind != review.RequestReply || len(v.ths) != 0 || !strings.Contains(m.status, "PR が結び付きました") {
+		if len(w.asked) != 0 || v.busy || v.kind != review.RequestReply || len(v.ths) != 0 || !strings.Contains(m.status, "PR とつながりました") {
 			t.Errorf("%s: asked %+v, kind %q, status %q", th.ID, w.asked, v.kind, m.status)
 		}
 	}

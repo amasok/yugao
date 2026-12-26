@@ -33,12 +33,18 @@ type lateReads struct {
 func (q *lateReads) Overview(_ context.Context, _ actor.Actor, id string) (readmodel.Overview, error) {
 	return readmodel.Overview{ID: id, Body: lateRead}, q.err
 }
+func (q *lateReads) FileSeen(context.Context, actor.Actor, string) (map[[32]byte][32]byte, error) {
+	return nil, q.err
+}
 func (q *lateReads) Commits(context.Context, string) ([]readmodel.Commit, error) { return nil, q.err }
 func (q *lateReads) Diff(context.Context, string, string) (readmodel.Diff, error) {
 	return readmodel.Diff{Note: lateRead}, q.err
 }
 func (q *lateReads) DiffRange(context.Context, actor.Actor, app.DiffInput) (readmodel.Diff, error) {
 	return readmodel.Diff{Note: lateRead}, q.err
+}
+func (q *lateReads) DiffSpaces(context.Context, actor.Actor, app.DiffSpacesInput) (readmodel.DiffSpaces, error) {
+	return readmodel.DiffSpaces{Files: make([]readmodel.FileSpaces, 1), Hidden: 1}, q.err
 }
 func (q *lateReads) OriginCode(context.Context, actor.Actor, string) (readmodel.OriginCode, error) {
 	return readmodel.OriginCode{}, q.err
@@ -137,6 +143,13 @@ func TestLateReadsOfTheChange(t *testing.T) {
 				return lateState(m.dview.rng.diff != nil && m.dview.rng.diff.Note == lateRead, m.dview.rng.err != "")
 			},
 			busy: func(m *Model) string { return m.dview.rng.busy }, now: (*Model).rangeKey},
+		{name: "spaces", ask: func(m *Model) tea.Cmd {
+			m.dview.rng.diff = &readmodel.Diff{BaseOID: "b", HeadOID: m.ov.HeadOID, Files: []readmodel.DiffFile{sampleFile()}}
+			m.dview.space.on = true
+			return m.spaceCmd()
+		},
+			// (of the diff on show, not of the overview: the head's move gives it another)
+			state: func(m *Model) string { return lateState(len(m.dview.space.got) > 0, m.isErr && !m.dview.space.on) }},
 		{name: "conversation", ask: (*Model).loadConv, ofHead: true,
 			state: func(m *Model) string { return lateState(len(m.conv.msgs) > 0, m.conv.err != "") },
 			busy:  func(m *Model) string { return m.conv.busy }, now: (*Model).convKey},
@@ -328,12 +341,18 @@ func TestLateReadsOfTheResponse(t *testing.T) {
 
 // lateSync answers what is read before a question, with err when there is one.
 type lateSync struct {
-	Syncer
+	noAutoLink
 	err error
 }
 
-func (s *lateSync) FindLink(context.Context, actor.Actor, string) (app.LinkCandidate, error) {
-	return app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}, s.err
+func (s *lateSync) FindLink(context.Context, actor.Actor, string) (app.LinkChoices, error) {
+	return oneChoice(), s.err
+}
+
+// oneChoice is a pull request #12 to link.
+func oneChoice() app.LinkChoices {
+	return app.LinkChoices{Repo: "acme/web", Complete: true,
+		Choices: []app.LinkChoice{{Candidate: app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}}}}
 }
 func (s *lateSync) StartCandidates(context.Context, actor.Actor) ([]review.OpenPR, error) {
 	return []review.OpenPR{{Number: 12, Title: "t"}}, s.err
@@ -353,7 +372,6 @@ func TestLateQuestions(t *testing.T) {
 		name string
 		ask  func(m *Model) tea.Cmd
 	}{
-		{"link", func(m *Model) tea.Cmd { cmd, _ := m.ghOverviewKey(m.oview, "B"); return cmd }},
 		{"start", (*Model).startFromPR},
 		{"others", (*Model).readOthers},
 		{"their start", func(m *Model) tea.Cmd { return m.startTheirs(12, "PR #12", "") }},

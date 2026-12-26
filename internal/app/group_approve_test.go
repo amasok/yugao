@@ -58,7 +58,7 @@ func TestApproveGroup(t *testing.T) {
 	ctx := context.Background()
 	w, id, gid := grouped2(t)
 	rpv, epv := w.reviewPicked(t, id), w.prepareEdit(t)
-	ops, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{epv, rpv})
+	ops, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 0, []readmodel.Screen{epv, rpv})
 	if err != nil {
 		t.Fatalf("approve group: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestApproveGroup(t *testing.T) {
 		t.Errorf("still approvable: %v", s.Approvable)
 	}
 	// Approved again: refused (the rev moved, and nothing is taken).
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{epv, rpv}); !errors.Is(err, review.ErrGroupChanged) {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 0, []readmodel.Screen{epv, rpv}); !errors.Is(err, review.ErrGroupChanged) {
 		t.Errorf("again: %v", err)
 	}
 }
@@ -96,7 +96,7 @@ func TestApproveGroupAllOrNone(t *testing.T) {
 	rpv, epv := w.reviewPicked(t, id), w.prepareEdit(t)
 	epv.Number = 2 // not the store's: the edit's build refuses it
 	before := w.rows(t)
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, epv}); err == nil || !strings.Contains(err.Error(), "2") {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, epv}); err == nil || !strings.Contains(err.Error(), "2") {
 		t.Fatalf("approved: %v", err)
 	}
 	if w.rows(t) != before {
@@ -126,7 +126,7 @@ func TestApproveGroupSetAndRev(t *testing.T) {
 		"twice": {0, []readmodel.Screen{rpv, rpv}, review.ErrGroupChanged},
 		"none":  {0, nil, review.ErrGroupNothing},
 	} {
-		if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, tc.rev, tc.previews); !errors.Is(err, tc.want) {
+		if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, tc.rev, tc.previews); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -137,10 +137,10 @@ func TestApproveGroupSetAndRev(t *testing.T) {
 	if err := w.groups().Exclude(ctx, pubUser, gid, 0, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 1, []readmodel.Screen{rpv, epv}); !errors.Is(err, review.ErrGroupChanged) {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 1, []readmodel.Screen{rpv, epv}); !errors.Is(err, review.ErrGroupChanged) {
 		t.Errorf("an excluded item given: %v", err)
 	}
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 1, []readmodel.Screen{epv}); err != nil {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 1, []readmodel.Screen{epv}); err != nil {
 		t.Fatalf("without the excluded item: %v", err)
 	}
 }
@@ -161,12 +161,12 @@ func TestApproveGroupChangedItem(t *testing.T) {
 	rpv := w.reviewPicked(t, id)
 	w.sendFix.propose(t, pubAgent, ptr("newer title"), nil)
 	epv := w.prepareEdit(t)
-	_, err = w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{rpv, epv})
+	_, err = w.publish.approveGroupPlain(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{rpv, epv})
 	if !errors.Is(err, review.ErrGroupChanged) {
 		t.Errorf("a changed item: %v", err)
 	}
 	// Its label's other item is held back too: nothing is approvable.
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{rpv}); !errors.Is(err, review.ErrGroupChanged) {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{rpv}); !errors.Is(err, review.ErrGroupChanged) {
 		t.Errorf("the label's other item: %v", err)
 	}
 }
@@ -179,7 +179,7 @@ func TestApproveGroupChoicesStay(t *testing.T) {
 	w, id, gid := grouped2(t)
 	rpv := w.reviewPicked(t, id)
 	rpv.SendMode = review.SendModePending
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, w.prepareEdit(t)}); err != nil {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, gid, 0, []readmodel.Screen{rpv, w.prepareEdit(t)}); err != nil {
 		t.Fatalf("with the user's choice: %v", err)
 	}
 }
@@ -236,7 +236,7 @@ func TestApproveGroupRevokesOnlyWhenAllPass(t *testing.T) {
 	epv, rpv := w.prepareEdit(t), w.reviewPicked(t, id)
 	bad := rpv
 	bad.Number++ // not the link's: the review's build refuses it in the transaction
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, bad}); err == nil {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, bad}); err == nil {
 		t.Fatal("approved")
 	}
 	if r, _ := w.signer.Revoked(held); r {
@@ -245,7 +245,7 @@ func TestApproveGroupRevokesOnlyWhenAllPass(t *testing.T) {
 	if w.editState(t) != "held" {
 		t.Errorf("state %s", w.editState(t))
 	}
-	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, rpv}); err != nil {
+	if _, err := w.publish.approveGroupPlain(ctx, pubUser, out.GroupID, 0, []readmodel.Screen{epv, rpv}); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	if r, _ := w.signer.Revoked(held); !r {

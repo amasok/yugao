@@ -40,25 +40,11 @@ var confirmDiffKinds = map[string]func(id, base, head string) view{
 		pv.UnreviewedOf, pv.HeadOID = base, head
 		return &pubView{pv: pv}
 	},
-	"respond": func(id, base, head string) view {
-		pv := respPV(id)
-		pv.Unreviewed, pv.UnreviewedOf, pv.LocalOID = 1, base, head
-		return respSend(pv)
-	},
-	"fix": func(id, base, head string) view {
-		pv := respPV(id)
-		pv.LocalOID = head
-		pv.Fix = &readmodel.RespondFix{HeadOID: base, OID: head}
-		return respSend(pv)
-	},
 }
 
 func diffOn(v view) (*readmodel.Diff, string) {
-	if ps, ok := v.(*pubView); ok {
-		return ps.diff, ps.diffErr
-	}
-	ss := v.(*sendAllView)
-	return ss.diff, ss.diffErr
+	ps := v.(*pubView)
+	return ps.diff, ps.diffErr
 }
 
 func TestConfirmDiffOfItsScreen(t *testing.T) {

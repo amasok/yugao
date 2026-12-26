@@ -156,10 +156,15 @@ func typedName(s string) (review.ReviewerName, error) {
 // dropped, the line would wait for it for good (#347).
 func (m *Model) gotLookup(msg revLookupMsg) {
 	var in *nameInput
-	snd, ps := m.sendShown(msg.id), m.pubPart(msg.id)
+	ps := m.pubPart(msg.id)
+	list := m.toSendView()
+	if list != nil && (list.change != msg.id || // (its cursor stays while the name is typed)
+		list.add == nil || !msg.send) {
+		list = nil
+	}
 	switch {
-	case msg.send && snd != nil && snd.resp != nil:
-		in = snd.add
+	case list != nil:
+		in = list.add
 	case !msg.send && ps != nil:
 		in = ps.add
 	}
@@ -178,22 +183,10 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		return
 	}
 	r := got.row
-	if msg.send {
-		ss := snd
-		ss.add = nil
-		for i := range ss.resp.Reviewers {
-			x := &ss.resp.Reviewers[i]
-			if x.Team == r.Team && strings.EqualFold(x.Login.String(), r.Name.String()) {
-				if x.CanPick() {
-					x.Selected = true
-				}
-				added(r)
-				return
-			}
+	if list != nil {
+		if in.err = list.addedReviewer(m, r); in.err == "" {
+			added(r)
 		}
-		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name, Team: r.Team,
-			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why})
-		added(r)
 		return
 	}
 	ps.add = nil

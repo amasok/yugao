@@ -421,6 +421,9 @@ type ChangeSummary struct {
 	// LinkProposal is the change's proposal of linking it to the user's own pull request,
 	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
+	// AutoLinked: the change was linked to its pull request without asking (nil: it was not,
+	// or it has none). The user's screens only.
+	AutoLinked *AutoLinked `json:"-"`
 	// Refs are the change's references outside with a value, by key (#216,
 	// openspec/changes/archive/2026-12-18-change-refs design.md 4 章); none when there are none. RefsBy is who
 	// wrote each key, user or agent: the keys with a value, and the keys the user cleared
@@ -571,7 +574,22 @@ type DiffFile struct {
 	// Layer is, in the diff from the trunk of a layer of a stack, the position of the
 	// layer whose commit changed the file last (0: not known, or the layers are shifted).
 	Layer int `json:"layer,omitempty"`
+	// Seen is, in the diff of the whole change, whether the user marked the file seen while
+	// reading: FileSeen, FileChanged when its diff is another now, "" for neither. A bookmark:
+	// no approval (openspec/changes/archive/2026-12-26-diff-reading design-seen.md 5 章).
+	Seen string `json:"seen,omitempty"`
+	// PathKey and Digest are what a mark of seen is kept by (anchor.PathKey, and
+	// anchor.FileDigest of the path's files): never shown. The two files of a path whose type
+	// changed have the same ones.
+	PathKey [32]byte `json:"-"`
+	Digest  [32]byte `json:"-"`
 }
+
+// The values of DiffFile.Seen.
+const (
+	FileSeen    = "seen"
+	FileChanged = "changed"
+)
 
 // FileCommit is the commit a diff's file was last changed by.
 type FileCommit struct {
@@ -857,6 +875,17 @@ func FromDiff(files []anchor.File) []DiffFile {
 			df.Hunks = append(df.Hunks, dh)
 		}
 		out = append(out, df)
+	}
+	byPath := make(map[string][]anchor.File, len(files))
+	for _, f := range files {
+		byPath[f.Path] = append(byPath[f.Path], f)
+	}
+	digests := make(map[string][32]byte, len(byPath))
+	for path, fs := range byPath {
+		digests[path] = anchor.FileDigest(fs...)
+	}
+	for i, f := range files {
+		out[i].PathKey, out[i].Digest = anchor.PathKey(f.Path), digests[f.Path]
 	}
 	return out
 }

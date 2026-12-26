@@ -501,8 +501,6 @@ var serialTests = map[string]map[string]string{
 		"TestEnglishWritingScreens":                         "i18n.SetDefaultForTests: the writing screens in English",
 		"TestEnglishPublishFits":                            "i18n.SetDefaultForTests: the publish screen in English",
 		"TestEnglishOverviewLinesOfWriting":                 "i18n.SetDefaultForTests: the overview's lines in English",
-		"TestEnglishRewriteScreens":                         "i18n.SetDefaultForTests: the rewrite screens in English",
-		"TestRewriteMarkersCount":                           "i18n.SetDefaultForTests: the marker count in English",
 		"TestEnglishLinkScreens":                            "i18n.SetDefaultForTests: the link screens in English",
 		"TestEnglishOthersAndAsks":                          "i18n.SetDefaultForTests: others' pull requests in English",
 		"TestEnglishWebKeysStates":                          "i18n.SetDefaultForTests: the keys screen in English",
@@ -553,6 +551,25 @@ var serialTests = map[string]map[string]string{
 		// overview_head_test.go (#313): the colours in use are the process's.
 		"TestOverviewHeadColors": "useColors: the process's theme (#313)",
 		"TestHeadingColors":      "useColors: the process's theme (#313)",
+		// diff_color_test.go (#432): the same.
+		"TestCodeColoursComeLater":        "useColors: the process's theme (#432)",
+		"TestCodeColoursKept":             "useColors: the process's theme (#432)",
+		"TestCodeColoursWithSpacesHidden": "useColors: the process's theme (#432)",
+		"TestCodeColoursOfNoLanguage":     "useColors: the process's theme (#432)",
+		"TestCodeColoursByTheTerminal":    "useColors: the process's theme (#432)",
+		"TestCodeColoursOverTheScreen":    "useColors: the process's theme (#432)",
+		"TestCodePointedGroundWidth":      "useColors: the process's theme (#432)",
+		"TestCodeScreenKeepsTheText":      "useColors: the process's theme (#432)",
+		"TestCodeColoursRace":             "useColors: the process's theme (#432)",
+		"TestCodePiecesAsTheDiff":         "useColors: the process's theme (#432)",
+		"TestCodePiecesKeepTheText":       "useColors: the process's theme (#432)",
+		"TestCodePiecesByTheTerminal":     "useColors: the process's theme (#432)",
+		"TestCodePiecesOfAScreenLeft":     "useColors: the process's theme (#432)",
+		"TestCodePiecesOutOfTime":         "useColors: the process's theme (#432)",
+		"TestCodePiecesBounded":           "useColors: the process's theme (#432)",
+		"TestCodePiecesInTheProgram":      "useColors: the process's theme (#432)",
+		"TestCodePiecesOfACutDiff":        "useColors: the process's theme (#432)",
+		"TestCodePiecesAskedAtOnce":       "useColors: the process's theme (#432)",
 		// panel_screens_attack_test.go (#209 段 2): the glyphs and the colours in use are the process's.
 		"TestScreensAttackEverySize":           "useASCIIGlyphs and useColors: the process's glyphs and theme (#209)",
 		"TestDiffAttackFallsBackBesideTheTree": "useASCIIGlyphs: the process's set of glyphs (#209)",
@@ -644,6 +661,13 @@ var serialTests = map[string]map[string]string{
 		// newPR sets TMPDIR (FetchPR's temporary folders are the process's) and RedirectForTests.
 		"TestPRRefOIDs":                  "newPR: TMPDIR and RedirectForTests",
 		"TestPRRefOIDsRefusesBadNumbers": "newPR: TMPDIR and RedirectForTests",
+		// The same, for FetchBase.
+		"TestFetchBaseMovesTheTrackingRefOnly": "newPR: TMPDIR and RedirectForTests",
+		"TestFetchBaseStops":                   "newPR: TMPDIR and RedirectForTests",
+		"TestFetchBaseRefusesValuesOfNoForm":   "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseLeavesTheUsersOwn": "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseReplaceRef":        "newPR: TMPDIR and RedirectForTests",
+		"TestAttackFetchBaseHooksPath":         "newPR: TMPDIR and RedirectForTests",
 		// It lowers the package's limits of the object check (checkObjects, checkBytes).
 		"TestCheckLimitsRefuse":             "the object check's limits lowered",
 		"TestAttackCheckLimitsBoundary":     "the object check's limits lowered",

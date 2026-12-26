@@ -481,6 +481,9 @@ func (b *bodyView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	}
+	if cmd, ok := m.sendKey(s, sendEditKey); ok {
+		return cmd
+	}
 	b.build(m)
 	r, _ := b.at()
 	var th *readmodel.Thread
@@ -488,6 +491,8 @@ func (b *bodyView) key(m *Model, s string) tea.Cmd {
 		th = m.findThread(r.thread)
 	}
 	switch s {
+	case "@":
+		return m.openAskOn("", spotOn(th))
 	case "q":
 		m.pop()
 		return nil

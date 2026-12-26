@@ -39,7 +39,6 @@ var (
 	tBadScreen   = i18n.New("承認できない画面です (%T)", "a screen that cannot be approved (%T)")
 	tBadScreenQ  = i18n.New("承認できない画面です (%q)", "a screen that cannot be approved (%q)")
 	tReasonsJoin = i18n.New("。", "; ")
-	tNumsJoin    = i18n.New("・", ", ")
 	tWithDetail  = i18n.New("%w (%s)", "%w (%s)")
 	tListJoin    = i18n.New("、", ", ")
 

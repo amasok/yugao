@@ -13,11 +13,14 @@ import (
 // and the replies, resolves and review requests to send. The screen changes only the
 // Selected and Resolve marks; the rest is what the approval is checked against.
 type RespondPreview struct {
-	ChangeID  string        `json:"change_id"`
-	Repo      termsafe.Text `json:"repo"` // owner/name (shown only: Owner and Name are what is compared)
-	Owner     string        `json:"owner"`
-	Name      string        `json:"name"`
-	Number    int           `json:"number"`
+	ChangeID string        `json:"change_id"`
+	Repo     termsafe.Text `json:"repo"` // owner/name (shown only: Owner and Name are what is compared)
+	Owner    string        `json:"owner"`
+	Name     string        `json:"name"`
+	Number   int           `json:"number"`
+	// Title is the pull request's title as GitHub gave it when the screen opened, never the
+	// store's copy: the user tells by it which pull request it is (shown only).
+	Title     termsafe.Text `json:"-"`
 	PRNodeID  string        `json:"pr_node_id"`
 	Viewer    termsafe.Text `json:"viewer"`
 	ViewerID  string        `json:"viewer_id"`
@@ -30,7 +33,7 @@ type RespondPreview struct {
 	// but by PushOff: the replies link to its commits).
 	Push bool `json:"push"`
 	// PushOff is the user's taking the push out of the list of what to send (#419,
-	// openspec/changes/send-all design-approve.md 4.1): the rest goes without it. Refused on
+	// openspec/changes/archive/2026-12-26-send-all design-approve.md 4.1): the rest goes without it. Refused on
 	// the screen approved alone.
 	PushOff      bool              `json:"-"`
 	Commits      []PublishCommit   `json:"commits"`

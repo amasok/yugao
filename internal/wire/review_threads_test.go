@@ -98,7 +98,7 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 	pv := w.prepareReview(t, w.id)
-	ops, err := w.s.Publish.ApproveReview(ctx, user, pv)
+	ops, err := w.s.approveScreen(ctx, user, pv)
 	if err != nil {
 		t.Fatalf("approve: %v", err)
 	}

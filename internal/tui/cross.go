@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -61,6 +62,11 @@ type CrossOptions struct {
 	// version, never made nor migrated, with Review and Query only (nil: the preview shows
 	// the counts only). close closes its store.
 	Peek func(ctx context.Context, name string) (opt Options, close func() error, err error)
+	// AutoLink looks at the changes ids of the registered repository name, and links those
+	// whose pull request is sure to be theirs (app.Sync.AutoLink; its store is opened
+	// without migrating it), giving how many it linked: nothing is asked, and what fails is
+	// not said (nil: never; cross_auto_link.go).
+	AutoLink func(ctx context.Context, by actor.Actor, name string, ids []string) int
 	// Stamp is a repository's store's size and time (by Lstat): a store is read again
 	// when its stamp changed (nil: never).
 	Stamp func(name string) string
@@ -81,6 +87,9 @@ type CrossOptions struct {
 	// OpenCommand is the user's command the overview's O runs ([open] command, opencmd.go;
 	// nil: none): the view waits for its end, and gives it to the screens that have none.
 	OpenCommand *OpenCommand
+	// Nudge puts a line in the agents' terminals ([agent] notify, nudge.go; nil: none): the
+	// view looks at it for all its screens, and gives it to those that have none.
+	Nudge *Nudge
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// StartPlanned builds the screen of the registered repository name to start the
@@ -200,13 +209,17 @@ const crossPeekers = app.CrossPeekers
 
 // CrossModel is the cross-repo view's state, and the repository's screen gone into.
 type CrossModel struct {
-	opt      CrossOptions
-	lang     i18n.Lang // opt.Lang
-	ctx      context.Context
-	home     string
-	realHome string
-	width    int
-	height   int
+	opt CrossOptions
+	// sendPicks are what was put in and taken out of what to send, for every screen gone
+	// into (Options.SendPicks).
+	sendPicks SendPicks
+	codeLexer *codeLexer // the same (Options.codeLexer)
+	lang      i18n.Lang  // opt.Lang
+	ctx       context.Context
+	home      string
+	realHome  string
+	width     int
+	height    int
 
 	// gen numbers the view's times: it changes on going into a repository and on coming
 	// back. The work of the view and of the screen gone into carries the number it was
@@ -236,6 +249,8 @@ type CrossModel struct {
 	othWait     bool // the last reading of the others' pull requests met GitHub's limit
 	othAgain    bool // the registration changed while the others' pull requests were read
 	syncBusy    bool
+	linkBusy    bool                 // changes are looked at to link them (cross_auto_link.go)
+	linkLooks   map[string]crossLook // the changes looked at, by registration key and id
 	// The planned branches (cross_planned.go): nil before the first reading and when the
 	// folder has no worktrees' place.
 	planned   *readmodel.StatusPlanned
@@ -270,6 +285,7 @@ type CrossModel struct {
 	filtering bool
 	status    string
 	isErr     bool
+	nudge     nudgeNow // the last news of an agent's terminal said in status (nudge.go)
 	confirm   *confirmState
 	wk        *webKeys   // the key screen of the browser's approvals (W)
 	dash      *DashModel // the dashboard (dash.go): nil till d opens it
@@ -282,6 +298,8 @@ type CrossModel struct {
 	// enterBand is the band of the confirmation screen enterThen asks for from outside
 	// (dashSendFrom; "" none).
 	enterBand string
+	// enterHome: leaving the list enterThen opens comes back to the dashboard (dashSendFrom).
+	enterHome bool
 	// pressed counts the keys pressed, and enterPressed is it when the change was entered
 	// (late_screen.go).
 	pressed, enterPressed int
@@ -321,6 +339,11 @@ type CrossModel struct {
 	innerCancel context.CancelFunc
 	innerClose  func() error
 	leaving     bool // going back once the screen's syncs end
+	// The repository's key and, for a bare one, the worktree it was gone into by. back is
+	// where ! was pressed (section 4's esc), goWaits it while the screen is being left
+	// (cross_waits.go).
+	innerRepo, innerWT string
+	back, goWaits      *waitsFrom
 
 	// The screen of the repository the TUI started in (opt.Here, cross_here.go): run
 	// behind screen 2, its notices shown on top of it (hereNote).
@@ -413,6 +436,8 @@ type enterReq struct {
 	// in; expect is the registration's owner/name it was read of.
 	mine       int
 	head, base string
+	// auto: the user was not asked about it (app.StartMineInput.Auto).
+	auto bool
 	// fresh: the repository has no store; it is made (CrossOptions.Create).
 	fresh bool
 	// wt is the worktree of a bare repository to go in by (CrossOptions.EnterWorktree):
@@ -421,6 +446,8 @@ type enterReq struct {
 	// stay: the store is only migrated, and the view stays on screen 2 (the state row,
 	// cross-repo-first design.md 3.2).
 	stay bool
+	// at: back to the screens ! was pressed on (cross_waits.go).
+	at *screenPlace
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -598,7 +625,7 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn(), c.openWait()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn(), c.openWait(), c.opt.Nudge.tick(c.ctx)}
 	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
@@ -764,7 +791,9 @@ func (c *CrossModel) syncOwn(force bool) tea.Cmd {
 }
 
 // idle reports whether none of the view's work that opens a store runs.
-func (c *CrossModel) idle() bool { return len(c.peeking) == 0 && !c.syncBusy && !c.planBusy }
+func (c *CrossModel) idle() bool {
+	return len(c.peeking) == 0 && !c.syncBusy && !c.planBusy && !c.linkBusy
+}
 
 func (c *CrossModel) setStatus(s string) { c.status, c.isErr = s, false }
 
@@ -844,6 +873,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openDoneMsg:
 		c.gotOpenDone(msg)
 		return c, c.openWait()
+	case nudgeTickMsg:
+		return c, c.gotNudge()
 	case prevMsg:
 		return c, c.gotPeek(msg)
 	case peekTickMsg:
@@ -1010,6 +1041,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			c.clamp()
 		}
 		return c, c.next()
+	case crossLinkMsg:
+		return c, c.gotCrossLinked(msg)
 	case crossSyncMsg:
 		c.syncBusy = false
 		done, ok := msg.Take(c.slot())
@@ -1136,7 +1169,7 @@ func (c *CrossModel) next() tea.Cmd {
 	if a := c.auto; a != nil && a.running && a.waiting && c.idle() {
 		return c.autoNext()
 	}
-	return c.startPeeks()
+	return tea.Batch(c.startPeeks(), c.autoLinkMine())
 }
 
 // watch reads again the repositories whose stores' stamps changed (design.md 8.3).
@@ -1161,6 +1194,9 @@ func (c *CrossModel) watch() tea.Cmd {
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.enterPressed, c.unsaid = c.pressed, unsaid{}
+	if c.goWaits = nil; !c.onWaits() {
+		c.back = nil // (from elsewhere than what waits: the place of the ! before is left)
+	}
 	// The preview's screen is closed first: the screen gone into opens its own store.
 	c.peekCloseNow()
 	if c.isHere(req.name) {
@@ -1280,7 +1316,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	if msg.err != nil {
 		c.resumeBG()
 		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
-		c.enterTab, c.enterAsk, c.enterThen, c.enterBand = tabOverview, false, nil, ""
+		c.enterTab, c.enterAsk, c.enterThen, c.enterBand, c.enterHome = tabOverview, false, nil, "", false
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
@@ -1309,6 +1345,9 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	// (design.md 4 章).
 	req := msg.req
 	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	if req.at != nil {
+		opt.BackFromOverview = req.at.home
+	}
 	if opt.InputKeys == nil {
 		opt.InputKeys = c.opt.InputKeys
 	}
@@ -1320,9 +1359,12 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	in := New(ictx, c.watchEditor(opt))
 	in.width, in.height, in.unlooked = c.width, c.height, c.unlooked
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
+	c.innerRepo, c.innerWT = req.name, req.wt
 	c.status, c.moved = "", nil
 	cmds := []tea.Cmd{in.Init()}
 	switch {
+	case req.at != nil:
+		cmds = append(cmds, in.putBack(req.at))
 	case msg.req.change != "":
 		cmds = append(cmds, c.openAt(in, msg.req.change))
 	case msg.req.pr > 0:
@@ -1330,13 +1372,14 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	case msg.req.plan != nil:
 		cmds = append(cmds, in.startPlannedOn(msg.req.plan.Head, msg.req.planBase, msg.req.planLower))
 	case msg.req.mine > 0:
-		cmds = append(cmds, in.startMine(msg.req.mine, msg.req.head, msg.req.base, msg.req.expect))
+		cmds = append(cmds, in.startMine(msg.req.startMine()))
 	}
 	return c.wrap(c.gen, tea.Batch(cmds...))
 }
 
 // leave closes the repository's screen and goes back to the view, read again.
 func (c *CrossModel) leave() tea.Cmd {
+	defer c.waitsDue() // (last: ! goes to section 4, whatever else is shown after leaving)
 	if c.takeCard(c.inner) {
 		defer c.toDashMine() // the merge just sent from it (dash_merged.go)
 	}
@@ -1464,10 +1507,8 @@ func (m *Model) atOverview() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
-	snd, pub := viewOf[*sendAllView](m), viewOf[*pubView](m)
-	ed, art := viewOf[*editView](m), viewOf[*artConfirmView](m)
-	return (art != nil && art.busy) || m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
-		(snd != nil && snd.busy) || (ed != nil && ed.busy)
+	lst, pub := m.toSendView(), viewOf[*pubView](m)
+	return (lst != nil && lst.busy) || m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.
