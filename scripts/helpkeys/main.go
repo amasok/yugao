@@ -80,7 +80,7 @@ var screens = []screen{
 	{title: pair{"agent に頼む", "Ask the agent"}, open: pair{"変更のどのタブ・画面でも `@`。ダッシュボードの行でも開きます。スレッドと差分の行の上では、そこについての質問が初めから選ばれています。", "`@` on any tab or screen of a change, and on a row of the dashboard. On a thread or a line of the diff, a question about it is picked at first."},
 		texts: []string{"tAskKeys", "tAskKeysTheirs"}},
 	{title: pair{"agent に伝える", "Tell the agent"}, open: pair{"変更の画面で `gn`。設定 `[agent] notify` を書いたときだけです。", "`gn` on a change's screens, only with `[agent] notify` set."},
-		texts: []string{"tNudgeHelp"}, label: pair{"伝える", "Telling"}},
+		texts: []string{"tNudgeHelpPut", "tNudgeHelpSend", "tNudgeHelp"}, label: pair{"伝える", "Telling"}},
 	{title: pair{"貼る先を選ぶ", "Choose where to paste"}, open: pair{"agent に伝える窓で `t`。相手を決められないときは `gn` でこちらが出ます。", "`t` in the window to tell the agent. `gn` opens this one when yugao cannot tell which agent."},
 		texts: []string{"tNudgePickHelp"}, label: pair{"貼る先", "Where to"}},
 	{title: pair{"artifacts (PR に付いた文書)", "Artifacts (documents on a pull request)"}, open: pair{"PR のある変更の概要で `a`。", "`a` on the overview of a change with a pull request."},

@@ -303,15 +303,20 @@ func (s *Sync) StartCandidates(ctx context.Context, by actor.Actor) ([]review.Op
 		if !p.ByViewer || linked[p.Number] || p.Head == p.Base {
 			continue
 		}
-		if err := s.git.CheckBranch(ctx, p.Head); err != nil {
+		err := s.git.CheckBranch(ctx, p.Head)
+		if err == nil {
+			_, err = s.git.BranchOID(ctx, p.Head)
+		}
+		var gone *review.NoBranchError
+		if errors.Is(err, review.ErrBadBranch) || errors.As(err, &gone) {
 			continue
 		}
-		if _, err := s.git.BranchOID(ctx, p.Head); err != nil {
-			continue
+		if err != nil {
+			return nil, err // a git that failed does not say the branch is not here
 		}
 		out = append(out, p)
 	}
-	return out, ctx.Err() // a git stopped by ctx is not a branch that is not here
+	return out, ctx.Err()
 }
 
 // identity is the repository's owner and name: the store's, or (before the first review)

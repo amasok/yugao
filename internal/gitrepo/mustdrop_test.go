@@ -28,6 +28,8 @@ var mustDrop = []string{
 	"GIT_PROXY_COMMAND", "GIT_TEST_FSMONITOR",
 	// A file written.
 	"GIT_TRACE", "GIT_TRACE_PACKET", "GIT_TRACE_CURL", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE_SETUP",
+	// The standard input and outputs (git for Windows).
+	"GIT_REDIRECT_STDIN", "GIT_REDIRECT_STDOUT", "GIT_REDIRECT_STDERR",
 	// The protocols allowed.
 	"GIT_PROTOCOL_FROM_USER",
 }

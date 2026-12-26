@@ -278,15 +278,15 @@ Tab `3`, or `d` on the overview.
 | `b` | stack again, align or change the base (as overview) |
 
 - ✓ seen
-- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
-- ~ only spaces changed (old and new line numbers)
-- ⋯ such changes folded (enter opens)
-- Threads: framed under their line (writer's color; heavy: proposal waiting)
-- ▾ open
+- ↻ changed since (local mark: not what S asks you to see)
+- ~ only spaces changed (old/new numbers)
+- ⋯ those folded (enter)
+- Threads (framed under a line): ▾ open
 - ▸ folded
 - ▍ range
-- resolved/outdated (at file end) start folded
+- color: writer, heavy: proposal waiting
 - ⋯ thread outside the diff
+- resolved/outdated (at file end) start folded
 
 ## File list
 
@@ -300,7 +300,7 @@ Tab `3`, or `d` on the overview.
 | `w` | hide or show space-only changes ("spaces": a file with only those) |
 
 - ✓ seen
-- ↻ changed since (your bookmark: not what S asks you to see, never on GitHub)
+- ↻ changed since (local mark: not what S asks you to see)
 
 ## Markdown preview
 
@@ -374,6 +374,7 @@ Tab `5`, or `A`.
 | Key | What it does |
 |---|---|
 | `y` | paste |
+| `y` | paste and press Enter ([agent] notify is submit) |
 | `t` | choose another |
 | `x` | forget the choice |
 | `n` | stop waiting |

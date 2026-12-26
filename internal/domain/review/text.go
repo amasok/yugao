@@ -21,6 +21,8 @@ var (
 	tNoOpenRound          = i18n.New("開いているラウンドがありません", "there is no open round")
 	tNotFound             = i18n.New("見つかりません", "not found")
 	tChangeExists         = i18n.New("このブランチのレビューは既にあります", "this branch already has a review")
+	tBadBranch            = i18n.New("このブランチの名前は使えません", "this branch name cannot be used")
+	tNoBranch             = i18n.New("ブランチ %s がありません", "there is no branch %s")
 	tAlreadyResolved      = i18n.New("このスレッドは既に解決しています", "this thread is already resolved")
 	tAlreadyOpen          = i18n.New("このスレッドは既に開いています", "this thread is already open")
 	tResolveGitHub        = i18n.New("GitHub のスレッドは、対応の画面の x (送るときに解決) で解決します", "a GitHub thread is resolved with x (resolve when sending) on the response screen")

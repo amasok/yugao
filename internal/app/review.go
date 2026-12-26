@@ -160,14 +160,17 @@ func checkBranches(ctx context.Context, git Git, remote, head, base string, spel
 // may be started on base (the repository's default branch when "": openspec/changes/
 // cross-planned design.md 4.2 の 2; a pull request's own base: cross-organize
 // design-read.md 8 章): the part of starting one that touches no store. The remote is the
-// one git says to push to (a store's recorded one is checked again by StartReview, and so
-// is the spelling of a base that is not GitHub's).
-func CheckStart(ctx context.Context, git Git, head, base string) error {
+// one git says to push to (a store's recorded one is checked again by StartReview).
+//
+// With spelling, base must be in its branch's own spelling (Git.CheckBase), as StartReview
+// asks: for a start whose store is still to be made, so that none is made for a base it
+// refuses. Not for GitHub's base, nor where a store may have another remote recorded.
+func CheckStart(ctx context.Context, git Git, head, base string, spelling bool) error {
 	remote, err := git.DefaultRemote(ctx)
 	if err != nil {
 		return err
 	}
-	_, _, _, err = checkBranches(ctx, git, remote, head, base, false)
+	_, _, _, err = checkBranches(ctx, git, remote, head, base, spelling)
 	return err
 }
 

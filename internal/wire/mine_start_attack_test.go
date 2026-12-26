@@ -113,7 +113,7 @@ func TestAttackOpenMineFailureNeverCreatesYugaoDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := app.CheckStart(ctx, webRepo, "feat/on-main", ""); err != nil {
+	if err := app.CheckStart(ctx, webRepo, "feat/on-main", "", false); err != nil {
 		t.Fatalf("sanity CheckStart against default branch failed: %v", err)
 	}
 	assertNoYugaoDir(t, webDir)

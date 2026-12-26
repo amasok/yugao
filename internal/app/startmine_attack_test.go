@@ -274,10 +274,10 @@ func TestAttackCheckStartUsesExplicitBase(t *testing.T) {
 	g.mergeBase = map[string]string{"main": baseOID}
 	g.mergeBaseErr = map[string]error{"develop": errors.New("no base develop")}
 
-	if err := CheckStart(ctx, g, "feat/x", ""); err != nil {
+	if err := CheckStart(ctx, g, "feat/x", "", false); err != nil {
 		t.Fatalf("CheckStart on default branch failed: %v", err)
 	}
-	err := CheckStart(ctx, g, "feat/x", "develop")
+	err := CheckStart(ctx, g, "feat/x", "develop", false)
 	if err == nil {
 		t.Fatal("CheckStart on missing explicit base develop succeeded")
 	}
