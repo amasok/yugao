@@ -658,6 +658,7 @@ func (m *Model) seenHiding(msg fileSeenMsg, name string, all, left, n int) strin
 		func(name string) string { return tSpaceSeen.F(l, tSeenOn.F(l, name, left), n) },
 		func(name string) string { return tSpaceSeenShort.F(l, tSeenOn.F(l, name, left), n) },
 		func(name string) string { return tSpaceSeenShort.F(l, tSeenOnAlone.F(l, name), n) },
+		func(name string) string { return tSeenOnAlone.F(l, name) },
 	}
 	if keys := tSeenOnDiff; m.width >= seenAllWide && (m.inRange() || msg.onDiff) {
 		if m.inRange() {

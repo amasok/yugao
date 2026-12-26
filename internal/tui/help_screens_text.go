@@ -26,7 +26,7 @@ var (
 		"            ]v/[v 次・前の見ていないファイル\n"+
 		"            ✓ 見た  ↻ 見たあとに変わった (手元の目印。送るものの「見た」とは別)\n"+
 		"            w 空白だけの変更を隠す / 戻す (木の中でも。隠している間は push を見たことにしない)\n"+
-		"            ~ 空白だけが変わった行 (番号は元と新)  ⋯ それを畳んだ所 (enter)\n"+
+		"            ~ 空白だけが変わった行 (番号は元・新の行)  ⋯ それを畳んだ所 (enter)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
@@ -62,7 +62,7 @@ var (
 			"            H, esc back to sending (from there)\n"+
 			"            b stack again, align or change the base (as overview)\n"+
 			"            Threads (framed under a line): ▾ open  ▸ folded  ▍ range\n"+
-			"            color: the writer, heavy: a proposal  ⋯ thread outside the diff\n"+
+			"            color: writer, heavy: proposal waiting  ⋯ thread outside the diff\n"+
 			"            resolved/outdated (at file end) start folded")
 
 	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ  v 「見た」を付ける / 外す  ]v/[v 次・前の見ていないファイル\n"+

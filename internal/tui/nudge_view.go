@@ -254,8 +254,8 @@ func (v *nudgeWin) help(m *Model) []string {
 		return []string{tNudgePickHelp.In(m.lang)}
 	}
 	y := tNudgeHelpPut
-	if m.opt.Nudge.desk.Submits() {
-		y = tNudgeHelpSend
+	if m.opt.Nudge.desk.Submits() && (v.view == nil || !v.view.Unsure) {
+		y = tNudgeHelpSend // (a screen that may wait for an answer is only pasted into)
 	}
 	return texts(m.lang, y, tNudgeHelp)
 }

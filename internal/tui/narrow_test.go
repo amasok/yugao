@@ -294,9 +294,19 @@ func TestNarrowNudgeKeepsEsc(t *testing.T) {
 	}
 }
 
-// ? on gn's window says what y does by the setting.
+// ? on gn's window says what y does by the setting, and that it only pastes into a screen not
+// known to be free.
 func TestNudgeHelpBySetting(t *testing.T) {
 	t.Parallel()
+	unsure := agentPane("w3:p1", "w3:t1", "")
+	unsure.Status = app.PaneUnknown
+	f := newNudgeFix(t, i18n.Ja, 80, nudgeSubmit, unsure)
+	f.gn()
+	f.m.height = 60
+	pumpKeys(f.m, "?")
+	if s := screenOf(f.m); !strings.Contains(s, "伝える     y 貼る\n") || strings.Contains(s, "Enter を押す") {
+		t.Errorf("not known to be free:\n%s", s)
+	}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		for _, submit := range []bool{false, true} {
 			var change func(*app.NudgeDeskOptions)

@@ -284,7 +284,7 @@ Tab `3`, or `d` on the overview.
 - Threads (framed under a line): ▾ open
 - ▸ folded
 - ▍ range
-- color: the writer, heavy: a proposal
+- color: writer, heavy: proposal waiting
 - ⋯ thread outside the diff
 - resolved/outdated (at file end) start folded
 
