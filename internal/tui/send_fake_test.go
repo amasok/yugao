@@ -38,6 +38,54 @@ type fakeSend struct {
 	progress  []readmodel.SendProgress // what SendProgress gives, one after the other, the last kept
 	diff      readmodel.Diff
 	diffErr   error
+	// group is what an agent asked for together (nil: nothing), and others the lists of its
+	// other changes, by their ids, in the group's order; list is the one of any other id.
+	group  *readmodel.GroupScreen
+	others []readmodel.SendList
+}
+
+// alone is the answer of SendTogether for a change that waits in no group.
+func alone(l readmodel.SendList, err error) (readmodel.SendTogether, error) {
+	return readmodel.SendTogether{Lists: []readmodel.SendList{l}}, err
+}
+
+// listOf is the list of change id (f.mu held).
+func (f *fakeSend) listOf(id string) *readmodel.SendList {
+	for i := range f.others {
+		if f.others[i].ChangeID == id {
+			return &f.others[i]
+		}
+	}
+	return &f.list
+}
+
+func (f *fakeSend) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	l, err := f.SendList(ctx, by, id)
+	f.mu.Lock()
+	g := f.group
+	f.mu.Unlock()
+	if err != nil || g == nil {
+		return alone(l, err)
+	}
+	cp := *g
+	out := readmodel.SendTogether{Group: &cp}
+	for _, it := range g.Items {
+		x := l
+		if it.ChangeID != id {
+			if x, err = f.SendList(ctx, by, it.ChangeID); err != nil {
+				return out, err
+			}
+			for i := range x.Rows {
+				if r := &x.Rows[i]; x.Kind(*r) != it.Kind {
+					r.Picked, r.Unasked = false, true
+				}
+			}
+		}
+		x.Group, x.GroupRev = g.ID, g.Rev
+		out.Lists = append(out.Lists, x)
+	}
+	out.JoinLabels()
+	return out, nil
 }
 
 func (f *fakeSend) edit(fn func(l *readmodel.SendList)) {
@@ -56,7 +104,7 @@ func (f *fakeSend) SendList(_ context.Context, by actor.Actor, id string) (readm
 	if f.err != nil {
 		return readmodel.SendList{}, f.err
 	}
-	l := f.list
+	l := *f.listOf(id)
 	l.ChangeID, l.Rows = id, slices.Clone(l.Rows)
 	for i := range l.Rows {
 		r := &l.Rows[i]
@@ -69,15 +117,16 @@ func (f *fakeSend) SendList(_ context.Context, by actor.Actor, id string) (readm
 	return l, nil
 }
 
-func (f *fakeSend) MarkSendSeen(_ context.Context, by actor.Actor, _ string, item review.SendItemName, shown string) error {
+func (f *fakeSend) MarkSendSeen(_ context.Context, by actor.Actor, id string, item review.SendItemName, shown string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if by != me {
 		return actor.ErrUserOnly
 	}
-	for _, r := range f.list.Rows {
+	l := f.listOf(id)
+	for _, r := range l.Rows {
 		if r.Item == item && r.Digest == shown || item == review.SendPushRuns && r.RunsDigest == shown ||
-			item == review.SendVerdict && f.list.Verdict == shown {
+			item == review.SendVerdict && l.Verdict == shown {
 			f.calls = append(f.calls, "mark "+string(item))
 			if f.seen == nil {
 				f.seen = map[string]bool{}

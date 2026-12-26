@@ -63,7 +63,7 @@ func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.groupKey("P")
+	r.pubScreen()
 	r.waitFor("PR を出す ─ octo/hello")
 	r.key("m") // the raw body, as approval show prints it
 	r.waitFor("二段落目")

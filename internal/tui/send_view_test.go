@@ -55,9 +55,9 @@ func (f *fakeSender) PrepareRespond(_ context.Context, _ actor.Actor, id string,
 	return respPV(id), nil
 }
 
-func (f *fakeSender) SendList(ctx context.Context, by actor.Actor, id string) (readmodel.SendList, error) {
+func (f *fakeSender) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
 	pv, err := f.PrepareRespond(ctx, by, id, false)
-	return repliesList(id, pv), err
+	return alone(repliesList(id, pv), err)
 }
 
 func (f *fakeSender) ApproveRespond(_ context.Context, _ actor.Actor, pv readmodel.RespondPreview) ([]outbox.Op, error) {

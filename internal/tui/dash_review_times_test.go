@@ -27,14 +27,14 @@ func TestDashReviewTimesLine(t *testing.T) {
 	t.Parallel()
 	c := marksModel(t, 120, 30, marksRepos())
 	line := func(m *readmodel.ReviewMark, now time.Time) string {
-		return strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "    ", 120, now)), " ")
+		return strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "", "", "    ", 120, now)), " ")
 	}
 	m := timesMark()
 	if got, want := line(m, reposNow), "    案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1 ・ 下書き 2 分前"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	// The times are dim; the kind and the count keep their colors.
-	s := c.reviewMarksLine(m, "", 120, reposNow)
+	s := c.reviewMarksLine(m, "", "", "", 120, reposNow)
 	for what, part := range map[string]string{"proposed": stDim.Render(" (5 分前)"), "drafts": stDim.Render("下書き 2 分前"),
 		"kind": stDel.Render("変更の依頼"), "waiting": stThread.Render("受け入れ待ち 3")} {
 		if !strings.Contains(s, part) {
@@ -95,7 +95,7 @@ func TestDashReviewTimesNarrow(t *testing.T) {
 	// lines in the order they come, each as wide as it may be and no wider.
 	var got []string
 	for w := cellWidth(want[0]) + 2; w >= cellWidth(want[len(want)-1]); w-- {
-		s := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "    ", w, reposNow)), " ")
+		s := strings.TrimRight(ansi.Strip(c.reviewMarksLine(m, "", "", "    ", w, reposNow)), " ")
 		if cellWidth(s) > w {
 			t.Errorf("%d: %d cells: %q", w, cellWidth(s), s)
 		}
@@ -116,27 +116,28 @@ func TestDashReviewTimesNarrow(t *testing.T) {
 		t.Errorf("the order:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// Narrower than that, it is cut.
-	if s := ansi.Strip(c.reviewMarksLine(m, "    ", 20, reposNow)); cellWidth(s) > 20 || !strings.HasPrefix(s, "    案: 変更の依頼") {
+	if s := ansi.Strip(c.reviewMarksLine(m, "", "", "    ", 20, reposNow)); cellWidth(s) > 20 || !strings.HasPrefix(s, "    案: 変更の依頼") {
 		t.Errorf("20: %q", s)
 	}
 }
 
-// The screen of section 4, and the items of a group, have the times; a screen too low for
+// The screen of section 4 has the times; a screen too low for
 // the second line has none.
 func TestDashReviewTimesScreen(t *testing.T) {
 	t.Parallel()
 	const (
-		full90  = "    案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1 ・ 下書き 2 分前 "
-		short90 = "    案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1 "
-		full17  = "    案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ 下書き 昨日 ・ ⚠ 案が古い "
-		short17 = "    案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い "
+		full90  = "    @alice の PR ・ 案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1 ・ 下書き 2 分前 "
+		short90 = "    @alice の PR ・ 案: 変更の依頼 (5 分前) ・ 受け入れ待ち 3 ・ 済み 1 "
+		full17  = "    @bob の PR ・ 案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い "
+		mid17   = "    @bob の PR ・ 案: コメント ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い "
+		short17 = "    @bob の PR ・ 案: コメント ・ 受け入れ待ち 1 ・ ⚠ 案が古い "
 	)
 	// (At 120 the list is beside the preview, narrower than at 80.)
-	for w, want := range map[int][]string{150: {full90, full17}, 120: {short90, short17}, 80: {full90, short17}} {
+	for w, want := range map[int][]string{150: {full90, full17}, 120: {short90, short17}, 80: {short90, mid17}} {
 		c := marksModel(t, w, 24, marksRepos())
 		rpress(c, "4")
 		s := crossScreen(c)
-		hasLines(t, s, append(want, "▌   案: 承認 ・ 受け入れ待ち 0 ・ 済み 2 ", "    案なし ・ 受け入れ待ち 0 ・ 済み 4 ")...)
+		hasLines(t, s, append(want, "▌   @octocat の PR ・ 案: 承認 ・ 受け入れ待ち 0 ・ 済み 2 ", "    案なし ・ 受け入れ待ち 0 ・ 済み 4 ")...)
 		if t.Failed() {
 			t.Fatalf("%d:\n%s", w, s)
 		}
@@ -153,12 +154,4 @@ func TestDashReviewTimesScreen(t *testing.T) {
 	if s := crossScreen(c); !strings.Contains(s, "案: 変更の依頼") || strings.Contains(s, "(5 分前)") || strings.Contains(s, "下書き 2 分前") {
 		t.Errorf("section 1:\n%s", s)
 	}
-	// A group's item, 5 cells in.
-	g := groupMarksModel(t, 120)
-	body := func(w int) string {
-		return ansi.Strip(strings.Join(g.dashApprovalBody(g.dashRows(), -1, w, 40, true, nil, reposNow), "\n"))
-	}
-	hasLines(t, body(100), "\n     案: コメント (3 時間前) ・ 受け入れ待ち 1 ・ 済み 0 ・ 下書き 昨日 ・ ⚠ 案が古い",
-		"\n     案なし ・ 受け入れ待ち 0 ・ 済み 0")
-	hasLines(t, body(60), "\n     案: コメント ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い")
 }

@@ -180,7 +180,7 @@ var lateMsgs344 = map[string]struct {
 	"glyphTimeoutMsg":  {byNone, "a timer"},
 	"mdRetryMsg":       {byNone, "a timer"},
 	"mdDoneMsg":        {byNone, "the drawer's end: what is drawn is kept by its text"},
-	"groupMsg":         {byNone, "a function that checks for itself (what a group's first y read: openLate's place, then the group's reading, seq)"},
+	"withdrewMsg":      {byNone, "the end of a write of a text: a function that checks for itself"},
 	"navOutMsg":        {byNone, "the screen gone into asks to go back"},
 	"quitMsg":          {byNone, "a request from outside"},
 	"remoteMsg":        {byNone, "a request from outside"},

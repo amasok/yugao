@@ -21,7 +21,7 @@ func TestPublishTaskLinkKey(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.groupKey("P")
+	r.pubScreen()
 	r.waitFor("[x] https://app.asana.com/0/0/1203455468597469")
 	r.waitFor(".asana.json から")
 	r.waitFor("Asana のタスク: https://app.asana.com/0/0/1203455468597469")

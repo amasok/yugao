@@ -294,6 +294,8 @@ type CrossModel struct {
 	// enterBand is the band of the confirmation screen enterThen asks for from outside
 	// (dashSendFrom; "" none).
 	enterBand string
+	// enterHome: leaving the list enterThen opens comes back to the dashboard (dashSendFrom).
+	enterHome bool
 	// pressed counts the keys pressed, and enterPressed is it when the change was entered
 	// (late_screen.go).
 	pressed, enterPressed int
@@ -1298,7 +1300,7 @@ func (c *CrossModel) entered(got enteredMsg) tea.Cmd {
 	if msg.err != nil {
 		c.resumeBG()
 		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
-		c.enterTab, c.enterAsk, c.enterThen, c.enterBand = tabOverview, false, nil, ""
+		c.enterTab, c.enterAsk, c.enterThen, c.enterBand, c.enterHome = tabOverview, false, nil, "", false
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())

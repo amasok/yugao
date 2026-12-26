@@ -36,10 +36,10 @@ var (
 // they are shown as, if any.
 type SendSelection struct {
 	Screens []readmodel.Screen
-	// TakenOut is a screen to respond of a change of Screens, nothing of which is approved:
-	// the drafts the user took out of it become local memos with the approval
-	// (readmodel.SendList.TakenOut; nil: none).
-	TakenOut *readmodel.RespondPreview
+	// TakenOut are the screens to respond of changes of Screens, nothing of which is approved:
+	// the drafts the user took out of them become local memos with the approval
+	// (readmodel.SendList.TakenOut).
+	TakenOut []readmodel.RespondPreview
 	GroupID  string // "": none
 	GroupRev int
 }
@@ -206,8 +206,10 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 					}
 				}
 			}
-			if err := settleTakenOut(tx, sel.TakenOut, plans, in.now); err != nil {
-				return err
+			for _, pv := range sel.TakenOut {
+				if err := settleTakenOut(tx, pv, plans, in.now); err != nil {
+					return err
+				}
 			}
 			if len(marks) == 0 {
 				return nil
@@ -227,12 +229,9 @@ func (p *Publish) ApproveAll(ctx context.Context, by actor.Actor, sel SendSelect
 	return ops, p.syncLinks(ctx, by, plans)
 }
 
-// settleTakenOut sets aside the drafts the user took out of pv (nil: none), nothing of which
-// is approved while something else of its change is: ErrChanged when that is not so.
-func settleTakenOut(tx Tx, pv *readmodel.RespondPreview, plans []groupPlan, now time.Time) error {
-	if pv == nil {
-		return nil
-	}
+// settleTakenOut sets aside the drafts the user took out of pv, nothing of which is approved
+// while something else of its change is: ErrChanged when that is not so.
+func settleTakenOut(tx Tx, pv readmodel.RespondPreview, plans []groupPlan, now time.Time) error {
 	var of review.ChangeID
 	for _, gp := range plans {
 		if string(gp.change) != pv.ChangeID {
@@ -246,7 +245,7 @@ func settleTakenOut(tx Tx, pv *readmodel.RespondPreview, plans []groupPlan, now 
 	if of == "" {
 		return ErrChanged
 	}
-	picks := respondPicks(*pv, true)
+	picks := respondPicks(pv, true)
 	for id, in := range picks {
 		if in {
 			delete(picks, id) // (nothing is put in by a screen not approved)

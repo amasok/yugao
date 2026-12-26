@@ -119,7 +119,6 @@ var (
 	tNextReply = i18n.New("返事は agent と相談して決め、S (送る前の確認) でまとめて送ります。",
 		"Work the replies out with the agent, and send them together with S (the check before sending).")
 	tPubNotOpen    = i18n.New("この変更は開いていません", "this change is not open")
-	tPubLinkWait   = i18n.New("取り込みの承認待ちです。B で確かめてください", "the pull-in awaits approval; check it with B")
 	tSendingWait   = i18n.New("送っている途中です。終わってから開いてください", "sending; open it once that is over")
 	tPubEditOnly   = i18n.New("PR を出した後の自分の変更だけ書き換えられます", "only one's own change with a pull request can be edited")
 	tSending       = i18n.New("送っています…", "sending…")

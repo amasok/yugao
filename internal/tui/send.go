@@ -34,16 +34,18 @@ type (
 		late.Reply[changeTicket, sendListRead]
 	}
 	sendListRead struct {
-		list readmodel.SendList
-		err  error
+		readmodel.SendTogether
+		ovs map[string]*readmodel.Overview // of several changes, by id
+		err error
 	}
 	// sendViewMsg is what was read or written behind the screen, to be done on it while it
 	// is there: on the stack, or left for the diff.
 	sendViewMsg = late.Reply[*sendView, func(*Model) tea.Cmd]
 	// sendAllMsg is what came of y. What was approved is sent whatever is on show.
 	sendAllMsg struct {
-		v   *sendView
-		err error
+		v     *sendView
+		parts []*sendPart // those something of was approved of
+		err   error
 	}
 )
 
@@ -123,17 +125,20 @@ func (p *SendPicks) kept(change string, l readmodel.SendList) sendChoices {
 // sendView is the screen (a view, a busyView, a grabView, an mdView and a draftView).
 type sendView struct {
 	confirmBase
-	change string
-	list   readmodel.SendList
-	first  map[string]bool // the rows picked at first, by key
-	sel    string          // the key of the row under the cursor, or keptKey
-	at     int             // its place, for when it is gone
-	memos  bool            // the local memos are shown
+	// The pull request the cursor is on, of those on the screen: the one it was opened on
+	// (root) and what an agent asked for together with it (group, nil: nothing; gid: its id,
+	// kept while what was approved of it is sent). send_together.go.
+	*sendPart
+	parts  []*sendPart
+	root   string
+	group  *readmodel.GroupScreen
+	gid    string
+	sel    string // the key of the row under the cursor, or keptKey
+	at     int    // its place among all the rows, for when it is gone
+	memos  bool   // the local memos are shown
 	add    *nameInput
 	item   *sendItemView // the contents over the screen (nil: closed)
 	readAt time.Time
-	// choices are what was chosen of the whole approval (send_scenes.go).
-	choices sendChoices
 
 	// The contents: their scroll, drawn (m) and whole (d; of a push, what is not reviewed).
 	toff         int
@@ -144,26 +149,20 @@ type sendView struct {
 	end     bool
 	page    int // the lines of contents on show then
 	marking bool
-	push    pushRead
-	made    pushMade
 
 	asked, got int // the readings again asked for, and the last one taken
 	// polling: how the sending stands is being read, and pollMore: once more after that.
 	polling, pollMore bool
-	// queued: the last y put replies on the pending review. whats is what it pushed and
-	// rewrote, which their operations do not say.
-	queued bool
-	whats  map[readmodel.SendKind]string
-	// stamp is the change as the list was read on; adopt: it is that of the next overview.
-	stamp sendStamp
-	adopt bool
-	gen   int
+	// others is othersStamp as the lists were read on.
+	others string
 	// from is the place S was pressed on, gone back to when the screen was left for the diff
 	// (jumped) and its stack is not there any more.
 	from    navPlace
 	hasFrom bool
 	jumped  bool
 	over    view // the artifacts' screen S was pressed on, which is no place (nil: another)
+	// home: S was pressed on a row of the dashboard: leaving goes back there (innerKey).
+	home bool
 }
 
 func (*sendView) asksAgent() {}
@@ -231,12 +230,13 @@ func (m *Model) mergeKey() tea.Cmd {
 // openBefore is S and P (sel: the row of the pull request) on a change without a pull
 // request: a head that has one is linked to it, or said to have one, first (auto_link.go).
 func (m *Model) openBefore(sel string) tea.Cmd {
-	if m.linkProposed() {
-		m.setStatus(tPubLinkWait.In(m.lang))
-		return nil
-	}
-	if v := m.toSendView(); v != nil && v.change == m.ov.ID {
+	if v := m.toSendView(); v != nil && v.has(m.ov.ID) {
 		return m.askToSend(sel, "")
+	}
+	if m.linkProposed() {
+		// The list has the link when it was asked for together with others, and says to
+		// approve it with B when not.
+		return m.openToSend(sel, "")
 	}
 	return m.autoFirst(func(m *Model) tea.Cmd {
 		note := ""
@@ -257,26 +257,16 @@ func (m *Model) openMerge() tea.Cmd {
 }
 
 // sendTheirs is S on another person's pull request: the review to send
-// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章). On an item of the
-// agent's group it is that item's screen.
+// (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 func (m *Model) sendTheirs(sel string) tea.Cmd {
-	ov := m.ov
 	switch {
 	case m.opt.Publish == nil:
 		return nil
-	case ov.State != "open":
+	case m.ov.State != "open":
 		m.setStatus(tNotOpen.In(m.lang))
 		return nil
-	case !m.fromGroup:
-		return m.openToSend(sel, "")
-	case m.unfinishedOutbox() && !m.stuck():
-		m.setStatus(tOvSending.In(m.lang))
-		return nil
-	case ov.Turn == "agent":
-		return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-			func(m *Model) tea.Cmd { return m.prepareReview(m.stuck(), "") })
 	}
-	return m.prepareReview(m.stuck(), "")
+	return m.openToSend(sel, "")
 }
 
 // openToSend opens the list on the row sel. On the agent's turn it asks to take the turn
@@ -285,7 +275,7 @@ func (m *Model) sendTheirs(sel string) tea.Cmd {
 func (m *Model) openToSend(sel, note string) tea.Cmd {
 	ov, open := m.ov, m.toSendView()
 	left := ov.State == "open" && m.stuck()
-	if ov.Turn == "agent" && (left || !m.unfinishedOutbox()) && (open == nil || open.change != ov.ID) {
+	if ov.Turn == "agent" && (left || !m.unfinishedOutbox()) && (open == nil || !open.has(ov.ID)) {
 		if m.prClosed() {
 			m.setErr(app.ErrPRNotOpen)
 			return nil
@@ -294,9 +284,15 @@ func (m *Model) openToSend(sel, note string) tea.Cmd {
 		if ov.State == "open" && !isTheirs(ov.BoardItem) {
 			timed, untimed, refuse = tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish
 		}
-		cmd := m.askTakeBack(timed, untimed, refuse, func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
+		home := m.askFrom != nil && m.askFrom.home
+		send := func(m *Model) tea.Cmd {
+			at := m.askedHere()
+			at.home = home
+			return m.askedFrom(at, func(m *Model) tea.Cmd { return m.askToSend(sel, note) })
+		}
+		cmd := m.askTakeBack(timed, untimed, refuse, send)
 		if m.confirm != nil && (left || m.anyTurn()) {
-			m.confirm.no = func() tea.Cmd { return m.askToSend(sel, note) }
+			m.confirm.no = func() tea.Cmd { return send(m) }
 		}
 		return cmd
 	}
@@ -316,15 +312,14 @@ func (m *Model) askToSend(sel, note string) tea.Cmd {
 	if m.opt.Publish == nil || m.ov == nil {
 		return nil
 	}
-	if v := m.toSendView(); v != nil && v.change == m.ov.ID {
+	if v := m.toSendView(); v != nil && v.has(m.ov.ID) {
 		return m.backToSend(v, sel, note)
 	}
-	id, p := m.ov.ID, m.opt.Publish
+	id := m.ov.ID
 	m.setStatus(tToSendReading.In(m.lang))
 	ask := prepAsk{id: id, note: note, at: askedFor[*sendView](m)}
 	return func() tea.Msg {
-		l, err := p.SendList(m.ctx, me, id)
-		return sendListMsg{prepAsk: ask, sel: sel, Reply: late.Of(ask.ticket(), sendListRead{list: l, err: err})}
+		return sendListMsg{prepAsk: ask, sel: sel, Reply: late.Of(ask.ticket(), m.readToSend(id, ""))}
 	}
 }
 
@@ -343,7 +338,8 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 		return m.reload()
 	}
 	return m.openLate(msg.at, func(at *asked) tea.Cmd {
-		v := &sendView{change: msg.id, choices: m.picks().kept(msg.id, got.list)}
+		v := newSendView(msg.id)
+		v.home = at.home
 		v.from, v.hasFrom = m.here()
 		if a := viewOf[*artifactsView](m); a != nil {
 			v.over = a
@@ -353,7 +349,7 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 		}
 		m.toSendKept = nil
 		m.pushView(v)
-		v.put(m, got.list)
+		v.put(m, got)
 		v.goTo(m, msg.sel, msg.note)
 		m.opened(at, v)
 		return m.reload()
@@ -361,10 +357,12 @@ func (m *Model) gotSendList(msg sendListMsg) tea.Cmd {
 }
 
 // goTo puts the cursor on the row sel when the list has it, else on the first not read; a
-// row asked for and not there is said, unless note is.
+// row asked for and not there is said, unless note is. The row is of the change open.
 func (v *sendView) goTo(m *Model, sel, note string) {
 	m.status = ""
-	rows := v.shown()
+	if p := v.part(m.changeID); p != nil {
+		v.sendPart = p
+	}
 	has := func(k string) bool {
 		return slices.ContainsFunc(v.list.Rows, func(r readmodel.SendRow) bool { return r.Key == k })
 	}
@@ -379,10 +377,14 @@ func (v *sendView) goTo(m *Model, sel, note string) {
 		}
 	} else {
 		v.sel = ""
-		if i := v.nextUnread(-1); i >= 0 {
-			v.sel = rows[i].Key
-		} else if len(rows) > 0 {
-			v.sel = rows[0].Key
+		rows := v.rows()
+		mine := func(x sendAt) bool { return x.p == v.sendPart }
+		first := max(slices.IndexFunc(rows, mine), 0)
+		if i := v.nextUnread(first - 1); i >= 0 && (sel == "" || mine(rows[i])) {
+			first = i
+		}
+		if len(rows) > 0 {
+			v.putOn(rows, first)
 		}
 	}
 	v.settle(m)
@@ -409,7 +411,7 @@ func (m *Model) backToSend(v *sendView, sel, note string) tea.Cmd {
 		v.item = nil
 		cmd = v.again(m, "", false)
 	} else {
-		cmd = m.restore(navPlace{kind: navSend, change: v.change})
+		cmd = m.restore(navPlace{kind: navSend, change: m.changeID})
 	}
 	if sel != "" {
 		if v.item != nil {
@@ -435,16 +437,15 @@ func (v *sendView) restored(m *Model) tea.Cmd {
 
 // again reads the list again; note is said once it is in (bad: as an error).
 func (v *sendView) again(m *Model, note string, bad bool) tea.Cmd {
-	p := m.opt.Publish
-	if p == nil {
+	if m.opt.Publish == nil {
 		return nil
 	}
 	v.reads++
 	v.asked++
-	n := v.asked
+	n, gid := v.asked, v.gid
 	return func() tea.Msg {
-		l, err := p.SendList(m.ctx, me, v.change)
-		return late.Of(v, func(m *Model) tea.Cmd { return v.took(m, n, sendListRead{list: l, err: err}, note, bad) })
+		got := m.readToSend(v.root, gid)
+		return late.Of(v, func(m *Model) tea.Cmd { return v.took(m, n, got, note, bad) })
 	}
 }
 
@@ -456,7 +457,8 @@ func (v *sendView) took(m *Model, n int, got sendListRead, note string, bad bool
 		return nil
 	}
 	v.got = n
-	if s := m.status; s == tToSendReading.In(m.lang) || got.err == nil && !got.list.Sending.Active &&
+	active := slices.ContainsFunc(got.Lists, func(l readmodel.SendList) bool { return l.Sending.Active })
+	if s := m.status; s == tToSendReading.In(m.lang) || got.err == nil && !active &&
 		(s == tToSendBusy.In(m.lang) || s == tApprovedSending.In(m.lang)) {
 		m.status = "" // (it is over)
 	}
@@ -466,8 +468,8 @@ func (v *sendView) took(m *Model, n int, got sendListRead, note string, bad bool
 		return nil
 	}
 	v.unread = false
-	same := v.shows(got.list)
-	v.put(m, got.list)
+	same := v.shows(got.SendTogether)
+	v.put(m, got)
 	if !same {
 		m.holdY(v)
 		if v.item != nil {
@@ -483,8 +485,22 @@ func (v *sendView) took(m *Model, n int, got sendListRead, note string, bad bool
 	return m.reload()
 }
 
-// shows reports whether what the screen has is l, but for what the user chose on it.
-func (v *sendView) shows(l readmodel.SendList) bool {
+// shows reports whether what the screen has is t, but for what the user chose on it.
+func (v *sendView) shows(t readmodel.SendTogether) bool {
+	if len(t.Lists) != len(v.parts) || (t.Group == nil) != (v.group == nil) ||
+		t.Group != nil && (t.Group.ID != v.group.ID || t.Group.Rationale != v.group.Rationale) {
+		return false
+	}
+	for i, p := range v.parts {
+		if p.change != t.Lists[i].ChangeID || !v.as(p).showsList(t.Lists[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// showsList is shows of the cursor's pull request alone.
+func (v *sendView) showsList(l readmodel.SendList) bool {
 	plain := func(l readmodel.SendList) ([]readmodel.SendRow, []string) {
 		rows, texts := slices.Clone(l.Rows), []string{}
 		for i := range rows {
@@ -521,13 +537,56 @@ func (v *sendView) shows(l readmodel.SendList) bool {
 		}
 		return rows, texts
 	}
+	link := func(l readmodel.SendList) (pv readmodel.LinkPreview) {
+		if l.Link != nil {
+			pv = *l.Link
+		}
+		return pv
+	}
+	if link(v.list) != link(l) {
+		return false
+	}
 	a, at := plain(v.list)
 	b, bt := plain(l)
 	return (v.list.Draft == l.Draft || l.Publish != nil) && reflect.DeepEqual(a, b) && slices.Equal(at, bt)
 }
 
-// put makes l the list, with what the user chose on its rows before.
-func (v *sendView) put(m *Model, l readmodel.SendList) {
+// put makes what was read the lists, with what the user chose on their rows before.
+func (v *sendView) put(m *Model, got sendListRead) {
+	old := v.parts
+	v.parts, v.group = nil, got.Group
+	if got.Group != nil {
+		v.gid = got.Group.ID
+	}
+	for _, l := range got.Lists {
+		i := slices.IndexFunc(old, func(p *sendPart) bool { return p.change == l.ChangeID })
+		p := &sendPart{change: l.ChangeID}
+		if i >= 0 {
+			p = old[i]
+		}
+		if p.list.ChangeID == "" {
+			p.choices = m.picks().kept(p.change, l)
+		}
+		p.ov = got.ovs[p.change]
+		v.parts = append(v.parts, p)
+		v.as(p).putList(m, l)
+	}
+	if !slices.Contains(v.parts, v.sendPart) {
+		v.sendPart = v.parts[0]
+		v.toff = 0
+	}
+	v.readAt = m.opt.Now()
+	v.settle(m)
+	if v.item != nil && v.row() == nil {
+		m.drop(v.item)
+		v.item = nil
+	}
+	v.others = v.othersStamp(m)
+	m.countToSend(v)
+}
+
+// putList is put of the cursor's pull request alone.
+func (v *sendView) putList(m *Model, l readmodel.SendList) {
 	if l.Respond != nil {
 		pv := cloneRespond(*l.Respond)
 		l.Respond = &pv
@@ -545,7 +604,7 @@ func (v *sendView) put(m *Model, l readmodel.SendList) {
 	for _, r := range m.picks().added[v.change] {
 		addReviewer(&l, r)
 	}
-	v.list, v.readAt = l, m.opt.Now()
+	v.list = l
 	v.first = map[string]bool{}
 	for _, r := range l.Rows {
 		v.first[r.Key] = r.Picked
@@ -557,19 +616,32 @@ func (v *sendView) put(m *Model, l readmodel.SendList) {
 	if v.push.of != v.pushOf() {
 		v.push = pushRead{}
 	}
-	v.settle(m)
-	if v.item != nil && v.row() == nil {
-		m.drop(v.item)
-		v.item = nil
-	}
 	v.adopt, v.gen = true, m.ovGen
-	m.countToSend(v)
 }
 
-// settle picks the rows as the user chose, or as they are at first; a reply that links to
-// commits GitHub does not have goes only with the push, the pull request is made only with
-// it, and a review goes as one.
+// settle picks the rows as the user chose, or as they are at first, those asked for as one
+// together, and keeps the cursor on a row.
 func (v *sendView) settle(m *Model) {
+	for _, p := range v.parts {
+		v.as(p).settleList(m)
+	}
+	v.together().JoinLabels()
+	if v.sel == keptKey {
+		return
+	}
+	rows := v.rows()
+	i := slices.IndexFunc(rows, func(x sendAt) bool { return x.p == v.sendPart && x.r.Key == v.sel })
+	if i < 0 && len(rows) > 0 {
+		v.putOn(rows, min(v.at, len(rows)-1))
+		return
+	}
+	v.at = max(i, 0)
+}
+
+// settleList is settle of the cursor's pull request alone; a reply that links to commits
+// GitHub does not have goes only with the push, the pull request is made only with it, a
+// review goes as one, and a link by itself.
+func (v *sendView) settleList(m *Model) {
 	l := &v.list
 	v.choices.choose(l)
 	m.picks().keep(v.change, v.choices)
@@ -595,16 +667,11 @@ func (v *sendView) settle(m *Model) {
 			r.Picked = false
 		}
 	}
-	rows := v.shown()
-	if v.sel == keptKey {
-		return
+	if slices.ContainsFunc(l.Rows, func(r readmodel.SendRow) bool { return r.Kind == readmodel.SendRowLink && r.Picked }) {
+		for i := range l.Rows {
+			l.Rows[i].Picked = l.Rows[i].Kind == readmodel.SendRowLink
+		}
 	}
-	i := slices.IndexFunc(rows, func(r *readmodel.SendRow) bool { return r.Key == v.sel })
-	if i < 0 && len(rows) > 0 {
-		i = min(v.at, len(rows)-1)
-		v.sel, v.toff = rows[i].Key, 0
-	}
-	v.at = max(i, 0)
 }
 
 // cannot is why r cannot be picked whatever was read of it ("": it can once read).
@@ -654,23 +721,27 @@ func (v *sendView) row() *readmodel.SendRow {
 	return nil
 }
 
-// nextUnread is the place of the next row after i, round, that is still to be read (-1: none).
+// nextUnread is the place among rows of the next one after i, round, that is still to be
+// read (-1: none).
 func (v *sendView) nextUnread(i int) int {
-	rows := v.shown()
+	rows := v.rows()
 	for n := range rows {
 		j := (i + 1 + n) % len(rows)
-		if r := rows[j]; !r.AllSeen() && r.Why == nil && !r.Memo {
+		if r := rows[j].r; !r.AllSeen() && r.Why == nil && !r.Memo {
 			return j
 		}
 	}
 	return -1
 }
 
+// picked is how many rows y sends, of every pull request.
 func (v *sendView) picked() int {
 	n := 0
-	for _, r := range v.list.Rows {
-		if v.list.Goes(r) {
-			n++
+	for _, p := range v.parts {
+		for _, r := range p.list.Rows {
+			if p.list.Goes(r) {
+				n++
+			}
 		}
 	}
 	return n
@@ -691,17 +762,29 @@ func (v *sendView) inReview(r readmodel.SendRow) bool {
 // stacked is how many of the rows picked go to the pending review.
 func (v *sendView) stacked() int {
 	n := 0
-	for _, r := range v.list.Rows {
-		if r.Picked && v.inReview(r) && v.stacks() {
-			n++
+	for _, p := range v.parts {
+		stacks := v.as(p).stacks()
+		for _, r := range p.list.Rows {
+			if stacks && r.Picked && v.inReview(r) {
+				n++
+			}
 		}
 	}
 	return n
 }
 
+// keeps is what is not sent of every pull request.
+func (v *sendView) keeps() (k readmodel.SendKept) {
+	for _, p := range v.parts {
+		x := p.list.Kept
+		k.Memos, k.Talks, k.Lines, k.Arts = k.Memos+x.Memos, k.Talks+x.Talks, k.Lines+x.Lines, k.Arts+x.Arts
+	}
+	return k
+}
+
 // kept is the line of what is not sent ("": nothing is kept).
 func (v *sendView) kept(m *Model) string {
-	k, l := v.list.Kept, m.lang
+	k, l := v.keeps(), m.lang
 	var parts []string
 	memos := tToSendMemos
 	if v.memos {
@@ -709,6 +792,7 @@ func (v *sendView) kept(m *Model) string {
 	}
 	talks := tToSendTalks
 	switch {
+	case len(v.parts) > 1:
 	case v.theirs(m):
 		talks = tToSendTalksTheirs
 	case v.before():
@@ -814,8 +898,15 @@ func (v *sendView) pick(m *Model, r *readmodel.SendRow, on bool) {
 	m.picks().set(v.change, *r, on, !on)
 	if on {
 		v.withPair(m, *r)
+		if i := slices.IndexFunc(v.list.Rows, func(x readmodel.SendRow) bool { return x.Kind == readmodel.SendRowLink }); i >= 0 && r.Kind != readmodel.SendRowLink {
+			m.picks().set(v.change, v.list.Rows[i], false, false) // (it goes by itself)
+		}
 	}
 	v.settle(m)
+	if on && !r.Picked && v.group != nil {
+		v.withMates(m, *r)
+		v.settle(m)
+	}
 	m.countToSend(v)
 }
 
@@ -849,10 +940,10 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		v.move(-1)
 		return nil
 	case "home":
-		v.move(-len(v.list.Rows) - 1)
+		v.move(-len(v.rows()) - 1)
 		return nil
 	case "G", "end":
-		v.move(len(v.list.Rows) + 1)
+		v.move(len(v.rows()) + 1)
 		return nil
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
 		v.toff = max(v.toff+pageStep(max(v.page, 2), s), 0)
@@ -864,21 +955,32 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		m.keyMoved(tToSendMovedTab, "enter")
 		return nil
 	}
-	if m.confirmHeld(s, "y", "space", " ", "x", "+", "-", "p", "t", "a", "e", "D", "l", "v", "w") {
+	if m.confirmHeld(s, "y", "space", " ", "x", "X", "+", "-", "p", "t", "a", "e", "D", "l", "v", "w") {
 		return nil // (late_screen.go)
 	}
 	switch s {
 	case "x":
 		return v.stop(m)
+	case "X":
+		return v.discardGroup(m)
+	case "u":
+		if v.group != nil {
+			m.keyMoved(tToSendMovedBack, "space")
+		}
+		return nil
 	case "M":
-		return m.mergeKey()
+		into, ok := v.into(m)
+		if !ok {
+			return nil
+		}
+		return tea.Batch(into, m.mergeKey())
 	case "o":
 		cmd, _ := m.publishOverviewKey("o") // (a pull request made says this key)
 		return cmd
 	}
 	const works = " y space n enter e + - t p a d c m D l v w "
 	switch {
-	case v.list.Sending.Active:
+	case v.sending():
 		if strings.Contains(works, " "+s+" ") {
 			m.setStatus(tToSendBusy.In(l))
 		}
@@ -894,16 +996,15 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 	case "y":
 		return v.approve(m)
 	case "n":
-		rows := v.shown()
 		i := v.nextUnread(v.at)
 		if i < 0 {
 			m.setStatus(tToSendNoUnseen.In(l))
 			return nil
 		}
-		v.sel, v.at, v.toff = rows[i].Key, i, 0
+		v.putOn(v.rows(), i)
 	case "enter":
 		if v.sel == keptKey {
-			v.memos = !v.memos && v.list.Kept.Memos > 0
+			v.memos = !v.memos && v.keeps().Memos > 0
 			v.settle(m)
 			return nil
 		}
@@ -915,9 +1016,12 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 			return v.toggle(m, r)
 		}
 	case "+":
-		for _, x := range v.list.Rows {
-			if !x.Memo && !x.Offer && !v.warned(x) && x.Kind != readmodel.SendRowRequest && v.cannot(m, x) == "" {
-				m.picks().set(v.change, x, true, false)
+		for _, p := range v.parts {
+			pv := v.as(p)
+			for _, x := range p.list.Rows {
+				if !x.Memo && !x.Offer && !v.warned(x) && x.Kind != readmodel.SendRowRequest && x.Kind != readmodel.SendRowLink && pv.cannot(m, x) == "" {
+					m.picks().set(p.change, x, true, false)
+				}
 			}
 		}
 		v.settle(m)
@@ -927,9 +1031,11 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 			m.keyMoved(tPubMovedAdd, "a") // (it opened the input of a reviewer's name before)
 		}
 	case "-":
-		for _, x := range v.list.Rows {
-			if x.Picked {
-				m.picks().set(v.change, x, false, true)
+		for _, p := range v.parts {
+			for _, x := range p.list.Rows {
+				if x.Picked {
+					m.picks().set(p.change, x, false, true)
+				}
 			}
 		}
 		v.settle(m)
@@ -964,6 +1070,10 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 		}
 		return v.resolveToo(m, r)
 	case "d", "m":
+		if s == "d" && v.group != nil && r != nil && !v.hasDiff(*r) {
+			m.setStatus(tToSendMovedDrop.In(l)) // (it discarded the group on the group's screen)
+			return nil
+		}
 		v.look(m, r, s)
 	case "c":
 		return v.threads(m, r)
@@ -975,21 +1085,21 @@ func (v *sendView) key(m *Model, s string) tea.Cmd {
 
 // move moves the cursor d rows, the line of what is not sent after the last.
 func (v *sendView) move(d int) {
-	rows := v.shown()
+	rows := v.rows()
 	n := len(rows)
 	at := v.at
 	if v.sel == keptKey {
 		at = n
 	}
 	last := n - 1
-	if k := v.list.Kept; k.Memos+k.Talks+k.Lines+k.Arts > 0 && !v.list.Sending.Active {
+	if k := v.keeps(); k.Memos+k.Talks+k.Lines+k.Arts > 0 && !v.sending() {
 		last = n
 	}
 	at = max(min(at+d, last), 0)
 	v.toff = 0
 	switch {
 	case at < n:
-		v.sel, v.at = rows[at].Key, at
+		v.putOn(rows, at)
 	case last == n:
 		v.sel, v.at = keptKey, at
 	}
@@ -1021,9 +1131,14 @@ func (v *sendView) toggle(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(why)
 		return nil
 	}
+	if r.Kind == readmodel.SendRowLink && !v.done(m, r) {
+		// (No record is kept of it: it is looked at each time, on the right or opened.)
+		m.setStatus(tToSendReadLink.In(m.lang))
+		return v.openItem(m)
+	}
 	v.pick(m, r, true)
 	if !r.Picked {
-		m.setStatus(v.outWhy(*r).In(m.lang))
+		m.setStatus(v.outWhy(m, *r))
 		return nil
 	}
 	m.setStatus(tToSendIn.In(m.lang))
@@ -1096,9 +1211,13 @@ func (v *sendView) threads(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tToSendNoThreads.In(m.lang))
 		return nil
 	}
+	cmd, ok := v.into(m)
+	if !ok {
+		return nil
+	}
 	v.stale = true
 	m.openBody("")
-	return nil
+	return cmd
 }
 
 // edit is e: the text of r in its input. Saved, it is the user's and counts as read.
@@ -1110,6 +1229,19 @@ func (v *sendView) edit(m *Model, r *readmodel.SendRow) tea.Cmd {
 		m.setStatus(tReadingAgain.In(m.lang))
 		return nil
 	}
+	if !v.hasText(*r) {
+		m.setStatus(tToSendNoEdit.In(m.lang))
+		return nil
+	}
+	into, ok := v.into(m)
+	if !ok {
+		return nil
+	}
+	return tea.Batch(into, v.editRow(m, r))
+}
+
+// editRow is edit of a row with a text, on the change open.
+func (v *sendView) editRow(m *Model, r *readmodel.SendRow) tea.Cmd {
 	var moved *app.EditBlockedError
 	var artMoved *app.ArtifactBlockedError
 	switch {
@@ -1120,7 +1252,7 @@ func (v *sendView) edit(m *Model, r *readmodel.SendRow) tea.Cmd {
 	case v.draft(*r) != nil:
 		x := v.draft(*r)
 		body := x.Body.String()
-		if th := m.findThread(r.Thread); th != nil {
+		if th := v.thread(m, r.Thread); th != nil {
 			// The draft as written: the screen has the links to its fixes after it.
 			if d := th.Draft(); d != nil && d.ID == x.ReplyID {
 				body = d.Body.String()
@@ -1161,8 +1293,23 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 		m.setStatus(tToSendNothing.In(l))
 		return nil
 	}
-	screens := v.list.Screens()
-	for _, s := range screens {
+	var sel app.SendSelection
+	var parts []*sendPart
+	for _, p := range v.parts {
+		if sel.GroupID == "" {
+			sel.GroupID, sel.GroupRev = p.list.Group, p.list.GroupRev
+		}
+		screens := p.list.Screens()
+		if len(screens) == 0 {
+			continue
+		}
+		parts = append(parts, p)
+		sel.Screens = append(sel.Screens, screens...)
+		if pv := p.list.TakenOut(); pv != nil {
+			sel.TakenOut = append(sel.TakenOut, *pv)
+		}
+	}
+	for _, s := range sel.Screens {
 		var err error
 		switch p := s.(type) {
 		case readmodel.RespondPreview:
@@ -1186,13 +1333,12 @@ func (v *sendView) approve(m *Model) tea.Cmd {
 			return nil
 		}
 	}
-	sel := app.SendSelection{Screens: screens, TakenOut: v.list.TakenOut(), GroupID: v.list.Group, GroupRev: v.list.GroupRev}
 	p := m.opt.Publish
 	v.busy = true
 	m.setStatus(tToSendApproving.In(l))
 	return m.track(func() tea.Msg {
 		_, err := p.ApproveAll(m.ctx, me, sel)
-		return sendAllMsg{v: v, err: err}
+		return sendAllMsg{v: v, parts: parts, err: err}
 	})
 }
 
@@ -1202,7 +1348,8 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	v, l := msg.v, m.lang
 	v.busy = false
 	here := m.toSendView() == v
-	if msg.err != nil {
+	var linked *app.LinkedSyncError // (approved: only the reading after a link failed)
+	if msg.err != nil && !errors.As(msg.err, &linked) {
 		var ns *app.NotSeenError
 		note := i18n.Message(l, msg.err)
 		switch {
@@ -1219,34 +1366,45 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 	}
 	// What was sent is chosen anew the next time, and so is the user's draft that became a
 	// memo (out by itself, until it is taken again); what else was taken out stays out.
-	picks := m.picks().picks[v.change]
-	v.choices.event, v.choices.eventOf = "", "" // (of the review approved only)
-	m.picks().keep(v.change, sendChoices{draft: v.choices.draft, taskOff: v.choices.taskOff})
-	for _, r := range v.list.Rows {
-		if r.Picked || r.TakenOut && (rowReply(r) || r.Kind == readmodel.SendRowLine || r.Kind == readmodel.SendRowReview) && !r.Agent {
-			delete(picks, r.Key)
-		}
-		if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {
-			added[v.change] = slices.DeleteFunc(added[v.change], func(x readmodel.RespondReviewer) bool {
-				return sendRequestKey+strings.ToLower(x.Login.String()) == r.Key
-			})
+	for _, p := range msg.parts {
+		picks := m.picks().picks[p.change]
+		p.choices.event, p.choices.eventOf = "", "" // (of the review approved only)
+		m.picks().keep(p.change, sendChoices{draft: p.choices.draft, taskOff: p.choices.taskOff})
+		for _, r := range p.list.Rows {
+			if r.Picked || r.TakenOut && (rowReply(r) || r.Kind == readmodel.SendRowLine || r.Kind == readmodel.SendRowReview) && !r.Agent {
+				delete(picks, r.Key)
+			}
+			if added := m.picks().added; added != nil && r.Picked && r.Kind == readmodel.SendRowRequest {
+				added[p.change] = slices.DeleteFunc(added[p.change], func(x readmodel.RespondReviewer) bool {
+					return sendRequestKey+strings.ToLower(x.Login.String()) == r.Key
+				})
+			}
 		}
 	}
 	m.setStatus(tApprovedSending.In(l))
+	if linked != nil {
+		m.setErr(msg.err)
+	}
 	cmds := []tea.Cmd{m.reload(), m.send()}
 	if here {
-		v.queued, v.whats = v.stacked() > 0, map[readmodel.SendKind]string{}
-		for _, r := range v.list.Rows {
-			switch r.Kind {
-			case readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowPublish, readmodel.SendRowReview:
-				if r.Memo {
-					break
+		for _, p := range msg.parts {
+			pv := v.as(p)
+			p.queued, p.whats = pv.stacks() && slices.ContainsFunc(p.list.Rows, func(r readmodel.SendRow) bool { return r.Picked && v.inReview(r) }),
+				map[readmodel.SendKind]string{}
+			for _, r := range p.list.Rows {
+				switch r.Kind {
+				case readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowPublish, readmodel.SendRowReview:
+					if r.Memo {
+						break
+					}
+					p.whats[r.Kind] = pv.what(m, r)
 				}
-				v.whats[r.Kind] = v.what(m, r)
 			}
 		}
-		v.list.Sending.Active = true // (nothing else is approved till its end is read)
-		v.list.Rows, v.list.Sending.Ops = nil, nil
+		for _, p := range msg.parts {
+			p.list.Sending.Active = true // (nothing else is approved till its end is read)
+			p.list.Rows, p.list.Sending.Ops = nil, nil
+		}
 		if v.item != nil {
 			m.drop(v.item)
 			v.item = nil
@@ -1260,12 +1418,12 @@ func (m *Model) gotSendAll(msg sendAllMsg) tea.Cmd {
 // have changed it (stale).
 func (m *Model) toSendDue() tea.Cmd {
 	v := m.toSendView()
-	if v == nil || m.ov == nil || m.ov.ID != v.change {
+	if v == nil || m.ov == nil || !v.has(m.ov.ID) {
 		return nil
 	}
-	now := sendStampOf(m.ov)
-	if v.adopt && m.ovGen != v.gen {
-		v.adopt, v.stamp = false, now
+	now, p, others := sendStampOf(m.ov), v.part(m.ov.ID), v.othersStamp(m)
+	if p.adopt && m.ovGen != p.gen {
+		p.adopt, p.stamp = false, now
 		m.countToSend(v)
 	}
 	if t := m.top(); t != view(v) && (v.item == nil || t != view(v.item)) {
@@ -1274,10 +1432,10 @@ func (m *Model) toSendDue() tea.Cmd {
 	if m.inflight > 0 || v.busy || v.marking || m.input != nil || m.confirm != nil {
 		return nil
 	}
-	if !v.stale && (v.adopt || now == v.stamp || v.reads > 0 || v.list.Sending.Active) {
+	if !v.stale && ((p.adopt || now == p.stamp) && others == v.others || v.reads > 0 || v.sending()) {
 		return nil
 	}
-	v.stale, v.stamp = false, now // (one that fails is not asked for again at once)
+	v.stale, p.stamp, v.others = false, now, others // (one that fails is not asked for again at once)
 	note, bad := "", false
 	if m.isErr {
 		note, bad = m.status, true
@@ -1322,8 +1480,11 @@ func (m *Model) markPushSeen() tea.Cmd {
 // countToSend keeps what the list counts for the tabs (toSendCount).
 func (m *Model) countToSend(v *sendView) {
 	m.sendCount.change = ""
-	if m.ov != nil && m.ov.ID == v.change && v.list.Offline == nil {
-		m.sendCount = sendCounted{change: v.change, of: m.ov.ToSend, n: v.list.Count()}
+	if m.ov == nil {
+		return
+	}
+	if p := v.part(m.ov.ID); p != nil && p.list.Offline == nil {
+		m.sendCount = sendCounted{change: p.change, of: m.ov.ToSend, n: p.list.Count()}
 	}
 }
 

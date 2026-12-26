@@ -56,20 +56,13 @@ func TestDashRowsReviews(t *testing.T) {
 
 	var got []int
 	for _, r := range all[DashApprovals] {
-		if r.Kind == DashGroup {
-			if r.Review != nil || len(r.GroupItems) != 3 {
-				t.Fatalf("band %+v", r)
-			}
-			for i, want := range []bool{true, true, false} {
-				if it := r.GroupItems[i]; it.Theirs == nil || (it.Review != nil) != want {
-					t.Errorf("item %d: theirs %v, review %v", i, it.Theirs, it.Review)
-				}
-			}
-			continue
+		// (0J and 0K were asked for together; 0L is excluded from it.)
+		if want := map[string]int{id("0J"): 2, id("0K"): 2}[r.ChangeID]; r.Together != want {
+			t.Errorf("%s: %d together, want %d", r.ChangeID, r.Together, want)
 		}
 		got = append(got, r.Number)
 		if r.Kind != DashTheirs || r.Section != DashApprovals || r.Theirs == nil || r.Theirs.ChangeID != r.ChangeID ||
-			r.Updated.IsZero() || r.Review == nil || *r.Review != marks[r.ChangeID] || r.Lane != "prj-a" {
+			r.Updated.IsZero() || r.Review == nil || *r.Review != marks[r.ChangeID] || (r.Lane != "prj-a") != (r.Together > 0) { // (the request's lane is none)
 			t.Errorf("row %+v", r)
 		}
 		if want := map[int]string{10: "alice"}[r.Number]; r.Author.String() != want {
@@ -77,7 +70,7 @@ func TestDashRowsReviews(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []int{10, 11, 12, 13, 14, 15, 19, 20}; !slices.Equal(got, want) {
+	if want := []int{10, 11, 12, 13, 14, 15, 18, 19, 20}; !slices.Equal(got, want) {
 		t.Errorf("section 4 = %v, want %v", got, want)
 	}
 	// Section 1's rows have the marks too, the search's by the change's id; none without marks.

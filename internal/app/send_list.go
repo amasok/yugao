@@ -40,6 +40,11 @@ func whyText(t termsafe.Text) error { return whyWords{t} }
 // with Offline; with nothing left, the error is. ErrSeveralLayers: it is published with
 // layers under it, on their own screen.
 func (p *Publish) SendList(ctx context.Context, by actor.Actor, changeRef string) (readmodel.SendList, error) {
+	return p.sendList(ctx, by, changeRef, "")
+}
+
+// sendList is SendList in group own ("": the newest the change waits in).
+func (p *Publish) sendList(ctx context.Context, by actor.Actor, changeRef string, own review.GroupID) (readmodel.SendList, error) {
 	var out readmodel.SendList
 	if err := actor.Check(by, actor.OpApproveAll); err != nil {
 		return out, err
@@ -84,7 +89,7 @@ func (p *Publish) SendList(ctx context.Context, by actor.Actor, changeRef string
 		return out, nil
 	}
 	if making || c.IsTheirs() {
-		out, err := p.listScene(ctx, by, id, s, out)
+		out, err := p.listScene(ctx, by, id, s, out, own)
 		if err != nil {
 			return p.listAway(ctx, c, s, out, err)
 		}
@@ -99,7 +104,7 @@ func (p *Publish) SendList(ctx context.Context, by actor.Actor, changeRef string
 	if snap.BaseBranch != "" {
 		out.Base = termsafe.TextOf(snap.BaseBranch) // where it goes: GitHub's, whatever the one here is
 	}
-	return p.listOn(ctx, id, read, viewer, out)
+	return p.listOn(ctx, id, read, viewer, out, own)
 }
 
 // listAway is the list when GitHub was not read, for why: what an approval has left, or, with
@@ -144,7 +149,7 @@ func (p *Publish) readForList(ctx context.Context, by actor.Actor, id review.Cha
 
 // listOn is the list out of change id on read. A screen that does not open leaves its rows
 // there, with why.
-func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PRRead, viewer outbox.Viewer, out readmodel.SendList) (readmodel.SendList, error) {
+func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PRRead, viewer outbox.Viewer, out readmodel.SendList, own review.GroupID) (readmodel.SendList, error) {
 	how := opening{together: true}
 	ask := func(context.Context) (outbox.Viewer, error) { return viewer, nil }
 
@@ -208,7 +213,7 @@ func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PR
 		if err != nil {
 			return err
 		}
-		l := &listing{p: p, tx: tx, c: c, m: m, v: v, read: read, out: &out}
+		l := &listing{p: p, tx: tx, c: c, m: m, v: v, read: read, out: &out, own: own}
 		if out.Respond != nil {
 			if err := l.respond(ctx); err != nil {
 				return err
@@ -234,14 +239,14 @@ func (p *Publish) listOn(ctx context.Context, id review.ChangeID, read review.PR
 		l.pick()
 		l.kept()
 		slices.SortStableFunc(out.Rows, func(a, b readmodel.SendRow) int { return sendRowOrder(a.Kind) - sendRowOrder(b.Kind) })
-		return l.group()
+		return l.group(ctx)
 	})
 	return out, err
 }
 
 // sendRowOrder is where the rows of kind k go (design-approve.md 4.1).
 func sendRowOrder(k readmodel.SendKind) int {
-	return slices.Index([]readmodel.SendKind{readmodel.SendRowPush, readmodel.SendRowPublish, readmodel.SendRowEdit, readmodel.SendRowReview,
+	return slices.Index([]readmodel.SendKind{readmodel.SendRowLink, readmodel.SendRowPush, readmodel.SendRowPublish, readmodel.SendRowEdit, readmodel.SendRowReview,
 		readmodel.SendRowLine, readmodel.SendRowReply, readmodel.SendRowComment, readmodel.SendRowResolve, readmodel.SendRowRequest,
 		readmodel.SendRowArtifact, readmodel.SendRowOther}, k)
 }
@@ -257,6 +262,11 @@ type listing struct {
 	out  *readmodel.SendList
 	// items are the things to have seen of the rows, by key (push-runs by its own name).
 	items map[string]review.SendItem
+	// own is the group the list is of ("": the newest the change waits in), and linked the
+	// screen of the link asked for in one, or linkErr why it does not open.
+	own     review.GroupID
+	linked  *readmodel.LinkPreview
+	linkErr error
 }
 
 func (l *listing) add(r readmodel.SendRow, it *review.SendItem) {
@@ -284,6 +294,7 @@ const (
 	keyResolve  = "resolve:"
 	keyRequest  = "request:"
 	keyArtifact = "artifact:"
+	keyLink     = "link"
 	keyOther    = "op:"
 )
 
@@ -814,25 +825,6 @@ func (l *listing) kept() {
 	}
 }
 
-// group is the group the change waits in, that ApproveAll is told of.
-func (l *listing) group() error {
-	live, err := l.tx.LiveGroupItemsFor(l.c.ID)
-	if err != nil {
-		return err
-	}
-	for _, it := range live {
-		gr, ok, err := l.tx.Group(it.GroupID)
-		if err != nil {
-			return err
-		}
-		if ok && !gr.Discarded() {
-			l.out.Group, l.out.GroupRev = string(gr.ID), gr.Rev
-			return nil
-		}
-	}
-	return nil
-}
-
 // sendProgress is how what the last y approved of change c stands, with anything older not
 // finished.
 func sendProgress(tx ReadTx, c review.Change, s opsState) (readmodel.SendProgress, error) {
@@ -1009,12 +1001,19 @@ func (p *Publish) StopSending(ctx context.Context, by actor.Actor, changeRef, op
 
 // sendCount counts what change v's has to send, from the store alone (design-entry.md 2 章):
 // a hint for the tabs. A record of the very content counts as seen whoever signed it.
-func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.SendCount, error) {
-	var out readmodel.SendCount
+func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.SendCounts, error) {
+	var out readmodel.SendCounts
 	c := v.change
 	making := !c.IsTheirs() && c.State == review.StateOpen
-	if c.State == review.StateClosed || making && s.linkAwaiting {
+	if c.State == review.StateClosed {
 		return out, nil
+	}
+	if making && s.linkAwaiting { // only the link, which the list has when it was asked for in a group
+		live, err := tx.LiveGroupItemsFor(c.ID)
+		if slices.ContainsFunc(live, func(it review.GroupItem) bool { return it.Kind == readmodel.ScreenLink }) {
+			out.Add(readmodel.SendRowLink, false)
+		}
+		return out, err
 	}
 	snap, ok, err := tx.PRSnapshot(c.ID)
 	if err != nil || !making && (!ok || snap.State != review.PROpen) {
@@ -1035,27 +1034,28 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 			out.Failed++
 		}
 	}
-	add := func(it review.SendItem, ok bool, err error) error {
-		if err != nil || !ok {
-			return err
+	add := func(k readmodel.SendKind) func(review.SendItem, bool, error) error {
+		return func(it review.SendItem, ok bool, err error) error {
+			if err != nil || !ok {
+				return err
+			}
+			rec, ok, err := tx.SendSeen(c.ID, it.Name())
+			if err != nil {
+				return err
+			}
+			out.Add(k, !ok || rec.Digest != review.SeenDigest(it))
+			return nil
 		}
-		out.Rows++
-		rec, ok, err := tx.SendSeen(c.ID, it.Name())
-		if err != nil {
-			return err
-		}
-		if !ok || rec.Digest != review.SeenDigest(it) {
-			out.Unseen++
-		}
-		return nil
 	}
 	if making {
-		out.Rows++ // the push
-		if err := add(review.SeenPublishItem(v.repo, c.BaseBranch, c.HeadBranch, c.Title, c.Body), true, nil); err != nil {
+		out.Add(readmodel.SendRowPush, false)
+		if err := add(readmodel.SendRowPublish)(review.SeenPublishItem(v.repo, c.BaseBranch, c.HeadBranch, c.Title, c.Body), true, nil); err != nil {
 			return out, err
 		}
 		names, _, err := proposals(tx, c.ID)
-		out.Rows += len(names)
+		for range names {
+			out.Add(readmodel.SendRowRequest, false)
+		}
 		return out, err
 	}
 	if c.IsTheirs() {
@@ -1071,9 +1071,9 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		head = fix.AcceptedOID
 	}
 	if head != snap.HeadOID {
-		out.Rows++
+		out.Add(readmodel.SendRowPush, false)
 	}
-	if err := add(editItemNow(tx, c)); err != nil {
+	if err := add(readmodel.SendRowEdit)(editItemNow(tx, c)); err != nil {
 		return out, err
 	}
 	for _, th := range v.threads {
@@ -1082,11 +1082,11 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		}
 		if r := v.replies[th.ID]; r != nil && !r.Memo {
 			it, ok := seenDraftItem(c, th, *r)
-			if err := add(it, ok, nil); err != nil {
+			if err := add(countedKind(c, th))(it, ok, nil); err != nil {
 				return out, err
 			}
 		} else if th.ResolveOnSend && th.State != review.ThreadResolved {
-			out.Rows++
+			out.Add(readmodel.SendRowResolve, false)
 		}
 	}
 	names, _, err := proposals(tx, c.ID)
@@ -1098,12 +1098,12 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		low := strings.ToLower(r.Login)
 		again := r.Insider && r.ID != "" && !strings.EqualFold(r.Login, snap.ViewerLogin) && (r.State == "CHANGES_REQUESTED" || r.State == "COMMENTED")
 		if asked[low] = r.Requested || again; again && !r.Requested {
-			out.Rows++
+			out.Add(readmodel.SendRowRequest, false)
 		}
 	}
 	for _, n := range names {
 		if n.Team || !asked[strings.ToLower(n.Name)] && !strings.EqualFold(n.Name, snap.ViewerLogin) {
-			out.Rows++
+			out.Add(readmodel.SendRowRequest, false)
 		}
 	}
 	if !artifacts {
@@ -1114,9 +1114,72 @@ func sendCount(tx ReadTx, v *changeView, s opsState, artifacts bool) (readmodel.
 		return out, err
 	}
 	for _, d := range ds {
-		if err := add(artifactItemNow(tx, c, d.Name)); err != nil {
+		if err := add(readmodel.SendRowArtifact)(artifactItemNow(tx, c, d.Name)); err != nil {
 			return out, err
 		}
 	}
 	return out, nil
+}
+
+// countedKind is the kind of the draft of thread th of change c.
+func countedKind(c review.Change, th review.Thread) readmodel.SendKind {
+	switch talk := th.IsGitHub() && th.GH.Subject == review.SubjectConversation; {
+	case talk && c.IsTheirs():
+		return readmodel.SendRowReview
+	case talk:
+		return readmodel.SendRowComment
+	case th.IsGitHub():
+		return readmodel.SendRowReply
+	}
+	return readmodel.SendRowLine
+}
+
+// SendCounts are sendCount of the changes ids by their id, for the dashboard: one that
+// cannot be counted is left out.
+func SendCounts(tx ReadTx, ids []string, artifacts bool) map[string]readmodel.SendCounts {
+	out := map[string]readmodel.SendCounts{}
+	for _, id := range ids {
+		cid, err := review.ParseChangeID(id)
+		if err != nil {
+			continue
+		}
+		if n, err := sendCounts(tx, cid, artifacts); err == nil {
+			out[id] = n
+		}
+	}
+	return out
+}
+
+// sendCounts is sendCount of change id, in the list's order, with whether it can be merged.
+func sendCounts(tx ReadTx, id review.ChangeID, artifacts bool) (readmodel.SendCounts, error) {
+	none := readmodel.SendCounts{}
+	c, err := tx.Change(id)
+	if err != nil {
+		return none, err
+	}
+	v, err := loadView(tx, c)
+	if err != nil {
+		return none, err
+	}
+	s, err := readOps(tx, c.ID)
+	if err != nil {
+		return none, err
+	}
+	n, err := sendCount(tx, v, s, artifacts)
+	if err != nil {
+		return none, err
+	}
+	slices.SortStableFunc(n.Kinds, func(a, b readmodel.SendKindCount) int { return sendRowOrder(a.Kind) - sendRowOrder(b.Kind) })
+	if c.IsTheirs() || canMergeChange(c) != nil {
+		return n, nil
+	}
+	snap, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
+		return none, err
+	}
+	if ok && snap.State == review.PROpen && snap.HeadOID == c.HeadOID {
+		why, _ := mergeReady(snap, c, s, nil)
+		n.Merge = len(why) == 0
+	}
+	return n, nil
 }

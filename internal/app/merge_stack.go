@@ -265,7 +265,7 @@ func (pl *mergePlan) buildStack(ctx context.Context, tx ReadTx, by actor.Actor) 
 		if c.Turn != review.TurnUser {
 			return nil, opsState{}, i18n.Errorf(tWhyAgentTurn)
 		}
-		if id != pl.id { // (queue looks at pl's own)
+		if id != pl.id && by != actor.UserTUI { // (queue looks at pl's own, and at all of them in the TUI)
 			if err := inGroup(ctx, tx, p.git, id, readmodel.ScreenMerge); err != nil {
 				return nil, opsState{}, err
 			}

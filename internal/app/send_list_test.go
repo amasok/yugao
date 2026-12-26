@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,6 +305,53 @@ func TestSendListAway(t *testing.T) {
 	f.hub.readErr = outbox.ErrOffline
 	if _, err := f.publish.SendList(ctx, pubUser, f.change); err == nil {
 		t.Error("the list opened with GitHub away and nothing left")
+	}
+}
+
+// countsOf are f's change's numbers for the dashboard.
+func (f *sendFix) countsOf(t *testing.T) readmodel.SendCounts {
+	t.Helper()
+	var out map[string]readmodel.SendCounts
+	if err := f.publish.store.View(context.Background(), func(tx ReadTx) error {
+		out = SendCounts(tx, []string{f.change, "chg_none", ""}, true)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n, ok := out[f.change]
+	if !ok || len(out) != 1 {
+		t.Fatalf("counts = %+v", out)
+	}
+	return n
+}
+
+// The dashboard's numbers are the tabs', by kind in the list's order, with whether there is
+// only the merge left; a change that is not there has none.
+func TestSendCountsByKind(t *testing.T) {
+	t.Parallel()
+	f, _, _ := allThree(t)
+	n := f.countsOf(t)
+	var kinds []readmodel.SendKind
+	rows, unseen := 0, 0
+	for _, k := range n.Kinds {
+		kinds = append(kinds, k.Kind)
+		rows, unseen = rows+k.N, unseen+k.Unseen
+	}
+	if want := []readmodel.SendKind{readmodel.SendRowPush, readmodel.SendRowEdit, readmodel.SendRowReply,
+		readmodel.SendRowRequest, readmodel.SendRowArtifact}; !slices.Equal(kinds, want) {
+		t.Errorf("kinds = %v, want %v", kinds, want)
+	}
+	if rows != n.Rows || unseen != n.Unseen || n.Unseen != 2 || n.OnlyMerge() {
+		t.Errorf("counts = %+v", n)
+	}
+	f = mergeable(t)
+	f.syncPR(t)
+	if n := f.countsOf(t); !n.Merge || !n.OnlyMerge() {
+		t.Errorf("only to merge: %+v", n)
+	}
+	f.propose(t, pubAgent, ptr("new title"), nil)
+	if n := f.countsOf(t); !n.Merge || n.OnlyMerge() || n.Rows != 1 {
+		t.Errorf("to merge, and a rewrite: %+v", n)
 	}
 }
 

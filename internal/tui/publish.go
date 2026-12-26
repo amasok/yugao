@@ -1069,7 +1069,7 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 			after: func(m *Model) { m.input = nil },
 			then: func(m *Model) tea.Cmd {
 				return m.askedFrom(at, func(m *Model) tea.Cmd {
-					if v := viewOf[*sendView](m); v != nil && v.change == id {
+					if v := viewOf[*sendView](m); v != nil && v.has(id) {
 						return v.drafted(m)
 					}
 					return m.prepare(again, keep, "")
@@ -1174,7 +1174,7 @@ func (m *Model) overviewOutbox(w int) []string {
 		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
 	case m.stuck() && layers:
 		out = append(out, stWarn.Render(cut(tOutboxStuckLayers.In(l), w)))
-	case m.stuck() && m.sendLeft() && !m.fromGroup:
+	case m.stuck() && m.sendLeft():
 		out = append(out, stWarn.Render(cut(tOutboxLeft.In(l), w)))
 	case m.stuck():
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
@@ -1217,24 +1217,6 @@ func (m *Model) sendLeft() bool {
 	return ov.ToSend.Held+ov.ToSend.Failed > 0 && !(m.stuck() && m.merging()) || m.stuck() && (m.responding() || m.editing())
 }
 
-// publishKey opens the confirmation of making the open change's pull request (P).
-func (m *Model) publishKey() tea.Cmd {
-	switch {
-	case m.ov == nil:
-		return nil
-	case m.linkProposed():
-		m.setStatus(tPubLinkWait.In(m.lang))
-		return nil
-	case m.ov.Turn != "agent":
-		return m.prepare(m.stuck(), nil, "")
-	case m.unfinishedOutbox() && !m.stuck():
-		m.setStatus(tSendingWait.In(m.lang))
-		return nil
-	}
-	return m.askTakeBack(tTakeBackPublish, tTakeBackPublishNoTime, app.ErrAgentTurnPublish,
-		func(m *Model) tea.Cmd { return m.prepare(m.stuck(), nil, "") })
-}
-
 // publishOverviewKey handles the overview's keys of making the pull request: P, r, x, o.
 func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 	ov, l := m.ov, m.lang
@@ -1250,38 +1232,8 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tPubNotOpen.In(l))
 			return nil, true
 		}
-		if !m.fromGroup {
-			return m.openBefore(sendPublishKey), true
-		}
-		// A head that has a pull request is linked to it, or said to have one, first
-		// (auto_link.go).
-		return m.autoFirst((*Model).publishKey), true
-	case "S":
-		if !m.fromGroup {
-			return m.sendKey(s, "")
-		}
-		if m.opt.Publish == nil || ov.State != "published" {
-			return nil, false
-		}
-		if n, _ := m.artifactsStuck(); m.unfinishedOutbox() && !m.stuck() || n > 0 {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
-		}
-		if ov.Turn == "agent" {
-			if m.prClosed() {
-				m.setErr(app.ErrPRNotOpen)
-				return nil, true
-			}
-			if m.stuckFor(true) {
-				// The screen would be refused after the turn was taken back.
-				m.setErr(app.ErrEditUnfinished)
-				return nil, true
-			}
-			return m.askTakeBack(tTakeBackSend, tTakeBackSendNoTime, app.ErrAgentTurnRespond,
-				func(m *Model) tea.Cmd { return m.prepareRespond(m.stuckFor(false), "") }), true
-		}
-		return m.prepareRespond(m.stuckFor(false), ""), true
-	case "M":
+		return m.openBefore(sendPublishKey), true
+	case "S", "M":
 		return m.sendKey(s, "")
 	case "E":
 		// The rewrite of the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
@@ -1293,17 +1245,10 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tPubEditOnly.In(l))
 			return nil, true
 		}
-		if !m.fromGroup {
-			if ov.PREdit == nil && !m.sendLeft() && !m.unfinishedOutbox() {
-				return m.firstPREdit(), true
-			}
-			return m.askToSend(sendEditKey, ""), true // (whoever's turn it is)
+		if ov.PREdit == nil && !m.sendLeft() && !m.unfinishedOutbox() {
+			return m.firstPREdit(), true
 		}
-		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus(tSendingWait.In(l))
-			return nil, true
-		}
-		return m.prepareEdit(""), true
+		return m.askToSend(sendEditKey, ""), true // (whoever's turn it is)
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true

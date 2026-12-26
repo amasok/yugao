@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/i18n"
-	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The title and body's screen opened from the confirmation screens that send them (P's
@@ -18,15 +17,10 @@ var (
 	tBodyNoteOpen = i18n.New("%s (c で開く)", "%s (c opens it)")
 	tBodySendAsk  = i18n.NewN("題・本文に未解決のスレッドが %d 件あります。このまま送りますか? (y/N)",
 		"%d thread on the title or body is not resolved. Send anyway? (y/N)", "%d threads on the title or body are not resolved. Send anyway? (y/N)")
-	tBodyReading  = i18n.New("読み直しています。新しい内容が出てから、もう一度押してください", "reading again; press it again once the new content shows")
-	tGroupSumBody = i18n.New("題・本文に未解決 %d", "%d unresolved on the title and body")
+	tBodyReading = i18n.New("読み直しています。新しい内容が出てから、もう一度押してください", "reading again; press it again once the new content shows")
 	// tBodySendShort: where tBodySendAsk would be cut before its (y/N).
-	tBodySendShort  = i18n.NewN("未解決のスレッドが %d 件。送りますか? (y/N)", "%d unresolved thread. Send anyway? (y/N)", "%d unresolved threads. Send anyway? (y/N)")
-	tGroupLostTyped = i18n.New("a で足したレビュアーは引き継げません。enter でこの件を開いて、もう一度足してください",
-		"the reviewer added with a cannot be carried over: open the item with enter and add it again")
+	tBodySendShort = i18n.NewN("未解決のスレッドが %d 件。送りますか? (y/N)", "%d unresolved thread. Send anyway? (y/N)", "%d unresolved threads. Send anyway? (y/N)")
 )
-
-var errGroupLostTyped = i18n.Errorf(tGroupLostTyped)
 
 // rereadCmd reads the confirmation screen on show again once it is back from the title and
 // body's screen (after every message: that one closes in many ways). It waits for the writes
@@ -101,32 +95,4 @@ func (m *Model) noteStatus(note string) {
 		return
 	}
 	m.setErr(errors.New(note))
-}
-
-// bodyGist is what groupGist puts before the titles for the n threads about the title and
-// the body not resolved: after them the end of the line could cut it.
-func bodyGist(l i18n.Lang, n int) string {
-	if n == 0 {
-		return ""
-	}
-	return tGroupSumBody.F(l, n) + tSep.In(l)
-}
-
-// pickAgain is what the group's screen keeps of an item's confirmation screen closed while
-// it was read again: what it showed is not what is there now, so the item's is made again
-// with the user's choices on it (keep; nil without any).
-type pickAgain struct{ keep *pubKeep }
-
-// on is pv, an item's screen just made, with the choices.
-func (p pickAgain) on(pv readmodel.Screen) (readmodel.Screen, error) {
-	pub, ok := pv.(readmodel.PublishPreview)
-	if !ok || p.keep == nil {
-		return pv, nil
-	}
-	ps := &pubView{pv: pub, draft: pub.Draft, taskOff: pub.TaskOff}
-	p.keep.put(ps)
-	if ps.lostTyped(p.keep.typed) {
-		return nil, errGroupLostTyped
-	}
-	return ps.chosenPreview(), nil
 }

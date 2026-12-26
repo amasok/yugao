@@ -15,13 +15,13 @@ import (
 
 // The marks of the reviews of other people's pull requests on the dashboard
 // (openspec/changes/archive/2026-12-23-approval-marks): the kind an agent proposed, how many drafts wait to be
-// accepted and are ready, and an old proposal, on the second line of section 4's rows and of
-// the groups' items, and the kind on section 1's; the words proposal: and is:reviewed that
+// accepted and are ready, and an old proposal, on the second line of section 4's rows, and
+// the kind on section 1's; the words proposal: and is:reviewed that
 // narrow by them. The marks only show: the kind sent is what the user approves on the confirmation
 // screen.
 
 var (
-	tDashMarksLegend = i18n.New("案: agent が置いた種類の案。送る種類は S の確認で確かめます",
+	tDashMarksLegend = i18n.New("案: agent が置いた種類の案。送る種類は、送るものの画面で確かめます",
 		"proposed: the kind an agent put; check the kind to send on S")
 	tDashMarksOnly = i18n.New("proposal: と is:reviewed は 1 レビュー待ちと 4 承認待ちで使えます",
 		"proposal: and is:reviewed work in sections 1 and 4 only")
@@ -47,13 +47,10 @@ func marksSection(s readmodel.DashSection) bool {
 func (f dashFilter) byMarks() bool { return len(f.proposals) > 0 || f.has(dashReviewed) }
 
 // marksMatch reports whether row r passes f's proposal: and is:reviewed (design.md 3 章): a
-// review whose marks were read, or a group with an item that is one.
+// review whose marks were read.
 func marksMatch(f dashFilter, r readmodel.DashRow) bool {
 	if !f.byMarks() {
 		return true
-	}
-	if r.Kind == readmodel.DashGroup {
-		return slices.ContainsFunc(r.GroupItems, func(it readmodel.DashRow) bool { return marksMatch(f, it) })
 	}
 	m := r.Review
 	if m == nil || (f.has(dashReviewed) && !m.Reviewed()) {
@@ -83,12 +80,13 @@ func proposedMark(l i18n.Lang, m *readmodel.ReviewMark, plain lipgloss.Style) st
 }
 
 // reviewMarksLine is the second line of a review waiting for approval, on w cells after
-// indent (design.md 2.4): with no room, how many are ready goes first, then how many wait;
-// the kind and an old proposal's mark stay. How long ago the kind was proposed goes right
-// after it and how long ago a draft was last changed after the counts, both dim, as of now
-// (openspec/changes/archive/2026-12-25-approval-times design.md 4.2); they go before the counts do, the
-// drafts' first.
-func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w int, now time.Time) string {
+// indent (design.md 2.4): what there is to send (sends), whose pull request it is (whose),
+// then the marks. With no room, how many are ready goes first, then how many wait, whose it
+// is and what there is to send; the kind and an old proposal's mark stay. How long ago the
+// kind was proposed goes right after it and how long ago a draft was last changed after the
+// counts, both dim, as of now (openspec/changes/archive/2026-12-25-approval-times design.md
+// 4.2); they go before the counts do, the drafts' first.
+func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, sends, whose, indent string, w int, now time.Time) string {
 	l := c.lang
 	waiting := readmodel.TextToAccept.F(l, m.Waiting)
 	if m.Waiting > 0 {
@@ -101,6 +99,8 @@ func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w i
 		lastProposedAt
 		lastReady
 		lastWaiting
+		lastWhose
+		lastSends
 		lastTry
 	)
 	var proposedAt, draftsAt string
@@ -111,9 +111,17 @@ func (c *CrossModel) reviewMarksLine(m *readmodel.ReviewMark, indent string, w i
 		draftsAt = stDim.Render(readmodel.TextDraftsAt.F(l, a))
 	}
 	for tried := 0; ; tried++ {
-		parts := []string{kind}
+		var parts []string
+		if tried <= lastSends && sends != "" {
+			parts = append(parts, sends)
+		}
+		if tried <= lastWhose && whose != "" {
+			parts = append(parts, whose)
+		}
 		if tried <= lastProposedAt {
-			parts[0] += proposedAt
+			parts = append(parts, kind+proposedAt)
+		} else {
+			parts = append(parts, kind)
 		}
 		if tried <= lastWaiting {
 			parts = append(parts, waiting)

@@ -75,6 +75,10 @@ func (p *fakePutter) SendList(ctx context.Context, by actor.Actor, id string) (r
 	return p.fakeSend.SendList(ctx, by, id)
 }
 
+func (p *fakePutter) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(p.SendList(ctx, by, id))
+}
+
 func (p *fakePutter) RetryArtifact(_ context.Context, by actor.Actor, _, name string) error {
 	p.hand.calls = append(p.hand.calls, fmt.Sprintf("retry %s %s", by, name))
 	return p.hand.err
@@ -432,36 +436,14 @@ func TestDashApprovalsArtifacts(t *testing.T) {
 		row(6, readmodel.MarkAgent, readmodel.CrossArtifacts{}))})
 	rpress(c, "d", "4", "p")
 	s := crossScreen(c)
-	for _, want := range []string{"4 承認待ち 4", "#1 T1 ・ artifact の案 2", "#2 T2 ・ ✗ artifact 失敗", "#3 T3 ・ ⏸ artifact 保留", "#5 T5 ・ ● あなたの番 ・ ⏸ artifact 保留"} {
+	for _, want := range []string{"4 承認待ち 4", "#1  T1", "#2  T2", "#3  T3", "#5  T5"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
 	}
 	for _, r := range c.dashRows() {
-		if got, want := artifactsOnly(r), r.Number != 5; got != want {
-			t.Errorf("#%d: for its artifacts alone %v", r.Number, got)
-		}
-	}
-}
-
-// What opens a change by its id only goes to the artifacts' list when they are all that
-// waits.
-func TestArtifactsDue(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		edit func(c *fakeChange)
-		want bool
-	}{
-		"a proposal":           {func(*fakeChange) {}, true},
-		"none":                 {func(c *fakeChange) { c.arts.Drafts = nil; c.countArts() }, false},
-		"commits to push":      {func(c *fakeChange) { c.ov.HeadOID = "f" + artHead[1:] }, false},
-		"another held":         {func(c *fakeChange) { c.ov.Outbox = []readmodel.PublishOp{{State: "held", Approval: "respond_pr"}} }, false},
-		"another person's one": {func(c *fakeChange) { c.ov.Role = "theirs" }, false},
-	} {
-		m, c, _ := putFixture(t, 120, 30, i18n.Ja)
-		settleWrite(m, c, func(c *fakeChange) { c.ov.HeadOID = artHead; tc.edit(c) })
-		if got := m.artifactsDue(); got != tc.want {
-			t.Errorf("%s: %v", name, got)
+		if !approvalRow(r) || !c.dashCanSend(r) {
+			t.Errorf("#%d: %s has no list of what to send", r.Number, r.ID())
 		}
 	}
 }

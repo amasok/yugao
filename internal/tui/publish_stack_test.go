@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -404,13 +403,4 @@ func TestPublishLayersOverview(t *testing.T) {
 	hasNoneOf(t, s, "承認し直す")
 	m.ov.State, m.ov.PRNumber = "open", 0
 	hasAllOf(t, strings.Join(m.overviewOutbox(100), "\n"), "P 承認し直す")
-}
-
-// In a group it is not made: each layer is to be looked at.
-func TestPublishLayersInNoGroup(t *testing.T) {
-	t.Parallel()
-	m, _ := viewModel(t, func(o *Options) { o.Publish = &layersRec{} })
-	if _, err := m.prepareItem(context.Background(), readmodel.ScreenPublish, m.ov.ID); !errors.Is(err, app.ErrLayersAlone) {
-		t.Errorf("err = %v", err)
-	}
 }

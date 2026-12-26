@@ -329,7 +329,7 @@ type registryPeeker struct {
 }
 
 func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
-	r, _, err := a.peek(ctx, key, peekOpt{reviews: a.reviews})
+	r, _, err := a.peek(ctx, key, peekOpt{reviews: a.reviews, noArtifacts: a.noArtifacts})
 	if a.noArtifacts {
 		for i := range r.Rows {
 			r.Rows[i].Artifacts = readmodel.CrossArtifacts{}
@@ -471,9 +471,14 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 type peekOpt struct {
 	heads []string // peekStoreHeads'
 	// reviews: the marks of the reviews of other people's open changes (CrossRepo.Reviews,
-	// openspec/changes/archive/2026-12-23-approval-marks design.md 7.1).
-	reviews bool
+	// openspec/changes/archive/2026-12-23-approval-marks design.md 7.1), and what the
+	// changes waiting for approval have to send (CrossRepo.ToSend), the artifacts left out
+	// with noArtifacts.
+	reviews, noArtifacts bool
 }
+
+// maxCounted bounds the changes of a store whose things to send are counted.
+const maxCounted = 200
 
 // peekStoreWith is peekStore with what opt asks for.
 func peekStoreWith(ctx context.Context, out readmodel.CrossRepo, common repopath.Common, opt peekOpt) (readmodel.CrossRepo, map[string]bool, error) {
@@ -533,6 +538,13 @@ func peekStoreWith(ctx context.Context, out readmodel.CrossRepo, common repopath
 			out.ReviewsMore = cands.More > 0
 		}
 		out.ReviewsFailed = reviews && err != nil
+	}
+	if ids := out.Approvals(); opt.reviews && len(ids) > 0 {
+		// (a hint: what cannot be counted is shown without its numbers)
+		_ = ro.View(ctx, func(t *store.ReadTx) error {
+			out.ToSend = app.SendCounts(t, ids[:min(len(ids), maxCounted)], !opt.noArtifacts)
+			return nil
+		})
 	}
 	for _, c := range sum.Closed {
 		row := readmodel.CrossRowOf(out.Name, c)

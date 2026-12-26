@@ -597,25 +597,3 @@ func TestSuggestedSendWithProposal(t *testing.T) {
 		t.Errorf("asked %v, approved %d (%q)", m.confirm != nil, len(p.got), m.status)
 	}
 }
-
-// The first y of a group tells which of its items send a suggested draft, and the second is
-// refused where that does not fit.
-func TestSuggestedGroup(t *testing.T) {
-	t.Parallel()
-	out := sugPV()
-	out.Lines[1].Selected = false
-	m, g := groupOf(t, 120, 50, sugPV(), out, sugPV())
-	wdHas(t, "the group", ansi.Strip(strings.Join(g.lines(m, 120, 45), "\n")), []string{"⚠ 取り下げの提案がある案も送る件: [1] [3]"}, nil)
-	m, g = groupOf(t, 120, 50, out)
-	wdHas(t, "left out", ansi.Strip(strings.Join(g.lines(m, 120, 45), "\n")), nil, []string{"取り下げの提案"})
-	for size, sent := range map[[2]int]bool{{100, 50}: true, {80, 6}: false} {
-		m, _, pub, clk := groupModel(t, "")
-		g := m.top().(*groupView)
-		g.prepared = []groupPrepared{{n: 1, pv: sugPV(), gist: groupGist(m.lang, 1, sugPV())}}
-		m.width, m.height = size[0], size[1]
-		clk.add(groupWaitY)
-		if yes(m); (len(pub.approved) == 1) != sent {
-			t.Errorf("%v: approved %d (%q)", size, len(pub.approved), m.status)
-		}
-	}
-}

@@ -47,7 +47,7 @@ func openPublish(r *run) {
 	r.waitFor("feat/x → main")
 	r.key("enter")
 	r.waitFor("P PR を出す")
-	r.groupKey("P")
+	r.pubScreen()
 	r.waitFor("レビューを頼む (")
 }
 

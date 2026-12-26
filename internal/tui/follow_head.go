@@ -103,8 +103,7 @@ func (m *Model) gotHeads(asked []string, got []app.HeadFollowed) {
 // another change or a screen of its own by now: F names them).
 func (m *Model) openHalf(got []app.HeadFollowed) {
 	for _, x := range got {
-		if x.Half == nil || x.ChangeID != m.changeID || m.opt.FastForward == nil || m.stopped(stopsOutside) || m.approvalOpen(true) ||
-			m.restackOpen() || m.lateScr != nil {
+		if x.Half == nil || x.ChangeID != m.changeID || m.opt.FastForward == nil || m.stopped(stopsOutside) || m.restackOpen() || m.lateScr != nil {
 			continue
 		}
 		m.pushView(&ffView{pv: *x.Half})

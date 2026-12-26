@@ -8,7 +8,7 @@ import (
 )
 
 // The screen link_pr (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章), on the fakes:
-// the overview's line of an agent's proposal, P closed while it waits, L opening the
+// the overview's line of an agent's proposal, P sending nothing while it waits, L opening the
 // screen on GitHub's reading, y linking, d discarding, and the screen that does not open.
 
 // proposedOnScreen is an open change with an agent's proposal of linking it to PR #42, its
@@ -32,7 +32,8 @@ func TestLinkProposalClosesP(t *testing.T) {
 	t.Parallel()
 	r, _, _, _ := proposedOnScreen(t)
 	r.key("P")
-	r.waitFor("取り込みの承認待ちです。B で確かめてください")
+	r.waitFor("送るもの ─")
+	r.waitFor("取り込みの承認待ちです。TUI の B か")
 }
 
 func TestLinkApproveOnScreen(t *testing.T) {

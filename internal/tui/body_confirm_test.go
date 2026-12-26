@@ -58,6 +58,10 @@ func (p *sendRec) SendList(_ context.Context, by actor.Actor, id string) (readmo
 	return readmodel.SendList{ChangeID: id, Repo: pv.Repo, Number: pv.Number, Edit: &pv, Rows: []readmodel.SendRow{row}}, p.err
 }
 
+func (p *sendRec) SendTogether(ctx context.Context, by actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	return alone(p.SendList(ctx, by, id))
+}
+
 func (p *sendRec) ApproveEdit(_ context.Context, _ actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error) {
 	p.wrote = append(p.wrote, pv)
 	return nil, nil
@@ -200,9 +204,6 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 		if !onTop[*pubView](m) || m.input != nil || m.confirm != nil || len(rec.sent) != 0 {
 			t.Fatalf("%s was taken while the screen is read again (on %T)", k, m.top())
 		}
-	}
-	if c, ok := pubOf(m).chosen(); !ok || c.screen != nil || c.again.keep == nil {
-		t.Error("a group would take the screen that is read again")
 	}
 	hand(m, got)
 	out := screenOf(m)
@@ -372,23 +373,6 @@ func TestBodyConfirmAcceptSendsNothing(t *testing.T) {
 	hand(m, pressing(m, "esc"))
 	if rec.reads == 0 || !onTop[*editView](m) || editOf(m).rereading() || len(rec.wrote) != 0 {
 		t.Errorf("back: %d readings, on %T, sent %v", rec.reads, m.top(), rec.wrote)
-	}
-}
-
-// What the group's line before the last y tells has the count.
-func TestBodyConfirmGroupGist(t *testing.T) {
-	t.Parallel()
-	m, rec := pubConfirm(t, 100, 40, 2)
-	e, _ := editConfirm(t, 100, 40, 2)
-	ev := editOf(e).pv
-	for pre, pv := range map[string]readmodel.Screen{"[1] 題・本文に未解決 2 ・ PR「": rec.pub, "[1] #13 題・本文に未解決 2 ・ 「": ev} {
-		if got := groupGist(m.lang, 1, pv); !strings.HasPrefix(got, pre) {
-			t.Errorf("%q, want %q first", got, pre)
-		}
-	}
-	ev.BodyThreads = 0
-	if got := groupGist(m.lang, 1, ev); strings.Contains(got, "未解決") {
-		t.Errorf("without one: %q", got)
 	}
 }
 

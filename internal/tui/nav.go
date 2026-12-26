@@ -134,7 +134,7 @@ func (m *Model) here() (navPlace, bool) {
 		case *sendAllView:
 			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
 		case *sendView: // (or its contents, over it)
-			return navPlace{kind: navSend, change: v.change}, true
+			return navPlace{kind: navSend, change: m.changeID}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -325,7 +325,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
 		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
 		// them (sendAllView.carry). So does the list of what to send (send.go).
-		if v := m.toSendKept; v != nil && v.change == p.change {
+		if v := m.toSendKept; v != nil && v.has(p.change) {
 			cmds = append(cmds, v.restored(m))
 		} else if ss := m.sendKept; ss != nil && ss.changeID() == p.change {
 			ss.sel, ss.toff = p.cursor, p.scroll

@@ -268,7 +268,8 @@ func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	if s.remote {
 		band = c.remoteBand(s)
 	}
-	cmd := c.dashSendFrom(c.ownRow(r), band)
+	r.Section = readmodel.DashApprovals // (refused, it says why)
+	cmd := c.dashSendFrom(r, band)
 	if cmd == nil && s.remote && c.status != "" {
 		c.status = c.remotePrefix(s, c.status)
 	}
@@ -291,20 +292,17 @@ func (c *CrossModel) ownRow(r readmodel.DashRow) readmodel.DashRow {
 }
 
 // approvalsCursor puts section 4's cursor on a row of r's change: where it is when it is on
-// one, else the change's approval, its item of a group, or another row of it, the first
-// shown. With none shown it stays.
+// one, else the change's approval, or another row of it, the first shown. With none shown it
+// stays.
 func (c *CrossModel) approvalsCursor(r readmodel.DashRow) {
 	d := c.dash
 	rows := c.dashRows()
 	of := func(x readmodel.DashRow) bool { return x.Imported() && x.Key == r.Key && x.ChangeID == r.ChangeID }
 	rank := func(x readmodel.DashRow) int {
-		switch x.Kind {
-		case readmodel.DashApproval, readmodel.DashTheirs:
+		if approvalRow(x) {
 			return 0
-		case readmodel.DashGroupItem:
-			return 1
 		}
-		return 2
+		return 1
 	}
 	if len(rows) == 0 || of(rows[d.cursor(rows)]) {
 		return

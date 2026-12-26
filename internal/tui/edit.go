@@ -419,7 +419,7 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 			then: func(m *Model) tea.Cmd {
 				return m.askedFrom(at, func(m *Model) tea.Cmd {
 					if viewOf[*editView](m) != nil {
-						return m.prepareEdit("") // (of an agent's group)
+						return m.prepareEdit("")
 					}
 					return m.askToSend(sendEditKey, "")
 				})

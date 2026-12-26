@@ -171,7 +171,7 @@ var (
 	tGroupDupChange  = i18n.New("同じ変更が 2 回あります (1 つの組には 1 つの変更から 1 件)", "a change is given twice (a group holds one item of a change)")
 	tBadGroupLabel   = i18n.New("group の形が違います (英数字と . _ - の 64 字まで)", "the group is not of its form (up to 64 of letters, digits, . _ -)")
 	tBadGroupKind    = i18n.New("件の種類は publish_pr・respond_pr・merge_pr・review_pr・edit_pr・link_pr のどれかです", "an item's kind is one of publish_pr, respond_pr, merge_pr, review_pr, edit_pr and link_pr")
-	tInGroup         = i18n.New("この画面は組で承認を待っています。組の画面で承認してください", "this screen awaits approval in a group; approve it on the group's screen")
+	tInGroup         = i18n.New("まとめて頼まれたものの中で承認を待っています。TUI の「送るもの」(S) か、web の組の画面で承認してください", "it awaits approval in a group; approve it in the TUI's list of what to send (S), or on the group's screen in the browser")
 	tInGroupAt       = i18n.New("%w (組 %s)", "%w (group %s)")
 	tGroupChanged    = i18n.New("組が画面を作ったときと変わりました。読み直してください", "the group changed since its screen was made; read it again")
 	tGroupApproved   = i18n.New("承認した件です (外せず、組にも入れられません)", "the item was approved: it cannot be excluded nor put in a group")

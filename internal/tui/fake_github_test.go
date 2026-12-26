@@ -422,6 +422,21 @@ type fakePublish struct {
 	h *fakeHub
 }
 
+// SendTogether is the list of a change whose link waits for the user's approval, which is
+// all the hub has of it: nothing but why.
+func (p *fakePublish) SendTogether(_ context.Context, _ actor.Actor, id, _ string) (readmodel.SendTogether, error) {
+	p.h.q.mu.Lock()
+	defer p.h.q.mu.Unlock()
+	c, err := p.h.q.find(id)
+	if err != nil {
+		return readmodel.SendTogether{}, err
+	}
+	if c.ov.LinkProposal == nil {
+		return readmodel.SendTogether{}, errors.New("not on the hub")
+	}
+	return alone(readmodel.SendList{ChangeID: id, Repo: fakeRepo, Head: "feat/x", Base: "main", Why: review.ErrLinkAwaiting}, nil)
+}
+
 // The reasons and the words of the merge screen (app's text_send.go), as Japanese reads
 // them: TestFakeGitHubMatchesWire compares them with wire's.
 const (

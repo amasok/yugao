@@ -158,7 +158,8 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 	var in *nameInput
 	snd, ps := m.sendShown(msg.id), m.pubPart(msg.id)
 	list := m.toSendView()
-	if list != nil && (list.change != msg.id || list.add == nil || !msg.send) {
+	if list != nil && (list.change != msg.id || // (its cursor stays while the name is typed)
+		list.add == nil || !msg.send) {
 		list = nil
 	}
 	switch {
