@@ -1040,6 +1040,13 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
+		if v, ok := m.top().(*askView); ok && v.written() {
+			if m.confirm != nil {
+				return m.confirmKey(s) // (no, as on the input)
+			}
+			m.ask(tInputAskQuit.In(m.lang), func() tea.Cmd { return tea.Quit })
+			return nil
+		}
 		return tea.Quit
 	}
 	if m.stopped(stopsScreen) {

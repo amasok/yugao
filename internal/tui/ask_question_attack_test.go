@@ -1,8 +1,12 @@
 package tui
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -53,21 +57,75 @@ func TestAtSaysOnce(t *testing.T) {
 	}
 }
 
-// esc while the question is on its way: its answer closes nothing else.
-func TestAtLeftWhileSending(t *testing.T) {
+// While the question is on its way no key is taken: one refused leaves what was written,
+// one said closes the window alone.
+func TestAtKeysWhileSending(t *testing.T) {
 	t.Parallel()
 	m, rec := theirsDiff(i18n.Ja, 100, false)
 	onLine(t, m, "three")
+	depth := len(m.stack)
 	v := askWindow(t, m)
 	v.ta.SetValue("なぜ?")
 	cmd := keyCmd(m, "ctrl+s")
 	keyCmd(m, "esc")
-	depth := len(m.stack)
+	keyCmd(m, "x")
+	if !windowOpen(m) || m.confirm != nil || v.ta.Value() != "なぜ?" {
+		t.Fatalf("top %T, asked %v, text %q", m.top(), m.confirm != nil, v.ta.Value())
+	}
+	m.update(askSaidMsg{v: v, err: errors.New("refused")})
+	if !windowOpen(m) || v.ta.Value() != "なぜ?" || v.busy {
+		t.Fatalf("refused: top %T, text %q, busy %v", m.top(), v.ta.Value(), v.busy)
+	}
+	v.busy = true
 	for _, msg := range msgsOf(cmd) {
 		m.update(msg)
 	}
 	if len(rec.started) != 1 || len(m.stack) != depth || windowOpen(m) {
 		t.Errorf("started %+v, depth %d want %d, top %T", rec.started, len(m.stack), depth, m.top())
+	}
+}
+
+// What was written is not dropped without a question, by esc, by q and by ctrl+c.
+func TestAtLeavingAsksFirst(t *testing.T) {
+	t.Parallel()
+	quits := func(cmd tea.Cmd) bool {
+		return slices.ContainsFunc(msgsOf(cmd), func(msg tea.Msg) bool { _, ok := msg.(tea.QuitMsg); return ok })
+	}
+	for _, key := range []string{"esc", "q", "ctrl+c"} {
+		m, _ := theirsDiff(i18n.Ja, 100, false)
+		onLine(t, m, "three")
+		v := askWindow(t, m)
+		v.ta.SetValue("なぜ?")
+		if key == "q" {
+			keyCmd(m, "tab") // (a letter in the text)
+		}
+		if cmd := keyCmd(m, key); quits(cmd) || m.confirm == nil || !windowOpen(m) || !strings.Contains(screenOf(m), "書きかけを捨て") {
+			t.Fatalf("%s: not asked:\n%s", key, screenOf(m))
+		}
+		keyCmd(m, "n")
+		if m.confirm != nil || !windowOpen(m) || v.ta.Value() != "なぜ?" {
+			t.Fatalf("%s, n: top %T, text %q", key, m.top(), v.ta.Value())
+		}
+		keyCmd(m, key)
+		cmd := keyCmd(m, "y")
+		if key == "ctrl+c" {
+			if !quits(cmd) {
+				t.Error("ctrl+c, y: it goes on")
+			}
+		} else if windowOpen(m) {
+			t.Errorf("%s, y: still open", key)
+		}
+		// Nothing written: at once.
+		m, _ = theirsDiff(i18n.Ja, 100, false)
+		onLine(t, m, "three")
+		askWindow(t, m)
+		if key == "q" {
+			keyCmd(m, "tab")
+		}
+		cmd = keyCmd(m, key)
+		if m.confirm != nil || key == "ctrl+c" && !quits(cmd) || key != "ctrl+c" && windowOpen(m) {
+			t.Errorf("%s with nothing written: top %T, asked %v", key, m.top(), m.confirm != nil)
+		}
 	}
 }
 

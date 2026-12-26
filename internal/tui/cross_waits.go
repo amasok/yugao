@@ -62,6 +62,28 @@ type screenPlace struct {
 	prev   navPlace // where the preview is ("" file: none)
 	pane   bool     // the conversation is beside the diff
 	seen   struct{ change, oid string }
+	// send is what to send left for its line on the diff, which S, H and esc there go back
+	// to (nil: none).
+	send *sendView
+}
+
+// unreadCopy is the screen v left for the diff to be opened again on another reading: where
+// it was, with nothing read. What was put in and taken out is in SendPicks.
+func (v *sendView) unreadCopy() *sendView {
+	c := &sendView{root: v.root, gid: v.gid, sel: v.sel, at: v.at, memos: v.memos,
+		from: v.from, hasFrom: v.hasFrom, jumped: v.jumped, home: v.home}
+	c.unread = true // (y waits for the reading)
+	for _, p := range v.parts {
+		q := &sendPart{change: p.change}
+		c.parts = append(c.parts, q)
+		if p == v.sendPart {
+			c.sendPart = q
+		}
+	}
+	if v.over != nil {
+		c.over = leftView(v.over)
+	}
+	return c
 }
 
 // place is the screens on show, to be put back by putBack.
@@ -80,10 +102,17 @@ func (m *Model) place() *screenPlace {
 	}
 	if d := m.dview; d != nil {
 		p.want = d.place(m)
-		p.want.onTree, p.want.treeCur = d.treeFocus, d.treeCur
+		if d.want == nil { // (else it is not read yet: want has them)
+			p.want.onTree, p.want.treeCur = d.treeFocus, d.treeCur
+		}
 		// The range, w and what was opened and folded stay; what was read is read again.
 		rng := rangeState{mode: d.rng.mode, thread: d.rng.thread, back: d.rng.back}
-		p.diff = &diffView{diffState: diffState{rowList: rowList{anchor: -1}, tree: d.tree, open: d.open, folds: d.folds}, rng: rng, space: spaceState{on: d.space.on, open: d.space.open, gen: d.space.gen}}
+		p.diff = &diffView{fromSend: d.fromSend, diffState: diffState{rowList: rowList{anchor: -1}, tree: d.tree, open: d.open, folds: d.folds}, rng: rng, space: spaceState{on: d.space.on, open: d.space.open, gen: d.space.gen}}
+	}
+	if v := m.toSendKept; v != nil {
+		p.send = v.unreadCopy()
+	} else if p.diff != nil {
+		p.diff.fromSend = nil // (nothing to go back to)
 	}
 	if o := m.oview; o != nil {
 		p.ov = overviewView{off: o.off, sel: o.sel, selOn: o.selOn, side: o.side}
@@ -133,7 +162,7 @@ func leftView(v view) view {
 // each screen finds its row once it is (as after H, nav.go).
 func (m *Model) putBack(p *screenPlace) tea.Cmd {
 	m.stack = m.stack[:1]
-	m.changeID, m.ov = "", nil
+	m.changeID, m.ov, m.toSendKept = "", nil, p.send
 	var cmds []tea.Cmd
 	if p.change != "" {
 		cmds = append(cmds, m.enter(p.change))

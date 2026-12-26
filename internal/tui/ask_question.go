@@ -36,6 +36,7 @@ var (
 	tAskAbout        = i18n.New("聞くこと", "the question")
 	tAskNothingSent  = i18n.New("GitHub には送りません。", "Nothing is sent to GitHub.")
 	tAskQuestionKeys = i18n.New("%s 聞く  tab 何を頼むかを変える  esc やめる", "%s ask  tab change what to ask  esc cancel")
+	tListAskOpen     = i18n.New("変更を開いてから (enter)、@ で頼みます", "open the change first (enter), then ask with @")
 	tAskThreadGone   = i18n.New("対象のスレッドがなくなったので、送っていません (文は残しています)", "not sent: the thread is gone (what you wrote is kept)")
 	tAskLineMoved    = i18n.New("差分が変わって行が動いたかもしれないので、送っていません (文は残しています)", "not sent: the diff changed and the line may have moved (what you wrote is kept)")
 )

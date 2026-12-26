@@ -13,9 +13,9 @@ var (
 	tHelpTitle = i18n.New("yugao ─ キー", "yugao ─ keys")
 
 	tListHelp = i18n.New(" 一覧       enter 開く  / 絞り込み (入力中も ↑/↓ で動く)  r PR を取り込む  N 既にある PR から始める  O ほかの人の PR\n"+
-		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
+		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)  @ 変更を開いてから頼む (案内だけ)",
 		" List       enter open  / filter (↑/↓ move while typing)  r take in a PR  N start from an existing PR  O others' PRs\n"+
-			"            W web approval keys (passkeys for yugao web)")
+			"            W web approval keys (passkeys for yugao web)  @ ask, once a change is open (a note)")
 
 	// (The list is cut at the screen's width, not wrapped: what the keys' line leaves to it,
 	// C and p, and what tells c from i come first on their lines.)

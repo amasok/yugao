@@ -155,6 +155,8 @@ func (l *listView) key(m *Model, s string) tea.Cmd {
 		return m.syncAll()
 	case "N":
 		return m.startFromPR()
+	case "@":
+		m.setStatus(tListAskOpen.In(m.lang))
 	case "O":
 		return m.readOthers()
 	case "W":

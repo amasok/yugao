@@ -652,6 +652,7 @@ Tab `5`, or `A`.
 | `N` | start from an existing PR |
 | `O` | others' PRs |
 | `W` | web approval keys (passkeys for yugao web) |
+| `@` | ask, once a change is open (a note) |
 
 ## Repositories
 

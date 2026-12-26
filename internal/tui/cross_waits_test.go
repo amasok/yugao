@@ -485,6 +485,51 @@ func TestWaitsThroughStore(t *testing.T) {
 	r.waitUntil("back on the line", screenWait, on)
 }
 
+// From the diff a row of what to send was followed to: back on it, esc, H and S go back to
+// what to send, on that row, with what was put in and taken out; also on a screen opened
+// anew, as a repository's is.
+func TestWaitsFromTheLineOfWhatToSend(t *testing.T) {
+	t.Parallel()
+	for _, fresh := range []bool{false, true} {
+		for _, back := range []string{"esc", "H", "S"} {
+			m, _, _ := toSendOpened(t, 120, 40, i18n.Ja, nil)
+			v := sendTop(t, m)
+			v.goTo(m, "thread:th_b", "")
+			typ(m, "space")
+			row, picked := v.sel, pickedKeys(v)
+			typ(m, "enter", "enter")
+			before := screenOf(m)
+			if m.dview.fromSend == nil || !m.canWaits() {
+				t.Fatalf("not on the diff from what to send:\n%s", before)
+			}
+			p, to := m.place(), m
+			if fresh {
+				to = New(context.Background(), m.opt)
+				to.width, to.height = m.width, m.height
+				to.board, to.boardOK = m.board, true
+			}
+			navPump(to, to.putBack(p))
+			// But for the tabs' line, whose count of what to send is the fake overview's.
+			same := func(s string) string {
+				l := strings.Split(s, "\n")
+				return strings.Join(slices.Delete(l, 2, 3), "\n")
+			}
+			if after := screenOf(to); same(after) != same(before) {
+				t.Errorf("fresh %v: before\n%s\nafter\n%s", fresh, before, after)
+			}
+			typ(to, back)
+			got, ok := to.top().(*sendView)
+			if !ok {
+				t.Errorf("fresh %v, %s: on %T:\n%s", fresh, back, to.top(), screenOf(to))
+				continue
+			}
+			if got.sel != row || !slices.Equal(pickedKeys(got), picked) || got.unread {
+				t.Errorf("fresh %v, %s: on %q picked %q, want %q %q (unread %v)", fresh, back, got.sel, pickedKeys(got), row, picked, got.unread)
+			}
+		}
+	}
+}
+
 // Run without a dashboard, ! says so.
 func TestWaitsWithNoDashboard(t *testing.T) {
 	t.Parallel()

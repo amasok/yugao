@@ -27,15 +27,14 @@ import (
 // threads asked about are handed to the agent.
 
 var (
-	tAskTitle   = i18n.New("agent に頼む", "ask the agent")
-	tAskHead    = i18n.New("agent に頼む ・ #%d (%s)", "ask the agent: #%d (%s)")
-	tAskMine    = i18n.New("あなたの PR", "your PR")
-	tAskTheirs  = i18n.New("他人の PR", "another person's PR")
-	tAskWhat    = i18n.New("何を頼むか", "what to ask")
-	tAskReply   = i18n.New("r 返信案を作る", "r draft the replies")
-	tAskFix     = i18n.New("f 指摘を直す", "f fix what was pointed out")
-	tAskFixNote = i18n.New("yugao が worktree を作り、agent がそこでコミットします。push は送る前の確認で",
-		"yugao makes a worktree where the agent commits: it is pushed from the confirmation to send")
+	tAskTitle      = i18n.New("agent に頼む", "ask the agent")
+	tAskHead       = i18n.New("agent に頼む ・ #%d (%s)", "ask the agent: #%d (%s)")
+	tAskMine       = i18n.New("あなたの PR", "your PR")
+	tAskTheirs     = i18n.New("他人の PR", "another person's PR")
+	tAskWhat       = i18n.New("何を頼むか", "what to ask")
+	tAskReply      = i18n.New("r 返信案を作る", "r draft the replies")
+	tAskFix        = i18n.New("f 指摘を直す", "f fix what was pointed out")
+	tAskFixNote    = i18n.New("worktree で直してコミットします", "fixes and commits in a worktree")
 	tAskReview     = i18n.New("v PR 全体のレビュー", "v review the whole PR")
 	tAskReplyCount = i18n.New("未返信 %d ・ 新しい返事 %d", "unreplied %d, new replies %d")
 	tAskReviewNote = i18n.New("PR の説明と差分と、渡したスレッドだけを見せます", "shows the description, the diff and the threads handed over only")
@@ -72,7 +71,7 @@ var (
 	tAskHeadNoPR  = i18n.New("agent に頼む ・ PR の前 (%s)", "ask the agent: before the PR (%s)")
 	tAskMineLocal = i18n.New("あなたの変更", "your change")
 	tAskOne       = i18n.New("a 一言で頼む", "a ask in one line")
-	tAskOneNote   = i18n.New("スレッドは取りません。一言が要ります", "takes no threads: the note is needed")
+	tAskOneNote   = i18n.New("結果は 4 承認待ちに出ます", "the result shows in 4 approvals")
 	tAskNoteOne   = i18n.New("一言 (2 KiB まで)", "the request in one line (up to 2 KiB)")
 	tAskOneHint   = i18n.New("頼みたいことは 1 つの一言にまとめます", "put all you ask in the one note")
 	tAskBoxAsk    = i18n.New("│ @a 一言で頼む", "│ @a ask in one line")
@@ -548,9 +547,18 @@ func (v *askView) key(m *Model, s string) tea.Cmd { return nil }
 // press handles a key of the screen.
 func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
+	if v.busy {
+		return nil // (as the input being saved: one refused leaves what was written)
+	}
 	m.status, m.isErr = "", false
-	switch s {
-	case "esc":
+	if s == "esc" || s == "q" && v.field != askNote {
+		if v.written() {
+			m.ask(tInputAskDrop.In(m.lang), func() tea.Cmd {
+				m.drop(v)
+				return nil
+			})
+			return nil
+		}
 		m.drop(v)
 		return nil
 	}
@@ -616,10 +624,14 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 	case "enter":
 		v.step(true)
-	case "q":
-		m.drop(v)
 	}
 	return nil
+}
+
+// written reports whether the note is the user's own, which leaving asks about first.
+func (v *askView) written() bool {
+	note := v.ta.Value()
+	return strings.TrimSpace(note) != "" && note != v.made
 }
 
 // step moves to the next field (or the previous): the threads only for answers.
