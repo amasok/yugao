@@ -156,7 +156,7 @@ func TestDashReviewsLowAndEnglish(t *testing.T) {
 	t.Parallel()
 	c := marksModel(t, 120, 13, marksRepos())
 	rpress(c, "4")
-	if s := crossScreen(c); strings.Contains(s, "受け入れ待ち") || !strings.Contains(s, "#90") || !strings.Contains(s, "●新しい返事") {
+	if s := crossScreen(c); strings.Contains(s, "受け入れ待ち") || !strings.Contains(s, "#90") || !strings.Contains(s, "●新しい !自分の番") {
 		t.Errorf("low:\n%s", s)
 	}
 	rpress(c, "1")
@@ -165,7 +165,7 @@ func TestDashReviewsLowAndEnglish(t *testing.T) {
 	}
 	c = marksModel(t, 120, 30, map[string]readmodel.CrossRepo{"tasknote": okRepo("tasknote", marksRepos()["tasknote"].Rows...)})
 	rpress(c, "4")
-	if s := crossScreen(c); !strings.Contains(s, "並び順を覚える") || !strings.Contains(s, "●新しい返事") {
+	if s := crossScreen(c); !strings.Contains(s, "並び順を覚える") || !strings.Contains(s, "●新しい !自分の番") {
 		t.Errorf("no marks:\n%s", s)
 	}
 	c = marksModel(t, 120, 30, marksRepos())

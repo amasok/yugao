@@ -195,7 +195,7 @@
             "type": "string"
           },
           "range": {
-            "description": "all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、前に GitHub に送ったときの head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)",
+            "description": "all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、前に GitHub に送ったときの head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)・trunk (PR の重なりの、いちばん下の段の始まりから)",
             "type": "string"
           },
           "thread": {

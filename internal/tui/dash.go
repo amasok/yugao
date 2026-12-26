@@ -822,16 +822,12 @@ func (c *CrossModel) renderDash() string {
 		order = tDashByAsked
 	}
 	// The legend's marks are in the colours they have in the rows (#363).
-	newMark, planMark := inkMark{gl().New, stNew}, inkMark{gl().Agent, stProposal}
-	legend, marks := tDashLegend, []inkMark{newMark, {"!", stThread}, {"✎", stYou}, planMark}
-	if local {
-		legend, marks = tLocalLegend, []inkMark{planMark, newMark}
-	}
 	if d.sec == readmodel.DashApprovals && tallRows(room) && hasMarksLine(rows) {
 		// The rows have no threads' marks but the reviews' (approval-marks design.md 2.5).
-		legend, marks = tDashMarksLegend, nil
+		left = append(left, dimLegend(" "+tDashMarksLegend.In(c.lang)))
+	} else {
+		left = append(left, c.dashLegend(rows, left, local, lw))
 	}
-	left = append(left, dimLegend(" "+legend.In(c.lang), marks...))
 	count := tDashCount
 	switch {
 	case d.marks != nil:

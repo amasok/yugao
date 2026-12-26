@@ -980,6 +980,7 @@ func (s *layersSend) stack(ctx context.Context) outbox.Report {
 		if st.Failed != nil {
 			return *st.Failed
 		}
+		keepStack(ctx, s.p.store, st, ids[0])
 		if r, decided := outbox.StackingCheck(s.pay, st, ids); decided {
 			return r
 		}
@@ -995,8 +996,11 @@ func (s *layersSend) stack(ctx context.Context) outbox.Report {
 		case r.Outcome == outbox.Unsure || r.Outcome == outbox.Sent:
 			// Whatever was answered, GitHub's stack tells whether they are in it. Not seen
 			// there, it is looked for again by the next send.
-			if st := gh.LookLayers(ctx, s.v, ids); st.Failed == nil && outbox.StackHas(st, ids) {
-				return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: st.At}}
+			if st := gh.LookLayers(ctx, s.v, ids); st.Failed == nil {
+				keepStack(ctx, s.p.store, st, ids[0])
+				if outbox.StackHas(st, ids) {
+					return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: st.At}}
+				}
 			}
 			if r.Outcome == outbox.Sent {
 				return outbox.Report{Outcome: outbox.Unsure, Message: tStackUnseen.In(i18n.Default())}
@@ -1004,6 +1008,55 @@ func (s *layersSend) stack(ctx context.Context) outbox.Report {
 		}
 		return r
 	}
+}
+
+// keepStack records on the changes here what GitHub answered of the stack, as a sync does of
+// one pull request, so that the layers not open show how they are joined at once (#413):
+// st, read of pull request of (its node id). Only what the answer says is written: each pull
+// request in the stack with its own position, whichever of the layers got in; of none, and
+// one the whole stack no longer has, that they are in no stack. A pull request the answer
+// does not tell of stays as it is, and so does one a sync read later than st. That it could
+// not be written changes nothing of what was sent: the next sync reads it.
+func keepStack(ctx context.Context, store Store, st outbox.StackState, of string) {
+	_ = store.Update(ctx, func(tx Tx) error {
+		cs, err := tx.Changes()
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			ref, told := stackTold(st, of, c)
+			if !told || ref == c.Stack {
+				continue
+			}
+			snap, ok, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			if ok && newerReading(snap, review.PRRead{ReadAt: st.At}) {
+				continue
+			}
+			if err := tx.SetChangeStack(c.ID, ref); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// stackTold is the stack the answer st, read of pull request of, says change c's pull
+// request is in (the zero value: in none); told is false when it says nothing of it.
+func stackTold(st outbox.StackState, of string, c review.Change) (ref review.StackRef, told bool) {
+	if c.PRNumber <= 0 || c.PRNodeID == "" {
+		return ref, false
+	}
+	is := func(x outbox.StackPull) bool { return x.NodeID == c.PRNodeID && x.Number == c.PRNumber }
+	if st.Number == 0 {
+		return ref, c.PRNodeID == of && slices.ContainsFunc(st.Asked, is)
+	}
+	if i := slices.IndexFunc(st.Pulls, is); i >= 0 {
+		return review.StackRefOf(st.Number, st.Pulls[i].Position, st.Size), true
+	}
+	return ref, st.Whole && c.Stack.Number == st.Number
 }
 
 // finishLayers: the approval is through (each layer was recorded as it was made).
