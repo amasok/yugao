@@ -37,8 +37,9 @@ var (
 // openWant is what a key on the dashboard, or a place given, asked of the change it opens. It
 // is set just before the change's repository is gone into, and put down as a whole when the
 // change is opened (openAt), when the repository could not be (entered), and at the next key
-// on the dashboard (dashKey). When nothing was gone into, whoever asked takes back ask, then
-// and home at once; tab is set anew by each (dashEnterOn), and band read with then only.
+// on the dashboard (dashKey). When no command came back (refused, a question asked, or going
+// in waits for the view's work: way.wait), whoever asked takes back ask, then and home at
+// once; tab is set anew by each (dashEnterOn), and band read with then only.
 type openWant struct {
 	tab tabKind // the tab to open it on
 	ask bool    // the screen of asking the agent on top (@, ask_agent.go)
