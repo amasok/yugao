@@ -40,6 +40,21 @@ func TestBaseSpellingOfANamedBase(t *testing.T) {
 	}
 }
 
+// CheckStart asks it only when told to: GitHub's base is not asked of.
+func TestBaseSpellingAtCheckStart(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStackFix(t)
+	f.branchOn("feat/z", "feat/y")
+	f.git.baseErr = map[string]error{"feat/y": errCase}
+	if err := CheckStart(ctx, f.git, "feat/z", "feat/y", true); !errors.Is(err, errCase) {
+		t.Errorf("with the spelling: %v", err)
+	}
+	if err := CheckStart(ctx, f.git, "feat/z", "feat/y", false); err != nil {
+		t.Errorf("without: %v", err)
+	}
+}
+
 func TestBaseSpellingOfGitHubsBase(t *testing.T) {
 	t.Parallel()
 	t.Run("start", func(t *testing.T) {

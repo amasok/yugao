@@ -92,7 +92,7 @@ func TestCheckBranch(t *testing.T) {
 			t.Errorf("CheckBranch(%q) = %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "-x", "--upload-pack=evil", "a..b", "a b", "@{-1}", "feat/\U0000202Ex", "a\x1bb", "HEAD~1", "x.lock", "refs/heads/../x"} {
+	for _, bad := range []string{"", "-x", "--upload-pack=evil", "a..b", "a b", "@{-1}", "feat/\U0000202Ex", "a\x1bb", "HEAD", "HEAD~1", "x.lock", "refs/heads/../x"} {
 		if err := repo.CheckBranch(ctx, bad); !errors.Is(err, ErrBadBranch) {
 			t.Errorf("CheckBranch(%q) = %v", bad, err)
 		}

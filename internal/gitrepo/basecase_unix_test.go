@@ -41,6 +41,13 @@ func TestFailedGitIsNotAMissingBranch(t *testing.T) {
 	if mb, err := failingGit(t, r.Dir, "*rev-parse*refs/remotes/origin/main^*").MergeBase(ctx, "origin", "main", head); err == nil {
 		t.Errorf("MergeBase read %s though the remote's branch could not be read", mb)
 	}
+	if err := failingGit(t, r.Dir, "*check-ref-format*").CheckBranch(ctx, "work"); err == nil || errors.Is(err, ErrBadBranch) {
+		t.Errorf("CheckBranch with a git that fails = %v", err)
+	}
+	// Settings git cannot read stop --branch alone.
+	if err := failingGit(t, r.Dir, "*check-ref-format*--branch*").CheckBranch(ctx, "work"); err == nil || errors.Is(err, ErrBadBranch) {
+		t.Errorf("CheckBranch with a --branch that fails = %v", err)
+	}
 	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)

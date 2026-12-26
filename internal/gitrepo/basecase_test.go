@@ -104,40 +104,25 @@ func TestCheckBaseOtherLetters(t *testing.T) {
 	}
 }
 
-// A local branch is not read from the remote's branch of another case, which a file system
-// that ignores case finds under its name.
-func TestMergeBaseIsNotAnothersTracking(t *testing.T) {
+// A branch renamed on GitHub in its case alone and fetched without --prune keeps its ref's
+// old spelling where the file system ignores case: the base is still read from that ref,
+// not from a local branch that may be behind it.
+func TestMergeBaseOfARenamedCase(t *testing.T) {
 	t.Parallel()
 	r := gitfixture.New(t)
 	first := r.Head()
 	r.Write("b.txt", "b\n")
 	second := r.Commit("second")
 	head := r.Feature("work", "a.txt", "a\n")
-	for ref, oid := range map[string]string{
-		"refs/remotes/origin/topic": first, "refs/heads/Topic": second,
-		"refs/remotes/origin/été": first, "refs/heads/ÉTÉ": second,
-		// The remote's in its own spelling is read, whatever the local one is.
-		"refs/remotes/origin/Both": first, "refs/heads/both": second,
-		"refs/remotes/origin/same": first, "refs/heads/same": second,
-		// Where Dir/ and dir/ share a folder, the remote's may be dir/b's own.
-		"refs/remotes/origin/Dir/b": first, "refs/heads/dir/b": second,
-		// Recorded in another case: read as before, where the file system finds it.
-		"refs/remotes/origin/old": first,
-	} {
-		r.Git("update-ref", ref, oid)
-	}
+	r.Git("update-ref", "refs/remotes/origin/topic", first)
+	r.Git("update-ref", "refs/remotes/origin/Topic", second) // the fetch after the rename
+	r.Git("update-ref", "refs/heads/Topic", first)
 	repo, err := Open(ctx, osEnv, r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"Topic": second, "ÉTÉ": second, "Both": first, "same": first, "dir/b": second}
-	if _, err := r.TryGit("rev-parse", "-q", "--verify", "refs/remotes/origin/OLD"); err == nil { // the case is ignored
-		want["dir/b"], want["OLD"] = first, first
-	}
-	for name, oid := range want {
-		if mb, err := repo.MergeBase(ctx, "origin", name, head); err != nil || mb != oid {
-			t.Errorf("MergeBase of %s = %q, %v, want %s", name, mb, err, oid)
-		}
+	if mb, err := repo.MergeBase(ctx, "origin", "Topic", head); err != nil || mb != second {
+		t.Errorf("MergeBase = %q, %v, want %s", mb, err, second)
 	}
 }
 

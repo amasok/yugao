@@ -150,11 +150,17 @@ func (r *Repo) CheckBranch(ctx context.Context, name string) error {
 		return ErrBadBranch
 	}
 	out, err := r.git(ctx, "check-ref-format", "--branch", name)
-	var ge *Error
-	if err != nil && (!errors.As(err, &ge) || ge.Exit < 0) {
+	if err != nil {
+		// 128 is --branch's for a bad name and any git's that failed (settings it cannot
+		// read). Without --branch a bad name is 1; HEAD alone is refused by --branch only.
+		_, ferr := r.git(ctx, "check-ref-format", "refs/heads/"+name)
+		var ge *Error
+		if name == "HEAD" || errors.As(ferr, &ge) && ge.Exit == 1 {
+			return ErrBadBranch
+		}
 		return err
 	}
-	if err != nil || strings.TrimSpace(out) != name {
+	if strings.TrimSpace(out) != name {
 		return ErrBadBranch
 	}
 	return nil
@@ -268,8 +274,11 @@ func (r *Repo) symbolicBranch(ctx context.Context, ref, prefix string) (string, 
 
 // MergeBase is the merge-base of the base branch and headOID. The base is read from the
 // remote-tracking ref refs/remotes/<remote>/<base> (the base the pull request will have),
-// or from refs/heads/<base> when there is none, or when the one found is another branch's
-// (anothersTracking). base must have passed CheckBranch.
+// or from refs/heads/<base> when there is none. base must have passed CheckBranch.
+//
+// On a file system that ignores case, the ref origin/topic is read for a base Topic, also
+// when there is a local Topic: it is Topic's own when the branch was renamed on GitHub and
+// fetched without --prune, and the refs here do not tell that from another branch.
 func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (string, error) {
 	if !review.ValidOID(headOID) {
 		return "", i18n.Errorf(tBadHeadOID)
@@ -279,17 +288,9 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	// A bare repository without remote-tracking refs reads the local branch only, as
 	// TrackingOID does (a ref a push left behind is never moved by a fetch).
 	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
-		prefix := "refs/remotes/" + remote + "/"
-		baseOID, err = r.revParse(ctx, prefix+base)
+		baseOID, err = r.revParse(ctx, "refs/remotes/"+remote+"/"+base)
 		if err != nil && !noRef(err) {
 			return "", err // it may be there: the local one is not read for it
-		}
-		if err == nil {
-			if other, err := r.anothersTracking(ctx, prefix, base); err != nil {
-				return "", err
-			} else if other {
-				baseOID = ""
-			}
 		}
 	}
 	if baseOID == "" {
@@ -310,24 +311,6 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 		return "", i18n.Errorf(tMergeBaseOID)
 	}
 	return oid, nil
-}
-
-// anothersTracking reports whether the remote-tracking ref git finds for base under prefix
-// is another branch's, base being a local branch: on a file system that ignores case,
-// origin/topic is found for a local Topic. A ref whose folder alone is in another case may
-// be base's own (CheckBase), and one of a base that is no local branch is read as it always
-// was (a base recorded in another case): neither is another's.
-func (r *Repo) anothersTracking(ctx context.Context, prefix, base string) (bool, error) {
-	refs, err := r.refNames(ctx, "--", prefix+base, "refs/heads/"+base)
-	if err != nil || slices.Contains(refs, prefix+base) || !slices.Contains(refs, "refs/heads/"+base) {
-		return false, err
-	}
-	names, err := r.otherCases(ctx, prefix, base)
-	if err != nil {
-		return false, err
-	}
-	sameLast := func(name string) bool { return path.Base(name) == path.Base(base) }
-	return len(names) > 0 && !slices.ContainsFunc(names, sameLast), nil
 }
 
 // refNames are the refs git lists for args (patterns, after options). No name that passed
