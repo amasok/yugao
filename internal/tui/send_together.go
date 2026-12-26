@@ -624,7 +624,7 @@ var (
 	tToSendReason = i18n.New("まとめて頼まれた理由", "Why they were asked for together")
 	tReasonHead   = i18n.New("%s の文。yugao は確かめていません", "written by %s; yugao did not check it")
 	tReasonMore   = i18n.NewN("(あと %d 行。enter の中身に全文)", "(%d more line: enter has it all)", "(%d more lines: enter has them all)")
-	tToSendLink   = i18n.New("結ぶ", "link")
+	tToSendLink   = i18n.New("つなぐ", "connect")
 	tToSendMerge  = i18n.New("merge", "merge")
 	tToSendLinkTo = i18n.New("PR #%[1]d %[2]s", "PR #%[1]d %[2]s")
 
@@ -635,8 +635,8 @@ var (
 	tToSendPartUnread = i18n.New("%s の変更を読めませんでした。ctrl+r で読み直してください", "the change of %s could not be read; ctrl+r reads it again")
 	tToSendMateGone   = i18n.New("一緒に送る %sに、いま送れるものがありません。X でまとめての依頼を捨てると、別々に送れます", "%s, which goes with it, has nothing that can go now: X discards the request to do them together, and each goes by itself")
 	tToSendMateMerge  = i18n.New("%s と一緒に頼まれています。merge は M で 1 つずつです。X でまとめての依頼を捨てると、これだけを送れます", "it was asked for with %s, and a merge is made by itself (M): X discards the request to do them together, and this goes by itself")
-	tToSendLinkAlone  = i18n.New("PR を結ぶのは単独です。結んだあとに、ほかの行を送れます", "the link goes by itself: once linked, the other rows can be sent")
-	tToSendReadLink   = i18n.New("結ぶ PR を見てから、もう一度 space で入れてください", "look at the pull request to link, then put it in with space")
+	tToSendLinkAlone  = i18n.New("PR をつなぐのは単独です。つないだあとに、ほかの行を送れます", "connecting a pull request goes by itself: once connected, the other rows can be sent")
+	tToSendReadLink   = i18n.New("つなぐ PR を見てから、もう一度 space で入れてください", "look at the pull request to connect, then put it in with space")
 
 	tToSendPRsPicked = i18n.New("選んだ %d 件を y でまとめて送ります", "y sends the %d chosen together")
 	tToSendKeyYesPRs = i18n.New("y %[3]d つの PR に %[1]d 件を承認して送る", "y approve and send %[1]d to %[3]d pull requests")

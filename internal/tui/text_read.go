@@ -46,7 +46,7 @@ var (
 	tKeyReapproveP   = i18n.New("P 承認し直す", "P approve again")
 	tKeyCopyPaste    = i18n.New("c 貼る 1 行を写す", "c copy the line")
 	tKeyOpenPR       = i18n.New("o PR を開く", "o open the PR")
-	tKeyRelink       = i18n.New("B 結び直す", "B link again")
+	tKeyRelink       = i18n.New("B つなぎ直す", "B connect again")
 	tKeyClose        = i18n.New("X 閉じる", "X close")
 	tKeyAlign        = i18n.New("b base を合わせる", "b align the base")
 	tKeyBack         = i18n.New("q 戻る", "q back")

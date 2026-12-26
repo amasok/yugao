@@ -34,9 +34,9 @@ var (
 	tHintCtrlW       = i18n.New("ctrl+w h ファイルの木へ  ctrl+w l 差分へ", "ctrl+w h to the file tree  ctrl+w l to the diff")
 	tHintColon       = i18n.New("  (enter で差分のその行へ・esc でやめる)", "  (enter goes to the diff's line, esc stops)")
 
-	tErrLinkUnverified = i18n.New("PR の結び付きが確かめられません。概要の B で結び直してください", "the link to the PR cannot be verified; link it again with B on the overview")
-	tErrLinkAwaiting   = i18n.New("取り込みの承認待ちです。概要の B か yugao web で承認してください", "the link to the PR awaits approval; approve it with B on the overview or in yugao web")
-	tErrLinkHeadLinked = i18n.New("この head は PR に結ばれています。結び直すのは概要の B です", "this head is linked to a PR; link it again with B on the overview")
+	tErrLinkUnverified = i18n.New("どの PR の変更かを確かめられません。概要の B でつなぎ直してください", "cannot tell which PR this change belongs to; connect it again with B on the overview")
+	tErrLinkAwaiting   = i18n.New("取り込みの承認待ちです。概要の B か yugao web で承認してください", "connecting the PR awaits approval; approve it with B on the overview or in yugao web")
+	tErrLinkHeadLinked = i18n.New("この head は PR とつながっています。つなぎ直すのは概要の B です", "this head is connected to a PR; connect it again with B on the overview")
 
 	tLineNone = i18n.New("このファイルの差分には右の行がありません", "this file's diff has no line on the right")
 	tLineNear = i18n.New("%d 行は差分にないので、近い %d 行にしました", "line %d is not in the diff: on the nearest, line %d")

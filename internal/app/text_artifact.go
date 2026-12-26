@@ -8,7 +8,7 @@ var (
 	tArtBlocked        = i18n.New("artifact を付ける確認を開けません: %s", "cannot open the confirmation of the artifact: %s")
 	tNoArtifactSender  = i18n.New("artifact を送る仕組みがありません", "there is nothing to send an artifact with")
 	tNoArtifactPayload = i18n.New("artifact の中身がありません", "the artifact has no contents")
-	tWhyArtLink        = i18n.New("PR の結び付きを GitHub で確かめられません", "the link to the pull request cannot be checked on GitHub")
+	tWhyArtLink        = i18n.New("どの PR の変更かを GitHub で確かめられません", "cannot tell on GitHub which pull request this change belongs to")
 	tWhyArtFork        = i18n.New("fork からの PR には付けられません", "a pull request from a fork takes no artifact from here")
 	tWhyArtAuthor      = i18n.New("PR の作者があなた (今の GitHub のアカウント) ではありません", "the pull request's author is not you (the GitHub account now)")
 	tWhyArtViewer      = i18n.New("GitHub のアカウントの番号を読めないので、自分の artifact を見分けられません", "the GitHub account's number cannot be read, so your own artifacts cannot be told apart")

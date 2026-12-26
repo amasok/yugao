@@ -351,7 +351,7 @@ func TestPublishLostAnswerAndR(t *testing.T) {
 	}
 	r.key("r")
 	// Found, not made: the status says so (issue #14).
-	r.waitFor("PR #1 を見つけて結び付けました")
+	r.waitFor("PR #1 を見つけてつなぎました")
 	if n := len(f.pulls.Creates()); n != 1 {
 		t.Errorf("creates = %d", n)
 	}

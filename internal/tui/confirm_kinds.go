@@ -17,7 +17,7 @@ var (
 	tKindMerge   = i18n.New("マージする", "merge")
 	tKindReview  = i18n.New("レビューを送る", "send the review")
 	tKindEdit    = i18n.New("題と本文を書き換える", "rewrite the title and body")
-	tKindLink    = i18n.New("PR を取り込む", "link the PR")
+	tKindLink    = i18n.New("PR をつなぐ", "connect the PR")
 	tKindNotOpen = i18n.New("この確認の画面は開けません", "this confirmation cannot be opened")
 )
 

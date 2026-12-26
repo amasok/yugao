@@ -147,13 +147,14 @@ mine} counts the reviews' rows read before filtering.`)
 	hfStatusAuthor   = i18n.New("この作者の行だけを出す: @me (あなたの変更・予定のブランチ・あなたの PR) か GitHub の login (その人の PR)", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
 
 	// approval has no Long: it only holds show, list and group.
-	hApprovalShort = i18n.New("TUI の確認の画面が承認するものを出す (読むだけ)", "Show what the TUI's confirmation screens would approve (read only)")
+	hApprovalShort = i18n.New("ユーザーの承認を待つものを出す (読むだけ)", "Show what waits for the user's approval (read only)")
 
-	hApprovalShowShort = i18n.New("変更の確認の画面と、最後の承認を出す (読むだけ)", "Show the confirmation screens of a change and its last approval (read only)")
-	hApprovalShowLong  = i18n.New(`変更について、TUI の確認の画面が送るもの (push、PR、返信、解決、レビュー、マージ、
-PR の題と本文の書き換え) と、最後に記録した承認を出します。何も書かず、GitHub に問い
-合わせず、書き手を持ちません: 承認は TUI (yugao) でし、その画面がすべてです。<change> は
-変更の id・ブランチ・pr:<番号> で、既定は今のブランチの変更です。
+	hApprovalShowShort = i18n.New("変更の送るものと、最後の承認を出す (読むだけ)", "Show what a change has to send and its last approval (read only)")
+	hApprovalShowLong  = i18n.New(`変更について、TUI の S で送るもの (push、PR、返信、解決、レビュー、artifact、PR の題と
+本文の書き換え) とマージを、承認の種類ごとの画面 (screens) に分けて、最後に記録した承認と
+ともに出します。何も書かず、GitHub に問い合わせず、書き手を持ちません: 承認は TUI
+(yugao) の S (マージは M) でし、その画面がすべてです。<change> は変更の id・
+ブランチ・pr:<番号> で、既定は今のブランチの変更です。
 
 GitHub では何も確かめません (checked_on_github: false): GitHub だけが分かることは
 left_to_tui に挙げ、前の同期の値には as_of を付けます。記録の署名は確かめません
@@ -177,12 +178,12 @@ update_pr・left_to_tui の pr_text を足します。版 3 は画面 artifact_p
 足します。--schema-version 1 は版 1 を出し、edit_pr の画面を出しません (hidden_screens に
 数える)。版 1 と 2 は artifact_pr の画面を出さず (hidden_screens に数える)、記録の
 put_artifact の操作も出しません (recorded.hidden_ops に数える)。`,
-		`Show what the TUI's confirmation screens would send for a change (the push, the
-pull request, replies, resolves, the review, the merge and the rewrite of the pull
-request's title and body) and the approval last
-recorded. It writes nothing, does not query GitHub and has no writer: approving is
-done in the TUI (yugao), whose screen is what counts. <change> is a change id, a
-branch, or pr:<number>; by default the current branch's change.
+		`Show what a change has to send, as S in the TUI does (the push, the pull request,
+replies, resolves, the review, artifacts and the rewrite of the pull request's title and
+body), and the merge, in one screen (screens) a kind of approval, with the approval last
+recorded. It writes nothing, does not query GitHub and has no writer: approving is done
+with S (the merge: M) in the TUI (yugao), whose screen is what counts. <change>
+is a change id, a branch, or pr:<number>; by default the current branch's change.
 
 Nothing is checked on GitHub (checked_on_github: false): what only GitHub tells is
 listed in left_to_tui, and values from the last sync carry as_of. The record's
@@ -211,8 +212,8 @@ put_artifact operations (counted in recorded.hidden_ops).`)
 	hfApprovalShowJSON = i18n.New("JSON で出す (MCP の道具 get_approval と同じ形)", "print as JSON (the same shape as the MCP tool get_approval)")
 	hfSchemaVersion    = i18n.New("JSON の形の版: 1・2・3 のどれか", "the version of the JSON's shape: 1, 2 or 3")
 
-	hApprovalListShort = i18n.New("あなたの承認を待つ確認の画面の一覧 (読むだけ)", "List the confirmation screens waiting for your approval (read only)")
-	hApprovalListLong  = i18n.New(`あなたの承認を待つ確認の画面を出します: リポジトリの外では登録したすべてのリポジトリの、
+	hApprovalListShort = i18n.New("あなたの承認を待つものの一覧 (読むだけ)", "List what waits for your approval (read only)")
+	hApprovalListLong  = i18n.New(`あなたの承認を待つものを出します: リポジトリの外では登録したすべてのリポジトリの、
 中ではそのリポジトリのものです。画面 (publish_pr・respond_pr・merge_pr・review_pr・
 edit_pr・artifact_pr) ごとに 1 行で、横断の画面の行の ● (あなたの番)・⏸ (保留)・✗ (失敗) の変更、
 あなたの番の、レビュー中のほかの人の開いた PR、PR を出した PR の題と本文の書き換えの案
@@ -222,7 +223,7 @@ edit_pr・artifact_pr) ごとに 1 行で、横断の画面の行の ● (あな
 読むのは store だけです: git なし (動かす場所を探すのを除く)、GitHub なし、承認の鍵なし、
 何も書きません。画面が開くかは、store が分かる範囲で言います (checked_git: false):
 TUI は画面を開くときに git と GitHub を確かめ、yugao approval show <change_id> はもっと
-読みます。承認は TUI でします。
+読みます。承認は TUI の S (送るもの。マージは M) か yugao web でします。
 
 リポジトリは登録の owner/name (scope) で引きます。2 回登録したものは読まず、owner/name の
 ないものは数えるだけです。手元のパスは出しません。文 (summary・created_by・why_not) は
@@ -237,8 +238,8 @@ TUI は画面を開くときに git と GitHub を確かめ、yugao approval sho
 キーは無視する)。版 2 は種類 edit_pr を、版 3 は種類 artifact_pr を足します。
 --schema-version 1 は版 1 を出し、edit_pr の件を出しません (hidden に数える)。版 1 と 2 は
 artifact_pr の件を出しません (hidden に数える)。`,
-		`List the confirmation screens waiting for your approval: outside a repository, of
-every registered repository; inside one, of that repository. One line per screen
+		`List what waits for your approval: outside a repository, of every registered
+repository; inside one, of that repository. One line per kind of approval
 (publish_pr, respond_pr, merge_pr, review_pr, edit_pr, artifact_pr) of the changes on the
 cross-repo view's rows ● (your turn), ⏸ (held) and ✗ (failed), of other people's open pull
 requests under review whose turn is yours, of the proposals of rewriting a published pull
@@ -249,7 +250,8 @@ the turn, one line a change).
 Only the stores are read: no git (but finding where it runs), no GitHub, no approval
 key, nothing written. Whether a screen opens is told as far as the store tells
 (checked_git: false): the TUI checks git and GitHub when it opens the screen, and
-yugao approval show <change_id> reads more. Approving is done in the TUI.
+yugao approval show <change_id> reads more. Approving is done with S (what to
+send; the merge: M) in the TUI, or in yugao web.
 
 A repository is keyed by its registration's owner/name (scope); one registered twice is
 not read, and one without owner/name is only counted. No local path is printed. Texts

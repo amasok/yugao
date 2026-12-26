@@ -177,9 +177,9 @@ Shown when `enter` opens a change (tab `1`).
 | `r` | send / again |
 | `x` | drop held/failed |
 | `o` | PR in browser |
-| `B` | choose a PR to link; see or undo an automatic link |
+| `B` | connect a PR on GitHub to this change (nothing is sent); see it, or take it off |
 | `R` | refs (outside keys) |
-| `@` | ask the agent |
+| `@` | ask an agent |
 | `c` | the title and body by line, to talk with the agent (no PR yet) |
 | `<` `>` | split by 5 points |
 | `=` | reset |
@@ -604,10 +604,12 @@ Tab `5`, or `A`.
 
 | Key | What it does |
 |---|---|
-| `y` | approve and link (nothing is sent to GitHub) |
+| `y` | approve and connect (nothing is sent to GitHub) |
 | `d` | drop the proposal |
 | `B` | choose a PR (when it cannot open) |
 | `esc` | back |
+
+- Connect
 
 ## Choosing the pull request to link
 
@@ -615,10 +617,12 @@ Tab `5`, or `A`.
 
 | Key | What it does |
 |---|---|
-| `y` | link the one chosen (nothing is sent to GitHub) |
+| `y` | connect the one chosen (nothing is sent to GitHub) |
 | `o` | open on GitHub |
 | `b` | change the base (before the PR) |
 | `esc` | cancel |
+
+- Connect a PR
 
 ## The pull request linked automatically
 
@@ -628,6 +632,8 @@ Tab `5`, or `A`.
 |---|---|
 | `u` | take it off (the PR on GitHub does not change) |
 | `esc` | back |
+
+- Connected PR
 
 ## Aligning the base
 

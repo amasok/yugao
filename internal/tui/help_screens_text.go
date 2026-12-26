@@ -71,7 +71,8 @@ var (
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
-		"            B 既にある PR を選んでつなぐ・自動でつないだ PR を見て外す  R 参照 (外のキーと値)  @ agent に頼む\n"+
+		"            B GitHub にある PR をこの変更につなぐ (GitHub には何も送らない)・つないだ PR を見て外す\n"+
+		"            R 参照 (外のキーと値)  @ agent に頼む\n"+
 		"            c 題と本文を行の番号つきで開き、その行について agent と話す (PR を出す前)\n"+
 		"            < > 左右の幅 (5％ ずつ)  = 元の幅  z 両方 / 説明だけ / 右だけ\n"+
 		"            P・s・S agent の番なら、確かめて取り戻してから進む (PR を出したあと・ほかの人の PR も)\n"+
@@ -86,7 +87,8 @@ var (
 		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
-			"            B choose a PR to link; see or undo an automatic link  R refs (outside keys)  @ ask the agent\n"+
+			"            B connect a PR on GitHub to this change (nothing is sent); see it, or take it off\n"+
+			"            R refs (outside keys)  @ ask an agent\n"+
 			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
 			"            < > split by 5 points  = reset  z both / description / right\n"+
 			"            P, s, S on the agent's turn: ask, take it back, go on (with a PR, others' PRs too)\n"+
@@ -112,8 +114,8 @@ var (
 
 	tFFHelp = i18n.New(" 早送り     y 取り込む  esc やめる", " Fast-forward  y take in  esc cancel")
 
-	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  B PR を選ぶ (開けないとき)  esc 戻る",
-		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  B choose a PR (when it cannot open)  esc back")
+	tLinkHelp = i18n.New(" PR をつなぐ  y 承認してつなぐ (GitHub には何も送りません)  d 案を捨てる  B PR を選ぶ (開けないとき)  esc 戻る",
+		" Connect    y approve and connect (nothing is sent to GitHub)  d drop the proposal  B choose a PR (when it cannot open)  esc back")
 
 	tAlignHelp = i18n.New(" base を合わせる  y 承認して合わせる (GitHub には何も送りません)  c 手元のブランチを載せ直すコマンドを写す  @ agent に頼む  d 差分  esc やめる",
 		" Align the base  y approve and align (nothing is sent to GitHub)  c copy the commands that put the local branch on GitHub's head  @ ask an agent  d diff  esc cancel")

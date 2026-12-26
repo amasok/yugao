@@ -185,7 +185,7 @@ func TestAutoLinkOnScreen(t *testing.T) {
 	r.waitFor("PR #1 を外しました")
 	r.waitFor("PR の前")
 	r.key("P")
-	r.waitFor("この head の PR #1 がもうあります (B)")
+	r.waitFor("この head の PR #1 がもうあります ・ B GitHub にある PR をこの変更につなぐ")
 	if n := len(f.pulls.Creates()); n != 0 {
 		t.Errorf("%d pull requests made", n)
 	}

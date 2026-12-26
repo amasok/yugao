@@ -61,7 +61,7 @@ var (
 	tAskLocalFixNote    = i18n.NewN("未解決のスレッドを直してコミット (%d 件)", "fixes the unresolved threads and commits (%d thread)", "fixes the unresolved threads and commits (%d threads)")
 	tAskLocalThreads    = i18n.New("対象のスレッド", "the threads")
 	tAskNoneOpen        = i18n.New("未解決のスレッドがありません", "there are no unresolved threads")
-	tAskPRMade          = i18n.New("PR が結び付きました。何を頼むかを選び直してください", "the change has its pull request now: pick again what to ask")
+	tAskPRMade          = i18n.New("PR とつながりました。何を頼むかを選び直してください", "the change has its pull request now: pick again what to ask")
 	tAskGiveDrafts      = i18n.NewN("下書き %d 件も agent に見せて頼みますか (y/N)", "show %d draft to the agent too and ask? (y/N)", "show %d drafts to the agent too and ask? (y/N)")
 	tAskBoxLocalReview  = i18n.New("@r レビュー", "@r review")
 	tAskBoxLocalFix     = i18n.New("@f 直す", "@f fix")

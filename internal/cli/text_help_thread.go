@@ -92,8 +92,8 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
 	hfListOnlyThread = i18n.New("このスレッド 1 件だけ (id か末尾の 6 字)。<change> は省ける。--state を省けば解決済みでも出し、ほかの絞りを渡せばそれにも合うときだけ出す", "only this thread (its id or last 6 characters); <change> may be left out; without --state it is listed even when resolved, and the other filters given must match too")
 
 	hThreadDraftReplyShort = i18n.New("GitHub のスレッドへの返信か、ほかの人の PR への行のコメントを下書きする (送るのはユーザー)", "Draft a reply to a GitHub thread, or a line comment on another person's PR (the user sends it)")
-	hThreadDraftReplyLong  = i18n.New(`GitHub に送る文を下書きします。何も送りません: ユーザーが TUI の確認の画面で承認して
-から送ります。
+	hThreadDraftReplyLong  = i18n.New(`GitHub に送る文を下書きします。何も送りません: ユーザーが TUI の S (送るもの) で
+承認してから送ります。
 
   draft-reply <thread> --body-file F
       ユーザーが渡した GitHub のスレッド (か会話のスレッド) への返信。そのスレッドの
@@ -124,8 +124,8 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
 
 --json は {"thread": {...}} を出します。スレッドは thread list --json と同じ形で、
 下書きは reply_draft にあります。`,
-		`Draft text for GitHub. Nothing is sent: the user sends it after approving it in the
-TUI's confirmation screen.
+		`Draft text for GitHub. Nothing is sent: the user sends it after approving it in
+what to send (S in the TUI).
 
   draft-reply <thread> --body-file F
       a reply to a GitHub thread (or the conversation thread) the user handed over. It
