@@ -66,11 +66,16 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, lane review.Lane
 	case head == base:
 		return review.Change{}, review.ErrLinkSameBranch
 	}
-	if err := s.git.CheckBranch(ctx, head); err != nil {
+	err = s.git.CheckBranch(ctx, head)
+	if err == nil {
+		_, err = s.git.BranchOID(ctx, head)
+	}
+	var gone *review.NoBranchError
+	if errors.Is(err, review.ErrBadBranch) || errors.As(err, &gone) {
 		return review.Change{}, &MineStartError{Reason: MineNoBranch, Number: number, Head: head}
 	}
-	if _, err := s.git.BranchOID(ctx, head); err != nil {
-		return review.Change{}, &MineStartError{Reason: MineNoBranch, Number: number, Head: head}
+	if err != nil {
+		return review.Change{}, err // a git that failed does not say the branch is not here
 	}
 
 	var prepared *review.Change
