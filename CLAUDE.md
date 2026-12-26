@@ -29,26 +29,20 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 | `internal/herdr` | 端末 `herdr` を動かし、エージェントの画面に一言を貼る (決まった 8 つだけ、やり直さない)。import は `internal/wire` だけ | `openspec/changes/archive/2026-12-26-agent-nudge/` |
 | `internal/rex` | 端末 `rex` で、`internal/herdr` と同じことをする (決まった 8 つだけ)。import は `internal/wire` だけ | `openspec/changes/archive/2026-12-26-agent-nudge/design-rex.md` |
 | `internal/approvalkey` | 承認に署名する鍵と、リポジトリの外に置く小さな記録 | ADR 0100 の 7 |
-| `internal/filelock` | プロセスのあいだのファイルのロック | |
-| `internal/localsock` | UNIX ソケットの土台 (`webui`・`tuiopen` が使う) | |
 | `internal/tuiopen` | 動いている `yugao tui` に開く先・終了を頼む口。`tui` と互いに import しない | `openspec/changes/archive/2026-12-18-tui-open/` |
 | `internal/wire` | adapter からユースケースを組み立てる | ADR 0003 |
 | `internal/store` | リポジトリごとの SQLite | ADR 0106 |
 | `internal/github` | GraphQL クライアント (GraphQL に無い PR の artifacts と stack の merge だけ REST)。入り口は import しない | ADR 0103 |
 | `internal/gitrepo` | git を動かす。環境は `Environ` の 1 か所で決め、git を作るのは `gitCmd` だけ | ADR 0100・0106・0110・0118 |
-| `internal/browser` | URL をブラウザで開く | |
 | `internal/usercmd` | 利用者の設定 `[open] command` のコマンドを動かす (シェルも端末も渡さず、止めない)。import は `cmd/yugao` だけ | `openspec/changes/archive/2026-12-25-open-command/` |
-| `internal/config` / `internal/settings` | `config.toml` の読み込みと、設定の型 | |
 | `internal/mdrender` | Markdown を端末に描く | ADR 0107 |
 | `internal/codelex` | 差分のコードを字句 (キーワード・文字列など) に分ける。chroma を使うのはここだけ。文は変えず、上限と期限を超えたら色なし | `openspec/changes/archive/2026-12-26-diff-reading/design-color.md` |
 | `internal/termsafe` | 端末の制御文字などを取り除く。通した文の型 `Text` | `docs/design/termsafe-text.md` |
 | `internal/textfit` | 安全にした後の文を 1 行に・n 文字までにする | |
 | `internal/ratewindow` / `internal/strictjson` | 回数の上限 / JSON を厳しく読む (`json.NewDecoder` の代わり) | |
 | `internal/safefile` | ほかの人が書き換えうる小さなファイルを読む (`os.Open`・`os.ReadFile` の代わり) | |
-| `internal/repopath` | 確かめたリポジトリのパスの型 `Common`・`Top` | |
 | `internal/i18n` | 日本語と英語の文言の組と、言語の決め方 | `openspec/changes/archive/2026-12-20-i18n/` |
 | `internal/env` | 環境変数・`PATH`・ホームの読み口。`os.Getenv`・`exec.Command` を呼んでよいのはここだけ | |
-| `internal/xdg` | 設定・データの置き場所 | |
 | `internal/archtest` / `internal/testguard` | 層・依存・書き方の決まりの自動検証 / テストを本物のホームから隔てる | `docs/design/dependency-rules.md` |
 | `internal/testsupport/*` | テスト専用の偽のサービスと道具 (`await`・`storefile`・`gitfixture`・`testenv` など)。`gitfixture` を使うパッケージは、`TestMain` のファイルの `init` で `gitfixture.ProcessEnv()` を呼ぶ | ADR 0123 |
 
@@ -56,17 +50,7 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 
 ## 使い方のサイト
 
-`site/` (VitePress) が、`docs/guide/` (手引き。日本語が原本、英語は `docs/en/guide/`) と `docs/*.md` を https://amasok.github.io/yugao/ にする。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る** (`.github/workflows/site.yml`。PR では作って確かめるだけ。待たずに出すのは `gh workflow run site`)。サイトだけの写しは作らない。`docs/design/`・`docs/requirements.md`・`openspec/` は載せない。
-
-```sh
-cd site && npm ci --ignore-scripts && npm run build && npm test   # 作る・リンク切れと検索の試験。見るのは npm run dev
-npm run test:page   # ブラウザの中の動き (site/.vitepress/theme を変えたとき。npx playwright-core install chromium か YUGAO_CHROME_PATH)
-go run -C scripts/helpkeys .   # キーの早見表 (docs/guide/keys.md) を `?` の一覧から書き直す。TUI のキーを変えたとき (-check でずれだけを見る)
-```
-
-初めて出す前に 1 回だけ、リポジトリの設定が要る: (1) Pages の Source を GitHub Actions にする。(2) environment `github-pages` の Deployment branches and tags に、タグ `v*` の許可を足す (無いとタグからの公開が断られる)。
-
-検索の言い換えと重みは `site/lib/words.mjs`・`search.mjs`、試験の言葉は `site/test/search.test.mjs`。新しい手引きは `site/.vitepress/config.mjs` の目次にも足す。
+`docs/guide/` と `docs/*.md` は https://amasok.github.io/yugao/ にもなる。**文書を変えると、次のリリース (タグ `v*`) でサイトにも出る。** TUI のキーを変えたら `go run -C scripts/helpkeys .` で早見表 (`docs/guide/keys.md`) を書き直す (`-check` でずれだけを見る)。作り方と試験は `site/CLAUDE.md`。
 
 ## 確認コマンド
 
