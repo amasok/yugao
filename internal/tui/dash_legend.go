@@ -92,6 +92,9 @@ func legendWarn(rows []readmodel.DashRow) (x legendItem, warned bool) {
 			continue
 		}
 		for _, l := range r.Stack.Layers {
+			if l.Elsewhere {
+				continue // drawn faint, without the mark
+			}
 			if l.Stale != "" {
 				return legendItem{inkMark{"⚠", stWarn}, tShortRestack}, true
 			}

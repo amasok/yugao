@@ -53,7 +53,7 @@ func foldHang(text, first, rest string, w int) []string {
 				word = word[1:]
 			}
 		}
-		for at+foldWidth(trimEnd(word)) > w {
+		for len(word) > 0 && at+foldWidth(trimEnd(word)) > w {
 			k := foldInside(word, max(w-at, 2))
 			line += foldText(word[:k])
 			word = word[k:]

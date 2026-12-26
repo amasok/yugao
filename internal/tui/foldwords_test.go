@@ -34,9 +34,15 @@ func TestFoldWords(t *testing.T) {
 	}
 }
 
-// Whatever the width, no line is wider, nothing is lost, and the styles are kept.
+// Whatever the width, no line is wider and no letter is lost, styled or not; one narrower
+// than the indent ends too.
 func TestFoldWordsWidths(t *testing.T) {
 	t.Parallel()
+	for w := -3; w < 8; w++ {
+		if got := strings.Join(strings.Fields(strings.Join(foldCommand("git push origin", "   ", w), "")), ""); got != "gitpushorigin" {
+			t.Errorf("%d: %q", w, got)
+		}
+	}
 	flat := func(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), "") }
 	for _, text := range []string{
 		stWarn.Render("⚠ #366: 依頼したレビューが残っています (merge から 10 分を過ぎたら、一覧の ⚠ の行の X で)"),
@@ -117,7 +123,8 @@ func TestDashStackLegend(t *testing.T) {
 		{80, false, "2", "●新しい !自分の番 …相手待ち +修正 ✓解決 ✎下書き ◆提案 ◉見張り中"},
 		{120, true, "2", "●新しい !自分の番 …相手待ち ◆提案 ⚠積み直し"},
 		{160, false, "2", "●新しい返事 !自分の返事待ち …相手の返事待ち +修正が入った ✓解決 ✎下書き ◆提案 ◉見張り中"},
-		{80, true, "3", "◆案 ●agent の答え …agent 待ち ◉見張り中 ⚠積み直し"},
+		// (There the layers to stack again are faint, without the mark.)
+		{80, true, "3", "◆受け入れ待ちの案  ●agent の答えが来た  …agent の返事待ち  ◉見張り中"},
 	} {
 		c := stackModelOf(t, tc.w, 40, true, tc.stale, true)
 		if tc.w != 120 {

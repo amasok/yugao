@@ -22,7 +22,7 @@ func TestDiffHelpRanges(t *testing.T) {
 	}
 }
 
-// The line of what is next in a stack:stacking again says what on (the layer under it,
+// The line of what is next in a stack: stacking again says what on (the layer under it,
 // the trunk, or GitHub's own rebase of the stack), and a GitHub stack is merged on GitHub.
 func TestStackNextLines(t *testing.T) {
 	t.Parallel()
