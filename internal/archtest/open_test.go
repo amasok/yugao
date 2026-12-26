@@ -85,12 +85,12 @@ func openUses(fset *token.FileSet, f *ast.File, rel string) []string {
 var openFilers = map[string]string{
 	"internal/gitrepo/pushruns.go":  "hashes the hook git would run, which may be a link (git follows it too)",
 	"internal/filelock/filelock.go": "makes the flags above the call, noFollow among them",
-	"internal/store/store.go":       "opens the store's database, whose place location.go has checked",
+	"internal/store/store.go":       "Open by a path, which only the tests call (production opens a Location, location.go)",
 }
 
 // noFollowFlags are the names that, in os.OpenFile's flags, keep it from following a link:
-// O_EXCL makes a new file; the others are O_NOFOLLOW where the system has it.
-var noFollowFlags = map[string]bool{"O_EXCL": true, "O_NOFOLLOW": true, "noFollow": true, "openFlags": true}
+// O_NOFOLLOW, where the system has it. O_CREATE with O_EXCL does too: it makes a new file.
+var noFollowFlags = map[string]bool{"O_NOFOLLOW": true, "noFollow": true, "openFlags": true}
 
 func TestOpenFileFollowsNoLink(t *testing.T) {
 	var bad []string
@@ -135,12 +135,15 @@ func followingOpenFiles(fset *token.FileSet, f *ast.File, rel string) []string {
 	var out []string
 	ast.Inspect(f, func(n ast.Node) bool {
 		if call, ok := n.(*ast.CallExpr); ok && isOpenFile(call.Fun) && len(call.Args) == 3 {
+			flags := map[string]bool{}
 			ast.Inspect(call.Args[1], func(a ast.Node) bool {
-				if id, ok := a.(*ast.Ident); ok && noFollowFlags[id.Name] {
-					fine[call.Fun] = true
+				if id, ok := a.(*ast.Ident); ok {
+					flags[id.Name] = true
+					fine[call.Fun] = fine[call.Fun] || noFollowFlags[id.Name]
 				}
 				return true
 			})
+			fine[call.Fun] = fine[call.Fun] || flags["O_CREATE"] && flags["O_EXCL"]
 		}
 		if n != nil && isOpenFile(n) && !fine[n] {
 			out = append(out, rel+":"+strconv.Itoa(fset.Position(n.Pos()).Line)+" os.OpenFile")
@@ -158,6 +161,8 @@ func f() { os.OpenFile("x", os.O_RDONLY, 0) }`: 1,
 func f() { o.OpenFile("x", o.O_CREATE|o.O_RDWR, 0o600) }`: 1,
 		`import "os"
 var open = os.OpenFile`: 1,
+		`import "os"
+func f() { os.OpenFile("x", os.O_RDWR|os.O_EXCL, 0) }`: 1,
 		`import "os"
 func f() { os.OpenFile("x", os.O_RDONLY|noFollow, 0); os.OpenFile("x", os.O_CREATE|os.O_EXCL, 0) }`: 0,
 		`import "os"
