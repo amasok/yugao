@@ -61,18 +61,46 @@ type WebScreenIn struct {
 	// late is why it does not open when what it reads was not read in time, while the caller
 	// still waited (webScreen).
 	late error
-	// away: it does not open for that, or as GitHub or the remote was not reached (which may
-	// have taken as long).
-	away bool
+	// away is what it does not open for when that is so, or when GitHub or the remote was not
+	// reached (which may have taken as long).
+	away reach
 }
 
 // webRest is how long, in all, the screens of WebScreens after one GitHub did not answer
 // (away) may take: each would wait for it as long as that one did.
 const webRest = 20 * time.Second
 
+// webWait is until when the screens of several repositories may be read, once GitHub did not
+// answer one of them (zero: it did so far). It is used by one WebScreens at a time.
+type webWait struct{ until time.Time }
+
+type webWaitKey struct{}
+
+// ShareWebWait is ctx with which the WebScreens of several repositories, one after another,
+// have one webRest together after GitHub did not answer: not each its own. The git remote of
+// one not reached is that repository's alone.
+func ShareWebWait(ctx context.Context) context.Context {
+	return context.WithValue(ctx, webWaitKey{}, &webWait{})
+}
+
+// awayFor is WebScreenIn.away of a screen that did not open for err, late or not. cut: its
+// reading was ended by webRest, which says nothing more of GitHub.
+func awayFor(err error, late, cut bool) reach {
+	var u *unread
+	offline := errors.Is(err, outbox.ErrOffline)
+	switch {
+	case !late && !offline:
+		return reachedAll
+	case cut, offline && errors.As(err, &u) && u.remote:
+		return remoteAway
+	}
+	return gitHubAway
+}
+
 // WebScreens makes the screens the TUI may open now on every live change of the
 // repository (up to MaxWebChanges), for by (user:web). A screen that does not open says
 // why, one GitHub did not answer in time too; only the store failing, or ctx, is the error.
+// Of several repositories, ctx is ShareWebWait's.
 func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet, error) {
 	var out WebScreenSet
 	if err := actor.Check(by, actor.OpPrepare); err != nil {
@@ -110,6 +138,12 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 		return out, err
 	}
 	read := ctx // what the screens are read with
+	shared, _ := ctx.Value(webWaitKey{}).(*webWait)
+	if shared != nil && !shared.until.IsZero() {
+		var cancel context.CancelFunc
+		read, cancel = context.WithDeadline(ctx, shared.until)
+		defer cancel()
+	}
 	for _, c := range cs {
 		// The agent's turn opens no screen but the merge of a published change, and
 		// link_pr whoever's turn it is (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章:
@@ -134,10 +168,16 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			if err != nil {
 				return out, err
 			}
-			if s.away && read == ctx {
-				var cancel context.CancelFunc
-				read, cancel = context.WithTimeout(ctx, p.webRest)
-				defer cancel()
+			if s.away != reachedAll {
+				until := time.Now().Add(p.webRest)
+				if read == ctx {
+					var cancel context.CancelFunc
+					read, cancel = context.WithDeadline(ctx, until)
+					defer cancel()
+				}
+				if s.away == gitHubAway && shared != nil && shared.until.IsZero() {
+					shared.until = until
+				}
 			}
 			out.Screens = append(out.Screens, s)
 		}
@@ -444,7 +484,7 @@ func (p *Publish) webScreen(ctx, read context.Context, by actor.Actor, id review
 		} else if in.WhyNot, err = whyNot(perr); err != nil {
 			return out, err
 		}
-		out.away = out.late != nil || errors.Is(perr, outbox.ErrOffline)
+		out.away = awayFor(perr, out.late != nil, read != ctx && read.Err() != nil)
 		var unread *stackUnreadError
 		if errors.As(perr, &unread) {
 			out.StackUnread = causeForLog(i18n.Default(), unread.err)

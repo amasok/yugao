@@ -58,6 +58,17 @@ type RemoteError struct {
 
 func (e *RemoteError) Error() string { return "gitrepo: " + e.Message }
 
+// LogCause is e for a log (Error.LogCause).
+func (e *RemoteError) LogCause() string {
+	switch {
+	case e.NotReached:
+		return "git: the remote was not reached"
+	case e.exit == 0:
+		return "git: failed" // (it did not exit, or what it printed is not of its form)
+	}
+	return exitCause("", e.exit)
+}
+
 // PushError is a push that did not happen. Rejected: the remote answered and refused the
 // update (not a fast-forward: it has commits the local branch has not; or a hook of the
 // remote declined it). NotReached: the remote could not be reached. Neither: another
@@ -74,6 +85,17 @@ func (e *PushError) Error() string {
 		return "gitrepo: the push was rejected: " + e.Message
 	}
 	return "gitrepo: the push failed: " + e.Message
+}
+
+// LogCause is e for a log (Error.LogCause).
+func (e *PushError) LogCause() string {
+	switch {
+	case e.Rejected:
+		return "git push: rejected"
+	case e.NotReached:
+		return "git push: the remote was not reached"
+	}
+	return "git push: failed"
 }
 
 // PushURL is remote's push URL (`git remote get-url --push`, which applies insteadOf and

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -213,6 +214,52 @@ func TestPublishOneStackUnreadLogged(t *testing.T) {
 	}
 }
 
+// outsideError is an error in words of GitHub's, with what a log keeps of it.
+type outsideError struct{}
+
+func (outsideError) Error() string    { return "secret-words" }
+func (outsideError) LogCause() string { return "github: HTTP 502" }
+
+// The other lines of the log say what kept a screen from being made again, a link from being
+// synced and an approval from being sent the same way; the page has the words.
+func TestLogKeepsNoWordsFromOutside(t *testing.T) {
+	t.Parallel()
+	var buf syncBuf
+	f, gh := silentFixture(t, func(o *Options) { o.Log = &buf })
+	id := f.approvable(readmodel.ScreenPublish)
+	gh.n.Store(1)
+	if _, b := f.begin(id); b.Session != "" {
+		t.Fatalf("begin = %+v", b)
+	}
+	// (the words have the address asked, or a proxy's)
+	if s := buf.String(); !strings.HasSuffix(s, "): context deadline exceeded\n") || !strings.Contains(s, "画面を作り直せません") || strings.Contains(s, "http") {
+		t.Errorf("made again: logged %q", s)
+	}
+	for name, tc := range map[string]struct {
+		link       bool
+		err        error
+		line, page string
+	}{
+		"synced":      {true, &app.LinkedSyncError{Err: outsideError{}}, "取り込めません (acme/api feat/x): github: HTTP 502", "secret-words"},
+		"sent":        {false, outsideError{}, "送れません: github: HTTP 502", "secret-words"},
+		"the store's": {false, errors.New("store: /x/yugao.db is read-only"), "送れません: store: /x/yugao.db is read-only", "read-only"},
+	} {
+		var buf syncBuf
+		c := newCross(t, func(o *Options) { o.Log = &buf })
+		c.api.pub.link = tc.link
+		c.api.pub.syncErr, c.api.pub.sendErr = tc.err, tc.err
+		c.open("acme/api")
+		_, b := c.begin(c.screenOf("acme/api").ID)
+		_, out := c.finish(b)
+		if r := resultOf(t, out, "acme/api"); !strings.Contains(r.Message, tc.page) {
+			t.Errorf("%s: result = %+v", name, r)
+		}
+		if s := buf.String(); !strings.Contains(s, tc.line) || strings.Contains(s, "secret-words") {
+			t.Errorf("%s: logged %q", name, s)
+		}
+	}
+}
+
 // The same of several layers published at once over that pull request, whose screen does not
 // open then: as the list is read, and as one shown is approved.
 func TestPublishLayersStackUnreadLogged(t *testing.T) {
@@ -349,6 +396,66 @@ func TestPublishLayersStoppedWithAnother(t *testing.T) {
 	}
 }
 
+// Two pull requests on main approved together have each its own result: its number, and why it
+// stopped only where it did. GitHub not reached, it is why the one not tried waits too, and
+// not said of one that went before.
+func TestPublishTwoEachItsOwn(t *testing.T) {
+	t.Parallel()
+	const stopped, offline = "途中で止まりました", "GitHub につながりません"
+	for name, tc := range map[string]struct {
+		refused       string // the head GitHub refuses the create of
+		down          string // GitHub is not reached: from the start ("start"), or once this head's was made
+		first, second string // what is said of feat/x, which goes first, and of feat/w
+	}{
+		"both":            {"", "", "PR #1", "PR #2"},
+		"the first":       {"feat/x", "", stopped, "PR #1"},
+		"the second":      {"feat/w", "", "PR #1", stopped},
+		"not reached":     {"", "start", stopped, stopped},
+		"not reached now": {"", "feat/x", "PR #1", stopped},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, gh := silentFixture(t)
+			ids := []string{}
+			for _, h := range []string{"feat/x", "feat/w"} {
+				for _, s := range f.screens().Screens {
+					if s.Head == h && s.Screen.Kind == readmodel.ScreenPublish {
+						ids = append(ids, s.ID)
+					}
+				}
+			}
+			_, b := f.begin(ids...)
+			if len(b.Items) != 2 {
+				t.Fatalf("begin = %+v", b)
+			}
+			f.pulls.Branches(func(head string) bool {
+				if head == tc.down {
+					gh.down.Store(true)
+				}
+				return head != tc.refused
+			})
+			gh.down.Store(tc.down == "start")
+			code, out := f.finish(b)
+			if code != http.StatusOK || len(out.Results) != 2 {
+				t.Fatalf("finish = %d %+v", code, out)
+			}
+			for i, want := range []string{tc.first, tc.second} {
+				r := out.Results[i]
+				state := "sent"
+				if want == stopped {
+					state = "stopped"
+				}
+				if !r.Approved || r.SentState != state || !strings.Contains(r.Message, want) || state == "sent" && strings.Contains(r.Message, stopped) {
+					t.Errorf("%d: %+v, want %q", i+1, r, want)
+				}
+			}
+			if r := out.Results[1]; tc.down != "" && !strings.Contains(r.Message, offline) {
+				t.Errorf("the one not tried: %+v", r)
+			}
+		})
+	}
+}
+
 // The merge of a part of a stack says why it stopped, not why layers approved with it did.
 func TestStackWordsOfItsOwn(t *testing.T) {
 	t.Parallel()
@@ -369,6 +476,7 @@ func TestWentWords(t *testing.T) {
 	}
 	waits := []readmodel.StackLeft{{Changes: []string{"a"}, Why: "no stack", Unasked: true, Pending: true}}
 	making := []readmodel.StackLeft{{Changes: []string{"a", "c"}, Why: "no push", Unasked: true, Making: true}}
+	stops := []readmodel.SendStop{{Changes: []string{"b"}, Why: "no b"}, {Changes: []string{"b", "c"}, Why: "offline"}}
 	for name, tc := range map[string]struct {
 		res              readmodel.SendResult
 		change           string
@@ -384,8 +492,14 @@ func TestWentWords(t *testing.T) {
 		"another's stop":    {readmodel.SendResult{Stopped: "no stack", StackLeft: left(false), StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "z", "stopped", "offline", "no stack"},
 		"its own, of two":   {readmodel.SendResult{Stopped: "offline", StackLeft: left(false), StoppedElse: "offline", Published: made, PRNumber: 3}, "a", "stopped", "no stack", "offline"},
 		"no stack is left":  {readmodel.SendResult{Stopped: "offline", StoppedElse: "offline", Published: made[:1], PRNumber: 2}, "a", "stopped", "offline", "TUI"},
+		"alone":             {readmodel.SendResult{Created: made, PRNumber: 3}, "a", "sent", "PR #2", "#3"},
+		"alone, stopped":    {readmodel.SendResult{Stopped: "no", Created: made[:1], PRNumber: 2, Stops: stops}, "b", "stopped", "no b", "#2"},
+		"nothing of it":     {readmodel.SendResult{Stopped: "no", Created: made[:1], PRNumber: 2, Stops: stops}, "z", "sent", "送りました", "#2"},
+		"its own first":     {readmodel.SendResult{Stopped: "x", Stops: stops, StoppedElse: "no signature"}, "b", "stopped", "no b", "offline"},
+		"not told whose":    {readmodel.SendResult{Stopped: "x", Stops: stops, StoppedElse: "no signature"}, "z", "stopped", "no signature", "no b"},
+		"another's stack":   {readmodel.SendResult{Published: []readmodel.PublishMade{{ChangeID: "a", Number: 2, InStack: true}, made[1]}, InStack: 2}, "b", "sent", "#3", "stack"},
 	} {
-		state, msg := wentWords(i18n.Ja, tc.res, tc.change)
+		state, msg := wentWords(i18n.Ja, tc.res, []string{tc.change})
 		if state != tc.state || !strings.Contains(msg, tc.says) || tc.not != "" && strings.Contains(msg, tc.not) {
 			t.Errorf("%s: %s %q", name, state, msg)
 		}

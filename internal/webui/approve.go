@@ -865,13 +865,13 @@ func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
 	return tLinkedSynced.In(l)
 }
 
-// sentWords is how a send went for a change ("": none in particular), in words.
-type sentWords func(change string) (state, msg string)
+// sentWords is how a send went for the changes an approval is of, in words.
+type sentWords func(changes []string) (state, msg string)
 
 // send sends what is queued in repo: what it did, and how it went.
 func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult, of sentWords) {
 	l := s.opt.Lang
-	queued := func(msg string) sentWords { return func(string) (string, string) { return "queued", msg } }
+	queued := func(msg string) sentWords { return func([]string) (string, string) { return "queued", msg } }
 	release, ok := repo.Use()
 	if !ok {
 		return res, queued(tQueuedClosed.In(l))
@@ -892,59 +892,52 @@ func (s *Server) send(ctx context.Context, repo Repo) (res readmodel.SendResult,
 		s.logT(tLogSend, err)
 		return res, queued(tQueuedFailed.F(l, errWords(l, err)))
 	}
-	return res, func(change string) (string, string) { return wentWords(l, res, change) }
+	return res, func(changes []string) (string, string) { return wentWords(l, res, changes) }
 }
 
-// wentWords is how the send res went for change, in words: of a layer of a publishing that
-// stopped, why, and, with only its stack left, that it is decided in the TUI, unless the next
-// send goes on with it; of another, what came of the rest.
-func wentWords(l i18n.Lang, res readmodel.SendResult, change string) (state, msg string) {
-	rest := res
-	rest.Published = slices.Clone(res.Published)
+// wentWords is how the send res went for changes, those of one approval, in words: only what
+// came of them. Of layers whose publishing stopped, why, and, with only its stack left, that it
+// is decided in the TUI, unless the next send goes on with it.
+func wentWords(l i18n.Lang, res readmodel.SendResult, changes []string) (state, msg string) {
+	among := func(xs []readmodel.PublishMade, of []string) []readmodel.PublishMade {
+		return slices.DeleteFunc(slices.Clone(xs), func(x readmodel.PublishMade) bool { return !slices.Contains(of, x.ChangeID) })
+	}
 	for _, left := range res.StackLeft {
-		of := func(x readmodel.PublishMade) bool { return slices.Contains(left.Changes, x.ChangeID) }
-		if slices.Contains(left.Changes, change) {
-			mine := res
-			mine.Published = slices.DeleteFunc(slices.Clone(res.Published), func(x readmodel.PublishMade) bool { return !of(x) })
-			switch {
-			case len(mine.Published) == 0:
-				return "stopped", tSendStopped.F(l, termsafe.String(left.Why))
-			case left.Pending, left.Making:
-				return "stopped", tSentSomePRs.F(l, madeNumbers(mine), termsafe.String(left.Why))
-			case left.Unasked:
-				return "stopped", tSentStackLeftAsk.F(l, madeNumbers(mine), termsafe.String(left.Why))
-			}
-			return "stopped", tSentStackLeft.F(l, madeNumbers(mine), termsafe.String(left.Why))
+		if !slices.ContainsFunc(changes, func(c string) bool { return slices.Contains(left.Changes, c) }) {
+			continue
 		}
-		for _, x := range res.Published {
-			if of(x) && x.Number == res.PRNumber {
-				rest.PRNumber = 0 // (not this change's)
-			}
+		made, why := among(res.Published, left.Changes), termsafe.String(left.Why)
+		switch {
+		case len(made) == 0:
+			return "stopped", tSendStopped.F(l, why)
+		case left.Pending, left.Making:
+			return "stopped", tSentSomePRs.F(l, madeNumbers(made), why)
+		case left.Unasked:
+			return "stopped", tSentStackLeftAsk.F(l, madeNumbers(made), why)
 		}
-		rest.Published = slices.DeleteFunc(rest.Published, of)
+		return "stopped", tSentStackLeft.F(l, madeNumbers(made), why)
 	}
-	if len(res.StackLeft) > 0 {
-		rest.Stopped = res.StoppedElse
-	}
-	switch res := rest; {
-	case res.Stopped != "" && len(res.Published) > 0:
-		return "stopped", tSentSomePRs.F(l, madeNumbers(res), termsafe.String(res.Stopped))
-	case res.Stopped != "":
-		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
-	case len(res.Published) > 0 && res.InStack > 0:
-		return "sent", tSentPRsStacked.F(l, madeNumbers(res))
-	case len(res.Published) > 0:
-		return "sent", tSentPRs.F(l, madeNumbers(res))
-	case res.PRNumber > 0:
-		return "sent", tSentPR.F(l, res.PRNumber)
+	layers, alone := among(res.Published, changes), among(res.Created, changes)
+	why := termsafe.String(res.StopOf(changes))
+	switch {
+	case why != "" && len(layers) > 0:
+		return "stopped", tSentSomePRs.F(l, madeNumbers(layers), why)
+	case why != "":
+		return "stopped", tSendStopped.F(l, why)
+	case len(layers) > 0 && layers[0].InStack:
+		return "sent", tSentPRsStacked.F(l, madeNumbers(layers))
+	case len(layers) > 0:
+		return "sent", tSentPRs.F(l, madeNumbers(layers))
+	case len(alone) > 0:
+		return "sent", tSentPR.F(l, alone[0].Number)
 	}
 	return "sent", tSent.In(l)
 }
 
-// madeNumbers are the pull requests a send of several layers made, from the bottom.
-func madeNumbers(res readmodel.SendResult) string {
+// madeNumbers are the pull requests made, from the bottom.
+func madeNumbers(made []readmodel.PublishMade) string {
 	var out []string
-	for _, x := range res.Published {
+	for _, x := range made {
 		out = append(out, "#"+strconv.Itoa(x.Number))
 	}
 	return strings.Join(out, ", ")

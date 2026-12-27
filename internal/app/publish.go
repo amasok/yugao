@@ -147,7 +147,7 @@ var (
 // changedBy is ErrChanged with what could not be read again at the approval (what, and
 // why: terminal-safe), so that the screen opened again says it (#43).
 func changedBy(what i18n.Text, err error) error {
-	return i18n.Errorf(tChangedBy, ErrChanged, what, termsafe.ErrorText(err))
+	return &detailedError{i18n.Errorf(tChangedBy, ErrChanged, what, termsafe.ErrorText(err)), err}
 }
 
 // pushRunsWhat names the hooks and settings in changedBy.
@@ -561,7 +561,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 	}
 	u, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return f, nil, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err))
+		return f, nil, &detailedError{i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err)), err}
 	}
 	f.PushURL = u
 	if p.below != nil {
@@ -740,7 +740,7 @@ func (p *Publish) publishAs(ctx context.Context, m review.RepoMeta) (viewer outb
 // layer GitHub gets first by the same approval, and is looked for there when it is sent.
 func (p *Publish) completePublish(ctx context.Context, l publishLocal, viewer outbox.Viewer, repoID string, onBelow bool) (readmodel.PublishPreview, error) {
 	out, c, m, cur := l.out, l.c, l.m, l.cur
-	remoteOID, remoteHas, err := p.remote.RemoteBranch(ctx, cur.PushURL, c.HeadBranch)
+	remoteOID, remoteHas, err := remoteBranch(ctx, p.remote, cur.PushURL, c.HeadBranch)
 	if err != nil {
 		return readmodel.PublishPreview{}, err
 	}

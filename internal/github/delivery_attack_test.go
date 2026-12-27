@@ -41,10 +41,11 @@ func TestAttackSecondaryLimit403(t *testing.T) {
 // What a log keeps of an error has nothing GitHub or the system wrote.
 func TestLogCause(t *testing.T) {
 	for want, err := range map[string]interface{ LogCause() string }{
-		"github: HTTP 502":           &APIError{Status: 502, Message: "secret"},
-		"github: HTTP 200 NOT_FOUND": &APIError{Status: 200, Message: "secret", Type: "NOT_FOUND"},
-		"github: HTTP 200":           &APIError{Status: 200, Type: "a secret\nword"},
-		"github: no answer":          &TransportError{Err: errors.New("proxy http://u:secret@h")},
+		"github: HTTP 502":             &APIError{Status: 502, Message: "secret"},
+		"github: HTTP 200 NOT_FOUND":   &APIError{Status: 200, Message: "secret", Type: "NOT_FOUND"},
+		"github: HTTP 200":             &APIError{Status: 200, Type: "a secret\nword"},
+		"github: no answer":            &TransportError{Err: errors.New("proxy http://u:secret@h")},
+		"github: gh auth token failed": &GHError{Message: "secret"},
 	} {
 		if got := err.LogCause(); got != want {
 			t.Errorf("%q, want %q", got, want)

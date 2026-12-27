@@ -304,7 +304,7 @@ func (e *stackUnreadError) Localize(l i18n.Lang) string { return i18n.Message(l,
 // it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
 // words may name a repository, a login or a proxy with its password.
 func causeForLog(l i18n.Lang, err error) termsafe.Text {
-	for _, known := range []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, context.DeadlineExceeded} {
+	for _, known := range []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, context.DeadlineExceeded, ErrAlignNoBase} {
 		if errors.Is(err, known) {
 			return termsafe.TextOf(i18n.Message(l, known))
 		}
@@ -838,6 +838,9 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 			return r, nil
 		}
 		s.res.InStack = len(s.pay.Layers) + len(s.pay.With)
+		for i, x := range s.res.Published {
+			s.res.Published[i].InStack = x.InStack || slices.Contains(outbox.ChangesOf(s.o), x.ChangeID)
+		}
 	}
 	r.Result.Through, r.Result.Made = len(s.pay.Layers), len(s.pay.Layers)
 	r.Result.Warning = s.warning()

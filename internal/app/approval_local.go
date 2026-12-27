@@ -246,7 +246,7 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	link := review.LinkOf(c, m)
 	pushURL, err := p.git.PushURL(ctx, m.Remote, m.Owner, m.Name)
 	if err != nil {
-		return l, i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err))
+		return l, &detailedError{i18n.Errorf(tWithDetail, ErrRemoteChanged, termsafe.ErrorText(err)), err}
 	}
 	local, err := p.git.BranchOID(ctx, c.HeadBranch)
 	if err != nil {

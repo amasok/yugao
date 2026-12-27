@@ -91,10 +91,22 @@ func (i *Importer) failed(err error) error {
 	if errors.As(err, &ae) {
 		// GitHub's text is made safe and cut before it is given to the pair (the prefix is
 		// written in the language of whoever shows it, so the whole is not cut here).
-		return i18n.Errorf(tReadFailed, clip(ae.Error()))
+		return &readFailedError{i18n.Errorf(tReadFailed, clip(ae.Error())), ae.LogCause()}
 	}
 	return err
 }
+
+// readFailedError is an answer of GitHub's that is not a success, in words that have its text.
+type readFailedError struct {
+	error
+	cause string
+}
+
+func (e *readFailedError) Unwrap() error               { return e.error }
+func (e *readFailedError) Localize(l i18n.Lang) string { return i18n.Message(l, e.error) }
+
+// LogCause is e for a log, without GitHub's text (github.APIError.LogCause).
+func (e *readFailedError) LogCause() string { return e.cause }
 
 // saw takes GitHub's time from an answer's Date, when it is ahead of the time kept. A
 // Date is in whole seconds, up to a second behind GitHub's time, so a later answer's may be

@@ -193,6 +193,28 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("git %s: %s", e.Args, e.Msg)
 }
 
+// LogCause is e for a log, which keeps nothing of what git wrote (a path, a branch, a URL):
+// git's command and its exit code.
+func (e *Error) LogCause() string {
+	cause := exitCause(e.name, e.Exit)
+	if e.NotFetched {
+		cause += " (in a partial clone)"
+	}
+	return cause
+}
+
+// exitCause is how git's command name ended, for a log ("" for a name not known; an exit of
+// -1: it did not run to its end).
+func exitCause(name string, exit int) string {
+	if name != "" {
+		name = " " + name
+	}
+	if exit < 0 {
+		return "git" + name + ": did not run to its end"
+	}
+	return fmt.Sprintf("git%s: exit %d", name, exit)
+}
+
 // Unwrap is ErrNotFetched for a failure in a partial clone.
 func (e *Error) Unwrap() error {
 	if e.NotFetched {

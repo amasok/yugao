@@ -141,16 +141,8 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		}
 		if msg != "" {
 			res.Stopped = msg
-			left, err := p.stackStopped(ctx, *next)
-			switch {
-			case err != nil:
+			if err := p.noteStop(ctx, *next, msg, &res); err != nil {
 				return res, err
-			case left != nil:
-				left.Why = msg
-				res.StackLeft = append(res.StackLeft, *left)
-			}
-			if left == nil || p.away != reachedAll {
-				res.StoppedElse = msg // (away, what is not tried waits for the same)
 			}
 		}
 		if err := p.holdBehind(ctx, next.ChangeID); err != nil {
@@ -158,27 +150,59 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 		}
 		switch p.away {
 		case gitHubAway:
-			return res, nil // the others would not go either: left pending
+			return res, p.noteUntried(ctx, tried, msg, &res) // the others would not go either: left pending
 		case remoteAway:
+			var of []string
 			for _, o := range ops {
-				tried[o.ID] = tried[o.ID] || outbox.NeedsPush(o, ops)
+				if !tried[o.ID] && outbox.NeedsPush(o, ops) {
+					tried[o.ID] = true
+					if o.State == outbox.Pending {
+						of = append(of, outbox.ChangesOf(o)...)
+					}
+				}
+			}
+			if len(of) > 0 && msg != "" {
+				res.Stops = append(res.Stops, readmodel.SendStop{Changes: of, Why: msg})
 			}
 		}
 	}
 	return res, nil
 }
 
-// stackStopped is o, an operation that publishes layers, as it is after it was tried and
-// stopped (nil: not such a one): with only its stack left, for the user to settle (stackLeft)
-// or pending, for the next send to go on with by itself; or before that (Making). One whose
-// rows are not as they were approved is nil too: what they say it is of is not to be told.
-func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.StackLeft, error) {
-	if o.PublishStack == nil {
-		return nil, nil
+// noteUntried notes in res that what is pending and was not tried waits for why, GitHub not
+// being reached.
+func (p *sender) noteUntried(ctx context.Context, tried map[string]bool, why string, res *readmodel.SendResult) error {
+	if why == "" {
+		return nil
 	}
+	return p.store.View(ctx, func(tx ReadTx) error {
+		ops, err := tx.OpsInState(outbox.Pending)
+		if err != nil {
+			return err
+		}
+		var of []string
+		for _, o := range ops {
+			if !tried[o.ID] {
+				of = append(of, outbox.ChangesOf(o)...)
+			}
+		}
+		if len(of) > 0 {
+			res.Stops = append(res.Stops, readmodel.SendStop{Changes: of, Why: why})
+		}
+		return nil
+	})
+}
+
+// noteStop notes in res that o was tried and stopped for why, by the changes it is of: of one
+// that publishes layers, how it is left (StackLeft): with only its stack left, for the user to
+// settle (stackLeft) or pending, for the next send to go on with by itself; or before that
+// (Making). What the rows of one say it is of is not told when they are not as they were
+// approved (StoppedElse).
+func (p *sender) noteStop(ctx context.Context, o outbox.Op, why string, res *readmodel.SendResult) error {
 	var left *readmodel.StackLeft
+	var of []string
 	err := p.store.View(ctx, func(tx ReadTx) error {
-		left = nil
+		left, of = nil, nil
 		x, err := tx.Op(o.ID)
 		if err != nil {
 			return err
@@ -187,16 +211,28 @@ func (p *sender) stackStopped(ctx context.Context, o outbox.Op) (*readmodel.Stac
 		if err != nil {
 			return err
 		}
-		if ok, err := p.core().verifySigned(approval); err != nil || !ok || x.PublishStack == nil {
+		if ok, err := p.core().verifySigned(approval); err != nil || !ok {
 			return nil // (a key that does not read is why it stopped: told already)
 		}
-		left = &readmodel.StackLeft{Unasked: len(x.Unasked()) > 0, Pending: x.State == outbox.Pending, Making: !stackedAll(x)}
-		for _, l := range x.PublishStack.Layers {
-			left.Changes = append(left.Changes, l.ChangeID)
+		if x.PublishStack == nil && !outbox.LayersMatch(x) {
+			return nil
+		}
+		if of = outbox.ChangesOf(x); x.PublishStack != nil {
+			left = &readmodel.StackLeft{Changes: of, Why: why, Unasked: len(x.Unasked()) > 0, Pending: x.State == outbox.Pending, Making: !stackedAll(x)}
 		}
 		return nil
 	})
-	return left, err
+	switch {
+	case err != nil:
+		return err
+	case left != nil:
+		res.StackLeft = append(res.StackLeft, *left)
+	case of != nil:
+		res.Stops = append(res.Stops, readmodel.SendStop{Changes: of, Why: why})
+	default:
+		res.StoppedElse = why
+	}
+	return nil
 }
 
 // sendJob is one operation to send, verified, with its handler and what was read for it.
@@ -1024,6 +1060,7 @@ func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbo
 			p.revoke(res, cur.ApprovalID)
 		}
 		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.TextOf(cur.Result.URL), r.Found
+		res.Created = append(res.Created, readmodel.PublishMade{ChangeID: cur.ChangeID, Number: res.PRNumber, URL: res.PRURL})
 	}, nil
 }
 
