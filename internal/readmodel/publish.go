@@ -465,11 +465,29 @@ func FromOps(ops []outbox.Op) []PublishOp {
 	return out
 }
 
-// PublishMade is a pull request made for a layer.
+// PublishMade is a pull request made for a change. InStack: it was put in a stack of GitHub's.
 type PublishMade struct {
 	ChangeID string
 	Number   int
 	URL      termsafe.Text
+	InStack  bool
+}
+
+// SendStop is why what was to be sent of Changes did not go on.
+type SendStop struct {
+	Changes []string
+	Why     string
+}
+
+// StopOf is why the send stopped for changes ("": it did not): the first of their own, else
+// what cannot be told whose it is.
+func (r SendResult) StopOf(changes []string) string {
+	for _, s := range r.Stops {
+		if slices.ContainsFunc(s.Changes, func(c string) bool { return slices.Contains(changes, c) }) {
+			return s.Why
+		}
+	}
+	return r.StoppedElse
 }
 
 // SendResult is what one send of the outbox did.
@@ -497,10 +515,15 @@ type SendResult struct {
 	Published []PublishMade `json:"-"`
 	// InStack is how many pull requests were put in a stack of GitHub's (0: none).
 	InStack int `json:"-"`
+	// Created are the pull requests an approval of one change alone made, or found and linked
+	// (the page's, not in JSON).
+	Created []PublishMade `json:"-"`
 	// StackLeft are the publishings of layers that stopped, on the way or with only the
-	// stack left. StoppedElse is why another operation did not go on, as Stopped ("": none did
-	// not). The page's, not in JSON.
+	// stack left; Stops are the other operations that did, and those not tried for GitHub or
+	// the remote was not reached. StoppedElse is why an operation did not go on whose changes
+	// cannot be told, as its rows are not as approved ("": none). The page's, not in JSON.
 	StackLeft   []StackLeft `json:"-"`
+	Stops       []SendStop  `json:"-"`
 	StoppedElse string      `json:"-"`
 	// Waiting are the changes of the merges GitHub was asked for and is at still
 	// (openspec/changes/archive/2026-12-25-stacked-prs design-github.md 3.3): looked at again by the next send.

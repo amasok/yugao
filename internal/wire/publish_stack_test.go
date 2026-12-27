@@ -269,6 +269,38 @@ func TestPublishLayersStoppedOf(t *testing.T) {
 	}
 }
 
+// The same of one pull request alone; the remote not reached, the create behind the push says
+// so too.
+func TestPublishStoppedOf(t *testing.T) {
+	t.Parallel()
+	for name, written := range map[string]bool{"as approved": false, "written since": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := approved(t)
+			if written {
+				if _, err := f.rawDB(t).ExecContext(ctx, `UPDATE outbox SET payload = replace(payload, 'feat/x', 'feat/w')`); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Rename(f.bare, f.bare+".gone"); err != nil {
+				t.Fatal(err)
+			}
+			res := f.send(t)
+			if res.Stopped == "" || len(res.Created) != 0 {
+				t.Fatalf("send = %+v", res)
+			}
+			if written {
+				if len(res.Stops) != 0 || res.StoppedElse != res.Stopped || res.StopOf([]string{"chg_other"}) == "" {
+					t.Errorf("send = %+v", res)
+				}
+				return
+			}
+			if res.StoppedElse != "" || res.StopOf([]string{f.change}) != res.Stopped || res.StopOf([]string{"chg_other"}) != "" {
+				t.Errorf("send = %+v", res)
+			}
+		})
+	}
+}
+
 // The answer to a create lost: the pull request is found and linked, not made twice.
 func TestPublishLayersAnswerLost(t *testing.T) {
 	t.Parallel()

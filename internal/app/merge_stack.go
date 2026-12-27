@@ -510,10 +510,16 @@ func (p *sender) lookAsked(ctx context.Context, res *readmodel.SendResult) error
 			l = look{r: outbox.Report{Outcome: outbox.Moved, Message: tStackUnread.F(i18n.Default(), l.msg)}, ended: true}
 		}
 		if l.ended {
-			if _, why, err := p.finish(ctx, o, l.r, res); err != nil {
-				return err
-			} else if why != "" {
+			_, why, ferr := p.finish(ctx, o, l.r, res)
+			switch {
+			case ferr != nil:
+				return ferr
+			case why == "":
+			case errors.Is(err, outbox.ErrBadSignature): // (whose it is cannot be told)
 				res.Stopped, res.StoppedElse = why, why
+			default:
+				res.Stopped = why
+				res.Stops = append(res.Stops, readmodel.SendStop{Changes: outbox.ChangesOf(o), Why: why})
 			}
 			continue
 		}

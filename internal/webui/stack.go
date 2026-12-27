@@ -49,8 +49,16 @@ func stackOf(it sessionItem) *readmodel.MergeStack {
 	return pv.Stack
 }
 
-// changesOf are the changes the approval of it is of: every layer's that goes in, of a stack.
+// changesOf are the changes the approval of it is of: every layer's that goes in, of a stack,
+// and every one's whose pull request it makes.
 func changesOf(it sessionItem) []string {
+	if pv, ok := it.preview.(readmodel.PublishPreview); ok && pv.Stack != nil && len(pv.Stack.Layers) > 0 {
+		var out []string
+		for _, x := range pv.Stack.Layers {
+			out = append(out, x.ChangeID)
+		}
+		return out
+	}
 	s := stackOf(it)
 	if s == nil {
 		return []string{it.change}
@@ -90,7 +98,7 @@ func stackWords(l i18n.Lang, it sessionItem, res readmodel.SendResult) (msg stri
 	case len(in) == 0:
 		return "", false
 	case len(in) < s.Merging:
-		return tMergedSome.F(l, layerNumbers(in), res.StoppedElse), false // (it says which did not go in; not why layers were not published)
+		return tMergedSome.F(l, layerNumbers(in), res.StopOf(changesOf(it))), false // (it says which did not go in)
 	case len(left) > 0:
 		return tMergedLayersLeft.F(l, layerNumbers(s.Layers[:s.Merging]), len(left), layerNumbers(left)), false
 	}
@@ -111,7 +119,7 @@ func (s *Server) tidyStack(ctx context.Context, repo Repo) []readmodel.CleanupCh
 		s.logT(tLogLayers, err)
 	}
 	res, went := s.send(ctx, repo)
-	state, _ := went("")
+	state, _ := went(nil)
 	s.lookLater(repo, state == "queued" || res.BranchWaits || len(res.Waiting) > 0)
 	return res.Branches
 }
@@ -216,7 +224,7 @@ func (s *Server) lookAtMerges(ctx context.Context, repo Repo, items []sessionIte
 	res, went := s.send(ctx, repo)
 	words, states := map[int]string{}, map[int]string{}
 	for _, i := range idx {
-		state, msg := went(items[i].change)
+		state, msg := went(changesOf(items[i]))
 		if states[i] = state; state == "queued" {
 			states[i] = "sent"
 		}

@@ -2,6 +2,8 @@ package webui
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptrace"
 	"slices"
@@ -23,6 +25,7 @@ import (
 type silent struct {
 	next http.RoundTripper
 	n    atomic.Int32
+	down atomic.Bool // it is not reached at all
 
 	mu    sync.Mutex
 	until []time.Time // the deadline each request was made with (zero: none)
@@ -42,6 +45,9 @@ func (s *silent) RoundTrip(r *http.Request) (*http.Response, error) {
 	s.mu.Lock()
 	s.until = append(s.until, until)
 	s.mu.Unlock()
+	if s.down.Load() {
+		return nil, &net.OpError{Op: "dial", Err: errors.New("no route")}
+	}
 	if s.n.Add(-1) < 0 {
 		return s.next.RoundTrip(r)
 	}

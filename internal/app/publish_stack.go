@@ -838,6 +838,9 @@ func (s *layersSend) run(ctx context.Context) (outbox.Report, error) {
 			return r, nil
 		}
 		s.res.InStack = len(s.pay.Layers) + len(s.pay.With)
+		for i, x := range s.res.Published {
+			s.res.Published[i].InStack = x.InStack || slices.Contains(outbox.ChangesOf(s.o), x.ChangeID)
+		}
 	}
 	r.Result.Through, r.Result.Made = len(s.pay.Layers), len(s.pay.Layers)
 	r.Result.Warning = s.warning()

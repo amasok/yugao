@@ -145,7 +145,7 @@ func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {
 	if err != nil {
 		return readmodel.SendResult{}, err
 	}
-	return readmodel.SendResult{Sent: 1, PRNumber: 7}, nil
+	return readmodel.SendResult{Sent: 1, PRNumber: 7, Created: []readmodel.PublishMade{{ChangeID: crossChange, Number: 7}}}, nil
 }
 func (p *fakePub) SyncLinked(context.Context, actor.Actor, string) (readmodel.SyncResult, error) {
 	p.mu.Lock()
