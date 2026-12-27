@@ -740,7 +740,7 @@ func (p *Publish) publishAs(ctx context.Context, m review.RepoMeta) (viewer outb
 // layer GitHub gets first by the same approval, and is looked for there when it is sent.
 func (p *Publish) completePublish(ctx context.Context, l publishLocal, viewer outbox.Viewer, repoID string, onBelow bool) (readmodel.PublishPreview, error) {
 	out, c, m, cur := l.out, l.c, l.m, l.cur
-	remoteOID, remoteHas, err := p.remote.RemoteBranch(ctx, cur.PushURL, c.HeadBranch)
+	remoteOID, remoteHas, err := remoteBranch(ctx, p.remote, cur.PushURL, c.HeadBranch)
 	if err != nil {
 		return readmodel.PublishPreview{}, err
 	}

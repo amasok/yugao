@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -101,6 +102,46 @@ func TestWebScreensOfflineDoNotAddUp(t *testing.T) {
 	set.Screens = set.Screens[1:]
 	if n := closedLate(t, set); n != 2 {
 		t.Errorf("%d closed", n)
+	}
+}
+
+// The lists of several repositories read one after another have one webRest together once
+// GitHub did not answer; not for the git remote of one that is not reached.
+func TestWebScreensShareTheWait(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		viewer, branch error // what the first repository's readings of GitHub, and of its remote, answer
+		late           int   // the second's screens closed for want of time
+	}{
+		"late":         {viewer: context.DeadlineExceeded, late: 3},
+		"offline":      {viewer: outbox.ErrOffline, late: 3},
+		"remote alone": {branch: fmt.Errorf("%w: x", outbox.ErrOffline)},
+		"answers":      {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first, second := lateScreens(t, 0), lateScreens(t, 0)
+			first.remote.setOnViewer(nil)
+			first.remote.viewerErr = tc.viewer
+			for _, h := range []string{"feat/x", "feat/y", "feat/z"} {
+				first.remote.setBranchErr(h, tc.branch)
+			}
+			first.publish.webRest = 0
+			ctx := ShareWebWait(context.Background())
+			set, err := first.publish.WebScreens(ctx, actor.UserWeb)
+			if err != nil || len(set.Screens) != 3 {
+				t.Fatalf("first = %+v, %v", set, err)
+			}
+			if opens := tc.viewer == nil && tc.branch == nil; set.Screens[0].Screen.Opens != opens {
+				t.Fatalf("first = %+v", set.Screens[0])
+			}
+			if set, err = second.publish.WebScreens(ctx, actor.UserWeb); err != nil {
+				t.Fatal(err)
+			}
+			if n := closedLate(t, set); len(set.Screens) != 3 || n != tc.late || (second.remote.called("Viewer") == 0) != (tc.late > 0) {
+				t.Errorf("%d of %d closed, GitHub asked %d times", n, len(set.Screens), second.remote.called("Viewer"))
+			}
+		})
 	}
 }
 

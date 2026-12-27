@@ -174,8 +174,9 @@ func (s *Server) build(ctx context.Context, all bool) (*screenSet, error) {
 		}
 	}
 	s.mu.Unlock()
+	wait := app.ShareWebWait(ctx) // (GitHub is the same for all of them)
 	for _, t := range work {
-		set, err := s.buildSection(ctx, t.repo, t.sec)
+		set, err := s.buildSection(wait, t.repo, t.sec)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
