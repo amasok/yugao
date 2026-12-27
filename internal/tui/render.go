@@ -512,10 +512,8 @@ func statusLetter(s string) string {
 	return "?"
 }
 
-// frame lays out a screen: the header, a rule, the body cut to fit, a rule, the status
-// or the question, and the keys.
+// frame is framed with the crumb before the header.
 func (m *Model) frame(header string, body []string, keys string) string {
-	w, h := max(m.width, 20), max(m.height, 6)
 	if c := m.opt.Crumb; c != "" {
 		// The crumb takes the room of the spaces between the heading's two sides.
 		cw := cellWidth(c) + 1
@@ -524,6 +522,13 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		}
 		header = c + " " + header
 	}
+	return m.framed(header, body, keys)
+}
+
+// framed lays out a screen: the header, a rule, the body cut to fit, a rule, the status
+// or the question, and the keys.
+func (m *Model) framed(header string, body []string, keys string) string {
+	w, h := max(m.width, 20), max(m.height, 6)
 	var top []string
 	top = append(top, redrawn(cut(header, w), stHeader, stHeader), rule("", w))
 	if b := m.topBand(); b != "" {
@@ -670,7 +675,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame(tHelpTitle.In(m.lang), helpLines(m, m.top(), m.askKey()), tDashHelpBack.In(m.lang))
+		return m.renderHelp()
 	}
 	if m.input != nil {
 		return m.renderInput()

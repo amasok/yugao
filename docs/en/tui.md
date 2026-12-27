@@ -310,6 +310,7 @@ approve_proposal = true   # default false
 - With `[open] command` in the settings, the overview of a change with a pull request shows `O command` ([below](#handing-the-pull-request-to-your-own-command-o)): left of `? all keys` when there are fewer than six items, and otherwise, on someone else's pull request only, in the place of `t comments` (`t` is `2` too). On your own pull request it is usually not shown; it is in the `?` list.
 - When the width is short, the items left of `? all keys` are dropped one by one from the right (`? all keys` stays to the last).
 - The key list (`?`) shows the section "This screen" first, then "Anywhere" and "Vim keys". The keys the line leaves out are all in "This screen".
+- Long lines of the key list are folded between its items, never cut. When the list does not fit on the screen, `j`/`k` (`↓`/`↑`) scroll it a line, `ctrl+d`/`ctrl+u` half a page and `ctrl+f`/`ctrl+b` (`pgdown`/`pgup`) a page; `gg`/`G` (`home`/`end`) go to its top / end. The right end of the heading tells the lines on show and how many there are, as in `1-19 / 56`. Any other key closes the list and does nothing else. When all of it fits, every key closes it. The key lists of the dashboard and the repositories work the same way.
 - Where `?` is typed as a letter (an entry, the filter being typed, the `@` screen, the references, a name being typed on the screen to approve, …), `? all keys` is not shown and the keys that work there fit in six.
 
 ## Moving

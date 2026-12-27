@@ -111,7 +111,11 @@ func TestRemoteKeptUnderHelpInside(t *testing.T) {
 	if c.inner == nil || !c.inner.help || len(log.got()) != 0 || c.given.ask != nil {
 		t.Fatal("the keys' list did not stay")
 	}
-	c.Update(keyMsg("j"))
+	c.Update(keyMsg("j")) // (scrolls)
+	if !c.inner.help || c.given.ask != nil {
+		t.Errorf("scrolled: help %v, asked %v", c.inner.help, c.given.ask != nil)
+	}
+	c.Update(keyMsg("q"))
 	if c.inner.help || c.given.ask == nil {
 		t.Errorf("closed: help %v, asked %v", c.inner.help, c.given.ask != nil)
 	}

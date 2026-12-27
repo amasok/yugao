@@ -354,11 +354,8 @@ func (c *CrossModel) render() string {
 		return c.frame(header, body, keys)
 	}
 	switch {
-	case c.help && c.page == pageDash && c.dash != nil:
-		return c.renderDashHelp()
 	case c.help:
-		help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tReposHelpVim), texts(c.lang, tReposHelp...))
-		return c.frame(tReposHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
+		return c.renderHelp()
 	case c.mig != nil:
 		return c.renderMig()
 	case c.wtPick != nil:

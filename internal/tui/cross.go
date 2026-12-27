@@ -290,7 +290,9 @@ type CrossModel struct {
 	// (late_screen.go).
 	pressed, enterPressed int
 
-	help bool
+	help   bool
+	helpAt helpPlace
+
 	pick *regPickState
 	mig  *migState
 	way  wayIn // a repository being gone into, and what else the keys wait for

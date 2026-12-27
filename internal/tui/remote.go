@@ -471,7 +471,7 @@ func (c *CrossModel) remoteGo(s StartAt, now time.Time) tea.Cmd {
 	if c.inner != nil {
 		cmd = c.leave()
 	}
-	c.help = false
+	c.help, c.helpAt = false, helpPlace{}
 	if c.page != pageDash {
 		c.toPage(pageDash)
 	}

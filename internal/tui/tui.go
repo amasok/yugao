@@ -316,6 +316,7 @@ type Model struct {
 	outAsk    bool          // the view asks over this screen whether to go to a place given (givenPlace.ask)
 	wk        *webKeys      // the key screen of the browser's approvals (W)
 	help      bool
+	helpAt    helpPlace
 	status    string
 	isErr     bool
 	banner    string
@@ -998,7 +999,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.inputKey(k)
 	}
 	if m.help {
-		m.help = false
+		if !m.helpAt.key(s, len(m.helpFolded()), m.frameRoom("")) {
+			m.help, m.helpAt = false, helpPlace{}
+		}
 		return nil
 	}
 	if m.gh.pick != nil {
@@ -1034,7 +1037,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch s {
 	case "?":
-		m.help = true
+		m.help, m.helpAt = true, helpPlace{}
 		return nil
 	case "ctrl+r":
 		if onTop[*sendView](m) || onTop[*sendItemView](m) {

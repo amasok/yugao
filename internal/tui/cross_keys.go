@@ -50,7 +50,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if c.help {
-		c.help = false
+		if _, lines := c.helpFolded(); !c.helpAt.key(s, len(lines), c.room("")) {
+			c.help, c.helpAt = false, helpPlace{}
+		}
 		return nil
 	}
 	if c.mig != nil {

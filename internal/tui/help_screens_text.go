@@ -17,9 +17,9 @@ var (
 		" List       enter open  / filter (↑/↓ move while typing)  r take in a PR  N start from an existing PR  O others' PRs\n"+
 			"            W web approval keys (passkeys for yugao web)  @ ask, once a change is open (a note)")
 
-	// (The list is cut at the screen's width, not wrapped: what the keys' line leaves to it,
-	// C and p, and what tells c from i come first on their lines. The lines of the marks fit
-	// in 80 cells whole.)
+	// (The list is folded between its items and scrolls, help_scroll.go. What the keys' line
+	// leaves to it, C and p, and what tells c from i come first on their lines. The lines of
+	// the marks fit in 80 cells, so that they are not folded there.)
 	tDiffHelp = i18n.New(" 差分       V 範囲  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
 		"            c コメント (ほかの人の PR では GitHub に送る行の下書き)\n"+
 		"            v このファイルの「見た」を付ける / 外す (木の中でも)\n"+
