@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -149,17 +150,18 @@ var (
 )
 
 // logT logs t in the server's language. An error among args is put in that language too
-// (its Error() is i18n's default's).
+// (its Error() is i18n's default's), without what GitHub, the network or git wrote
+// (app.ForLog).
 func (s *Server) logT(t i18n.Text, args ...any) {
 	s.logf("%s", t.F(s.opt.Lang, inLang(s.opt.Lang, args)...))
 }
 
-// inLang is args with each error made the words of l.
+// inLang is args with each error made what the log says of it in l.
 func inLang(l i18n.Lang, args []any) []any {
 	out := make([]any, len(args))
 	for i, a := range args {
 		if err, ok := a.(error); ok && err != nil {
-			a = errWords(l, err)
+			a = app.ForLog(l, err)
 		}
 		out[i] = a
 	}

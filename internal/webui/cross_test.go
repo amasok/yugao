@@ -51,6 +51,7 @@ type fakePub struct {
 	edit     bool                      // the one screen is edit_pr (an EditPreview), not publish_pr
 	alter    func(in *app.WebScreenIn) // changes the screen made (nil: nothing); the fingerprint stays
 	syncErr  error                     // what SyncLinked answers (nil: ok)
+	sendErr  error                     // what Send answers (nil: sent)
 	synced   int                       // SyncLinked's calls
 	draft    bool                      // publish_pr's screen lets the draft be picked
 	lane     review.Lane               // the change's lane (#221)
@@ -139,7 +140,11 @@ func (p *fakePub) ApproveVerifiedGroup(context.Context, actor.Actor, string, int
 func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {
 	p.mu.Lock()
 	p.sends++
+	err := p.sendErr
 	p.mu.Unlock()
+	if err != nil {
+		return readmodel.SendResult{}, err
+	}
 	return readmodel.SendResult{Sent: 1, PRNumber: 7}, nil
 }
 func (p *fakePub) SyncLinked(context.Context, actor.Actor, string) (readmodel.SyncResult, error) {

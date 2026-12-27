@@ -53,14 +53,14 @@ func (s *silent) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // silentFixture is newFixture with a second change on main, over a silent GitHub.
-func silentFixture(t *testing.T) (*fixture, *silent) {
+func silentFixture(t *testing.T, opts ...func(*Options)) (*fixture, *silent) {
 	t.Helper()
 	s := &silent{}
 	var f *fixture // (GitHub is asked only once the screens are read)
 	f = newFixtureOf(t, []wire.Option{wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 		s.next = f.fake.Client().Transport
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(&http.Client{Transport: s}))
-	})})
+	})}, opts...)
 	f.repo.Feature("feat/w", "w.go", "x\n")
 	f.repo.Git("checkout", "-q", "main")
 	if _, err := f.s.Review.StartReview(bg, actor.AgentCLI, app.StartInput{Head: "feat/w", Title: "w の題", Body: "本文"}); err != nil {

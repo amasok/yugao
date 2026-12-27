@@ -37,6 +37,9 @@ func (e *GHError) Error() string {
 	return "github: gh auth token failed: " + e.Message
 }
 
+// LogCause is e for a log (APIError.LogCause), without what gh wrote.
+func (e *GHError) LogCause() string { return "github: gh auth token failed" }
+
 // GHToken is the token gh keeps for github.com (`gh auth token --hostname github.com`):
 // run without a shell, stopped after 10 seconds, its output at most 4 KiB and one token
 // (no spaces) once its ends are trimmed. yugao keeps the token nowhere. gh is found in e's

@@ -304,7 +304,7 @@ func (e *stackUnreadError) Localize(l i18n.Lang) string { return i18n.Message(l,
 // it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
 // words may name a repository, a login or a proxy with its password.
 func causeForLog(l i18n.Lang, err error) termsafe.Text {
-	for _, known := range []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, context.DeadlineExceeded} {
+	for _, known := range []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, context.DeadlineExceeded, ErrAlignNoBase} {
 		if errors.Is(err, known) {
 			return termsafe.TextOf(i18n.Message(l, known))
 		}

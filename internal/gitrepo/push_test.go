@@ -143,6 +143,26 @@ func TestPushUnreachable(t *testing.T) {
 	}
 }
 
+// What a log keeps of git failing has nothing git wrote.
+func TestLogCause(t *testing.T) {
+	for want, err := range map[string]interface{ LogCause() string }{
+		"git fetch: exit 128":                  &Error{Args: "fetch secret", name: "fetch", Msg: "secret", Exit: 128},
+		"git: exit 1 (in a partial clone)":     &Error{Args: "secret", Msg: "secret", Exit: 1, NotFetched: true},
+		"git status: did not run to its end":   &Error{Args: "status", name: "status", Msg: "secret", Exit: -1},
+		"git: the remote was not reached":      &RemoteError{Message: "secret", NotReached: true, exit: 128},
+		"git: exit 128":                        &RemoteError{Message: "secret", exit: 128},
+		"git: failed":                          &RemoteError{Message: "secret"},
+		"git push: rejected":                   &PushError{Message: "secret", Rejected: true},
+		"git push: the remote was not reached": &PushError{Message: "secret", NotReached: true},
+		"git push: failed":                     &PushError{Message: "secret"},
+		"git: exit 3":                          &gitErr{exit: 3, msg: "secret", short: "secret"},
+	} {
+		if got := err.LogCause(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
 // ls-remote matches the end of a ref's name: only the branch itself is taken.
 func TestLsRemoteExactBranch(t *testing.T) {
 	ctx := context.Background()

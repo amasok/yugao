@@ -416,6 +416,9 @@ type gitErr struct {
 
 func (e *gitErr) Error() string { return e.msg }
 
+// LogCause is e for a log (Error.LogCause).
+func (e *gitErr) LogCause() string { return exitCause("", e.exit) }
+
 // withoutWords is err without what git wrote, for an error an agent is shown or the store
 // keeps: which command failed, and its exit code.
 func withoutWords(err error) error {

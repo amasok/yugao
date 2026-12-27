@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -210,6 +211,52 @@ func TestPublishOneStackUnreadLogged(t *testing.T) {
 	f.one()
 	if s := buf.String(); !strings.Contains(s, "stack を GitHub から読めません: github: HTTP 502") || strings.Contains(s, "secret-words") {
 		t.Errorf("logged %q", s)
+	}
+}
+
+// outsideError is an error in words of GitHub's, with what a log keeps of it.
+type outsideError struct{}
+
+func (outsideError) Error() string    { return "secret-words" }
+func (outsideError) LogCause() string { return "github: HTTP 502" }
+
+// The other lines of the log say what kept a screen from being made again, a link from being
+// synced and an approval from being sent the same way; the page has the words.
+func TestLogKeepsNoWordsFromOutside(t *testing.T) {
+	t.Parallel()
+	var buf syncBuf
+	f, gh := silentFixture(t, func(o *Options) { o.Log = &buf })
+	id := f.approvable(readmodel.ScreenPublish)
+	gh.n.Store(1)
+	if _, b := f.begin(id); b.Session != "" {
+		t.Fatalf("begin = %+v", b)
+	}
+	// (the words have the address asked, or a proxy's)
+	if s := buf.String(); !strings.HasSuffix(s, "): context deadline exceeded\n") || !strings.Contains(s, "画面を作り直せません") || strings.Contains(s, "http") {
+		t.Errorf("made again: logged %q", s)
+	}
+	for name, tc := range map[string]struct {
+		link       bool
+		err        error
+		line, page string
+	}{
+		"synced":      {true, &app.LinkedSyncError{Err: outsideError{}}, "取り込めません (acme/api feat/x): github: HTTP 502", "secret-words"},
+		"sent":        {false, outsideError{}, "送れません: github: HTTP 502", "secret-words"},
+		"the store's": {false, errors.New("store: /x/yugao.db is read-only"), "送れません: store: /x/yugao.db is read-only", "read-only"},
+	} {
+		var buf syncBuf
+		c := newCross(t, func(o *Options) { o.Log = &buf })
+		c.api.pub.link = tc.link
+		c.api.pub.syncErr, c.api.pub.sendErr = tc.err, tc.err
+		c.open("acme/api")
+		_, b := c.begin(c.screenOf("acme/api").ID)
+		_, out := c.finish(b)
+		if r := resultOf(t, out, "acme/api"); !strings.Contains(r.Message, tc.page) {
+			t.Errorf("%s: result = %+v", name, r)
+		}
+		if s := buf.String(); !strings.Contains(s, tc.line) || strings.Contains(s, "secret-words") {
+			t.Errorf("%s: logged %q", name, s)
+		}
 	}
 }
 
