@@ -724,7 +724,8 @@ func (p *fakePublish) Send(context.Context) (readmodel.SendResult, error) {
 				if pr.data.MergeRefusal != "" {
 					msg := termsafe.String("GitHub に断られました: github: HTTP 200: " + pr.data.MergeRefusal)
 					c.ov.Outbox[i].State, c.ov.Outbox[i].Message = string(outbox.Failed), termsafe.Text(msg)
-					res.Stopped, res.StoppedElse = msg, msg // (it makes no stacks)
+					res.Stopped = msg
+					res.Stops = append(res.Stops, readmodel.SendStop{Changes: []string{c.ov.ID}, Why: msg})
 					return nil
 				}
 				c.ov.Outbox[i].State = string(outbox.Done)
