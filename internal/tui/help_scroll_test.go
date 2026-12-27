@@ -233,6 +233,24 @@ func TestHelpScrollShown(t *testing.T) {
 	}
 }
 
+// A banner takes a line of the list's room: its last line is still reached, and k moves it
+// from there at once.
+func TestHelpScrollUnderBanner(t *testing.T) {
+	t.Parallel()
+	m := helpDiff(80, 24)
+	press(m, "?")
+	m.banner = "a banner" // (it came with the list open: ? takes one away)
+	press(m, "G")
+	n := len(m.helpFolded())
+	s := screenOf(m)
+	if !strings.Contains(s, "a banner") || !strings.Contains(s, fmt.Sprintf("%d〜%d / %d", n-17, n, n)) || !strings.Contains(s, m.helpFolded()[n-1]) {
+		t.Errorf("not the end of the list:\n%s", s)
+	}
+	if press(m, "k"); m.helpAt.off != n-19 {
+		t.Errorf("k from the end: %d, want %d", m.helpAt.off, n-19)
+	}
+}
+
 // All of it on show: no place, any key closes (the scrolling ones too) and does nothing else.
 func TestHelpScrollFits(t *testing.T) {
 	t.Parallel()
