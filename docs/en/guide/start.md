@@ -60,7 +60,7 @@ yugao
 5. Write "add an exclamation mark too" and save it with `ctrl+s`.
 6. Go back to the overview with `1`, then press `s` and `y`. It is now the agent's turn.
 
-Press `?` whenever you are unsure of the keys.
+Press `?` whenever you are unsure of the keys. When the list does not fit on the screen, `j`/`k` scroll it and `q` goes back.
 
 ## 4. Play the agent
 

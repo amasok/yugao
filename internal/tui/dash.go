@@ -307,7 +307,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "q":
 		return tea.Quit
 	case "?":
-		c.help = true
+		c.help, c.helpAt = true, helpPlace{}
 	case "R":
 		// The repositories' management (design.md 8 の 2 A): screen 1 as it was.
 		c.toPage(pageRepos)
@@ -1095,13 +1095,6 @@ func dashLocal(r readmodel.DashRow) string {
 		return "-"
 	}
 	return strings.Join(parts, "")
-}
-
-// renderDashHelp is the dashboard's keys.
-func (c *CrossModel) renderDashHelp() string {
-	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
-		texts(c.lang, dashHelpTexts...))
-	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }
 
 // dashHelpTexts are the dashboard's own part of its key list.

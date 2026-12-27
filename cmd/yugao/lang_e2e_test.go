@@ -448,7 +448,9 @@ func TestEnglishEndToEnd(t *testing.T) {
 	// The hint row keeps six keys at most (#252): R whole is in the "?" list now.
 	r.waitFor("esc back to the range")
 	r.key("?")
-	r.waitFor("── Anywhere") // (the sections after it may be below the first screen of the list)
+	r.waitFor("── This screen")
+	r.key("G") // (the list is longer than the screen)
+	r.waitFor("── Vim keys")
 	r.key("esc")
 	r.waitFor("esc back to the range")
 	r.key("esc")

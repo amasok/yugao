@@ -479,7 +479,7 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	case "q":
 		return tea.Quit
 	case "?":
-		c.help = true
+		c.help, c.helpAt = true, helpPlace{}
 	case "j", "down":
 		c.cursor = min(c.cursor+1, len(items)-1)
 	case "k", "up":
