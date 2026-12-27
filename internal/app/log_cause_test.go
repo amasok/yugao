@@ -39,6 +39,10 @@ func TestForLog(t *testing.T) {
 		"the store, in time":  {fmt.Errorf("%w (last try: database is locked)", context.DeadlineExceeded), "context deadline exceeded (last try: database is locked)"},
 		"the store's state":   {&StoreStateError{Status: readmodel.CrossOlder, Reason: termsafe.TextOf("古い store")}, "古い store"},
 		"a hook not readable": {changedBy(pushRunsWhat, errors.New("hooks/pre-push: denied")), i18n.Message(i18n.Ja, changedBy(pushRunsWhat, errors.New("hooks/pre-push: denied")))},
+		"a fetch":             {&LinkedSyncError{Err: &FetchStopError{Reason: outbox.FFFailed, Detail: "secret"}}, "git: failed"},
+		"a fast-forward":      {fmt.Errorf("x: %w", &outbox.FFStop{Reason: outbox.FFFailed, Detail: "secret"}), "git: failed"},
+		"a fetch's setting": {&FetchStopError{Reason: outbox.FFSettings, Detail: "core.fsmonitor"},
+			i18n.Message(i18n.Ja, &FetchStopError{Reason: outbox.FFSettings, Detail: "core.fsmonitor"})},
 	} {
 		if got := ForLog(i18n.Ja, tc.err).String(); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)

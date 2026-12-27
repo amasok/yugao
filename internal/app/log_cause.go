@@ -40,6 +40,10 @@ func fromOutside(err error) error {
 		return err
 	case *review.BranchChangedError, *LinkBlockedError, *MergeBlockedError, *EditBlockedError:
 		return err // names GitHub gave are among the reasons
+	case *FetchStopError:
+		return gitStopped(e.Reason)
+	case *outbox.FFStop:
+		return gitStopped(e.Reason)
 	case *detailedError:
 		return in(e.detail, e.error)
 	case *keyedError:
@@ -59,6 +63,21 @@ func fromOutside(err error) error {
 	}
 	return nil
 }
+
+// gitStopped is what a log keeps of a fetch or a fast-forward that stopped for r with git's
+// words as its detail, nil for one whose detail is of this computer (a setting, a path).
+func gitStopped(r outbox.FFReason) error {
+	if r == outbox.FFFailed || r == "" {
+		return gitFailedError{}
+	}
+	return nil
+}
+
+// gitFailedError is git failing, its words left out.
+type gitFailedError struct{}
+
+func (gitFailedError) Error() string    { return "git: failed" }
+func (gitFailedError) LogCause() string { return "git: failed" }
 
 // detailedError is an error whose words have detail's in them as text.
 type detailedError struct {
