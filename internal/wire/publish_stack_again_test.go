@@ -1,11 +1,12 @@
 package wire
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // A layer whose branch moves while the one below is sent does not go: each is compared
@@ -17,9 +18,7 @@ func TestPublishLayersChangedWhileSending(t *testing.T) {
 	// GitHub taking feat/x is when feat/y moves, to a commit not approved.
 	hook := "#!/bin/sh\nunset $(git rev-parse --local-env-vars)\n" +
 		"[ \"$1\" != refs/heads/feat/x ] || git -C '" + f.repo.Dir + "' update-ref refs/heads/feat/y " + f.repo.OID("feat/z") + "\n"
-	if err := os.WriteFile(filepath.Join(f.bare, "hooks", "post-update"), []byte(hook), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(f.bare, "hooks", "post-update"), hook)
 	f.send(t)
 	if f.repo.OID("feat/y") != f.repo.OID("feat/z") {
 		t.Fatal("feat/y did not move during the send")

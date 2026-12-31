@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // The publishing of several layers of a stack by one approval (openspec/changes/archive/2026-12-25-stacked-prs
@@ -113,9 +114,7 @@ func (f *layersFixture) changeStates(t *testing.T) string {
 func (f *layersFixture) refusePush(t *testing.T, branch string) {
 	t.Helper()
 	hook := "#!/bin/sh\nif [ \"$1\" = refs/heads/" + branch + " ]; then echo no >&2; exit 1; fi\n"
-	if err := os.WriteFile(filepath.Join(f.bare, "hooks", "update"), []byte(hook), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(f.bare, "hooks", "update"), hook)
 }
 
 func (f *layersFixture) allowPush(t *testing.T) {
