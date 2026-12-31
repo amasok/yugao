@@ -105,15 +105,24 @@ func (r *Repo) Bare() bool { return r.bare }
 // refspec (git clone --bare writes none), so refs/remotes/<remote>/* are never made
 // (design-bare.md 4.4). yugao does not add the refspec.
 func (r *Repo) LocalBase(ctx context.Context, remote string) bool {
+	local, err := r.localBase(ctx, remote)
+	return err == nil && local
+}
+
+// localBase is LocalBase, or the error of a git that failed.
+func (r *Repo) localBase(ctx context.Context, remote string) (bool, error) {
 	if !r.bare || remote == "" || !remoteRE.MatchString(remote) {
-		return false
+		return false, nil
 	}
 	out, err := r.git(ctx, "config", "--get-all", "--end-of-options", "remote."+remote+".fetch")
 	var ge *Error
 	if errors.As(err, &ge) && ge.Exit == 1 {
-		return true // no such key
+		return true, nil // no such key
 	}
-	return err == nil && strings.TrimSpace(out) == ""
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) == "", nil
 }
 
 // CommonDir is the repository's common directory (the store lives under it), its links
