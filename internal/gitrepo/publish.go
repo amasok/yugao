@@ -33,17 +33,28 @@ func (r *Repo) PushURL(ctx context.Context, remote, owner, name string) (string,
 // remote-tracking refs (LocalBase) it is refs/heads/<branch> instead, the base the review
 // reads too (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4): such a ref is never moved
 // by a fetch (a push's SetUpstream may still leave one behind), so it is not read.
+//
+// A git that failed is its own error. The ref is looked up by its name, not in git's list:
+// on a file system that ignores case the list may have it in the case of another branch's
+// folder (CheckBase).
 func (r *Repo) TrackingOID(ctx context.Context, remote, branch string) (string, bool, error) {
 	if !validRef(remote) || !validRef(branch) {
 		return "", false, fmt.Errorf("%w: the remote-tracking branch", ErrInvalid)
 	}
 	ref := "refs/remotes/" + remote + "/" + branch
-	if r.LocalBase(ctx, remote) {
+	local, err := r.localBase(ctx, remote)
+	if err != nil {
+		return "", false, err
+	}
+	if local {
 		ref = "refs/heads/" + branch
 	}
 	oid, err := r.revParse(ctx, ref)
-	if err != nil {
+	if noRef(err) {
 		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
 	}
 	return oid, true, nil
 }

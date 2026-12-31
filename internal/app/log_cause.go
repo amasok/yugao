@@ -18,14 +18,21 @@ func ForLog(l i18n.Lang, err error) termsafe.Text {
 	return readmodel.MessageText(l, err)
 }
 
+// knownCauses are the errors a log names in their own words, which what wraps them follows
+// with what was read (a branch, a login).
+var knownCauses = []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, ErrAlignNoBase,
+	errStackLowerOthers, review.ErrLinkBaseDiffers}
+
 // fromOutside is the error in err whose words are not yugao's own, nil when there is none.
 // Those of GitHub, the network and git say of themselves what a log keeps (LogCause).
 func fromOutside(err error) error {
-	switch err {
-	case nil:
+	if err == nil {
 		return nil
-	case outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, ErrAlignNoBase: // (with what was read, by what wraps them)
-		return err
+	}
+	for _, known := range knownCauses {
+		if err == known {
+			return err
+		}
 	}
 	in := func(errs ...error) error {
 		for _, e := range errs {

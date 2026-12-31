@@ -56,3 +56,23 @@ func TestFailedGitIsNotAMissingBranch(t *testing.T) {
 		t.Errorf("BranchOID of a missing branch = %v", err)
 	}
 }
+
+// Nor for a remote-tracking ref that is not there, also where git does not say whether a
+// bare repository's branches are read in its place.
+func TestFailedGitIsNotAMissingTrackingRef(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	r.Git("update-ref", "refs/remotes/origin/main", r.Head())
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	for _, tc := range []struct{ dir, pattern string }{
+		{r.Dir, "*rev-parse*refs/remotes/origin/main^*"},
+		{b.Feature.Dir, "*rev-parse*refs/heads/main^*"},
+		{b.Feature.Dir, "*config*remote.origin.fetch*"},
+	} {
+		oid, ok, err := failingGit(t, tc.dir, tc.pattern).TrackingOID(ctx, "origin", "main")
+		var ge *Error
+		if !errors.As(err, &ge) || ge.Exit != 128 || ok || oid != "" {
+			t.Errorf("%s: TrackingOID = %q, %v, %v, want git's failure", tc.pattern, oid, ok, err)
+		}
+	}
+}

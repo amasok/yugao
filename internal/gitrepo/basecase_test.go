@@ -1,6 +1,7 @@
 package gitrepo
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -123,6 +124,32 @@ func TestMergeBaseOfARenamedCase(t *testing.T) {
 	}
 	if mb, err := repo.MergeBase(ctx, "origin", "Topic", head); err != nil || mb != second {
 		t.Errorf("MergeBase = %q, %v, want %s", mb, err, second)
+	}
+}
+
+// Branches of Feat/ and feat/ share a folder where the file system ignores case, and git
+// lists both in one case: each remote-tracking ref is found all the same. A ref that is not
+// there, or is broken, is none, not a failure.
+func TestTrackingOIDOfASharedFolder(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	first := r.Head()
+	r.Write("b.txt", "b\n")
+	second := r.Commit("second")
+	r.Git("update-ref", "refs/remotes/origin/Feat/x", first)
+	r.Git("update-ref", "refs/remotes/origin/feat/y", second)
+	broken := filepath.Join(r.Dir, ".git", "refs", "remotes", "origin", "broken")
+	if err := os.WriteFile(broken, []byte("not an oid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for branch, want := range map[string]string{"Feat/x": first, "feat/y": second, "feat": "", "feat/z": "", "feat/y/z": "", "nope": "", "broken": ""} {
+		if oid, ok, err := repo.TrackingOID(ctx, "origin", branch); err != nil || oid != want || ok != (want != "") {
+			t.Errorf("TrackingOID(%s) = %q, %v, %v, want %q", branch, oid, ok, err, want)
+		}
 	}
 }
 
