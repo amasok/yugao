@@ -33,6 +33,7 @@ var (
 	tStackWhyOthers  = i18n.New("%s の PR です", "%s's pull request")
 	tStackWhyNotHere = i18n.New("yugao に取り込んでいません", "not taken into yugao")
 	tStackWhyBelow   = i18n.New("下の段がそろっていません", "a layer below is not ready")
+	tStackWhyNotOn   = i18n.New("下の #%d の今の先頭の上に載っていません。先に積み直してください (TUI の b)", "not on the head of #%d below; stack it again first (b in the TUI)")
 	tStackWhyTooMany = i18n.New("一度に merge するのは %d 枚までです", "at most %d are merged at once")
 	tStackUnread     = i18n.New("24 時間、merge の結果を GitHub で読めませんでした。GitHub で確かめて、捨ててください (%s)", "GitHub has not said for 24 hours what became of the merge; look on GitHub, then discard it (%s)")
 	tStackQueued     = i18n.New("GitHub の merge queue に入っています", "in GitHub's merge queue")
@@ -113,6 +114,9 @@ func (p *Publish) prepareStack(ctx context.Context, by actor.Actor, c review.Cha
 			l.ChangeID = string(id)
 			var pv readmodel.MergePreview
 			pv, why, err = p.prepareLayer(ctx, by, id, x, base)
+			if i > 0 && why == nil && err == nil {
+				why, err = p.onBelow(ctx, left[i-1], x)
+			}
 			switch {
 			case err != nil && i <= at:
 				return out, false, err
@@ -221,6 +225,18 @@ func (p *Publish) prepareLayer(ctx context.Context, by actor.Actor, id review.Ch
 		pv.BaseFollowed, err = baseFollowed(ctx, p.store, c.ID, c.BaseBranch)
 	}
 	return pv, nil, err
+}
+
+// onBelow is why layer x cannot go in with below, the one right under it: x is not on
+// below's head. GitHub says of such a layer that it can be merged (CLEAN), then merges none
+// of them ("Stack needs to be rebased"). Both heads are here: prepareLayer compared them with
+// the local branches.
+func (p *Publish) onBelow(ctx context.Context, below, x outbox.StackPull) (why, err error) {
+	on, err := p.git.IsAncestor(ctx, below.HeadOID, x.HeadOID)
+	if err != nil || on {
+		return nil, err
+	}
+	return i18n.Errorf(tStackWhyNotOn, below.Number), nil
 }
 
 // The approval (mergePlan).
