@@ -350,6 +350,10 @@ func TestSenderAttackRowRewrittenWhileSending(t *testing.T) {
 					t.Errorf("made %+v, approved %+v", o, create)
 				}
 			}
+			// Written after the create was verified: the last look at the row (begin) stops it.
+			if tc.call == 2 && len(f.remote.createOps()) != 0 {
+				t.Errorf("made though its row was written since: %+v", f.remote.createOps())
+			}
 		})
 	}
 }
