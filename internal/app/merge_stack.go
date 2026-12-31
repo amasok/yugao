@@ -24,6 +24,7 @@ import (
 var (
 	tStackLowerOthers = i18n.New("merge できません: 下の #%d は %s の PR です。GitHub で merge します (o で開く)",
 		"cannot merge: #%d below is %s's pull request. Merge it on GitHub (o opens it)")
+	tStackLowerNotMine = i18n.New("merge できません: 下にほかの人の PR があります", "cannot merge: a pull request below is another person's")
 	tStackLowerNotHere = i18n.New("merge できません: 下の #%d を先に yugao で開きます", "cannot merge: open #%d below in yugao first")
 	tStackUnreadable   = i18n.New("merge できません: GitHub の stack の並びを全部は読めませんでした", "cannot merge: could not read all of the stack on GitHub")
 	tStackBottomWhy    = i18n.New("いちばん下の #%d: %s", "#%d at the bottom: %s")
@@ -40,6 +41,15 @@ var (
 // ErrStackAlone is the merge of a stack asked for in a group: how many layers go in is
 // chosen on its own screen.
 var ErrStackAlone = i18n.Errorf(tStackAlone)
+
+// errStackLowerOthers is a stack with another person's pull request under the one to merge
+// (stackLowerOthers says whose).
+var errStackLowerOthers = i18n.Errorf(tStackLowerNotMine)
+
+// stackLowerOthers is errStackLowerOthers of pull request number, author's.
+func stackLowerOthers(number int, author string) error {
+	return &keyedError{errStackLowerOthers, i18n.Errorf(tStackLowerOthers, number, termsafe.TextOf(author))}
+}
 
 // StackReader is what the screen to merge reads of a stack.
 type StackReader interface {
@@ -88,7 +98,7 @@ func (p *Publish) prepareStack(ctx context.Context, by actor.Actor, c review.Cha
 		var why error
 		switch {
 		case !x.Mine && i <= at:
-			return out, false, i18n.Errorf(tStackLowerOthers, x.Number, termsafe.TextOf(x.Author))
+			return out, false, stackLowerOthers(x.Number, x.Author)
 		case id == "" && i <= at:
 			return out, false, i18n.Errorf(tStackLowerNotHere, x.Number)
 		case !x.Mine:

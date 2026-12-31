@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
@@ -159,6 +161,43 @@ func TestLogCause(t *testing.T) {
 	} {
 		if got := err.LogCause(); got != want {
 			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// Nor has it a line of a diff that does not read, or the arguments of a git that took too
+// long; the error's own words, which a screen shows, have them.
+func TestLogCauseOfWhatGitWasGivenAndWrote(t *testing.T) {
+	t.Parallel()
+	head := "diff --git a/x b/x\n"
+	errs := map[string]error{}
+	for name, diff := range map[string]string{
+		"no file":        "secret\n",
+		"a header line":  head + "secret\n",
+		"a hunk header":  head + "--- a/x\n+++ b/x\n@@ secret\n",
+		"a hunk's line":  head + "--- a/x\n+++ b/x\n@@ -1 +1 @@\nsecret\n",
+		"a path":         head + "--- secret\n",
+		"a quote":        head + "rename from \"secret\n",
+		"a quote's oct":  head + "rename to \"secret\\9\"\n",
+		"a quoted +++":   head + "+++ \"b/secret\\1\"\n",
+		"a deleted file": head + "+++ secret\n",
+	} {
+		_, errs[name] = ParseDiff([]byte(diff))
+	}
+	past, cancel := context.WithDeadline(context.Background(), time.Unix(1, 0))
+	defer cancel()
+	_, errs["time"] = git(past, osEnv, t.TempDir(), "--git-dir=secret", "log", "secret")
+	for name, err := range errs {
+		want := "git diff: its output does not read"
+		if name == "time" {
+			want = "git log: timed out"
+		}
+		var c interface{ LogCause() string }
+		if !errors.As(err, &c) || c.LogCause() != want {
+			t.Errorf("%s: %#v, want the cause %q", name, err, want)
+		}
+		if !strings.Contains(i18n.Message(i18n.En, err), "secret") || !strings.Contains(i18n.Message(i18n.Ja, err), "secret") {
+			t.Errorf("%s: shown %v", name, err)
 		}
 	}
 }
