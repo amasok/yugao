@@ -271,6 +271,32 @@ func TestStackMergeScreenRefuses(t *testing.T) {
 			t.Errorf("approved a layer not ready: %v", err)
 		}
 	})
+	// GitHub says of each that it can be merged, and then merges none of them.
+	t.Run("not on the head below", func(t *testing.T) {
+		t.Parallel()
+		f := stacked(t)
+		f.repo.Git("checkout", "-q", "feat/x")
+		f.repo.Write("fix.txt", "a\n")
+		f.repo.Commit("fix the lowest")
+		f.repo.Git("push", "-q", f.bare, "feat/x")
+		f.ready(1, "feat/x", "main")
+		pv := f.screen(t, 2)
+		s := pv.Stack
+		if s.Merging != 1 || s.Max != 1 || !strings.Contains(s.Layers[1].Why.String(), "下の #1 の今の先頭の上に載っていません") || s.Layers[2].Why == "" {
+			t.Fatalf("%+v", s)
+		}
+		s.Merging = 2
+		if _, err := f.s.Publish.ApproveMerge(ctx, user, pv); !errors.Is(err, app.ErrChanged) {
+			t.Errorf("approved a layer not on the one below: %v", err)
+		}
+		// Stacked again, it can go in; the one above it is left behind in its turn.
+		f.repo.Git("rebase", "-q", "feat/x", "feat/y")
+		f.repo.Git("push", "-q", "--force", f.bare, "feat/y")
+		f.ready(2, "feat/y", "feat/x")
+		if s := f.screen(t, 2).Stack; s.Merging != 2 || s.Max != 2 || !strings.Contains(s.Layers[2].Why.String(), "下の #2 の") {
+			t.Errorf("stacked again: %+v", s)
+		}
+	})
 	t.Run("another's above", func(t *testing.T) {
 		t.Parallel()
 		f := stacked(t)
