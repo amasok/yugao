@@ -29,9 +29,9 @@ type groupFixture struct {
 	y, w, z string // the changes of feat/y, feat/w and feat/z
 }
 
-func newGroupFixture(t *testing.T) *groupFixture {
+func newGroupFixture(t *testing.T, opts ...func(*Options)) *groupFixture {
 	t.Helper()
-	f := newFixture(t)
+	f := newFixture(t, opts...)
 	g := &groupFixture{fixture: f}
 	start := func(branch, file string) string {
 		f.repo.Git("checkout", "-q", "main")

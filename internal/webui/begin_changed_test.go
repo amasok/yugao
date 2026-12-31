@@ -83,3 +83,27 @@ func TestBeginChangedWithTheSameFingerprint(t *testing.T) {
 		t.Errorf("the fingerprint was not the same throughout: %q", prints)
 	}
 }
+
+// One screen of a group is not the one the page drew: no challenge is made for the others
+// either, all or none.
+func TestBeginGroupWithOneChanged(t *testing.T) {
+	t.Parallel()
+	p := changedLater{change: &atomic.Pointer[func(*app.WebScreenIn)]{}, prints: &atomic.Pointer[[]string]{}}
+	p.prints.Store(&[]string{})
+	g := newGroupFixture(t, func(o *Options) { p.Publisher = o.Publish; o.Publish = p })
+	ids := g.threeIDs(g.screens())
+	warn := func(in *app.WebScreenIn) {
+		if in.Change == g.w {
+			in.Screen.Warnings = append(slices.Clone(in.Screen.Warnings), termsafe.TextOf("not shown yet"))
+		}
+	}
+	p.change.Store(&warn)
+	if code, b := g.beginGroup(g.gid, 0, ids...); code != http.StatusOK || b.Session != "" || len(b.Items) != 0 ||
+		len(b.Excluded) != 1 || b.Excluded[0].ID != ids[2] {
+		t.Errorf("one changed: begin = %d %+v", code, b)
+	}
+	p.change.Store(nil)
+	if code, b := g.beginGroup(g.gid, 0, ids...); code != http.StatusOK || b.Session == "" || len(b.Items) != 3 {
+		t.Errorf("as it was: begin = %d %+v", code, b)
+	}
+}

@@ -134,6 +134,17 @@ func TestAttackMergeStoreCopies(t *testing.T) {
 		f.send(t)
 		f.noMerge(t)
 	})
+	t.Run("the link's signature broken", func(t *testing.T) {
+		t.Parallel()
+		f := mergeable(t)
+		f.approveMerge(t, "")
+		f.exec(t, `UPDATE changes SET pr_link_sig = 'bad'`)
+		f.send(t)
+		f.noMerge(t)
+		if s, _ := f.held(t); s != "held" {
+			t.Errorf("ops = %s, want held", s)
+		}
+	})
 	t.Run("pr number and node id rewritten, screen", func(t *testing.T) {
 		t.Parallel()
 		f := mergeable(t)
