@@ -3,6 +3,8 @@ package wire
 import (
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -27,6 +29,65 @@ func TestPublishLayersChangedWhileSending(t *testing.T) {
 	}
 	if _, ok := f.remoteOID("feat/y"); ok || f.made() != "#1 x>main" {
 		t.Errorf("the layer above went: %s", f.made())
+	}
+}
+
+// The account of gh is another than the one approved with: not even the branch is pushed,
+// which GitHub's API has no say in.
+func TestPublishLayersAnotherAccount(t *testing.T) {
+	t.Parallel()
+	f := newLayers(t)
+	f.approveLayers(t, 2, nil)
+	f.pulls.SetViewer("U_other", "other")
+	f.send(t)
+	if o := f.opOf(t, 1); o.State != "held" {
+		t.Errorf("op = %+v", o)
+	}
+	if _, ok := f.remoteOID("feat/x"); ok || f.made() != "" {
+		t.Errorf("sent as another account: made %q", f.made())
+	}
+}
+
+// The operation's row written after the push of a layer, while GitHub makes its pull
+// request: the layer is not linked, and none above it goes.
+func TestPublishLayersRowWrittenWhileSending(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]string{
+		"signature": `signature = '` + strings.Repeat("0", 64) + `'`,
+		"state":     `state = 'held'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newLayers(t)
+			f.approveLayers(t, 2, nil)
+			db := f.rawDB(t)
+			var wrote atomic.Bool
+			// Asked by GitHub's create, of the branch pushed for it.
+			f.pulls.Branches(func(head string) bool {
+				if _, ok := f.remoteOID(head); !ok {
+					return false
+				}
+				if head == "feat/x" && !wrote.Swap(true) {
+					if _, err := db.ExecContext(ctx, `UPDATE outbox SET `+set+` WHERE kind = 'publish_stack'`); err != nil {
+						t.Error(err)
+					}
+				}
+				return true
+			})
+			res, err := f.s.Publish.Send(ctx)
+			if !wrote.Load() {
+				t.Fatalf("nothing was written after the push: %+v, %v", res, err)
+			}
+			if len(res.Published) != 0 {
+				t.Errorf("published %+v", res.Published)
+			}
+			if got := f.changeStates(t); got != "open,open,open" {
+				t.Errorf("changes = %s", got)
+			}
+			if _, ok := f.remoteOID("feat/y"); ok {
+				t.Error("the layer above was pushed")
+			}
+		})
 	}
 }
 

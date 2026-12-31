@@ -23,12 +23,21 @@ var msgTakers = map[string]string{
 	"*glyphProbe.Update":    "probe",
 }
 
+// takenByAssert are the type assertions that take a message, "function message": any other
+// only looks at it on its way (CrossModel.Update's at crossTickMsg) and counts for nothing.
+// Each must be there: one of two is not made up for by the other.
+var takenByAssert = map[string]bool{
+	"*CrossModel.Update quitMsg":     true,
+	"*CrossModel.gotInner navOutMsg": true,
+	"*CrossModel.gotHere navOutMsg":  true,
+}
+
 // takenByBoth are the messages the repository's screen and the cross-repo view each take on
 // their own, either being the program: a taking away of one is not made up for by the other.
 var takenByBoth = map[string]bool{"nudgeTickMsg": true, "wkMsg": true}
 
 // Every message of the package is taken: by its apply (Model.update's), or by a case of a
-// type switch or a type assertion of msgTakers. One with neither would be dropped without a
+// type switch of msgTakers, or by an assertion of takenByAssert. One with neither would be dropped without a
 // word, and so would one whose apply is not the applier's. One with both an apply and a case
 // in Model.update would have one of them that never runs.
 func TestMsgsAreTaken(t *testing.T) {
@@ -47,7 +56,7 @@ func TestMsgsAreTaken(t *testing.T) {
 		}
 		takenBy[name][program] = true
 	}
-	found := map[string]bool{}
+	found, asserted := map[string]bool{}, map[string]bool{}
 	for _, f := range pkgs["tui"].Files {
 		for _, d := range f.Decls {
 			fn, _ := d.(*ast.FuncDecl)
@@ -76,8 +85,12 @@ func TestMsgsAreTaken(t *testing.T) {
 						msgs[n.Name.Name] = n.Pos()
 					}
 				case *ast.TypeAssertExpr:
-					if n.Type != nil && taker { // (nil: a type switch's)
-						take(types.ExprString(n.Type), program)
+					if n.Type == nil { // a type switch's
+						return true
+					}
+					if msg := types.ExprString(n.Type); takenByAssert[name+" "+msg] {
+						asserted[name+" "+msg] = true
+						take(msg, program)
 					}
 				case *ast.TypeSwitchStmt:
 					if !taker {
@@ -102,6 +115,11 @@ func TestMsgsAreTaken(t *testing.T) {
 	for name := range msgTakers {
 		if !found[name] {
 			t.Errorf("msgTakers has %s, which is no more", name)
+		}
+	}
+	for name := range takenByAssert {
+		if !asserted[name] {
+			t.Errorf("takenByAssert has %s, which is no more", name)
 		}
 	}
 	for name := range takenByBoth {
