@@ -63,7 +63,9 @@ const cases = {
     assert.equal(await panel.eval(`open.at.spot`), `R14:${F}`);
     // The same after the worker was stopped and started again.
     await browser.stopWorker(host);
-    await panel.eval('look()');
+    // What the worker before said is not taken for the new one's: a look overtaken by a later one
+    // draws nothing, and the panel would seem connected before it is.
+    await panel.eval(`view = { github: true, link: 'connecting' }, look()`);
     assert.ok(await panel.when(`view.link === 'ok' && view.talks?.head_oid === '${NEW}'`), await panel.text());
     await past('起こし直したあとの質問');
     assert.ok(await browser.working(`Object.values(kept.drafts).some(d => d.text === '起こし直したあとの質問' && d.error === 'moved')`));
