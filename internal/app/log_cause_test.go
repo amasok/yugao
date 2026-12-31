@@ -52,3 +52,28 @@ func TestForLog(t *testing.T) {
 		t.Errorf("nil = %q", got)
 	}
 }
+
+// Whose pull request is below, and the branches of a proposal, are on the screen and not in
+// a server's log.
+func TestForLogLeavesOutGitHubNames(t *testing.T) {
+	t.Parallel()
+	f := mergeable(t)
+	f.hub.inStack = outbox.StackState{Number: 900, Whole: true, Pulls: []outbox.StackPull{
+		{NodeID: "PR_0", Number: 40, State: review.PROpen, Author: "octocat", Branch: "feat/w"},
+		{NodeID: "PR_1", Number: 1, State: review.PROpen, Mine: true, Branch: "feat/x"}}}
+	_, _, below := f.publish.prepareStack(context.Background(), pubUser, review.Change{ID: review.ChangeID(f.change)}, review.PRSnapshot{NodeID: "PR_1", Number: 1})
+	for _, tc := range []struct {
+		err         error
+		words, logs string
+	}{
+		{below, tStackLowerOthers.F(i18n.Ja, 40, "octocat"), "merge できません: 下にほかの人の PR があります"},
+		{review.LinkBaseDiffers("develop", "release"), "変更と PR の base が違います: 変更の base は develop、PR の base は release です", "変更と PR の base が違います"},
+	} {
+		if got := i18n.Message(i18n.Ja, tc.err); got != tc.words {
+			t.Errorf("shown %q, want %q", got, tc.words)
+		}
+		if got := ForLog(i18n.Ja, tc.err).String(); got != tc.logs {
+			t.Errorf("logged %q, want %q", got, tc.logs)
+		}
+	}
+}

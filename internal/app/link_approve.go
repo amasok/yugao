@@ -267,8 +267,14 @@ func (s *Sync) linkGitHubGate(ctx context.Context, c review.Change, p review.Lin
 	if read.Commits > review.MaxPRCommits {
 		why = append(why, review.ErrPRTooLarge)
 	}
-	if !review.ValidRef(read.HeadBranch) || s.git.CheckBranch(ctx, read.HeadBranch) != nil {
+	err := review.ErrBadBranch
+	if review.ValidRef(read.HeadBranch) {
+		err = s.git.CheckBranch(ctx, read.HeadBranch)
+	}
+	if errors.Is(err, review.ErrBadBranch) {
 		why = append(why, &MineStartError{Reason: MineNoBranch, Number: read.Number, Head: read.HeadBranch})
+	} else if err != nil {
+		why = append(why, err) // a git that failed does not say the branch is not here
 	}
 	var others []review.Change
 	if err := s.store.View(ctx, func(tx ReadTx) error {

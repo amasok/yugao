@@ -58,9 +58,9 @@ type WebScreenIn struct {
 	// StackUnread is PublishStack.Unread of a screen of several layers that does not open for
 	// it: for the server's log only.
 	StackUnread termsafe.Text
-	// late is why it does not open when what it reads was not read in time, while the caller
-	// still waited (webScreen).
-	late error
+	// Late is why it does not open when what it reads was not read in time, while the caller
+	// still waited (webScreen): for the server's log only, through ForLog.
+	Late error
 	// away is what it does not open for when that is so, or when GitHub or the remote was not
 	// reached (which may have taken as long).
 	away reach
@@ -300,7 +300,7 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	}
 	s, err := p.webScreen(ctx, ctx, by, id, kind)
 	if err == nil {
-		err = s.late // (one screen: there are no others to show, and the caller logs it)
+		err = s.Late // (one screen: there are no others to show, and the caller logs it)
 	}
 	if err != nil || picks.Empty() || !s.Screen.Opens {
 		return s, err
@@ -479,12 +479,12 @@ func (p *Publish) webScreen(ctx, read context.Context, by actor.Actor, id review
 		}
 		// (read ended: what it cut short may say so in other words)
 		if ctx.Err() == nil && (read.Err() != nil || errors.Is(perr, context.DeadlineExceeded)) {
-			out.late = perr
+			out.Late = perr
 			in.WhyNot = []string{tListTimedOut.In(i18n.Default())}
 		} else if in.WhyNot, err = whyNot(perr); err != nil {
 			return out, err
 		}
-		out.away = awayFor(perr, out.late != nil, read != ctx && read.Err() != nil)
+		out.away = awayFor(perr, out.Late != nil, read != ctx && read.Err() != nil)
 		var unread *stackUnreadError
 		if errors.As(perr, &unread) {
 			out.StackUnread = causeForLog(i18n.Default(), unread.err)

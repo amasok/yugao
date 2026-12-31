@@ -136,7 +136,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 				noEOL()
 				continue
 			}
-			return nil, i18n.Errorf(tDiffHunkLine, clip(s))
+			return nil, unreadDiff(tDiffHunkLine, s)
 		}
 		switch {
 		case strings.HasPrefix(s, "diff --git "):
@@ -148,7 +148,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 			if strings.TrimSpace(s) == "" {
 				continue
 			}
-			return nil, i18n.Errorf(tDiffLine, clip(s))
+			return nil, unreadDiff(tDiffLine, s)
 		case strings.HasPrefix(s, "@@ "):
 			nh, err := parseHunkHeader(s)
 			if err != nil {
@@ -211,7 +211,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 				p = minusPath // a deleted file: the base's path
 			}
 			if p == "" {
-				return nil, i18n.Errorf(tDiffLine, clip(s))
+				return nil, unreadDiff(tDiffLine, s)
 			}
 			f.Path = p
 		case strings.HasPrefix(s, "old mode "):
@@ -228,7 +228,7 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 		case strings.HasPrefix(s, "similarity index "), strings.HasPrefix(s, "dissimilarity index "):
 			// The paths are known from the diff --git line and the rename lines.
 		default:
-			return nil, i18n.Errorf(tDiffLine, clip(s))
+			return nil, unreadDiff(tDiffLine, s)
 		}
 	}
 	if h != nil && (oldLeft > 0 || newLeft > 0) {
@@ -238,6 +238,11 @@ func ParseDiff(out []byte) ([]anchor.File, error) {
 		return nil, err
 	}
 	return files, nil
+}
+
+// unreadDiff is t with s, the part of a diff that does not read.
+func unreadDiff(t i18n.Text, s string) error {
+	return &quietError{i18n.Errorf(t, clip(s)), "git diff: its output does not read"}
 }
 
 // gitLinePath is the path of a "diff --git a/<old> b/<new>" line's rest when the line
@@ -288,7 +293,7 @@ func headerPath(rest, prefix string) (string, error) {
 	}
 	p, ok := strings.CutPrefix(rest, prefix)
 	if !ok {
-		return "", i18n.Errorf(tDiffLine, clip(rest))
+		return "", unreadDiff(tDiffLine, rest)
 	}
 	return p, nil
 }
@@ -306,7 +311,7 @@ func readPath(s string) (path, rest string, err error) {
 				return p, s[i+1:], err
 			}
 		}
-		return "", "", i18n.Errorf(tDiffOpenQuote, clip(s))
+		return "", "", unreadDiff(tDiffOpenQuote, s)
 	}
 	if i := strings.IndexByte(s, ' '); i >= 0 {
 		return s[:i], s[i:], nil
@@ -321,7 +326,7 @@ func unquote(s string) (string, error) {
 		return s, nil
 	}
 	if len(s) < 2 || !strings.HasSuffix(s, `"`) {
-		return "", i18n.Errorf(tDiffQuote, clip(s))
+		return "", unreadDiff(tDiffQuote, s)
 	}
 	body := s[1 : len(s)-1]
 	var b strings.Builder
@@ -333,7 +338,7 @@ func unquote(s string) (string, error) {
 		}
 		i++
 		if i >= len(body) {
-			return "", i18n.Errorf(tDiffQuote, clip(s))
+			return "", unreadDiff(tDiffQuote, s)
 		}
 		switch e := body[i]; e {
 		case 'a':
@@ -354,16 +359,16 @@ func unquote(s string) (string, error) {
 			b.WriteByte(e)
 		case '0', '1', '2', '3':
 			if i+2 >= len(body) {
-				return "", i18n.Errorf(tDiffQuote, clip(s))
+				return "", unreadDiff(tDiffQuote, s)
 			}
 			v, err := strconv.ParseUint(body[i:i+3], 8, 8)
 			if err != nil {
-				return "", i18n.Errorf(tDiffQuote, clip(s))
+				return "", unreadDiff(tDiffQuote, s)
 			}
 			b.WriteByte(byte(v))
 			i += 2
 		default:
-			return "", i18n.Errorf(tDiffQuote, clip(s))
+			return "", unreadDiff(tDiffQuote, s)
 		}
 	}
 	return b.String(), nil
@@ -371,7 +376,7 @@ func unquote(s string) (string, error) {
 
 // parseHunkHeader reads "@@ -a[,b] +c[,d] @@ header".
 func parseHunkHeader(s string) (anchor.Hunk, error) {
-	bad := i18n.Errorf(tDiffHunkHeader, clip(s))
+	bad := unreadDiff(tDiffHunkHeader, s)
 	rest := strings.TrimPrefix(s, "@@ ")
 	end := strings.Index(rest, " @@")
 	if end < 0 {

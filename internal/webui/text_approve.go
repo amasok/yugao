@@ -122,6 +122,7 @@ var (
 	tLogMake         = i18n.New("yugao web: 画面を作れません: %v", "yugao web: cannot make the screens: %v")
 	tLogMakeSection  = i18n.New("yugao web: %s の画面を作れません: %v", "yugao web: cannot make the screens of %s: %v")
 	tLogRemake       = i18n.New("yugao web: 画面を作り直せません (%s %s): %v", "yugao web: cannot make the screen again (%s %s): %v")
+	tLogLate         = i18n.New("yugao web: 時間が足りず、画面を作れません (%s %s): %v", "yugao web: cannot make a screen in time (%s %s): %v")
 	tLogStackUnread  = i18n.New("yugao web: 下の PR の stack を GitHub から読めません: %v", "yugao web: cannot read the stack of the pull request below from GitHub: %v")
 	tLogGroups       = i18n.New("yugao web: 承認の組を読めません: %v", "yugao web: cannot read the groups of approvals: %v")
 	tLogGroupChange  = i18n.New("yugao web: 組を変えられません: %v", "yugao web: cannot change the group: %v")

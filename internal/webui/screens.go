@@ -13,6 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // web is the browser's user: the only writer this package uses.
@@ -235,8 +236,13 @@ func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*sc
 	if set.notYourTurn == nil {
 		set.notYourTurn = []string{}
 	}
+	late := map[termsafe.Text]bool{} // the causes logged: those after the first late one often share its
 	for _, in := range all.Screens {
 		s.logUnread(in)
+		if why := app.ForLog(s.opt.Lang, in.Late); why != "" && in.StackUnread == "" && !late[why] {
+			late[why] = true
+			s.logT(tLogLate, sec.scope, in.Head, why)
+		}
 		b, err := s.bind(ctx, pub, in)
 		if err != nil {
 			return nil, err

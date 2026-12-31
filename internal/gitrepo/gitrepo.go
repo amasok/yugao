@@ -100,12 +100,12 @@ func runWith(ctx context.Context, e env.Env, dir string, limit int, extra []stri
 		return nil, ErrTooLarge
 	}
 	if err != nil {
-		cmd := clip(termsafe.String(strings.Join(args, " ")))
+		cmd, name := clip(termsafe.String(strings.Join(args, " "))), firstOf(subcommand(args), "command")
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, i18n.Errorf(tTimedOut, cmd, callTimeout)
+			return nil, &quietError{i18n.Errorf(tTimedOut, cmd, callTimeout), "git " + name + ": timed out"}
 		}
 		msg := strings.TrimSpace(stderr)
-		ge := &Error{Args: cmd, Exit: exitCode(err), name: firstOf(subcommand(args), "command")}
+		ge := &Error{Args: cmd, Exit: exitCode(err), name: name}
 		// git said why (a missing object, for one): in a partial clone, what it did not
 		// fetch may be why.
 		ge.NotFetched = msg != "" && partialClone(ctx, e, dir, extra, args)
@@ -222,6 +222,19 @@ func (e *Error) Unwrap() error {
 	}
 	return nil
 }
+
+// quietError is an error whose words have what git was given or wrote (a branch, a path, a
+// line of a diff): a log has cause instead.
+type quietError struct {
+	error
+	cause string
+}
+
+func (e *quietError) Unwrap() error               { return e.error }
+func (e *quietError) Localize(l i18n.Lang) string { return i18n.Message(l, e.error) }
+
+// LogCause is e for a log (Error.LogCause).
+func (e *quietError) LogCause() string { return e.cause }
 
 func exitCode(err error) int {
 	var ee *exec.ExitError
