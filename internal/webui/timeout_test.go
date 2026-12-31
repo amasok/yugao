@@ -112,6 +112,30 @@ func TestScreensWhenGitHubIsSilentOnce(t *testing.T) {
 	list(2)
 }
 
+// Why the list ran out of time is in the server's log, once for the screens it is the same
+// for, without the words of the network.
+func TestScreensLateLogged(t *testing.T) {
+	t.Parallel()
+	var buf syncBuf
+	f, s := silentFixture(t, func(o *Options) { o.Log = &buf })
+	f.screens()
+	if got := buf.String(); strings.Contains(got, "時間が足りず") {
+		t.Errorf("in time: logged %q", got)
+	}
+	for _, late := range []int32{1, 2} {
+		s.n.Store(late)
+		f.now.add(RefreshGap)
+		before := len(buf.String())
+		if code, body := f.post("/api/screens/refresh", map[string]any{}); code != http.StatusOK {
+			t.Fatalf("refresh = %d %s", code, body)
+		}
+		got := buf.String()[before:]
+		if strings.Count(got, "時間が足りず、画面を作れません") != 1 || !strings.HasSuffix(got, "): context deadline exceeded\n") || strings.Contains(got, "http") {
+			t.Errorf("%d late: logged %q", late, got)
+		}
+	}
+}
+
 // realRepo is a section over real use cases.
 type realRepo struct {
 	*fakeRepo
