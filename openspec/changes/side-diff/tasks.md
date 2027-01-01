@@ -21,7 +21,7 @@
 
 ## 2. 変わった語の強調 (design-words.md。中。1 と並行できる)
 
-触るファイル: `internal/tui/diff_words.go` (新)・`theme.go`・`diff_color.go`・`diff_search.go` (`paintFoundAt`)・`diff.go` (`renderRowIn` と、行を描く所)・`rows.go` (`row` に変わった語の位置)・`tui.go` (知らせの受け口)・`docs/tui.md` と英語版
+触るファイル: `internal/tui/diff_words.go` (新)・`theme.go`・`diff_color.go`・`diff_search.go` (`paintFoundAt`)・`diff.go` (`renderRowIn` と、行を描く所)・`rows.go` (`row` に変わった語の位置)・`tui.go` (知らせの受け口)・`late_msgs_test.go` (知らせの型の表)・`docs/tui.md` と英語版
 
 - [ ] 2.1 `diff_words.go`: 語の切り方 `wordsOf`、似ている度合いと共通の語、かたまりの組 `wordPairs`、上限 (40 行・200 語・2,000 万回)。結果は hunk と行ごとのバイトの位置
 - [ ] 2.2 `diff_words.go`: 裏で計算する `wordCmd`・`gotWords` (`late.Reply`、8 ファイル分)。`codeCmd` を呼ぶ所に並べる
@@ -33,7 +33,7 @@
 
 ## 3. 左右の画面 (design.md 2〜6 章。大)
 
-触るファイル: `internal/tui/side_view.go` (新)・`diff.go`・`diff_tree.go`・`rows.go`・`diff_space.go` (`oldThread`)・`threadtalk.go`・`nav.go`・`help_screens_text.go`・`nav_text.go`・`text_read.go`・文書
+触るファイル: `internal/tui/side_view.go` (新)・`diff.go`・`diff_tree.go`・`diff_color.go` (`codeLook.row`)・`rows.go`・`diff_space.go` (`oldThread`)・`threadtalk.go`・`nav.go`・`help_screens_text.go`・`nav_text.go`・`text_read.go`・文書
 
 - [ ] 3.1 `rows.go` の `row` に `left` (スレッドが base 側) を足し、`diff.go` の `threadCard` と `diff_space.go` の `oldThread` で入れる。`side_view.go` に `row` → `sideRow` (段の数はまだ全部 1)
 - [ ] 3.2 `diff.go`: `diffView` に「左右を選んだ」と「いる側」、`diffState` に `sides`。`build` は**左右のときだけ**、会話の欄を除いた差分の幅と列の幅で行を作る (`newRowMaker` の `w`・`col`・`cardW`)。key に左右かどうかと列の幅
@@ -56,7 +56,7 @@
 - [ ] 4.1 `side_fold.go`: 行の文を段に分ける `foldLine(text, width, most)` (段ごとのバイトの範囲と字下げ、切れたか)。語の切れ目は 2 の `wordsOf` と同じ分け方。`build` で段の数を数えて `sideRow` に入れる (key に高さも)
 - [ ] 4.2 `codeLook.code`・`paintFoundAt`・`renderRowIn` が、行の一部 (段) だけを描けるようにする。続きの段の `»`・符号・`▌`・`▍`。1 列と 1 段の行は今と 1 バイトも変えない
 - [ ] 4.3 `ctrl+d/u/f/b` を段で数える。段の印のある行は両側とも狭い幅で折る
-- [ ] 4.4 テスト: 段をつなぐと元の文に戻る (折り目の空白のほか)、幅 2 の文字・結合する文字・タブ・深い字下げ・切れ目の無い長い語、変わらない行は左右で同じ段の数 (幅が奇数・段の印あり)、色・検索の一致・変わった語が段をまたぐ、上限と `…` の先の一致、1 万字の行と 100 万字の行で遅くならない、`ctrl+d` で読まない行ができない、案を見てから受け入れる決まりが折った行のある画面でも守られる
+- [ ] 4.4 テスト: 段をつなぐと元の文に戻る (折り目の空白のほか)、幅 2 の文字・結合する文字・タブ・字下げだけで 1 段を超える行 (幅 36 で空白 60 + `return x`)・確認の問いが 2 行以上のとき画面が動かない・切れ目の無い長い語、変わらない行は左右で同じ段の数 (幅が奇数・段の印あり)、色・検索の一致・変わった語が段をまたぐ、上限と `…` の先の一致、1 万字の行と 100 万字の行で遅くならない、`ctrl+d` で読まない行ができない、案を見てから受け入れる決まりが折った行のある画面でも守られる
 - [ ] 4.5 文書: `docs/tui.md` と英語版
 
 終わり: 幅 96 でも、左右の長い行を切り替えずに読める。
