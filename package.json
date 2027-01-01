@@ -14,7 +14,7 @@
     "chrome:page": "node internal/chromeinstall/testdata/browser/cases_page.mjs"
   },
   "devDependencies": {
-    "@fission-ai/openspec": "2.4.1",
+    "@fission-ai/openspec": "2.4.2",
     "playwright-core": "1.66.1"
   },
   "overrides": {
