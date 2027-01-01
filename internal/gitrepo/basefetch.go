@@ -63,7 +63,9 @@ func (r *Repo) FetchBase(ctx context.Context, req outbox.BaseFetchRequest) error
 	if err := checkBaseFetch(req); err != nil {
 		return err
 	}
-	if r.LocalBase(ctx, req.Remote) {
+	if local, err := r.LocalBase(ctx, req.Remote); err != nil {
+		return err
+	} else if local {
 		return fmt.Errorf("%w: the repository keeps no remote-tracking branches", ErrInvalid)
 	}
 	runs, err := r.PRFetchRuns(ctx)

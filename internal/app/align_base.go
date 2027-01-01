@@ -441,7 +441,7 @@ func (s *Sync) alignHeadRel(ctx context.Context, local, gh string) string {
 // localBaseGit is a git that tells whether a remote's branches are read from the local
 // ones (a bare repository with no remote-tracking refs: TrackingOID's comment).
 type localBaseGit interface {
-	LocalBase(ctx context.Context, remote string) bool
+	LocalBase(ctx context.Context, remote string) (bool, error)
 }
 
 // diffSize is the lines files add and take away.
@@ -464,14 +464,19 @@ func diffSize(files []anchor.File) (add, del int) {
 // branches). The new base goes with it: the diff is read from <remote>/<base>, and one left
 // behind the merge GitHub restacked for would leave the merged layers' changes in it. None in a repository whose remote's branches are read from the local ones (a
 // bare one with no remote-tracking refs): what was last pushed is not recorded there, and
-// the local branch read in its place would drop every commit not pushed.
+// the local branch read in its place would drop every commit not pushed. Nor when git fails
+// to say whether it is one.
 func (s *Sync) alignCommands(ctx context.Context, c review.Change, local, gh, base string) []string {
 	remote, err := s.remote(ctx)
 	if err != nil || !alignRemoteRE.MatchString(remote) || !review.ValidRef(c.HeadBranch) || s.git.CheckBranch(ctx, c.HeadBranch) != nil ||
 		!review.ValidRef(base) || s.git.CheckBranch(ctx, base) != nil || !review.ValidOID(gh) {
 		return nil
 	}
-	if lb, ok := s.git.(localBaseGit); !ok || lb.LocalBase(ctx, remote) {
+	lb, ok := s.git.(localBaseGit)
+	if !ok {
+		return nil
+	}
+	if localOnly, err := lb.LocalBase(ctx, remote); err != nil || localOnly {
 		return nil
 	}
 	if has, err := s.git.HasCommit(ctx, gh); err == nil && has {

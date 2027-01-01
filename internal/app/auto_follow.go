@@ -405,7 +405,12 @@ func (s *Sync) bringBase(ctx context.Context, m review.RepoMeta, remote string, 
 	// branch would be the one to move.
 	lb, isLB := s.git.(localBaseGit)
 	f, canFetch := s.git.(BaseFetcher)
-	if !isLB || lb.LocalBase(ctx, remote) || !canFetch || s.theirs == nil || remote == "" {
+	if !isLB || !canFetch || s.theirs == nil || remote == "" {
+		return stale()
+	}
+	if localOnly, err := lb.LocalBase(ctx, remote); err != nil {
+		return err
+	} else if localOnly {
 		return stale()
 	}
 	// The remote is the pull request's repository: its tracking ref is moved to what that

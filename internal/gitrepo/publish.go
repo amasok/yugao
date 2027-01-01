@@ -42,7 +42,7 @@ func (r *Repo) TrackingOID(ctx context.Context, remote, branch string) (string, 
 		return "", false, fmt.Errorf("%w: the remote-tracking branch", ErrInvalid)
 	}
 	ref := "refs/remotes/" + remote + "/" + branch
-	local, err := r.localBase(ctx, remote)
+	local, err := r.LocalBase(ctx, remote)
 	if err != nil {
 		return "", false, err
 	}

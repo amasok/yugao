@@ -18,11 +18,15 @@ func (r *Repo) Tips(ctx context.Context, remote, headOID string) ([]review.Branc
 	if !review.ValidOID(headOID) {
 		return nil, errBadOID
 	}
+	localBase, err := r.LocalBase(ctx, remote)
+	if err != nil {
+		return nil, err
+	}
 	const local = "refs/heads/"
 	args := []string{"for-each-ref", "--merged=" + headOID,
 		"--format=%(objectname) %(if)%(worktreepath)%(then)w%(else)-%(end) %(refname)", "--", local}
 	tracking := ""
-	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
+	if remote != "" && remoteRE.MatchString(remote) && !localBase {
 		tracking = "refs/remotes/" + remote + "/"
 		args = append(args, tracking)
 	}

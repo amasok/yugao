@@ -177,10 +177,11 @@ var (
 	tUnconfirmedName  = i18n.New("%s: %s", "%s: %s")
 
 	// approval_local.go
-	tLocalAhead  = i18n.NewN("手元の %s は %s より %d コミット先", "the local %s is ahead of %s by %d commit", "the local %s is ahead of %s by %d commits")
-	tLocalBehind = i18n.NewN("手元の %s は %s より %d コミット後ろ", "the local %s is behind %s by %d commit", "the local %s is behind %s by %d commits")
-	tCIFailed    = i18n.New("CI が失敗しています", "CI failed")
-	tCIFailedOf  = i18n.New("CI が失敗しています (%s)", "CI failed (%s)")
+	tLocalAhead       = i18n.NewN("手元の %s は %s より %d コミット先", "the local %s is ahead of %s by %d commit", "the local %s is ahead of %s by %d commits")
+	tLocalBehind      = i18n.NewN("手元の %s は %s より %d コミット後ろ", "the local %s is behind %s by %d commit", "the local %s is behind %s by %d commits")
+	tLocalNotCompared = i18n.New("手元の %s を %s と比べられませんでした", "could not compare the local %s with %s")
+	tCIFailed         = i18n.New("CI が失敗しています", "CI failed")
+	tCIFailedOf       = i18n.New("CI が失敗しています (%s)", "CI failed (%s)")
 )
 
 // tWithdrawn is what the overview and the screen to send tell of the drafts an agent withdrew.

@@ -98,6 +98,9 @@ type fakeGit struct {
 	commits   map[string]fakeCommit
 	seq       int
 
+	localBaseErr error // LocalBase fails so
+	aheadErr     error // Ahead fails so
+
 	// mergeBase are merge bases given by base branch, before the history's; mergeBaseErr
 	// fail; mergeBases are the bases asked, in order.
 	mergeBase    map[string]string
@@ -450,10 +453,10 @@ func (g *fakeGit) TrackingOID(_ context.Context, remote, branch string) (string,
 
 // LocalBase reports whether the remote's branches are read from the local ones (a bare
 // repository with no remote-tracking refs).
-func (g *fakeGit) LocalBase(context.Context, string) bool {
+func (g *fakeGit) LocalBase(context.Context, string) (bool, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.localBase
+	return g.localBase, g.localBaseErr
 }
 
 // Ahead is how far the local branch is from oid (both counted on the history).
@@ -461,6 +464,9 @@ func (g *fakeGit) Ahead(_ context.Context, branch, oid string) (int, int, bool, 
 	g.call()
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.aheadErr != nil {
+		return 0, 0, false, g.aheadErr
+	}
 	local, ok := g.branches[branch]
 	if !ok {
 		return 0, 0, false, nil

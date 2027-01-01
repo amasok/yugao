@@ -281,6 +281,7 @@ func TestAutoFollowBaseNotFetched(t *testing.T) {
 		"diverged":                      {func(f *alignFix) { f.hgit.baseStop = &outbox.FFStop{Reason: outbox.FFDiverged} }, true},
 		"no push URL of it":             {func(f *alignFix) { f.git.setPushURL("", errors.New("another repository")) }, true},
 		"the user's own branches":       {func(f *alignFix) { f.git.localBase = true }, true},
+		"whose branches not told":       {func(f *alignFix) { f.git.localBaseErr = errors.New("git config failed") }, false},
 		"no head of the base read":      {func(f *alignFix) { f.hooked(t, func(r *review.LinkRead) { r.BaseOID = "" }, nil) }, true},
 		"no connection":                 {func(f *alignFix) { f.hgit.baseStop = &outbox.FFStop{Reason: outbox.FFFailed} }, false},
 		"moved while fetched":           {func(f *alignFix) { f.hgit.baseStop = &outbox.FFStop{Reason: outbox.FFRemoteMoved} }, false},

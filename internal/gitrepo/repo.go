@@ -103,14 +103,9 @@ func (r *Repo) Bare() bool { return r.bare }
 // LocalBase reports whether the base is read from the local branch only because there is
 // no remote-tracking ref to read it from: a bare repository whose remote has no fetch
 // refspec (git clone --bare writes none), so refs/remotes/<remote>/* are never made
-// (design-bare.md 4.4). yugao does not add the refspec.
-func (r *Repo) LocalBase(ctx context.Context, remote string) bool {
-	local, err := r.localBase(ctx, remote)
-	return err == nil && local
-}
-
-// localBase is LocalBase, or the error of a git that failed.
-func (r *Repo) localBase(ctx context.Context, remote string) (bool, error) {
+// (design-bare.md 4.4). yugao does not add the refspec. When git fails to say, neither is
+// known: a ref a push left behind may be there, so the caller does not go on.
+func (r *Repo) LocalBase(ctx context.Context, remote string) (bool, error) {
 	if !r.bare || remote == "" || !remoteRE.MatchString(remote) {
 		return false, nil
 	}
@@ -295,10 +290,13 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 		return "", i18n.Errorf(tBadHeadOID)
 	}
 	var baseOID string
-	var err error
 	// A bare repository without remote-tracking refs reads the local branch only, as
 	// TrackingOID does (a ref a push left behind is never moved by a fetch).
-	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
+	local, err := r.LocalBase(ctx, remote)
+	if err != nil {
+		return "", err
+	}
+	if remote != "" && remoteRE.MatchString(remote) && !local {
 		baseOID, err = r.revParse(ctx, "refs/remotes/"+remote+"/"+base)
 		if err != nil && !noRef(err) {
 			return "", err // it may be there: the local one is not read for it
@@ -370,8 +368,12 @@ func (r *Repo) otherCases(ctx context.Context, prefix, name string) ([]string, e
 // Dir/ and dir/ share a folder of loose refs, git lists both under one spelling, and
 // GitHub's is the right one.
 func (r *Repo) CheckBase(ctx context.Context, remote, base string) error {
+	local, err := r.LocalBase(ctx, remote)
+	if err != nil {
+		return err
+	}
 	prefixes := []string{"refs/heads/"}
-	if remote != "" && remoteRE.MatchString(remote) && !r.LocalBase(ctx, remote) {
+	if remote != "" && remoteRE.MatchString(remote) && !local {
 		prefixes = []string{"refs/remotes/" + remote + "/", "refs/heads/"}
 	}
 	patterns := []string{"--"}

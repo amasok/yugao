@@ -549,8 +549,16 @@ func TestAttackAlignCommands(t *testing.T) {
 	}
 	f.git.mu.Lock()
 	f.git.localBase = false
+	f.git.localBaseErr = errors.New("git config failed")
 	f.git.mu.Unlock()
 	f.git.setTracking("origin/"+branch, pushed)
+	// A git that failed to say so: no commands either.
+	if got := cmds(local, gh); got != nil {
+		t.Errorf("a git that failed to say: %q", got)
+	}
+	f.git.mu.Lock()
+	f.git.localBaseErr = nil
+	f.git.mu.Unlock()
 	// A git that cannot tell (none here): no commands.
 	real := f.sync.git
 	f.sync.git = NoGit{}
