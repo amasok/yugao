@@ -12,16 +12,20 @@ import (
 // network or of git in it is told as causeForLog has it; any other in its own words: a store
 // that does not open, a key that does not read or a setting is put right by them.
 func ForLog(l i18n.Lang, err error) termsafe.Text {
-	if from := fromOutside(err); from != nil {
+	switch from := fromOutside(err).(type) {
+	case nil:
+	case *layerError:
+		return ForLog(l, from.err)
+	default:
 		return causeForLog(l, from)
 	}
 	return readmodel.MessageText(l, err)
 }
 
 // knownCauses are the errors a log names in their own words, which what wraps them follows
-// with what was read (a branch, a login).
-var knownCauses = []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, ErrAlignNoBase,
-	errStackLowerOthers, review.ErrLinkBaseDiffers}
+// with what was read (a branch, a login). Those of this package are keyedError's instead,
+// which needs no name here.
+var knownCauses = []error{outbox.ErrOffline, outbox.ErrNotLoggedIn, outbox.ErrNoGH, review.ErrLinkBaseDiffers}
 
 // fromOutside is the error in err whose words are not yugao's own, nil when there is none.
 // Those of GitHub, the network and git say of themselves what a log keeps (LogCause).
@@ -54,7 +58,12 @@ func fromOutside(err error) error {
 	case *detailedError:
 		return in(e.detail, e.error)
 	case *keyedError:
+		if e.hasValues() {
+			return e // (causeForLog has the error it stands for)
+		}
 		return in(e.err, e.msg)
+	case *layerError:
+		return e // (ForLog goes on with what stopped the layer)
 	case *i18n.Error:
 		for _, a := range e.Args { // (those not at a %w too)
 			if x, ok := a.(error); ok {

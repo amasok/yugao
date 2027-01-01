@@ -52,6 +52,8 @@ type Git interface {
 	// CheckBase refuses a base someone names in another case than its branch. MergeBase
 	// may find that branch all the same (a base recorded so before is still read).
 	CheckBase(ctx context.Context, remote, base string) error
+	// MergeBase's error is a *review.NoMergeBaseError when there is none, and any other when
+	// git failed.
 	MergeBase(ctx context.Context, remote, base, headOID string) (string, error)
 	Identity(ctx context.Context, remote string) (owner, name string)
 	Diff(ctx context.Context, base, head string) ([]anchor.File, error)

@@ -24,9 +24,39 @@ import (
 // below at the head approved of it, GitHub gets the one below first, and at the end they
 // are put in a stack of GitHub's.
 
+// What a layer that is not ready to go over the one below it is refused as; the screen names
+// the two branches (notOnBelow, nothingOnBelow).
+var (
+	errNotOnBelow     = i18n.Errorf(tALayerNotOnBelow)
+	errNothingOnBelow = i18n.Errorf(tALayerNothingOnBelow)
+)
+
+func notOnBelow(head, below termsafe.Text) error {
+	return &keyedError{errNotOnBelow, i18n.Errorf(tNotOnBelow, head, below)}
+}
+
+func nothingOnBelow(head, below termsafe.Text) error {
+	return &keyedError{errNothingOnBelow, i18n.Errorf(tNothingOnBelow, head, below)}
+}
+
+// layerError is err, which stopped the layer whose branch is head, named before err's words.
+// A server's log has err's alone (ForLog).
+type layerError struct {
+	head string // as it is shown
+	err  error
+}
+
+func (e *layerError) Error() string { return e.Localize(i18n.Default()) }
+func (e *layerError) Unwrap() error { return e.err }
+func (e *layerError) Localize(l i18n.Lang) string {
+	return i18n.Message(l, i18n.Errorf(tOfLayer, e.head, e.err))
+}
+
 // The texts of publishing several layers.
 var (
-	tNotOnBelow = i18n.New("%s が、下の %s の今の先頭の上にありません。先に積み直してください (b)",
+	tALayerNotOnBelow     = i18n.New("下の段の今の先頭の上にない段があります", "a layer is not on top of the head of the one below")
+	tALayerNothingOnBelow = i18n.New("下の段より先のコミットがない段があります", "a layer has no commit over the one below")
+	tNotOnBelow           = i18n.New("%s が、下の %s の今の先頭の上にありません。先に積み直してください (b)",
 		"%s is not on top of the head of %s below; stack it again first (b)")
 	tTooManyLayers = i18n.New("一度に出せるのは %d 枚までです。下の段から先に出してください",
 		"at most %d pull requests can be published at once; publish the lower layers first")
@@ -135,7 +165,7 @@ func (p approvalLocal) layersUnder(ctx context.Context, id review.ChangeID, now 
 			break
 		}
 		if upper.Stale != "" {
-			out.stale = i18n.Errorf(tNotOnBelow, upper.Head, l.Head)
+			out.stale = notOnBelow(upper.Head, l.Head)
 		}
 		out.ids, out.heads = append(out.ids, lid), append(out.heads, heads[l.ChangeID])
 		upper = l
@@ -301,8 +331,9 @@ func (e *stackUnreadError) Unwrap() error               { return e.err }
 func (e *stackUnreadError) Localize(l i18n.Lang) string { return i18n.Message(l, e.err) }
 
 // causeForLog is what of err, of a read of GitHub, a log may keep: which of the known errors
-// it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
-// words may name a repository, a login or a proxy with its password.
+// it is, what its kind says of itself (LogCause: a status) or the error a keyedError stands
+// for, else its type alone. Its own words may name a repository, a login or a proxy with its
+// password.
 func causeForLog(l i18n.Lang, err error) termsafe.Text {
 	for _, known := range append([]error{context.DeadlineExceeded}, knownCauses...) {
 		if errors.Is(err, known) {
@@ -312,6 +343,10 @@ func causeForLog(l i18n.Lang, err error) termsafe.Text {
 	var c interface{ LogCause() string }
 	if errors.As(err, &c) {
 		return termsafe.TextOf(c.LogCause())
+	}
+	var k *keyedError
+	if errors.As(err, &k) && k.err != nil {
+		return ForLog(l, k.err)
 	}
 	return termsafe.TextOf(fmt.Sprintf("%T", err))
 }
@@ -354,7 +389,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 	}
 	for i, x := range under.ids {
 		if _, err := p.refresh(ctx, by, x); err != nil {
-			return none, i18n.Errorf(tOfLayer, under.heads[i], err)
+			return none, &layerError{under.heads[i], err}
 		}
 	}
 	// The heads read, whether each sits on the one below is asked again.
@@ -385,7 +420,7 @@ func (p *Publish) prepareLayers(ctx context.Context, by actor.Actor, id review.C
 		})
 		if err != nil {
 			if x != id {
-				err = i18n.Errorf(tOfLayer, under.heads[i], err)
+				err = &layerError{under.heads[i], err}
 			}
 			return none, err
 		}
@@ -632,7 +667,7 @@ func (p *Publish) planLayers(ctx context.Context, in ApproveInput, now time.Time
 		}
 		picked, err := pickedOf(l.Reviewers)
 		if err != nil {
-			return nil, i18n.Errorf(tOfLayer, termsafe.Visible(l.Head), err)
+			return nil, &layerError{termsafe.Visible(l.Head), err}
 		}
 		pl.layers, pl.picked = append(pl.layers, lid), append(pl.picked, picked)
 	}
@@ -677,7 +712,7 @@ func (pl *layersPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 		l := in.Layers[i]
 		fail := func(err error) ([]outbox.Op, opsState, error) {
 			if id != pl.id {
-				err = i18n.Errorf(tOfLayer, termsafe.Visible(l.Head), err)
+				err = &layerError{termsafe.Visible(l.Head), err}
 			}
 			return nil, opsState{}, err
 		}

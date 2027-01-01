@@ -283,7 +283,9 @@ func (r *Repo) symbolicBranch(ctx context.Context, ref, prefix string) (string, 
 
 // MergeBase is the merge-base of the base branch and headOID. The base is read from the
 // remote-tracking ref refs/remotes/<remote>/<base> (the base the pull request will have),
-// or from refs/heads/<base> when there is none. base must have passed CheckBranch.
+// or from refs/heads/<base> when there is none. base must have passed CheckBranch. When
+// there is no such branch or no common ancestor it is a *review.NoMergeBaseError; a git that
+// failed is its own error.
 //
 // On a file system that ignores case, the ref origin/topic is read for a base Topic, also
 // when there is a local Topic: it is Topic's own when the branch was renamed on GitHub and
@@ -305,15 +307,19 @@ func (r *Repo) MergeBase(ctx context.Context, remote, base, headOID string) (str
 	if baseOID == "" {
 		baseOID, err = r.revParse(ctx, "refs/heads/"+base)
 		if noRef(err) {
-			return "", i18n.Errorf(tNoBaseBranch, base)
+			return "", &review.NoMergeBaseError{Why: i18n.Errorf(tNoBaseBranch, base)}
 		}
 		if err != nil {
 			return "", err
 		}
 	}
 	out, err := r.git(ctx, "merge-base", "--end-of-options", baseOID, headOID)
+	var ge *Error
+	if errors.As(err, &ge) && ge.Exit == 1 { // (any other code is a failure: a commit not read)
+		return "", &review.NoMergeBaseError{Why: i18n.Errorf(tNoCommonBase, base)}
+	}
 	if err != nil {
-		return "", i18n.Errorf(tNoCommonBase, base)
+		return "", err
 	}
 	oid := strings.TrimSpace(out)
 	if !review.ValidOID(oid) {

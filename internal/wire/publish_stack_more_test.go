@@ -98,6 +98,51 @@ func TestPublishLayersNothingOver(t *testing.T) {
 	if err == nil || !strings.Contains(i18n.Message(i18n.Ja, err), "feat/z2 に、下の feat/y より先のコミットがありません") {
 		t.Errorf("err = %v", err)
 	}
+	if got := app.ForLog(i18n.Ja, err).String(); got != "下の段より先のコミットがない段があります" {
+		t.Errorf("logged %q", got)
+	}
+}
+
+// What stops the layers names their branches on the screen, and not in a server's log.
+func TestPublishLayersLogNoBranches(t *testing.T) {
+	t.Parallel()
+	refused := func(t *testing.T, f *layersFixture, words, logs string) {
+		t.Helper()
+		_, err := f.s.Publish.Prepare(ctx, user, f.ids[1], false)
+		if err == nil || !strings.Contains(i18n.Message(i18n.Ja, err), words) {
+			t.Fatalf("shown %v, want %q", err, words)
+		}
+		if got := app.ForLog(i18n.Ja, err).String(); got != logs {
+			t.Errorf("logged %q, want %q", got, logs)
+		}
+	}
+	t.Run("not on the one below", func(t *testing.T) {
+		t.Parallel()
+		f := newLayers(t)
+		f.repo.Git("checkout", "-q", "feat/x")
+		f.repo.Write("more.txt", "a\n")
+		f.repo.Commit("more of x")
+		refused(t, f, "feat/y が、下の feat/x の今の先頭の上にありません", "下の段の今の先頭の上にない段があります")
+	})
+	t.Run("the one below stopped", func(t *testing.T) {
+		t.Parallel()
+		f := newLayers(t)
+		f.repo.Git("update-ref", "-d", "refs/remotes/origin/main")
+		why := i18n.Message(i18n.Ja, app.ErrNoTrackingBase)
+		refused(t, f, "feat/x: "+why+" (origin/main)", why)
+	})
+	t.Run("the one below the agent's turn", func(t *testing.T) {
+		t.Parallel()
+		f := newLayers(t)
+		if _, err := f.s.Review.AddComment(ctx, user, app.CommentInput{Change: f.ids[0], Body: "直して"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.s.Review.HandOff(ctx, user, f.ids[0]); err != nil {
+			t.Fatal(err)
+		}
+		why := i18n.Message(i18n.Ja, app.ErrAgentTurnPublish)
+		refused(t, f, "feat/x: "+why, why)
+	})
 }
 
 // oneLeft is f with feat/x made and feat/y stopped and changed since: held, to approve again.

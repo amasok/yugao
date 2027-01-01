@@ -5,6 +5,7 @@ package gitrepo
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/review"
@@ -73,6 +74,58 @@ func TestFailedGitIsNotAMissingTrackingRef(t *testing.T) {
 		var ge *Error
 		if !errors.As(err, &ge) || ge.Exit != 128 || ok || oid != "" {
 			t.Errorf("%s: TrackingOID = %q, %v, %v, want git's failure", tc.pattern, oid, ok, err)
+		}
+	}
+}
+
+// Nor is it a base that has no common ancestor with the head, or no branch to compare.
+func TestFailedGitIsNotAMissingMergeBase(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	first := r.Head()
+	head := r.Feature("work", "a.txt", "a\n")
+	r.Git("update-ref", "refs/heads/alone", strings.TrimSpace(r.Git("commit-tree", "-m", "alone", first+"^{tree}")))
+
+	var ge *Error
+	var none *review.NoMergeBaseError
+	if _, err := failingGit(t, r.Dir, "*merge-base*").MergeBase(ctx, "", "main", head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
+		t.Errorf("MergeBase with a git that fails = %v, want git's failure", err)
+	}
+	if _, err := failingGit(t, r.Dir, "*merge-base*").MergeBaseOf(ctx, first, head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
+		t.Errorf("MergeBaseOf with a git that fails = %v, want git's failure", err)
+	}
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.MergeBaseOf(ctx, strings.Repeat("a", 40), head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
+		t.Errorf("MergeBaseOf a commit not here = %v, want git's failure", err)
+	}
+	if _, err := repo.MergeBaseOf(ctx, r.OID("alone"), head); !errors.As(err, &none) || !strings.Contains(err.Error(), "共通の祖先がありません") {
+		t.Errorf("MergeBaseOf with alone = %v, want there is none", err)
+	}
+	if _, _, ok, err := failingGit(t, r.Dir, "*rev-parse*refs/heads/main^*").Ahead(ctx, "main", first); !errors.As(err, &ge) || ge.Exit != 128 || ok {
+		t.Errorf("Ahead with a git that fails = %v, %v, want git's failure", ok, err)
+	}
+
+	// A shallow clone that was not given the commit both have: git says there is none.
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	r.Git("branch", "-f", "side", first)
+	r.Git("checkout", "-q", "side")
+	r.Write("b.txt", "b\n")
+	r.Commit("side")
+	r.Git("clone", "-q", "--depth=1", "--no-single-branch", "file://"+r.Dir, shallow)
+	for _, tc := range []struct{ dir, remote, base, words string }{
+		{r.Dir, "", "alone", "共通の祖先がありません"},
+		{r.Dir, "", "nowhere", "base のブランチ nowhere がありません"},
+		{shallow, "origin", "side", "共通の祖先がありません"},
+	} {
+		repo, err := Open(ctx, osEnv, tc.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.MergeBase(ctx, tc.remote, tc.base, head); !errors.As(err, &none) || !strings.Contains(err.Error(), tc.words) {
+			t.Errorf("MergeBase with %s = %v, want there is none", tc.base, err)
 		}
 	}
 }

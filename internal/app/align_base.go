@@ -249,6 +249,10 @@ func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID
 			return alignOpened{}, err
 		}
 		if _, err := s.git.MergeBase(ctx, remote, read.base, local); err != nil {
+			var none *review.NoMergeBaseError
+			if !errors.As(err, &none) {
+				return alignOpened{}, err
+			}
 			return alignOpened{}, &keyedError{ErrAlignNoBase, i18n.Errorf(tAlignNoBase, termsafe.Visible(read.base))}
 		}
 		if o.plan, err = refreshPlanOn(ctx, s.store, s.git, remote, id, nil, read.base); err != nil {
@@ -297,7 +301,7 @@ func (s *Sync) alignTheirsPlan(ctx context.Context, c review.Change, m review.Re
 	}
 	var unlock func()
 	base, err := s.theirs.git.MergeBaseOf(ctx, read.theirsBase, c.HeadOID)
-	if err != nil && fetch {
+	if err != nil && fetch { // (whatever err is: git fails on a commit not here yet)
 		// As a follow fetches (no setting of the repository's is used without the user's
 		// confirmation: a fetch that needs one stops, and says so).
 		if unlock, err = s.fetchTheirsHeld(ctx, m, c.PRNumber, *read.theirs, nil, c.ID); err != nil {
@@ -305,6 +309,10 @@ func (s *Sync) alignTheirsPlan(ctx context.Context, c review.Change, m review.Re
 		}
 		if base, err = s.theirs.git.MergeBaseOf(ctx, read.theirsBase, c.HeadOID); err != nil {
 			unlock()
+			var none *review.NoMergeBaseError
+			if !errors.As(err, &none) {
+				return nil, nil, err
+			}
 			return nil, nil, &keyedError{ErrAlignNoBase, i18n.Errorf(tAlignNoBaseTheirs, termsafe.ErrorText(err))}
 		}
 	}
