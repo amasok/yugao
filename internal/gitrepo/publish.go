@@ -66,8 +66,11 @@ func (r *Repo) Ahead(ctx context.Context, branch, oid string) (ahead, behind int
 		return 0, 0, false, fmt.Errorf("%w: the branches to compare", ErrInvalid)
 	}
 	local, err := r.revParse(ctx, "refs/heads/"+branch)
-	if err != nil {
+	if noRef(err) {
 		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
 	}
 	out, err := r.git(ctx, "rev-list", "--left-right", "--count", "--end-of-options", local+"..."+oid)
 	if err != nil {

@@ -239,6 +239,32 @@ func TestAttackAlignCommittedWhileRead(t *testing.T) {
 	}
 }
 
+// failingMergeBase is git failing as it is asked for a merge-base.
+type failingMergeBase struct {
+	Git
+	err error
+}
+
+func (g failingMergeBase) MergeBase(context.Context, string, string, string) (string, error) {
+	return "", g.err
+}
+
+// A git that failed is not a base that is not here, which a fetch would mend.
+func TestAlignFailedGitIsNotAMissingBase(t *testing.T) {
+	t.Parallel()
+	f := alignable(t)
+	f.wired(t)
+	failed := errors.New("git merge-base: failed")
+	f.sync.git = failingMergeBase{f.sync.git, failed}
+	if _, err := f.publish.PrepareAlignBase(context.Background(), pubUser, f.id); !errors.Is(err, failed) || errors.Is(err, ErrAlignNoBase) {
+		t.Errorf("prepare = %v, want git's failure", err)
+	}
+	f.sync.git = failingMergeBase{f.sync.git, &review.NoMergeBaseError{Why: failed}}
+	if _, err := f.publish.PrepareAlignBase(context.Background(), pubUser, f.id); !errors.Is(err, ErrAlignNoBase) {
+		t.Errorf("prepare = %v, want ErrAlignNoBase", err)
+	}
+}
+
 // Another person's pull request read under another number is not the one linked.
 func TestAttackAlignTheirsAnotherNumber(t *testing.T) {
 	t.Parallel()

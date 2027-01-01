@@ -249,6 +249,10 @@ func (s *Sync) openAlign(ctx context.Context, by actor.Actor, id review.ChangeID
 			return alignOpened{}, err
 		}
 		if _, err := s.git.MergeBase(ctx, remote, read.base, local); err != nil {
+			var none *review.NoMergeBaseError
+			if !errors.As(err, &none) {
+				return alignOpened{}, err
+			}
 			return alignOpened{}, &keyedError{ErrAlignNoBase, i18n.Errorf(tAlignNoBase, termsafe.Visible(read.base))}
 		}
 		if o.plan, err = refreshPlanOn(ctx, s.store, s.git, remote, id, nil, read.base); err != nil {

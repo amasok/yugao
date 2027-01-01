@@ -137,7 +137,7 @@ func (g *refGit) MergeBase(_ context.Context, remote, base, headOID string) (str
 	}
 	if !ok {
 		g.mu.Unlock()
-		return "", errors.New("no base branch " + base)
+		return "", &review.NoMergeBaseError{Why: errors.New("no base branch " + base)}
 	}
 	inBase, inHead := g.ancestors(b), g.ancestors(headOID)
 	g.mu.Unlock()
@@ -150,7 +150,7 @@ func (g *refGit) MergeBase(_ context.Context, remote, base, headOID string) (str
 		}
 	}
 	if best == "" {
-		return "", errors.New("no merge base with " + base)
+		return "", &review.NoMergeBaseError{Why: errors.New("no merge base with " + base)}
 	}
 	return best, nil
 }

@@ -144,6 +144,17 @@ func (e *NoBranchError) Error() string { return e.Localize(i18n.Default()) }
 // Localize writes the error in l.
 func (e *NoBranchError) Localize(l i18n.Lang) string { return tNoBranch.F(l, e.Name) }
 
+// NoMergeBaseError is that a head and a base have no merge-base: Why is that the base's
+// branch is not here, or that they have no common ancestor. A git that failed is another
+// error, as for NoBranchError.
+type NoMergeBaseError struct{ Why error }
+
+func (e *NoMergeBaseError) Error() string { return e.Why.Error() }
+func (e *NoMergeBaseError) Unwrap() error { return e.Why }
+
+// Localize writes the error in l.
+func (e *NoMergeBaseError) Localize(l i18n.Lang) string { return i18n.Message(l, e.Why) }
+
 // ClosedByGitHub is the closer of a change whose pull request was merged on GitHub (the
 // sync copied GitHub's state; no one's "close").
 const ClosedByGitHub = "github"

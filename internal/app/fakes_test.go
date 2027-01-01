@@ -320,7 +320,7 @@ func (g *fakeGit) MergeBase(_ context.Context, remote, base, headOID string) (st
 	b, ok := g.tracking[remote+"/"+base]
 	if !ok {
 		if b, ok = g.branches[base]; !ok {
-			return "", errors.New("no base branch " + base)
+			return "", &review.NoMergeBaseError{Why: errors.New("no base branch " + base)}
 		}
 	}
 	in := g.ancestors(b)
@@ -335,7 +335,7 @@ func (g *fakeGit) MergeBase(_ context.Context, remote, base, headOID string) (st
 		}
 		o = c.parents[0]
 	}
-	return "", errors.New("no merge base with " + base)
+	return "", &review.NoMergeBaseError{Why: errors.New("no merge base with " + base)}
 }
 
 // Tips are the branches (checked out: worktrees) and the tracking refs in headOID's history.
