@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
@@ -75,6 +76,56 @@ func TestFailedGitIsNotAMissingTrackingRef(t *testing.T) {
 		if !errors.As(err, &ge) || ge.Exit != 128 || ok || oid != "" {
 			t.Errorf("%s: TrackingOID = %q, %v, %v, want git's failure", tc.pattern, oid, ok, err)
 		}
+	}
+}
+
+// Where git does not say whether a bare repository keeps remote-tracking refs, nothing is
+// read from one a push left behind, and nothing is fetched or moved.
+func TestFailedGitIsNotARefspec(t *testing.T) {
+	t.Parallel()
+	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	old := b.Main.Head()
+	b.Git("update-ref", "refs/remotes/origin/main", old) // a push's, never moved again
+	b.Main.Write("more.txt", "more\n")
+	b.Main.Commit("more")
+	b.Feature.Git("merge", "-q", "--ff-only", "main")
+	b.Feature.Write("a.txt", "a\n")
+	head := b.Feature.Commit("work")
+	refs := b.Git("for-each-ref")
+	RedirectRepoForTests(t, b.Feature.Dir, ffURL, b.Origin.Dir) // (never GitHub, were it to fetch)
+
+	r := failingGit(t, b.Feature.Dir, "*config*--get-all*remote.origin.fetch*")
+	for name, call := range map[string]func() (any, error){
+		"MergeBase": func() (any, error) { return r.MergeBase(ctx, "origin", "main", head) },
+		"CheckBase": func() (any, error) { return nil, r.CheckBase(ctx, "origin", "main") },
+		"Tips":      func() (any, error) { return r.Tips(ctx, "origin", head) },
+		"FetchBase": func() (any, error) {
+			return nil, r.FetchBase(ctx, outbox.BaseFetchRequest{Remote: "origin", Branch: "main", URL: ffURL, Allowed: ffAllowed, OID: head})
+		},
+		"FollowPRHead": func() (any, error) {
+			return r.FollowPRHead(ctx, outbox.HeadFollowRequest{ChangeID: "ch_1", Remote: "origin", Branch: "feat/x", Base: "main",
+				URL: ffURL, Allowed: ffAllowed, LocalOID: head, HeadOID: strings.Repeat("a", 40), BaseOID: old}, nil)
+		},
+	} {
+		var ge *Error
+		if got, err := call(); !errors.As(err, &ge) || ge.Exit != 128 {
+			t.Errorf("%s = %v, %v, want git's failure", name, got, err)
+		}
+	}
+	if got := b.Git("for-each-ref"); got != refs {
+		t.Errorf("refs moved:\n%s\nwere:\n%s", got, refs)
+	}
+}
+
+// A repository that is not bare is not asked: its refspec has no say.
+func TestPlainRepositoryIsNotAskedForARefspec(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	main := r.Head()
+	r.Git("update-ref", "refs/remotes/origin/main", main)
+	head := r.Feature("work", "a.txt", "a\n")
+	if mb, err := failingGit(t, r.Dir, "*config*remote.origin.fetch*").MergeBase(ctx, "origin", "main", head); err != nil || mb != main {
+		t.Errorf("MergeBase = %q, %v, want %s", mb, err, main)
 	}
 }
 

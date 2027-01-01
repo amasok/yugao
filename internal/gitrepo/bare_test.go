@@ -156,24 +156,23 @@ func TestLocalBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.LocalBase(ctx, "origin") {
-		t.Error("LocalBase(clone --bare) = false")
+	is := func(r *Repo, what, remote string, want bool) {
+		t.Helper()
+		if got, err := r.LocalBase(ctx, remote); err != nil || got != want {
+			t.Errorf("LocalBase(%s) = %v, %v, want %v", what, got, err, want)
+		}
 	}
-	if r.LocalBase(ctx, "") || r.LocalBase(ctx, "-x") {
-		t.Error("LocalBase(no remote) = true")
-	}
+	is(r, "clone --bare", "origin", true)
+	is(r, "no remote", "", false)
+	is(r, "a remote of no form", "-x", false)
 	b.Git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
-	if r.LocalBase(ctx, "origin") {
-		t.Error("LocalBase(with refspec) = true")
-	}
+	is(r, "with refspec", "origin", false)
 	p := gitfixture.New(t)
 	pr, err := Open(ctx, osEnv, p.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pr.LocalBase(ctx, "origin") {
-		t.Error("LocalBase(plain) = true")
-	}
+	is(pr, "plain", "origin", false)
 }
 
 // The base of a bare repository without remote-tracking refs is read from the local

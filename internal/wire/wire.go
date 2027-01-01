@@ -458,8 +458,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	s := &Services{Review: rv, Query: q, Groups: groups, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
 	if repo.Bare() {
-		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
-			s.localBase = remote
+		if remote, err := repo.DefaultRemote(ctx); err == nil {
+			// (A git that fails here leaves the notice out only: what reads the base asks again.)
+			if local, err := repo.LocalBase(ctx, remote); err == nil && local {
+				s.localBase = remote
+			}
 		}
 	}
 	if o.peek || o.chrome {
@@ -668,7 +671,7 @@ var (
 	// (What the screen align_base asks of its git before it offers commands: without it,
 	// none are offered.)
 	_ interface {
-		LocalBase(context.Context, string) bool
+		LocalBase(context.Context, string) (bool, error)
 	} = (*gitrepo.Repo)(nil)
 	_ app.PublishGit    = (*gitrepo.Repo)(nil)
 	_ app.RemoteReader  = (*ghsync.Sender)(nil)

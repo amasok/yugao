@@ -52,7 +52,9 @@ func (r *Repo) FollowPRHead(ctx context.Context, req outbox.HeadFollowRequest, a
 	if req.LocalOID == req.HeadOID {
 		return 0, nil
 	}
-	if r.LocalBase(ctx, req.Remote) {
+	if local, err := r.LocalBase(ctx, req.Remote); err != nil {
+		return 0, err
+	} else if local {
 		return 0, stop(outbox.FFCannotTell, "the repository keeps no remote-tracking branches")
 	}
 	if _, err := os.Lstat(filepath.Join(r.common, "shallow")); !errors.Is(err, os.ErrNotExist) {
