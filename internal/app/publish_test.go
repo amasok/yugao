@@ -766,3 +766,19 @@ func TestPrepareWarnings(t *testing.T) {
 		t.Errorf("warnings = %q", p.Warnings)
 	}
 }
+
+// A git that could not compare the local base is told, in the same words each time (the
+// browser compares the screen with the one made before), and the screen opens.
+func TestPrepareWarnsWhenTheBaseIsNotCompared(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.git.commit("main", "local main")
+	for _, why := range []string{"signal: killed", "exit status 128"} {
+		f.git.mu.Lock()
+		f.git.aheadErr = errors.New(why)
+		f.git.mu.Unlock()
+		if p := f.prepare(t); len(p.Warnings) != 1 || p.Warnings[0] != "手元の main を origin/main と比べられませんでした" {
+			t.Errorf("%s: warnings = %q", why, p.Warnings)
+		}
+	}
+}

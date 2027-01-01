@@ -117,7 +117,10 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 			out.TaskOff, cur.TaskLink = true, ""
 		}
 	}
-	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err == nil && ok {
+	if ahead, behind, ok, err := p.git.Ahead(ctx, c.BaseBranch, cur.BaseOID); err != nil {
+		// Without git's words: the browser compares the screen with the one made before.
+		out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalNotCompared.F(i18n.Default(), c.BaseBranch, out.BaseRef)))
+	} else if ok {
 		if ahead > 0 {
 			out.Warnings = append(out.Warnings, termsafe.TextOf(tLocalAhead.N(i18n.Default(), ahead, c.BaseBranch, out.BaseRef, ahead)))
 		}
