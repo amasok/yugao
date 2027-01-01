@@ -301,8 +301,9 @@ func (e *stackUnreadError) Unwrap() error               { return e.err }
 func (e *stackUnreadError) Localize(l i18n.Lang) string { return i18n.Message(l, e.err) }
 
 // causeForLog is what of err, of a read of GitHub, a log may keep: which of the known errors
-// it is, or what its kind says of itself (LogCause: a status), else its type alone. Its own
-// words may name a repository, a login or a proxy with its password.
+// it is, what its kind says of itself (LogCause: a status) or the error a keyedError stands
+// for, else its type alone. Its own words may name a repository, a login or a proxy with its
+// password.
 func causeForLog(l i18n.Lang, err error) termsafe.Text {
 	for _, known := range append([]error{context.DeadlineExceeded}, knownCauses...) {
 		if errors.Is(err, known) {
@@ -312,6 +313,10 @@ func causeForLog(l i18n.Lang, err error) termsafe.Text {
 	var c interface{ LogCause() string }
 	if errors.As(err, &c) {
 		return termsafe.TextOf(c.LogCause())
+	}
+	var k *keyedError
+	if errors.As(err, &k) && k.err != nil {
+		return ForLog(l, k.err)
 	}
 	return termsafe.TextOf(fmt.Sprintf("%T", err))
 }

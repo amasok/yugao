@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -75,5 +76,47 @@ func TestForLogLeavesOutGitHubNames(t *testing.T) {
 		if got := ForLog(i18n.Ja, tc.err).String(); got != tc.logs {
 			t.Errorf("logged %q, want %q", got, tc.logs)
 		}
+	}
+}
+
+// A refusal that names a branch it read has it on the screen, and the log has which refusal
+// it was: also wrapped, and with no list of them to add to.
+func TestForLogLeavesOutBranchesOfRefusals(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const branch, oid = "main", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	merge := func(pr review.HeadPull) error {
+		f := stackedMergeable(t)
+		f.headPullsOf(branch, review.HeadPulls{BranchOID: oid, Pulls: []review.HeadPull{pr}})
+		_, err := f.publish.PrepareMerge(ctx, pubUser, f.change)
+		return err
+	}
+	pub := newPubFix(t)
+	pub.git.setTracking("origin/"+branch, "")
+	_, noBase := pub.publish.Prepare(ctx, pubUser, pub.change, false)
+	left := []outbox.Op{{State: outbox.Held, Result: outbox.Result{Made: 1},
+		PublishStack: &outbox.PublishStackPayload{Stack: true, Layers: []outbox.PublishLayer{{Head: branch}}}}}
+	sentinel := errors.New("a refusal of a kind added later")
+	for name, tc := range map[string]struct{ err, stands error }{
+		"the layer under it open":   {merge(review.HeadPull{Number: 7}), ErrMergeLowerOpen},
+		"the base merged":           {merge(review.HeadPull{Number: 7, Merged: true, HeadOID: oid}), ErrMergeBaseMerged},
+		"no remote-tracking branch": {noBase, ErrNoTrackingBase},
+		"a base not as on GitHub":   {followNoBase(branch), ErrFollowNoBase},
+		"what is left of a stack":   {whyStackLeft(left, whyUnfinished), whyUnfinished},
+		"one not listed":            {&keyedError{sentinel, i18n.Errorf(tFollowNoBase, branch)}, sentinel},
+	} {
+		if !errors.Is(tc.err, tc.stands) || !strings.Contains(i18n.Message(i18n.Ja, tc.err), branch) {
+			t.Errorf("%s: shown %v", name, tc.err)
+		}
+		want := i18n.Message(i18n.Ja, tc.stands)
+		for _, err := range []error{tc.err, fmt.Errorf("%s: %w", branch, tc.err), i18n.Errorf(tGroupItemAt, tc.err, 2)} {
+			if got := ForLog(i18n.Ja, err).String(); got != want {
+				t.Errorf("%s: logged %q, want %q", name, got, want)
+			}
+		}
+	}
+	// One in words with nothing read in them keeps them: they say what stopped.
+	if got, want := ForLog(i18n.Ja, ErrSetBaseUnfinished).String(), tSetBaseUnfinished.In(i18n.Ja); got != want {
+		t.Errorf("logged %q, want %q", got, want)
 	}
 }

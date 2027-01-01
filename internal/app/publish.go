@@ -430,7 +430,8 @@ func artifactOnly(s opsState, name string) opsState {
 
 // keyedError is a refusal in words that name the key to press next (#24); errors.Is still
 // finds the error it stands for. msg is an error of pairs (i18n.Errorf), written in the
-// language of whoever shows it.
+// language of whoever shows it. A refusal that names what was read (a branch, a login) is one
+// too: a server's log has the words of err, which has none of it, in place of msg's (ForLog).
 type keyedError struct {
 	err error
 	msg error
@@ -439,6 +440,12 @@ type keyedError struct {
 func (e *keyedError) Error() string               { return e.msg.Error() }
 func (e *keyedError) Unwrap() error               { return e.err }
 func (e *keyedError) Localize(l i18n.Lang) string { return i18n.Message(l, e.msg) }
+
+// hasValues reports whether e's words are more than a pair as it is written in the code.
+func (e *keyedError) hasValues() bool {
+	m, ok := e.msg.(*i18n.Error)
+	return !ok || len(m.Args) > 0
+}
 
 // stuckWords names the held and failed operations ("保留の merge ", "失敗した送り出しの操作"),
 // whether they are all a merge's, and whether one failed (ok false when there are none).
@@ -576,7 +583,7 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 			return f, nil, err
 		}
 		if !ok {
-			return f, nil, i18n.Errorf(tWithDetail, ErrNoTrackingBase, m.Remote+"/"+c.BaseBranch)
+			return f, nil, &keyedError{ErrNoTrackingBase, i18n.Errorf(tWithDetail, ErrNoTrackingBase, m.Remote+"/"+c.BaseBranch)}
 		}
 		f.BaseOID = base
 	}
