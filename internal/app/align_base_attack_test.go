@@ -265,6 +265,70 @@ func TestAlignFailedGitIsNotAMissingBase(t *testing.T) {
 	}
 }
 
+// mergeBasesOf answers MergeBaseOf with each of errs in turn, then as git.
+type mergeBasesOf struct {
+	*hubGit
+	errs  []error
+	asked int
+}
+
+func (g *mergeBasesOf) MergeBaseOf(ctx context.Context, a, b string) (string, error) {
+	g.asked++
+	if len(g.errs) > 0 {
+		err := g.errs[0]
+		g.errs = g.errs[1:]
+		return "", err
+	}
+	return g.hubGit.MergeBaseOf(ctx, a, b)
+}
+
+// Another person's pull request: whatever git says first, the base is fetched and git asked
+// again; only then is it told apart whether there is no merge-base or git failed, with the
+// send lock let go of. The screen, which fetches nothing, opens all the same.
+func TestAlignTheirsFailedGitIsNotAMissingBase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newTheirsFix(t)
+	f := &alignFix{sendFix: w.sendFix, reg: &regBox{}, id: w.start(t)}
+	f.reg.set("octo/hello")
+	f.git.setBranch("release", f.git.oid("main"))
+	f.hub.edit(2, func(p *hubPR) { p.base, p.baseOID = "release", f.git.oid("main") })
+	pv := f.prepare(t)
+	failed := errors.New("git merge-base: failed")
+	none := &review.NoMergeBaseError{Why: errors.New("no common ancestor")}
+	g := &mergeBasesOf{hubGit: f.hgit}
+	f.sync.theirs.git = g
+
+	g.errs = []error{failed}
+	if _, err := f.publish.PrepareAlignBase(ctx, pubUser, f.id); err != nil || g.asked != 1 {
+		t.Errorf("the screen = %v, git asked %d times", err, g.asked)
+	}
+	was := f.stored(t)
+	for _, tc := range []struct {
+		errs  []error
+		noOne bool
+	}{{[]error{failed, failed}, false}, {[]error{none, failed}, false}, {[]error{failed, none}, true}} {
+		g.errs = tc.errs
+		_, err := f.publish.ApproveAlignBase(ctx, pubUser, pv)
+		if errors.Is(err, ErrAlignNoBase) != tc.noOne || errors.Is(err, failed) == tc.noOne {
+			t.Errorf("%v: approve = %v", tc.errs, err)
+		}
+		if got := f.stored(t); got != was {
+			t.Errorf("%v: wrote %q, was %q", tc.errs, got, was)
+		}
+		unlock, err := f.lock.LockSend(ctx)
+		if err != nil {
+			t.Fatalf("%v: the send lock is still held: %v", tc.errs, err)
+		}
+		unlock()
+	}
+	// Not here yet, then fetched: aligned.
+	g.errs = []error{failed}
+	if _, err := f.publish.ApproveAlignBase(ctx, pubUser, pv); err != nil {
+		t.Errorf("approve once fetched = %v", err)
+	}
+}
+
 // Another person's pull request read under another number is not the one linked.
 func TestAttackAlignTheirsAnotherNumber(t *testing.T) {
 	t.Parallel()

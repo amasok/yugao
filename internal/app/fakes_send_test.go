@@ -1440,7 +1440,7 @@ func (g *hubGit) MergeBaseOf(_ context.Context, a, b string) (string, error) {
 		}
 		o = c.parents[0]
 	}
-	return "", fmt.Errorf("no merge base of %s and %s", a, b)
+	return "", &review.NoMergeBaseError{Why: fmt.Errorf("no merge base of %s and %s", a, b)}
 }
 
 // addedFile is the diff of a new file of n lines (line1, line2...).

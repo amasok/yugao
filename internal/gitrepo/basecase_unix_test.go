@@ -91,6 +91,19 @@ func TestFailedGitIsNotAMissingMergeBase(t *testing.T) {
 	if _, err := failingGit(t, r.Dir, "*merge-base*").MergeBase(ctx, "", "main", head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
 		t.Errorf("MergeBase with a git that fails = %v, want git's failure", err)
 	}
+	if _, err := failingGit(t, r.Dir, "*merge-base*").MergeBaseOf(ctx, first, head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
+		t.Errorf("MergeBaseOf with a git that fails = %v, want git's failure", err)
+	}
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.MergeBaseOf(ctx, strings.Repeat("a", 40), head); !errors.As(err, &ge) || ge.Exit != 128 || errors.As(err, &none) {
+		t.Errorf("MergeBaseOf a commit not here = %v, want git's failure", err)
+	}
+	if _, err := repo.MergeBaseOf(ctx, r.OID("alone"), head); !errors.As(err, &none) || !strings.Contains(err.Error(), "共通の祖先がありません") {
+		t.Errorf("MergeBaseOf with alone = %v, want there is none", err)
+	}
 	if _, _, ok, err := failingGit(t, r.Dir, "*rev-parse*refs/heads/main^*").Ahead(ctx, "main", first); !errors.As(err, &ge) || ge.Exit != 128 || ok {
 		t.Errorf("Ahead with a git that fails = %v, %v, want git's failure", ok, err)
 	}

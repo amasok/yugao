@@ -270,14 +270,20 @@ func (r *Repo) refsUnder(ctx context.Context, prefix string) ([]string, error) {
 	return refs, nil
 }
 
-// MergeBaseOf is the merge-base of commits a and b (both whole oids).
+// MergeBaseOf is the merge-base of commits a and b (both whole oids). When they have no
+// common ancestor it is a *review.NoMergeBaseError; a git that failed, as on a commit that is
+// not here, is its own error.
 func (r *Repo) MergeBaseOf(ctx context.Context, a, b string) (string, error) {
 	if !validOID(a) || !validOID(b) {
 		return "", fmt.Errorf("%w: an oid", ErrInvalid)
 	}
 	out, err := r.git(ctx, "merge-base", "--end-of-options", a, b)
+	var ge *Error
+	if errors.As(err, &ge) && ge.Exit == 1 {
+		return "", &review.NoMergeBaseError{Why: i18n.Errorf(tNoCommonAnc)}
+	}
 	if err != nil {
-		return "", i18n.Errorf(tNoCommonAnc)
+		return "", err
 	}
 	oid := strings.TrimSpace(out)
 	if !validOID(oid) {
