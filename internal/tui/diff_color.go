@@ -3,7 +3,8 @@ package tui
 // The colours of the diff's code (#432, openspec/changes/archive/2026-12-26-diff-reading design-color.md), on a
 // terminal of 24 bits of colour alone: a line added or removed is told by its ground, its
 // letters by what they are in the code. On every other terminal a line is drawn as
-// renderRowIn always did, to the byte.
+// renderRowIn always did, to the byte, but for the words that changed in it (diff_words.go):
+// they are underlined there, and on a ground of their own here.
 //
 // The diff is on the screen at once, with the grounds; the file on it is read and its code
 // told apart behind it (code_lexer.go), and the letters take their colours when that is done.
@@ -172,6 +173,10 @@ const (
 	onDelGround
 	onSelectGround // the range of V
 	onLineGround   // a line an agent pointed at
+	// Under the words that changed in a line added or removed, its other letters on the
+	// line's own; the letters on these are in the text's colour alone.
+	onAddWordGround
+	onDelWordGround
 	codeGrounds
 )
 
@@ -211,7 +216,7 @@ type codeLook struct {
 }
 
 func newCodeLook(p palette) *codeLook {
-	l := &codeLook{fg: p.Fg, ground: [codeGrounds]color.Color{nil, p.AddBg, p.DelBg, p.Select, p.Line}}
+	l := &codeLook{fg: p.Fg, ground: [codeGrounds]color.Color{nil, p.AddBg, p.DelBg, p.Select, p.Line, p.AddWord, p.DelWord}}
 	inks := [codeInks]color.Color{inkText: p.Fg, codeInk(codelex.Keyword): p.Keyword, codeInk(codelex.String): p.String,
 		codeInk(codelex.Number): p.Number, codeInk(codelex.Comment): p.Comment, codeInk(codelex.Name): p.Name,
 		inkAdd: p.Add, inkDel: p.Del, inkMuted: p.Muted}
@@ -288,8 +293,13 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 	return mark + l.paint(g, ink, nums) + sep + l.code(g, ink, sign+" ", string(r.line.Text), r, room) + tail
 }
 
-// code is the sign lead in ink and the text in the colours of r's spans, w cells of them.
+// code is the sign lead in ink and the text in the colours of r's spans, those of its words
+// that changed on a ground of their own, w cells of them.
 func (l *codeLook) code(g codeGround, ink codeInk, lead, text string, r row, w int) string {
+	inWord, wordGround := wordsIn(lead, text, wordsOn(r, g)), onAddWordGround
+	if g == onDelGround {
+		wordGround = onDelWordGround
+	}
 	place := placeIn(lead, text)
 	type span struct {
 		from, to int
@@ -309,7 +319,7 @@ func (l *codeLook) code(g codeGround, ink codeInk, lead, text string, r row, w i
 			out.WriteString(l.bold[g][ink] + seg[:n] + "\x1b[m")
 			seg, at = seg[n:], at+n
 		}
-		start, now := 0, inkText
+		start, now, on := 0, inkText, g
 		var state byte
 		for i := 0; i < len(seg); {
 			n := 1
@@ -320,17 +330,19 @@ func (l *codeLook) code(g codeGround, ink codeInk, lead, text string, r row, w i
 			for len(spans) > 0 && spans[0].to <= at+i {
 				spans = spans[1:]
 			}
-			next := inkText
-			if len(spans) > 0 && spans[0].from <= at+i && at+i < kept {
+			next, ground := inkText, g
+			if at+i < kept && inWord(at+i) {
+				ground = wordGround
+			} else if len(spans) > 0 && spans[0].from <= at+i && at+i < kept {
 				next = spans[0].ink
 			}
-			if next != now {
-				out.WriteString(l.paint(g, now, seg[start:i]))
-				start, now = i, next
+			if next != now || ground != on {
+				out.WriteString(l.paint(on, now, seg[start:i]))
+				start, now, on = i, next, ground
 			}
 			i += n
 		}
-		out.WriteString(l.paint(g, now, seg[start:]))
+		out.WriteString(l.paint(on, now, seg[start:]))
 		return out.String()
 	})
 }

@@ -204,6 +204,7 @@ type Model struct {
 	gitErr   string
 	fseen    fileSeenState // the files of the diff marked seen (file_seen.go)
 	code     codeState     // the colours of the diff's code (diff_color.go)
+	words    wordState     // the words that changed in the diff's lines (diff_words.go)
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
@@ -656,6 +657,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if cc := m.codeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
+	}
+	if wc := m.wordCmd(); wc != nil {
+		cmd = tea.Batch(cmd, wc)
 	}
 	if cc := m.codePieceCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
