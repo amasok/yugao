@@ -144,6 +144,9 @@ func (e *NoBranchError) Error() string { return e.Localize(i18n.Default()) }
 // Localize writes the error in l.
 func (e *NoBranchError) Localize(l i18n.Lang) string { return tNoBranch.F(l, e.Name) }
 
+// LogCause is e for a log, without the branch's name (it may be a layer's below).
+func (e *NoBranchError) LogCause() string { return "the branch is not here" }
+
 // NoMergeBaseError is that a head and a base have no merge-base: Why is that the base's
 // branch is not here, or that they have no common ancestor. A git that failed is another
 // error, as for NoBranchError.
@@ -154,6 +157,11 @@ func (e *NoMergeBaseError) Unwrap() error { return e.Why }
 
 // Localize writes the error in l.
 func (e *NoMergeBaseError) Localize(l i18n.Lang) string { return i18n.Message(l, e.Why) }
+
+// LogCause is e for a log, without the base's name.
+func (e *NoMergeBaseError) LogCause() string {
+	return "no merge-base: the base's branch is not here, or has no common ancestor with the head"
+}
 
 // ClosedByGitHub is the closer of a change whose pull request was merged on GitHub (the
 // sync copied GitHub's state; no one's "close").

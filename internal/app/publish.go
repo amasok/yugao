@@ -596,10 +596,10 @@ func (p approvalLocal) current(ctx context.Context, c review.Change, m review.Re
 			return f, nil, err
 		}
 		if f.HeadOID == f.BaseOID {
-			return f, nil, i18n.Errorf(tNothingOnBelow, termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
+			return f, nil, nothingOnBelow(termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
 		}
 		if !on {
-			return f, nil, i18n.Errorf(tNotOnBelow, termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
+			return f, nil, notOnBelow(termsafe.VisibleText(c.HeadBranch), termsafe.VisibleText(c.BaseBranch))
 		}
 	}
 	// The fingerprint binds the ids only: what the screen shows of them, and what the push

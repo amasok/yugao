@@ -115,6 +115,26 @@ func TestForLogLeavesOutBranchesOfRefusals(t *testing.T) {
 			}
 		}
 	}
+	// So do a branch or a merge-base that is not here, and a layer that stopped: what stopped
+	// it is told as it is alone.
+	setting := &FetchStopError{Reason: outbox.FFSettings, Detail: "core.fsmonitor"}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{&review.NoBranchError{Name: "main"}, "the branch is not here"},
+		{&review.NoMergeBaseError{Why: errors.New("main")}, (&review.NoMergeBaseError{}).LogCause()},
+		{saysOfItself{}, "HTTP 502\nx"},
+		{setting, i18n.Message(i18n.Ja, setting)},
+		{followNoBase(branch), i18n.Message(i18n.Ja, ErrFollowNoBase)},
+		{changedBy(pushRunsWhat, saysOfItself{}), "HTTP 502\nx"},
+	} {
+		for _, err := range []error{tc.err, &layerError{branch, tc.err}, fmt.Errorf("main: %w", &layerError{branch, tc.err})} {
+			if got := ForLog(i18n.Ja, err).String(); got != tc.want {
+				t.Errorf("%v: logged %q, want %q", err, got, tc.want)
+			}
+		}
+	}
 	// One in words with nothing read in them keeps them: they say what stopped.
 	if got, want := ForLog(i18n.Ja, ErrSetBaseUnfinished).String(), tSetBaseUnfinished.In(i18n.Ja); got != want {
 		t.Errorf("logged %q, want %q", got, want)
