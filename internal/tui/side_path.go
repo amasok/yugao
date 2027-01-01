@@ -66,8 +66,8 @@ type sides struct {
 	// path is the steps through the file, in order: the cell of the left and the cell of the
 	// right that are level with each other. A side that has no more cells is at their number.
 	path [][2]int
-	// step is the step of each cell of a side: what it is level with. A line's is the first
-	// one at it, a frame's its own. (One more at the end, where a side waits past its last.)
+	// step is the step of each cell of a side: what it is level with. It is the first one at
+	// it, but for those where it only waits for the other side's frames to go by.
 	step   [2][]int
 	first  [2][]int // for each row, its first cell on a side (-1: not on it)
 	blocks []sideBlock
@@ -103,6 +103,7 @@ func (s *sides) addCells(i, side int) {
 	s.first[side][i] = len(s.cells[side])
 	for part := range s.rows[i].height(side) {
 		s.cells[side] = append(s.cells[side], sideCell{i, part})
+		s.step[side] = append(s.step[side], -1) // none yet (addStep)
 	}
 }
 
@@ -112,24 +113,21 @@ func (s *sides) addBoth(i int) {
 	l, r := len(s.cells[sideLeft]), len(s.cells[sideRight])
 	s.addCells(i, sideLeft)
 	s.addCells(i, sideRight)
-	// A side that waited while the run before went by waited at this row's first cell: those
-	// steps are not its own.
-	s.step[sideLeft], s.step[sideRight] = s.step[sideLeft][:l], s.step[sideRight][:r]
 	nl, nr := s.rows[i].height(sideLeft), s.rows[i].height(sideRight)
 	for t := range max(nl, nr) {
-		s.addStep(l+min(t, nl-1), r+min(t, nr-1))
+		s.addStep([2]int{l + min(t, nl-1), r + min(t, nr-1)}, sideLeft, sideRight)
 	}
 }
 
-// addStep puts a step at the end of the path. A cell keeps the first step that is at it:
-// the steps are in order, so a cell not met yet is the next one of its side.
-func (s *sides) addStep(l, r int) {
-	for side, c := range [2]int{l, r} {
-		if c == len(s.step[side]) {
-			s.step[side] = append(s.step[side], len(s.path))
+// addStep puts a step at the end of the path. It is the step of the cells it is at on the
+// sides of, when they have none yet; the other side only waits there.
+func (s *sides) addStep(at [2]int, of ...int) {
+	for _, side := range of {
+		if c := at[side]; c < len(s.step[side]) && s.step[side][c] < 0 {
+			s.step[side][c] = len(s.path)
 		}
 	}
-	s.path = append(s.path, [2]int{l, r})
+	s.path = append(s.path, at)
 }
 
 // addRun puts the rows from i up to end, each on one side only. The two sides' lines go in
@@ -190,15 +188,13 @@ func (s *sides) addRun(i, end int) {
 		}
 		for side, line := range [2]int{lines[sideLeft][a], lines[sideRight][c]} {
 			for ; at[side] < line; at[side]++ { // the frames before the line
-				s.addStep(at[sideLeft], at[sideRight])
-				// Its own step: not one where it waited for the other side's frames.
-				s.step[side][at[side]] = len(s.path) - 1
+				s.addStep(at, side)
 			}
 		}
 		if t == most {
 			break
 		}
-		s.addStep(at[sideLeft], at[sideRight])
+		s.addStep(at, sideLeft, sideRight)
 		if (t+1)*n/most > a {
 			at[sideLeft]++
 		}

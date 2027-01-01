@@ -53,6 +53,11 @@ func TestSideAcross(t *testing.T) {
 		{"the row after the place they go in", "=++=", 2, sideLeft, 3},
 		{"past the last row", "=++", 2, sideLeft, 0},
 		{"a frame there: the line above", "=-<<++++=", 6, sideLeft, 1},
+		// A frame on the other side goes by before the line that is level: not taken for it.
+		{"past a frame of the row before", "==>>>>>-+==", 7, sideRight, 8},
+		{"and back", "==>>>>>-+==", 8, sideLeft, 7},
+		{"past a frame on the left", "==<<<<-+==", 7, sideLeft, 6},
+		{"past a frame in the block", "--+>>>>+==", 1, sideRight, 7},
 		{"already there", "=-+=", 2, sideRight, 2},
 		{"no row on that side", "++", 1, sideLeft, 1},
 		{"no rows", "", 3, sideLeft, 3},
@@ -291,6 +296,9 @@ func walkSide(s *sides, side, room int) error {
 		}
 		if r.on == onBoth && level[1-side] != s.first[1-side][i] {
 			return fmt.Errorf("row %d: level with another row: %v", i, level)
+		}
+		if o := level[1-side]; r.kind != sideCard && o < len(s.cells[1-side]) && s.rows[s.cells[1-side][o].row].kind == sideCard {
+			return fmt.Errorf("row %d: a line level with a frame", i)
 		}
 		if r.kind == sideCard && pos+1 < len(cells) && s.rows[cells[pos+1].row].kind == sideCard &&
 			s.path[s.step[side][pos+1]][1-side] != level[1-side] {

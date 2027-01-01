@@ -114,6 +114,9 @@ func TestSideGutterShapes(t *testing.T) {
 		// Lines go in after the frame of the row before, on the side with none.
 		{"a frame before the lines", "=<+=", 0, -1, 4, 0, []string{"     ", "▁▁▁  ", "  ╰──", "     "}},
 		{"a line out of the hunks alone", "=.=", 0, 0, 3, 0, []string{"     ", "     ", "     "}},
+		// One going up and one going down want the same row: the nearer to the cursor is drawn.
+		{"up and down, the cursor above", "==+=++==", 0, 1, 7, 0, []string{"     ", "  ╭──", "▔▔▔  ", "    ╭", "    ╰", "     ", "     "}},
+		{"up and down, the cursor below", "==+=++==", 0, 1, 7, 5, []string{"     ", "    ─", "▁▁▁  ", "  ╰─┬", "    ╰", "     ", "     "}},
 		{"three down", "=-+=-+=-+=", 0, -3, 9, 0, []string{
 			"     ", "───╮ ", "   │ ", "──╮│ ", "  │╰─", "─╮│  ", " │╰──", " │   ", " ╰───"}},
 		{"no rail for the fourth, the farthest from the cursor", "=-+=-+=-+=-+=", 0, -7, 15, 0, []string{
