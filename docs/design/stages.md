@@ -44,7 +44,7 @@ openspec の変更は `openspec/changes/archive/2026-12-06-review-others/` (段 
 
 ## 段階をまたいで後回しにしたもの
 
-- 分割表示 (side-by-side) の差分
+- 分割表示 (side-by-side) の差分 (TUI の差分のタブには入った。`openspec/changes/side-diff/`。ブラウザの画面にはまだ無い)
 - force push (ADR 0102 の 4 で形だけを決めた)
 - PR を出す前の autosquash の整理 (ADR 0102 の 5)
 - 人が CLI でユーザーとして書くこと (ADR 0101 の 2)

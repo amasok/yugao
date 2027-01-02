@@ -27,6 +27,8 @@ var (
 		"            ✓ 見た  ↻ 見たあとに変わった (手元の目印。送るものの「見た」とは別)\n"+
 		"            w 空白だけの変更を隠す / 戻す (木の中でも。隠している間は push を見たことにしない)\n"+
 		"            ~ 空白だけが変わった行 (番号は元・新の行)  ⋯ それを畳んだ所 (enter)\n"+
+		"            | 左右に並べる / 1 列に戻す (木の中でも。幅 96 から、木も出るのは 127 から)\n"+
+		"            h・l 左右のとき、後 → 前 → 木・木 → 前 → 後 (ctrl+w h・ctrl+w l も)\n"+
 		"            / 全ファイルの行から語を検索 (大文字を入れると大文字小文字を区別。スレッドとファイル名は探さない)  esc 検索をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            p Markdown のプレビュー (.md のとき)  f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)\n"+
@@ -49,6 +51,8 @@ var (
 			"            ✓ seen  ↻ changed since (local mark: not what S asks you to see)\n"+
 			"            w hide or show space-only changes (in the tree too; hidden, the push is not seen)\n"+
 			"            ~ only spaces changed (old/new numbers)  ⋯ those folded (enter)\n"+
+			"            | side by side or one column (from a width of 96, 127 with the tree)\n"+
+			"            h, l side by side: after, before, tree and back (ctrl+w too)\n"+
 			"            / search every file's lines (a capital minds case; not threads or names)  esc end search\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
 			"            p Markdown preview (on .md)  f file list (with no tree shown)  t file tree (narrower than 100)\n"+

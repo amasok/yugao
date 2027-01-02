@@ -1,0 +1,89 @@
+@@ -4,16 +4,19 @@ import (
+ 	"context"
+ 	"io"
+ 	"net/http"
++	"time"
+ )
+ 
+ // Client は保存先に 1 件ずつ送る。
+ type Client struct {
+ 	http *http.Client
+ 	base string
++	max  int // やり直す回数
+ }
+ 
+-func New(base string) *Client {
+-	return &Client{http: http.DefaultClient, base: base}
++func New(base string, max int) *Client {
++	h := &http.Client{Timeout: 30 * time.Second}
++	return &Client{http: h, base: base, max: max}
+ }
+ 
+ func (c *Client) Put(ctx context.Context, name string, r io.Reader) error {
+@@ -21,7 +24,7 @@ func (c *Client) Put(ctx context.Context, name string, r io.Reader) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	res, err := c.http.Do(req)
++	res, err := c.retry(ctx, req)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -29,13 +32,23 @@ func (c *Client) Put(ctx context.Context, name string, r io.Reader) error {
+ 	return check(res)
+ }
+ 
+-// legacyPut は古い保存先に送る。
+-func (c *Client) legacyPut(name string, b []byte) error {
+-	res, err := http.Post(c.base+"/"+name, "", bytes.NewReader(b))
+-	if err != nil {
+-		return err
++// retry は 503 のときだけ、間をあけてやり直す。
++func (c *Client) retry(ctx context.Context, req *http.Request) (*http.Response, error) {
++	for i := 0; ; i++ {
++		res, err := c.http.Do(req)
++		if err != nil {
++			return nil, err
++		}
++		if res.StatusCode != 503 || i == c.max {
++			return res, nil
++		}
++		res.Body.Close()
++		select {
++		case <-ctx.Done():
++			return nil, ctx.Err()
++		case <-time.After(wait(i)):
++		}
+ 	}
+-	return check(res)
+ }
+ 
+ func check(res *http.Response) error {
+@@ -45,6 +58,11 @@ func check(res *http.Response) error {
+ 	return nil
+ }
+ 
++// wait は i 回目のあとに待つ間。
++func wait(i int) time.Duration {
++	return time.Second << i
++}
++
+ func (c *Client) url(name string) string {
+ 	return c.base + "/" + name
+ }
+@@ -55,7 +73,7 @@ func (c *Client) Delete(ctx context.Context, name string) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	res, err := c.http.Do(req)
++	res, err := c.retry(ctx, req)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -65,5 +83,5 @@ func (c *Client) Delete(ctx context.Context, name string) error {
+ 
+ // Close は待っているつながりを閉じる。
+ func (c *Client) Close() {
+-	http.DefaultClient.CloseIdleConnections()
++	c.http.CloseIdleConnections()
+ }

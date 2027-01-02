@@ -551,7 +551,7 @@ func items(line string) []string {
 }
 
 // oneKey is a key as the list writes it.
-var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gn|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@!?<>=+/-])$`)
+var oneKey = regexp.MustCompile(`^(ctrl\+[a-z]|[Ee]nter|[Ee]sc|[Tt]ab|space|home|gg|gh|gn|gt|gT|[\]\[][a-z]|[{}]|:42|[↑↓]+|[0-9][〜-][0-9]|[A-Za-z0-9@!?<>=+/|-])$`)
 
 // keyWord reports whether a word is keys: one, or some joined by ・ , or /.
 func keyWord(w string) bool {

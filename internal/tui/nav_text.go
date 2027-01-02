@@ -32,7 +32,9 @@ var (
 	tHintBracketDiff = i18n.New("]v 次の見ていないファイル  ]u 新しい返事  ]r 自分の返事待ち  ]p 提案", "]v next file not seen  ]u new reply  ]r awaiting you  ]p proposal")
 	tHintBackDiff    = i18n.New("[v 前の見ていないファイル  [u 新しい返事  [r 自分の返事待ち  [p 提案", "[v previous file not seen  [u new reply  [r awaiting you  [p proposal")
 	tHintCtrlW       = i18n.New("ctrl+w h ファイルの木へ  ctrl+w l 差分へ", "ctrl+w h to the file tree  ctrl+w l to the diff")
-	tHintColon       = i18n.New("  (enter で差分のその行へ・esc でやめる)", "  (enter goes to the diff's line, esc stops)")
+	// The same with the diff side by side.
+	tHintCtrlWSides = i18n.New("ctrl+w h 左へ (後 → 前 → 木)  ctrl+w l 右へ (木 → 前 → 後)", "ctrl+w h left (after, before, tree)  ctrl+w l right (tree, before, after)")
+	tHintColon      = i18n.New("  (enter で差分のその行へ・esc でやめる)", "  (enter goes to the diff's line, esc stops)")
 
 	tErrLinkUnverified = i18n.New("どの PR の変更かを確かめられません。概要の B でつなぎ直してください", "cannot tell which PR this change belongs to; connect it again with B on the overview")
 	tErrLinkAwaiting   = i18n.New("取り込みの承認待ちです。概要の B か yugao web で承認してください", "connecting the PR awaits approval; approve it with B on the overview or in yugao web")

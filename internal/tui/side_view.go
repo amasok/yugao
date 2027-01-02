@@ -1,0 +1,424 @@
+package tui
+
+// The diff's screen side by side (|, openspec/changes/side-diff design.md 2, 4 and 6 章): the
+// same rows and the same cursor as the one column's, each row drawn on the side it is of.
+// side_path.go works out what is level with what, side_gutter.go the lines between the two;
+// here are when they are shown, how the rows are put on them, and the keys.
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+const (
+	// sideColLeast is the least width of a side: the cursor's mark, the number (4), the
+	// range's mark, the sign (2) and 36 of the text.
+	sideColLeast = 44
+	// sideLeastW is the least width of the diff, its panel's frame (3) in it, for the two.
+	sideLeastW = 2*sideColLeast + sideGutter + 3
+	// sideTreeW is the least width for the file tree beside them: a quarter of it is the
+	// tree's (treeWidth).
+	sideTreeW = 127
+)
+
+var (
+	tSideOn     = i18n.New("左右に並べました ・ h/l で前と後へ ・ | で 1 列に戻す", "side by side · h/l go before and after · | for one column")
+	tSideOff    = i18n.New("1 列に戻しました ・ | で左右に並べる", "one column · | for side by side")
+	tSideNarrow = i18n.New("左右に並べるには、あと %d 桁要ります。広げると並びます ・ | でやめる", "side by side needs more cells: %d; shown once widened · | stops it")
+	tSideAlone  = i18n.New("片側の行だけのファイルなので、1 列で出します ・ | でやめる", "one column: this file has lines on one side only · | stops it")
+	tSideEmpty  = i18n.New("行のあるファイルを左右に並べます ・ | でやめる", "files that show lines are put side by side · | stops it")
+	tSideRange  = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから |)", "a range is being picked (esc drops it, then |)")
+	// tSideNoV: until a range can be picked side by side (side-diff tasks.md 5).
+	tSideNoV  = i18n.New("範囲は、| で 1 列にしてから選びます", "press | for one column, then pick the range")
+	tSideTree = i18n.New("左右に並べている間、ファイルの木は幅 127 から出ます (f でファイル一覧)", "side by side, the file tree is shown from a width of 127 (f lists the files)")
+	// tSideTreeOn: t where the tree is there already.
+	tSideTreeOn = i18n.New("左右に並べている間、幅 127 からはファイルの木をいつも出します", "side by side, the file tree is always shown from a width of 127")
+	tSideShort  = i18n.New("左右まであと %d 桁", "side by side: %d more cells")
+	tSideAdded  = i18n.New("追加だけ", "added only")
+	tSideGone   = i18n.New("削除だけ", "deleted only")
+	tKeySides   = i18n.New("h/l 前・後", "h/l before/after")
+)
+
+// diffAreaW is the width the diff is drawn in, its file tree in it: the screen's without the
+// conversation's pane.
+func (m *Model) diffAreaW() int { return m.diffAreaOf(max(m.width, 20)) }
+
+// diffAreaOf is diffAreaW on a screen of w cells.
+func (m *Model) diffAreaOf(w int) int {
+	if !m.convPane {
+		return w
+	}
+	for _, v := range slices.Backward(m.stack) {
+		switch v.(type) {
+		case *tabsView:
+			w, _ = besideConvPane(w, 1)
+			return w
+		case *diffView: // (on its own, it has no pane)
+			return w
+		}
+	}
+	return w
+}
+
+// sideMissing is how many cells wider the screen must be for the two sides (0: it is wide
+// enough). With the pane on the diff's right it takes some of them.
+func (m *Model) sideMissing() int {
+	w := max(m.width, 20)
+	for m.diffAreaOf(w) < sideLeastW {
+		w++
+	}
+	return w - max(m.width, 20)
+}
+
+// fileSides are the kinds of lines f's diff has: removed, added, and any at all. It goes by
+// the diff read, not by the rows, which w folds.
+func fileSides(f *readmodel.DiffFile) (before, after, lines bool) {
+	for _, h := range f.Hunks {
+		for _, l := range h.Lines {
+			lines = true
+			before = before || l.Kind != "add"
+			after = after || l.Kind != "del"
+			if before && after {
+				return before, after, lines
+			}
+		}
+	}
+	return before, after, lines
+}
+
+// foldsLarge reports whether f is shown as one row for its size (rowMaker.notShown).
+func (d *diffState) foldsLarge(m *Model, f *readmodel.DiffFile) bool {
+	if lineCount(f) <= largeLines || d.open[m.rowsKey(f)] {
+		return false
+	}
+	k := &rowMaker{d: d, m: m, f: f}
+	return k.shownCount(m.atLines(m.threadsOf(f).lines)) > largeLines
+}
+
+// sideCols is how wide each side is when f is shown side by side (0: in one column).
+func (d *diffState) sideCols(m *Model, f *readmodel.DiffFile) int {
+	if !m.sideBy || m.input != nil || m.diffAreaW() < sideLeastW {
+		return 0
+	}
+	if before, after, _ := fileSides(f); !before || !after || d.foldsLarge(m, f) {
+		return 0
+	}
+	return (m.diffWidth(m.diffAreaW()) - sideGutter) / 2
+}
+
+// sideNote is what the title of the diff's panel says of f shown in one column though side
+// by side was chosen ("": nothing).
+func (m *Model) sideNote(f *readmodel.DiffFile) string {
+	before, after, lines := fileSides(f)
+	switch {
+	case !m.sideBy || !lines || m.dview.foldsLarge(m, f):
+		return ""
+	case !before:
+		return tSideAdded.In(m.lang)
+	case !after:
+		return tSideGone.In(m.lang)
+	}
+	if n := m.sideMissing(); n > 0 {
+		return tSideShort.F(m.lang, n)
+	}
+	return ""
+}
+
+// inSides gives the maker k the columns of a side col cells wide.
+func (k *rowMaker) inSides(col int) {
+	k.sides = true
+	k.col = k.numW + 3
+	k.cardW = max(col-2-k.col, 1) // (the cursor's mark before it, a cell free after it)
+}
+
+// headLine reports whether r is of the head's lines of a thread outside the hunks (headRows).
+func (r row) headLine() bool { return r.kind == rowInfo && strings.Contains(r.block, ":code:") }
+
+// sideRow is r as side_path.go needs it, but for its proposal's number.
+func (r row) sideRow() sideRow {
+	switch {
+	case r.inThread() && r.left:
+		return sideRow{on: onLeft, kind: sideCard}
+	case r.inThread():
+		return sideRow{on: onRight, kind: sideCard}
+	case r.headLine():
+		return sideRow{on: onRight}
+	case r.kind != rowLine || isPair(r.line):
+		return sideRow{}
+	case r.line.Kind == "del":
+		return sideRow{on: onLeft, kind: sideChanged}
+	case r.line.Kind == "add":
+		return sideRow{on: onRight, kind: sideChanged}
+	}
+	return sideRow{}
+}
+
+// putSides puts rows side by side, each proposal that waits with a number of its own.
+func putSides(rows []row) *sides {
+	out := make([]sideRow, len(rows))
+	prop := 0
+	for i, r := range rows {
+		out[i] = r.sideRow()
+		if !r.prop {
+			continue
+		}
+		if i == 0 || !rows[i-1].prop || rows[i-1].thread != r.thread || rows[i-1].block != r.block {
+			prop++
+		}
+		out[i].prop = prop
+	}
+	return makeSides(out)
+}
+
+// cardHeir is the line of a frame for the cursor that was on id in frames of another width:
+// id itself, or the last line its part of the thread has before it.
+func (d *rowList) cardHeir(id rowID) rowID {
+	if id.kind != rowCard {
+		return id
+	}
+	last := id
+	for _, r := range d.rows {
+		if r.kind == rowCard && r.thread == id.thread && r.block == id.block && r.nth <= id.nth {
+			last.nth = r.nth
+		}
+	}
+	return last
+}
+
+// settle puts the cursor on a side its row is on: the one it was on when the row is on both.
+// It is called where the rows are made and where a key ends, not where the cursor is moved.
+func (d *rowList) settle() {
+	if d.sides != nil {
+		d.side, _, _ = d.sides.place(d.cursor, d.side)
+	}
+}
+
+// shownFrom is the first row of the list on a screen of room lines; side by side, the first
+// cell of each side. What is drawn and what a takes as seen (readIn) both go by it.
+func (d *rowList) shownFrom(room int) [2]int {
+	if d.sides != nil {
+		left, right := d.sides.tops(d.cursor, d.side, room)
+		return [2]int{left, right}
+	}
+	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
+	return [2]int{off, off}
+}
+
+// shownWhole reports whether the rows from up to end are all on a screen of room lines.
+func (d *rowList) shownWhole(from, end, room int) bool {
+	tops := d.shownFrom(room)
+	if d.sides == nil {
+		return from >= tops[0] && end <= tops[0]+room
+	}
+	for i := from; i < end; i++ {
+		if !d.sides.seen(i, tops, room) {
+			return false
+		}
+	}
+	return true
+}
+
+// seen reports whether row i is whole on a screen of room cells with the sides starting at
+// tops, on one side at least.
+func (s *sides) seen(i int, tops [2]int, room int) bool {
+	for side, top := range tops {
+		if c := s.first[side][i]; c >= 0 && c >= top && c+s.rows[i].height(side) <= top+room {
+			return true
+		}
+	}
+	return false
+}
+
+// walk is the row n cells down (up when n is less than 0) from the cursor on side, at least
+// the next one there, stopping at the ends.
+func (s *sides) walk(cursor, side, n int) int {
+	side, cell, ok := s.place(cursor, side)
+	if !ok || n == 0 {
+		return cursor
+	}
+	cells := s.cells[side]
+	to := min(max(cell+n, 0), len(cells)-1)
+	if n > 0 {
+		to = max(to, min(cell+s.rows[cells[cell].row].height(side), len(cells)-1))
+	}
+	return cells[to].row
+}
+
+// onSide is r as side half draws it: a row on both sides keeps what is of one of them there.
+func (r row) onSide(half sideOn) row {
+	side := sideLeft
+	if half == onRight {
+		side = sideRight
+	}
+	r.half = half
+	switch r.kind {
+	case rowLine:
+		r.ranged, r.rangeShape = r.bars[side].on, r.bars[side].shape
+		if half == onLeft {
+			r.mark = "" // (a layer's: what the head's line is)
+		}
+	case rowHunk:
+		if f := strings.Fields(r.text); len(f) > 2 { // (hunkText)
+			r.text = f[0] + " " + f[1+side]
+		}
+	}
+	return r
+}
+
+// sideLead is the number n of a side's line and the cell after it, where a range's bar is. A
+// number wider than the side's takes that cell first.
+func sideLead(n, numW int) string {
+	return fmt.Sprintf("%-*s", numW+1, fmt.Sprintf("%*d", numW, n))
+}
+
+// spansBoth reports whether r, level on both sides, is drawn over the two: a note, a band, or a
+// hunk folded.
+func (r row) spansBoth() bool { return r.kind == rowInfo || r.kind == rowSpace }
+
+// sideLines are the two sides in w cells and room lines.
+func (d *diffView) sideLines(m *Model, g diffDrawing, w, room int) []string {
+	s := d.sides
+	side, cell, ok := s.place(d.cursor, d.side)
+	if !ok {
+		return nil
+	}
+	tops := d.shownFrom(room)
+	// The one column starts from here when it comes back: the cursor as high as it is now.
+	d.off = d.cursor - (cell - tops[side])
+	gutter := s.gutter(tops[sideLeft], tops[sideRight], room, cell-tops[side])
+	blank := strings.Repeat(" ", d.sideCol)
+	n := min(max(len(s.cells[sideLeft])-tops[sideLeft], len(s.cells[sideRight])-tops[sideRight]), room)
+	out := make([]string, 0, max(n, 0))
+	for y := range n {
+		at := [2]int{-1, -1}
+		for side := range at {
+			if c := tops[side] + y; c < len(s.cells[side]) {
+				at[side] = s.cells[side][c].row
+			}
+		}
+		if i := at[sideLeft]; i >= 0 && i == at[sideRight] && d.rows[i].spansBoth() && gutter[y] == ([sideGutter]gutterCell{}) {
+			out = append(out, d.drawRow(m, g, i, onBoth, w))
+			continue
+		}
+		part := [2]string{blank, blank}
+		for side, half := range [2]sideOn{onLeft, onRight} {
+			if at[side] >= 0 {
+				part[side] = fitStyled(d.drawRow(m, g, at[side], half, d.sideCol), d.sideCol)
+			}
+		}
+		out = append(out, part[sideLeft]+gutterText(gutter[y])+part[sideRight])
+	}
+	return out
+}
+
+// gutterText is a row of the gutter drawn, in the colours of its blocks.
+func gutterText(cells [sideGutter]gutterCell) string {
+	var b strings.Builder
+	for from := 0; from < len(cells); {
+		end, s := from, ""
+		for ; end < len(cells) && cells[end].change == cells[from].change; end++ {
+			s += cells[end].line.glyph(gl())
+		}
+		switch cells[from].change {
+		case changeAdded:
+			s = stAdd.Render(s)
+		case changeDeleted:
+			s = stDel.Render(s)
+		case changeBoth:
+			s = stHunk.Render(s)
+		}
+		b.WriteString(s)
+		from = end
+	}
+	return b.String()
+}
+
+// toggleSides is |: one column, or side by side. The cursor stays on its row, and going back
+// to one column as high on the screen.
+func (d *diffView) toggleSides(m *Model) {
+	if d.anchor >= 0 {
+		m.setStatus(tSideRange.In(m.lang))
+		return
+	}
+	if d.sides != nil {
+		if side, cell, ok := d.sides.place(d.cursor, d.side); ok {
+			d.off = d.cursor - (cell - d.shownFrom(d.shownRows(m))[side])
+		}
+	}
+	m.sideBy = !m.sideBy
+	d.noteTree(m.treeWidth(m.diffAreaW()))
+	d.build(m)
+	f, said := m.diffFile(), tSideEmpty.In(m.lang)
+	if f != nil {
+		before, after, lines := fileSides(f)
+		switch {
+		case !lines || d.foldsLarge(m, f):
+		case !before || !after:
+			said = tSideAlone.In(m.lang)
+		case d.sides != nil:
+			said = tSideOn.In(m.lang)
+		default:
+			said = tSideNarrow.F(m.lang, m.sideMissing())
+		}
+	}
+	if !m.sideBy {
+		said = tSideOff.In(m.lang)
+	}
+	m.setStatus(said)
+}
+
+// crossing is the cursor gone over from a side to the other with h or l: the key back at once
+// goes to the very row it came from, which the proportion of a block could miss.
+type crossing struct {
+	on       bool
+	from, to int   // the rows
+	fromID   rowID // what they are, should the rows be made again
+	toID     rowID
+}
+
+// cross puts the cursor on side to, last the crossing just before.
+func (d *diffView) cross(to int, last crossing) {
+	if len(d.rows) == 0 || len(d.sides.cells[to]) == 0 {
+		return
+	}
+	at := d.sides.across(d.cursor, to)
+	if last.on && idOf(d.rows[d.cursor]) == last.toID {
+		back := last.from
+		if d.cursor != last.to || back >= len(d.rows) || idOf(d.rows[back]) != last.fromID {
+			back = d.find(last.fromID)
+		}
+		if back >= 0 && d.sides.rows[back].on.has(to) {
+			at = back
+		}
+	}
+	d.crossed = crossing{on: true, from: d.cursor, to: at, fromID: idOf(d.rows[d.cursor]), toID: idOf(d.rows[at])}
+	d.cursor, d.side = at, to
+}
+
+// sideKeys is the keys' line items with h/l, which is always there on a line side by side: in
+// the place of n/N or p, else before the last of a short line, else for the last that fits.
+func (d *diffView) sideKeys(m *Model, items []i18n.Text) []i18n.Text {
+	if d.sides == nil || d.treeFocus || d.anchor >= 0 || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
+		return items
+	}
+	if _, ok := m.paneProposal(); ok && m.convPane {
+		return items // (the keys that answer it)
+	}
+	items = slices.Clone(items)
+	for i, t := range items {
+		if t == tKeyFiles || t == tDiffKeyPreview {
+			items[i] = tKeySides
+			return items
+		}
+	}
+	most := hintMax - 1 // (? is the last)
+	if n := len(items); n < most {
+		return slices.Insert(items, max(n-1, 0), tKeySides)
+	}
+	items[most-1] = tKeySides
+	return items[:most]
+}

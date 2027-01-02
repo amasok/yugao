@@ -68,6 +68,21 @@ type row struct {
 	spans []codelex.Span
 	// words are the parts of a line's text that changed (diff_words.go; Model.wordRowOf).
 	words []wordSpan
+
+	// Side by side (side_view.go). left: a thread's row, the thread on the base's side; prop:
+	// a line of a proposal that waits; bars are the range threads over a line, of each side.
+	left bool
+	prop bool
+	bars [2]rangeBar
+	// half is the side the row is drawn on (onBoth: whole, as in one column), put on when it
+	// is drawn (onSide).
+	half sideOn
+}
+
+// rangeBar is the bar of a range thread beside a line (on: there is one).
+type rangeBar struct {
+	on    bool
+	shape lineShape
 }
 
 // inThread reports whether r is a thread's row: its heading or a line of its frames.
@@ -86,6 +101,10 @@ type rowList struct {
 	cards  bool
 	rows   []row
 	built  string // what rows were made for
+	// sides are the rows side by side (side_path.go; nil: in one column), and side the one
+	// the cursor is on (sideLeft, sideRight).
+	sides *sides
+	side  int
 }
 
 // askMD asks again for the frames' bodies not drawn yet (build asked for them once; the

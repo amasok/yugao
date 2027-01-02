@@ -56,6 +56,7 @@ type rowMaker struct {
 	// threads' frames start; cardW is their width.
 	col   int
 	cardW int
+	sides bool // side by side: col and cardW are a side's (inSides)
 }
 
 func newRowMaker(d *diffState, m *Model, f *readmodel.DiffFile, w int) *rowMaker {
@@ -176,6 +177,9 @@ func (k *rowMaker) hunks(lt *lineThreads) (body [][]row, placed map[string]bool)
 		for li, l := range lines {
 			r := row{kind: rowLine, hunk: hi, line: l.DiffLine, lineAt: li, codeAt: l.at, numW: k.numW}
 			r.rangeShape, r.ranged = lt.ranged(r.line)
+			if k.sides && r.ranged {
+				r.bars = [2]rangeBar{lt.barOn("LEFT", r.line), lt.barOn("RIGHT", r.line)}
+			}
 			r.mark = k.m.lineMark(marks, r.line)
 			hr = append(hr, r)
 			for _, th := range lt.under(r.line) {
@@ -280,7 +284,24 @@ func (lt *lineThreads) under(l readmodel.DiffLine) []readmodel.Thread {
 // ranged is the shape of the first range thread over line l (design-diff.md 2.3: one bar
 // when they overlap, in the first one's color).
 func (lt *lineThreads) ranged(l readmodel.DiffLine) (lineShape, bool) {
+	return rangedBy(lt.ranges, l)
+}
+
+// barOn is the bar of the first range thread of side over line l.
+func (lt *lineThreads) barOn(side string, l readmodel.DiffLine) rangeBar {
+	var of []threadRange
 	for _, s := range lt.ranges {
+		if s.side == side {
+			of = append(of, s)
+		}
+	}
+	shape, on := rangedBy(of, l)
+	return rangeBar{on: on, shape: shape}
+}
+
+// rangedBy is the shape of the first of ranges over line l.
+func rangedBy(ranges []threadRange, l readmodel.DiffLine) (lineShape, bool) {
+	for _, s := range ranges {
 		n := l.New
 		if s.side == "LEFT" {
 			if l.Kind == "add" && !isPair(l) {

@@ -278,8 +278,14 @@ func anyFix(fcs []readmodel.FixCommit) bool {
 }
 
 // treeShown reports whether the file tree is beside the diff of w cells: always from a
-// width of 100, under it when t showed it.
-func (m *Model) treeShown(w int) bool { return w >= navWide || m.dview.tree }
+// width of 100, under it when t showed it. With side by side chosen the two sides come first:
+// from the width they need, it is there only with room for them too, whatever the file.
+func (m *Model) treeShown(w int) bool {
+	if m.sideBy && w >= sideLeastW {
+		return w >= sideTreeW
+	}
+	return w >= navWide || m.dview.tree
+}
 
 // treeWidth is the file tree's width beside the diff of w cells (0: not shown).
 func (m *Model) treeWidth(w int) int {
@@ -377,6 +383,12 @@ func (m *Model) diffPanelTitle(w int) string {
 	title := name + tail
 	if s := m.spaceTitle(); s != "" {
 		title = m.fitSpaceTitle(f, s, w)
+	}
+	if s := m.sideNote(f); s != "" {
+		// Why it is in one column: the first to go when there is no room for all.
+		if s = tSep.In(m.lang) + s; cellWidth(title+s) <= w {
+			title += s
+		}
 	}
 	if f.Commit == nil {
 		return title
@@ -744,6 +756,8 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 		return m.toggleSeen(min(d.treeCur, n-1), false), true
 	case "w":
 		return m.toggleSpaces(), true
+	case "|":
+		d.toggleSides(m)
 	case "@":
 		return m.openAskOn("", askSpot{}), true // (on a file, no line: the whole change)
 	case "]v", "[v":

@@ -35,17 +35,17 @@
 
 触るファイル: `internal/tui/side_view.go` (新)・`diff.go`・`diff_tree.go`・`diff_color.go` (`codeLook.row`)・`rows.go`・`diff_space.go` (`oldThread`)・`threadtalk.go`・`nav.go`・`help_screens_text.go`・`nav_text.go`・`text_read.go`・文書
 
-- [ ] 3.1 `rows.go` の `row` に `left` (スレッドが base 側) を足し、`diff.go` の `threadCard` と `diff_space.go` の `oldThread` で入れる。`side_view.go` に `row` → `sideRow` (段の数はまだ全部 1)
-- [ ] 3.2 `diff.go`: `diffView` に「左右を選んだ」と「いる側」、`diffState` に `sides`。`build` は**左右のときだけ**、会話の欄を除いた差分の幅と列の幅で行を作る (`newRowMaker` の `w`・`col`・`cardW`)。key に左右かどうかと列の幅
-- [ ] 3.3 `side_view.go`: 左右で出すか (`sideShown`。幅・`f.Hunks` が片側だけか空・`m.input != nil`)、足りない桁数、同じ幅の 2 つの列と溝。`lines` の 1 行を描く所を関数に出し、両方で使う。`renderRowIn`・`lineNums`・`codeLook.row` は、側があれば番号を 1 つだけ出す
-- [ ] 3.4 `diff.go` の `key`: `|`・`h`・`l` (`ctrl+w` も)、`moveTo` はいる側の行だけ。`treeKey` でも `|`。1 列へ戻すときの `off`。`h` のすぐあとの `l` は元の行へ。**「いる側」は 1 か所でそろえる**: カーソルを動かす所 (`toHit`・`gotoLine`・`placeMade`・`applyDiffWant`・`unfoldIn`・`keepCursor`・`stackLanding`・`nav.go` の戻る) では触らず、`build` とキーの処理の終わりに、行の出る側に合わせる関数を 1 つ呼ぶ
-- [ ] 3.5 **案を見てから受け入れる** (design.md 3 章): 画面に出ている段を返す関数を 1 つ作り、`lines` と `threadtalk.go` の `readFirst`・`readIn` で使う (`bodyview.go` は今のまま)
-- [ ] 3.6 左右では `V` を「`|` で 1 列にして選びます」と断る (5 まで)。1 列で範囲の途中に左右へ入れ替わったら (幅・`A`)、範囲をやめて `tDiffRangeDropped`
-- [ ] 3.7 `diff_tree.go`: `treeWidth` に左右のときの幅 (127 から)、`diffPanelTitle` に「左右まであと n 桁」「追加だけ」「削除だけ」(幅が足りないときは、隠し中の数・見た・残りより先に落とす)、`t` の案内
-- [ ] 3.8 `hintItems` に `h/l` (`n/N` か `p` の場所、無ければ最後の 1 つと入れ替え)、切り替えたときの下の行。`tDiffHelp`・`tHintCtrlW`
-- [ ] 3.9 テスト: **下が画面の外の案・切れている案は 1 回目の `a` で受け入れない (差分と会話の欄の両方)、全部見えている案は 1 回で受け入れる**、カンプの画面 (幅 96・120・128・160、NO_COLOR、ASCII)、幅 95・96・126・127、切り替えで同じ行に残る (消した行・足した行・枠の中)、検索・`}`・`:42`・履歴で側が決まる、`h`→`l` で元の行、1 行のコメントの位置 (前と後)、会話の欄、ほかの人の PR と Markdown の行でも `h/l` が出る、入力欄を開くと 1 列で閉じると左右、どの段も画面の幅を超えない、1 万行と 5,000 行のファイル
+- [x] 3.1 `rows.go` の `row` に `left` (スレッドが base 側) を足し、`diff.go` の `threadCard` と `diff_space.go` の `oldThread` で入れる。`side_view.go` に `row` → `sideRow` (段の数はまだ全部 1)
+- [x] 3.2 `diff.go`: `diffView` に「左右を選んだ」と「いる側」、`diffState` に `sides`。`build` は**左右のときだけ**、会話の欄を除いた差分の幅と列の幅で行を作る (`newRowMaker` の `w`・`col`・`cardW`)。key に左右かどうかと列の幅
+- [x] 3.3 `side_view.go`: 左右で出すか (`sideShown`。幅・`f.Hunks` が片側だけか空・`m.input != nil`)、足りない桁数、同じ幅の 2 つの列と溝。`lines` の 1 行を描く所を関数に出し、両方で使う。`renderRowIn`・`lineNums`・`codeLook.row` は、側があれば番号を 1 つだけ出す
+- [x] 3.4 `diff.go` の `key`: `|`・`h`・`l` (`ctrl+w` も)、`moveTo` はいる側の行だけ。`treeKey` でも `|`。1 列へ戻すときの `off`。`h` のすぐあとの `l` は元の行へ。**「いる側」は 1 か所でそろえる**: カーソルを動かす所 (`toHit`・`gotoLine`・`placeMade`・`applyDiffWant`・`unfoldIn`・`keepCursor`・`stackLanding`・`nav.go` の戻る) では触らず、`build` とキーの処理の終わりに、行の出る側に合わせる関数を 1 つ呼ぶ
+- [x] 3.5 **案を見てから受け入れる** (design.md 3 章): 画面に出ている段を返す関数を 1 つ作り、`lines` と `threadtalk.go` の `readFirst`・`readIn` で使う (`bodyview.go` は今のまま)
+- [x] 3.6 左右では `V` を「`|` で 1 列にして選びます」と断る (5 まで)。1 列で範囲の途中に左右へ入れ替わったら (幅・`A`)、範囲をやめて `tDiffRangeDropped`
+- [x] 3.7 `diff_tree.go`: `treeWidth` に左右のときの幅 (127 から)、`diffPanelTitle` に「左右まであと n 桁」「追加だけ」「削除だけ」(幅が足りないときは、隠し中の数・見た・残りより先に落とす)、`t` の案内
+- [x] 3.8 `hintItems` に `h/l` (`n/N` か `p` の場所、無ければ最後の 1 つと入れ替え)、切り替えたときの下の行。`tDiffHelp`・`tHintCtrlW`
+- [x] 3.9 テスト: **下が画面の外の案・切れている案は 1 回目の `a` で受け入れない (差分と会話の欄の両方)、全部見えている案は 1 回で受け入れる**、カンプの画面 (幅 96・120・128・160、NO_COLOR、ASCII)、幅 95・96・126・127、切り替えで同じ行に残る (消した行・足した行・枠の中)、検索・`}`・`:42`・履歴で側が決まる、`h`→`l` で元の行、1 行のコメントの位置 (前と後)、会話の欄、ほかの人の PR と Markdown の行でも `h/l` が出る、入力欄を開くと 1 列で閉じると左右、どの段も画面の幅を超えない、1 万行と 5,000 行のファイル
 - [ ] 3.10 いくつかの端末で、`▁▔` と縦線が続いて見えるかを実際に見る。離れて見える端末があれば、利用者に見せて決める
-- [ ] 3.11 文書: `go run -C scripts/helpkeys .`、`docs/tui.md` (差分・曖昧幅の章) と英語版。`docs/requirements.md` 7 章と `docs/design/stages.md` の「side-by-side」の行を、差分のタブには入ったことに直す
+- [x] 3.11 文書: `go run -C scripts/helpkeys .`、`docs/tui.md` (差分・曖昧幅の章) と英語版。`docs/requirements.md` 7 章と `docs/design/stages.md` の「side-by-side」の行を、差分のタブには入ったことに直す
 
 終わり: `|` で左右に切り替え、消した行と足した行に 1 行のコメントを書き、スレッドを読んで 1 列に戻れる。
 

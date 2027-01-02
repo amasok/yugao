@@ -255,6 +255,8 @@ Tab `3`, or `d` on the overview.
 | `v` | mark this file seen or not (in the tree too) |
 | `]v` / `[v` | next/prev file not seen |
 | `w` | hide or show space-only changes (in the tree too; hidden, the push is not seen) |
+| `\|` | side by side or one column (from a width of 96, 127 with the tree) |
+| `h`, `l` | side by side: after, before, tree and back (ctrl+w too) |
 | `/` | search every file's lines (a capital minds case; not threads or names) |
 | `esc` | end search |
 | `h`, `ctrl+w h`, `f` | to the file tree (in it: enter the file  l, ctrl+w l, esc back) |
