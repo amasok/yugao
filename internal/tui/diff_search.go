@@ -278,7 +278,7 @@ func (d *diffView) searchRow(m *Model, i int) row {
 	if r.kind != rowLine {
 		return r
 	}
-	r = m.codeRowOf(r)
+	r = m.wordRowOf(m.codeRowOf(r))
 	hits := d.hits(m)
 	lo, hi := hitsOn(hits, d.lineAt(i))
 	for lo < hi && hits[hi-1].was {

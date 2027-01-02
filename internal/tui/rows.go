@@ -66,6 +66,8 @@ type row struct {
 	// (diff_color.go; Model.codeRowOf).
 	coded bool
 	spans []codelex.Span
+	// words are the parts of a line's text that changed (diff_words.go; Model.wordRowOf).
+	words []wordSpan
 }
 
 // inThread reports whether r is a thread's row: its heading or a line of its frames.

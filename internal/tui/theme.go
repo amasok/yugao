@@ -53,6 +53,7 @@ type palette struct {
 	// lines added and removed, and the letters by what they are, read on every ground a line
 	// may have (a contrast of 4.5 or more).
 	AddBg, DelBg                           color.Color
+	AddWord, DelWord                       color.Color // the grounds of the words that changed in them, under Fg alone
 	Keyword, String, Number, Comment, Name color.Color
 }
 
@@ -67,6 +68,7 @@ var (
 		Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
 		Stripe: lipgloss.Color("#282535"),
 		AddBg:  lipgloss.Color("#1A3328"), DelBg: lipgloss.Color("#40222C"),
+		AddWord: lipgloss.Color("#2C6A4A"), DelWord: lipgloss.Color("#7A3347"),
 		Keyword: lipgloss.Color("#C4A7FF"), String: lipgloss.Color("#E6C08A"), Number: lipgloss.Color("#F0A8C8"),
 		Comment: lipgloss.Color("#A29DB5"), Name: lipgloss.Color("#8FBCFF"),
 	}
@@ -80,6 +82,7 @@ var (
 		Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
 		Stripe: lipgloss.Color("#EAE6F2"),
 		AddBg:  lipgloss.Color("#D9F0E1"), DelBg: lipgloss.Color("#FADFE2"),
+		AddWord: lipgloss.Color("#9FDBB6"), DelWord: lipgloss.Color("#F0AAB4"),
 		Keyword: lipgloss.Color("#6A3FC0"), String: lipgloss.Color("#7A4A00"), Number: lipgloss.Color("#9A2A68"),
 		Comment: lipgloss.Color("#5F5972"), Name: lipgloss.Color("#1F55A8"),
 	}

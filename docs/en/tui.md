@@ -361,6 +361,10 @@ Opening a change shows the review screen with its tabs. The design is chapters 1
   - When the file's diff changes after that (a fix commit, a rebase and so on), the mark becomes `↻` (changed since) and the file counts as left. The `✓` of the files that did not change stays.
   - A mark is on the diff of the whole change (`range: whole`), when pressed in "since last" or "since last sent" too. There is none on the diff of a thread's fix commits; on a stack shown from the trunk, show the layer only (`R`) to put one.
   - They are your own bookmarks. Nothing is sent to GitHub (they are not GitHub's Viewed), and they are not the "seen" of what is to be sent: no approval reads them. Agents can read them (`seen` of `get_diff`) but neither put nor take them off.
+- **Words changed inside a line**: the diff's tab pairs the deleted and added lines that are alike and makes the words that changed in them stand out: with a stronger ground on a terminal with 24-bit colour, with an underline on the others and with `NO_COLOR`. Files of every language have it.
+  - Two lines are alike when at least half of their characters are in the same words (spaces are not counted). Nothing stands out in a line that changed as a whole, in lines only added or only deleted, or in a line marked `~` by `w`; nor does a change of the indent. Japanese is cut into words where kanji, hiragana and katakana meet.
+  - The diff is shown first and the words stand out a moment later (no letter moves). A run of more than 40 deleted or 40 added lines and a line of more than 200 words have none, and in a file with very many changes the later part may have none.
+  - The matches of a search, the range picked with `V` and the line an agent points at come first. With `NO_COLOR`, only the matches are underlined during a search.
 - **Hiding changes of spaces**: `w` on the diff, the file tree or the file list hides the lines changed in spaces only; again shows them all. Everything is shown at first, and `w` is remembered until the change's screen is closed (another change starts with everything shown).
   - A line changed in spaces only is one row, the new line marked `~` with the numbers of both the old and the new line, in place of a removed and an added one. A part with nothing else changed is folded to one row, `⋯ lines 45-50: only spaces changed (3) · enter opens`. A part with a thread or a draft, a line an agent pointed at or a match of the search is not folded, nor is where you go with `:42` and the like.
   - Meanwhile the diff's title keeps saying `12 lines of spaces hidden`, and a file with nothing else changed is marked `spaces`.
@@ -710,8 +714,10 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
 | What an agent wrote, its proposals | `#6FD3E0` | `#126C78` |
 | The ground of a line the agent points at | `#3A2A4A` | `#EBDDF7` |
 | The ground of the comment picked on the screen to send | `#1F2F4F` | `#DCE8FA` |
-| Ground of an added line (the diff's tab and the screens named below, with 24-bit colour; the 6 below too) | `#1A3328` | `#D9F0E1` |
+| Ground of an added line (the diff's tab and the screens named below, with 24-bit colour; the 8 below too) | `#1A3328` | `#D9F0E1` |
 | Ground of a deleted line | `#40222C` | `#FADFE2` |
+| Ground of the words changed in an added line (the diff's tab only) | `#2C6A4A` | `#9FDBB6` |
+| Ground of the words changed in a deleted line (the diff's tab only) | `#7A3347` | `#F0AAB4` |
 | Code: keywords | `#C4A7FF` | `#6A3FC0` |
 | Code: strings | `#E6C08A` | `#7A4A00` |
 | Code: numbers | `#F0A8C8` | `#9A2A68` |
@@ -729,7 +735,8 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
   - An added or deleted line is told by its `+` or `-` and the colour of its number too. The ground of a selected range comes first, then that of a line the agent points at, then that of an added or deleted line. On these terminals the light table has slightly darker letters for added (`#17683C`) and deleted lines (`#A92C3C`).
   - The diff is shown first and the code is coloured once the file is read (no letter moves). Files of common languages (Go, JavaScript, TypeScript, Python and so on) are coloured. Markdown, a file over 512 KiB (told apart by its hunks alone), one with a line over 2,000 bytes, and one that cannot be told apart within a second have no colours of code, or only some. Every line of the diff is shown.
   - The same colours are used on the response screen (the lines a comment was made on, the fix's diff), for the lines of a thread on its own screen and on the agent tab, on the diff's tab for the lines an outdated thread was made on and those outside the diff, and in the diff of a push on the screen of what to send. There the code is told apart from the part shown alone, so a comment or a string that began above it may have other colours than on the diff's tab. The diff at the right of the dashboard has none.
-  - With fewer colours (256, for example) or `NO_COLOR`, neither the grounds nor the code's colours are shown; added and deleted lines are told by the colour of their text (by `+` and `-` with `NO_COLOR`).
+  - With fewer colours (256, for example) or `NO_COLOR`, neither the grounds nor the code's colours are shown; added and deleted lines are told by the colour of their text (by `+` and `-` with `NO_COLOR`), and the words changed inside a line are underlined.
+  - The words changed inside a line are in the text's colour on a stronger ground (the colours of code are not used on it). Unlike the colours of code, every file has them.
 - When the environment variable `NO_COLOR` is set and not empty, no colour is shown (https://no-color.org). What a colour alone told apart is shown another way: the tab and the section on show are reversed, the frame the keys are on is bold, a bot's comment frame is dim, and Markdown headings have their `#`. The grounds of a line the agent points at and of the comment picked on the screen to send are not shown. Frames, titles, the bar `▌` and the marks stay.
 - A part too narrow (under 24 columns) or too low (under 4 lines) is drawn without a frame.
 

@@ -23,11 +23,11 @@
 
 触るファイル: `internal/tui/diff_words.go` (新)・`theme.go`・`diff_color.go`・`diff_search.go` (`paintFoundAt`)・`diff.go` (`renderRowIn` と、行を描く所)・`rows.go` (`row` に変わった語の位置)・`tui.go` (知らせの受け口)・`late_msgs_test.go` (知らせの型の表)・`docs/tui.md` と英語版
 
-- [ ] 2.1 `diff_words.go`: 語の切り方 `wordsOf`、似ている度合いと共通の語、かたまりの組 `wordPairs`、上限 (40 行・200 語・2,000 万回)。結果は hunk と行ごとのバイトの位置
-- [ ] 2.2 `diff_words.go`: 裏で計算する `wordCmd`・`gotWords` (`late.Reply`、8 ファイル分)。`codeCmd` を呼ぶ所に並べる
-- [ ] 2.3 `theme.go` の `palette` に `AddWord`・`DelWord`。`diff_color.go` の `codeLook.code` で地を替え、ファイルの頭の説明を直す。`renderRowIn` の 24 bit でない側は下線
-- [ ] 2.4 テスト: 組の決め方 (1 行足してずれたとき、似ていない行、0.5 の境目)、日本語・タブ・幅 2 の文字・結合する文字の位置、上限、優先の順 (検索・範囲・agent の行・`~`)、NO_COLOR で検索中は出ない、古い計算の結果を捨てる、地の色の濃さの差 4.5 以上。強調の無い行は今と 1 バイトも変わらない
-- [ ] 2.5 文書: `docs/tui.md` (差分・見た目と色) と英語版
+- [x] 2.1 `diff_words.go`: 語の切り方 `wordsOf`、似ている度合いと共通の語、かたまりの組 `wordPairs`、上限 (40 行・200 語・2,000 万回)。結果は hunk と行ごとのバイトの位置
+- [x] 2.2 `diff_words.go`: 裏で計算する `wordCmd`・`gotWords` (`late.Reply`、8 ファイル分)。`codeCmd` を呼ぶ所に並べる
+- [x] 2.3 `theme.go` の `palette` に `AddWord`・`DelWord`。`diff_color.go` の `codeLook.code` で地を替え、ファイルの頭の説明を直す。`renderRowIn` の 24 bit でない側は下線
+- [x] 2.4 テスト: 組の決め方 (1 行足してずれたとき、似ていない行、0.5 の境目)、日本語・タブ・幅 2 の文字・結合する文字の位置、上限、優先の順 (検索・範囲・agent の行・`~`)、NO_COLOR で検索中は出ない、古い計算の結果を捨てる、地の色の濃さの差 4.5 以上。強調の無い行は今と 1 バイトも変わらない
+- [x] 2.5 文書: `docs/tui.md` (差分・見た目と色) と英語版
 
 終わり: 1 列の差分で、変わった語だけが濃く出る。
 

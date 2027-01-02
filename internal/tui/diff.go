@@ -847,12 +847,23 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			tail = " " + stDim.Render(r.mark)
 			w -= mw
 		}
-		if len(r.found) > 0 && w-1 > cellWidth(nums)+1 {
+		words := wordsOn(r, groundOf(r, selected))
+		if (len(r.found) > 0 || len(words) > 0) && w-1 > cellWidth(nums)+1 {
 			sep := style(" ")
 			if r.ranged {
 				sep = r.rangeShape.style().Render(gl().RangeBar)
 			}
-			s = style(nums) + sep + paintFound(sign+" ", string(r.line.Text), r.found, r.foundAt, w-2-cellWidth(nums), style)
+			lead, text, room := sign+" ", string(r.line.Text), w-2-cellWidth(nums)
+			s = style(nums) + sep
+			if len(words) > 0 { // (on a line added or removed alone, wordsOn)
+				st := stAdd
+				if r.line.Kind == "del" {
+					st = stDel
+				}
+				s += paintFoundAt(lead, text, r.found, r.foundAt, room, underWords(lead, text, words, st))
+			} else {
+				s += paintFound(lead, text, r.found, r.foundAt, room, style)
+			}
 		} else if r.ranged && w-1 > cellWidth(nums)+1 {
 			// A range thread's line: its bar between the numbers and the sign (design-diff.md 2.3).
 			s = style(nums) + r.rangeShape.style().Render(gl().RangeBar) + style(fit(rest, w-2-cellWidth(nums)))
