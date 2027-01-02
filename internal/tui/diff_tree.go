@@ -793,7 +793,7 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 		if i < len(body) {
 			r = body[i]
 		}
-		out = append(out, fit(l, tw)+sep+r)
+		out = append(out, fitWidest(fit(l, tw), tw)+sep+r)
 	}
 	return out
 }

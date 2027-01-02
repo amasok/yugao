@@ -349,7 +349,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			if i < len(right) {
 				r = right[i]
 			}
-			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
+			body = append(body, fitWidest(fit(l, lw), lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
 	if a := m.autoLinkLines(w); len(a) > 0 {

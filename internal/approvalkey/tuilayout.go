@@ -86,7 +86,7 @@ type TUILayout struct {
 	set layoutSet
 
 	saving sync.Mutex // one write at a time, held before mu
-	told   bool       // a failure was answered (under saving)
+	told   layoutSet  // the items a failure was answered for (under saving)
 }
 
 // layoutSet is which items were set here and are not in the file yet.
@@ -138,7 +138,8 @@ func (l *TUILayout) SetDiffSide(on bool) {
 
 // Save writes to the file the items that were set here and are not written yet, the others
 // as the file has them by then: a TUI does not undo what another one set. The first failure
-// is answered, the later ones are not (the user is told once); each Save tries again.
+// of an item is answered, the later ones are not (the user is told once of each); each Save
+// tries again.
 func (l *TUILayout) Save() error {
 	l.saving.Lock()
 	defer l.saving.Unlock()
@@ -149,21 +150,28 @@ func (l *TUILayout) Save() error {
 		return nil
 	}
 	if err := l.write(now, set); err != nil {
-		if l.told {
+		told := layoutSet{left: l.told.left || set.left, side: l.told.side || set.side}
+		if told == l.told {
 			return nil
 		}
-		l.told = true
+		l.told = told
 		return hidePath(err)
 	}
+	l.written(now, set)
+	return nil
+}
+
+// written notes that the items set of now are in the file: one set meanwhile, to another
+// value or for the first time, is still to be written.
+func (l *TUILayout) written(now tuiLayout, set layoutSet) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.now.left == now.left {
+	if set.left && l.now.left == now.left {
 		l.set.left = false
 	}
-	if l.now.side == now.side {
+	if set.side && l.now.side == now.side {
 		l.set.side = false
 	}
-	return nil
 }
 
 func (l *TUILayout) checkDir() error {

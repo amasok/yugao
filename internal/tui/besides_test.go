@@ -80,6 +80,28 @@ func TestBesidesKeepsTheRight(t *testing.T) {
 	rightStays(t, "what is to be sent", m.render(), "👍🏽")
 }
 
+// So do the columns with a line between them alone: the overview's, and the file tree of a low
+// screen, which has no frames.
+func TestColumnsKeepTheRight(t *testing.T) {
+	t.Parallel()
+	over := theirsModel(120, 40, manyThumbs+" ok 👨‍👩‍👧 thanks", sentThreads()...)
+	low := diffModel([]readmodel.DiffFile{patchFile(t, manyThumbs+".go", "@@ -1,1 +1,2 @@\n a\n+b"), patchFile(t, "b.go", "@@ -1,1 +1,2 @@\n a\n+b")})
+	low.width, low.height = 140, 8
+	for name, m := range map[string]*Model{"the overview": over, "the tree of a low screen": low} {
+		seen, ends := false, map[int]bool{}
+		for _, l := range strings.Split(screenOf(m), "\n") {
+			l = strings.Trim(l, glyphsCurrent.Sep) // (the frame around them)
+			if left, _, ok := strings.Cut(l, glyphsCurrent.Sep); ok {
+				ends[widestCells(left)] = true
+				seen = seen || strings.Contains(left, "👍🏽")
+			}
+		}
+		if !seen || len(ends) != 1 {
+			t.Errorf("%s: emoji on the left %v, the line between is at %v\n%s", name, seen, ends, screenOf(m))
+		}
+	}
+}
+
 // The lines of text with no such emoji are put side by side as they are, to the byte.
 func TestBesidesAsIs(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 package approvalkey
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -140,6 +141,48 @@ func TestTUILayoutBrokenMeanwhile(t *testing.T) {
 	}
 	setLeft(t, l, 60)
 	wantLayout(t, "removed", p, 60, false)
+}
+
+// Each item that cannot be kept is told once, whichever was first.
+func TestTUILayoutToldOfEach(t *testing.T) {
+	t.Parallel()
+	l := NewTUILayout("", errors.New("no place"))
+	for i, step := range []struct {
+		set  func()
+		told bool
+	}{
+		{func() { l.SetOverviewLeft(45) }, true},
+		{func() { l.SetOverviewLeft(50) }, false},
+		{func() { l.SetDiffSide(true) }, true},
+		{func() { l.SetDiffSide(false) }, false},
+		{func() { l.SetOverviewLeft(55) }, false},
+	} {
+		step.set()
+		if err := l.Save(); (err != nil) != step.told {
+			t.Errorf("step %d: %v", i, err)
+		}
+	}
+}
+
+// An item moved and moved back while the other one is being written is still to be written:
+// the file may have another TUI's.
+func TestTUILayoutSetWhileWritten(t *testing.T) {
+	t.Parallel()
+	p := layoutFile(t, `{"version":1,"overview_left":45}`, 0o600)
+	l := NewTUILayout(p, nil)
+	setLeft(t, NewTUILayout(p, nil), 60)
+	l.SetDiffSide(true)
+	now, set := l.now, l.set // as Save takes them
+	if err := l.write(now, set); err != nil {
+		t.Fatal(err)
+	}
+	l.SetOverviewLeft(50)
+	l.SetOverviewLeft(45)
+	l.written(now, set)
+	if err := l.Save(); err != nil {
+		t.Fatal(err)
+	}
+	wantLayout(t, "moved back", p, 45, true)
 }
 
 // A lock that is not let go does not keep the choice from being written.
