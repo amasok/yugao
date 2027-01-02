@@ -175,8 +175,8 @@ func (d *diffState) build(m *Model) {
 	if col > 0 {
 		room = m.dview.fullRows(m)
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d/%d/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
-		m.look(), m.code.pieces.gen, col, room)
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d/%d/%d/%v", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
+		m.look(), m.code.pieces.gen, col, room, clustersWhole.Load())
 	if key == d.built {
 		return
 	}

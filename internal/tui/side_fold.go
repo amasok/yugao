@@ -98,10 +98,7 @@ func fitting(s string, w int) (near, end, next int) {
 	for i, n := 0, 0; i < len(s); {
 		cw, size := 1, 1
 		if s[i] < ' ' || s[i] >= 0x7f || i+1 < len(s) && s[i+1] >= utf8.RuneSelf {
-			var c string
-			if c, cw, size, state = nextCell(s[i:], state); cw > 1 {
-				cw = cellWidth(c) // (nextCell's two cells of an ambiguous width are the ASCII set's)
-			}
+			cw, size, state = nextWidest(s[i:], state) // (as sideLines fits it)
 		}
 		if cw > 0 && n > 0 && n+cw > w {
 			return near, i, i + size

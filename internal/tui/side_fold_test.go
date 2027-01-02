@@ -72,7 +72,7 @@ func trimmed(ls []string) []string {
 }
 
 // foldPieces are what the lines of the random tests are made of.
-var foldPieces = []string{"a", "word", "_x9", " ", " ", "  ", "\t", "(", ")", "\"", "漢字", "かな", "カナー", "幅", "é́", "👍", "👩‍👩‍👧", "…", "→", "●", "ｶﾞ", "🇯🇵", "　"}
+var foldPieces = []string{"a", "word", "_x9", " ", " ", "  ", "\t", "(", ")", "\"", "漢字", "かな", "カナー", "幅", "é́", "👍", "👩‍👩‍👧", "…", "→", "●", "ｶﾞ", "🇯🇵", "　", "1️⃣", "#️⃣", "a\ufe0f", "❤️"}
 
 func randomLine(rnd *rand.Rand, n int) string {
 	var b strings.Builder
@@ -85,6 +85,86 @@ func randomLine(rnd *rand.Rand, n int) string {
 	return string(termsafe.VisibleText(b.String()))
 }
 
+// widest is how many cells s takes at most, on a terminal of either count (nextWidest).
+func widest(s string) int { return max(cellWidth(s), ansi.StringWidthWc(s)) }
+
+// clustersWidest is widest of each cluster of s, put together: what a line is folded by.
+func clustersWidest(s string) int {
+	total := 0
+	for len(s) > 0 {
+		c, _ := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		total, s = total+max(cellWidth(c), ansi.StringWidthWc(c)), s[len(c):]
+	}
+	return total
+}
+
+// Whatever the letters, and however the terminal counts them (1️⃣ is two cells where clusters
+// are drawn whole, 👍🏽 four where they are not), no side is wider than its room: what is before
+// never pushes a proposal after, which counts as shown, off the screen.
+func TestSidesNeverPushed(t *testing.T) {
+	t.Parallel()
+	for _, unit := range []string{"1️⃣", "#️⃣", "a\ufe0f", "❤️", "👍🏽", "👩‍👩‍👧", "🇯🇵", "é́", "क्षि", "ำ", "1️⃣ 👍🏽 word "} {
+		for _, threadSide := range []string{"LEFT", "RIGHT"} {
+			m, _ := sidePlan(t, threadSide, "直す所 "+strings.Repeat(unit, 60)+" END1", false)
+			ls := []string{"@@ -1,60 +1,60 @@ " + strings.Repeat(unit, 90), " 1", " " + strings.Repeat(unit, 120)}
+			for range 12 {
+				ls = append(ls, "-"+strings.Repeat(unit, 100), "+"+strings.Repeat(unit, 7))
+			}
+			m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{patchFile(t, "a.go", strings.Join(append(ls, " 5"), "\n"))}}
+			m.width, m.height, m.sideBy = 111, 70, true
+			m.dview.build(m)
+			d := m.dview
+			if d.sides == nil {
+				t.Fatal("not side by side")
+			}
+			w := m.diffWidth(m.diffAreaW())
+			for d.cursor = 0; d.cursor < len(d.rows); d.cursor++ {
+				for y, l := range d.sideLines(m, d.drawing(m), w, d.shownRows(m)) {
+					if got := widest(ansi.Strip(l)); got > w {
+						t.Fatalf("%q %s row %d line %d: %d cells of %d: %q", unit, threadSide, d.cursor, y, got, w, ansi.Strip(l))
+					}
+				}
+			}
+		}
+	}
+}
+
+// fitWidest takes the spaces at the end first, cuts with … what is still too wide, keeps what
+// ends the styles, and leaves what fits as it is.
+func TestFitWidest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		s    string
+		w    int
+		want string
+	}{
+		{"\x1b[1mab 漢 \x1b[m", 6, "\x1b[1mab 漢 \x1b[m"},
+		{"\x1b[1m👍🏽    \x1b[m", 6, "\x1b[1m👍🏽  \x1b[m"},
+		{"\x1b[1m👍🏽👍🏽  \x1b[m", 6, "\x1b[1m👍🏽…\x1b[m "},
+		{"1️⃣1️⃣1️⃣", 4, "1️⃣…" + " "},
+	} {
+		if got := fitWidest(tc.s, tc.w); got != tc.want {
+			t.Errorf("%q in %d: %q, want %q", tc.s, tc.w, got, tc.want)
+		}
+	}
+}
+
+// Once the terminal says it draws a cluster whole, the sides are as wide as cellWidth counts
+// (it changes what the process counts with).
+func TestClustersWhole(t *testing.T) {
+	t.Cleanup(func() { clustersWhole.Store(false) })
+	s := strings.Repeat("👍🏽", 3)
+	p := &glyphProbe{Model: diffModel(nil), width: 1}
+	p.Update(tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeNotRecognized})
+	if got := fitWidest(s, 6); got == s {
+		t.Error("counted whole on a terminal that does not know the mode")
+	}
+	p.Update(tea.ModeReportMsg{Mode: ansi.ModeUnicodeCore, Value: ansi.ModeReset})
+	if got := fitWidest(s, 6); got != s {
+		t.Errorf("cut on a terminal that draws clusters whole: %q", got)
+	}
+}
+
 // checkFold checks what holds of every line folded: put together the cells are the line but
 // for a space where it is folded, none is wider than its room, and none begins inside what
 // is drawn as one character.
@@ -93,7 +173,7 @@ func checkFold(t *testing.T, text string, w, most int) {
 	full := spreadTabs(text)
 	f := foldLine(context.Background(), text, w, most)
 	if f == nil {
-		if cellWidth(full) > w {
+		if clustersWidest(full) > w {
 			t.Fatalf("%q in %d cells: not folded", full, w)
 		}
 		return
@@ -111,7 +191,7 @@ func checkFold(t *testing.T, text string, w, most int) {
 		}
 		at = p.to
 		last := f.cut && n == len(f.parts)-1
-		if got := p.indent + cellWidth(full[p.from:p.to]); got > w != last {
+		if got := p.indent + clustersWidest(full[p.from:p.to]); got > w != last {
 			t.Fatalf("%q in %d cells: cell %d takes %d (cut %v)", full, w, n, got, last)
 		}
 		if n > 0 && drawnOnLast(full[p.from:]) {
@@ -129,8 +209,8 @@ func checkFold(t *testing.T, text string, w, most int) {
 func TestFoldLineKeepsAll(t *testing.T) {
 	t.Parallel()
 	rnd := rand.New(rand.NewPCG(4, 1))
-	for range 6000 {
-		checkFold(t, randomLine(rnd, 90), 7+rnd.IntN(60), 1+rnd.IntN(20))
+	for range 6000 { // (10: a family of 6 cells has room past the indent)
+		checkFold(t, randomLine(rnd, 90), 10+rnd.IntN(60), 1+rnd.IntN(20))
 	}
 }
 
@@ -140,7 +220,7 @@ func TestFoldLineKeepsAllInASCII(t *testing.T) {
 	inASCII(t)
 	rnd := rand.New(rand.NewPCG(4, 2))
 	for range 3000 {
-		checkFold(t, randomLine(rnd, 90), 7+rnd.IntN(60), 1+rnd.IntN(20))
+		checkFold(t, randomLine(rnd, 90), 10+rnd.IntN(60), 1+rnd.IntN(20))
 	}
 }
 

@@ -323,13 +323,15 @@ func (d *diffView) sideLines(m *Model, g diffDrawing, w, room int) []string {
 			}
 		}
 		if i := at[sideLeft]; i >= 0 && i == at[sideRight] && d.rows[i].spansBoth() && gutter[y] == ([sideGutter]gutterCell{}) {
-			out = append(out, d.drawRow(m, g, i, onBoth, w))
+			out = append(out, fitWidest(d.drawRow(m, g, i, onBoth, w), w))
 			continue
 		}
 		part := [2]string{blank, blank}
 		for side, half := range [2]sideOn{onLeft, onRight} {
 			if at[side] >= 0 {
-				part[side] = fitStyled(d.drawCell(m, g, at[side], of[side], half, d.sideCol), d.sideCol)
+				// (No wider on any terminal: a line before would push the one after, a
+				// proposal there too, off the screen where it counts as shown.)
+				part[side] = fitWidest(fitStyled(d.drawCell(m, g, at[side], of[side], half, d.sideCol), d.sideCol), d.sideCol)
 			}
 		}
 		out = append(out, part[sideLeft]+gutterText(gutter[y])+part[sideRight])
