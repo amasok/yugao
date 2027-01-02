@@ -58,7 +58,7 @@ type boxKey struct {
 	mdWhole bool
 	ascii   bool   // drawn in the ASCII set (#208)
 	theme   *theme // on the ground of the theme in use (#209)
-	widest  bool   // for the sides, before the terminal says how it counts (hardwrapWidest)
+	widest  bool   // before the terminal says how it counts (hardwrapWidest)
 }
 
 // boxCache keeps the framed bodies of the comments drawn lately.
@@ -76,10 +76,10 @@ const boxCacheLines = 200_000
 func (m *Model) framedBody(b commentBlock, w int) []string {
 	inner := boxInner(w)
 	whole := b.mdWhole || !m.hides()
-	// The sides are cut to their room however the terminal counts (fitWidest): the text is
-	// folded to it, or its end would be cut with nothing to say so to what reads a proposal
-	// (readIn).
-	widest := m.sideBy && !clustersWhole.Load()
+	// Until the terminal says how it counts a cluster, the text is broken and padded to its
+	// room however that is: an end past the screen's would be cut with nothing to say so to
+	// what reads a proposal (readIn).
+	widest := !clustersWhole.Load()
 	var key boxKey
 	if b.keep {
 		key = boxKey{src: b.src, inner: inner, raw: m.raw, mdWhole: whole, ascii: gl().ascii, theme: th(), widest: widest}
@@ -265,7 +265,7 @@ func (m *Model) boxLinesUpTo(th readmodel.Thread, w, sel, n int) (out []string, 
 // boxMin its heading on a line of its own and the body under it.
 func (m *Model) blockLines(b commentBlock, w int, selected bool) []string {
 	if w < boxMin {
-		return append([]string{" " + cut(b.head, w-2)}, b.body("   ", w-1)...)
+		return append([]string{" " + cut(b.head, w-2)}, hardwrapWidest(b.body("   ", w-1), w-1)...)
 	}
 	return m.drawBox(b, w, selected)
 }

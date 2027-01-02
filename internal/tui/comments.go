@@ -789,7 +789,9 @@ func sideBySide(left, right []string, lw, rw, room int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		out = append(out, padCells(l, lw)+stDim.Render(" "+gl().Sep+" ")+cut(r, rw))
+		// (No wider on any terminal: a proposal on the right, which a takes once shown whole,
+		// is not pushed off the screen.)
+		out = append(out, fitWidest(padCells(l, lw), lw)+stDim.Render(" "+gl().Sep+" ")+cut(r, rw))
 	}
 	return out
 }

@@ -230,7 +230,7 @@ func (b *bodyView) build(m *Model) {
 	if len(b.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%s/%d/%d/%s", m.changeID, w, mdGen, m.cardsKey())
+	key := fmt.Sprintf("%s/%d/%d/%s/%v", m.changeID, w, mdGen, m.cardsKey(), clustersWhole.Load())
 	if key == b.built {
 		return
 	}

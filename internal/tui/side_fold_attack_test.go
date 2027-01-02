@@ -77,7 +77,7 @@ func attackFile(t *testing.T, rnd *rand.Rand) readmodel.DiffFile {
 // width is not there.
 func screenClipped(raw string, w int) []string {
 	var out []string
-	for _, clip := range []func(string, int, string) string{ansi.Truncate, ansi.TruncateWc} {
+	for _, clip := range []func(string, int, string) string{ansi.Truncate, clipRunes} {
 		var b strings.Builder
 		for _, l := range strings.Split(raw, "\n") {
 			b.WriteString(ansi.Strip(clip(l, w, "")) + "\n")
@@ -332,7 +332,7 @@ func TestFoldAttackLargeFile(t *testing.T) {
 // what was folded for the sides is not kept for it.
 func TestFoldAttackOneColumnAgain(t *testing.T) {
 	t.Parallel()
-	body := strings.Repeat("👍🏽 1️⃣ 👩‍👩‍👧 word ", 30)
+	body := strings.Repeat("👍🏽 1️⃣ 👩‍👩‍👧 word ", 12) // (all on the screen, so that neither scrolls for it)
 	for _, width := range []int{100, 130, 171} {
 		m, _ := sidePlan(t, "RIGHT", body, false)
 		m.width, m.height, m.sideBy = width, 40, false
