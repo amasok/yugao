@@ -675,7 +675,11 @@ type flowProp struct {
 func (t *agentTab) scrollFlow(body []string, room, head int, props []flowProp) []string {
 	for _, p := range props {
 		if t.toProp != "" && p.key == t.toProp && p.from >= 0 {
-			t.back, t.toProp = max(len(body)-p.from-room, 0), ""
+			from := p.from
+			if p.block != "" && room < 3 {
+				from++ // (no room for the frame's heading over the text)
+			}
+			t.back, t.toProp = max(len(body)-from-room, 0), ""
 		}
 	}
 	out := scrollEnd(body, room, &t.back)

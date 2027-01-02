@@ -533,8 +533,12 @@ func wrapCells(s string, w int) string {
 // wrapKeycaps is ansi.Wrap of s with each letter of ASCII that what follows it makes wide
 // (1️⃣) as one letter of its width.
 func wrapKeycaps(s string, w int) string {
+	in := map[rune]bool{}
+	for _, r := range s {
+		in[r] = true
+	}
 	stand := '一' // (a wide letter that is not in s)
-	for strings.ContainsRune(s, stand) {
+	for in[stand] {
 		stand++
 	}
 	var b strings.Builder

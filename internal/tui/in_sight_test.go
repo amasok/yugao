@@ -317,6 +317,7 @@ func TestToSendClustersInSightWhole(t *testing.T) {
 // On the dashboard's preview a accepts only what is on the screen too.
 func TestInSightOnThePreview(t *testing.T) {
 	t.Parallel()
+	first, opened := 0, 0
 	for _, w := range []int{60, 100, 130, 160} {
 		for _, h := range []int{6, 8, 10, 12, 14, 16, 18, 20, 24, 30, 44} {
 			for _, body := range []string{letters(3), letters(60), clusterTexts[0]} {
@@ -330,12 +331,37 @@ func TestInSightOnThePreview(t *testing.T) {
 						}
 					}
 				})
-				press2(hv.c, "j", "j", "j")
+				hv.c.dash.previewSet, hv.c.dash.preview = true, true
+				press2(hv.c, "j", "j") // (on the proposal: the rows of two requests are above)
 				before := hv.c.View().Content
 				press2(hv.c, "a")
+				if wr.got() != "" {
+					first++
+				} else {
+					opened++
+				}
 				if r := unseen(onTerminal(before, w, h, true), body); wr.got() != "" && r != 0 {
 					t.Errorf("%dx%d, %.40q: accepted without %q:\n%s", w, h, body, r, onTerminal(before, w, h, true))
 				}
+			}
+		}
+	}
+	if first < 10 || opened < 10 {
+		t.Errorf("accepted by the first a %d times, opened first %d times", first, opened)
+	}
+}
+
+// On a low screen too, a proposal opened shows its text, not its heading alone.
+func TestOpenedShowsTextOnLowScreen(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{24, 60, 100, 160} {
+		for h := 9; h <= 16; h++ {
+			body := letters(3)
+			s := propScreens["agent"](t, w, h, body)
+			s.draw()
+			s.press()
+			if r := unseen(onTerminal(s.draw(), w, h, false), body); r != 0 {
+				t.Errorf("%dx%d: %q is not shown after a:\n%s", w, h, r, onTerminal(s.draw(), w, h, false))
 			}
 		}
 	}
