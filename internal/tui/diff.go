@@ -807,7 +807,7 @@ func (d *diffView) drawRow(m *Model, g diffDrawing, i int, half sideOn, w int) s
 // drawCell is drawRow of the cell part of row i on the side half.
 func (d *diffView) drawCell(m *Model, g diffDrawing, i, part int, half sideOn, w int) string {
 	r := d.searchRow(m, i)
-	sel := d.anchor >= 0 && i >= g.lo && i <= g.hi
+	sel := d.anchor >= 0 && i >= g.lo && i <= g.hi && (half == onBoth || half.has(d.side)) // (on the side picked on)
 	// With the keys on the file tree, its cursor is the one shown (#205).
 	cursor := i == d.cursor && !d.treeFocus
 	if half != onBoth {
@@ -994,10 +994,10 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 // range started, only the lines of the same hunk. Side by side it goes over the rows of the
 // side it is on, step counted in the lines of the screen.
 func (d *diffState) moveTo(step int) int {
-	if d.sides != nil {
-		return d.sides.walk(d.cursor, d.side, step)
-	}
 	i := d.cursor + step
+	if d.sides != nil {
+		i = d.sides.walk(d.cursor, d.side, step)
+	}
 	if d.anchor < 0 {
 		return max(min(i, len(d.rows)-1), 0)
 	}
@@ -1012,7 +1012,7 @@ func (d *diffState) moveTo(step int) int {
 		if r.kind == rowHunk || (r.kind == rowLine && r.hunk != h) {
 			break
 		}
-		if r.kind == rowLine {
+		if r.kind == rowLine && d.onSide(j) {
 			best = j
 			if (dir > 0 && j >= i) || (dir < 0 && j <= i) {
 				break
@@ -1064,7 +1064,13 @@ func (d *diffView) rowsIn(m *Model, room int) int {
 
 func (d *diffView) key(m *Model, s string) tea.Cmd {
 	d.settle() // (moved by what is no key of the diff's, a search's enter, and not drawn since)
-	defer d.settle()
+	cursor, anchor := d.cursor, d.anchor
+	defer func() {
+		d.settle()
+		if d.cursor != cursor || d.anchor != anchor {
+			d.tellRange(m)
+		}
+	}()
 	sd := m.shown()
 	switch s { // vim's moves between windows (#205), given by Model.motion
 	case "ctrl+w h":
@@ -1268,6 +1274,10 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.anchor = -1
 		d.build(m)
 	case "h":
+		if d.sides != nil && d.anchor >= 0 {
+			m.setStatus(tSideRangeMove.In(m.lang))
+			return nil
+		}
 		// Side by side, from the side after to the one before first.
 		if d.sides != nil && d.side == sideRight {
 			d.cross(sideLeft, last)
@@ -1282,6 +1292,10 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tTreeNotShown.In(m.lang))
 		}
 	case "l":
+		if d.sides != nil && d.anchor >= 0 {
+			m.setStatus(tSideRangeMove.In(m.lang))
+			return nil
+		}
 		// From the side before to the one after; in one column, already on the diff.
 		if d.sides != nil && d.side == sideLeft {
 			d.cross(sideRight, last)
@@ -1323,13 +1337,11 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tDiffNoCommentFix.In(m.lang))
 			return nil
 		}
-		if d.sides != nil {
-			m.setStatus(tSideNoV.In(m.lang))
-			return nil
-		}
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 			d.anchor = d.cursor
-			m.setStatus(tDiffRangeStarted.In(m.lang))
+			if d.sides == nil { // (side by side, the lines picked are told: tellRange)
+				m.setStatus(tDiffRangeStarted.In(m.lang))
+			}
 		} else {
 			m.setStatus(tDiffVOnLine.In(m.lang))
 		}
@@ -1423,6 +1435,9 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	}
 	side, start, line = m.pickLines()
 	left := side == "LEFT"
+	if left && (d.rng.mode == app.RangeTrunk || m.sinceNarrowed()) && d.addedBetween() {
+		return "", "", 0, 0, tSideBetween.In(m.lang) // (no line removed in it, as the ones below say)
+	}
 	// Since the last hand-off, the base's side is the head handed off; a comment goes on
 	// the change's diff (base…head), so the lines must be in one of its hunks too.
 	if m.dview.rng.mode == app.RangeTrunk {
@@ -1444,19 +1459,13 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 
 // pickLines are the lines the diff's cursor picks (c's and A's): the line under the
 // cursor, or the range V started, on rows of lines. A range is in one hunk; it is on the
-// head's side (RIGHT) unless it has removed lines and no added one (design.md 3.4).
+// head's side (RIGHT) unless it has removed lines and no added one (design.md 3.4). Side by
+// side, they are the lines of the side the cursor is on (openspec/changes/side-diff design.md
+// 4 章): on the one before, a range is on the base's with a removed line in it, or with added
+// lines between its own, which the head's numbers would take in.
 func (m *Model) pickLines() (side string, start, line int) {
 	d := m.dview
-	lo, hi := d.cursor, d.cursor
-	if d.anchor >= 0 {
-		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
-	}
-	var lines []readmodel.DiffLine
-	for i := lo; i <= hi; i++ {
-		if d.rows[i].kind == rowLine {
-			lines = append(lines, d.rows[i].line)
-		}
-	}
+	lines, between := d.picked()
 	// With an added line the range is on the head's side; with removed lines and no added
 	// one, on the base's, where the context lines are too; context lines alone, the head's.
 	hasAdd, hasDel := false, false
@@ -1465,6 +1474,9 @@ func (m *Model) pickLines() (side string, start, line int) {
 		hasDel = hasDel || l.Kind == "del"
 	}
 	left := hasDel && !hasAdd
+	if d.sides != nil {
+		left = hasDel || between // (a line changed in spaces only, an added one, is on both sides)
+	}
 	side = "RIGHT"
 	if left {
 		side = "LEFT"

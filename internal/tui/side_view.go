@@ -26,15 +26,25 @@ const (
 )
 
 var (
-	tSideOn     = i18n.New("左右に並べました ・ h/l で前と後へ ・ | で 1 列に戻す", "side by side · h/l go before and after · | for one column")
-	tSideOff    = i18n.New("1 列に戻しました ・ | で左右に並べる", "one column · | for side by side")
-	tSideNarrow = i18n.New("左右に並べるには、あと %d 桁要ります。広げると並びます ・ | でやめる", "side by side needs more cells: %d; shown once widened · | stops it")
-	tSideAlone  = i18n.New("片側の行だけのファイルなので、1 列で出します ・ | でやめる", "one column: this file has lines on one side only · | stops it")
-	tSideEmpty  = i18n.New("行のあるファイルを左右に並べます ・ | でやめる", "files that show lines are put side by side · | stops it")
-	tSideRange  = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから |)", "a range is being picked (esc drops it, then |)")
-	// tSideNoV: until a range can be picked side by side (side-diff tasks.md 5).
-	tSideNoV  = i18n.New("範囲は、| で 1 列にしてから選びます", "press | for one column, then pick the range")
-	tSideTree = i18n.New("左右に並べている間、ファイルの木は幅 127 から出ます (f でファイル一覧)", "side by side, the file tree is shown from a width of 127 (f lists the files)")
+	tSideOn        = i18n.New("左右に並べました ・ h/l で前と後へ ・ | で 1 列に戻す", "side by side · h/l go before and after · | for one column")
+	tSideOff       = i18n.New("1 列に戻しました ・ | で左右に並べる", "one column · | for side by side")
+	tSideNarrow    = i18n.New("左右に並べるには、あと %d 桁要ります。広げると並びます ・ | でやめる", "side by side needs more cells: %d; shown once widened · | stops it")
+	tSideAlone     = i18n.New("片側の行だけのファイルなので、1 列で出します ・ | でやめる", "one column: this file has lines on one side only · | stops it")
+	tSideEmpty     = i18n.New("行のあるファイルを左右に並べます ・ | でやめる", "files that show lines are put side by side · | stops it")
+	tSideRange     = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから |)", "a range is being picked (esc drops it, then |)")
+	tSideRangeMove = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから h・l)", "a range is being picked (esc drops it, then h or l)")
+	// The lines of the range picked, by the numbers of the side it is on.
+	tSidePickedBefore  = i18n.New("%d 行目 (前) を選んでいます", "line %d (before) picked")
+	tSidePickedBefores = i18n.New("%d〜%d 行目 (前) を選んでいます", "lines %d-%d (before) picked")
+	tSidePickedAfter   = i18n.New("%d 行目 (後) を選んでいます", "line %d (after) picked")
+	tSidePickedAfters  = i18n.New("%d〜%d 行目 (後) を選んでいます", "lines %d-%d (after) picked")
+	// tSideBetween: where the base's side takes nothing.
+	tSideBetween = i18n.New("間に足した行があるので、後 (l) で選びます", "added lines are between them: pick the range on the side after (l)")
+	// What an input's title says more of the side its lines were picked on (inputNotes).
+	tSideBasePlace = i18n.New("%s ・ 前 (base)", "%s · before (base)")
+	tSideSameLine  = i18n.New("%s ・ 前の %d 行と同じ行", "%s · the same as line %d before")
+	tSideSameLines = i18n.New("%s ・ 前の %d〜%d 行と同じ行", "%s · the same as lines %d-%d before")
+	tSideTree      = i18n.New("左右に並べている間、ファイルの木は幅 127 から出ます (f でファイル一覧)", "side by side, the file tree is shown from a width of 127 (f lists the files)")
 	// tSideTreeOn: t where the tree is there already.
 	tSideTreeOn = i18n.New("左右に並べている間、幅 127 からはファイルの木をいつも出します", "side by side, the file tree is always shown from a width of 127")
 	tSideShort  = i18n.New("左右まであと %d 桁", "side by side: %d more cells")
@@ -199,6 +209,91 @@ func (d *rowList) settle() {
 	if d.sides != nil {
 		d.side, _, _ = d.sides.place(d.cursor, d.side)
 	}
+}
+
+// onSide reports whether row i is on the side the cursor is on (in one column, always).
+func (d *rowList) onSide(i int) bool {
+	return d.sides == nil || d.sides.rows[i].on.has(d.side)
+}
+
+// picked are the lines the cursor, or the range V started, picks: side by side, those of the
+// side it is on alone. between: lines added, not on that side, are between them.
+func (d *rowList) picked() (lines []readmodel.DiffLine, between bool) {
+	d.settle()
+	lo, hi := d.cursor, d.cursor
+	if d.anchor >= 0 {
+		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
+	}
+	for i := lo; i <= hi; i++ {
+		switch r := d.rows[i]; {
+		case r.kind != rowLine:
+		case d.onSide(i):
+			lines = append(lines, r.line)
+		default:
+			between = between || r.line.Kind == "add"
+		}
+	}
+	return lines, between
+}
+
+// addedBetween reports whether the lines picked are on the base's side for the lines added
+// between them alone: none of them was removed.
+func (d *rowList) addedBetween() bool {
+	lines, between := d.picked()
+	return between && !slices.ContainsFunc(lines, func(l readmodel.DiffLine) bool { return l.Kind == "del" })
+}
+
+// pickedNumbers are the first and the last of the lines picked, by the numbers of side.
+func (d *rowList) pickedNumbers(side int) (from, to int) {
+	lines, _ := d.picked()
+	if len(lines) == 0 {
+		return 0, 0
+	}
+	first, last := lines[0], lines[len(lines)-1]
+	if side == sideLeft {
+		return first.Old, last.Old
+	}
+	return first.New, last.New
+}
+
+// tellRange says which lines are picked, side by side, unless there is something else to say.
+func (d *diffView) tellRange(m *Model) {
+	if d.sides == nil || d.anchor < 0 || d.treeFocus || m.status != "" {
+		return
+	}
+	one, more := tSidePickedAfter, tSidePickedAfters
+	if d.side == sideLeft {
+		one, more = tSidePickedBefore, tSidePickedBefores
+	}
+	from, to := d.pickedNumbers(d.side)
+	if from == to {
+		m.setStatus(one.F(m.lang, from))
+		return
+	}
+	m.setStatus(more.F(m.lang, from, to))
+}
+
+// inputNotes are what the title of an input on the lines picked, which goes to side (LEFT or
+// RIGHT), says more side by side: base puts the base's side to a place that names none, same
+// that the lines of the head are those picked before. Asked before the range is dropped.
+func (d *diffView) inputNotes(m *Model, side string) (base, same func(string) string) {
+	as := func(s string) string { return s }
+	base, same = as, as
+	if d.sides == nil {
+		return base, same
+	}
+	if side == "LEFT" {
+		return func(s string) string { return tSideBasePlace.F(m.lang, s) }, same
+	}
+	from, to := d.pickedNumbers(sideLeft)
+	switch {
+	case d.side != sideLeft:
+	case from == to:
+		same = func(s string) string { return tSideSameLine.F(m.lang, s, from) }
+	default:
+		same = func(s string) string { return tSideSameLines.F(m.lang, s, from, to) }
+	}
+	return base, same
 }
 
 // shownFrom is the first row of the list on a screen of room lines; side by side, the first

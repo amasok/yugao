@@ -238,7 +238,7 @@ func TestSideToggleKeepsTheRow(t *testing.T) {
 	}
 }
 
-// A range on its way ends, told, when the width puts the diff side by side; V there is refused.
+// A range on its way ends, told, when the width puts the diff side by side.
 func TestSideRangeEnds(t *testing.T) {
 	t.Parallel()
 	m := sideModel(t, 90, 30)
@@ -251,10 +251,6 @@ func TestSideRangeEnds(t *testing.T) {
 	screenOf(m)
 	if m.dview.anchor >= 0 || m.status != tDiffRangeDropped.In(m.lang) {
 		t.Errorf("anchor %d, %q", m.dview.anchor, m.status)
-	}
-	press(m, "V")
-	if m.dview.anchor >= 0 || m.status != tSideNoV.In(m.lang) {
-		t.Errorf("V side by side: anchor %d, %q", m.dview.anchor, m.status)
 	}
 }
 

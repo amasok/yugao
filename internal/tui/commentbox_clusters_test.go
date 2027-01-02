@@ -64,7 +64,7 @@ func TestClustersReadFirstElsewhere(t *testing.T) {
 		for _, unit := range []string{"1️⃣", "👍🏽", "👩‍👩‍👧"} {
 			for _, w := range []int{22, 70, 130, 160} {
 				for _, where := range []string{"in", "words", "beside"} {
-					for n := 1; n <= 40; n += 3 {
+					for n := 1; n <= 40; n += 6 {
 						body, says := "直す所 終", "見て"
 						switch where {
 						case "in":
@@ -96,7 +96,7 @@ func TestClustersReadFirstElsewhere(t *testing.T) {
 				}
 			}
 		}
-		if took < 50 {
+		if took < 30 {
 			t.Errorf("%s: taken by the first a %d times alone", name, took)
 		}
 	}

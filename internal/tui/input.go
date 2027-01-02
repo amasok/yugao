@@ -126,6 +126,11 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 	in.ta = newTextarea()
 	in.setText(in.initial)
 	in.resize(m.width, m.height)
+	if d := m.dview; d != nil && d.sides != nil {
+		// The diff is in one column while it is written: a range left begun (C does not take it)
+		// ends here, not told of as of a diff that changed (diffState.build).
+		d.anchor = -1
+	}
 	m.input = &in
 	m.status = ""
 	return in.ta.Focus()
@@ -149,8 +154,9 @@ func (m *Model) openLineComment() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
+	_, same := m.dview.inputNotes(m, side)
 	m.dview.anchor = -1
-	return m.openInput(inputState{kind: inLine, title: m.linePlace(path, side, start, line, true),
+	return m.openInput(inputState{kind: inLine, title: same(m.linePlace(path, side, start, line, true)),
 		// The use case refuses it if the head moves before it is saved.
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
@@ -249,12 +255,14 @@ func (m *Model) openLineDraft() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
+	base, same := m.dview.inputNotes(m, side)
 	m.dview.anchor = -1
 	place := path + ":" + itoa(line)
 	if start != line {
 		place = path + ":" + itoa(start) + "-" + itoa(line)
 	}
-	head, header := tInputDraft.F(m.lang, tKindLine.In(m.lang), place), tInputDraftHead.In(m.lang)
+	place = base(place)
+	head, header := same(tInputDraft.F(m.lang, tKindLine.In(m.lang), place)), tInputDraftHead.In(m.lang)
 	if !theirs {
 		head, header = tInputMemo.F(m.lang, place), tInputMemoHead.In(m.lang)
 	}
@@ -292,6 +300,7 @@ func (m *Model) openLineQuestion() tea.Cmd {
 		return nil
 	}
 	d := m.dview
+	base, same := d.inputNotes(m, in.Side)
 	d.anchor = -1
 	if th != nil {
 		// As i on that thread: under its frames, opened if it was folded.
@@ -301,7 +310,7 @@ func (m *Model) openLineQuestion() tea.Cmd {
 		return m.underThread(th.ID, m.writeOn(*th, true))
 	}
 	return m.openInput(inputState{kind: inQuestion, title: m.linePlace(in.Path, in.Side, in.StartLine, in.Line, true),
-		under:  tInputQuestion.F(m.lang, tQuestionOnly.In(m.lang), linesPlace(in)),
+		under:  same(tInputQuestion.F(m.lang, tQuestionOnly.In(m.lang), base(linesPlace(in)))),
 		target: in})
 }
 
