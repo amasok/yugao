@@ -12,10 +12,10 @@
 
 触るファイル: `internal/tui/side_path.go`・`side_gutter.go` (どちらも新)・`glyph.go`
 
-- [ ] 1.1 `side_path.go`: 入力は `row` ではなく、側・種類・前と後の段の数・案の組だけの小さな型 `sideRow` (3 で `row` から作る)。`makeSides([]sideRow) *sides` (前と後の段 = 行と何段目か、道、段ごとのコマ、かたまり)
-- [ ] 1.2 `side_path.go`: `(*sides) tops(cursor, side, room) (left, right int)` (案の中では、全部入る高さ)、`(*sides) across(cursor, to) int`、`sideHigh(room)` (A)・`sideMost(room)` (1 行の段の上限)
-- [ ] 1.3 `side_gutter.go`: `(*sides) gutter(left, right, room, cursorY)` (文字の種類と、追加・削除・変更)。`glyph.go` の `glyphSet`・`glyphASCII`・`makeGlyphs` に `┬`・`┴`・`┤`・`▁`・`▔`・`»`
-- [ ] 1.4 テスト: 決まった種から作った並び (1〜上限の段の行、左右で段の数が違う両側の行、枠、案) で、下へ動く間に左右とも後戻りしない・カーソルの行と入る案が全部見える・変わらない行の相手は自分自身・枠の間は反対側が止まる・線が重ならない・途中で切れる線が無い (design.md 5 章の決まり 5 を除く)。カンプの溝の形と合うこと。空の並び・高さ 1
+- [x] 1.1 `side_path.go`: 入力は `row` ではなく、側・種類・前と後の段の数・案の組だけの小さな型 `sideRow` (3 で `row` から作る)。`makeSides([]sideRow) *sides` (前と後の段 = 行と何段目か、道、段ごとのコマ、かたまり)
+- [x] 1.2 `side_path.go`: `(*sides) tops(cursor, side, room) (left, right int)` (案の中では、全部入る高さ)、`(*sides) across(cursor, to) int`、`sideHigh(room)` (A)・`sideMost(room)` (1 行の段の上限)
+- [x] 1.3 `side_gutter.go`: `(*sides) gutter(left, right, room, cursorY)` (文字の種類と、追加・削除・変更)。`glyph.go` の `glyphSet`・`glyphASCII`・`makeGlyphs` に `┬`・`┴`・`┤`・`▁`・`▔`・`»`
+- [x] 1.4 テスト: 決まった種から作った並び (1〜上限の段の行、左右で段の数が違う両側の行、枠、案) で、下へ動く間に左右とも後戻りしない・カーソルの行と入る案が全部見える・変わらない行の相手は自分自身・枠の間は反対側が止まる・線が重ならない・途中で切れる線が無い (design.md 5 章の決まり 5 を除く)。カンプの溝の形と合うこと。空の並び・高さ 1
 
 終わり: 画面を変えずに、カンプと同じ溝が文字の表として出せる。
 
