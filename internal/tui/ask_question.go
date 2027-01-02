@@ -95,6 +95,8 @@ func (m *Model) spotInDiff() askSpot {
 	}
 	path, line, left := m.sayLine()
 	switch {
+	case left && d.addedBetween():
+		return askSpot{refuse: tSideBetween.In(m.lang)}
 	case left:
 		m.setStatus(tConvLeftSide.In(m.lang))
 		return askSpot{}

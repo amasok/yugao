@@ -808,6 +808,9 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 func (m *Model) sayOnLine() tea.Cmd {
 	path, line, left := m.sayLine()
 	switch {
+	case left && m.dview.addedBetween():
+		m.setStatus(tSideBetween.In(m.lang))
+		return nil
 	case left:
 		cmd := m.openSay(app.SayInput{})
 		m.setStatus(tConvLeftSide.In(m.lang))

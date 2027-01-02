@@ -605,7 +605,7 @@ func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string)
 	case e.th == nil && e.prop != nil:
 		// A proposal of no thread read (the review's body): its text whole.
 		head := []string{stHeader.Render(cut(" "+proposalWhere(m, *e.prop), w))}
-		body := wrap(e.prop.Body, "  ", w)
+		body := hardwrapWidest(wrap(e.prop.Body, "  ", w), w)
 		return append(head, t.scrollFlow(body, max(room-1, 1), len(head), []flowProp{{key: propKey(*e.prop), to: len(body)}})...)
 	case e.th == nil:
 		return nil

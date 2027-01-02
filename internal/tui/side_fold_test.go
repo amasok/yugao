@@ -130,17 +130,14 @@ func TestSidesNeverPushed(t *testing.T) {
 }
 
 // A proposal taken by the first a was all on the screen, on a terminal of either count: with
-// clusters in it, in the lines before it and in the names of the file tree, in one column
-// (the keycaps, which every terminal with whole clusters draws in two cells) and side by side.
+// clusters in it, in the lines before it and in the names of the file tree, in one column and
+// side by side.
 func TestClustersReadFirst(t *testing.T) {
 	t.Parallel()
 	took := 0
 	for _, unit := range []string{"1️⃣", "👍🏽", "👩‍👩‍👧", "क्षि", "ำ"} {
 		for _, where := range []string{"in", "words", "before", "tree"} {
 			for _, sides := range []bool{true, false} {
-				if !sides && unit != "1️⃣" {
-					continue
-				}
 				for n := 1; n <= 30; n++ {
 					body, file, del := "直す所 終", "b.go", "-old"
 					switch where {
@@ -160,7 +157,9 @@ func TestClustersReadFirst(t *testing.T) {
 					}
 					m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{patchFile(t, "a.go", strings.Join(append(ls, "+three", "+four", " 5"), "\n")),
 						patchFile(t, file, "@@ -1,1 +1,1 @@\n-a\n+b")}}
-					m.height, m.sideBy = 45, sides
+					if m.height, m.sideBy = 45, sides; !sides {
+						m.width = 110
+					}
 					m.dview.build(m)
 					m.dview.cursor = slices.IndexFunc(m.dview.rows, row.inThread)
 					m.dview.settle()
@@ -170,7 +169,7 @@ func TestClustersReadFirst(t *testing.T) {
 						continue
 					}
 					took++
-					for name, clip := range map[string]func(string, int, string) string{"runes": ansi.TruncateWc, "clusters": ansi.Truncate} {
+					for name, clip := range map[string]func(string, int, string) string{"runes": clipRunes, "clusters": ansi.Truncate} {
 						seen := ""
 						for _, l := range raw {
 							seen += ansi.Strip(clip(l, m.width, "")) + "\n"

@@ -65,11 +65,11 @@
 
 触るファイル: `internal/tui/diff.go` (`pickLines`・`moveTo`・`key`)・`diff_rows.go`・`input.go`・`ask_question.go`・`agent.go` (断りの文)・文書
 
-- [ ] 5.1 左右の `V`: いる側の行だけを選ぶ。途中の `|`・`h`・`l` の断り、1 列と左右が入れ替わったら範囲をやめる (両方の向き)。3.6 の断りを外す
-- [ ] 5.2 `pickLines`: いる側の行だけを数え、前の範囲が足した行を挟むときは base。足した行を挟んだときの断りの文を分ける。`diff_rows.go` の `lineThreads.ranged` を側ごとに
-- [ ] 5.3 `input.go` の `openLineComment`・`openLineDraft`・`openLineQuestion` の題に側を足す (左右のときだけ)
-- [ ] 5.4 テスト: 前と後それぞれの範囲の位置、範囲が消した行・足した行をまたぐとき、折り返した行を含む範囲、範囲の途中に幅・`A` で入れ替わる、題の文
-- [ ] 5.5 文書: `docs/tui.md` と英語版
+- [x] 5.1 左右の `V`: いる側の行だけを選ぶ。途中の `|`・`h`・`l` の断り、1 列と左右が入れ替わったら範囲をやめる (両方の向き)。3.6 の断りを外す
+- [x] 5.2 `pickLines`: いる側の行だけを数え、前の範囲が足した行を挟むときは base。足した行を挟んだときの断りの文を分ける。`diff_rows.go` の `lineThreads.ranged` を側ごとに
+- [x] 5.3 `input.go` の `openLineComment`・`openLineDraft`・`openLineQuestion` の題に側を足す (左右のときだけ)
+- [x] 5.4 テスト: 前と後それぞれの範囲の位置、範囲が消した行・足した行をまたぐとき、折り返した行を含む範囲、範囲の途中に幅・`A` で入れ替わる、題の文
+- [x] 5.5 文書: `docs/tui.md` と英語版
 
 終わり: 左右のまま、前と後のどちらでも範囲にコメントできる。
 

@@ -610,7 +610,7 @@ func (m *Model) cardBlock(it flowItem, w, limit int, selected bool) (lines []str
 		b.head = pickedHead(m.lang, b.head, w-6) // (the cells of a frame's heading: frameRows)
 	}
 	if w < boxMin {
-		body := b.body("   ", w-1)
+		body := hardwrapWidest(b.body("   ", w-1), w-1)
 		if limit > 0 && len(body) > limit {
 			rest := len(body) - limit
 			short = true
