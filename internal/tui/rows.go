@@ -77,6 +77,10 @@ type row struct {
 	// half is the side the row is drawn on (onBoth: whole, as in one column), put on when it
 	// is drawn (onSide).
 	half sideOn
+	// A line folded over several cells of its side (side_fold.go; foldedAt): folded, piece is
+	// the part of its text in the cell drawn; cont, the cell is not the line's first.
+	folded, cont bool
+	piece        string
 }
 
 // rangeBar is the bar of a range thread beside a line (on: there is one).
@@ -105,6 +109,10 @@ type rowList struct {
 	// the cursor is on (sideLeft, sideRight).
 	sides *sides
 	side  int
+	// sideRoom is how many lines of the screen the sides were made for, lineFolds the lines
+	// that take several of them, by their rows (side_fold.go).
+	sideRoom  int
+	lineFolds map[int]*lineFold
 }
 
 // askMD asks again for the frames' bodies not drawn yet (build asked for them once; the

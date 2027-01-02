@@ -58,6 +58,7 @@ type boxKey struct {
 	mdWhole bool
 	ascii   bool   // drawn in the ASCII set (#208)
 	theme   *theme // on the ground of the theme in use (#209)
+	widest  bool   // for the sides, before the terminal says how it counts (hardwrapWidest)
 }
 
 // boxCache keeps the framed bodies of the comments drawn lately.
@@ -75,9 +76,13 @@ const boxCacheLines = 200_000
 func (m *Model) framedBody(b commentBlock, w int) []string {
 	inner := boxInner(w)
 	whole := b.mdWhole || !m.hides()
+	// The sides are cut to their room however the terminal counts (fitWidest): the text is
+	// folded to it, or its end would be cut with nothing to say so to what reads a proposal
+	// (readIn).
+	widest := m.sideBy && !clustersWhole.Load()
 	var key boxKey
 	if b.keep {
-		key = boxKey{src: b.src, inner: inner, raw: m.raw, mdWhole: whole, ascii: gl().ascii, theme: th()}
+		key = boxKey{src: b.src, inner: inner, raw: m.raw, mdWhole: whole, ascii: gl().ascii, theme: th(), widest: widest}
 		if ls, ok := m.boxes.lines[key]; ok {
 			return ls
 		}
@@ -91,8 +96,15 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 	if m.md.record = record; record != nil {
 		*record = append(*record, asked...)
 	}
+	if widest {
+		body = hardwrapWidest(body, inner)
+	}
 	out := make([]string, len(body))
 	for i, l := range body {
+		if widest && widestCells(l) > cellWidth(l) {
+			out[i] = th().onPanel(" " + fitWidest(padCells(oneLine(l), inner), inner) + " ")
+			continue
+		}
 		out[i] = panelRow(l, w, true)
 	}
 	if !b.keep || len(asked) > 0 {

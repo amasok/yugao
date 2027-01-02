@@ -258,7 +258,9 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 	}
 	if r.kind == rowInfo { // (a line outside the hunks, diff_code.go: in the cells it has with no colours)
 		if r.half != onBoth {
-			return mark + l.line("context", sideLead(r.line.New, r.numW), "  ", r.line.Text, r.spans, w-1)
+			lead := r.outsideLead()
+			return mark + l.paint(onPanelGround, inkMuted, lead) +
+				l.code(onPanelGround, inkMuted, "  ", r.code(), row{spans: r.spans}, w-1-cellWidth(lead))
 		}
 		return mark + l.line("context", " "+headLead(r.line.New, r.numW)+" ", "  ", r.line.Text, r.spans, w-1)
 	}
@@ -275,7 +277,7 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 		ink = inkMuted
 	}
 	tail := ""
-	if mw := cellWidth(r.mark) + 1; r.mark != "" && w-mw > cellWidth(nums)+8 {
+	if mw := r.markCells(cellWidth(nums), w); mw > 0 {
 		if tail = " " + stDim.Render(r.mark); g != onPanelGround {
 			tail = l.paint(g, codeInk(codelex.Comment), " "+r.mark)
 		}
@@ -283,7 +285,7 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 	}
 	room := w - 2 - cellWidth(nums) // the sign's and the text's
 	if room <= 0 {
-		return mark + l.paint(g, ink, fit(nums+" "+sign+" "+expandTabs(r.line.Text), w-1)) + tail
+		return mark + l.paint(g, ink, fit(nums+" "+sign+" "+expandTabs(r.code()), w-1)) + tail
 	}
 	sep := l.paint(g, inkText, " ")
 	if r.ranged {
@@ -293,7 +295,7 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 		}
 		sep = bar.Render(gl().RangeBar)
 	}
-	return mark + l.paint(g, ink, nums) + sep + l.code(g, ink, sign+" ", string(r.line.Text), r, room) + tail
+	return mark + l.paint(g, ink, nums) + sep + l.code(g, ink, sign+" ", r.code(), r, room) + tail
 }
 
 // code is the sign lead in ink and the text in the colours of r's spans, those of its words

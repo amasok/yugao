@@ -157,12 +157,16 @@ func (r row) sideRow() sideRow {
 	return sideRow{}
 }
 
-// putSides puts rows side by side, each proposal that waits with a number of its own.
-func putSides(rows []row) *sides {
+// putSides puts rows side by side, those of folds as tall as they are folded, each proposal
+// that waits with a number of its own.
+func putSides(rows []row, folds map[int]*lineFold) *sides {
 	out := make([]sideRow, len(rows))
 	prop := 0
 	for i, r := range rows {
 		out[i] = r.sideRow()
+		if f := folds[i]; f != nil {
+			out[i].tall = [2]int{len(f.parts), len(f.parts)}
+		}
 		if !r.prop {
 			continue
 		}
@@ -198,10 +202,11 @@ func (d *rowList) settle() {
 }
 
 // shownFrom is the first row of the list on a screen of room lines; side by side, the first
-// cell of each side. What is drawn and what a takes as seen (readIn) both go by it.
+// cell of each side, whatever a question takes of its lines (sideRoom). What is drawn and what
+// a takes as seen (readIn) both go by it.
 func (d *rowList) shownFrom(room int) [2]int {
 	if d.sides != nil {
-		left, right := d.sides.tops(d.cursor, d.side, room)
+		left, right := d.sides.tops(d.cursor, d.side, d.sideRoom)
 		return [2]int{left, right}
 	}
 	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
@@ -234,7 +239,8 @@ func (s *sides) seen(i int, tops [2]int, room int) bool {
 }
 
 // walk is the row n cells down (up when n is less than 0) from the cursor on side, at least
-// the next one there, stopping at the ends.
+// the next one there, stopping at the ends. Up, the row is not farther than n cells, or the
+// start of a line folded would leave cells between the two screens not shown on either.
 func (s *sides) walk(cursor, side, n int) int {
 	side, cell, ok := s.place(cursor, side)
 	if !ok || n == 0 {
@@ -244,6 +250,10 @@ func (s *sides) walk(cursor, side, n int) int {
 	to := min(max(cell+n, 0), len(cells)-1)
 	if n > 0 {
 		to = max(to, min(cell+s.rows[cells[cell].row].height(side), len(cells)-1))
+	} else if at := cells[to]; at.part > 0 {
+		if next := to - at.part + s.rows[at.row].height(side); next < cell {
+			to = next
+		}
 	}
 	return cells[to].row
 }
@@ -275,6 +285,17 @@ func sideLead(n, numW int) string {
 	return fmt.Sprintf("%-*s", numW+1, fmt.Sprintf("%*d", numW, n))
 }
 
+// outsideLead is sideLead of the line r outside the hunks, or the mark of the rest of it
+// folded in as many cells.
+func (r row) outsideLead() string {
+	lead := sideLead(r.line.New, r.numW)
+	if !r.cont {
+		return lead
+	}
+	w := max(cellWidth(strings.TrimRight(lead, " ")), 1)
+	return fitStyled(strings.Repeat(" ", w-1)+gl().Cont, cellWidth(lead))
+}
+
 // spansBoth reports whether r, level on both sides, is drawn over the two: a note, a band, or a
 // hunk folded.
 func (r row) spansBoth() bool { return r.kind == rowInfo || r.kind == rowSpace }
@@ -289,25 +310,28 @@ func (d *diffView) sideLines(m *Model, g diffDrawing, w, room int) []string {
 	tops := d.shownFrom(room)
 	// The one column starts from here when it comes back: the cursor as high as it is now.
 	d.off = d.cursor - (cell - tops[side])
-	gutter := s.gutter(tops[sideLeft], tops[sideRight], room, cell-tops[side])
+	// (The lines a question hides are still there: the gutter's do not move for it.)
+	gutter := s.gutter(tops[sideLeft], tops[sideRight], max(room, d.sideRoom), cell-tops[side])
 	blank := strings.Repeat(" ", d.sideCol)
 	n := min(max(len(s.cells[sideLeft])-tops[sideLeft], len(s.cells[sideRight])-tops[sideRight]), room)
 	out := make([]string, 0, max(n, 0))
 	for y := range n {
-		at := [2]int{-1, -1}
+		at, of := [2]int{-1, -1}, [2]int{}
 		for side := range at {
 			if c := tops[side] + y; c < len(s.cells[side]) {
-				at[side] = s.cells[side][c].row
+				at[side], of[side] = s.cells[side][c].row, s.cells[side][c].part
 			}
 		}
 		if i := at[sideLeft]; i >= 0 && i == at[sideRight] && d.rows[i].spansBoth() && gutter[y] == ([sideGutter]gutterCell{}) {
-			out = append(out, d.drawRow(m, g, i, onBoth, w))
+			out = append(out, fitWidest(d.drawRow(m, g, i, onBoth, w), w))
 			continue
 		}
 		part := [2]string{blank, blank}
 		for side, half := range [2]sideOn{onLeft, onRight} {
 			if at[side] >= 0 {
-				part[side] = fitStyled(d.drawRow(m, g, at[side], half, d.sideCol), d.sideCol)
+				// (No wider on any terminal: a line before would push the one after, a
+				// proposal there too, off the screen where it counts as shown.)
+				part[side] = fitWidest(fitStyled(d.drawCell(m, g, at[side], of[side], half, d.sideCol), d.sideCol), d.sideCol)
 			}
 		}
 		out = append(out, part[sideLeft]+gutterText(gutter[y])+part[sideRight])

@@ -14,6 +14,7 @@ package tui
 // set. A terminal that does not answer in time keeps the current set.
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -204,6 +205,13 @@ func ambiguousTwo() bool { return gl().ascii }
 // length in bytes (at least 1). Nothing is allocated: a screen's lines go through here at
 // every frame.
 func nextCell(s string, state byte) (seq string, w, n int, next byte) {
+	if state == 0 && len(s) > 1 && s[0] >= ' ' && s[0] < 0x7f && s[1] >= utf8.RuneSelf {
+		// (What follows may make a wide one of it, as in a keycap 1️⃣: DecodeSequence
+		// takes the letter alone, one cell, and StringWidth the whole.)
+		if seq, w = ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth); w > 1 {
+			return seq, w, len(seq), 0
+		}
+	}
 	seq, w, n, next = ansi.DecodeSequence(s, state, nil)
 	if n <= 0 {
 		return s[:1], 0, 1, 0
@@ -214,6 +222,81 @@ func nextCell(s string, state byte) (seq string, w, n int, next byte) {
 		}
 	}
 	return seq, w, n, next
+}
+
+// nextDrawn is nextCell with the cells cellWidth counts: a glyph of ambiguous width is two
+// with the ASCII set alone.
+func nextDrawn(s string, state byte) (w, n int, next byte) {
+	seq, w, n, next := nextCell(s, state)
+	if w > 1 && !ambiguousTwo() {
+		w = ansi.StringWidth(seq)
+	}
+	return w, n, next
+}
+
+// clustersWhole is whether the terminal said it draws a cluster of several runes (👍🏽, a
+// family) as one (mode 2027), as cellWidth counts. Until then such a cluster may be drawn as
+// wide as its runes put together, which is how Bubble Tea then counts it too.
+var clustersWhole atomic.Bool
+
+// useClusters takes the terminal's answer on mode 2027, as Bubble Tea does. Called where the
+// screens are updated (glyphProbe).
+func useClusters(msg tea.ModeReportMsg) {
+	if msg.Mode == ansi.ModeUnicodeCore &&
+		(msg.Value == ansi.ModeReset || msg.Value == ansi.ModeSet || msg.Value == ansi.ModePermanentlySet) {
+		clustersWhole.Store(true)
+	}
+}
+
+// nextWidest is nextCell with the most cells the terminal may draw: what has something to
+// its right that must not be pushed off the screen is counted with it.
+func nextWidest(s string, state byte) (w, n int, next byte) {
+	w, n, next = nextDrawn(s, state)
+	if _, first := utf8.DecodeRuneInString(s); n > first && !clustersWhole.Load() && s[0] != ansi.ESC {
+		w = max(w, ansi.StringWidthWc(s[:n]))
+	}
+	return w, n, next
+}
+
+// fitWidest is s, as drawn in w cells (fitStyled), in no more than them however the terminal
+// counts: it loses the spaces at its end first, and is cut with … when they are not enough.
+func fitWidest(s string, w int) string {
+	total, text := 0, 0 // (text: without the spaces at the end)
+	var state byte
+	for i := 0; i < len(s); {
+		cw, n, st := nextWidest(s[i:], state)
+		if total += cw; cw > 0 && s[i:i+n] != " " {
+			text = total
+		}
+		i, state = i+n, st
+	}
+	if total <= w {
+		return s
+	}
+	room, tail := w, ""
+	if text > w {
+		tail = gl().Ellipsis
+		room = max(w-cellWidth(tail), 0)
+	}
+	var b strings.Builder
+	at, cut := 0, false
+	state = 0
+	for i := 0; i < len(s); {
+		cw, n, st := nextWidest(s[i:], state)
+		if !cut && at+cw > room {
+			cut = true
+			b.WriteString(tail)
+			at += cellWidth(tail)
+		}
+		if !cut || s[i] == ansi.ESC {
+			b.WriteString(s[i : i+n]) // (past the cut, what ends the styles)
+			if !cut {
+				at += cw
+			}
+		}
+		i, state = i+n, st
+	}
+	return b.String() + strings.Repeat(" ", max(w-at, 0))
 }
 
 // plainASCII is whether s has no byte outside ASCII: no glyph of ambiguous width, so ansi
@@ -254,7 +337,10 @@ func fitStyled(s string, w int) string {
 // for the escape sequences to keep (the styles closed).
 func truncCells(s string, w int, tail string) string {
 	if !ambiguousTwo() || (plainASCII(s) && plainASCII(tail)) {
-		return ansi.Truncate(s, w, tail)
+		// (It counts a keycap, 1️⃣, one cell, and leaves what is then too wide.)
+		if cut := ansi.Truncate(s, w, tail); plainASCII(s) || cellWidth(cut) <= max(w, 0) {
+			return cut
+		}
 	}
 	if s == "" {
 		return s
@@ -263,7 +349,7 @@ func truncCells(s string, w int, tail string) string {
 	cut, cur := -1, 0 // cut: where the text kept ends, once it is known to be cut
 	var state byte
 	for i := 0; i < len(s); {
-		_, cw, n, st := nextCell(s[i:], state)
+		cw, n, st := nextDrawn(s[i:], state)
 		state = st
 		if cur+cw > w {
 			if cut < 0 {
@@ -305,8 +391,57 @@ func truncCells(s string, w int, tail string) string {
 // ansi.Hardwrap, with cellWidth's count.
 func hardwrapCells(s string, w int, preserveSpace bool) string {
 	if !ambiguousTwo() || plainASCII(s) {
-		return ansi.Hardwrap(s, w, preserveSpace)
+		// (It counts a keycap, 1️⃣, one cell, and leaves lines that are then too wide.)
+		if !hasKeycap(s) {
+			return ansi.Hardwrap(s, w, preserveSpace)
+		}
 	}
+	return hardwrapBy(s, w, preserveSpace, nextDrawn)
+}
+
+// hasKeycap reports whether a letter of ASCII in s is made two cells wide by what follows it
+// (1️⃣): the one thing ansi cuts and breaks by another count than StringWidth's.
+func hasKeycap(s string) bool {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] < utf8.RuneSelf && s[i+1] >= utf8.RuneSelf {
+			if _, w, _, _ := nextCell(s[i:], 0); w > 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hardwrapWidest is lines each broken to w cells however the terminal counts (nextWidest):
+// the spaces at the end of one are left out first.
+func hardwrapWidest(lines []string, w int) []string {
+	if w < 1 || clustersWhole.Load() || !slices.ContainsFunc(lines, func(l string) bool { return widestCells(l) > w }) {
+		return lines
+	}
+	var out []string
+	for _, l := range lines {
+		if widestCells(strings.TrimRight(ansi.Strip(l), " ")) <= w {
+			out = append(out, fitWidest(l, w))
+			continue
+		}
+		out = append(out, keepStyle(strings.Split(hardwrapBy(l, w, true, nextWidest), "\n"))...)
+	}
+	return out
+}
+
+// widestCells is cellWidth with nextWidest's count.
+func widestCells(s string) int {
+	total := 0
+	var state byte
+	for len(s) > 0 {
+		w, n, st := nextWidest(s, state)
+		state, total, s = st, total+w, s[n:]
+	}
+	return total
+}
+
+// hardwrapBy is hardwrapCells with the count of next.
+func hardwrapBy(s string, w int, preserveSpace bool, next func(string, byte) (int, int, byte)) string {
 	if w < 1 {
 		return s
 	}
@@ -315,7 +450,8 @@ func hardwrapCells(s string, w int, preserveSpace bool) string {
 	cur, forced := 0, false
 	var state byte
 	for len(s) > 0 {
-		seq, cw, n, st := nextCell(s, state)
+		cw, n, st := next(s, state)
+		seq := s[:n]
 		state, s = st, s[n:]
 		if seq == "\n" {
 			b.WriteByte('\n')
@@ -346,15 +482,16 @@ func wrapCells(s string, w int) string {
 
 // fitLines is lines drawn by another (the Markdown, glamour, counting one cell for each
 // glyph) kept to w cells: a line wider than w by its trailing spaces only loses them, any
-// other is broken. With the current set the lines are as they are.
+// other is broken. With the current set the lines are as they are but for a keycap (1️⃣),
+// which the other counts one cell too.
 func fitLines(lines []string, w int) []string {
-	if !ambiguousTwo() {
+	if !ambiguousTwo() && !slices.ContainsFunc(lines, hasKeycap) {
 		return lines
 	}
 	var out []string
 	for _, l := range lines {
 		switch {
-		case cellWidth(l) <= w:
+		case cellWidth(l) <= w, !ambiguousTwo() && !hasKeycap(l):
 			out = append(out, l)
 		case cellWidth(strings.TrimRight(ansi.Strip(l), " ")) <= w:
 			out = append(out, truncCells(l, w, ""))
@@ -436,6 +573,8 @@ func (p *glyphProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.ColorProfileMsg:
 		useColorDepth(msg) // (here for both screens there are to run, diff_color.go)
+	case tea.ModeReportMsg:
+		useClusters(msg)
 	case glyphAskMsg:
 		if p.asked {
 			return p, nil
