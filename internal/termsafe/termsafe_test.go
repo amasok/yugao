@@ -60,7 +60,7 @@ func TestString(t *testing.T) {
 		// Dropped: RLM (and the other invisible marks, TestStringAttackHidden).
 		{"a‏b", "ab"},
 		{"👨‍👩‍👧", "👨‍👩‍👧"},
-		{"\U000dffff\U000e0080", "\U000dffff"},
+		{"\U000dfffd\U000e0080", "\U000dfffd"},
 	} {
 		if got := String(c.in); got != c.want {
 			t.Errorf("String(%q) = %q, want %q", c.in, got, c.want)

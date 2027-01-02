@@ -1323,7 +1323,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		if !d.tree {
 			d.treeFocus, d.treeW = false, 0
 		}
-		if d.tree {
+		if d.tree && m.diffAreaW() < diffLeastW+1+treeLeastW {
+			m.setStatus(tTreeNarrow.In(m.lang))
+		} else if d.tree {
 			m.setStatus(tTreeShown.In(m.lang))
 		} else {
 			m.setStatus(tTreeHidden.In(m.lang))

@@ -292,13 +292,17 @@ func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, 
 		return false // (one made on other texts is refused, not read)
 	}
 	block := propBlock(p)
-	// span is the proposal's rows: from its first to before end (from -1: none).
+	// span is the proposal's rows: from its first to before end (from -1: none); text is its
+	// text's, as they were made (its heading may be drawn another way).
+	var text []string
 	span := func() (from, end int, short bool) {
-		from = -1
+		from, text = -1, nil
 		for i, r := range d.rows {
 			if r.kind == rowCard && r.thread == th.ID && r.block == block {
 				if from < 0 {
 					from = i
+				} else {
+					text = append(text, r.text)
 				}
 				end, short = i+1, short || r.cut
 			}
@@ -311,7 +315,7 @@ func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, 
 		// In the conversation read, not in the thread's yet: nowhere to read it here.
 		m.setStatus(tConvNotShown.In(m.lang))
 		return true
-	case d.shownWhole(from, end, room) && !short:
+	case d.shownWhole(from, end, room) && !short && m.inSight(text):
 		return false
 	}
 	m.openProp(p)

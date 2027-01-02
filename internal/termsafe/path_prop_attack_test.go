@@ -3,6 +3,7 @@ package termsafe
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math/rand"
 	"strings"
 	"testing"
@@ -17,7 +18,8 @@ func TestAttackHiddenRuneExhaustive(t *testing.T) {
 		return r >= 0xe0000 && r <= 0xe007f || r >= 0xfe00 && r <= 0xfe0f || r >= 0xe0100 && r <= 0xe01ef ||
 			r >= 0x180b && r <= 0x180f || r == 0x115f || r == 0x1160 || r == 0x3164 || r == 0xffa0 ||
 			r == 0x034f || r == 0x17b4 || r == 0x17b5 || r == 0x2065 || r >= 0xfff0 && r <= 0xfff8 ||
-			r >= 0xe0080 && r <= 0xe00ff || r >= 0xe01f0 && r <= 0xe0fff || r == 0x2028 || r == 0x2029
+			r >= 0xe0080 && r <= 0xe00ff || r >= 0xe01f0 && r <= 0xe0fff || r == 0x2028 || r == 0x2029 ||
+			unicode.Is(unicode.Noncharacter_Code_Point, r)
 	}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if r >= 0xd800 && r <= 0xdfff {
@@ -36,6 +38,24 @@ func TestAttackHiddenRuneExhaustive(t *testing.T) {
 	for _, r := range []rune{0x200c, 0x200d, 'a', 0xac, 0xae, 0x3000, 0xa0, 0x2027, 0x034e, 0x0350, 0x17b3, 0x17b6, 0xffef, 0xfffc} {
 		if hiddenRune(r) {
 			t.Errorf("U+%04X is hidden", r)
+		}
+	}
+}
+
+// The noncharacters are dropped by String and shown by Visible and Path.
+func TestNoncharacters(t *testing.T) {
+	for _, r := range []rune{0xfdd0, 0xfdef, 0xfffe, 0xffff, 0x1fffe, 0x1ffff, 0x10ffff} {
+		s := "a" + string(r) + "b"
+		if Safe(s) || String(s) != "ab" {
+			t.Errorf("U+%04X: String = %+q", r, String(s))
+		}
+		if want := "a" + fmt.Sprintf(refMark, r) + "b"; Visible(s) != want || Path(s) != want {
+			t.Errorf("U+%04X: Visible = %+q, Path = %+q", r, Visible(s), Path(s))
+		}
+	}
+	for _, r := range []rune{0xfdcf, 0xfdf0, 0xfffd, 0x1fffd} {
+		if s := string(r); String(s) != s {
+			t.Errorf("U+%04X is dropped", r)
 		}
 	}
 }

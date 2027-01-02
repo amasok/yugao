@@ -6,6 +6,7 @@ package tui
 // cells is not drawn: the heading goes on a line of its own and the body under it.
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -96,12 +97,10 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 	if m.md.record = record; record != nil {
 		*record = append(*record, asked...)
 	}
-	if widest {
-		body = hardwrapWidest(body, inner)
-	}
+	body = boxFit(body, inner)
 	out := make([]string, len(body))
 	for i, l := range body {
-		if widest && widestCells(l) > cellWidth(l) {
+		if widestCells(l) > cellWidth(l) {
 			out[i] = th().onPanel(" " + fitWidest(padCells(oneLine(l), inner), inner) + " ")
 			continue
 		}
@@ -115,6 +114,24 @@ func (m *Model) framedBody(b commentBlock, w int) []string {
 	}
 	m.boxes.lines[key] = out
 	m.boxes.size += len(out)
+	return out
+}
+
+// boxFit is body, a text's lines, each in w cells as it is drawn (a tab one cell, oneLine) on
+// any terminal: what is wider is broken, so that no end of it is cut.
+func boxFit(body []string, w int) []string {
+	return hardwrapWidest(tabsAsSpaces(body), w)
+}
+
+// tabsAsSpaces is lines with each tab as the one space it is drawn as (oneLine).
+func tabsAsSpaces(lines []string) []string {
+	if !slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, "\t") }) {
+		return lines
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = strings.ReplaceAll(l, "\t", " ")
+	}
 	return out
 }
 
@@ -265,7 +282,7 @@ func (m *Model) boxLinesUpTo(th readmodel.Thread, w, sel, n int) (out []string, 
 // boxMin its heading on a line of its own and the body under it.
 func (m *Model) blockLines(b commentBlock, w int, selected bool) []string {
 	if w < boxMin {
-		return append([]string{" " + cut(b.head, w-2)}, hardwrapWidest(b.body("   ", w-1), w-1)...)
+		return append([]string{" " + cut(b.head, w-2)}, boxFit(b.body("   ", w-1), w-1)...)
 	}
 	return m.drawBox(b, w, selected)
 }

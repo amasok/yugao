@@ -51,8 +51,8 @@ type dashPeek struct {
 	stamp       string // the store's stamp when the change was read
 	rowMark     string // the row's counts then (peekRowMark)
 	// whole are the proposals waiting the dashboard last drew whole in the preview, by
-	// propKey, with the line of the preview after their last one (renderDash).
-	whole map[string]int
+	// propKey, with where they are in the preview (renderDash).
+	whole map[string]flowWhole
 }
 
 type (
@@ -410,7 +410,7 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 	pm.reqFilter = rowRequest(r)
 	if s == "a" {
 		if p, _, ok := t.agent.picked(pm); ok && p.Proposal == "waiting" {
-			if _, whole := c.peek.whole[propKey(p)]; !whole || p.Rewrite != nil {
+			if p.Rewrite != nil || !c.peekWhole(p) {
 				return c.dashOpenProposal(r, p), true
 			}
 			// (shown whole here, by what the preview drew)
@@ -418,6 +418,13 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 		}
 	}
 	return c.peekWrapStatus(t.agent.key(pm, s)), true
+}
+
+// peekWhole reports whether all of proposal p's text is on the screen in the preview.
+func (c *CrossModel) peekWhole(p readmodel.DraftItem) bool {
+	screen := c.render() // (which notes what the preview shows)
+	f, ok := c.peek.whole[propKey(p)]
+	return ok && inSight(screen, c.width, c.height, f.rows)
 }
 
 // dashOpenProposal is a on proposal p of row r's change, not shown whole on the dashboard
@@ -530,10 +537,10 @@ func (c *CrossModel) peekBody(r readmodel.DashRow, k tabKind, w, room int) []str
 		out = t.agent.lines(pm, w, max(room-1, 3))
 		// The flow is the last of them (narrow: under the list).
 		top := len(out) - t.agent.flow.lines
-		c.peek.whole = map[string]int{}
-		for k, end := range t.agent.flow.whole {
-			if w < navWide && top+end <= room {
-				c.peek.whole[k] = top + end
+		c.peek.whole = map[string]flowWhole{}
+		for k, p := range t.agent.flow.whole {
+			if p.end += top; w < navWide && p.end <= room {
+				c.peek.whole[k] = p
 			}
 		}
 		out = append(out, stDim.Render(" "+cut(tPeekAgent.In(l), w-1)))

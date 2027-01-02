@@ -295,8 +295,19 @@ func (m *Model) treeWidth(w int) int {
 	if w >= navWide {
 		return min(max(w/4, 24), 40)
 	}
-	return max(w/3, 16)
+	// The diff keeps the least it is drawn in, or it would be cut at its right; with no room
+	// for names beside it the tree is not shown.
+	tw := min(max(w/3, 16), w-diffLeastW-1)
+	if tw < treeLeastW {
+		return 0
+	}
+	return tw
 }
+
+const (
+	diffLeastW = 20 // the least width of the diff beside the tree
+	treeLeastW = 6  // the least width of the tree
+)
 
 // diffWidth is the diff's own width on a screen of w cells, beside the tree: inside its
 // panel (#209) when it is framed.
@@ -306,7 +317,7 @@ func (m *Model) diffWidth(w int) int {
 		return panelInner(w - tw)
 	}
 	if tw > 0 {
-		return max(w-tw-1, 20)
+		return w - tw - 1
 	}
 	return w
 }

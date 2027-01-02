@@ -804,7 +804,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int) []strin
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(l, parts), w-1)))
 		}
 		out = append(out, m.cardBlockLines(rv.replyFrame(m, th, r), w-1, 0, false)...)
-		rv.placeProp(kindReply, from, len(out))
+		rv.placeProp(kindReply, len(out), slices.Clone(out[from:]))
 		out = append(out, rv.diffRows(m, th, kindReply, w, len(out))...)
 		for _, f := range th.FixCommits {
 			if !f.Lost {

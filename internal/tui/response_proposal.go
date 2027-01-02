@@ -297,7 +297,7 @@ func (rv *responseView) planRows(m *Model, th readmodel.Thread, w, n int) []stri
 			end = len(out)
 		}
 	}
-	rv.placeProp(kindPlan, n, n+end)
+	rv.placeProp(kindPlan, n+end, out[:end:end])
 	return append(out, rv.diffRows(m, th, kindPlan, w, n+len(out))...)
 }
 
