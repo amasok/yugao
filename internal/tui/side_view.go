@@ -33,12 +33,14 @@ var (
 	tSideEmpty  = i18n.New("行のあるファイルを左右に並べます ・ | でやめる", "files that show lines are put side by side · | stops it")
 	tSideRange  = i18n.New("範囲を選んでいる途中です (esc で範囲をやめてから |)", "a range is being picked (esc drops it, then |)")
 	// tSideNoV: until a range can be picked side by side (side-diff tasks.md 5).
-	tSideNoV   = i18n.New("範囲は、| で 1 列にしてから選びます", "press | for one column, then pick the range")
-	tSideTree  = i18n.New("左右に並べている間、ファイルの木は幅 127 から出ます (f でファイル一覧)", "side by side, the file tree is shown from a width of 127 (f lists the files)")
-	tSideShort = i18n.New("左右まであと %d 桁", "side by side: %d more cells")
-	tSideAdded = i18n.New("追加だけ", "added only")
-	tSideGone  = i18n.New("削除だけ", "deleted only")
-	tKeySides  = i18n.New("h/l 前・後", "h/l before/after")
+	tSideNoV  = i18n.New("範囲は、| で 1 列にしてから選びます", "press | for one column, then pick the range")
+	tSideTree = i18n.New("左右に並べている間、ファイルの木は幅 127 から出ます (f でファイル一覧)", "side by side, the file tree is shown from a width of 127 (f lists the files)")
+	// tSideTreeOn: t where the tree is there already.
+	tSideTreeOn = i18n.New("左右に並べている間、幅 127 からはファイルの木をいつも出します", "side by side, the file tree is always shown from a width of 127")
+	tSideShort  = i18n.New("左右まであと %d 桁", "side by side: %d more cells")
+	tSideAdded  = i18n.New("追加だけ", "added only")
+	tSideGone   = i18n.New("削除だけ", "deleted only")
+	tKeySides   = i18n.New("h/l 前・後", "h/l before/after")
 )
 
 // diffAreaW is the width the diff is drawn in, its file tree in it: the screen's without the

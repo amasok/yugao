@@ -311,6 +311,11 @@ func TestSideKeys(t *testing.T) {
 		t.Errorf("h on a context line: row %d side %d", d.cursor, d.side)
 	}
 
+	press(m, "t")
+	if m.status != tSideTreeOn.In(m.lang) {
+		t.Errorf("t with the tree there: %q", m.status)
+	}
+
 	m = sideModel(t, 120, 30) // (no room for the tree)
 	screenOf(m)
 	onDiffLine(t, m, "del", 34)
@@ -490,6 +495,135 @@ func TestSideReadFirstCut(t *testing.T) {
 		runCmd(m, keyCmd(m, "a"))
 		if got := w.got(); got == "" {
 			t.Errorf("pane %v: a again wrote nothing (%q)", pane, m.status)
+		}
+	}
+}
+
+// Shown in one column beside the pane, for want of room or of a side, a proposal's frame is
+// not cut at the right: what the first a takes was all on the screen.
+func TestSideReadFirstInOneColumn(t *testing.T) {
+	t.Parallel()
+	var words []string
+	for i := range 24 {
+		words = append(words, fmt.Sprintf("word%02d", i))
+	}
+	added := patchFile(t, "a.go", "@@ -0,0 +1,3 @@\n+one\n+two\n+three")
+	for _, alone := range []bool{false, true} {
+		for w := 100; w <= 200; w++ {
+			m, wr := sidePlan(t, "RIGHT", strings.Join(words, " "), true)
+			if alone {
+				m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{added}}
+			}
+			m.width, m.height = w, 60
+			onHeading(t, m, "th_plan0000001")
+			s := screenOf(m)
+			if m.dview.sides != nil {
+				continue
+			}
+			runCmd(m, keyCmd(m, "a"))
+			took := wr.got() != ""
+			for _, x := range words {
+				if took && !strings.Contains(s, x) {
+					t.Fatalf("added only %v, width %d: taken with %s not on the screen:\n%s", alone, w, x, s)
+				}
+			}
+		}
+	}
+}
+
+// Opened by the first a, a proposal that fits is all on the screen, and so it is with the
+// cursor on any row of it.
+func TestSideProposalShownWhole(t *testing.T) {
+	t.Parallel()
+	for _, side := range []string{"LEFT", "RIGHT"} {
+		m, _ := sidePlan(t, side, longText(14), false)
+		m.height = 30
+		screenOf(m)
+		d := m.dview
+		rows, room := 0, d.shownRows(m)
+		for _, r := range d.rows {
+			if r.prop {
+				rows++
+			}
+		}
+		if rows == 0 || rows > room || rows < room*2/3 {
+			t.Fatalf("%d rows of the proposal in %d", rows, room) // (else any place would do)
+		}
+		whole := func(what string) {
+			t.Helper()
+			s := screenOf(m)
+			for n := range 14 {
+				if x := fmt.Sprintf("直す所%02d", n+1); !strings.Contains(s, x) {
+					t.Fatalf("%s %s: no %s:\n%s", side, what, x, s)
+				}
+			}
+		}
+		for i, r := range d.rows {
+			if r.prop {
+				d.cursor = i
+				whole(fmt.Sprint("row ", i))
+			}
+		}
+		onHeading(t, m, "th_plan0000001")
+		screenOf(m)
+		runCmd(m, keyCmd(m, "a"))
+		whole("after a")
+	}
+}
+
+// h and l at once come back to the very row, from every line changed.
+func TestSideBackAtOnce(t *testing.T) {
+	t.Parallel()
+	m := sideModel(t, 120, 30)
+	screenOf(m)
+	d := m.dview
+	for i, r := range d.rows {
+		if r.kind != rowLine || r.line.Kind == "context" {
+			continue
+		}
+		d.cursor, d.crossed = i, crossing{}
+		keys := []string{"h", "l"}
+		if r.line.Kind == "del" {
+			keys = []string{"l", "h"}
+		}
+		press(m, keys...)
+		if d.cursor != i {
+			t.Errorf("%v from %+v: on row %d, was on %d", keys, r.line, d.cursor, i)
+		}
+	}
+}
+
+// The bar of a range thread is beside the lines of its own side, and a thread outside the
+// hunks and the head's lines above it are after alone.
+func TestSideOfThreads(t *testing.T) {
+	t.Parallel()
+	say := readmodel.Comment{ID: "c", AuthorKind: "user", Author: "user:tui", Body: "見て"}
+	for _, side := range []string{"LEFT", "RIGHT"} {
+		m := diffModel([]readmodel.DiffFile{sampleFile()}, lineThread("th_range000001", side, 1, 2, false, say))
+		m.width, m.height, m.sideBy = 110, 40, true
+		screenOf(m)
+		d := m.dview
+		g := d.drawing(m)
+		for i, r := range d.rows {
+			if r.kind != rowLine || r.line.Kind != "context" {
+				continue
+			}
+			for half, s := range map[sideOn]string{onLeft: "LEFT", onRight: "RIGHT"} {
+				want := s == side && r.line.New <= 2
+				if got := strings.Contains(ansi.Strip(d.drawRow(m, g, i, half, d.sideCol)), "▍"); got != want {
+					t.Errorf("%s thread, line %d on %s: bar %v", side, r.line.New, s, got)
+				}
+			}
+		}
+	}
+	for r, want := range map[*row]sideOn{
+		{kind: rowInfo, block: "out:th_1:code:0", line: readmodel.DiffLine{New: 41}}: onRight,
+		{kind: rowInfo, block: "band:out"}:                                           onBoth,
+		{kind: rowThread, thread: "th_1", left: true}:                                onLeft,
+		{kind: rowCard, thread: "th_1"}:                                              onRight,
+	} {
+		if got := r.sideRow().on; got != want {
+			t.Errorf("%+v is on %v, want %v", r, got, want)
 		}
 	}
 }

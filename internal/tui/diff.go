@@ -160,10 +160,11 @@ func (d *diffState) build(m *Model) {
 	}
 	defer d.settle()
 	w := m.diffWidth(max(m.width, 20))
-	// Side by side, the rows are made for the width the diff is drawn in, without the
-	// conversation's pane; in one column as they always were.
+	// With side by side chosen, the rows are made for the width the diff is drawn in, without
+	// the conversation's pane, in one column too: a frame wider than that is cut at the right,
+	// and a proposal in it would pass for read (readIn). Else as they always were.
 	col := d.sideCols(m, f)
-	if col > 0 {
+	if m.sideBy {
 		w = m.diffWidth(m.diffAreaW())
 	}
 	sd := m.shown()
@@ -1253,7 +1254,11 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 	case "t":
 		// The file tree (diff_tree.go): always from a width of 100, shown or hidden under it.
-		if m.sideBy && m.diffAreaW() >= sideLeastW {
+		if w := m.diffAreaW(); m.sideBy && w >= sideLeastW {
+			if w >= sideTreeW {
+				m.setStatus(tSideTreeOn.In(m.lang))
+				return nil
+			}
 			m.setStatus(tSideTree.In(m.lang))
 			return nil
 		}
