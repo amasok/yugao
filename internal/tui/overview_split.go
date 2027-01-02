@@ -40,10 +40,15 @@ const (
 )
 
 // memoryLayout is the Layout of a screen given none: nothing is kept.
-type memoryLayout struct{ left int }
+type memoryLayout struct {
+	left int
+	side bool
+}
 
 func (l *memoryLayout) OverviewLeft() int       { return l.left }
 func (l *memoryLayout) SetOverviewLeft(pct int) { l.left = pct }
+func (l *memoryLayout) DiffSide() bool          { return l.side }
+func (l *memoryLayout) SetDiffSide(on bool)     { l.side = on }
 func (l *memoryLayout) Save() error             { return nil }
 
 // splitWidths are the columns' cells with the left at pct of w, a line between them.
@@ -109,12 +114,25 @@ func (o *overviewView) keepPlace(m *Model) {
 	}
 }
 
-// layoutMsg is the end of a write of the layout that failed.
-type layoutMsg struct{ err error }
+// layoutMsg is the end of a write of the layout that failed: unkept says what is not kept.
+type layoutMsg struct {
+	unkept i18n.Text
+	err    error
+}
 
 func (msg layoutMsg) apply(m *Model) tea.Cmd {
-	m.setErr(i18n.Errorf(tOvSplitUnkept, msg.err))
+	m.setErr(i18n.Errorf(msg.unkept, msg.err))
 	return nil
+}
+
+// keepLayout writes what was set in layout behind the screen.
+func keepLayout(layout Layout, unkept i18n.Text) tea.Cmd {
+	return func() tea.Msg {
+		if err := layout.Save(); err != nil {
+			return layoutMsg{unkept, err}
+		}
+		return nil
+	}
 }
 
 // splitKey handles <, >, = and z on the overview.
@@ -133,7 +151,7 @@ func (o *overviewView) splitKey(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	if m.opt.Layout == nil {
-		m.opt.Layout = &memoryLayout{left: splitDefault}
+		m.opt.Layout = &memoryLayout{left: splitDefault, side: m.sideBy}
 	}
 	layout, now, to := m.opt.Layout, m.splitAt(w), splitDefault
 	switch s {
@@ -156,12 +174,7 @@ func (o *overviewView) splitKey(m *Model, s string) tea.Cmd {
 		o.kept = &splitKept{off: o.off, row: m.ov != nil && o.onScreen(o.sel) && (o.selOn || !isTheirs(m.ov.BoardItem))}
 	}
 	layout.SetOverviewLeft(to)
-	return func() tea.Msg {
-		if err := layout.Save(); err != nil {
-			return layoutMsg{err}
-		}
-		return nil
-	}
+	return keepLayout(layout, tOvSplitUnkept)
 }
 
 // overviewAlone are the overview's lines, w cells wide, with one of its columns shown

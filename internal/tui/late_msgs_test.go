@@ -101,7 +101,7 @@ var lateMsgs344 = map[string]struct {
 	"askDoneMsg":        {byAny, "said anywhere; its screen (v) closed"},
 	"askSaidMsg":        {byAny, "said anywhere; its screen (v) closed"},
 	"restackAskedMsg":   {byAny, "said anywhere; its screen (v) closed"},
-	"layoutMsg":         {byAny, "a failure to keep the split is said anywhere"},
+	"layoutMsg":         {byAny, "a failure to keep the layout is said anywhere"},
 	"editorDoneMsg":     {byAny, "the input open; its folder is removed either way"},
 
 	// The key screen. By hand: wkMsg's owner is compared once for all of them, before the

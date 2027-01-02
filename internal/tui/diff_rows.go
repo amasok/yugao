@@ -176,6 +176,9 @@ func (k *rowMaker) hunks(lt *lineThreads) (body [][]row, placed map[string]bool)
 		hr := []row{{kind: rowHunk, text: hunkText(h)}}
 		for li, l := range lines {
 			r := row{kind: rowLine, hunk: hi, line: l.DiffLine, lineAt: li, codeAt: l.at, numW: k.numW}
+			if l.del >= 0 {
+				r.was, r.wasAt = &h.Lines[l.del], l.del
+			}
 			r.rangeShape, r.ranged = lt.ranged(r.line)
 			if k.sides && r.ranged {
 				r.bars = [2]rangeBar{lt.barOn("LEFT", r.line), lt.barOn("RIGHT", r.line)}

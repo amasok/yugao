@@ -45,6 +45,7 @@
 - [x] 3.8 `hintItems` に `h/l` (`n/N` か `p` の場所、無ければ最後の 1 つと入れ替え)、切り替えたときの下の行。`tDiffHelp`・`tHintCtrlW`
 - [x] 3.9 テスト: **下が画面の外の案・切れている案は 1 回目の `a` で受け入れない (差分と会話の欄の両方)、全部見えている案は 1 回で受け入れる**、カンプの画面 (幅 96・120・128・160、NO_COLOR、ASCII)、幅 95・96・126・127、切り替えで同じ行に残る (消した行・足した行・枠の中)、検索・`}`・`:42`・履歴で側が決まる、`h`→`l` で元の行、1 行のコメントの位置 (前と後)、会話の欄、ほかの人の PR と Markdown の行でも `h/l` が出る、入力欄を開くと 1 列で閉じると左右、どの段も画面の幅を超えない、1 万行と 5,000 行のファイル
 - [ ] 3.10 いくつかの端末で、`▁▔` と縦線が続いて見えるかを実際に見る。離れて見える端末があれば、利用者に見せて決める
+  - 残り: リリースの前に人が見る
 - [x] 3.11 文書: `go run -C scripts/helpkeys .`、`docs/tui.md` (差分・曖昧幅の章) と英語版。`docs/requirements.md` 7 章と `docs/design/stages.md` の「side-by-side」の行を、差分のタブには入ったことに直す
 
 終わり: `|` で左右に切り替え、消した行と足した行に 1 行のコメントを書き、スレッドを読んで 1 列に戻れる。
@@ -77,9 +78,9 @@
 
 触るファイル: `internal/approvalkey/tuilayout.go`・`internal/tui/ports.go`・`overview_split.go`・`diff.go` (`|`)・`diff_space.go`・`diff_search.go`・`side_view.go`・文書
 
-- [ ] 6.1 `tuilayout.go`: `tuiLayoutDoc` に `diff_side`、`DiffSide()`・`SetDiffSide(bool)`。項目ごとの「変えた」の印、`write` の前の読み直し、`read` の項目ごとの確かめ。`ports.go` の `Layout` と `overview_split.go` の `memoryLayout` にも。`|` で `Save` (残せないときの知らせは `layoutMsg`)
-- [ ] 6.2 `diff_space.go`: `shownLine.del` を `row` まで持ち回り、前の列に前の文・その色・`was` の一致を出す (`diff_search.go` の `searchRow`。`was` の一致は前の側だけに付ける)。6 までの間は、前にも後の文を出す
-- [ ] 6.3 テスト: 2 つの TUI が別々の項目を書いても両方残る、幅の値がおかしくても左右の選びが残る、古い形のファイル、残せない置き場。`w` で隠した行の前と後の文、左右で段の数が違うとき
-- [ ] 6.4 文書: 残ることを `docs/tui.md` と英語版に。archive し、`review-tui` の Purpose の「unified の差分」を直す
+- [x] 6.1 `tuilayout.go`: `tuiLayoutDoc` に `diff_side`、`DiffSide()`・`SetDiffSide(bool)`。項目ごとの「変えた」の印、`write` の前の読み直し、`read` の項目ごとの確かめ。`ports.go` の `Layout` と `overview_split.go` の `memoryLayout` にも。`|` で `Save` (残せないときの知らせは `layoutMsg`)
+- [x] 6.2 `diff_space.go`: `shownLine.del` を `row` まで持ち回り、前の列に前の文・その色・`was` の一致を出す (`diff_search.go` の `searchRow`。`was` の一致は前の側だけに付ける)。6 までの間は、前にも後の文を出す
+- [x] 6.3 テスト: 2 つの TUI が別々の項目を書いても両方残る、幅の値がおかしくても左右の選びが残る、古い形のファイル、残せない置き場。`w` で隠した行の前と後の文、左右で段の数が違うとき
+- [x] 6.4 文書: 残ることを `docs/tui.md` と英語版に。archive し、`review-tui` の Purpose の「unified の差分」を直す
 
 終わり: 左右を選んで TUI を閉じ、開き直すと左右で始まる。

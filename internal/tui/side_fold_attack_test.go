@@ -1,6 +1,6 @@
 package tui
 
-// Attacks on the folds of the diff side by side (openspec/changes/side-diff design-fold.md):
+// Attacks on the folds of the diff side by side (openspec/changes/archive/2027-01-02-side-diff design-fold.md):
 // keys in any order, screens changed under them, lines numbered far, files of any length.
 
 import (

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // panelMin is the narrowest panel drawn: below it the lines go without a frame.
@@ -127,17 +128,29 @@ func panelRoom(w, room int) int {
 	return room - 2
 }
 
-// besides is the lines of a and b side by side, line by line (a's as they are: of one
-// width).
-func besides(a, b []string) []string {
+// besides is the lines of a, w cells wide, and b side by side, line by line. a's are no wider
+// however the terminal counts (fitWidest): a name with 👍🏽 there would push b's, what is read
+// before a key acts on it too, off the screen.
+func besides(a []string, w int, b []string) []string {
 	out := make([]string, max(len(a), len(b)))
 	for i := range out {
 		if i < len(a) {
-			out[i] = a[i]
+			out[i] = fitPanelLine(a[i], w)
 		}
 		if i < len(b) {
 			out[i] += b[i]
 		}
 	}
 	return out
+}
+
+// fitPanelLine is fitWidest of a line of a panel, whose right side stays: the spaces before it
+// go first.
+func fitPanelLine(l string, w int) string {
+	edge := gl().Round.Right
+	i := strings.LastIndex(l, edge)
+	if i < 0 || ansi.Strip(l[i:]) != edge {
+		return fitWidest(l, w)
+	}
+	return fitWidest(l[:i], w-cellWidth(edge)) + l[i:]
 }

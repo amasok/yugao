@@ -118,12 +118,15 @@ type SeenMarker interface {
 	MarkFileSeen(ctx context.Context, by actor.Actor, in app.FileSeenInput) error
 }
 
-// Layout is Options.Layout (wire.TUILayout): how wide the left of the overview is, one for
-// all the screens of a TUI (openspec/changes/archive/2026-12-23-overview-split design.md 3 章).
+// Layout is Options.Layout (wire.TUILayout): how wide the left of the overview is
+// (openspec/changes/archive/2026-12-23-overview-split design.md 3 章) and whether the diff is
+// side by side (openspec/changes/archive/2027-01-02-side-diff design.md 7 章), one for all the screens of a TUI.
 type Layout interface {
 	OverviewLeft() int       // in percent, from memory
 	SetOverviewLeft(pct int) // in memory, at once: no file is touched
-	Save() error             // writes the last one to its file; called from a tea.Cmd
+	DiffSide() bool          // from memory
+	SetDiffSide(on bool)     // in memory, at once
+	Save() error             // writes what was set to its file; called from a tea.Cmd
 }
 
 // Reads is Options.Query (*app.Query): what every screen reads.

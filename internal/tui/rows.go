@@ -25,8 +25,12 @@ type row struct {
 	kind   rowKind
 	hunk   int // the hunk of a line row
 	line   readmodel.DiffLine
-	lineAt int       // the number of a line row in its hunk's lines as shown (shownLines)
-	codeAt int       // its number in the hunk's lines as read: what its colours are kept by
+	lineAt int // the number of a line row in its hunk's lines as shown (shownLines)
+	codeAt int // its number in the hunk's lines as read: what its colours are kept by
+	// was is the removed line of a pair shown as one (isPair), wasAt its codeAt: what the side
+	// before shows of the row (before).
+	was    *readmodel.DiffLine
+	wasAt  int
 	thread string    // the thread of a thread or card row
 	head   bool      // the first row of a thread
 	shape  lineShape // a thread row's line (diff_tree.go)
@@ -110,9 +114,10 @@ type rowList struct {
 	sides *sides
 	side  int
 	// sideRoom is how many lines of the screen the sides were made for, lineFolds the lines
-	// that take several of them, by their rows (side_fold.go).
-	sideRoom  int
-	lineFolds map[int]*lineFold
+	// that take several of them, by their rows (side_fold.go); wasFolds, those of the pairs
+	// as the side before shows them (foldOn).
+	sideRoom            int
+	lineFolds, wasFolds map[int]*lineFold
 }
 
 // askMD asks again for the frames' bodies not drawn yet (build asked for them once; the

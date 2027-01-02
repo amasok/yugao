@@ -298,7 +298,7 @@ func TestDiffSpacesAttackManyFiles(t *testing.T) {
 	if sp.Hidden != 30*20*25 {
 		t.Fatalf("%d hidden", sp.Hidden)
 	}
-	hits, more := findShown(&readmodel.Diff{Files: files}, &sp, "v24")
+	hits, _, more := findShown(&readmodel.Diff{Files: files}, &sp, "v24")
 	if len(hits) != 30*20 || more {
 		t.Errorf("%d matches, more %v", len(hits), more)
 	}

@@ -953,7 +953,7 @@ func (c *CrossModel) renderDashPick() string {
 			for i, l := range cols[col] {
 				lines[i] = " " + l
 			}
-			body = besides(body, panel(heads[col].In(c.lang), lines, pw, room, col == p.col))
+			body = besides(body, col*colW, panel(heads[col].In(c.lang), lines, pw, room, col == p.col))
 		}
 	}
 	for i := 0; i < n && i < room && !framed; i++ {
@@ -963,7 +963,7 @@ func (c *CrossModel) renderDashPick() string {
 			if i < len(cols[col]) {
 				l = cols[col][i]
 			}
-			parts = append(parts, fitStyled(" "+l, cw))
+			parts = append(parts, fitWidest(fitStyled(" "+l, cw), cw)) // (as besides)
 		}
 		body = append(body, strings.Join(parts, gl().Sep))
 	}

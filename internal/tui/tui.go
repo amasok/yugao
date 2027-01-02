@@ -112,7 +112,8 @@ type Options struct {
 	BackFromOverview bool
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
-	// Layout keeps how wide the overview's left is (nil: in this screen's memory only).
+	// Layout keeps how wide the overview's left is, and whether the diff is side by side
+	// (nil: in this screen's memory only).
 	Layout Layout
 	// LocalBase is said once on the status line when the screen opens, and
 	// LocalBaseMark is put by the base on the overview: a bare repository without
@@ -254,8 +255,8 @@ type Model struct {
 	// confirmation's own (a confirmation keeps its own choice).
 	raw    bool
 	pubRaw bool
-	// sideBy: the diff is shown side by side where it can be (|, side_view.go), one choice
-	// for every change.
+	// sideBy: the diff is shown side by side where it can be (|), on a screen given no
+	// Options.Layout, which keeps it otherwise. Read by sideChosen (side_view.go) alone.
 	sideBy bool
 	// peeking: this is the screen of the dashboard's preview (peekStart), which takes no m, so
 	// that it draws all of a text (hides).

@@ -1,6 +1,6 @@
 package tui
 
-// The words that changed inside the lines of the diff (openspec/changes/side-diff
+// The words that changed inside the lines of the diff (openspec/changes/archive/2027-01-02-side-diff
 // design-words.md): the lines removed and added next to each other that are alike are put in
 // pairs, and the words one of a pair has and the other has not stand out when it is drawn.
 // Which lines are removed and added is git's, and is never changed here.

@@ -281,7 +281,7 @@ func anyFix(fcs []readmodel.FixCommit) bool {
 // width of 100, under it when t showed it. With side by side chosen the two sides come first:
 // from the width they need, it is there only with room for them too, whatever the file.
 func (m *Model) treeShown(w int) bool {
-	if m.sideBy && w >= sideLeastW {
+	if m.sideChosen() && w >= sideLeastW {
 		return w >= sideTreeW
 	}
 	return w >= navWide || m.dview.tree
@@ -426,13 +426,7 @@ func (m *Model) framedDiff(body []string, w, room int) []string {
 		return diff
 	}
 	tree := panel(m.treeTitle(tw-6), m.treeRows(panelInner(tw), h-2, false), tw, h, m.dview.treeFocus)
-	if m.dview.sides != nil {
-		// (A file's name would push the sides, and a proposal there, off the screen.)
-		for i, l := range tree {
-			tree[i] = fitWidest(l, tw)
-		}
-	}
-	return besides(tree, diff)
+	return besides(tree, tw, diff)
 }
 
 // treeTitle is the file tree's title in w cells: its files' number and those left to see
@@ -764,7 +758,7 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 	case "w":
 		return m.toggleSpaces(), true
 	case "|":
-		d.toggleSides(m)
+		return d.toggleSides(m), true
 	case "@":
 		return m.openAskOn("", askSpot{}), true // (on a file, no line: the whole change)
 	case "]v", "[v":
@@ -799,7 +793,7 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 		if i < len(body) {
 			r = body[i]
 		}
-		out = append(out, fit(l, tw)+sep+r)
+		out = append(out, fitWidest(fit(l, tw), tw)+sep+r)
 	}
 	return out
 }

@@ -28,12 +28,13 @@ func TestLayoutSharedAndSavedOnClose(t *testing.T) {
 	for _, pct := range []int{45, 50, 55, 60} {
 		a.SetOverviewLeft(pct)
 	}
-	if b.OverviewLeft() != 60 {
-		t.Fatalf("another screen has %d", b.OverviewLeft())
+	a.SetDiffSide(true)
+	if b.OverviewLeft() != 60 || !b.DiffSide() {
+		t.Fatalf("another screen has %d, side by side %v", b.OverviewLeft(), b.DiffSide())
 	}
 	saveLayout(theme.layout, time.Minute)
-	if got := wire.TUILayout(wire.WithEnv(e)).OverviewLeft(); got != 60 {
-		t.Errorf("the next TUI has %d", got)
+	if next := wire.TUILayout(wire.WithEnv(e)); next.OverviewLeft() != 60 || !next.DiffSide() {
+		t.Errorf("the next TUI has %d, side by side %v", next.OverviewLeft(), next.DiffSide())
 	}
 }
 

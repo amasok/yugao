@@ -225,7 +225,7 @@ No answer comes when no agent watches the talks. When the panel says "No agent i
 | cross-repository screen registrations | `$XDG_CONFIG_HOME/yugao/folders.toml` | Folders, and the names and `owner/name` of the repositories directly under them |
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and connections to PRs. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
-| the overview's split | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | Only how wide the left of the TUI's overview is (20–80, in percent). Deleting it brings back 40% |
+| the overview's split and the diff's columns | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | Only how wide the left of the TUI's overview is (20–80, in percent) and whether the diff is side by side (`\|`). Deleting it brings back 40% and one column |
 | the Chrome extension | `$XDG_DATA_HOME/yugao/chrome/` (usually `~/.local/share/yugao/chrome/`), and `NativeMessagingHosts/io.github.amasok.yugao.json` in Chrome's settings | What `yugao chrome install` puts in place. No talks are in it. Delete it with `yugao chrome uninstall` |
 | writes from Chrome | `$XDG_STATE_HOME/yugao/chrome-writes.json` (0600) | Counts the 10 a minute and 120 an hour |
 

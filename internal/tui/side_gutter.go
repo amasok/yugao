@@ -1,6 +1,6 @@
 package tui
 
-// The gutter between the two sides of the diff (openspec/changes/side-diff design.md 5 章):
+// The gutter between the two sides of the diff (openspec/changes/archive/2027-01-02-side-diff design.md 5 章):
 // each block of lines changed has a bracket along it on each side, and a line joins the two.
 // A block on one side only is joined to the place between two rows where it goes in on the
 // other.
