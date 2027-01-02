@@ -9,9 +9,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tui/late"
 )
 
 // wordMarked are the lines of h with what changed in each put in ⟦⟧.
@@ -382,9 +382,14 @@ func TestWordsOnTheScreen(t *testing.T) {
 		if first == nil || m.wordCmd() != nil {
 			t.Fatal("not told once")
 		}
+		asked := m.words.busy
 		m.gotoFile(1)
 		second := m.wordCmd() // (stops the first)
-		m.Update(first())
+		late1 := first()
+		if words, ok := late1.(wordsMsg).Take(late.At(asked)); !ok || words != nil {
+			t.Errorf("the telling of a file left went on to its end: %v", words)
+		}
+		m.Update(late1)
 		if m.words.busy.n == 0 || len(m.words.kept) != 0 {
 			t.Error("the words of a file left are kept, or ended the telling of the one on show")
 		}
@@ -515,7 +520,12 @@ func TestWordsKept(t *testing.T) {
 	}
 	files = append(files, big, readmodel.DiffFile{Path: "b", Binary: true})
 	m := diffModel(files)
-	m.opt.Query = &fakeQuery{fileText: func(context.Context, app.DiffInput) (readmodel.FileText, error) { return readmodel.FileText{}, nil }}
+	// Any message on the diff's screen starts the telling (Model.Update).
+	press(m, "j")
+	if b := m.words.busy; b.n == 0 || b.key.file != 0 {
+		t.Errorf("not asked for by Update: %+v", b)
+	}
+	m.words = wordState{}
 	for i := range wordKeep + 2 {
 		m.gotoFile(i)
 		m.Update(m.wordCmd()())
