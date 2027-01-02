@@ -31,12 +31,14 @@ var (
 )
 
 // blankText reports whether nothing of s is seen: only white space, controls and invisible
-// characters (format characters, variation selectors, fillers; the joiners too, which join
-// nothing here). The screens and the store drop them, so that such a text reads as empty.
+// characters (format characters, variation selectors, fillers, noncharacters; the joiners
+// too, which join nothing here). The screens and the store drop them, so that such a text
+// reads as empty.
 func blankText(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool {
 		return !unicode.IsSpace(r) && !unicode.IsControl(r) &&
-			!unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+			!unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point,
+				unicode.Noncharacter_Code_Point)
 	})
 }
 
