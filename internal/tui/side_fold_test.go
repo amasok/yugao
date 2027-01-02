@@ -129,6 +129,66 @@ func TestSidesNeverPushed(t *testing.T) {
 	}
 }
 
+// A proposal taken by the first a was all on the screen, on a terminal of either count: with
+// clusters in it, in the lines before it and in the names of the file tree, in one column
+// (the keycaps, which every terminal with whole clusters draws in two cells) and side by side.
+func TestClustersReadFirst(t *testing.T) {
+	t.Parallel()
+	took := 0
+	for _, unit := range []string{"1️⃣", "👍🏽", "👩‍👩‍👧", "क्षि", "ำ"} {
+		for _, where := range []string{"in", "words", "before", "tree"} {
+			for _, sides := range []bool{true, false} {
+				if !sides && unit != "1️⃣" {
+					continue
+				}
+				for n := 1; n <= 30; n++ {
+					body, file, del := "直す所 終", "b.go", "-old"
+					switch where {
+					case "in":
+						body = "直す所 " + strings.Repeat(unit, n) + "終"
+					case "words":
+						body = "直す所 " + strings.Repeat("手順 "+unit+" 取得、", n) + "終"
+					case "before":
+						del += strings.Repeat(unit, n*9)
+					case "tree":
+						file = "b" + strings.Repeat(unit, n) + ".go"
+					}
+					m, w := sidePlan(t, "RIGHT", body, false)
+					ls := []string{"@@ -1,60 +1,10 @@", " 1", " 2"}
+					for range 30 {
+						ls = append(ls, del)
+					}
+					m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{patchFile(t, "a.go", strings.Join(append(ls, "+three", "+four", " 5"), "\n")),
+						patchFile(t, file, "@@ -1,1 +1,1 @@\n-a\n+b")}}
+					m.height, m.sideBy = 45, sides
+					m.dview.build(m)
+					m.dview.cursor = slices.IndexFunc(m.dview.rows, row.inThread)
+					m.dview.settle()
+					raw := strings.Split(m.render(), "\n")
+					runCmd(m, keyCmd(m, "a"))
+					if w.got() == "" {
+						continue
+					}
+					took++
+					for name, clip := range map[string]func(string, int, string) string{"runes": ansi.TruncateWc, "clusters": ansi.Truncate} {
+						seen := ""
+						for _, l := range raw {
+							seen += ansi.Strip(clip(l, m.width, "")) + "\n"
+						}
+						units := strings.Count(seen, unit)
+						if !strings.Contains(seen, "直す所") || !strings.Contains(seen, "終") || (where == "in" || where == "words") && units != n {
+							t.Fatalf("%s %q ×%d, side by side %v, counted by %s: taken, not all on the screen (%d):\n%s", where, unit, n, sides, name, units, seen)
+						}
+					}
+				}
+			}
+		}
+	}
+	if took < 300 {
+		t.Errorf("taken by the first a %d times alone", took)
+	}
+}
+
 // fitWidest takes the spaces at the end first, cuts with … what is still too wide, keeps what
 // ends the styles, and leaves what fits as it is.
 func TestFitWidest(t *testing.T) {

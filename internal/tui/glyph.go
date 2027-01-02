@@ -14,6 +14,7 @@ package tui
 // set. A terminal that does not answer in time keeps the current set.
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -390,8 +391,57 @@ func truncCells(s string, w int, tail string) string {
 // ansi.Hardwrap, with cellWidth's count.
 func hardwrapCells(s string, w int, preserveSpace bool) string {
 	if !ambiguousTwo() || plainASCII(s) {
-		return ansi.Hardwrap(s, w, preserveSpace)
+		// (It counts a keycap, 1️⃣, one cell, and leaves lines that are then too wide.)
+		if !hasKeycap(s) {
+			return ansi.Hardwrap(s, w, preserveSpace)
+		}
 	}
+	return hardwrapBy(s, w, preserveSpace, nextDrawn)
+}
+
+// hasKeycap reports whether a letter of ASCII in s is made two cells wide by what follows it
+// (1️⃣): the one thing ansi cuts and breaks by another count than StringWidth's.
+func hasKeycap(s string) bool {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] < utf8.RuneSelf && s[i+1] >= utf8.RuneSelf {
+			if _, w, _, _ := nextCell(s[i:], 0); w > 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hardwrapWidest is lines each broken to w cells however the terminal counts (nextWidest):
+// the spaces at the end of one are left out first.
+func hardwrapWidest(lines []string, w int) []string {
+	if w < 1 || clustersWhole.Load() || !slices.ContainsFunc(lines, func(l string) bool { return widestCells(l) > w }) {
+		return lines
+	}
+	var out []string
+	for _, l := range lines {
+		if widestCells(strings.TrimRight(ansi.Strip(l), " ")) <= w {
+			out = append(out, fitWidest(l, w))
+			continue
+		}
+		out = append(out, keepStyle(strings.Split(hardwrapBy(l, w, true, nextWidest), "\n"))...)
+	}
+	return out
+}
+
+// widestCells is cellWidth with nextWidest's count.
+func widestCells(s string) int {
+	total := 0
+	var state byte
+	for len(s) > 0 {
+		w, n, st := nextWidest(s, state)
+		state, total, s = st, total+w, s[n:]
+	}
+	return total
+}
+
+// hardwrapBy is hardwrapCells with the count of next.
+func hardwrapBy(s string, w int, preserveSpace bool, next func(string, byte) (int, int, byte)) string {
 	if w < 1 {
 		return s
 	}
@@ -400,7 +450,8 @@ func hardwrapCells(s string, w int, preserveSpace bool) string {
 	cur, forced := 0, false
 	var state byte
 	for len(s) > 0 {
-		seq, cw, n, st := nextCell(s, state)
+		cw, n, st := next(s, state)
+		seq := s[:n]
 		state, s = st, s[n:]
 		if seq == "\n" {
 			b.WriteByte('\n')
@@ -431,15 +482,16 @@ func wrapCells(s string, w int) string {
 
 // fitLines is lines drawn by another (the Markdown, glamour, counting one cell for each
 // glyph) kept to w cells: a line wider than w by its trailing spaces only loses them, any
-// other is broken. With the current set the lines are as they are.
+// other is broken. With the current set the lines are as they are but for a keycap (1️⃣),
+// which the other counts one cell too.
 func fitLines(lines []string, w int) []string {
-	if !ambiguousTwo() {
+	if !ambiguousTwo() && !slices.ContainsFunc(lines, hasKeycap) {
 		return lines
 	}
 	var out []string
 	for _, l := range lines {
 		switch {
-		case cellWidth(l) <= w:
+		case cellWidth(l) <= w, !ambiguousTwo() && !hasKeycap(l):
 			out = append(out, l)
 		case cellWidth(strings.TrimRight(ansi.Strip(l), " ")) <= w:
 			out = append(out, truncCells(l, w, ""))
