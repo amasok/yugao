@@ -89,6 +89,9 @@ func sideInvariants(m *Model) error {
 	}
 	// A note or a band level with itself is drawn once over the two.
 	want := drawn(half, cw)
+	if !d.treeFocus && !strings.HasPrefix(want, gl().Bar) {
+		return fmt.Errorf("no cursor's mark on side %d of row %d: %q", d.side, d.cursor, want)
+	}
 	if !strings.Contains(s, want) && !(d.rows[d.cursor].spansBoth() && strings.Contains(s, drawn(onBoth, m.diffWidth(m.diffAreaW())))) {
 		return fmt.Errorf("the cursor's row %d %q is not on the screen (side %d):\n%s", d.cursor, want, d.side, s)
 	}
