@@ -200,8 +200,8 @@ func mdLinesOf[S ~string](m *Model, body S, indent string, width int, raw, whole
 		return wrap(res.Text, indent, width)
 	}
 	// glamour counts a glyph of ambiguous width one cell: kept to inner as the screen
-	// counts it (#208).
-	lines := fitLines(trimBlank(strings.Split(res.Text, "\n")), inner)
+	// counts it (#208). So is a tab, no cell to it: it is drawn as a space.
+	lines := hardwrapWidest(fitLines(tabsAsSpaces(trimBlank(strings.Split(res.Text, "\n"))), inner), inner)
 	for i, l := range lines {
 		lines[i] = indent + l
 	}

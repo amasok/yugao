@@ -40,6 +40,7 @@ var (
 	tTreeTitle  = i18n.New("ファイル (%d)", "Files (%d)")
 	tTreeWide   = i18n.New("幅 100 以上では、ファイルの木をいつも出します", "the file tree is always shown from a width of 100")
 	tTreeShown  = i18n.New("ファイルの木を出します (t で隠す)", "the file tree is shown (t hides it)")
+	tTreeNarrow = i18n.New("幅が足りないので、ファイルの木は広げると出ます (f でファイル一覧)", "too narrow: the file tree is shown once widened (f lists the files)")
 	tTreeHidden = i18n.New("ファイルの木を隠しました (t で出す)", "the file tree is hidden (t shows it)")
 	tUnsent     = i18n.New("未送信", "not sent")
 

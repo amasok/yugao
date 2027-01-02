@@ -248,14 +248,42 @@ func useClusters(msg tea.ModeReportMsg) {
 	}
 }
 
+// clusterMost is the most cells the runes of a cluster take for it to be one letter to a
+// reader (a family is 8, a couple of two skin tones 11). One of more is text run together: it
+// is counted by its runes on every terminal, and broken between them (hardwrapBy).
+const clusterMost = 16
+
 // nextWidest is nextCell with the most cells the terminal may draw: what has something to
 // its right that must not be pushed off the screen is counted with it.
 func nextWidest(s string, state byte) (w, n int, next byte) {
 	w, n, next = nextDrawn(s, state)
-	if _, first := utf8.DecodeRuneInString(s); n > first && !clustersWhole.Load() && s[0] != ansi.ESC {
-		w = max(w, ansi.StringWidthWc(s[:n]))
+	if _, first := utf8.DecodeRuneInString(s); n > first && s[0] != ansi.ESC {
+		if runes := runesCells(s[:n]); runes > clusterMost || !clustersWhole.Load() {
+			w = max(w, runes)
+		}
 	}
 	return w, n, next
+}
+
+// runesCells is how many cells the runes of cluster s take, each drawn alone.
+func runesCells(s string) int {
+	total := ansi.StringWidthWc(s)
+	if !ambiguousTwo() {
+		return total
+	}
+	each := 0
+	for _, r := range s {
+		each += runeCells(r)
+	}
+	return max(total, each)
+}
+
+// runeCells is how many cells r takes, drawn alone.
+func runeCells(r rune) int {
+	if ambiguousTwo() && runewidth.IsAmbiguousWidth(r) && ansi.StringWidthWc(string(r)) == 1 {
+		return 2
+	}
+	return ansi.StringWidthWc(string(r))
 }
 
 // fitWidest is s, as drawn in w cells (fitStyled), in no more than them however the terminal
@@ -415,7 +443,7 @@ func hasKeycap(s string) bool {
 // hardwrapWidest is lines each broken to w cells however the terminal counts (nextWidest):
 // the spaces at the end of one are left out first.
 func hardwrapWidest(lines []string, w int) []string {
-	if w < 1 || clustersWhole.Load() || !slices.ContainsFunc(lines, func(l string) bool { return widestCells(l) > w }) {
+	if w < 1 || !slices.ContainsFunc(lines, func(l string) bool { return widestCells(l) > w }) {
 		return lines
 	}
 	var out []string
@@ -431,6 +459,9 @@ func hardwrapWidest(lines []string, w int) []string {
 
 // widestCells is cellWidth with nextWidest's count.
 func widestCells(s string) int {
+	if plainASCII(s) {
+		return ansi.StringWidth(s)
+	}
 	total := 0
 	var state byte
 	for len(s) > 0 {
@@ -440,7 +471,8 @@ func widestCells(s string) int {
 	return total
 }
 
-// hardwrapBy is hardwrapCells with the count of next.
+// hardwrapBy is hardwrapCells with the count of next. A cluster wider than a line is broken
+// between its runes, one that fits never is.
 func hardwrapBy(s string, w int, preserveSpace bool, next func(string, byte) (int, int, byte)) string {
 	if w < 1 {
 		return s
@@ -456,6 +488,19 @@ func hardwrapBy(s string, w int, preserveSpace bool, next func(string, byte) (in
 		if seq == "\n" {
 			b.WriteByte('\n')
 			cur, forced = 0, false
+			continue
+		}
+		if _, first := utf8.DecodeRuneInString(seq); cw > w && n > first {
+			for _, r := range seq {
+				rw := runeCells(r)
+				if rw > 0 && cur > 0 && cur+rw > w {
+					b.WriteByte('\n')
+					cur = 0
+				}
+				b.WriteRune(r)
+				cur += rw
+			}
+			forced = false
 			continue
 		}
 		if cw > 0 && cur > 0 && cur+cw > w {
@@ -477,7 +522,45 @@ func hardwrapBy(s string, w int, preserveSpace bool, next func(string, byte) (in
 // wrapCells is s broken into lines of at most w cells, at the spaces where it can and
 // anywhere in a word that is longer than a line (ansi.Wrap, then hardwrapCells).
 func wrapCells(s string, w int) string {
-	return hardwrapCells(ansi.Wrap(s, w, ""), w, true)
+	wrapped := ansi.Wrap(s, w, "")
+	if strings.Contains(wrapped, "\n\ufe0f") || strings.Contains(wrapped, "\n\u20e3") {
+		// (It counts a keycap, 1️⃣, by its letter and the rest apart, and broke it there.)
+		wrapped = wrapKeycaps(s, w)
+	}
+	return hardwrapCells(wrapped, w, true)
+}
+
+// wrapKeycaps is ansi.Wrap of s with each letter of ASCII that what follows it makes wide
+// (1️⃣) as one letter of its width.
+func wrapKeycaps(s string, w int) string {
+	stand := '一' // (a wide letter that is not in s)
+	for strings.ContainsRune(s, stand) {
+		stand++
+	}
+	var b strings.Builder
+	var caps []string
+	for i := 0; i < len(s); {
+		if s[i] < utf8.RuneSelf && i+1 < len(s) && s[i+1] >= utf8.RuneSelf {
+			if seq, cw, n, _ := nextCell(s[i:], 0); cw > 1 {
+				caps = append(caps, seq)
+				b.WriteRune(stand)
+				i += n
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	var out strings.Builder
+	for _, r := range ansi.Wrap(b.String(), w, "") {
+		if r == stand && len(caps) > 0 {
+			out.WriteString(caps[0])
+			caps = caps[1:]
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
 }
 
 // fitLines is lines drawn by another (the Markdown, glamour, counting one cell for each

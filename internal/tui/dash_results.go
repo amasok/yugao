@@ -397,14 +397,14 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		return nil
 	}
 	// (a rewrite of the title and body never from here: the row has its note alone)
-	if _, whole := c.peek.whole[propKey(p)]; s == "a" && (p.Rewrite != nil || !whole && !c.dashResultWhole(it)) {
+	if s == "a" && (p.Rewrite != nil || !c.peekWhole(p) && !c.dashResultWhole(it)) {
 		return c.dashOpenProposal(r, p)
 	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
 }
 
 // dashResultWhole reports whether result it's row shows all that the agent wrote: a text of
-// one line, not cut.
+// one line, not cut, and all of the row on the screen.
 func (c *CrossModel) dashResultWhole(it *readmodel.DashResultItem) bool {
 	body := oneLine(it.Body)
 	if body == "" || body != strings.TrimSpace(it.Body.String()) {
@@ -412,7 +412,7 @@ func (c *CrossModel) dashResultWhole(it *readmodel.DashResultItem) bool {
 	}
 	lines := c.dashResultLines(it, panelInner(max(c.width, 20)-c.dashPreviewW()))
 	l, ok := strings.CutSuffix(strings.TrimRight(lines[len(lines)-1], " "), tDashResWaiting.In(c.lang))
-	return ok && strings.HasSuffix(strings.TrimRight(l, " "), " "+body)
+	return ok && strings.HasSuffix(strings.TrimRight(l, " "), " "+body) && c.inSight(lines)
 }
 
 // dashFixKey is a (accept: a mark, pushed from the confirmation to send), x (throw the

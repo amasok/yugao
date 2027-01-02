@@ -190,10 +190,17 @@ type agentTab struct {
 }
 
 // flowDrawn is what flowLines drew: its lines, and for each proposal waiting shown whole
-// (by propKey) the line after its last one.
+// (by propKey) where it is.
 type flowDrawn struct {
 	lines int
-	whole map[string]int
+	whole map[string]flowWhole
+}
+
+// flowWhole is a proposal shown whole in a flow: the line after its last one, and the lines
+// of its text as they were made (inSight).
+type flowWhole struct {
+	end  int
+	rows []string
 }
 
 // readFirst is a on proposal p of the row picked: not shown whole (cut, or not all of it on
@@ -201,7 +208,11 @@ type flowDrawn struct {
 // returned: a never accepts a text not shown.
 func (t *agentTab) readFirst(m *Model, p readmodel.DraftItem) bool {
 	key := propKey(p)
-	if _, ok := t.flow.whole[key]; ok || p.Proposal != "waiting" || m.propOpen[key] || m.staleProposal(p) {
+	if p.Proposal != "waiting" || m.propOpen[key] || m.staleProposal(p) {
+		return false
+	}
+	screen := m.render() // (which notes what the flow shows)
+	if f, ok := t.flow.whole[key]; ok && inSight(screen, m.width, m.height, f.rows) {
 		return false
 	}
 	m.openProp(p)
@@ -289,8 +300,14 @@ func (t *agentTab) listAndFlow(m *Model, w, room int) []string {
 		return []string{" " + tConvLoading.In(m.lang)}
 	}
 	if w < navWide {
-		list := t.threadListLines(m, es, at, w-1, max(room/3, 4))
-		t.convRoom = max(room-len(list)-1, 3)
+		if room < 6 {
+			// Too low for both: the flow alone, whose heading says which thread it is.
+			t.convRoom = room
+			return t.flowLines(m, es[at], w-1, room)
+		}
+		// (The list leaves the flow its heading and a line, and one to the rule between.)
+		list := t.threadListLines(m, es, at, w-1, min(max(room/3, 4), room-3))
+		t.convRoom = max(room-len(list)-1, 2)
 		flow := t.flowLines(m, es[at], w-1, t.convRoom)
 		return append(append(list, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), flow...)
 	}

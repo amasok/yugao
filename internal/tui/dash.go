@@ -843,7 +843,7 @@ func (c *CrossModel) renderDash() string {
 		if len(rows) > 0 {
 			prev = c.dashPreview(rows[cur], panelInner(pw), now)
 			// What the panel (its frame 2 lines) has no room for is not shown.
-			maps.DeleteFunc(c.peek.whole, func(_ string, end int) bool { return end > h-2 })
+			maps.DeleteFunc(c.peek.whole, func(_ string, p flowWhole) bool { return p.end > h-2 })
 		}
 		body = append([]string{sections}, besides(body[1:], panelW, panel(tDashPreview.In(c.lang), prev, pw, h, false))...)
 	}

@@ -17,15 +17,18 @@ var (
 		"the start of a long proposal: read it all, then a again to accept")
 )
 
-// lineSpan is lines from..end-1 of a side.
-type lineSpan struct{ from, end int }
+// lineSpan is lines from..end-1 of a side, and the lines themselves as they were made.
+type lineSpan struct {
+	from, end int
+	rows      []string
+}
 
-// placeProp notes where the proposal of kind is on its side.
-func (rv *responseView) placeProp(kind string, from, end int) {
+// placeProp notes where the proposal of kind is on its side: its lines rows end before end.
+func (rv *responseView) placeProp(kind string, end int, rows []string) {
 	if rv.propAt == nil {
 		rv.propAt = map[string]lineSpan{}
 	}
-	rv.propAt[kind] = lineSpan{from: from, end: end}
+	rv.propAt[kind] = lineSpan{from: end - len(rows), end: end, rows: rows}
 }
 
 // readFirst is a on proposal p of th: with a part of it off the screen and not shown by an
@@ -51,7 +54,7 @@ func (rv *responseView) readFirst(m *Model, th readmodel.Thread, p readmodel.Dra
 		return rv.propAt[kind], room
 	}
 	s, room := at()
-	if s.from >= *off && s.end <= *off+room {
+	if s.from >= *off && s.end <= *off+room && m.inSight(s.rows) {
 		return false
 	}
 	endSeen := s.end > *off && s.end <= *off+room

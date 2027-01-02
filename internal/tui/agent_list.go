@@ -584,7 +584,18 @@ func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string)
 	l := m.lang
 	back := &t.back
 	t.flow = flowDrawn{}
-	defer func() { t.flow.lines = len(out) }()
+	defer func() {
+		// In too few lines for its heading too, the flow goes without it: what it is scrolled
+		// to is in sight.
+		if over := min(len(out)-room, 1); over > 0 {
+			out = out[over:]
+			for k, p := range t.flow.whole {
+				p.end -= over
+				t.flow.whole[k] = p
+			}
+		}
+		t.flow.lines = len(out)
+	}()
 	sep := tSep.In(l)
 	switch {
 	case e.stage == stageWhole:
@@ -672,9 +683,13 @@ func (t *agentTab) scrollFlow(body []string, room, head int, props []flowProp) [
 	for _, p := range props {
 		if !p.cut && p.from >= top && p.to <= top+len(out) {
 			if t.flow.whole == nil {
-				t.flow.whole = map[string]int{}
+				t.flow.whole = map[string]flowWhole{}
 			}
-			t.flow.whole[p.key] = head + p.to - top
+			rows := body[p.from:p.to]
+			if p.block != "" {
+				rows = rows[1:] // (a frame's heading is no part of the text)
+			}
+			t.flow.whole[p.key] = flowWhole{end: head + p.to - top, rows: rows}
 		}
 	}
 	return out
