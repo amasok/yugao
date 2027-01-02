@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,6 +57,24 @@ func TestClustersReadFirstElsewhere(t *testing.T) {
 			}
 			m.width, m.height = w, 60
 			m.top().(*tabsView).agent.sel = "th_plan"
+			return screen{m, func() bool { typ(m, "a"); return wr.got() != "" }}
+		},
+		// (A proposal of no thread read: its text has no frame.)
+		"agent, no thread": func(t *testing.T, w int, body, _ string) screen {
+			m, wr := agentTabModel(t)
+			for i := range m.conv.drafts {
+				if p := &m.conv.drafts[i]; p.Proposal == "waiting" {
+					p.Body = termsafe.TextOf(body)
+				}
+			}
+			m.width, m.height = w, 60
+			tab := m.top().(*tabsView).agent
+			es, _ := tab.current(m)
+			i := slices.IndexFunc(es, func(e agentEntry) bool { return e.th == nil && e.prop != nil })
+			if i < 0 {
+				t.Fatal("no proposal without a thread")
+			}
+			tab.sel = es[i].id
 			return screen{m, func() bool { typ(m, "a"); return wr.got() != "" }}
 		},
 	}

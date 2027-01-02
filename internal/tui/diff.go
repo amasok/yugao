@@ -1064,10 +1064,10 @@ func (d *diffView) rowsIn(m *Model, room int) int {
 
 func (d *diffView) key(m *Model, s string) tea.Cmd {
 	d.settle() // (moved by what is no key of the diff's, a search's enter, and not drawn since)
-	cursor, anchor := d.cursor, d.anchor
+	views := len(m.stack)
 	defer func() {
 		d.settle()
-		if d.cursor != cursor || d.anchor != anchor {
+		if len(m.stack) == views && m.input == nil { // (still on the diff)
 			d.tellRange(m)
 		}
 	}()

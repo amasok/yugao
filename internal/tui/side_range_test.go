@@ -213,6 +213,36 @@ func TestSideRangePaging(t *testing.T) {
 	}
 }
 
+// At the end of a hunk that ends with lines of the other side, the range stops at the last of
+// its own, and what is picked is still told when a key moves nothing.
+func TestSideRangeStopsOnItsSide(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		patch, kind string
+		side        int
+		want, said  string
+	}{
+		{"@@ -1,3 +1,4 @@\n a\n-b\n c\n+d\n+e\n@@ -10,2 +11,2 @@\n x\n-y\n+z", "context", sideLeft, "LEFT 1-3", "1〜3 行目 (前) を選んでいます"},
+		{"@@ -1,4 +1,3 @@\n a\n+b\n c\n-d\n-e\n@@ -10,2 +9,2 @@\n x\n-y\n+z", "context", sideRight, "RIGHT 1-3", "1〜3 行目 (後) を選んでいます"},
+	} {
+		m := diffModel([]readmodel.DiffFile{patchFile(t, "a.go", tc.patch)})
+		m.width, m.sideBy = 120, true
+		m.dview.build(m)
+		onDiffLine(t, m, tc.kind, 1)
+		m.dview.side = tc.side
+		for _, keys := range [][]string{{"V", "G"}, {"j"}, {"ctrl+d"}} {
+			press(m, keys...)
+			_, side, start, line, bad := m.lineTarget()
+			if got := fmt.Sprintf("%s %d-%d", side, start, line); bad != "" || got != tc.want || m.dview.side != tc.side {
+				t.Errorf("side %d, %v: %s %q on side %d, want %s", tc.side, keys, got, bad, m.dview.side, tc.want)
+			}
+			if m.status != tc.said {
+				t.Errorf("side %d, %v: %q, want %q", tc.side, keys, m.status, tc.said)
+			}
+		}
+	}
+}
+
 // The ground of the range is on its side alone: a line on both sides has it on one.
 func TestSideRangeGround(t *testing.T) {
 	t.Parallel()
