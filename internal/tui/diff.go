@@ -156,7 +156,7 @@ func (m *Model) cardsKey() string {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.built, d.cards, d.mdJobs, d.sides, d.lineFolds = nil, "", false, nil, nil, nil
+		d.rows, d.built, d.cards, d.mdJobs, d.sides, d.lineFolds, d.wasFolds = nil, "", false, nil, nil, nil, nil
 		return
 	}
 	defer d.settle()
@@ -197,7 +197,7 @@ func (d *diffState) build(m *Model) {
 	}
 	sameDiff := d.rowsDiff == sd
 	wasSides, high := d.sides != nil, d.cursor-d.off
-	d.rows, d.sides, d.lineFolds = nil, nil, nil // (the rows before are not read while the new ones are made)
+	d.rows, d.sides, d.lineFolds, d.wasFolds = nil, nil, nil, nil // (the rows before are not read while the new ones are made)
 	k := newRowMaker(d, m, f, w)
 	if col > 0 {
 		k.inSides(col)
@@ -205,7 +205,8 @@ func (d *diffState) build(m *Model) {
 	d.rows = k.rows()
 	if d.sideCol, d.sideRoom = col, room; col > 0 {
 		d.lineFolds = foldRows(m.ctx, d.rows, col, sideMost(room))
-		d.sides = putSides(d.rows, d.lineFolds)
+		d.wasFolds = foldWas(m.ctx, d.rows, col, sideMost(room))
+		d.sides = d.putSides()
 	}
 	turned := wasSides != (d.sides != nil) // from one column to side by side, or back
 	d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
@@ -806,13 +807,13 @@ func (d *diffView) drawRow(m *Model, g diffDrawing, i int, half sideOn, w int) s
 
 // drawCell is drawRow of the cell part of row i on the side half.
 func (d *diffView) drawCell(m *Model, g diffDrawing, i, part int, half sideOn, w int) string {
-	r := d.searchRow(m, i)
+	r := d.searchRowOn(m, i, half)
 	sel := d.anchor >= 0 && i >= g.lo && i <= g.hi && (half == onBoth || half.has(d.side)) // (on the side picked on)
 	// With the keys on the file tree, its cursor is the one shown (#205).
 	cursor := i == d.cursor && !d.treeFocus
 	if half != onBoth {
 		r = r.onSide(half)
-		if f := d.lineFolds[i]; f != nil {
+		if f := d.foldOn(i, half); f != nil {
 			r = r.foldedAt(f, part)
 		}
 		cursor = cursor && half.has(d.side)
@@ -1112,8 +1113,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	case "w": // the changes of spaces hidden or not (diff_space.go)
 		return m.toggleSpaces()
 	case "|": // one column or side by side (side_view.go)
-		d.toggleSides(m)
-		return nil
+		return d.toggleSides(m)
 	case "@": // the agent asked about the thread or the line at the cursor (ask_question.go)
 		return m.openAskOn("", m.spotInDiff())
 	case "]v", "[v":
@@ -1285,7 +1285,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		// To the file tree left of the diff (#205); with none beside it, f's list.
 		if !d.focusTree(len(sd.Files)) {
-			if m.sideBy && m.diffAreaW() >= sideLeastW {
+			if m.sideChosen() && m.diffAreaW() >= sideLeastW {
 				m.setStatus(tSideTree.In(m.lang))
 				return nil
 			}
@@ -1307,7 +1307,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 	case "t":
 		// The file tree (diff_tree.go): always from a width of 100, shown or hidden under it.
-		if w := m.diffAreaW(); m.sideBy && w >= sideLeastW {
+		if w := m.diffAreaW(); m.sideChosen() && w >= sideLeastW {
 			if w >= sideTreeW {
 				m.setStatus(tSideTreeOn.In(m.lang))
 				return nil

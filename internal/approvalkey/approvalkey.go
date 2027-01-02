@@ -13,7 +13,7 @@
 //     owner, and since when [agent] auto_request is on; chrome-writes.json:
 //     the writes of Chrome's host, counted across its processes (ChromeWrites);
 //     agent-seen.json and agent-watch.json: when an agent was seen, and who waits;
-//     tui-layout.json: the widths of the TUI's overview (TUILayout).
+//     tui-layout.json: how the TUI's overview and diff are laid out (TUILayout).
 package approvalkey
 
 import (

@@ -214,7 +214,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// trees open in this and the other TUIs.
 	desk := newTreeDesk(e)
 	theme.desk = desk
-	// How wide the overview's left is: one for every screen, read now.
+	// How the overview and the diff are laid out: one for every screen, read now.
 	theme.layout = wire.TUILayout(wire.WithEnv(e))
 	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
 		wire.WithArtifacts(cfg.GitHub.ReadsArtifacts()), wire.WithFollowBranch(cfg.GitHub.FollowsBranch()),

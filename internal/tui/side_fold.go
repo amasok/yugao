@@ -168,18 +168,47 @@ func (r row) foldWidth(col int) int {
 func foldRows(ctx context.Context, rows []row, col, most int) map[int]*lineFold {
 	out := map[int]*lineFold{}
 	for i, r := range rows {
-		w := r.foldWidth(col)
-		if w == 0 {
-			continue
-		}
-		if f := foldLine(ctx, string(r.line.Text), w, most); f != nil {
-			if r.kind == rowLine && r.markCells(max(r.numW, 4), col) > 0 {
-				f.gap = cellWidth(r.mark)
-			}
+		if f := r.fold(ctx, col, most); f != nil {
 			out[i] = f
 		}
 	}
 	return out
+}
+
+// foldWas is foldRows of the pairs shown as one, as the side before shows them: their text
+// may take more cells there, or fewer, than on the side after.
+func foldWas(ctx context.Context, rows []row, col, most int) map[int]*lineFold {
+	out := map[int]*lineFold{}
+	for i, r := range rows {
+		if r.was == nil {
+			continue
+		}
+		if f := r.before().fold(ctx, col, most); f != nil {
+			out[i] = f
+		}
+	}
+	return out
+}
+
+// fold is r on a side col cells wide, most cells at most (nil: it takes one as it is).
+func (r row) fold(ctx context.Context, col, most int) *lineFold {
+	w := r.foldWidth(col)
+	if w == 0 {
+		return nil
+	}
+	f := foldLine(ctx, string(r.line.Text), w, most)
+	if f != nil && r.kind == rowLine && r.markCells(max(r.numW, 4), col) > 0 {
+		f.gap = cellWidth(r.mark)
+	}
+	return f
+}
+
+// foldOn is the fold of row i on the side half (nil: none).
+func (d *rowList) foldOn(i int, half sideOn) *lineFold {
+	if half == onLeft && d.rows[i].was != nil {
+		return d.wasFolds[i]
+	}
+	return d.lineFolds[i]
 }
 
 // foldedAt is r, drawn on a side, as its cell n of the fold f: the text of that part alone, and

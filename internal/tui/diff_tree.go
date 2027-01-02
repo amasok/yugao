@@ -281,7 +281,7 @@ func anyFix(fcs []readmodel.FixCommit) bool {
 // width of 100, under it when t showed it. With side by side chosen the two sides come first:
 // from the width they need, it is there only with room for them too, whatever the file.
 func (m *Model) treeShown(w int) bool {
-	if m.sideBy && w >= sideLeastW {
+	if m.sideChosen() && w >= sideLeastW {
 		return w >= sideTreeW
 	}
 	return w >= navWide || m.dview.tree
@@ -758,7 +758,7 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 	case "w":
 		return m.toggleSpaces(), true
 	case "|":
-		d.toggleSides(m)
+		return d.toggleSides(m), true
 	case "@":
 		return m.openAskOn("", askSpot{}), true // (on a file, no line: the whole change)
 	case "]v", "[v":

@@ -186,15 +186,15 @@ func TestTUILayoutRefuses(t *testing.T) {
 			p, untouched := tc.make(t)
 			before, _ := os.Lstat(p)
 			l := &TUILayout{path: p, uid: os.Getuid() + tc.uid}
-			read := make(chan int, 1)
-			go func() { read <- l.read() }()
+			read := make(chan tuiLayout, 1)
+			go func() { got, _ := l.read(); read <- got }()
 			select {
-			case l.left = <-read:
+			case l.now = <-read:
 			case <-time.After(10 * time.Second):
 				t.Fatal("the read hangs")
 			}
-			if l.left != 40 {
-				t.Fatalf("used: %d", l.left)
+			if l.OverviewLeft() != 40 {
+				t.Fatalf("used: %d", l.OverviewLeft())
 			}
 			l.SetOverviewLeft(55)
 			err := l.Save()

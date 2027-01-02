@@ -77,9 +77,9 @@
 
 触るファイル: `internal/approvalkey/tuilayout.go`・`internal/tui/ports.go`・`overview_split.go`・`diff.go` (`|`)・`diff_space.go`・`diff_search.go`・`side_view.go`・文書
 
-- [ ] 6.1 `tuilayout.go`: `tuiLayoutDoc` に `diff_side`、`DiffSide()`・`SetDiffSide(bool)`。項目ごとの「変えた」の印、`write` の前の読み直し、`read` の項目ごとの確かめ。`ports.go` の `Layout` と `overview_split.go` の `memoryLayout` にも。`|` で `Save` (残せないときの知らせは `layoutMsg`)
-- [ ] 6.2 `diff_space.go`: `shownLine.del` を `row` まで持ち回り、前の列に前の文・その色・`was` の一致を出す (`diff_search.go` の `searchRow`。`was` の一致は前の側だけに付ける)。6 までの間は、前にも後の文を出す
-- [ ] 6.3 テスト: 2 つの TUI が別々の項目を書いても両方残る、幅の値がおかしくても左右の選びが残る、古い形のファイル、残せない置き場。`w` で隠した行の前と後の文、左右で段の数が違うとき
+- [x] 6.1 `tuilayout.go`: `tuiLayoutDoc` に `diff_side`、`DiffSide()`・`SetDiffSide(bool)`。項目ごとの「変えた」の印、`write` の前の読み直し、`read` の項目ごとの確かめ。`ports.go` の `Layout` と `overview_split.go` の `memoryLayout` にも。`|` で `Save` (残せないときの知らせは `layoutMsg`)
+- [x] 6.2 `diff_space.go`: `shownLine.del` を `row` まで持ち回り、前の列に前の文・その色・`was` の一致を出す (`diff_search.go` の `searchRow`。`was` の一致は前の側だけに付ける)。6 までの間は、前にも後の文を出す
+- [x] 6.3 テスト: 2 つの TUI が別々の項目を書いても両方残る、幅の値がおかしくても左右の選びが残る、古い形のファイル、残せない置き場。`w` で隠した行の前と後の文、左右で段の数が違うとき
 - [ ] 6.4 文書: 残ることを `docs/tui.md` と英語版に。archive し、`review-tui` の Purpose の「unified の差分」を直す
 
 終わり: 左右を選んで TUI を閉じ、開き直すと左右で始まる。

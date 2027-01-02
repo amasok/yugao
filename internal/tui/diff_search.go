@@ -60,19 +60,25 @@ type diffSearch struct {
 	hits   []searchHit
 	more   bool
 	at     int
+	// before are all the matches in the removed line of a pair, by the number in hits of the
+	// first one on the line shown: the side before marks them (searchRowOn). Match n of the
+	// line, in either text, is the same one: n and N go to it once.
+	before map[int][]searchHit
 }
 
 // findHits is where term is in the lines of d. With no capital in term, capitals and small
 // letters are the same.
 func findHits(d *readmodel.Diff, term string) (hits []searchHit, more bool) {
-	return findShown(d, nil, term)
+	hits, _, more = findShown(d, nil, term)
+	return hits, more
 }
 
 // findShown is findHits with the pairs of sp (nil: none) shown as one line each: the matches
-// of its added line, then those of the removed one past their number.
-func findShown(d *readmodel.Diff, sp *readmodel.DiffSpaces, term string) (hits []searchHit, more bool) {
+// of its added line, then those of the removed one past their number. before are all those of
+// the removed one (diffSearch.before).
+func findShown(d *readmodel.Diff, sp *readmodel.DiffSpaces, term string) (hits []searchHit, before map[int][]searchHit, more bool) {
 	if term == "" {
-		return nil, false
+		return nil, nil, false
 	}
 	fold := strings.IndexFunc(term, unicode.IsUpper) < 0
 	if fold {
@@ -84,23 +90,31 @@ func findShown(d *readmodel.Diff, sp *readmodel.DiffSpaces, term string) (hits [
 		}
 		for hi, h := range d.Files[fi].Hunks {
 			for li, l := range shownLines(h, hunkSpaces(sp, fi, hi)) {
+				first := len(hits)
 				found := findIn(string(l.Text), term, fold, hitMax+1-len(hits))
 				for _, at := range found {
 					hits = append(hits, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1], src: l.at})
 				}
 				if l.del >= 0 && len(hits) <= hitMax {
-					old := findIn(string(h.Lines[l.del].Text), term, fold, len(found)+hitMax+1-len(hits))
-					for _, at := range old[min(len(found), len(old)):] {
-						hits = append(hits, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1], src: l.at, was: true})
+					old := make([]searchHit, 0, len(found))
+					for _, at := range findIn(string(h.Lines[l.del].Text), term, fold, len(found)+hitMax+1-len(hits)) {
+						old = append(old, searchHit{file: fi, hunk: hi, line: li, from: at[0], to: at[1], src: l.at, was: true})
 					}
+					if len(old) > 0 {
+						if before == nil {
+							before = map[int][]searchHit{}
+						}
+						before[first] = old
+					}
+					hits = append(hits, old[min(len(found), len(old)):]...)
 				}
 				if len(hits) > hitMax {
-					return hits[:hitMax], true
+					return hits[:hitMax], before, true
 				}
 			}
 		}
 	}
-	return hits, false
+	return hits, before, false
 }
 
 // findIn is the bytes of s where term is, most of them at most. With fold, term is in small
@@ -155,7 +169,7 @@ func (d *diffView) hits(m *Model) []searchHit {
 	if had {
 		was = s.hits[s.at]
 	}
-	s.hits, s.more = findShown(sd, sp, s.term)
+	s.hits, s.before, s.more = findShown(sd, sp, s.term)
 	s.diff, s.spaces, s.at = sd, sp, -1
 	if had {
 		path, line := old.Files[was.file].Path, hitLine(old, was)
@@ -273,20 +287,34 @@ func (d *diffView) toHit(m *Model, i int) {
 }
 
 // searchRow is row i as it is drawn, with the matches on its line.
-func (d *diffView) searchRow(m *Model, i int) row {
+func (d *diffView) searchRow(m *Model, i int) row { return d.searchRowOn(m, i, onBoth) }
+
+// searchRowOn is searchRow on the side half: of a pair shown as one, the side before has the
+// removed line, with the matches in it.
+func (d *diffView) searchRowOn(m *Model, i int, half sideOn) row {
 	r := d.drawnRow(m, i)
 	if r.kind != rowLine {
 		return r
 	}
+	old := half == onLeft && r.was != nil
+	if old {
+		r = r.before()
+	}
 	r = m.wordRowOf(m.codeRowOf(r))
 	hits := d.hits(m)
 	lo, hi := hitsOn(hits, d.lineAt(i))
+	if lo == hi {
+		return r
+	}
+	r.foundAt = d.search.at - lo
+	if old {
+		r.found = d.search.before[lo]
+		return r
+	}
 	for lo < hi && hits[hi-1].was {
 		hi-- // (in the removed line of the pair, which is not on the screen)
 	}
-	if lo < hi {
-		r.found, r.foundAt = hits[lo:hi], d.search.at-lo
-	}
+	r.found = hits[lo:hi]
 	return r
 }
 

@@ -223,7 +223,7 @@ agent が会話を見張っていないと、答えは来ません。パネル�
 | 横断の画面の登録 | `$XDG_CONFIG_HOME/yugao/folders.toml` | フォルダと、直下のリポジトリの名前と `owner/name` |
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR とのつながりの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |
-| 概要の左右の幅 | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | TUI の概要の左の割合 (20〜80) 1 つだけ。消すと元の 40% に戻る |
+| 概要の左右の幅と、差分の並べ方 | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | TUI の概要の左の割合 (20〜80) と、差分を左右に並べるか (`\|`) の 2 つだけ。消すと元の 40% と 1 列に戻る |
 | Chrome の拡張 | `$XDG_DATA_HOME/yugao/chrome/` (ふつうは `~/.local/share/yugao/chrome/`) と、Chrome の設定の `NativeMessagingHosts/io.github.amasok.yugao.json` | `yugao chrome install` が置くもの。会話は入らない。`yugao chrome uninstall` で消す |
 | Chrome からの書き込みの数 | `$XDG_STATE_HOME/yugao/chrome-writes.json` (0600) | 1 分 10 回・1 時間 120 回を数える |
 

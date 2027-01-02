@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -51,7 +53,17 @@ var (
 	tSideAdded  = i18n.New("追加だけ", "added only")
 	tSideGone   = i18n.New("削除だけ", "deleted only")
 	tKeySides   = i18n.New("h/l 前・後", "h/l before/after")
+	tSideUnkept = i18n.New("差分の並べ方を残せません (この TUI の中では効きます): %w", "side by side or one column cannot be kept (it holds in this TUI): %w")
 )
+
+// sideChosen reports whether the diff is to be side by side where it can be: one choice for
+// every change and every screen of the TUI.
+func (m *Model) sideChosen() bool {
+	if m.opt.Layout != nil {
+		return m.opt.Layout.DiffSide()
+	}
+	return m.sideBy
+}
 
 // diffAreaW is the width the diff is drawn in, its file tree in it: the screen's without the
 // conversation's pane.
@@ -111,7 +123,7 @@ func (d *diffState) foldsLarge(m *Model, f *readmodel.DiffFile) bool {
 
 // sideCols is how wide each side is when f is shown side by side (0: in one column).
 func (d *diffState) sideCols(m *Model, f *readmodel.DiffFile) int {
-	if !m.sideBy || m.input != nil || m.diffAreaW() < sideLeastW {
+	if !m.sideChosen() || m.input != nil || m.diffAreaW() < sideLeastW {
 		return 0
 	}
 	if before, after, _ := fileSides(f); !before || !after || d.foldsLarge(m, f) {
@@ -125,7 +137,7 @@ func (d *diffState) sideCols(m *Model, f *readmodel.DiffFile) int {
 func (m *Model) sideNote(f *readmodel.DiffFile) string {
 	before, after, lines := fileSides(f)
 	switch {
-	case !m.sideBy || !lines || m.dview.foldsLarge(m, f):
+	case !m.sideChosen() || !lines || m.dview.foldsLarge(m, f):
 		return ""
 	case !before:
 		return tSideAdded.In(m.lang)
@@ -167,15 +179,18 @@ func (r row) sideRow() sideRow {
 	return sideRow{}
 }
 
-// putSides puts rows side by side, those of folds as tall as they are folded, each proposal
-// that waits with a number of its own.
-func putSides(rows []row, folds map[int]*lineFold) *sides {
+// putSides puts the rows side by side, those folded as tall as they are on each side, each
+// proposal that waits with a number of its own.
+func (d *rowList) putSides() *sides {
+	rows := d.rows
 	out := make([]sideRow, len(rows))
 	prop := 0
 	for i, r := range rows {
 		out[i] = r.sideRow()
-		if f := folds[i]; f != nil {
-			out[i].tall = [2]int{len(f.parts), len(f.parts)}
+		for side, half := range [2]sideOn{onLeft, onRight} {
+			if f := d.foldOn(i, half); f != nil {
+				out[i].tall[side] = len(f.parts)
+			}
 		}
 		if !r.prop {
 			continue
@@ -353,6 +368,15 @@ func (s *sides) walk(cursor, side, n int) int {
 	return cells[to].row
 }
 
+// before is r, a pair shown as one (isPair), with the text of its removed line: the kind, the
+// numbers and so what a comment on it goes to are the same.
+func (r row) before() row {
+	if r.was != nil {
+		r.line.Text, r.codeAt = r.was.Text, r.wasAt
+	}
+	return r
+}
+
 // onSide is r as side half draws it: a row on both sides keeps what is of one of them there.
 func (r row) onSide(half sideOn) row {
 	side := sideLeft
@@ -457,18 +481,24 @@ func gutterText(cells [sideGutter]gutterCell) string {
 }
 
 // toggleSides is |: one column, or side by side. The cursor stays on its row, and going back
-// to one column as high on the screen.
-func (d *diffView) toggleSides(m *Model) {
+// to one column as high on the screen. What was chosen is kept for the next start.
+func (d *diffView) toggleSides(m *Model) tea.Cmd {
 	if d.anchor >= 0 {
 		m.setStatus(tSideRange.In(m.lang))
-		return
+		return nil
 	}
 	if d.sides != nil {
 		if side, cell, ok := d.sides.place(d.cursor, d.side); ok {
 			d.off = d.cursor - (cell - d.shownFrom(d.shownRows(m))[side])
 		}
 	}
-	m.sideBy = !m.sideBy
+	on := !m.sideChosen()
+	m.sideBy = on
+	var keep tea.Cmd
+	if layout := m.opt.Layout; layout != nil {
+		layout.SetDiffSide(on)
+		keep = keepLayout(layout, tSideUnkept)
+	}
 	d.noteTree(m.treeWidth(m.diffAreaW()))
 	d.build(m)
 	f, said := m.diffFile(), tSideEmpty.In(m.lang)
@@ -484,10 +514,11 @@ func (d *diffView) toggleSides(m *Model) {
 			said = tSideNarrow.F(m.lang, m.sideMissing())
 		}
 	}
-	if !m.sideBy {
+	if !on {
 		said = tSideOff.In(m.lang)
 	}
 	m.setStatus(said)
+	return keep
 }
 
 // crossing is the cursor gone over from a side to the other with h or l: the key back at once
