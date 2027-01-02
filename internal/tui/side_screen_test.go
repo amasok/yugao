@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The diff side by side (openspec/changes/side-diff): the file of the design's comps, and
+// The diff side by side (openspec/changes/archive/2027-01-02-side-diff): the file of the design's comps, and
 // what its tests share.
 
 const sideClientPath = "internal/upload/client.go"

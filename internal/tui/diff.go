@@ -1460,7 +1460,7 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 // pickLines are the lines the diff's cursor picks (c's and A's): the line under the
 // cursor, or the range V started, on rows of lines. A range is in one hunk; it is on the
 // head's side (RIGHT) unless it has removed lines and no added one (design.md 3.4). Side by
-// side, they are the lines of the side the cursor is on (openspec/changes/side-diff design.md
+// side, they are the lines of the side the cursor is on (openspec/changes/archive/2027-01-02-side-diff design.md
 // 4 章): on the one before, a range is on the base's with a removed line in it, or with added
 // lines between its own, which the head's numbers would take in.
 func (m *Model) pickLines() (side string, start, line int) {

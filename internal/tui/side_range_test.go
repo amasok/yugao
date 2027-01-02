@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Ranges side by side and where what is written on them goes (openspec/changes/side-diff
+// Ranges side by side and where what is written on them goes (openspec/changes/archive/2027-01-02-side-diff
 // design.md 4 章): the place is what GitHub is sent.
 
 // rangeOn starts a range on the line of kind numbered n and takes it to row to with j or k,

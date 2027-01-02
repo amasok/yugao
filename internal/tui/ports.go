@@ -120,7 +120,7 @@ type SeenMarker interface {
 
 // Layout is Options.Layout (wire.TUILayout): how wide the left of the overview is
 // (openspec/changes/archive/2026-12-23-overview-split design.md 3 章) and whether the diff is
-// side by side (openspec/changes/side-diff design.md 7 章), one for all the screens of a TUI.
+// side by side (openspec/changes/archive/2027-01-02-side-diff design.md 7 章), one for all the screens of a TUI.
 type Layout interface {
 	OverviewLeft() int       // in percent, from memory
 	SetOverviewLeft(pct int) // in memory, at once: no file is touched

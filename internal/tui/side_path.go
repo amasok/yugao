@@ -1,6 +1,6 @@
 package tui
 
-// The diff side by side (openspec/changes/side-diff design.md 2 and 3 章): which rows of
+// The diff side by side (openspec/changes/archive/2027-01-02-side-diff design.md 2 and 3 章): which rows of
 // the diff are on the left (before) and on the right (after), what is level with what, and
 // which row each side starts at for a cursor. It knows nothing of what a row says: the
 // screen gives it each row's side, kind and height (sideRow).

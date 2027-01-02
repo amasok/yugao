@@ -1,6 +1,6 @@
 package tui
 
-// The diff's screen side by side (|, openspec/changes/side-diff design.md 2, 4 and 6 章): the
+// The diff's screen side by side (|, openspec/changes/archive/2027-01-02-side-diff design.md 2, 4 and 6 章): the
 // same rows and the same cursor as the one column's, each row drawn on the side it is of.
 // side_path.go works out what is level with what, side_gutter.go the lines between the two;
 // here are when they are shown, how the rows are put on them, and the keys.

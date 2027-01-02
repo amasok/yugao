@@ -17,7 +17,7 @@ import (
 // TUILayoutFile is the file, in yugao's state folder, that keeps how the TUI's screens are
 // laid out: how wide the left of its overview is
 // (openspec/changes/archive/2026-12-23-overview-split design.md 3 章), and whether its diff is
-// side by side (openspec/changes/side-diff design.md 7 章), one of each for every repository.
+// side by side (openspec/changes/archive/2027-01-02-side-diff design.md 7 章), one of each for every repository.
 // It has nothing of the approvals: here only for the checks of the state folder's files.
 const TUILayoutFile = "tui-layout.json"
 

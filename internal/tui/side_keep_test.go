@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Side by side kept (openspec/changes/side-diff design.md 7 章), and the lines changed in
+// Side by side kept (openspec/changes/archive/2027-01-02-side-diff design.md 7 章), and the lines changed in
 // spaces only (~) as each side has them (2 and 8 章).
 
 // | is kept by the layout every screen of the TUI shares, from the lines and from the tree,

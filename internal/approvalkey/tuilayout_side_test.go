@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/filelock"
 )
 
-// The items of the layout's file, each on its own (openspec/changes/side-diff design.md 7 章).
+// The items of the layout's file, each on its own (openspec/changes/archive/2027-01-02-side-diff design.md 7 章).
 
 func setSide(t *testing.T, l *TUILayout, on bool) {
 	t.Helper()

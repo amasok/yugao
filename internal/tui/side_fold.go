@@ -1,6 +1,6 @@
 package tui
 
-// The long lines of the diff side by side (openspec/changes/side-diff design-fold.md): a line
+// The long lines of the diff side by side (openspec/changes/archive/2027-01-02-side-diff design-fold.md): a line
 // wider than its side is folded over several cells of it (side_path.go), cut with … past
 // two thirds of the screen. What is counted when the rows are made (lineFold) is what is drawn
 // (foldedAt): both go by the same parts.
