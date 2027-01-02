@@ -13,10 +13,12 @@ feat/x → main  範囲: 全体 (main から)                                   
 │   M a.go                             ││   13   }                                               ▔▔▔     16                                                    │
 │                                      ││   14                                                       ╭   17 + func New(base string, max int) *Client {         │
 │                                      ││   15 - func New(base string) *Client {                 ┬───┤   18 +     h := &http.Client{Timeout: 30 * time.Second} │
-│                                      ││   16 -     return &Client{http: http.DefaultClient, ba…╯   ╰▌  19 +     return &Client{http: h, base: base, max: ma… │
+│                                      ││   16 -     return &Client{http: http.DefaultClient,    │   │▌  19 +     return &Client{http: h, base: base, max: max │
+│                                      ││    » -       base: base}                               ╯   ╰▌   » +       }                                          │
 │                                      ││   17   }                                                       20   }                                                │
 │                                      ││   18                                                           21                                                    │
-│                                      ││   19   func (c *Client) Put(ctx context.Context, name …        22   func (c *Client) Put(ctx context.Context, name … │
+│                                      ││   19   func (c *Client) Put(ctx context.Context, name          22   func (c *Client) Put(ctx context.Context, name   │
+│                                      ││    »     string, r io.Reader) error {                           »     string, r io.Reader) error {                   │
 │                                      ││ @@ -21,7                                                     @@ +24,7                                                │
 │                                      ││   21       if err != nil {                                     24       if err != nil {                              │
 │                                      ││   22           return err                                      25           return err                               │
@@ -28,8 +30,6 @@ feat/x → main  範囲: 全体 (main から)                                   
 │                                      ││ @@ -29,13                                                    @@ +32,23                                               │
 │                                      ││   29       return check(res)                                   32       return check(res)                            │
 │                                      ││   30   }                                                       33   }                                                │
-│                                      ││   31                                                           34                                                    │
-│                                      ││   32 - // legacyPut は古い保存先に送る。               ┬───┬   35 + // retry は 503 のときだけ、間をあけてやり直す。 │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -40,25 +40,25 @@ feat/x → main  範囲: 全体 (main から)                                   
  1 概要   2 コメント 0   3 差分 3   4 openspec   5 agent                                               1-5・gt/gT ・ esc 一覧へ
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ ファイル 3 ・ 残り 3 ───────╮╭─ internal/upload/client.go (1/3) ────────────────────────────────────────────────────────────╮
-│ internal/upload/             ││   26           return err                          30       }                                │
-│▌  M client.go                ││   27       }                                     @@ +32,23                                   │
-│ internal/retry/              ││ @@ -29,13                                          32       return check(res)                │
-│   A retry_test.go            ││   29       return check(res)                       33   }                                    │
-│                              ││   30   }                                           34                                        │
-│   M a.go                     ││   31                                           ╭   35 + // retry は 503 のときだけ、間をあ…  │
-│                              ││   32 - // legacyPut は古い保存先に送る。   ┬───┤▌  36 + func (c *Client) retry(ctx context.… │
-│                              ││   33 - func (c *Client) legacyPut(name str…│   │   37 +     for i := 0; ; i++ {              │
-│                              ││   34 -     res, err := http.Post(c.base+"/…│   │   38 +         res, err := c.http.Do(req)   │
+│ internal/upload/             ││   26           return err                        @@ +32,23                                   │
+│▌  M client.go                ││   27       }                                       32       return check(res)                │
+│ internal/retry/              ││ @@ -29,13                                          33   }                                    │
+│   A retry_test.go            ││   29       return check(res)                       34                                        │
+│                              ││   30   }                                       ╭   35 + // retry は 503 のときだけ、間       │
+│   M a.go                     ││   31                                           │    » +   をあけてやり直す。                 │
+│                              ││   32 - // legacyPut は古い保存先に送る。   ┬───┤▌  36 + func (c *Client) retry(ctx context.  │
+│                              ││   33 - func (c *Client) legacyPut(name     │   │▌   » +   Context, req *http.Request) (*http │
+│                              ││    » -   string, b []byte) error {         │   │▌   » +   .Response, error) {                │
+│                              ││   34 -     res, err := http.Post(c.base+"/"│   │   37 +     for i := 0; ; i++ {              │
+│                              ││    » -       +name, "", bytes.NewReader(b))│   │   38 +         res, err := c.http.Do(req)   │
 │                              ││   35 -     if err != nil {                 │   │   39 +         if err != nil {              │
 │                              ││   36 -         return err                  ╯   │   40 +             return nil, err          │
 │                              ││   37       }                                   │   41 +         }                            │
-│                              ││   38 -     return check(res)               ──╮ │   42 +         if res.StatusCode != 503 ||… │
-│                              ││   39   }                                     │ │   43 +             return res, nil          │
-│                              ││   40                                         │ │   44 +         }                            │
-│                              ││   41   func check(res *http.Response) erro…  │ │   45 +         res.Body.Close()             │
-│                              ││ @@ -45,6                                     │ │   46 +         select {                     │
-│                              ││   45       return nil                        │ │   47 +         case <-ctx.Done():           │
-│                              ││   46   }                                     │ │   48 +             return nil, ctx.Err()    │
+│                              ││   38 -     return check(res)               ──╮ │   42 +         if res.StatusCode != 503 ||  │
+│                              ││   39   }                                     │ │    » +           i == c.max {               │
+│                              ││   40                                         │ │   43 +             return res, nil          │
+│                              ││   41   func check(res *http.Response) error  │ │   44 +         }                            │
+│                              ││    »     {                                   │ │   45 +         res.Body.Close()             │
 ╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -75,19 +75,19 @@ feat/x → main  範囲: 全体 (main から)                                   
 │   29       return check(res)                                   33   }                                                │
 │   30   }                                                       34                                                    │
 │   31                                                       ╭   35 + // retry は 503 のときだけ、間をあけてやり直す。 │
-│   32 - // legacyPut は古い保存先に送る。               ┬───┤▌  36 + func (c *Client) retry(ctx context.Context, req… │
-│   33 - func (c *Client) legacyPut(name string, b []byt…│   │   37 +     for i := 0; ; i++ {                          │
-│   34 -     res, err := http.Post(c.base+"/"+name, "", …│   │   38 +         res, err := c.http.Do(req)               │
-│   35 -     if err != nil {                             │   │   39 +         if err != nil {                          │
-│   36 -         return err                              ╯   │   40 +             return nil, err                      │
-│   37       }                                               │   41 +         }                                        │
-│   38 -     return check(res)                           ──╮ │   42 +         if res.StatusCode != 503 || i == c.max { │
-│   39   }                                                 │ │   43 +             return res, nil                      │
-│   40                                                     │ │   44 +         }                                        │
-│   41   func check(res *http.Response) error {            │ │   45 +         res.Body.Close()                         │
-│ @@ -45,6                                                 │ │   46 +         select {                                 │
-│   45       return nil                                    │ │   47 +         case <-ctx.Done():                       │
-│   46   }                                                 │ │   48 +             return nil, ctx.Err()                │
+│   32 - // legacyPut は古い保存先に送る。               ┬───┤▌  36 + func (c *Client) retry(ctx context.Context, req  │
+│   33 - func (c *Client) legacyPut(name string, b []byte│   │▌   » +   *http.Request) (*http.Response, error) {       │
+│    » -   ) error {                                     │   │   37 +     for i := 0; ; i++ {                          │
+│   34 -     res, err := http.Post(c.base+"/"+name, "",  │   │   38 +         res, err := c.http.Do(req)               │
+│    » -       bytes.NewReader(b))                       │   │   39 +         if err != nil {                          │
+│   35 -     if err != nil {                             │   │   40 +             return nil, err                      │
+│   36 -         return err                              ╯   │   41 +         }                                        │
+│   37       }                                               │   42 +         if res.StatusCode != 503 || i == c.max { │
+│   38 -     return check(res)                           ──╮ │   43 +             return res, nil                      │
+│   39   }                                                 │ │   44 +         }                                        │
+│   40                                                     │ │   45 +         res.Body.Close()                         │
+│   41   func check(res *http.Response) error {            │ │   46 +         select {                                 │
+│ @@ -45,6                                                 │ │   47 +         case <-ctx.Done():                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -156,25 +156,25 @@ feat/x → main  範囲: 全体 (main から)                                   
  1 概要   2 コメント 0   3 差分 3   4 openspec   5 agent                                       1-5・gt/gT ・ esc 一覧へ
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ internal/upload/client.go (1/3) ・ 残り 3 ──────────────────────────────────────────────────────────────────────────╮
-│ @@ -29,13                                                  │   36 + func (c *Client) retry(ctx context.Context, req… │
-│   29       return check(res)                               │   37 +     for i := 0; ; i++ {                          │
-│   30   }                                                   │   38 +         res, err := c.http.Do(req)               │
-│   31                                                       │   39 +         if err != nil {                          │
-│   32 - // legacyPut は古い保存先に送る。               ┬───┤   40 +             return nil, err                      │
-│   33 - func (c *Client) legacyPut(name string, b []byt…│   │   41 +         }                                        │
-│▌  34 -     res, err := http.Post(c.base+"/"+name, "", …│   │   42 +         if res.StatusCode != 503 || i == c.max { │
-│   35 -     if err != nil {                             │   │   43 +             return res, nil                      │
-│   36 -         return err                              ╯   │   44 +         }                                        │
-│   37       }                                               │   45 +         res.Body.Close()                         │
-│   38 -     return check(res)                           ──╮ │   46 +         select {                                 │
-│   39   }                                                 │ │   47 +         case <-ctx.Done():                       │
-│   40                                                     │ │   48 +             return nil, ctx.Err()                │
-│   41   func check(res *http.Response) error {            │ │   49 +         case <-time.After(wait(i)):              │
-│ @@ -45,6                                                 │ ╰   50 +         }                                        │
-│   45       return nil                                    │     51       }                                            │
-│   46   }                                                 ▔▔▔   52   }                                                │
-│   47                                                   ▁▁▁     53                                                    │
-│   48   func (c *Client) url(name string) string {        │     54   func check(res *http.Response) error {           │
+│   29       return check(res)                               │    » +   *http.Request) (*http.Response, error) {       │
+│   30   }                                                   │   37 +     for i := 0; ; i++ {                          │
+│   31                                                       │   38 +         res, err := c.http.Do(req)               │
+│   32 - // legacyPut は古い保存先に送る。               ┬───┤   39 +         if err != nil {                          │
+│   33 - func (c *Client) legacyPut(name string, b []byte│   │   40 +             return nil, err                      │
+│    » -   ) error {                                     │   │   41 +         }                                        │
+│▌  34 -     res, err := http.Post(c.base+"/"+name, "",  │   │   42 +         if res.StatusCode != 503 || i == c.max { │
+│▌   » -       bytes.NewReader(b))                       │   │   43 +             return res, nil                      │
+│   35 -     if err != nil {                             │   │   44 +         }                                        │
+│   36 -         return err                              ╯   │   45 +         res.Body.Close()                         │
+│   37       }                                               │   46 +         select {                                 │
+│   38 -     return check(res)                           ──╮ │   47 +         case <-ctx.Done():                       │
+│   39   }                                                 │ │   48 +             return nil, ctx.Err()                │
+│   40                                                     │ │   49 +         case <-time.After(wait(i)):              │
+│   41   func check(res *http.Response) error {            │ ╰   50 +         }                                        │
+│ @@ -45,6                                                 │     51       }                                            │
+│   45       return nil                                    ▔▔▔   52   }                                                │
+│   46   }                                                       53                                                    │
+│   47                                                   ▁▁▁     54   func check(res *http.Response) error {           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -185,25 +185,25 @@ feat/x → main  範囲: 全体 (main から)                           internal
  1概要  2コメ0  3差分3  4spec  5agent                                                     gt/gT
 ───────────────────────────────────────────────────────────────────────────────────────────────
 ╭─ client.go (1/3) ・ 残り 3 ──────────────────────────────────────────────────────────────────╮
-│   10   type Client struct {                        13       base string                      │
-│   11       http *http.Client                 ╭──   14 +     max  int // やり直す回数         │
-│   12       base string                       │     15   }                                    │
-│   13   }                                   ▔▔▔     16                                        │
-│   14                                           ╭   17 + func New(base string, max int) *Cli… │
-│   15 - func New(base string) *Client {     ┬───┤   18 +     h := &http.Client{Timeout: 30 *… │
-│   16 -     return &Client{http: http.Defau…╯   ╰▌  19 +     return &Client{http: h, base: b… │
-│   17   }                                           20   }                                    │
-│   18                                               21                                        │
-│   19   func (c *Client) Put(ctx context.Co…        22   func (c *Client) Put(ctx context.Co… │
-│ @@ -21,7                                         @@ +24,7                                    │
-│   21       if err != nil {                         24       if err != nil {                  │
-│   22           return err                          25           return err                   │
-│   23       }                                       26       }                                │
-│   24 -     res, err := c.http.Do(req)      ─────   27 +     res, err := c.retry(ctx, req)    │
-│   25       if err != nil {                         28       if err != nil {                  │
-│   26           return err                          29           return err                   │
-│   27       }                                       30       }                                │
-│ @@ -29,13                                        @@ +32,23                                   │
+│   11       http *http.Client                 │     15   }                                    │
+│   12       base string                       │     16                                        │
+│   13   }                                   ▔▔▔ ╭   17 + func New(base string, max int) *     │
+│   14                                           │    » +   Client {                           │
+│   15 - func New(base string) *Client {     ┬───┤   18 +     h := &http.Client{Timeout: 30 *  │
+│   16 -     return &Client{http: http.      │   │    » +       time.Second}                   │
+│    » -       DefaultClient, base: base}    ╯   │▌  19 +     return &Client{http: h, base:    │
+│   17   }                                       ╰▌   » +       base, max: max}                │
+│   18                                               20   }                                    │
+│   19   func (c *Client) Put(ctx context.           21                                        │
+│    »     Context, name string, r io.Reader)        22   func (c *Client) Put(ctx context.    │
+│    »     error {                                    »     Context, name string, r io.Reader) │
+│ @@ -21,7                                            »     error {                            │
+│   21       if err != nil {                       @@ +24,7                                    │
+│   22           return err                          24       if err != nil {                  │
+│   23       }                                       25           return err                   │
+│   24 -     res, err := c.http.Do(req)      ──╮     26       }                                │
+│   25       if err != nil {                   ╰──   27 +     res, err := c.retry(ctx, req)    │
+│   26           return err                          28       if err != nil {                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -243,25 +243,25 @@ feat/x > main  範囲: 全体 (main から)                           internal/u
  1概要  2コメ0  3差分3  4spec  5agent                                                     gt/gT
 -----------------------------------------------------------------------------------------------
 .- client.go (1/3) ・ 残り 3 ------------------------------------------------------------------.
-|   10   type Client struct {                        13       base string                      |
-|   11       http *http.Client                 .--   14 +     max  int // やり直す回数         |
-|   12       base string                       |     15   }                                    |
-|   13   }                                   '''     16                                        |
-|   14                                           .   17 + func New(base string, max int) *C... |
-|   15 - func New(base string) *Client {     +---+   18 +     h := &http.Client{Timeout: 30... |
-|   16 -     return &Client{http: http.Def...'   '>  19 +     return &Client{http: h, base:... |
-|   17   }                                           20   }                                    |
-|   18                                               21                                        |
-|   19   func (c *Client) Put(ctx context....        22   func (c *Client) Put(ctx context.... |
-| @@ -21,7                                         @@ +24,7                                    |
-|   21       if err != nil {                         24       if err != nil {                  |
-|   22           return err                          25           return err                   |
-|   23       }                                       26       }                                |
-|   24 -     res, err := c.http.Do(req)      -----   27 +     res, err := c.retry(ctx, req)    |
-|   25       if err != nil {                         28       if err != nil {                  |
-|   26           return err                          29           return err                   |
-|   27       }                                       30       }                                |
-| @@ -29,13                                        @@ +32,23                                   |
+|   11       http *http.Client                 |     15   }                                    |
+|   12       base string                       |     16                                        |
+|   13   }                                   ''' .   17 + func New(base string, max int) *     |
+|   14                                           |    > +   Client {                           |
+|   15 - func New(base string) *Client {     +---+   18 +     h := &http.Client{Timeout: 30 *  |
+|   16 -     return &Client{http: http.      |   |    > +       time.Second}                   |
+|    > -       DefaultClient, base: base}    '   |>  19 +     return &Client{http: h, base:    |
+|   17   }                                       '>   > +       base, max: max}                |
+|   18                                               20   }                                    |
+|   19   func (c *Client) Put(ctx context.           21                                        |
+|    >     Context, name string, r io.Reader)        22   func (c *Client) Put(ctx context.    |
+|    >     error {                                    >     Context, name string, r io.Reader) |
+| @@ -21,7                                            >     error {                            |
+|   21       if err != nil {                       @@ +24,7                                    |
+|   22           return err                          24       if err != nil {                  |
+|   23       }                                       25           return err                   |
+|   24 -     res, err := c.http.Do(req)      --.     26       }                                |
+|   25       if err != nil {                   '--   27 +     res, err := c.retry(ctx, req)    |
+|   26           return err                          28       if err != nil {                  |
 '----------------------------------------------------------------------------------------------'
 ------------------------------------------------------------------------------------------------
 

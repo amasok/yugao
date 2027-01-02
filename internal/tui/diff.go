@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -155,7 +156,7 @@ func (m *Model) cardsKey() string {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.built, d.cards, d.mdJobs, d.sides = nil, "", false, nil, nil
+		d.rows, d.built, d.cards, d.mdJobs, d.sides, d.lineFolds = nil, "", false, nil, nil, nil
 		return
 	}
 	defer d.settle()
@@ -170,8 +171,12 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
-		m.look(), m.code.pieces.gen, col)
+	room := 0 // (side by side, a long line is folded to the height too)
+	if col > 0 {
+		room = m.dview.fullRows(m)
+	}
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d/%d/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
+		m.look(), m.code.pieces.gen, col, room)
 	if key == d.built {
 		return
 	}
@@ -192,14 +197,15 @@ func (d *diffState) build(m *Model) {
 	}
 	sameDiff := d.rowsDiff == sd
 	wasSides, high := d.sides != nil, d.cursor-d.off
-	d.rows, d.sides = nil, nil // (the rows before are not read while the new ones are made)
+	d.rows, d.sides, d.lineFolds = nil, nil, nil // (the rows before are not read while the new ones are made)
 	k := newRowMaker(d, m, f, w)
 	if col > 0 {
 		k.inSides(col)
 	}
 	d.rows = k.rows()
-	if d.sideCol = col; col > 0 {
-		d.sides = putSides(d.rows)
+	if d.sideCol, d.sideRoom = col, room; col > 0 {
+		d.lineFolds = foldRows(m.ctx, d.rows, col, sideMost(room))
+		d.sides = putSides(d.rows, d.lineFolds)
 	}
 	turned := wasSides != (d.sides != nil) // from one column to side by side, or back
 	d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
@@ -793,14 +799,22 @@ func (d *diffView) drawing(m *Model) diffDrawing {
 	return g
 }
 
-// drawRow is row i in w cells: whole (half onBoth), or the side half of it.
+// drawRow is row i in w cells: whole (half onBoth), or the first cell of the side half of it.
 func (d *diffView) drawRow(m *Model, g diffDrawing, i int, half sideOn, w int) string {
+	return d.drawCell(m, g, i, 0, half, w)
+}
+
+// drawCell is drawRow of the cell part of row i on the side half.
+func (d *diffView) drawCell(m *Model, g diffDrawing, i, part int, half sideOn, w int) string {
 	r := d.searchRow(m, i)
 	sel := d.anchor >= 0 && i >= g.lo && i <= g.hi
 	// With the keys on the file tree, its cursor is the one shown (#205).
 	cursor := i == d.cursor && !d.treeFocus
 	if half != onBoth {
 		r = r.onSide(half)
+		if f := d.lineFolds[i]; f != nil {
+			r = r.foldedAt(f, part)
+		}
 		cursor = cursor && half.has(d.side)
 	}
 	// A line an agent pointed at (design-agent.md): on a purple ground, on the head's side.
@@ -849,10 +863,13 @@ func (d *diffView) sentRow(r row) bool {
 }
 
 // lineNums are the numbers of the line r on both sides, in their columns, and its sign; on
-// one of the two sides, its number there alone.
+// one of the two sides, its number there alone, or the mark of the rest of a line folded.
 func lineNums(r row) (nums, sign string) {
 	nw := max(r.numW, 4)
 	num := func(n int) string {
+		if r.cont {
+			return strings.Repeat(" ", nw-1) + gl().Cont
+		}
 		if n == 0 {
 			return strings.Repeat(" ", nw)
 		}
@@ -910,10 +927,10 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			}
 			return t
 		}
-		rest := sign + " " + expandTabs(r.line.Text)
+		rest := sign + " " + expandTabs(r.code())
 		// A layer's mark at the right end: the line's text is cut for it, never the mark
 		// (design-tui.md 5 章), unless the row is too narrow for both.
-		if mw := cellWidth(r.mark) + 1; r.mark != "" && w-mw > cellWidth(nums)+8 {
+		if mw := r.markCells(cellWidth(nums), w); mw > 0 {
 			tail = " " + stDim.Render(r.mark)
 			w -= mw
 		}
@@ -923,7 +940,7 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			if r.ranged {
 				sep = r.rangeShape.style().Render(gl().RangeBar)
 			}
-			lead, text, room := sign+" ", string(r.line.Text), w-2-cellWidth(nums)
+			lead, text, room := sign+" ", r.code(), w-2-cellWidth(nums)
 			s = style(nums) + sep
 			if len(words) > 0 { // (on a line added or removed alone, wordsOn)
 				st := stAdd
@@ -953,7 +970,7 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 	default:
 		t := cut(" "+r.text, w-1)
 		if r.half != onBoth && r.line.New > 0 { // (a line outside the hunks)
-			t = cut(sideLead(r.line.New, r.numW)+"  "+expandTabs(r.line.Text), w-1)
+			t = cut(r.outsideLead()+"  "+expandTabs(r.code()), w-1)
 		}
 		switch {
 		case r.warn:
@@ -1005,12 +1022,38 @@ func (d *diffState) moveTo(step int) int {
 	return best
 }
 
+// length is how far moveTo may go at most: the rows, or the lines of the screen that the side
+// the cursor is on takes.
+func (d *diffState) length() int {
+	if d.sides != nil {
+		return len(d.sides.cells[d.side])
+	}
+	return len(d.rows)
+}
+
 // shownRows is how many of the diff's rows show on the screen, as they are drawn: in the
 // review screen, under the tabs' heading and with the conversation's pane when it is open
 // (tabsView.lines), or on its own (#270).
-func (d *diffView) shownRows(m *Model) int {
-	w, room := max(m.width, 20), m.frameRoom(d.keys(m))
-	if _, ok := m.top().(*tabsView); ok {
+func (d *diffView) shownRows(m *Model) int { return d.rowsIn(m, m.frameRoom(d.keys(m))) }
+
+// fullRows is shownRows as if no question were asked: one of several lines takes them from
+// under the diff, and nothing of it moves for that (design-fold.md 5 章).
+func (d *diffView) fullRows(m *Model) int {
+	return d.rowsIn(m, m.frameRoom("")+max(len(m.questionLines()), 1)-1)
+}
+
+// rowsIn is how many of the diff's rows show in room lines of a screen's body.
+func (d *diffView) rowsIn(m *Model, room int) int {
+	w, tabbed := max(m.width, 20), false
+	for _, v := range slices.Backward(m.stack) { // (another screen may be over the diff's)
+		if _, tabbed = v.(*tabsView); tabbed {
+			break
+		}
+		if _, ok := v.(*diffView); ok {
+			break
+		}
+	}
+	if tabbed {
 		room = m.tabRoom(room)
 		if m.convPane {
 			w, room = besideConvPane(w, room)
@@ -1159,9 +1202,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	case "ctrl+f", "ctrl+b":
 		d.cursor = d.moveTo(pageStep(room, s))
 	case "home":
-		d.cursor = d.moveTo(-len(d.rows))
+		d.cursor = d.moveTo(-d.length())
 	case "G", "end":
-		d.cursor = d.moveTo(len(d.rows))
+		d.cursor = d.moveTo(d.length())
 	case "n", "N":
 		step := 1
 		if s == "N" {

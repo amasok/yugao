@@ -298,8 +298,14 @@ func TestSideKeys(t *testing.T) {
 				t.Fatalf("j on side %d stopped on %+v (side %d)", side, r.line, d.side)
 			}
 		}
-		if n-1 != len(d.sides.cells[side]) {
-			t.Errorf("side %d: %d rows with j, it has %d", side, n-1, len(d.sides.cells[side]))
+		has := 0
+		for _, c := range d.sides.cells[side] {
+			if c.part == 0 {
+				has++
+			}
+		}
+		if n-1 != has {
+			t.Errorf("side %d: %d rows with j, it has %d", side, n-1, has)
 		}
 	}
 	// On a line of both sides, h changes the side alone.
