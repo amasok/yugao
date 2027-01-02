@@ -58,6 +58,9 @@ func (m *Model) motionLine() string {
 		if m.mo.prefix == "g" && m.nudgeKeyHere() {
 			hint = tHintGNudge
 		}
+		if m.mo.prefix == "ctrl+w" && m.dview.sides != nil {
+			hint = tHintCtrlWSides
+		}
 		return m.mo.prefix + own("…  ") + hint.In(m.lang)
 	}
 	return ""
@@ -216,6 +219,7 @@ func (d *diffView) gotoLine(m *Model, n int) {
 		return
 	}
 	d.cursor, d.anchor = best, -1
+	d.side = sideRight // (the number is the head's)
 	if dist != 0 {
 		m.setStatus(tLineNear.F(m.lang, n, d.rows[best].line.New))
 	}

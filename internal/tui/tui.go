@@ -254,6 +254,9 @@ type Model struct {
 	// confirmation's own (a confirmation keeps its own choice).
 	raw    bool
 	pubRaw bool
+	// sideBy: the diff is shown side by side where it can be (|, side_view.go), one choice
+	// for every change.
+	sideBy bool
 	// peeking: this is the screen of the dashboard's preview (peekStart), which takes no m, so
 	// that it draws all of a text (hides).
 	peeking bool

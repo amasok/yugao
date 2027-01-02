@@ -257,6 +257,9 @@ func (l *codeLook) row(r row, cursor, selected bool, w int) string {
 		mark = on.Render(gl().Bar)
 	}
 	if r.kind == rowInfo { // (a line outside the hunks, diff_code.go: in the cells it has with no colours)
+		if r.half != onBoth {
+			return mark + l.line("context", sideLead(r.line.New, r.numW), "  ", r.line.Text, r.spans, w-1)
+		}
 		return mark + l.line("context", " "+headLead(r.line.New, r.numW)+" ", "  ", r.line.Text, r.spans, w-1)
 	}
 	nums, sign := lineNums(r)

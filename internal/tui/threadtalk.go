@@ -305,13 +305,13 @@ func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, 
 		}
 		return from, end, short
 	}
-	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
+	off := d.shownFrom(room)[0]
 	switch from, end, short := span(); {
 	case from < 0:
 		// In the conversation read, not in the thread's yet: nowhere to read it here.
 		m.setStatus(tConvNotShown.In(m.lang))
 		return true
-	case from >= off && end <= off+room && !short:
+	case d.shownWhole(from, end, room) && !short:
 		return false
 	}
 	m.openProp(p)
@@ -319,7 +319,8 @@ func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, 
 	d.anchor = -1
 	build()
 	if from, end, _ := span(); from >= 0 {
-		d.cursor, d.off = from, scrollSpan(off, from, end, room, len(d.rows))
+		d.cursor, d.off = from, scrollSpan(off, from, end, room, len(d.rows)) // (side by side, the cursor alone says it)
+		d.settle()
 	}
 	m.setStatus(tPropOpened.In(m.lang))
 	return true

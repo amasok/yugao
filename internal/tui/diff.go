@@ -44,6 +44,8 @@ type diffState struct {
 	codeGen   int
 	rowsPath  string // the file rows were made of
 	rowsDiff  *readmodel.Diff
+	sideCol   int      // how wide each side is, side by side (side_view.go)
+	crossed   crossing // the side changed by the key before
 }
 
 // diffView is the diff screen (a view, an underView and an agentView, view.go): its place and the
@@ -70,7 +72,7 @@ type diffView struct {
 }
 
 func newDiffView() *diffView {
-	return &diffView{diffState: diffState{rowList: rowList{anchor: -1}}}
+	return &diffView{diffState: diffState{rowList: rowList{anchor: -1, side: sideRight}}}
 }
 
 func (*diffView) asksAgent() {}
@@ -153,10 +155,17 @@ func (m *Model) cardsKey() string {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.built, d.cards, d.mdJobs = nil, "", false, nil
+		d.rows, d.built, d.cards, d.mdJobs, d.sides = nil, "", false, nil, nil
 		return
 	}
+	defer d.settle()
 	w := m.diffWidth(max(m.width, 20))
+	// Side by side, the rows are made for the width the diff is drawn in, without the
+	// conversation's pane; in one column as they always were.
+	col := d.sideCols(m, f)
+	if col > 0 {
+		w = m.diffWidth(m.diffAreaW())
+	}
 	sd := m.shown()
 	// The frames are drawn in the rows: made again when the threads fold, the Markdown is
 	// drawn or raw, or the glyphs and the theme change (not when the cursor moves).
@@ -164,8 +173,8 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
-		m.look(), m.code.pieces.gen)
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%d/%s/%s/%p/%d/%d", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.dview.marks.gen, m.cardsKey(), m.spaceRowsKey(),
+		m.look(), m.code.pieces.gen, col)
 	if key == d.built {
 		return
 	}
@@ -185,8 +194,17 @@ func (d *diffState) build(m *Model) {
 		}
 	}
 	sameDiff := d.rowsDiff == sd
-	d.rows = nil // (the rows before are not read while the new ones are made)
-	d.rows = newRowMaker(d, m, f, w).rows()
+	wasSides, high := d.sides != nil, d.cursor-d.off
+	d.rows, d.sides = nil, nil // (the rows before are not read while the new ones are made)
+	k := newRowMaker(d, m, f, w)
+	if col > 0 {
+		k.inSides(col)
+	}
+	d.rows = k.rows()
+	if d.sideCol = col; col > 0 {
+		d.sides = putSides(d.rows)
+	}
+	turned := wasSides != (d.sides != nil) // from one column to side by side, or back
 	d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
 	m.md.record, d.mdJobs = record, jobs
 	d.cards = false
@@ -204,12 +222,18 @@ func (d *diffState) build(m *Model) {
 		}
 		return
 	}
+	if turned {
+		cur = d.cardHeir(cur) // (the frames are of another width)
+	}
 	d.keepCursor(d.heirOf(f, cur))
+	if turned && wasSides {
+		d.off = max(d.cursor-high, 0) // as high on the screen as it was (sideLines)
+	}
 	if d.anchor < 0 {
 		return
 	}
 	d.anchor = -1
-	if i := d.find(d.heirOf(f, anc)); sameDiff && i >= 0 && d.rows[i].kind == rowLine {
+	if i := d.find(d.heirOf(f, anc)); sameDiff && !turned && i >= 0 && d.rows[i].kind == rowLine {
 		d.anchor = i
 	} else {
 		m.setStatus(tDiffRangeDropped.In(m.lang))
@@ -298,6 +322,25 @@ func (d *diffState) setOpen(m *Model, id string, open bool) {
 // (threadcard.go) col cells in, cardW wide, and its fix commits. The heading is headCol cells
 // in: as the frames in the diff, one more on the title and body's screen (bodyview.go).
 func (d *diffState) threadCard(m *Model, th readmodel.Thread, headCol, col, cardW int) []row {
+	rows := d.cardRows(m, th, headCol, col, cardW)
+	// What the two sides need to know (side_view.go): which one it is on, and the proposals
+	// that wait.
+	left := th.Anchor != nil && th.Anchor.Side == "LEFT"
+	waits := map[string]bool{}
+	for _, p := range threadProposals(th) {
+		if p.Proposal == "waiting" {
+			waits[propBlock(p)] = true
+		}
+	}
+	for i := range rows {
+		rows[i].left = left
+		rows[i].prop = rows[i].kind == rowCard && waits[rows[i].block]
+	}
+	return rows
+}
+
+// cardRows is threadCard without what only the two sides need.
+func (d *diffState) cardRows(m *Model, th readmodel.Thread, headCol, col, cardW int) []row {
 	open := d.threadOpen(m, th)
 	shape := threadShape(th)
 	headW := cardW - 2 - (headCol - col)
@@ -454,6 +497,7 @@ func (d *diffView) keys(m *Model) string {
 		}
 		items = out
 	}
+	items = d.sideKeys(m, items)
 	if len(items) > 0 && items[len(items)-1] == tKeySpaceBack {
 		return m.hintJoinLast(items)
 	}
@@ -717,42 +761,64 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
 	d.askMD(m)
-	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
-	lo, hi := d.cursor, d.cursor
-	if d.anchor >= 0 {
-		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
+	g, dw := d.drawing(m), m.diffWidth(w)
+	if d.sides != nil {
+		return m.diffPanels(d.sideLines(m, g, dw, room), w, rows)
 	}
-	dw := m.diffWidth(w)
-	var pointed map[int]bool
-	if !m.inRange() { // (the lines are the head's in the whole change's diff only)
-		pointed = m.agentPointed(m.diffFile().Path)
-	}
-	// The frame the cursor is in: its rows marked when they are drawn, so that j and k do
-	// not make the rows again (design-diff.md 5 章).
-	var cur row
-	if d.cursor < len(d.rows) {
-		cur = d.rows[d.cursor]
-	}
+	d.off = d.shownFrom(room)[0]
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		r := d.searchRow(m, i)
-		sel := d.anchor >= 0 && i >= lo && i <= hi
-		// A line an agent pointed at (design-agent.md): on a purple ground.
-		r.pointed = r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New]
-		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
-			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
-		// With the keys on the file tree, its cursor is the one shown (#205).
-		s := renderRowIn(r, i == d.cursor && !d.treeFocus, inCard, sel, dw)
-		if r.pointed && len(r.found) == 0 && !r.coded { // (with matches or the code's colours, renderRowIn puts the ground around them)
-			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
-		}
-		if d.sentRow(d.rows[i]) {
-			// A comment the screen to send had selected (R6-2): on a blue ground.
-			s = stSendMark.Render(fitStyled(ansi.Strip(s), dw))
-		}
-		body = append(body, s)
+		body = append(body, d.drawRow(m, g, i, onBoth, dw))
 	}
 	return m.diffPanels(body, w, rows)
+}
+
+// diffDrawing is what the rows of one drawing of the diff go by.
+type diffDrawing struct {
+	lo, hi  int          // the range V started, the cursor alone without one
+	pointed map[int]bool // the head's lines an agent pointed at
+	// cur is the row under the cursor: the rows of the frame it is in are marked when they
+	// are drawn, so that j and k do not make the rows again (design-diff.md 5 章).
+	cur row
+}
+
+func (d *diffView) drawing(m *Model) diffDrawing {
+	g := diffDrawing{lo: d.cursor, hi: d.cursor}
+	if d.anchor >= 0 {
+		g.lo, g.hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
+	}
+	if !m.inRange() { // (the lines are the head's in the whole change's diff only)
+		g.pointed = m.agentPointed(m.diffFile().Path)
+	}
+	if d.cursor < len(d.rows) {
+		g.cur = d.rows[d.cursor]
+	}
+	return g
+}
+
+// drawRow is row i in w cells: whole (half onBoth), or the side half of it.
+func (d *diffView) drawRow(m *Model, g diffDrawing, i int, half sideOn, w int) string {
+	r := d.searchRow(m, i)
+	sel := d.anchor >= 0 && i >= g.lo && i <= g.hi
+	// With the keys on the file tree, its cursor is the one shown (#205).
+	cursor := i == d.cursor && !d.treeFocus
+	if half != onBoth {
+		r = r.onSide(half)
+		cursor = cursor && half.has(d.side)
+	}
+	// A line an agent pointed at (design-agent.md): on a purple ground, on the head's side.
+	r.pointed = r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && half != onLeft && g.pointed[r.line.New]
+	inCard := !d.treeFocus && g.cur.kind == rowCard && g.cur.block != "" && !strings.HasPrefix(g.cur.block, cardGap) &&
+		r.kind == rowCard && r.thread == g.cur.thread && r.block == g.cur.block
+	s := renderRowIn(r, cursor, inCard, sel, w)
+	if r.pointed && len(r.found) == 0 && !r.coded { // (with matches or the code's colours, renderRowIn puts the ground around them)
+		s = stAgentLine.Render(fitStyled(ansi.Strip(s), w))
+	}
+	if d.sentRow(d.rows[i]) {
+		// A comment the screen to send had selected (R6-2): on a blue ground.
+		s = stSendMark.Render(fitStyled(ansi.Strip(s), w))
+	}
+	return s
 }
 
 // under are the rows around the cursor, shown above the input of c or C.
@@ -785,7 +851,8 @@ func (d *diffView) sentRow(r row) bool {
 	return d.fromSend != nil && r.inThread() && d.fromSend.threads[r.thread]
 }
 
-// lineNums are the numbers of the line r on both sides, in their columns, and its sign.
+// lineNums are the numbers of the line r on both sides, in their columns, and its sign; on
+// one of the two sides, its number there alone.
 func lineNums(r row) (nums, sign string) {
 	nw := max(r.numW, 4)
 	num := func(n int) string {
@@ -803,6 +870,12 @@ func lineNums(r row) (nums, sign string) {
 		}
 	case "del":
 		sign = "-"
+	}
+	switch r.half {
+	case onLeft:
+		return num(r.line.Old), sign
+	case onRight:
+		return num(r.line.New), sign
 	}
 	return num(r.line.Old) + " " + num(r.line.New), sign
 }
@@ -871,13 +944,20 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			s = style(fit(nums+" "+rest, w-1))
 		}
 	case rowHunk:
-		s = stHunk.Render(cut(" "+r.text, w-1))
+		text := " " + r.text
+		if r.half != onBoth {
+			text = r.text // (beside the lines' numbers, as the design comps have it)
+		}
+		s = stHunk.Render(cut(text, w-1))
 	case rowThread:
 		s = threadRowText(r, w)
 	case rowCard:
 		s = r.text // drawn when the rows were made, w-1 cells
 	default:
 		t := cut(" "+r.text, w-1)
+		if r.half != onBoth && r.line.New > 0 { // (a line outside the hunks)
+			t = cut(sideLead(r.line.New, r.numW)+"  "+expandTabs(r.line.Text), w-1)
+		}
 		switch {
 		case r.warn:
 			t = stWarn.Render(t)
@@ -897,8 +977,12 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 }
 
 // moveTo is the next row from the cursor by step that the cursor may stop at: with a
-// range started, only the lines of the same hunk.
+// range started, only the lines of the same hunk. Side by side it goes over the rows of the
+// side it is on, step counted in the lines of the screen.
 func (d *diffState) moveTo(step int) int {
+	if d.sides != nil {
+		return d.sides.walk(d.cursor, d.side, step)
+	}
 	i := d.cursor + step
 	if d.anchor < 0 {
 		return max(min(i, len(d.rows)-1), 0)
@@ -939,6 +1023,8 @@ func (d *diffView) shownRows(m *Model) int {
 }
 
 func (d *diffView) key(m *Model, s string) tea.Cmd {
+	d.settle() // (moved by what is no key of the diff's, a search's enter, and not drawn since)
+	defer d.settle()
 	sd := m.shown()
 	switch s { // vim's moves between windows (#205), given by Model.motion
 	case "ctrl+w h":
@@ -949,6 +1035,8 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	if cmd, took := d.treeKey(m, s); took {
 		return cmd
 	}
+	last := d.crossed
+	d.crossed = crossing{}
 	if d.search.term != "" {
 		switch {
 		case s == "esc" && d.anchor < 0: // (a range begun ends first)
@@ -977,6 +1065,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		return m.toggleSeen(d.file, true)
 	case "w": // the changes of spaces hidden or not (diff_space.go)
 		return m.toggleSpaces()
+	case "|": // one column or side by side (side_view.go)
+		d.toggleSides(m)
+		return nil
 	case "@": // the agent asked about the thread or the line at the cursor (ask_question.go)
 		return m.openAskOn("", m.spotInDiff())
 	case "]v", "[v":
@@ -1137,12 +1228,24 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.anchor = -1
 		d.build(m)
 	case "h":
+		// Side by side, from the side after to the one before first.
+		if d.sides != nil && d.side == sideRight {
+			d.cross(sideLeft, last)
+			return nil
+		}
 		// To the file tree left of the diff (#205); with none beside it, f's list.
 		if !d.focusTree(len(sd.Files)) {
+			if m.sideBy && m.diffAreaW() >= sideLeastW {
+				m.setStatus(tSideTree.In(m.lang))
+				return nil
+			}
 			m.setStatus(tTreeNotShown.In(m.lang))
 		}
 	case "l":
-		// Already on the diff: nothing to do.
+		// From the side before to the one after; in one column, already on the diff.
+		if d.sides != nil && d.side == sideLeft {
+			d.cross(sideRight, last)
+		}
 	case "f":
 		// The file tree when it is beside the diff (#205), the full list when it is not.
 		if !d.focusTree(len(sd.Files)) {
@@ -1150,6 +1253,10 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 	case "t":
 		// The file tree (diff_tree.go): always from a width of 100, shown or hidden under it.
+		if m.sideBy && m.diffAreaW() >= sideLeastW {
+			m.setStatus(tSideTree.In(m.lang))
+			return nil
+		}
 		if max(m.width, 20) >= navWide {
 			m.setStatus(tTreeWide.In(m.lang))
 			return nil
@@ -1170,6 +1277,10 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		if d.rng.mode == app.RangeThread {
 			m.setStatus(tDiffNoCommentFix.In(m.lang))
+			return nil
+		}
+		if d.sides != nil {
+			m.setStatus(tSideNoV.In(m.lang))
 			return nil
 		}
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {

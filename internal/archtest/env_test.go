@@ -489,6 +489,7 @@ var serialTests = map[string]map[string]string{
 		// i18n.Default()) run in a process of their own instead (inOwnProcess, #149).
 	},
 	"internal/tui": {
+		"TestSideScreensPlain": "useColors and useASCIIGlyphs: what the process draws with",
 		// The default language, changed to see that a model does not follow it (its
 		// language is Options.Lang): without the change there is nothing to see.
 		"TestModelLanguage": "i18n.SetDefaultForTests: a model does not follow the default",
