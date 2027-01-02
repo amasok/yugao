@@ -426,13 +426,7 @@ func (m *Model) framedDiff(body []string, w, room int) []string {
 		return diff
 	}
 	tree := panel(m.treeTitle(tw-6), m.treeRows(panelInner(tw), h-2, false), tw, h, m.dview.treeFocus)
-	if m.dview.sides != nil {
-		// (A file's name would push the sides, and a proposal there, off the screen.)
-		for i, l := range tree {
-			tree[i] = fitWidest(l, tw)
-		}
-	}
-	return besides(tree, diff)
+	return besides(tree, tw, diff)
 }
 
 // treeTitle is the file tree's title in w cells: its files' number and those left to see

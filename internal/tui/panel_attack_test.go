@@ -141,7 +141,7 @@ func TestPanelAttackBesides(t *testing.T) {
 			for _, bw := range []int{6, 30, 56} {
 				a := panel("左 …", panelBodies[2], aw, 8, true)
 				b := panel("右", panelBodies[3], bw, 8, false)
-				lines := besides(a, b)
+				lines := besides(a, aw, b)
 				if len(lines) != 8 {
 					t.Fatalf("%d lines", len(lines))
 				}
@@ -260,6 +260,10 @@ func dashRowsModel(t *testing.T, w, h, n int, tail string) *CrossModel {
 // nor the screen higher than it.
 func TestDashAttackPanelsAlignEverywhere(t *testing.T) {
 	defer useASCIIGlyphs(false)
+	// (On a terminal that draws a family whole, as the cells are counted here; on another
+	// the left panel leaves cells free for it, besides_test.go.)
+	defer clustersWhole.Store(false)
+	clustersWhole.Store(true)
 	tails := []string{
 		"日本語の題 … → ● ─ 👨‍👩‍👧 🙂",
 		"ctl\x1b]0;pwn\x07\x1b[2J\u009b31m\t\r\nx\x00y",

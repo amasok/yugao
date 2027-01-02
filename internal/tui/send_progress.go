@@ -247,7 +247,7 @@ func (v *sendView) lines(m *Model, w, room int) []string {
 	lw := w * 57 / 100
 	left := inPanel("", lw, room, true, func(w, room int) []string { return v.listLines(m, w, room) })
 	right := inPanel("", w-lw, room, false, func(w, room int) []string { return v.right(m, w, room) })
-	return append(out, besides(left, right)...)
+	return append(out, besides(left, lw, right)...)
 }
 
 // right is the right side: the row's contents, or how the sending goes.
