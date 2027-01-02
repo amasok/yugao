@@ -159,14 +159,10 @@ func (d *diffState) build(m *Model) {
 		return
 	}
 	defer d.settle()
-	w := m.diffWidth(max(m.width, 20))
-	// With side by side chosen, the rows are made for the width the diff is drawn in, without
-	// the conversation's pane, in one column too: a frame wider than that is cut at the right,
-	// and a proposal in it would pass for read (readIn). Else as they always were.
-	col := d.sideCols(m, f)
-	if m.sideBy {
-		w = m.diffWidth(m.diffAreaW())
-	}
+	// The rows are made for the width the diff is drawn in, without the conversation's pane: a
+	// frame wider than that is cut at the right, and a proposal in it would pass for read
+	// (readIn).
+	w, col := m.diffWidth(m.diffAreaW()), d.sideCols(m, f)
 	sd := m.shown()
 	// The frames are drawn in the rows: made again when the threads fold, the Markdown is
 	// drawn or raw, or the glyphs and the theme change (not when the cursor moves).

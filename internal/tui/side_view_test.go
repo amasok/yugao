@@ -499,8 +499,9 @@ func TestSideReadFirstCut(t *testing.T) {
 	}
 }
 
-// Shown in one column beside the pane, for want of room or of a side, a proposal's frame is
-// not cut at the right: what the first a takes was all on the screen.
+// Shown in one column beside the pane, for want of room or of a side or as it was never
+// chosen, a proposal's frame is not cut at the right: what the first a takes was all on the
+// screen.
 func TestSideReadFirstInOneColumn(t *testing.T) {
 	t.Parallel()
 	var words []string
@@ -508,11 +509,15 @@ func TestSideReadFirstInOneColumn(t *testing.T) {
 		words = append(words, fmt.Sprintf("word%02d", i))
 	}
 	added := patchFile(t, "a.go", "@@ -0,0 +1,3 @@\n+one\n+two\n+three")
-	for _, alone := range []bool{false, true} {
+	const narrow, alone, never = "no room", "a side alone", "never chosen"
+	for _, why := range []string{narrow, alone, never} {
 		for w := 100; w <= 200; w++ {
 			m, wr := sidePlan(t, "RIGHT", strings.Join(words, " "), true)
-			if alone {
+			switch why {
+			case alone:
 				m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{added}}
+			case never:
+				m.sideBy = false
 			}
 			m.width, m.height = w, 60
 			onHeading(t, m, "th_plan0000001")
@@ -524,7 +529,7 @@ func TestSideReadFirstInOneColumn(t *testing.T) {
 			took := wr.got() != ""
 			for _, x := range words {
 				if took && !strings.Contains(s, x) {
-					t.Fatalf("added only %v, width %d: taken with %s not on the screen:\n%s", alone, w, x, s)
+					t.Fatalf("%s, width %d: taken with %s not on the screen:\n%s", why, w, x, s)
 				}
 			}
 		}
