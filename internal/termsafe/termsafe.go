@@ -17,10 +17,12 @@
 // (U+FE00–U+FE0F, U+E0100–U+E01EF, U+180B–U+180D, U+180F) and the Hangul fillers (U+115F,
 // U+1160, U+3164, U+FFA0), the combining grapheme joiner (U+034F), the Khmer inherent
 // vowels (U+17B4, U+17B5), the unassigned U+2065, U+FFF0–U+FFF8, U+E0080–U+E00FF and
-// U+E01F0–U+E0FFF (a later Unicode may make them invisible format characters), and the
-// line and paragraph separators (U+2028, U+2029: terminals do not break the line on them,
-// and a line break is a "\n"; String puts a space in their place, so that the words on
-// each side stay apart). Text hidden in them would reach an agent through MCP without
+// U+E01F0–U+E0FFF (a later Unicode may make them invisible format characters), the 66
+// noncharacters (U+FDD0–U+FDEF and the last two of each plane, U+FFFE and U+FFFF among
+// them: each terminal and each width table does what it likes with them), and the line and
+// paragraph separators (U+2028, U+2029: terminals do not break the line on them, and a line
+// break is a "\n"; String puts a space in their place, so that the words on each side stay
+// apart). Text hidden in them would reach an agent through MCP without
 // anyone seeing it on the screen. The zero width joiner and non-joiner (U+200D, U+200C)
 // stay, and so does one U+FE0E or U+FE0F right after a visible character: emoji and some
 // scripts need them.
@@ -67,6 +69,7 @@ func hiddenRune(r rune) bool {
 	case r == 0x034f, r == 0x17b4 || r == 0x17b5: // the combining grapheme joiner, the Khmer inherent vowels
 	case r == 0x2065, r >= 0xfff0 && r <= 0xfff8: // unassigned, in the blocks of the invisible operators and the specials
 	case r >= 0xe0080 && r <= 0xe00ff, r >= 0xe01f0 && r <= 0xe0fff: // unassigned, around the tags and the selectors
+	case r >= 0xfdd0 && r <= 0xfdef, r&0xfffe == 0xfffe: // noncharacters: never a letter, in no text meant to be read
 	case r == 0x2028 || r == 0x2029: // line and paragraph separators: no terminal breaks the line on them
 	default:
 		return false
